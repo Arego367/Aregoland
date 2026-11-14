@@ -71,6 +71,31 @@ enum PushWake {
 
     /// 3547: this app's notification page in the iPhone's settings — the way
     /// back after a refusal (the system dialog does not come again).
+    /// 4892d: the fields of a wake-up as the page reads them (FCM's data on
+    /// Android): `_t`, the opened kind, `test`/`quiet` as '1', and the blinded
+    /// pair room `rn`/`rt` and chat tags `cn`/`ct` as they came — the page
+    /// resolves them itself and wakes the sender back (delivery-wake.ts).
+    /// `nil` for anything that is no wake-up.
+    static func wakePayload(_ info: [AnyHashable: Any]) -> [String: Any]? {
+        guard info["_t"] as? String == "wakeup" else { return nil }
+        var payload: [String: Any] = ["_t": "wakeup"]
+        if let opened = (info["s"] as? String).flatMap(NotifShared.openSeal) {
+            if let kind = opened.kind { payload["kind"] = kind }
+            if opened.test { payload["test"] = "1" }
+            if opened.quiet { payload["quiet"] = "1" }
+        }
+        for key in ["rn", "rt", "cn", "ct"] {
+            if let v = info[key] as? String, !v.isEmpty { payload[key] = v }
+        }
+        return payload
+    }
+
+    /// 4892d: how long a background wake-up keeps the app running before it
+    /// tells iOS it is done — under the system's 30 s, long enough for the
+    /// page to reconnect, wake the sender back and take the message (and so
+    /// send its receipt).
+    static let backgroundFetchSeconds: Double = 25
+
     @MainActor static func openSettings() {
         let page: String
         if #available(iOS 16.0, *) { page = UIApplication.openNotificationSettingsURLString } else { page = UIApplication.openSettingsURLString }
@@ -122,17 +147,28 @@ final class ShellAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
     /// The same fields as the FCM data: `_t`, the opened kind, `test` as '1'.
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        let info = notification.request.content.userInfo
-        if info["_t"] as? String == "wakeup" {
-            var payload: [String: Any] = ["_t": "wakeup"]
-            if let opened = (info["s"] as? String).flatMap(NotifShared.openSeal) {
-                if let kind = opened.kind { payload["kind"] = kind }
-                if opened.test { payload["test"] = "1" }
-                if opened.quiet { payload["quiet"] = "1" }
-            }
+        if let payload = PushWake.wakePayload(notification.request.content.userInfo) {
             ShellEvents.shared.trigger("pushWakeup", payload)
         }
         completionHandler([])
+    }
+
+    /// 4892d: the background fetch. A message line carries `content-available`
+    /// (signaling-server/apns.js), so iOS runs the app for a short while while it
+    /// is away — not after a force quit, and throttled as iOS sees fit (best
+    /// effort; otherwise the message comes on opening, as before). The wake-up
+    /// goes into the page as Android's `pushWakeup` does: it reconnects, wakes the
+    /// sender back, takes the message, and its receipt turns the sender's check
+    /// on. In front, `willPresent` above has handed it in already.
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+                     fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+        guard let payload = PushWake.wakePayload(userInfo) else { completionHandler(.noData); return }
+        if application.applicationState == .active { completionHandler(.noData); return }
+        print("push: background wake-up")
+        ShellEvents.shared.trigger("pushWakeup", payload)
+        DispatchQueue.main.asyncAfter(deadline: .now() + PushWake.backgroundFetchSeconds) {
+            completionHandler(.newData)
+        }
     }
 }
 #endif

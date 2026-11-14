@@ -216,7 +216,7 @@ import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { ensureSealCert, getOpeningKey, getOwnSealCert, getOwnSealingKey, verifySealCert } from '@/app/lib/device-seal-key';
 import { SEAL_PATHS, sealAndOpen, sealTarget } from '@/app/lib/testmode/seal-key-open';
 import { isScriptRole, SCRIPT_CHILD_ROLE } from '@/app/lib/testmode/script-roles';
-import { CHAT_EVENTS, hasReceipt, historyWith, isContact, newNonce, partnerContact, partners, pictureArrivalNote, RECEIPT_RELOAD_WAIT_MS, RECEIPT_WAIT_MS, receiptText, sendTestPicture, sendText, testFileName, testText, waitFor, waitForReceipt } from '@/app/lib/testmode/peer';
+import { CHAT_EVENTS, hasReceipt, historyWith, isContact, newNonce, partnerContact, partners, pictureArrivalNote, RECEIPT_RELOAD_WAIT_MS, RECEIPT_WAIT_MS, receiptText, sendTestPicture, sendText, sendTextWithId, testFileName, testText, waitFor, waitForReceipt } from '@/app/lib/testmode/peer';
 import { createElement, useRef, useState, type ReactElement } from 'react';
 import { flushSync } from 'react-dom';
 import Tabs from '@/app/components/Tabs';
@@ -242,7 +242,7 @@ import { isHiddenConversation } from '@/app/lib/identities/hidden-identities';
 import { isKreisNewsArea, kreisNewsKeys, noteKreisNews, takeKreisNews } from '@/app/lib/kreis-news';
 import { circleQueueLive, circleQueueLiveRooms, pollReceipts } from '@/app/lib/circle-receipt-queues';
 import { stampReceipt } from '@/app/lib/circle-receipts';
-import { readCircleGroupStates } from '@/app/lib/sending-read';
+import { readChatSendingStates, readCircleGroupStates } from '@/app/lib/sending-read';
 import { giveUpCircleGroup } from '@/app/lib/sending-resend';
 import { addRecipe, findRecipeByName, loadRecipes, removeRecipe, updateRecipe } from '@/app/lib/recipes';
 import { addMeal, getMealsForDay, mealDisplayName, removeMeal } from '@/app/lib/meal-plan';
@@ -369,9 +369,21 @@ const chatText = scenarioOf({
   async run(ctx) {
     const p = await ctx.step('partner', () => partnerContact());
     const nonce = newNonce();
-    await ctx.step('send', () => sendText(p.deviceId, testText('chat.text', nonce)));
-    await ctx.step('receipt', () =>
-      waitFor(() => hasReceipt(p.deviceId, nonce), CHAT_EVENTS, 90_000, ctx.signal, `${p.role} hat nicht geantwortet`));
+    const msgId = await ctx.step('send', () => sendTextWithId(p.deviceId, testText('chat.text', nonce)));
+    await ctx.step('receipt', async () => {
+      await waitFor(() => hasReceipt(p.deviceId, nonce), CHAT_EVENTS, 90_000, ctx.signal, `${p.role} hat nicht geantwortet`);
+      // 4892d: the one check — the partner's device confirmed it holds the
+      // text (its receipt, not the wake-up), so the sign behind the time is
+      // „zugestellt". Before that there is none, no clock (SendingSign).
+      const until = Date.now() + 20_000;
+      let state: string | null = null;
+      while (Date.now() < until && !ctx.signal.aborted) {
+        state = (await readChatSendingStates([msgId])).states.get(msgId) ?? null;
+        if (state === 'delivered') return;
+        await new Promise((r) => setTimeout(r, 1_000));
+      }
+      throw new Error(`die Antwort kam, der Haken nicht (Zustand ${state ?? 'unbekannt'})`);
+    });
   },
 });
 

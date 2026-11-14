@@ -118,6 +118,11 @@ export function historyWith(peerId: string): ReturnType<typeof loadHistory> {
 }
 
 export async function sendText(peerId: string, text: string): Promise<void> {
+  await sendTextWithId(peerId, text);
+}
+
+/** 4892d: as {@link sendText}, answering the message id — the scenario reads its sending state (the one check) by it. */
+export async function sendTextWithId(peerId: string, text: string): Promise<string> {
   const { manager, identity } = getTestBridge();
   const sentAt = Date.now();
   const msgId = `testlauf-${sentAt}-${newNonce()}`;
@@ -133,6 +138,7 @@ export async function sendText(peerId: string, text: string): Promise<void> {
     publicKeyJwk: identity.publicKeyJwk,
     signingKey: getSigningKey(identity),
   }, sentAt);
+  return msgId;
 }
 
 /**

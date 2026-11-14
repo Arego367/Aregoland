@@ -30621,9 +30621,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
               // liegen und wurde bei jedem Weckruf erneut angeschrieben.
               else if (r?.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [target_device_id, token]);
             } else if (isApnsProvider(provider)) {
-              // 3375aa: the kind only — no pair room (the Apple app cannot wake
-              // the sender back from the background; it catches up when opened).
-              const r = await sendApnsWake(provider, token, { kind: wakeKind, test: isTest, quiet, chat: wakeChat });
+              // 4892d: with the blinded pair room, as on FCM — the iPhone app,
+              // woken in the background, wakes the sender back and fetches
+              // (3375aa sent the kind only: the app could not run there then).
+              const r = await sendApnsWake(provider, token, { kind: wakeKind, test: isTest, quiet, chat: wakeChat, room: pairRoom ? blindCallRoom(pairRoom) : null });
               if (r.ok) pushed++;
               else if (r.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [target_device_id, token]);
             } else if (provider === 'webpush' && vapidKeys) {

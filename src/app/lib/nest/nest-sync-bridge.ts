@@ -218,7 +218,31 @@ export class NestSyncBridge {
     } finally {
       this.busy = false;
     }
+    if (this.mailAgain) { this.mailAgain = false; void this.takeMailNow(); }
   }
+
+  /**
+   * 4892d: a wake-up says a contact has something for me — and when my Nest
+   * holds it, it is there whether the sender is still awake or not. Take it
+   * now, in the short window the wake-up keeps the app running (Android thaw,
+   * iPhone background fetch), instead of only at the next start/foreground/
+   * heal round. Taking files it, and filing sends this device's receipt.
+   * A round already running takes mail first; then this one waits its turn.
+   */
+  async takeMailNow(): Promise<void> {
+    if (this.stopped) return;
+    if (this.busy) { this.mailAgain = true; return; }
+    this.busy = true;
+    try {
+      await this.refreshMaterial();
+      await this.takeMailAll();
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** 4892d: a wake-up came while a round was past its mail step — take once more after it. */
+  private mailAgain = false;
 
   private endpoints(): NestDeviceEndpoint[] {
     return getNestByteTransport().getEndpoints();
@@ -487,6 +511,21 @@ export class NestSyncBridge {
 // ── Singleton ─────────────────────────────────────────────────────────────────
 
 let bridge: NestSyncBridge | null = null;
+
+/** 4892d: how long after a wake-up the Nest is asked a second time — the sender hands the mail in while its wake-up is already out. */
+export const NEST_WAKE_RETAKE_MS = 10_000;
+
+/**
+ * 4892d: a wake-up for something a contact sent — take the Nest's mail now and
+ * once more a little later (the sender's hand-over can trail its wake-up). No-op
+ * without a running bridge (no Nest, no account).
+ */
+export function takeNestMailOnWake(): void {
+  if (!bridge) return;
+  const b = bridge;
+  void b.takeMailNow();
+  setTimeout(() => { void b.takeMailNow(); }, NEST_WAKE_RETAKE_MS);
+}
 
 /** Startet die Nest-Sync-Brücke (idempotent; No-Op im Browser / ohne Konto). */
 export async function startNestSyncBridge(): Promise<void> {

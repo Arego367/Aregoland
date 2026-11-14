@@ -112,11 +112,19 @@ export function providerToken(cfg, nowSec = Math.floor(Date.now() / 1000)) {
  * line; kind, quiet and test themselves go sealed in `s` when the install
  * registered a `wakeKey`, and not at all when it did not.
  */
-export function apnsPayload({ kind = null, test = false, quiet = false, wakeKey = null, chat = null } = {}) {
+export function apnsPayload({ kind = null, test = false, quiet = false, wakeKey = null, chat = null, room = null } = {}) {
   const sealed = sealWake(wakeKey, { kind, quiet, test });
   // 3495cd: the blinded chat tags (`cn`/`ct`, wakeChatFields) — random-looking
   // per push, so Apple learns nothing; the extension stays silent for a muted chat.
-  const extra = { ...(sealed ? { s: sealed } : {}), ...(chat ? { cn: chat.cn, ct: chat.ct } : {}) };
+  // 4892d: the blinded pair room (`rn`/`rt`, blindCallRoom — fresh per push, as
+  // on FCM since 956): the app, woken in the background, knows WHO has
+  // something for it and wakes the sender back, so the message is fetched
+  // without the app being opened.
+  const extra = {
+    ...(sealed ? { s: sealed } : {}),
+    ...(chat ? { cn: chat.cn, ct: chat.ct } : {}),
+    ...(room?.rn && room?.rt ? { rn: room.rn, rt: room.rt } : {}),
+  };
   if (!kind || !ALERT_KINDS.has(kind)) {
     // Sync and the plain relay wake-up: no line, just a chance for the app.
     return { pushType: 'background', priority: '5', body: { aps: { 'content-available': 1 }, _t: 'wakeup', ...extra } };
@@ -128,6 +136,10 @@ export function apnsPayload({ kind = null, test = false, quiet = false, wakeKey 
   const aps = {
     alert: test ? { 'title-loc-key': 'wakeup_test_title', 'loc-key': locKey } : { 'loc-key': locKey },
     'mutable-content': 1,
+    // 4892d: the line AND a chance for the app — iOS wakes it in the background
+    // (not after a force quit, throttled at its own discretion) and the page
+    // fetches what waits. A call line has PushKit for that and stays as it was.
+    ...(kind === 'call' || kind === 'videocall' ? {} : { 'content-available': 1 }),
   };
   if (!quiet) aps.sound = 'default';
   return { pushType: 'alert', priority: '10', body: { aps, _t: 'wakeup', ...extra } };

@@ -208,6 +208,7 @@ try {
   const body = JSON.parse(req?.body || '{}');
   check(Object.keys(body).sort().join(',') === '_t,aps,s', `3 payload keys only aps/_t/s (${Object.keys(body)})`);
   check(body.aps?.alert?.['loc-key'] === 'wakeup_text_generic' && body.aps?.['mutable-content'] === 1, '3 line is the neutral loc-key, mutable-content set');
+  check(body.aps?.['content-available'] === 1, '3 the message line also wakes the app in the background (4892d)');
   const inner = openSeal(body.s);
   check(inner.k === 'message' && inner.t === 1, `3 s opens to the kind and the test mark (${JSON.stringify(inner)})`);
   check(!JSON.stringify(body).includes(me.id), '3 no device id in the payload');
@@ -237,6 +238,12 @@ try {
     const keyless = apnsPayload({ kind: 'family' });
     check(!JSON.stringify(keyless.body).includes('family') && !('s' in keyless.body), '5 without a wake key no kind travels');
     check(!('kind' in sync.body), '5 a background wake carries no kind');
+    // 4892d: a message line also wakes the app in the background, with the blinded pair room.
+    const withRoom = apnsPayload({ kind: 'message', wakeKey: WAKE_KEY, room: { rn: 'NONCE', rt: 'TAG' } });
+    check(withRoom.body.aps['content-available'] === 1 && withRoom.pushType === 'alert', '5 a message line carries content-available');
+    check(withRoom.body.rn === 'NONCE' && withRoom.body.rt === 'TAG', '5 the blinded pair room travels as rn/rt');
+    check(!('rn' in msg.body) && !('rt' in msg.body), '5 no room, no rn/rt');
+    check(apnsPayload({ kind: 'call' }).body.aps['content-available'] === undefined, '5 a call line stays without content-available (PushKit wakes calls)');
   }
   const cfg = { key: privateKey, keyId: 'K', teamId: 'T', origin: ORIGIN, jwt: null, jwtAt: 0 };
   nextAnswer = { status: 400, body: JSON.stringify({ reason: 'BadDeviceToken' }) };

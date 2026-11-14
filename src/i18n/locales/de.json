@@ -2010,7 +2010,6 @@
       "unmark": "Markierung entfernen"
     },
     "delivery": {
-      "inDelivery": "in Zustellung",
       "delivered": "zugestellt",
       "notDelivered": "nicht zugestellt",
       "announceNotDelivered": "Eine Nachricht wurde nicht zugestellt.",

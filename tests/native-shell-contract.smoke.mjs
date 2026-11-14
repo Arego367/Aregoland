@@ -369,8 +369,15 @@ warnPoint(/"ota_staged_version", "ota_check_now" -> call\.resolve\(null\)/.test(
 warnPoint(/plutil -extract app\.security\.csp/.test(read('native/ios/scripts/embed-web-bundle.sh')),
   'the iOS build reads the CSP from tauri.conf.json too');
 const pushWakeSwift = read('native/ios/AregolandShell/PushWake.swift');
-warnPoint(/willPresent[\s\S]*?NotifShared\.openSeal[\s\S]*?payload\["test"\] = "1"[\s\S]*?ShellEvents\.shared\.trigger\("pushWakeup", payload\)[\s\S]*?completionHandler\(\[\]\)/.test(pushWakeSwift),
-  'a wake-up that reaches the iPhone app in front goes into the page as pushWakeup, test as \'1\' like FCM (3489)');
+// 4892d: the fields are read in one place (`wakePayload`), for the front and the background path alike.
+const wakePayloadSwift = pushWakeSwift.slice(pushWakeSwift.indexOf('static func wakePayload'));
+warnPoint(/static func wakePayload[\s\S]*?NotifShared\.openSeal[\s\S]*?payload\["test"\] = "1"[\s\S]*?"rn", "rt", "cn", "ct"/.test(pushWakeSwift)
+  && /willPresent[\s\S]*?PushWake\.wakePayload\(notification\.request\.content\.userInfo\)[\s\S]*?ShellEvents\.shared\.trigger\("pushWakeup", payload\)[\s\S]*?completionHandler\(\[\]\)/.test(wakePayloadSwift),
+  'a wake-up that reaches the iPhone app in front goes into the page as pushWakeup, test as \'1\' like FCM (3489), with the blinded pair room rn/rt (4892d)');
+// 4892d: away from the front, a message line wakes the app in the background and the page fetches.
+warnPoint(/didReceiveRemoteNotification userInfo[\s\S]*?PushWake\.wakePayload\(userInfo\)[\s\S]*?ShellEvents\.shared\.trigger\("pushWakeup", payload\)[\s\S]*?backgroundFetchSeconds[\s\S]*?completionHandler\(\.newData\)/.test(pushWakeSwift)
+  && /<string>remote-notification<\/string>/.test(read('native/ios/AregolandShell/Info.plist')),
+  'a wake-up that reaches the iPhone app in the background goes into the page too, and the app keeps running for the fetch (4892d)');
 
 const voipSwift = read('native/ios/AregolandShell/VoipCalls.swift');
 warnPoint(/func pageTookRing[\s\S]*?claimedRoom = room[\s\S]*?claimedAt = Date\(\)/.test(voipSwift)

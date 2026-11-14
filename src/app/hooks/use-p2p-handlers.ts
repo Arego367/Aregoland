@@ -5881,6 +5881,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       logDiag('push', 'wake-delivery', `source=${source} kind=${kind ?? '-'}`);
       try { getSignalingMux().wake(); } catch { /* Mux noch nicht gebaut — Boot erledigt es */ }
       flushAllPending('wake');
+      // 4892d: someone sent me something — when it lies at my Nest, take it in
+      // this wake window (the sender may be asleep again). The own back-wake
+      // (`deliver`), a read mark (`seen`) and the own-device sync bring nothing
+      // a contact handed in.
+      if (kind !== 'deliver' && kind !== 'seen' && kind !== 'sync') {
+        void import('@/app/lib/nest/nest-sync-bridge').then((m) => m.takeNestMailOnWake()).catch(() => { /* next round */ });
+      }
     };
 
     // 956: Wer will uns erreichen? Der Weckruf trägt seit 956 die (verschleierte)
