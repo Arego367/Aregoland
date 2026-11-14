@@ -136,6 +136,10 @@ function showAbort(reason: unknown): void {
  * Dokument — dagegen hilft von hier aus nichts. Das ist eine ausgesuchte
  * Bewegung und keine Wischgeste; den gemessenen Fall trifft sie nicht.
  *
+ * SEIT 3501aa geht Zurück dabei den Weg der App (wie `browser-back.ts`): der
+ * Riegel legt den Eintrag neu an UND drückt den sichtbaren Zurück-Pfeil. Auf
+ * der Startseite gibt es keinen, die Demo bleibt einfach stehen.
+ *
  * Um die Demo-Kennung in der Adresse kümmert sich der Riegel hier NICHT, obwohl
  * es naheliegt: `keepDemoMarkerInUrl` in `demo-isolation.ts` hängt sie bei jedem
  * `pushState` von selbst wieder an. Gemessen — ein Eintrag, der die Kennung
@@ -148,6 +152,14 @@ function installDemoBackTrap(): void {
   window.history.pushState({ aregolandDemo: true }, "", window.location.href);
   window.addEventListener("popstate", () => {
     window.history.pushState({ aregolandDemo: true }, "", window.location.href);
+    // 3501aa: back inside the demo is the in-app back, as in the real app
+    // (browser-back.ts, left out in the demo): the page presses its visible
+    // back arrow. Before, the trap only held the page where it stood — from
+    // the Alltag opened by a group's „weitere Einträge" back did nothing. On
+    // the start page the router answers false and the demo simply stays: it
+    // still never leaves. The hook is the router App installs
+    // (`installDeviceBack`), so this file keeps its no-app-imports rule.
+    try { window.__aregolandDeviceBack?.(); } catch { /* the page stays */ }
   });
 }
 

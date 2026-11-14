@@ -1150,13 +1150,26 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			# fell in while the screen was still settling). Up to three tries; the
 			# screen is there while its own title and its Anhalten/Weiter show.
 			Need-Dev
-			$standing = { (Find-Node 'Testlauf' $false $true) -and (Find-Node 'Anhalten|Weiter|Angehalten' $false $true) }
+			# 3501aa: the screen's title stands in the header band. After `tap
+			# Weiter` the resumed loop may already have moved on (an open chat,
+			# run 20261114-075333-23620) - a 'Testlauf' text lower down there is
+			# no Testlauf screen, and its row has no arrow to tap.
+			$band = [int]((Screen-Size)[1] * 0.2)
+			$standing = {
+				$t = Find-Node 'Testlauf' $false $true
+				$t -and $t.y -le $band -and (Find-Node 'Anhalten|Weiter|Angehalten' $false $true)
+			}
 			for ($try = 1; $try -le 3 -and (& $standing); $try++) {
 				$title = Find-Node 'Testlauf' $false $true
 				$row = @(Ui-Nodes | Where-Object { $_.click -and $_.vis -and $_.top -le $title.y -and $_.bottom -ge $title.y })
 				$arrow = $row | Where-Object { "$($_.desc) $($_.text)" -match 'Zur.ck|Back' } | Select-Object -First 1
 				if (-not $arrow) { $arrow = $row | Sort-Object { $_.x } | Select-Object -First 1 }
-				if (-not $arrow) { Fail "the Testlauf screen shows no way back in its header" }
+				if (-not $arrow) {
+					# the loop took the screen away while we looked
+					Start-Sleep -Seconds 2
+					if (-not (& $standing)) { break }
+					Fail "the Testlauf screen shows no way back in its header"
+				}
 				Adb shell input tap $arrow.x $arrow.y | Out-Null
 				Start-Sleep -Milliseconds 2500
 				if ($try -gt 1) { Say "  the Testlauf screen still stood - tapped its arrow again ($try)" }
