@@ -96,28 +96,25 @@ export const NOTIF_TEXT_TABLE = {
 export type NotifTextKey = keyof typeof NOTIF_TEXT_TABLE;
 export type NotifTexts = Record<NotifTextKey, string>;
 
-/** Longest text a receiver accepts — a notification line, not a document. */
-export const NOTIF_TEXT_MAX = 300;
-
 /** The German texts — what both receivers show until the page has pushed. */
 export const NOTIF_TEXT_DEFAULTS = Object.fromEntries(
   Object.entries(NOTIF_TEXT_TABLE).map(([k, v]) => [k, v.de]),
 ) as NotifTexts;
 
 /**
- * Lay what was pushed over the German defaults: only known keys, only
- * non-empty strings within {@link NOTIF_TEXT_MAX}; a text whose German carries
- * `%1$s` is only taken if it carries it too (otherwise the name or type would
- * silently drop out of the line). Anything else keeps its German.
+ * 4454bd (ceo 4454be): what the page pushes is already merged — the merge
+ * (known keys, non-empty, within the limit, the placeholder kept) is the
+ * core's (`mergeNotifTexts` in `notif-texts.ts`, card 0 part `delivery`).
+ * The worker takes the pushed table as it is; per key it falls back to the
+ * German only where nothing readable stands (before the first push, or a
+ * store from an older page).
  */
-export function mergeNotifTexts(pushed: unknown): NotifTexts {
+export function withGermanFallback(stored: unknown): NotifTexts {
   const out = { ...NOTIF_TEXT_DEFAULTS };
-  if (!pushed || typeof pushed !== "object") return out;
+  if (!stored || typeof stored !== "object") return out;
   for (const key of Object.keys(NOTIF_TEXT_TABLE) as NotifTextKey[]) {
-    const v = (pushed as Record<string, unknown>)[key];
-    if (typeof v !== "string" || !v.trim() || v.length > NOTIF_TEXT_MAX) continue;
-    if (NOTIF_TEXT_DEFAULTS[key].includes("%1$s") && !v.includes("%1$s")) continue;
-    out[key] = v;
+    const v = (stored as Record<string, unknown>)[key];
+    if (typeof v === "string") out[key] = v;
   }
   return out;
 }

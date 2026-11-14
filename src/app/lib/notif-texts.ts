@@ -13,7 +13,8 @@
 
 import i18n, { i18nReady } from "@/i18n/i18n";
 import { nativeSetNotifTexts } from "@/app/lib/native/bridge";
-import { NOTIF_TEXT_TABLE, type NotifTextKey } from "@/app/lib/notif-text-table";
+import { NOTIF_TEXT_DEFAULTS, NOTIF_TEXT_TABLE, type NotifTextKey, type NotifTexts } from "@/app/lib/notif-text-table";
+import { deliveryAsk } from "@/app/lib/core/delivery-core";
 
 /** The texts of the loaded language, placeholders as `%1$s`. */
 export function computeNotifTexts(): Partial<Record<NotifTextKey, string>> {
@@ -26,8 +27,25 @@ export function computeNotifTexts(): Partial<Record<NotifTextKey, string>> {
   return out;
 }
 
+/**
+ * 4454bd: lay pushed texts over the German defaults — the core's merge
+ * (card 0 part `delivery`, `transport::delivery::tap`): only known keys, only
+ * non-empty texts within the limit, a text whose German carries `%1$s` only
+ * with it. The receivers get its outcome and take it as it is.
+ */
+export function mergeNotifTexts(pushed: unknown): NotifTexts {
+  let text: string | undefined;
+  try { text = JSON.stringify(pushed); } catch { text = undefined; }
+  return deliveryAsk<NotifTexts>({ q: "ntTexts", defaults: Object.entries(NOTIF_TEXT_DEFAULTS), pushed: text ?? null });
+}
+
+/** The longest text a receiver accepts (the core's number). */
+export function notifTextMax(): number {
+  return deliveryAsk<number>({ q: "ntTextMax" });
+}
+
 export function syncNotifTextsToBackground(): void {
-  const payload = JSON.stringify(computeNotifTexts());
+  const payload = JSON.stringify(mergeNotifTexts(computeNotifTexts()));
   try {
     nativeSetNotifTexts(payload);
   } catch {

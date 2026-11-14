@@ -223,10 +223,9 @@ src/app/lib/node-grant-duty.ts	MIXED	40	to move: founder grant duty: throttle, w
 src/app/lib/node-mls.ts	MIXED	40	to move: node key package offers, welcome handling
 src/app/lib/notif-capability.ts	GLUE	0	platform: platform notif capability
 src/app/lib/notif-permission-ask.ts	GLUE	0	platform: permission dialog
-src/app/lib/notif-text-table.ts	MIXED	15	to move: pushed-text validation/merge
-src/app/lib/notif-texts.ts	VIEW	0	screens: texts to background
+src/app/lib/notif-text-table.ts	GLUE	0	the notification text table (data: keys, i18n sources, German fallbacks), the worker's German fallback per key and the placeholder fill — shared with the service worker, which has no core; the merge of pushed texts is the core's (4454bd, ceo 4454be option B)
 src/app/lib/notification-outdated-notice.ts	GLUE	0	platform: outdated target notice
-src/app/lib/notification-target.ts	LOGIC	50	to move: what the service worker shares (coarse target per wake kind, reminder-id target, transport form) — 4454bd after ceo 4454bc; the page side is on the core since 4454ay (notification-tap.ts)
+src/app/lib/notification-target.ts	GLUE	0	runs in the service worker, which has no core: the coarse target per wake kind, the reminder-id target and the transport form the worker needs for the first tap after a cold start (ceo 4454be option A); the page side is on the core (notification-tap.ts, 4454ay)
 src/app/lib/nudge-copy.ts	VIEW	0	screens: nudge texts
 src/app/lib/number-field-format.ts	VIEW	0	screens: number format
 src/app/lib/olm/one-to-one.ts	LOGIC	50	to move: choose Olm vs Signal per target

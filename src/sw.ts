@@ -15,7 +15,7 @@ import {
 // no imports of its own.
 import {
   NOTIF_TEXT_DEFAULTS,
-  mergeNotifTexts,
+  withGermanFallback,
   fillNotifText,
   type NotifTexts,
 } from "@/app/lib/notif-text-table";
@@ -651,7 +651,7 @@ async function loadNotifTexts(): Promise<NotifTexts> {
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
     });
-    return mergeNotifTexts(stored);
+    return withGermanFallback(stored);
   } catch {
     return { ...NOTIF_TEXT_DEFAULTS };
   }

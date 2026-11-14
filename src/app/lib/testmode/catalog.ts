@@ -12,8 +12,8 @@
  */
 
 import { groupMemberShareAnswer } from '@/app/lib/share-consent';
-import { computeNotifTexts } from '@/app/lib/notif-texts';
-import { mergeNotifTexts, NOTIF_TEXT_DEFAULTS, NOTIF_TEXT_MAX, NOTIF_TEXT_TABLE, type NotifTextKey } from '@/app/lib/notif-text-table';
+import { NOTIF_TEXT_DEFAULTS, NOTIF_TEXT_TABLE, type NotifTextKey } from '@/app/lib/notif-text-table';
+import { computeNotifTexts, mergeNotifTexts, notifTextMax } from '@/app/lib/notif-texts';
 import { decryptFromSender, encryptForRecipient } from '@/app/lib/cross-owner-crypto';
 import { holdListenLatchWatch, isListening, listenLatchFailure, listenLatchReasonKeys } from '@/app/lib/listen-latch';
 import { acceptedFolderProviders } from '@/app/lib/cloud-api';
@@ -7473,7 +7473,7 @@ const notifTexts = scenarioOf({
       for (const k of keys) {
         const de = NOTIF_TEXT_DEFAULTS[k];
         if (!de?.trim()) throw new Error(`${k}: kein deutscher Text`);
-        if (de.length > NOTIF_TEXT_MAX) throw new Error(`${k}: deutscher Text länger als ${NOTIF_TEXT_MAX}`);
+        if (de.length > notifTextMax()) throw new Error(`${k}: deutscher Text länger als ${notifTextMax()}`);
       }
     });
     await ctx.step('current', async () => {
@@ -7491,7 +7491,7 @@ const notifTexts = scenarioOf({
       const plain = keys.find((k) => !NOTIF_TEXT_DEFAULTS[k].includes('%1$s'));
       if (!withArg || !plain) throw new Error('Tabelle ohne Text mit und ohne Platzhalter');
       const merged = mergeNotifTexts({
-        [plain]: 'x'.repeat(NOTIF_TEXT_MAX + 1),
+        [plain]: 'x'.repeat(notifTextMax() + 1),
         [withArg]: 'ohne Platzhalter',
         unknown_key: 'fremd',
       });

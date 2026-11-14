@@ -369,7 +369,7 @@ impl Delivery {
                 Some(t) => t,
                 None => return Err(bad("unknown question")),
             },
-            "ntNames" | "ntDecode" | "ntBuild" | "ntVerdict" | "ntStart" => match super::delivery_tap::query(what.as_str(), o)? {
+            "ntNames" | "ntDecode" | "ntBuild" | "ntVerdict" | "ntStart" | "ntTexts" | "ntTextMax" => match super::delivery_tap::query(what.as_str(), o)? {
                 Some(t) => t,
                 None => return Err(bad("unknown question")),
             },

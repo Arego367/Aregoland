@@ -115,6 +115,31 @@ pub fn query(what: &str, o: &O) -> Result<Option<String>, CoreError> {
             only(o, &["q"], "ntNames")?;
             format!("{{\"ttlMs\":{},\"coarseTtlMs\":{},\"freshMs\":{}}}", js_num(TAP_TTL_MS), js_num(COARSE_TAP_TTL_MS), js_num(MESSAGE_TARGET_FRESH_MS))
         }
+        "ntTexts" => {
+            only(o, &["q", "defaults", "pushed"], "ntTexts")?;
+            let defaults: Vec<(String, String)> = o
+                .get("defaults")
+                .and_then(Value::as_array)
+                .ok_or_else(|| bad("defaults"))?
+                .iter()
+                .map(|p| match p.as_array().map(Vec::as_slice) {
+                    Some([Value::String(k), Value::String(v)]) => Ok((k.clone(), v.clone())),
+                    _ => Err(bad("defaults")),
+                })
+                .collect::<Result<_, _>>()?;
+            let pushed = match o.get("pushed") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(t)) => js::parse(t),
+                _ => return Err(bad("pushed")),
+            };
+            let merged = tap::merge_texts(&defaults, pushed.as_ref());
+            let members: Vec<String> = merged.iter().map(|(k, v)| format!("{}:{}", js::stringify(&Json::Str(k.clone())), js::stringify(&Json::Str(v.clone())))).collect();
+            format!("{{{}}}", members.join(","))
+        }
+        "ntTextMax" => {
+            only(o, &["q"], "ntTextMax")?;
+            tap::NOTIF_TEXT_MAX.to_string()
+        }
         "ntDecode" => {
             only(o, &["q", "raw", "form"], "ntDecode")?;
             let raw = match o.get("raw") {

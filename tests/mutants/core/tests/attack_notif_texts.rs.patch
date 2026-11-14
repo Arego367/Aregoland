@@ -1,0 +1,12 @@
+diff --git a/core/src/transport/delivery/tap.rs b/core/src/transport/delivery/tap.rs
+--- a/core/src/transport/delivery/tap.rs
++++ b/core/src/transport/delivery/tap.rs
+@@ -338,7 +338,7 @@
+         if js_trim(v).is_empty() || v.encode_utf16().count() > NOTIF_TEXT_MAX {
+             continue;
+         }
+-        if de.contains("%1$s") && !v.contains("%1$s") {
++        if false && de.contains("%1$s") && !v.contains("%1$s") /* mutant 4454bd: a text may drop the name out of the line */ {
+             continue;
+         }
+         *de = v.to_string();

@@ -320,3 +320,38 @@ pub fn start(target: &Json, chats: &[ChatRow], now: f64) -> (Option<&'static str
     };
     (s, None, resolved)
 }
+
+/// The longest text a notification receiver accepts — a line, not a document
+/// (2958). Counted as JavaScript counts a string (UTF-16 units).
+pub const NOTIF_TEXT_MAX: usize = 300;
+
+/// `mergeNotifTexts` (2958, 4454bd): the texts the page pushed laid over the
+/// German defaults — only known keys, only non-empty texts within
+/// [`NOTIF_TEXT_MAX`]; a text whose German carries `%1$s` only if it carries it
+/// too (else the name or type would silently drop out of the line). Anything
+/// else keeps its German. `defaults` in the table's order; `pushed` as parsed.
+pub fn merge_texts(defaults: &[(String, String)], pushed: Option<&Json>) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = defaults.to_vec();
+    let Some(p @ (Json::Obj(_) | Json::Arr(_))) = pushed else { return out };
+    for (key, de) in out.iter_mut() {
+        let Some(v) = p.field(key).and_then(Json::str) else { continue };
+        if js_trim(v).is_empty() || v.encode_utf16().count() > NOTIF_TEXT_MAX {
+            continue;
+        }
+        if de.contains("%1$s") && !v.contains("%1$s") {
+            continue;
+        }
+        *de = v.to_string();
+    }
+    out
+}
+
+/// `String.prototype.trim` (ECMAScript's WhiteSpace and LineTerminator).
+fn js_trim(s: &str) -> &str {
+    s.trim_matches(|c: char| {
+        matches!(
+            c,
+            '\u{9}' | '\u{a}' | '\u{b}' | '\u{c}' | '\u{d}' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}'
+        )
+    })
+}

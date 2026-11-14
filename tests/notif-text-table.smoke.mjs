@@ -13,9 +13,11 @@ import { readFileSync, readdirSync } from 'fs';
 import {
   NOTIF_TEXT_TABLE,
   NOTIF_TEXT_DEFAULTS,
-  mergeNotifTexts,
   fillNotifText,
+  withGermanFallback,
 } from '../src/app/lib/notif-text-table.ts';
+// 4454bd: the merge is the core's; the page pushes its outcome.
+const { mergeNotifTexts } = await import('../src/app/lib/notif-texts.ts');
 
 let failed = 0;
 function ok(cond, msg) {
@@ -66,6 +68,10 @@ console.log('\n— What the receivers accept —');
   ok(m.sw_quiet_body === NOTIF_TEXT_DEFAULTS.sw_quiet_body, 'an overlong text keeps the German');
   ok(mergeNotifTexts(null).call_accept === 'Annehmen' && mergeNotifTexts('x').call_accept === 'Annehmen', 'nothing stored → German');
   ok(fillNotifText(m.missed_call_from, 'Ana') === 'Missed call from Ana', 'the placeholder is filled');
+  // 4454bd: the worker takes the pushed (already merged) table as it is; German only where nothing readable stands
+  const w = withGermanFallback({ call_accept: 'Accept', call_decline: 7, unknown_key: 'x' });
+  ok(w.call_accept === 'Accept' && w.call_decline === NOTIF_TEXT_DEFAULTS.call_decline && !('unknown_key' in w), 'the worker takes the pushed table, German per missing key');
+  ok(withGermanFallback(null).call_accept === 'Annehmen', 'the worker before the first push: German');
 }
 
 console.log('\n— The service worker builds from the table, not from fixed German —');
