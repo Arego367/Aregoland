@@ -99,6 +99,13 @@ pub enum Query {
     GroupCreateFits { req: String },
     /// TS `sendGroupCreateWithdrawal`'s notice.
     GroupCreateWithdrawal { id: String },
+    /// TS `loadPendingChildCalendarInviteRequests`, as JSON text (4456ae).
+    CalendarInvites,
+    /// TS `requestCalendarInviteApproval`'s payload — the place and then the
+    /// title give way to fit the envelope — or `null` when nothing fits.
+    CalendarInviteAsk { inv: String },
+    /// TS `sendCalendarInviteWithdrawal`'s notice.
+    CalendarInviteWithdrawal { id: String },
 }
 
 #[derive(Debug, Clone)]
@@ -137,6 +144,14 @@ pub enum Action {
     GroupCreateWithdraw { child: String, request: String },
     /// TS `dropAnsweredChildRequests(devices)`: `{count, saved}` — the inboxes written.
     Sweep { devices: Vec<String> },
+    /// TS `addPendingChildCalendarInviteRequest(childId, msg)`: `{entry, saved}`, `entry` null when it does not hold (4456ae).
+    CalendarInviteAdd { child: String, msg: String, answers: Option<Value> },
+    /// TS `markPendingChildCalendarInviteRequestAnswered`: `{saved}`.
+    CalendarInviteMark { id: String, now: f64 },
+    /// TS `removePendingChildCalendarInviteRequest`: `{saved}`.
+    CalendarInviteRemove { id: String },
+    /// TS `withdrawPendingChildCalendarInviteRequest`: `{saved}`.
+    CalendarInviteWithdraw { child: String, event: String },
 }
 
 impl Query {
@@ -157,6 +172,9 @@ impl Query {
             "spaceJoins" => Query::SpaceJoins,
             "groupJoins" => Query::GroupJoins,
             "groupCreates" => Query::GroupCreates,
+            "calendarInvites" => Query::CalendarInvites,
+            "calendarInviteAsk" => Query::CalendarInviteAsk { inv: m.string("inv")? },
+            "calendarInviteWithdrawal" => Query::CalendarInviteWithdrawal { id: m.string("id")? },
             "groupCreateAsk" => Query::GroupCreateAsk { req: m.string("req")? },
             "groupCreateFits" => Query::GroupCreateFits { req: m.string("req")? },
             "groupCreateWithdrawal" => Query::GroupCreateWithdrawal { id: m.string("id")? },
@@ -182,6 +200,19 @@ impl Action {
             "mark" => {
                 m.opt_value("answers")?;
                 Action::Mark { from: m.opt_value("from")?.unwrap_or(Value::Null), kind: m.opt_value("kind")?.unwrap_or(Value::Null), now: m.number("now")? }
+            }
+            "calendarInviteAdd" => Action::CalendarInviteAdd { child: m.string("child")?, msg: m.string("msg")?, answers: m.opt_value("answers")? },
+            "calendarInviteMark" => {
+                m.opt_value("answers")?;
+                Action::CalendarInviteMark { id: m.string("id")?, now: m.number("now")? }
+            }
+            "calendarInviteRemove" => {
+                m.opt_value("answers")?;
+                Action::CalendarInviteRemove { id: m.string("id")? }
+            }
+            "calendarInviteWithdraw" => {
+                m.opt_value("answers")?;
+                Action::CalendarInviteWithdraw { child: m.string("child")?, event: m.string("event")? }
             }
             "groupCreateAdd" => Action::GroupCreateAdd { req: m.string("req")?, answers: m.opt_value("answers")? },
             "groupCreateMark" => {
@@ -613,6 +644,14 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
             o.set("from_public_key_jwk", r.get("fromPublicKeyJwk").cloned().unwrap_or(Jv::Null));
             json!(Jv::Obj(o).text())
         }
+        Query::CalendarInvites => json!(Jv::Arr(inbox_list(cx, &keys::AREGOLAND_PARENT_CALENDAR_INVITE_INBOX)).text()),
+        Query::CalendarInviteAsk { inv } => calendar_invite_ask(&parse(&inv)?).map_or(Value::Null, |p| json!(p.text())),
+        Query::CalendarInviteWithdrawal { id } => {
+            let mut o = Jv::obj();
+            o.set("t", Jv::s("calendar_invite_withdrawn"));
+            o.set("event_id", relay_cap(Some(&Jv::s(&id)), MAX_ID));
+            json!(Jv::Obj(o).text())
+        }
         Query::GroupCreates => json!(Jv::Arr(list(cx, &keys::AREGOLAND_PARENT_GROUP_CREATE_INBOX)).text()),
         Query::GroupCreateAsk { req } => json!(group_create_ask(&parse(&req)?)?.text()),
         Query::GroupCreateFits { req } => json!(super::guardian_relay::fits(Some(&group_create_ask(&parse(&req)?)?.text()))),
@@ -677,6 +716,27 @@ pub fn act(fw: &mut Forwards, cx: &Context, a: Action) -> Result<(Value, bool), 
                     json!({ "go": true })
                 }
             }
+        }
+        Action::CalendarInviteAdd { child, msg, answers } => {
+            let mut ask = Ask::new(answers).map_err(CoreError::Format)?;
+            let msg = parse(&msg)?;
+            let run = calendar_invite_add(cx, &mut ask, &child, &msg);
+            ask.finish(run)?
+        }
+        Action::CalendarInviteMark { id, now } => json!({ "saved": mark_answered(cx, &keys::AREGOLAND_PARENT_CALENDAR_INVITE_INBOX, &id, now)? }),
+        Action::CalendarInviteRemove { id } => {
+            remove_card(cx, &keys::AREGOLAND_PARENT_CALENDAR_INVITE_INBOX, &id)?;
+            json!({ "saved": true })
+        }
+        Action::CalendarInviteWithdraw { child, event } => {
+            let key = &keys::AREGOLAND_PARENT_CALENDAR_INVITE_INBOX;
+            let cards = inbox_list(cx, key);
+            let rest: Vec<Jv> = cards.iter().filter(|r| !(r.get("childId").is_some_and(|c| c.is_str(&child)) && r.get("eventId").is_some_and(|e| e.is_str(&event)))).cloned().collect();
+            let saved = rest.len() != cards.len();
+            if saved {
+                let _ = cx.store.put(key, Jv::Arr(rest).text().as_bytes());
+            }
+            json!({ "saved": saved })
         }
         Action::GroupCreateAdd { req, answers } => {
             let mut ask = Ask::new(answers).map_err(CoreError::Format)?;
@@ -816,7 +876,7 @@ fn space_join_add(cx: &Context, ask: &mut Ask, req: &Jv) -> Run<Value> {
 
 /// TS `markPending…Answered`: only an open card, stamped once; `true` when saved.
 fn mark_answered(cx: &Context, key: &LocalKey, id: &str, now: f64) -> Result<bool, CoreError> {
-    let cards = list(cx, key);
+    let cards = inbox_list(cx, key);
     let mut open = false;
     for r in &cards {
         if prop(Some(r), "id")?.is_some_and(|v| v.is_str(id)) && !r.get("answeredAt").is_some_and(Jv::truthy) {
@@ -844,7 +904,7 @@ fn mark_answered(cx: &Context, key: &LocalKey, id: &str, now: f64) -> Result<boo
 /// TS `removePending…`: the list without the card, written always.
 fn remove_card(cx: &Context, key: &LocalKey, id: &str) -> Result<(), CoreError> {
     let mut rest = Vec::new();
-    for r in list(cx, key) {
+    for r in inbox_list(cx, key) {
         if !prop(Some(&r), "id")?.is_some_and(|v| v.is_str(id)) {
             rest.push(r);
         }
@@ -1100,7 +1160,7 @@ fn sweep(cx: &Context, devices: &[String]) -> Result<Value, CoreError> {
     ];
     let (mut count, mut saved) = (0usize, Vec::new());
     for (name, key, tag, member) in inboxes {
-        let cards = list(cx, &key);
+        let cards = inbox_list(cx, &key);
         let mut rest = Vec::new();
         for r in &cards {
             let gone = prop(Some(r), "answeredAt")?.is_some_and(Jv::truthy) && !held.contains(&format!("{tag}:{}", lossy(&to_js_string(r.get(member)))));
@@ -1116,4 +1176,170 @@ fn sweep(cx: &Context, devices: &[String]) -> Result<Value, CoreError> {
         saved.push(name);
     }
     Ok(json!({ "count": count, "saved": saved }))
+}
+
+// ── An appointment invitation for a child under 12 (4175; 4456ae) ──────────
+
+/// `MAX_TITLE_LEN`, `MAX_ADDRESS_LEN`; a custom duration at most 31 days.
+const TITLE: usize = 120;
+const ADDRESS: usize = 120;
+const MAX_MINUTES: f64 = 60.0 * 24.0 * 31.0;
+
+/// An inbox as the web reads it: the calendar invitations only as entries
+/// with a text child and appointment id (`loadPendingChildCalendarInviteRequests`,
+/// what the next write keeps), every other inbox as it lies.
+fn inbox_list(cx: &Context, key: &LocalKey) -> Vec<Jv> {
+    let all = list(cx, key);
+    if key.name() != keys::AREGOLAND_PARENT_CALENDAR_INVITE_INBOX.name() {
+        return all;
+    }
+    all.into_iter().filter(|r| r.truthy() && is_text(r.get("childId")) && is_text(r.get("eventId"))).collect()
+}
+
+/// `typeof v === "string" && v ? v.slice(0, max) : undefined`.
+fn opt_text(v: Option<&Jv>, max: usize) -> Option<Jv> {
+    match v {
+        Some(Jv::Str(s)) if !s.is_empty() => Some(cut(s, max)),
+        _ => None,
+    }
+}
+
+/// `Number(v)` for the values a message carries.
+fn js_number(v: Option<&Jv>) -> f64 {
+    match v {
+        None => f64::NAN,
+        Some(Jv::Null) => 0.0,
+        Some(Jv::Bool(b)) => f64::from(u8::from(*b)),
+        Some(Jv::Num(n)) => *n,
+        Some(Jv::Str(s)) => {
+            let t = lossy(s);
+            let t = t.trim();
+            if t.is_empty() {
+                0.0
+            } else if let Some(h) = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) {
+                i64::from_str_radix(h, 16).map_or(f64::NAN, |n| n as f64)
+            } else if t == "Infinity" || t == "+Infinity" {
+                f64::INFINITY
+            } else if t == "-Infinity" {
+                f64::NEG_INFINITY
+            } else if t.chars().all(|c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '+' | '-')) {
+                t.parse::<f64>().unwrap_or(f64::NAN)
+            } else {
+                f64::NAN
+            }
+        }
+        Some(Jv::Arr(a)) => match a.as_slice() {
+            [] => 0.0,
+            [one] => js_number(Some(&Jv::Str(to_js_string(Some(one))))),
+            _ => f64::NAN,
+        },
+        Some(Jv::Obj(_)) => f64::NAN,
+    }
+}
+
+/// `/^\d{4}-\d{2}-\d{2}$/` on a text.
+fn is_day(v: Option<&Jv>) -> bool {
+    let Some(s) = v.and_then(Jv::as_str) else { return false };
+    let d = |u: u16| (u16::from(b'0')..=u16::from(b'9')).contains(&u);
+    s.len() == 10 && s.iter().enumerate().all(|(i, &u)| if i == 4 || i == 7 { u == u16::from(b'-') } else { d(u) })
+}
+
+/// TS `addPendingChildCalendarInviteRequest`: the same version stays as it
+/// is, a changed version replaces the card; `null` when it does not hold.
+fn calendar_invite_add(cx: &Context, ask: &mut Ask, child: &str, msg: &Jv) -> Run<Value> {
+    let none = Ok(json!({ "entry": null, "saved": false }));
+    let event = relay_cap(msg.get("event_id"), MAX_ID);
+    let inviter = relay_cap(msg.get("inviter_id"), MAX_ID);
+    let digest = msg.get("invite_digest").filter(|d| is_digest(Some(d))).cloned();
+    let date = msg.get("date").filter(|d| is_day(Some(d))).cloned();
+    let empty = |v: &Jv| v.as_str().is_some_and(<[u16]>::is_empty);
+    let (Some(digest), Some(date)) = (digest, date) else { return none };
+    if child.is_empty() || empty(&event) || empty(&inviter) {
+        return none;
+    }
+    let key = &keys::AREGOLAND_PARENT_CALENDAR_INVITE_INBOX;
+    let cards = inbox_list(cx, key);
+    let pair = |r: &Jv| r.get("childId").is_some_and(|c| c.is_str(child)) && r.get("eventId").is_some_and(|e| e.strict_eq(&event));
+    if let Some(same) = cards.iter().find(|r| pair(r)) {
+        if same.get("inviteDigest").is_some_and(|d| d.strict_eq(&digest)) {
+            return Ok(json!({ "entry": same.text(), "saved": false }));
+        }
+    }
+    let minutes = js_number(msg.get("custom_duration_minutes"));
+    let drawn = ask.rid("calreq");
+    ask.check()?;
+    let id = Jv::Str(drawn.ok_or_else(|| CoreError::Format("parent inbox: the drawn id is no text".into()))?);
+    let mut o = Jv::obj();
+    o.set("id", id);
+    o.set("childId", Jv::s(child));
+    o.set("eventId", event.clone());
+    o.set("title", relay_cap(msg.get("title"), TITLE));
+    o.set("date", date);
+    for (k, v) in [
+        ("startTime", opt_text(msg.get("start_time"), 5)),
+        ("duration", opt_text(msg.get("duration"), 16)),
+        ("customDurationMinutes", (minutes.is_finite() && minutes > 0.0).then(|| Jv::Num(minutes.min(MAX_MINUTES)))),
+        ("endDate", opt_text(msg.get("end_date"), 10)),
+        ("address", opt_text(msg.get("address"), ADDRESS)),
+    ] {
+        if let Some(v) = v {
+            o.set(k, v);
+        }
+    }
+    o.set("inviterId", inviter);
+    o.set("inviterName", relay_cap(msg.get("inviter_name"), MAX_NAME));
+    if let Some(g) = opt_text(msg.get("group_name"), GROUP_NAME) {
+        o.set("groupName", g);
+    }
+    o.set("inviteDigest", digest);
+    o.set("requestedAt", Jv::Num(cx.clock.now() as f64));
+    let entry = Jv::Obj(o);
+    let mut rest: Vec<Jv> = cards.iter().filter(|r| !pair(r)).cloned().collect();
+    rest.push(entry.clone());
+    let _ = cx.store.put(key, Jv::Arr(cap_inbox(rest)).text().as_bytes());
+    Ok(json!({ "entry": entry.text(), "saved": true }))
+}
+
+/// TS `requestCalendarInviteApproval`'s payload: the place and then the
+/// title give way when the envelope is too small — the day, the time and
+/// who invites never do.
+fn calendar_invite_ask(inv: &Jv) -> Option<Jv> {
+    let title = relay_cap(inv.get("title"), TITLE);
+    let address = inv.get("address").filter(|a| a.truthy()).map(|a| relay_cap(Some(a), ADDRESS));
+    let short = cut(title.as_str().unwrap_or(&[]), 40);
+    let build = |title: &Jv, address: Option<&Jv>| {
+        let mut o = Jv::obj();
+        o.set("t", Jv::s("calendar_invite_request"));
+        o.set("event_id", relay_cap(inv.get("eventId"), MAX_ID));
+        o.set("title", title.clone());
+        if let Some(d) = inv.get("date") {
+            o.set("date", d.clone());
+        }
+        let truthy = |k: &str| inv.get(k).filter(|v| v.truthy());
+        if let Some(v) = truthy("startTime") {
+            o.set("start_time", relay_cap(Some(v), 5));
+        }
+        if let Some(v) = truthy("duration") {
+            o.set("duration", relay_cap(Some(v), 16));
+        }
+        if let Some(v) = truthy("customDurationMinutes") {
+            o.set("custom_duration_minutes", v.clone());
+        }
+        if let Some(v) = truthy("endDate") {
+            o.set("end_date", relay_cap(Some(v), 10));
+        }
+        if let Some(a) = address.filter(|a| a.truthy()) {
+            o.set("address", a.clone());
+        }
+        o.set("inviter_id", relay_cap(inv.get("organizerDeviceId"), MAX_ID));
+        o.set("inviter_name", relay_cap(inv.get("organizerName"), MAX_NAME));
+        if let Some(v) = truthy("groupName") {
+            o.set("group_name", relay_cap(Some(v), GROUP_NAME));
+        }
+        if let Some(d) = inv.get("digest") {
+            o.set("invite_digest", d.clone());
+        }
+        Jv::Obj(o)
+    };
+    [build(&title, address.as_ref()), build(&title, None), build(&short, None)].into_iter().find(|p| super::guardian_relay::fits(Some(&p.text())))
 }

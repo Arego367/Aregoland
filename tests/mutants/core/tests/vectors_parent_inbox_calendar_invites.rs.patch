@@ -1,0 +1,11 @@
+--- a/core/src/cards/account/parent_inbox.rs
++++ b/core/src/cards/account/parent_inbox.rs
+@@ -1241,7 +1241,7 @@
+ fn is_day(v: Option<&Jv>) -> bool {
+     let Some(s) = v.and_then(Jv::as_str) else { return false };
+     let d = |u: u16| (u16::from(b'0')..=u16::from(b'9')).contains(&u);
+-    s.len() == 10 && s.iter().enumerate().all(|(i, &u)| if i == 4 || i == 7 { u == u16::from(b'-') } else { d(u) })
++    s.len() >= 10 && s.iter().take(10).enumerate().all(|(i, &u)| if i == 4 || i == 7 { u == u16::from(b'-') } else { d(u) }) // mutant 4456ae: a day with a time counts
+ }
+ 
+ /// TS `addPendingChildCalendarInviteRequest`: the same version stays as it

@@ -30,12 +30,18 @@
  *
  * Fail-closed: ohne den signierten Verwalter-Freigabe-Pfad kommt nie ein Kontakt
  * beim Kind durch — der Bridge-Weg stellt nur die Sichtbarkeit beim Verwalter her.
+ *
+ * Since cover 4456 (pieces i, aa–ae) every rule of it is the core's (card 2's
+ * part `parentInbox`, `core/src/cards/account/parent_inbox.rs`), asked in the
+ * adapters `parent-inbox-requests.ts`, `-forwarding.ts`, `-space-joins.ts`,
+ * `-group-joins.ts`, `-group-creates.ts` and `-calendar-invites.ts`. This file
+ * is glue: the types, the keys declared at the door, the two bounds other
+ * files name (`MAX_ID_LEN`, `MAX_GROUP_CREATE_MEMBERS` — the core enforces
+ * both), and the re-exports.
  */
 
-import { wireName, type ShareableName } from "@/app/lib/shareable-name";
-
-import { guardianRelayPayloadFits } from "@/app/lib/guardian-relay-crypto";
-import { writeLocal, localKey, readLocalList } from "@/app/lib/local-store";
+import type { ShareableName } from "@/app/lib/shareable-name";
+import { localKey } from "@/app/lib/local-store";
 
 /** Declared at the door; the core reads and writes it (4456i). */
 export const INBOX_KEY = localKey("aregoland_parent_inbox", {
@@ -45,26 +51,15 @@ export const INBOX_KEY = localKey("aregoland_parent_inbox", {
 
 /** Längen-Grenzen der Bridge-Felder. Bis 812 kürzte der Server sie — er sieht sie jetzt nicht mehr. */
 export const MAX_ID_LEN = 64;
-const MAX_NAME_LEN = 80;
-/**
- * 2950ah: a GROUP name is part of the roster digest the guardian signs
- * (`groupJoinRosterDigest`), and the child computes it from the full name it
- * holds. Cut to 80 here, a longer name gave the two sides different digests for
- * good. Same bound as the wire check (`acceptGroupName`, 200).
- */
-const MAX_GROUP_NAME_LEN = 200;
-// 4456ab: the blob's and the bundle's bounds (`MAX_SEALED_LEN` 4096,
-// `MAX_RELAY_PLAIN_LEN` 5000) are the core's, `parent_inbox.rs`.
-
-function cap(value: unknown, max: number): string {
-  return String(value ?? "").slice(0, max);
-}
+// 4456i–ae: every other bound of the bridge fields (names 80, group names 200
+// — 2950ah, the roster digest is signed over the full name —, titles and places
+// 120, the sealed blob 4096, blob and bundle 5000) is the core's, `parent_inbox.rs`.
 
 // 4456aa: what goes to the guardians — the tier's gate, each report's payload,
 // the once-a-day mark, whether a report waits and the reason the child reads —
 // is the core's (card 2's part `parentInbox`), asked in `parent-inbox-forwarding.ts`.
 import {
-  guardianRelayWaits, guardianAskReasonKey, sendGuardianRelay, forwardStrangerRequestToGuardians,
+  guardianRelayWaits, guardianAskReasonKey, forwardStrangerRequestToGuardians,
   requestContactApproval, notifyGuardiansIfChildCloudService, type GuardianRelaySent,
 } from "@/app/lib/parent-inbox-forwarding";
 export {
@@ -161,30 +156,8 @@ export {
 };
 
 
-/**
- * 2943 D13: Caps for what a child's device relays into the guardian's inbox.
- * A list keeps at most {@link INBOX_PER_CHILD_MAX} entries per child (the
- * oldest go first) and {@link INBOX_TOTAL_MAX} overall — a flood from one
- * device fills no storage. (The text bound, 200, is the core's since 4456ab.)
- */
-const INBOX_PER_CHILD_MAX = 50;
-const INBOX_TOTAL_MAX = 300;
-
-// 2943 D13: an answered card whose yes still waits here answers a repeat — the
-// core's (`held` in `parent_inbox.rs`), with the delivery queue read there.
-
-
-function capInbox<T extends { childId: string }>(list: T[]): T[] {
-  const perChild = new Map<string, number>();
-  const kept: T[] = [];
-  for (let i = list.length - 1; i >= 0; i--) {
-    const n = perChild.get(list[i].childId) ?? 0;
-    if (n >= INBOX_PER_CHILD_MAX || kept.length >= INBOX_TOTAL_MAX) continue;
-    perChild.set(list[i].childId, n + 1);
-    kept.push(list[i]);
-  }
-  return kept.reverse();
-}
+// 2943 D13: the inboxes' caps (50 per child, 300 in all) and the held yes that
+// answers a repeat are the core's (`cap_inbox`, `held` in `parent_inbox.rs`).
 
 // ── Haus-Beitritts-Bitten eines FSK-<12-Kindes (Aufgabe 1129a) ───────────────
 
@@ -411,13 +384,11 @@ export {
 // comes back through the delivery queue; a no stays here — the child keeps
 // nothing shown, and the inviter learns nothing (P9).
 
-const CALENDAR_INVITE_INBOX_KEY = localKey("aregoland_parent_calendar_invite_inbox", {
+/** Declared at the door; the core reads and writes it (4456ae). */
+export const CALENDAR_INVITE_INBOX_KEY = localKey("aregoland_parent_calendar_invite_inbox", {
   travels: "sender",
   how: "Das Kind-Gerät schickt die Termin-Einladung an jedes Verwalter-Gerät.",
 });
-
-const MAX_TITLE_LEN = 120;
-const MAX_ADDRESS_LEN = 120;
 
 export interface PendingChildCalendarInviteRequest {
   id: string;
@@ -441,110 +412,16 @@ export interface PendingChildCalendarInviteRequest {
   answeredAt?: number;
 }
 
-export function loadPendingChildCalendarInviteRequests(): PendingChildCalendarInviteRequest[] {
-  return readLocalList<PendingChildCalendarInviteRequest>(CALENDAR_INVITE_INBOX_KEY)
-    .filter((r) => !!r && typeof r.childId === "string" && typeof r.eventId === "string");
-}
-
-function saveCalendarInviteInbox(list: PendingChildCalendarInviteRequest[]): void {
-  writeLocal(CALENDAR_INVITE_INBOX_KEY, JSON.stringify(list));
-  window.dispatchEvent(new CustomEvent("aregoland-parent-calendar-invite-inbox-updated"));
-}
-
-const optText = (v: unknown, max: number): string | undefined =>
-  typeof v === "string" && v ? v.slice(0, max) : undefined;
-
-/**
- * Files the request of one child about one appointment. A request about the
- * same version that was answered stays answered (a repeated frame); a changed
- * version is a new question and replaces the old card.
- */
-export function addPendingChildCalendarInviteRequest(childId: string, msg: Record<string, unknown>): PendingChildCalendarInviteRequest | null {
-  const eventId = cap(msg.event_id, MAX_ID_LEN);
-  const inviterId = cap(msg.inviter_id, MAX_ID_LEN);
-  const inviteDigest = typeof msg.invite_digest === "string" && /^[0-9a-f]{64}$/.test(msg.invite_digest) ? msg.invite_digest : "";
-  const date = typeof msg.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(msg.date) ? msg.date : "";
-  if (!childId || !eventId || !inviterId || !inviteDigest || !date) return null;
-  const list = loadPendingChildCalendarInviteRequests();
-  const same = list.find((r) => r.childId === childId && r.eventId === eventId);
-  if (same && same.inviteDigest === inviteDigest) return same;
-  const minutes = Number(msg.custom_duration_minutes);
-  const entry: PendingChildCalendarInviteRequest = {
-    id: `calreq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
-    childId,
-    eventId,
-    title: cap(msg.title, MAX_TITLE_LEN),
-    date,
-    ...(optText(msg.start_time, 5) ? { startTime: optText(msg.start_time, 5) } : {}),
-    ...(optText(msg.duration, 16) ? { duration: optText(msg.duration, 16) } : {}),
-    ...(Number.isFinite(minutes) && minutes > 0 ? { customDurationMinutes: Math.min(minutes, 60 * 24 * 31) } : {}),
-    ...(optText(msg.end_date, 10) ? { endDate: optText(msg.end_date, 10) } : {}),
-    ...(optText(msg.address, MAX_ADDRESS_LEN) ? { address: optText(msg.address, MAX_ADDRESS_LEN) } : {}),
-    inviterId,
-    inviterName: wireName(cap(msg.inviter_name, MAX_NAME_LEN)),
-    ...(optText(msg.group_name, MAX_GROUP_NAME_LEN) ? { groupName: optText(msg.group_name, MAX_GROUP_NAME_LEN) } : {}),
-    inviteDigest,
-    requestedAt: Date.now(),
-  };
-  const rest = list.filter((r) => !(r.childId === childId && r.eventId === eventId));
-  rest.push(entry);
-  saveCalendarInviteInbox(capInbox(rest));
-  return entry;
-}
-
-export function markPendingChildCalendarInviteRequestAnswered(id: string, now: number = Date.now()): void {
-  const list = loadPendingChildCalendarInviteRequests();
-  if (!list.some((r) => r.id === id && !r.answeredAt)) return;
-  saveCalendarInviteInbox(list.map((r) => (r.id === id ? { ...r, answeredAt: now } : r)));
-}
-
-export function removePendingChildCalendarInviteRequest(id: string): void {
-  saveCalendarInviteInbox(loadPendingChildCalendarInviteRequests().filter((r) => r.id !== id));
-}
-
-/** The organizer withdrew it (`calendar_invite_withdrawn`): the card goes, answered or not. */
-export function withdrawPendingChildCalendarInviteRequest(childId: string, eventId: string): void {
-  const list = loadPendingChildCalendarInviteRequests();
-  const rest = list.filter((r) => !(r.childId === childId && r.eventId === eventId));
-  if (rest.length !== list.length) saveCalendarInviteInbox(rest);
-}
-
-/**
- * 4175 — Bridge (child side): asks the guardians about one held invitation.
- * Waits locally until it can go out (Weg B, 812h), like the group invitation.
- * The place and then the title give way when the envelope is too small — the
- * day, the time and who invites never do.
- */
-export function requestCalendarInviteApproval(inv: {
-  eventId: string; title: string; date: string; startTime?: string; duration?: string;
-  customDurationMinutes?: number; endDate?: string; address?: string;
-  organizerDeviceId: string; organizerName: ShareableName; groupName?: string; digest: string;
-}): boolean {
-  const build = (title: string, address: string | undefined) => ({
-    t: "calendar_invite_request",
-    event_id: cap(inv.eventId, MAX_ID_LEN),
-    title,
-    date: inv.date,
-    ...(inv.startTime ? { start_time: cap(inv.startTime, 5) } : {}),
-    ...(inv.duration ? { duration: cap(inv.duration, 16) } : {}),
-    ...(inv.customDurationMinutes ? { custom_duration_minutes: inv.customDurationMinutes } : {}),
-    ...(inv.endDate ? { end_date: cap(inv.endDate, 10) } : {}),
-    ...(address ? { address } : {}),
-    inviter_id: cap(inv.organizerDeviceId, MAX_ID_LEN),
-    inviter_name: cap(inv.organizerName, MAX_NAME_LEN),
-    ...(inv.groupName ? { group_name: cap(inv.groupName, MAX_GROUP_NAME_LEN) } : {}),
-    invite_digest: inv.digest,
-  });
-  const title = cap(inv.title, MAX_TITLE_LEN);
-  const address = inv.address ? cap(inv.address, MAX_ADDRESS_LEN) : undefined;
-  for (const payload of [build(title, address), build(title, undefined), build(cap(title, 40), undefined)]) {
-    if (guardianRelayPayloadFits(payload)) return sendGuardianRelay(payload) === "stored";
-  }
-  return false;
-}
-
-/** 4175 — Bridge (child side): the organizer withdrew a held invitation; the guardian's card goes. */
-export function sendCalendarInviteWithdrawal(eventId: string): boolean {
-  const sent = sendGuardianRelay({ t: "calendar_invite_withdrawn", event_id: cap(eventId, MAX_ID_LEN) });
-  return sent === "stored" || sent === "shelved";
-}
+// 4456ae: the calendar invitation inbox, the child's ask and the withdrawal
+// are the core's (card 2's part `parentInbox`), asked in
+// `parent-inbox-calendar-invites.ts`.
+import {
+  loadPendingChildCalendarInviteRequests, addPendingChildCalendarInviteRequest, markPendingChildCalendarInviteRequestAnswered,
+  removePendingChildCalendarInviteRequest, withdrawPendingChildCalendarInviteRequest, requestCalendarInviteApproval,
+  sendCalendarInviteWithdrawal,
+} from "@/app/lib/parent-inbox-calendar-invites";
+export {
+  loadPendingChildCalendarInviteRequests, addPendingChildCalendarInviteRequest, markPendingChildCalendarInviteRequestAnswered,
+  removePendingChildCalendarInviteRequest, withdrawPendingChildCalendarInviteRequest, requestCalendarInviteApproval,
+  sendCalendarInviteWithdrawal,
+};
