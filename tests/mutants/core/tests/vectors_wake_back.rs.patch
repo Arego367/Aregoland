@@ -1,0 +1,12 @@
+diff --git a/core/src/transport/delivery/wake_back.rs b/core/src/transport/delivery/wake_back.rs
+--- a/core/src/transport/delivery/wake_back.rs
++++ b/core/src/transport/delivery/wake_back.rs
+@@ -212,7 +212,7 @@
+         if !earliest.is_finite() {
+             return None;
+         }
+-        let at = earliest.max(self.last_sent_at + self.spacing);
++        let at = earliest; // mutant 4454aw: no spacing between sends
+         if self.timer && at >= self.drain_at {
+             return None;
+         }

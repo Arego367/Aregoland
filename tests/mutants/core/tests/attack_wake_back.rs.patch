@@ -1,0 +1,12 @@
+diff --git a/core/src/transport/delivery/wake_back.rs b/core/src/transport/delivery/wake_back.rs
+--- a/core/src/transport/delivery/wake_back.rs
++++ b/core/src/transport/delivery/wake_back.rs
+@@ -175,7 +175,7 @@
+ }
+ 
+ fn worth_retrying(result: &str) -> bool {
+-    if result == "gedrosselt" || result == "Netzfehler" {
++    if result == "Netzfehler" /* mutant 4454aw: our own brake ends the wake-back */ {
+         return true;
+     }
+     let s = number(result);

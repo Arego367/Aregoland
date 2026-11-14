@@ -1,11 +1,12 @@
+diff --git a/src/app/lib/delivery-wake.ts b/src/app/lib/delivery-wake.ts
 --- a/src/app/lib/delivery-wake.ts
 +++ b/src/app/lib/delivery-wake.ts
-@@ -407,7 +407,7 @@
-     dropWakeBack(peerId, entry, 'keine Kennung');
-     return;
-   }
--  if (entry.alreadyReached?.()) {
-+  if (entry.alreadyReached) {
-     // The line stands — the send is on its way anyway, and one push less is one
-     // trace less at the push broker. The block is released, so a later genuine
-     // need does not hang on a call that was never sent.
+@@ -245,7 +245,7 @@
+   const me = loadIdentity();
+   const check = reachedChecks.get(id);
+   const step = deliveryAct<{ do: string; room?: string; why?: string; attempts?: number; attempt?: number; unanswered?: number | null; arm?: Arm }>({
+-    op: 'wbSend', peer: peerId, id, now: Date.now(), me: Boolean(me?.deviceId), reached: check ? check() : false,
++    op: 'wbSend', peer: peerId, id, now: Date.now(), me: Boolean(me?.deviceId), reached: check ? true : false,
+   });
+   if (step.do === 'none') return;
+   const room = step.room ?? '';

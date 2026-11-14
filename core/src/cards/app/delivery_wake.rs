@@ -26,7 +26,8 @@
 use serde_json::Value;
 
 use crate::formats::account::is_device_id;
-use crate::js::js_str;
+use crate::js::{js_num, js_str};
+use crate::transport::delivery::wake_back::{grace_ms, peer_of, should_wake_back, Arm, Request, Result_, Send, WakeBack};
 use crate::viewmodel::CoreError;
 
 type O = serde_json::Map<String, Value>;
@@ -179,9 +180,152 @@ pub fn query(what: &str, o: &O) -> Result<Option<String>, CoreError> {
             let open = o.get("open").and_then(Value::as_i64).filter(|n| *n >= 0).ok_or_else(|| bad("open"))?;
             js_str(knock_verdict(flag(o, "blocked")?, flag(o, "held")?, flag(o, "connected")?, flag(o, "kept")?, open))
         }
+        "wakePeerOf" => {
+            only(o, &["q", "room", "me"], "wakePeerOf")?;
+            match peer_of(&text(o, "room")?, &text(o, "me")?) {
+                Some(p) => js_str(&p),
+                None => "null".to_string(),
+            }
+        }
+        "wakeCandidates" => {
+            // The rooms a wake-up may name: each once, a pair room only, never a blocked peer's.
+            only(o, &["q", "rooms", "named"], "wakeCandidates")?;
+            let rows = o.get("rooms").and_then(Value::as_array).ok_or_else(|| bad("rooms"))?;
+            let mut out: Vec<String> = vec![];
+            for r in rows {
+                let r = r.as_object().ok_or_else(|| bad("rooms"))?;
+                only(r, &["room", "blocked"], "a wake room")?;
+                let blocked = flag(r, "blocked")?;
+                let room = match r.get("room") {
+                    None | Some(Value::Null) => continue,
+                    Some(Value::String(s)) => s.clone(),
+                    _ => return Err(bad("room")),
+                };
+                if room.is_empty() || !room.contains(':') || blocked {
+                    continue;
+                }
+                if !out.contains(&room) {
+                    out.push(room);
+                }
+            }
+            let named = match o.get("named") {
+                None | Some(Value::Null) => String::new(),
+                Some(Value::String(s)) => s.clone(),
+                _ => return Err(bad("named")),
+            };
+            let room = if !named.is_empty() && out.contains(&named) { named } else { String::new() };
+            format!("{{\"candidates\":{},\"room\":{}}}", list(&out), js_str(&room))
+        }
+        "wakeRouting" => {
+            only(o, &["q", "kind", "replayed"], "wakeRouting")?;
+            let kind = match o.get("kind") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(s)) => Some(s.as_str()),
+                _ => return Err(bad("kind")),
+            };
+            format!("{{\"wakeBack\":{},\"delivery\":{},\"graceMs\":{}}}", should_wake_back(kind), kind == Some("deliver"), js_num(grace_ms(flag(o, "replayed")?)))
+        }
         "knockNames" => {
             only(o, &["q"], "knockNames")?;
             format!("{{\"holdMs\":{PAIR_KNOCK_HOLD_MS},\"maxOpen\":{PAIR_KNOCK_MAX_OPEN}}}")
+        }
+        _ => return Ok(None),
+    }))
+}
+
+fn num(o: &O, k: &str) -> Result<f64, CoreError> {
+    o.get(k).and_then(Value::as_f64).filter(|n| n.is_finite()).ok_or_else(|| bad(k))
+}
+
+fn id(o: &O) -> Result<u64, CoreError> {
+    o.get("id").and_then(Value::as_u64).ok_or_else(|| bad("id"))
+}
+
+fn arm_text(a: Option<Arm>) -> String {
+    match a {
+        Some(a) => format!("{{\"at\":{},\"ms\":{}}}", js_num(a.at), js_num(a.ms)),
+        None => "null".to_string(),
+    }
+}
+
+/// The wake-back's actions (`wb…`, 4454aw): its state lives in the part, one per page.
+pub fn act(wb: &mut WakeBack, what: &str, o: &O) -> Result<Option<String>, CoreError> {
+    Ok(Some(match what {
+        "wbRequest" => {
+            only(o, &["op", "peer", "room", "blocked", "now", "delayMs"], "wbRequest")?;
+            let delay = match o.get("delayMs") {
+                None | Some(Value::Null) => 0.0,
+                Some(_) => num(o, "delayMs")?,
+            };
+            match wb.request(&text(o, "peer")?, &text(o, "room")?, flag(o, "blocked")?, num(o, "now")?, delay) {
+                Request::None => r#"{"go":"none"}"#.to_string(),
+                Request::Now(id) => format!("{{\"go\":\"now\",\"id\":{id}}}"),
+                Request::Later(id, ms) => format!("{{\"go\":\"later\",\"id\":{id},\"ms\":{}}}", js_num(ms)),
+            }
+        }
+        "wbSend" => {
+            only(o, &["op", "peer", "id", "now", "me", "reached"], "wbSend")?;
+            let now = num(o, "now")?;
+            let out = wb.send(&text(o, "peer")?, id(o)?, now, flag(o, "me")?, flag(o, "reached")?);
+            match out {
+                Send::None => r#"{"do":"none"}"#.to_string(),
+                Send::Reached { room } => format!("{{\"do\":\"reached\",\"room\":{},\"arm\":{}}}", js_str(&room), arm_text(wb.arm(now))),
+                Send::Drop { room, why, attempts } => format!("{{\"do\":\"drop\",\"room\":{},\"why\":{},\"attempts\":{attempts},\"arm\":{}}}", js_str(&room), js_str(why), arm_text(wb.arm(now))),
+                // The platform makes the call, then asks `wbArm` (or `wbResult` when the call threw).
+                Send::Send { room, attempt, unanswered } => format!(
+                    "{{\"do\":\"send\",\"room\":{},\"attempt\":{attempt},\"unanswered\":{}}}",
+                    js_str(&room),
+                    unanswered.map_or("null".to_string(), |n| n.to_string())
+                ),
+            }
+        }
+        "wbResult" => {
+            only(o, &["op", "peer", "id", "attempt", "result", "now"], "wbResult")?;
+            let now = num(o, "now")?;
+            let attempt = o.get("attempt").and_then(Value::as_u64).ok_or_else(|| bad("attempt"))? as u32;
+            match wb.result(&text(o, "peer")?, id(o)?, attempt, &text(o, "result")?, now) {
+                Result_::None => r#"{"do":"none"}"#.to_string(),
+                Result_::Arrived => format!("{{\"do\":\"arrived\",\"arm\":{}}}", arm_text(wb.arm(now))),
+                Result_::Drop { room, attempts } => format!("{{\"do\":\"drop\",\"room\":{},\"attempts\":{attempts},\"arm\":{}}}", js_str(&room), arm_text(wb.arm(now))),
+                Result_::Retry { room, attempts } => format!("{{\"do\":\"retry\",\"room\":{},\"attempts\":{attempts},\"arm\":{}}}", js_str(&room), arm_text(wb.arm(now))),
+            }
+        }
+        "wbDrain" => {
+            only(o, &["op", "now"], "wbDrain")?;
+            let now = num(o, "now")?;
+            match wb.drain(now) {
+                Some((peer, id)) => format!("{{\"peer\":{},\"id\":{id}}}", js_str(&peer)),
+                None => format!("{{\"arm\":{}}}", arm_text(wb.arm(now))),
+            }
+        }
+        "wbArm" => {
+            only(o, &["op", "now"], "wbArm")?;
+            format!("{{\"arm\":{}}}", arm_text(wb.arm(num(o, "now")?)))
+        }
+        "wbPace" => {
+            only(o, &["op", "spacing", "perPeer", "block", "grace"], "wbPace")?;
+            let opt = |k: &str| -> Result<Option<f64>, CoreError> {
+                match o.get(k) {
+                    None | Some(Value::Null) => Ok(None),
+                    Some(_) => num(o, k).map(Some),
+                }
+            };
+            wb.pace(num(o, "spacing")?, num(o, "perPeer")?, opt("block")?, opt("grace")?);
+            "null".to_string()
+        }
+        "wbReset" => {
+            only(o, &["op"], "wbReset")?;
+            wb.reset();
+            "null".to_string()
+        }
+        "wbNonce" => {
+            only(o, &["op", "nonce"], "wbNonce")?;
+            wb.nonce_handled(&text(o, "nonce")?).to_string()
+        }
+        "wbNonceDone" => {
+            only(o, &["op", "nonce"], "wbNonceDone")?;
+            wb.nonce_done(&text(o, "nonce")?);
+            "null".to_string()
         }
         _ => return Ok(None),
     }))

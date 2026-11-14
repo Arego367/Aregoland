@@ -51,11 +51,13 @@ pub struct Delivery {
     pub rooms: crate::transport::delivery::send_room::SendRooms,
     /// The contact line's memory: throttles, packet marks, open asks (4454ah).
     pub contact: crate::transport::delivery::contact::ContactMemory,
+    /// The wake-back: its entries, block, pacing, drain timer and nonces (4454aw).
+    pub wake: crate::transport::delivery::wake_back::WakeBack,
 }
 
 impl Default for Delivery {
     fn default() -> Delivery {
-        Delivery { spacing: ResendSpacing::default(), ledger: Ledger::with_write_behind(), queue: OrderQueue::new(""), rosters: RosterIntros::default(), doors: Default::default(), rooms: Default::default(), contact: Default::default() }
+        Delivery { spacing: ResendSpacing::default(), ledger: Ledger::with_write_behind(), queue: OrderQueue::new(""), rosters: RosterIntros::default(), doors: Default::default(), rooms: Default::default(), contact: Default::default(), wake: Default::default() }
     }
 }
 
@@ -359,7 +361,7 @@ impl Delivery {
                 only(o, &["q"], "names")?;
                 format!("{{\"throttleMs\":{RESEND_THROTTLE_MS},\"spacingMaxMs\":{RESEND_SPACING_MAX_MS}}}")
             }
-            "wakeKeys" | "wakePick" | "knockRoom" | "knockKept" | "knockVerdict" | "knockNames" => match super::delivery_wake::query(what.as_str(), o)? {
+            "wakeKeys" | "wakePick" | "knockRoom" | "knockKept" | "knockVerdict" | "knockNames" | "wakePeerOf" | "wakeCandidates" | "wakeRouting" => match super::delivery_wake::query(what.as_str(), o)? {
                 Some(t) => t,
                 None => return Err(bad("unknown question")),
             },
@@ -521,6 +523,10 @@ impl Delivery {
                     None => return Err(bad("unknown action")),
                 }
             }
+            "wbRequest" | "wbSend" | "wbResult" | "wbDrain" | "wbArm" | "wbPace" | "wbReset" | "wbNonce" | "wbNonceDone" => match super::delivery_wake::act(&mut self.wake, op.as_str(), o)? {
+                Some(t) => t,
+                None => return Err(bad("unknown action")),
+            },
             other if other.starts_with("room") => match super::delivery_rooms::act(&mut self.rooms, other, o)? {
                 Some(t) => t,
                 None => return Err(bad("unknown action")),

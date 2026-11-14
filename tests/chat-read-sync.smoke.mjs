@@ -167,7 +167,8 @@ const sw = read("src/sw.ts");
 ok(/if \(data\.kind === "seen"\) \{[\s\S]{0,300}getNotifications\(\{ tag \}\)[\s\S]{0,120}n\.close\(\)/.test(sw), "7 the worker closes the coarse notices on seen");
 const fcm = read("desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/AregolandFcmService.kt");
 ok(/if \(kind == "seen"\) WakeupNotifier\.clearRead\(applicationContext, null\)/.test(fcm) && /kind != "deliver" && kind != "seen"/.test(fcm), "7 the FCM service clears on seen and posts nothing");
-ok(/kind !== 'sync' && kind !== 'seen'/.test(read("src/app/lib/delivery-wake.ts")), "7 seen wakes nobody back");
+// 4454aw: the rule lives in the core now (`should_wake_back`), the page asks it.
+ok(/matches!\(kind, Some\("deliver" \| "revoke" \| "sync" \| "seen"\)\)/.test(read("core/src/transport/delivery/wake_back.rs")), "7 seen wakes nobody back");
 const D = "desktop/tauri-plugin-aregolandnative/";
 ok(read(D + "build.rs").includes('"clear_read_wakeup"'), "7 build.rs");
 ok(read(D + "permissions/default.toml").includes('"allow-clear-read-wakeup"'), "7 permissions");

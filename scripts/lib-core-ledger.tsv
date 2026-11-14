@@ -84,7 +84,6 @@ src/app/lib/day-wake-notice.ts	GLUE	0	platform: posts the Alltag wake notice thr
 src/app/lib/delivery-diag.ts	TEST	0	test mode: delivery probe diagnostics
 src/app/lib/delivery-push.ts	GLUE	0	platform: wake instruction to push
 src/app/lib/delivery-refusal.ts	GLUE	0	fans a refusal out to each queue's deadline setter (4454w: room→target is the core's, via delivery-queue)
-src/app/lib/delivery-wake.ts	LOGIC	200	to move: wake-back decision, room resolution, retry/exhaust pacing
 src/app/lib/demo-run.ts	GLUE	0	platform: flag
 src/app/lib/desktop-background.ts	GLUE	0	platform: PC background switches over the shell commands
 src/app/lib/desktop-updater.ts	GLUE	0	platform: Tauri updater

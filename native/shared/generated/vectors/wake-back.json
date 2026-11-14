@@ -1,0 +1,1140 @@
+{
+  "about": "the wake-back (4454aw, card 0 part `delivery`)",
+  "me": "aaaa1111",
+  "steps": [
+    {
+      "args": "{\"op\":\"should\"}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584000000,
+      "result": {
+        "delivery": false,
+        "graceMs": 5000,
+        "wakeBack": true
+      },
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"should\",\"routing\":{\"kind\":\"deliver\"}}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584000000,
+      "result": {
+        "delivery": true,
+        "graceMs": 5000,
+        "wakeBack": false
+      },
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"should\",\"routing\":{\"kind\":\"revoke\"}}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584000000,
+      "result": {
+        "delivery": false,
+        "graceMs": 5000,
+        "wakeBack": false
+      },
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"should\",\"routing\":{\"kind\":\"sync\"}}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584000000,
+      "result": {
+        "delivery": false,
+        "graceMs": 5000,
+        "wakeBack": false
+      },
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"should\",\"routing\":{\"kind\":\"seen\"}}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584000000,
+      "result": {
+        "delivery": false,
+        "graceMs": 5000,
+        "wakeBack": false
+      },
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"should\",\"routing\":{\"kind\":\"message\"}}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584000000,
+      "result": {
+        "delivery": false,
+        "graceMs": 5000,
+        "wakeBack": true
+      },
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"should\",\"routing\":{\"kind\":\"call\",\"replayed\":true}}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584000000,
+      "result": {
+        "delivery": false,
+        "graceMs": 800,
+        "wakeBack": true
+      },
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"should\",\"routing\":{}}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584000000,
+      "result": {
+        "delivery": false,
+        "graceMs": 5000,
+        "wakeBack": true
+      },
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"answers\",\"set\":{\"1111bbbb\":[200,200],\"2222bbbb\":[500,200],\"3333bbbb\":[\"throw\",\"throw\",\"throw\",\"throw\",\"throw\",\"throw\",\"throw\"],\"4444bbbb\":[404],\"6666bbbb\":[\"hang\",\"hang\",\"hang\",\"hang\",\"hang\",\"hang\",\"hang\",\"hang\"],\"7777bbbb\":[503,503,200],\"8888bbbb\":[500,200],\"9999bbbb\":[200]}}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584000000,
+      "result": null,
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"req\",\"room\":\"1111bbbb:aaaa1111\"}",
+      "armed": [
+        30000
+      ],
+      "calls": [
+        {
+          "at": 1792584000000,
+          "kind": "deliver",
+          "target": "1111bbbb"
+        }
+      ],
+      "lines": [
+        "Rück-Weckruf (ich bin wach) | room=1111bbbb:aaa… versuch=1"
+      ],
+      "now": 1792584000000,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":1}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584000001,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"req\",\"room\":\"1111bbbb:aaaa1111\"}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584000001,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":61000}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584061001,
+      "result": null,
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"req\",\"room\":\"1111bbbb:aaaa1111\"}",
+      "armed": [
+        30000
+      ],
+      "calls": [
+        {
+          "at": 1792584061001,
+          "kind": "deliver",
+          "target": "1111bbbb"
+        }
+      ],
+      "lines": [
+        "Rück-Weckruf (ich bin wach) | room=1111bbbb:aaa… versuch=1"
+      ],
+      "now": 1792584061001,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":1}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584061002,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"req\",\"room\":\"2222bbbb:aaaa1111\"}",
+      "armed": [
+        20500
+      ],
+      "calls": [
+        {
+          "at": 1792584061002,
+          "kind": "deliver",
+          "target": "2222bbbb"
+        }
+      ],
+      "lines": [
+        "Rück-Weckruf (ich bin wach) | room=2222bbbb:aaa… versuch=1",
+        "Rück-Weckruf abgewiesen, wird wiederholt | room=2222bbbb:aaa… ergebnis=500 versuch=1"
+      ],
+      "now": 1792584061002,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":1}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584061003,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":21000}",
+      "armed": [
+        30000
+      ],
+      "calls": [
+        {
+          "at": 1792584081502,
+          "kind": "deliver",
+          "target": "2222bbbb"
+        }
+      ],
+      "lines": [
+        "Rück-Weckruf (ich bin wach) | room=2222bbbb:aaa… versuch=2"
+      ],
+      "now": 1792584082003,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":30000}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584112003,
+      "result": null,
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"req\",\"room\":\"3333bbbb:aaaa1111\"}",
+      "armed": [
+        30000,
+        20500
+      ],
+      "calls": [
+        {
+          "at": 1792584112003,
+          "kind": "deliver",
+          "target": "3333bbbb"
+        }
+      ],
+      "lines": [
+        "Rück-Weckruf (ich bin wach) | room=3333bbbb:aaa… versuch=1",
+        "Rück-Weckruf abgewiesen, wird wiederholt | room=3333bbbb:aaa… ergebnis=Netzfehler versuch=1"
+      ],
+      "now": 1792584112003,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":25000}",
+      "armed": [
+        30000,
+        20500
+      ],
+      "calls": [
+        {
+          "at": 1792584132503,
+          "kind": "deliver",
+          "target": "3333bbbb"
+        }
+      ],
+      "lines": [
+        "Rück-Weckruf (ich bin wach) | room=3333bbbb:aaa… versuch=2",
+        "Rück-Weckruf abgewiesen, wird wiederholt | room=3333bbbb:aaa… ergebnis=Netzfehler versuch=2"
+      ],
+      "now": 1792584137003,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":25000}",
+      "armed": [
+        30000,
+        20500
+      ],
+      "calls": [
+        {
+          "at": 1792584153003,
+          "kind": "deliver",
+          "target": "3333bbbb"
+        }
+      ],
+      "lines": [
+        "Rück-Weckruf (ich bin wach) | room=3333bbbb:aaa… versuch=3",
+        "Rück-Weckruf abgewiesen, wird wiederholt | room=3333bbbb:aaa… ergebnis=Netzfehler versuch=3"
+      ],
+      "now": 1792584162003,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":25000}",
+      "armed": [
+        30000,
+        20500
+      ],
+      "calls": [
+        {
+          "at": 1792584173503,
+          "kind": "deliver",
+          "target": "3333bbbb"
+        }
+      ],
+      "lines": [
+        "Rück-Weckruf (ich bin wach) | room=3333bbbb:aaa… versuch=4",
+        "Rück-Weckruf abgewiesen, wird wiederholt | room=3333bbbb:aaa… ergebnis=Netzfehler versuch=4"
+      ],
+      "now": 1792584187003,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":25000}",
+      "armed": [
+        30000,
+        20500
+      ],
+      "calls": [
+        {
+          "at": 1792584194003,
+          "kind": "deliver",
+          "target": "3333bbbb"
+        }
+      ],
+      "lines": [
+        "Rück-Weckruf (ich bin wach) | room=3333bbbb:aaa… versuch=5",
+        "Rück-Weckruf abgewiesen, wird wiederholt | room=3333bbbb:aaa… ergebnis=Netzfehler versuch=5"
+      ],
+      "now": 1792584212003,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":25000}",
+      "armed": [
+        30000
+      ],
+      "calls": [
+        {
+          "at": 1792584214503,
+          "kind": "deliver",
+          "target": "3333bbbb"
+        }
+      ],
+      "lines": [
+        "Rück-Weckruf (ich bin wach) | room=3333bbbb:aaa… versuch=6",
+        "Rück-Weckruf aufgegeben | room=3333bbbb:aaa… ergebnis=Netzfehler versuche=6"
+      ],
+      "now": 1792584237003,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":25000}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584262003,
+      "result": null,
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"req\",\"room\":\"4444bbbb:aaaa1111\"}",
+      "armed": [
+        30000
+      ],
+      "calls": [
+        {
+          "at": 1792584262003,
+          "kind": "deliver",
+          "target": "4444bbbb"
+        }
+      ],
+      "lines": [
+        "Rück-Weckruf (ich bin wach) | room=4444bbbb:aaa… versuch=1",
+        "Rück-Weckruf aufgegeben | room=4444bbbb:aaa… ergebnis=404 versuche=1"
+      ],
+      "now": 1792584262003,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":1}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584262004,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"req\",\"room\":\"5555bbbb:aaaa1111\",\"delayMs\":2000,\"reached\":\"p5\"}",
+      "armed": [
+        2000
+      ],
+      "calls": [],
+      "lines": [],
+      "now": 1792584262004,
+      "result": null,
+      "timers": 2
+    },
+    {
+      "args": "{\"op\":\"reach\",\"flag\":\"p5\",\"value\":true}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584262004,
+      "result": null,
+      "timers": 2
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":3000}",
+      "armed": [],
+      "calls": [],
+      "lines": [
+        "Rück-Weckruf entfällt (Leitung steht) | room=5555bbbb:aaa…"
+      ],
+      "now": 1792584265004,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"req\",\"room\":\"6666bbbb:aaaa1111\"}",
+      "armed": [],
+      "calls": [
+        {
+          "at": 1792584265004,
+          "kind": "deliver",
+          "target": "6666bbbb"
+        }
+      ],
+      "lines": [
+        "Rück-Weckruf (ich bin wach) | room=6666bbbb:aaa… versuch=1"
+      ],
+      "now": 1792584265004,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":31000}",
+      "armed": [
+        3001,
+        30000
+      ],
+      "calls": [
+        {
+          "at": 1792584295004,
+          "kind": "deliver",
+          "target": "6666bbbb"
+        }
+      ],
+      "lines": [
+        "Rück-Weckruf ohne Antwort | room=6666bbbb:aaa… versuch=1",
+        "Rück-Weckruf (ich bin wach) | room=6666bbbb:aaa… versuch=2"
+      ],
+      "now": 1792584296004,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":31000}",
+      "armed": [
+        30000
+      ],
+      "calls": [
+        {
+          "at": 1792584325004,
+          "kind": "deliver",
+          "target": "6666bbbb"
+        }
+      ],
+      "lines": [
+        "Rück-Weckruf ohne Antwort | room=6666bbbb:aaa… versuch=2",
+        "Rück-Weckruf (ich bin wach) | room=6666bbbb:aaa… versuch=3"
+      ],
+      "now": 1792584327004,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":31000}",
+      "armed": [
+        30000
+      ],
+      "calls": [
+        {
+          "at": 1792584355004,
+          "kind": "deliver",
+          "target": "6666bbbb"
+        }
+      ],
+      "lines": [
+        "Rück-Weckruf ohne Antwort | room=6666bbbb:aaa… versuch=3",
+        "Rück-Weckruf (ich bin wach) | room=6666bbbb:aaa… versuch=4"
+      ],
+      "now": 1792584358004,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":31000}",
+      "armed": [
+        30000
+      ],
+      "calls": [
+        {
+          "at": 1792584385004,
+          "kind": "deliver",
+          "target": "6666bbbb"
+        }
+      ],
+      "lines": [
+        "Rück-Weckruf ohne Antwort | room=6666bbbb:aaa… versuch=4",
+        "Rück-Weckruf (ich bin wach) | room=6666bbbb:aaa… versuch=5"
+      ],
+      "now": 1792584389004,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":31000}",
+      "armed": [
+        30000
+      ],
+      "calls": [
+        {
+          "at": 1792584415004,
+          "kind": "deliver",
+          "target": "6666bbbb"
+        }
+      ],
+      "lines": [
+        "Rück-Weckruf ohne Antwort | room=6666bbbb:aaa… versuch=5",
+        "Rück-Weckruf (ich bin wach) | room=6666bbbb:aaa… versuch=6"
+      ],
+      "now": 1792584420004,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":31000}",
+      "armed": [],
+      "calls": [],
+      "lines": [
+        "Rück-Weckruf aufgegeben | room=6666bbbb:aaa… ergebnis=ohne Antwort versuche=6"
+      ],
+      "now": 1792584451004,
+      "result": null,
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":31000}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584482004,
+      "result": null,
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"req\",\"room\":\"7777bbbb:aaaa1111\"}",
+      "armed": [
+        30000,
+        20500
+      ],
+      "calls": [
+        {
+          "at": 1792584482004,
+          "kind": "deliver",
+          "target": "7777bbbb"
+        }
+      ],
+      "lines": [
+        "Rück-Weckruf (ich bin wach) | room=7777bbbb:aaa… versuch=1",
+        "Rück-Weckruf abgewiesen, wird wiederholt | room=7777bbbb:aaa… ergebnis=503 versuch=1"
+      ],
+      "now": 1792584482004,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"req\",\"room\":\"8888bbbb:aaaa1111\"}",
+      "armed": [],
+      "calls": [
+        {
+          "at": 1792584482004,
+          "kind": "deliver",
+          "target": "8888bbbb"
+        }
+      ],
+      "lines": [
+        "Rück-Weckruf (ich bin wach) | room=8888bbbb:aaa… versuch=1",
+        "Rück-Weckruf abgewiesen, wird wiederholt | room=8888bbbb:aaa… ergebnis=500 versuch=1"
+      ],
+      "now": 1792584482004,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":1}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584482005,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":13000}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584495005,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":13000}",
+      "armed": [
+        12500
+      ],
+      "calls": [
+        {
+          "at": 1792584502504,
+          "kind": "deliver",
+          "target": "7777bbbb"
+        }
+      ],
+      "lines": [
+        "Rück-Weckruf (ich bin wach) | room=7777bbbb:aaa… versuch=2",
+        "Rück-Weckruf abgewiesen, wird wiederholt | room=7777bbbb:aaa… ergebnis=503 versuch=2"
+      ],
+      "now": 1792584508005,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":13000}",
+      "armed": [
+        12500
+      ],
+      "calls": [
+        {
+          "at": 1792584515004,
+          "kind": "deliver",
+          "target": "8888bbbb"
+        }
+      ],
+      "lines": [
+        "Rück-Weckruf (ich bin wach) | room=8888bbbb:aaa… versuch=2"
+      ],
+      "now": 1792584521005,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":13000}",
+      "armed": [
+        30000
+      ],
+      "calls": [
+        {
+          "at": 1792584527504,
+          "kind": "deliver",
+          "target": "7777bbbb"
+        }
+      ],
+      "lines": [
+        "Rück-Weckruf (ich bin wach) | room=7777bbbb:aaa… versuch=3"
+      ],
+      "now": 1792584534005,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"req\",\"room\":\"aaaa1111:dddd4444\"}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584534005,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"req\",\"room\":\"group-x\"}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584534005,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"req\",\"room\":\"aaaa1111:aaaa1111\"}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584534005,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"req\",\"room\":\"\"}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584534005,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"req\",\"room\":\"9999bbbb:aaaa1111\",\"delayMs\":1000}",
+      "armed": [
+        1000
+      ],
+      "calls": [],
+      "lines": [],
+      "now": 1792584534005,
+      "result": null,
+      "timers": 2
+    },
+    {
+      "args": "{\"op\":\"identity\",\"on\":false}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584534005,
+      "result": null,
+      "timers": 2
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":2000}",
+      "armed": [],
+      "calls": [],
+      "lines": [
+        "Rück-Weckruf aufgegeben | room=9999bbbb:aaa… ergebnis=keine Kennung versuche=0"
+      ],
+      "now": 1792584536005,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"identity\",\"on\":true}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584536005,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"req\",\"room\":\"9999bbbb:aaaa1111\"}",
+      "armed": [],
+      "calls": [
+        {
+          "at": 1792584536005,
+          "kind": "deliver",
+          "target": "9999bbbb"
+        }
+      ],
+      "lines": [
+        "Rück-Weckruf (ich bin wach) | room=9999bbbb:aaa… versuch=1"
+      ],
+      "now": 1792584536005,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"pace\",\"spacing\":12500,\"perPeer\":20500,\"block\":1000}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584536005,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"answers\",\"set\":{\"1111bbbb\":[200,200]}}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584536005,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":5000}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584541005,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"req\",\"room\":\"1111bbbb:aaaa1111\"}",
+      "armed": [],
+      "calls": [
+        {
+          "at": 1792584541005,
+          "kind": "deliver",
+          "target": "1111bbbb"
+        }
+      ],
+      "lines": [
+        "Rück-Weckruf (ich bin wach) | room=1111bbbb:aaa… versuch=1"
+      ],
+      "now": 1792584541005,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":1}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584541006,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":2000}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584543006,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"req\",\"room\":\"1111bbbb:aaaa1111\"}",
+      "armed": [],
+      "calls": [],
+      "lines": [
+        "Rück-Weckruf (ich bin wach) | room=1111bbbb:aaa… versuch=1",
+        "Rück-Weckruf abgewiesen, wird wiederholt | room=1111bbbb:aaa… ergebnis=gedrosselt versuch=1"
+      ],
+      "now": 1792584543006,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":1}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584543007,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":25000}",
+      "armed": [
+        6002,
+        30000
+      ],
+      "calls": [
+        {
+          "at": 1792584563506,
+          "kind": "deliver",
+          "target": "1111bbbb"
+        }
+      ],
+      "lines": [
+        "Rück-Weckruf (ich bin wach) | room=1111bbbb:aaa… versuch=2"
+      ],
+      "now": 1792584568007,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"reset\"}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584568007,
+      "result": null,
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"pace\",\"spacing\":1000,\"perPeer\":400000,\"grace\":1000}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584568007,
+      "result": null,
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"answers\",\"set\":{\"2222bbbb\":[500,500,500,500]}}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584568007,
+      "result": null,
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"req\",\"room\":\"2222bbbb:aaaa1111\"}",
+      "armed": [
+        1000
+      ],
+      "calls": [
+        {
+          "at": 1792584568007,
+          "kind": "deliver",
+          "target": "2222bbbb"
+        }
+      ],
+      "lines": [
+        "Rück-Weckruf (ich bin wach) | room=2222bbbb:aaa… versuch=1",
+        "Rück-Weckruf abgewiesen, wird wiederholt | room=2222bbbb:aaa… ergebnis=500 versuch=1"
+      ],
+      "now": 1792584568007,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":1}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792584568008,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":401000}",
+      "armed": [
+        399000,
+        1000,
+        399000
+      ],
+      "calls": [
+        {
+          "at": 1792584968007,
+          "kind": "deliver",
+          "target": "2222bbbb"
+        }
+      ],
+      "lines": [
+        "Rück-Weckruf (ich bin wach) | room=2222bbbb:aaa… versuch=2",
+        "Rück-Weckruf abgewiesen, wird wiederholt | room=2222bbbb:aaa… ergebnis=500 versuch=2"
+      ],
+      "now": 1792584969008,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":401000}",
+      "armed": [
+        1000,
+        399000
+      ],
+      "calls": [
+        {
+          "at": 1792585368007,
+          "kind": "deliver",
+          "target": "2222bbbb"
+        }
+      ],
+      "lines": [
+        "Rück-Weckruf (ich bin wach) | room=2222bbbb:aaa… versuch=3",
+        "Rück-Weckruf abgewiesen, wird wiederholt | room=2222bbbb:aaa… ergebnis=500 versuch=3"
+      ],
+      "now": 1792585370008,
+      "result": null,
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":401000}",
+      "armed": [],
+      "calls": [],
+      "lines": [
+        "Rück-Weckruf aufgegeben | room=2222bbbb:aaa… ergebnis=Frist versuche=3"
+      ],
+      "now": 1792585771008,
+      "result": null,
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"reset\"}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792585771008,
+      "result": null,
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"resolve\"}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792585771008,
+      "result": "",
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"resolve\",\"routing\":{}}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792585771008,
+      "result": "",
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"resolve\",\"routing\":{\"room\":\"1111bbbb:aaaa1111\"}}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792585771008,
+      "result": "1111bbbb:aaaa1111",
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"resolve\",\"routing\":{\"room\":\"aaaa1111:zzzz9999\"}}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792585771008,
+      "result": "",
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"resolve\",\"routing\":{\"room\":\"aaaa1111:dddd4444\"}}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792585771008,
+      "result": "",
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"resolve\",\"routing\":{\"room\":\"2222bbbb:aaaa1111\",\"rn\":\"nonce-1\"}}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792585771008,
+      "result": "2222bbbb:aaaa1111",
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"resolve\",\"routing\":{\"room\":\"2222bbbb:aaaa1111\",\"rn\":\"nonce-1\"}}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792585771008,
+      "result": "",
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"resolve\",\"routing\":{\"rn\":\"hibOm2THIPIG4Z4Z\",\"rt\":\"il8a7rkgaQMsWx8j5sTaNQ\"},\"blind\":\"3333bbbb:aaaa1111\"}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792585771008,
+      "result": "3333bbbb:aaaa1111",
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"resolve\",\"routing\":{\"rn\":\"0F2lzAW2SNKSuNUJ\",\"rt\":\"J4bX6Egk8Gz5oAsH8SHORQ\"},\"blind\":\"aaaa1111:zzzz9999\"}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792585771008,
+      "result": "",
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"resolve\",\"routing\":{\"room\":\"1111bbbb:aaaa1111\",\"rn\":\"nonce-2\"},\"twice\":true}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792585771008,
+      "result": [
+        "1111bbbb:aaaa1111",
+        ""
+      ],
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"resolve\",\"routing\":{\"room\":\"aaaa1111:zzzz9999\",\"rn\":\"nonce-3\"}}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792585771008,
+      "result": "",
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"resolve\",\"routing\":{\"room\":\"1111bbbb:aaaa1111\",\"rn\":\"nonce-3\"}}",
+      "armed": [],
+      "calls": [],
+      "lines": [],
+      "now": 1792585771008,
+      "result": "1111bbbb:aaaa1111",
+      "timers": 0
+    }
+  ],
+  "world": {
+    "blocked": [
+      "dddd4444"
+    ],
+    "chatRooms": [
+      "1111bbbb:aaaa1111",
+      "2222bbbb:aaaa1111",
+      "3333bbbb:aaaa1111",
+      "4444bbbb:aaaa1111",
+      "5555bbbb:aaaa1111",
+      "6666bbbb:aaaa1111",
+      "7777bbbb:aaaa1111",
+      "8888bbbb:aaaa1111",
+      "9999bbbb:aaaa1111",
+      "aaaa1111:dddd4444"
+    ]
+  }
+}
