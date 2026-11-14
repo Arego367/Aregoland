@@ -184,7 +184,9 @@ import { askDay } from '@/app/lib/day-core';
 import { deliveryKindOfPendingTask, isTaskInviteConsistent, pendingItemKey, type PendingTaskItem } from '@/app/lib/task-invitations';
 import { anchoredWeek, applySyncedTimetablePlan, bringForDay, createTimetablePlan, createTimetablePlan as createPlan4123, loadTimetablePlans as loadPlans4123, setTimetableLesson as setLesson4123, setTimetableSubject, setTimetableView, subjectOf, timetableView, heutigerTag, heutigerTag as day4123, loadTimetablePlans, packedToday, setPacked, setTimetableLesson, type TimetablePlan } from '@/app/lib/group-timetable';
 import { chainSuggestion as chain4234, dayCells as dayCells4234, freeOn as freeOn4234, layChain as layChain4234, lessonAt as lessonAt4234, setTimetableFreeDay as freeDay4234, setTimetableHolidays as holidays4234, setTimetableLink as link4234, setTimetableSchoolDay as schoolDay4234, setTimetableSick as sick4234, setTimetableSlots as slots4234, sickOn as sickOn4234, subjectOf as subjectOf4234 } from '@/app/lib/group-timetable';
-import { eraseTimePlace, typeTimeDigits } from '@/app/lib/date-field-format';
+import { eraseTimePlace, formatIsoDateIn, typeTimeDigits } from '@/app/lib/date-field-format';
+import { addTemplate as addBookingTemplate, getRequestsByTemplate, getTemplate as getBookingTemplate, removeTemplate as removeBookingTemplate, updateRequestStatus as setBookingRequest } from '@/app/lib/booking';
+import { applyBookSlot, applyCancelSlot, changedMembers, filterTemplateForMember, settleCounterRequest, upsertRequest } from '@/app/lib/booking-sync';
 import { circleAct, circleAct as circleAct4123 } from '@/app/lib/core/circle-core';
 import { reminderZoneTable } from '@/app/lib/local-zone';
 import { mergeReimportedEvent, parseIcsDetailed } from '@/app/lib/ics-import';
@@ -5781,6 +5783,64 @@ const houseLine = scenarioOf({
 });
 
 /**
+ * 4882f (card 6.12): Buchungs-Slots on this device's core — a made-up
+ * Vorlage in a Haus that does not exist (nothing is distributed, nothing
+ * leaves the device), removed again at the end. The date reads like the
+ * form, a booking can be cancelled and frees its slot, the moderator's view
+ * names who booked while another member sees it anonymous, a Gegenvorschlag
+ * taken by booking its slot is „angenommen", and a new member or a changed
+ * role is due for the view.
+ */
+const houseBooking = scenarioOf({
+  id: 'house.booking',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    await ctx.step('date', async () => {
+      const de = formatIsoDateIn('2026-11-20', 'de');
+      if (de !== '20.11.2026') throw new Error(`das Datum steht als ${de}`);
+    });
+    const tmpl = addBookingTemplate({
+      spaceId: 'testlauf-haus-buchung', title: 'Testlauf', createdBy: 'tl-gruender', date: '2026-11-20',
+      startTime: '17:00', endTime: '18:00', slotDuration: 30, slotFlex: 'flexible', breakBetween: 0, maxBookingsPerMember: 1,
+    });
+    try {
+      const [a, b] = tmpl.slots;
+      if (!a || !b) throw new Error('die Vorlage hat keine zwei Slots');
+      await ctx.step('book', async () => {
+        if (!applyBookSlot(tmpl.id, a.id, 'tl-lena').ok) throw new Error('Buchen schlug fehl');
+        const full = getBookingTemplate(tmpl.id);
+        if (full?.slots.find((x) => x.id === a.id)?.bookedBy !== 'tl-lena') throw new Error('der Moderator sieht nicht, wer gebucht hat');
+        const other = filterTemplateForMember(full!, 'tl-tom').slots.find((x) => x.id === a.id);
+        if (other?.status !== 'booked' || other.bookedBy) throw new Error('ein anderes Mitglied sieht, wer gebucht hat');
+      });
+      await ctx.step('cancel', async () => {
+        if (applyCancelSlot(tmpl.id, a.id, 'tl-tom').ok) throw new Error('eine fremde Buchung ließ sich absagen');
+        if (!applyCancelSlot(tmpl.id, a.id, 'tl-lena').ok) throw new Error('die eigene Buchung ließ sich nicht absagen');
+        if (getBookingTemplate(tmpl.id)?.slots.find((x) => x.id === a.id)?.status !== 'free') throw new Error('der Slot ist nach der Absage nicht frei');
+      });
+      await ctx.step('counter', async () => {
+        const req = { id: 'testlauf-anfrage', templateId: tmpl.id, requestedBy: 'tl-lena', status: 'pending' as const, createdAt: new Date().toISOString() };
+        upsertRequest(req);
+        setBookingRequest(req.id, 'counter', b.id);
+        if (!applyBookSlot(tmpl.id, b.id, 'tl-lena').ok) throw new Error('der Gegenvorschlag ließ sich nicht buchen');
+        if (!settleCounterRequest(tmpl.id, b.id, 'tl-lena')) throw new Error('die Anfrage wurde nicht angenommen');
+        const now = getRequestsByTemplate(tmpl.id).find((r) => r.id === req.id)?.status;
+        if (now !== 'accepted') throw new Error(`die Anfrage steht auf ${now}`);
+      });
+      await ctx.step('join', async () => {
+        const before = new Map([['tl-gruender', 'founder|founder'], ['tl-lena', 'guest|guest']]);
+        const after = new Map([['tl-gruender', 'founder|founder'], ['tl-lena', 'Spieler|Spieler'], ['tl-neu', 'guest|guest']]);
+        const due = changedMembers(before, after, 'tl-gruender');
+        if (JSON.stringify(due) !== JSON.stringify(['tl-lena', 'tl-neu'])) throw new Error(`falsch fällig: ${JSON.stringify(due)}`);
+        if (changedMembers(undefined, after, 'tl-gruender').length !== 0) throw new Error('der erste Blick hat schon verteilt');
+      });
+    } finally {
+      removeBookingTemplate(tmpl.id);
+    }
+  },
+});
+
+/**
  * 3645c (card 6.27): the MLS group of a large house on this device's engine —
  * the core's MLS module the app ships (openmls, 3901a). A founder's
  * group lets two devices in by Welcome; the founder removes one of them alone;
@@ -7316,6 +7376,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   housePageText,
   houseMlsRemove,
   houseLine,
+  houseBooking,
   chatText,
   readMark,
   picture,

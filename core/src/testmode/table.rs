@@ -168,6 +168,8 @@ pub const SCENARIOS: &[Row] = &[
     row("house.mls-remove", "house", &[], &["6.27"], &["group", "remove", "lockedOut", "stays"], None),
     // 4008a: the house sync's line on this device's core (6.141), made-up houses in memory.
     row("house.line", "house", &[], &["6.141"], &["wake", "admit", "gated"], Some(HOUR)),
+    // 4882f: Buchungs-Slots on this device's core (6.12), a made-up Vorlage removed at the end — nothing distributed.
+    row("house.booking", "house", &[], &["6.12"], &["date", "book", "cancel", "counter", "join"], None),
     row("chat.text", "chat", &["partner"], &["4.41", "4.42"], &["partner", "send", "receipt"], None),
     row("chat.read-mark", "chat", &["partner"], &["4.129"], &["partner", "answer", "read", "mark"], None),
     row("media.picture", "media", &["partner"], &["4.72"], &["partner", "send", "receipt"], None),

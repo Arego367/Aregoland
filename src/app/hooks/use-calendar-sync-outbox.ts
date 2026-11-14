@@ -118,6 +118,8 @@ import { addFoodPending, removeFoodPending, FOOD_SEND_EVENT, type FoodOffer } fr
 import { addMealSuggestionPending, removeMealSuggestionPending, MEAL_SUGGESTION_SEND_EVENT, type MealSuggestion } from "@/app/lib/meal-suggestions";
 import { addShoppingPending, removeShoppingPending } from "@/app/lib/shopping-list";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
+import { distributeOnMemberChange } from "@/app/lib/booking-sync";
+import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import type { ShoppingListPayload } from "@/app/types";
 import { addPollPending, removePollPending, type Poll } from "@/app/lib/poll";
 import { addTimetablePending, removeTimetablePending, type TimetablePlan } from "@/app/lib/group-timetable";
@@ -1570,6 +1572,14 @@ export function useCalendarSyncOutbox(opts: {
     listenEarly(window, 'aregoland-send-room-task-comment', onSendRoomTaskComment, 'use-calendar-sync-outbox');
     listenEarly(window, 'aregoland-send-booking-relay', onSendBookingRelay, 'use-calendar-sync-outbox');
     listenEarly(window, 'aregoland-send-absence-relay', onSendAbsenceRelay, 'use-calendar-sync-outbox');
+    // 4882f: a new member or a changed role gets the booking view of every
+    // Haus where this device holds templates (booking-sync.ts). The first look
+    // after the start only records who is there.
+    let bookingWatchLive = true;
+    void whenCards().then(() => { if (bookingWatchLive) distributeOnMemberChange(); });
+    const stopBookingWatch = subscribeSpacesChanged(() => {
+      if (cardsReady()) distributeOnMemberChange();
+    });
 
     // Beim Mount: alle bereits offenen Verbindungen auf gepufferte Pakete prüfen
     // — über die gemeinsame Flush-Kette in `calendar-invitations.ts`, dieselbe
@@ -1652,6 +1662,8 @@ export function useCalendarSyncOutbox(opts: {
       window.removeEventListener('aregoland-send-room-task-comment', onSendRoomTaskComment);
       window.removeEventListener('aregoland-send-booking-relay', onSendBookingRelay);
       window.removeEventListener('aregoland-send-absence-relay', onSendAbsenceRelay);
+      bookingWatchLive = false;
+      stopBookingWatch();
     };
   }, [identity, manager]);
 }

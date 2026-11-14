@@ -26407,6 +26407,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.booking",
+            "st": "reihe"
+          },
+          {
             "id": "calls.notif-permission",
             "st": "reihe"
           },
@@ -26998,6 +27002,10 @@
           },
           {
             "id": "house.line",
+            "st": "reihe"
+          },
+          {
+            "id": "house.booking",
             "st": "reihe"
           },
           {
@@ -27632,6 +27640,10 @@
           },
           {
             "id": "house.line",
+            "st": "reihe"
+          },
+          {
+            "id": "house.booking",
             "st": "reihe"
           },
           {
@@ -28230,6 +28242,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.booking",
+            "st": "reihe"
+          },
+          {
             "id": "calls.notif-permission",
             "st": "reihe"
           },
@@ -28810,6 +28826,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.booking",
+            "st": "reihe"
+          },
+          {
             "id": "calls.notif-permission",
             "st": "reihe"
           },
@@ -28960,6 +28980,7 @@
           "house.page-text",
           "house.mls-remove",
           "house.line",
+          "house.booking",
           "calls.notif-permission",
           "calls.audio-route",
           "location.gps-place-name",
@@ -29077,6 +29098,7 @@
           "house.page-text",
           "house.mls-remove",
           "house.line",
+          "house.booking",
           "calls.notif-permission",
           "calls.audio-route",
           "location.gps-place-name",
@@ -29201,6 +29223,7 @@
           "house.page-text",
           "house.mls-remove",
           "house.line",
+          "house.booking",
           "calls.notif-permission",
           "calls.audio-route",
           "location.gps-place-name",
@@ -29330,6 +29353,7 @@
           "house.page-text",
           "house.mls-remove",
           "house.line",
+          "house.booking",
           "calls.notif-permission",
           "calls.audio-route",
           "calls.accept",
@@ -29468,6 +29492,7 @@
           "house.page-text",
           "house.mls-remove",
           "house.line",
+          "house.booking",
           "calls.notif-permission",
           "calls.audio-route",
           "calls.accept",
@@ -32086,6 +32111,21 @@
         "wake",
         "admit",
         "gated"
+      ]
+    },
+    {
+      "category": "house",
+      "id": "house.booking",
+      "needs": [],
+      "sections": [
+        "6.12"
+      ],
+      "steps": [
+        "date",
+        "book",
+        "cancel",
+        "counter",
+        "join"
       ]
     },
     {

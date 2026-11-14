@@ -25,10 +25,10 @@
 
 import type { BookingTemplate, BookingRequest, BookingRelayMessage } from "@/app/types";
 import { hausIdentity } from "@/app/lib/identities/haus-identity";
-import { whenCards } from "@/app/lib/core/app-core";
+import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { actDay, askDay } from "@/app/lib/day-core";
 import { isSpaceMemberDevice, type MemberDeviceRef } from "@/app/lib/spaces-domain";
-import { BOOKING_REQUESTS_KEY, BOOKING_TEMPLATES_KEY } from "@/app/lib/booking";
+import { BOOKING_REQUESTS_KEY, BOOKING_TEMPLATES_KEY, getTemplatesBySpace, loadRequests, loadTemplates, updateRequestStatus } from "@/app/lib/booking";
 
 // ── P2P-Versand (379c) ──
 // Seit dem Server-Teardown läuft der Buchungs-Sync rein P2P über den DataChannel
@@ -204,6 +204,129 @@ export async function bookSlotAsMember(
   return r;
 }
 
+// 4882f: Sage eine eigene Buchung ab (gibt den Slot frei). Wie beim Buchen:
+// als Moderator autoritativ + neu verteilen, sonst optimistisch lokal + Relay.
+export async function cancelSlotAsMember(
+  spaceId: string,
+  template: BookingTemplate,
+  slotId: string,
+  memberId: string,
+): Promise<ApplyResult> {
+  const r = applyCancelSlot(template.id, slotId, memberId);
+  if (!r.ok) return r;
+  if (template.createdBy === memberId) {
+    await distributeBookingState(spaceId, memberId);
+    return r;
+  }
+  relayBooking(memberId, template.createdBy, {
+    kind: "cancel_slot",
+    spaceId,
+    templateId: template.id,
+    slotId,
+    memberId,
+  });
+  return r;
+}
+
+/**
+ * 4882f: Das Mitglied nimmt den Gegenvorschlag des Moderators an — es bucht
+ * den vorgeschlagenen Slot. Der Moderator setzt die Anfrage beim Eingang der
+ * Buchung auf „angenommen" ({@link settleCounterRequest}); lokal steht sie
+ * schon vorher so, bis sein Sync sie bestätigt oder korrigiert.
+ */
+export async function takeCounterProposal(
+  spaceId: string,
+  template: BookingTemplate,
+  request: BookingRequest,
+  memberId: string,
+): Promise<ApplyResult> {
+  if (request.status !== "counter" || !request.counterSlotId) return { ok: false, reason: "no_slot" };
+  const r = await bookSlotAsMember(spaceId, template, request.counterSlotId, memberId);
+  if (r.ok) {
+    updateRequestStatus(request.id, "accepted");
+    notifyBookingChanged();
+  }
+  return r;
+}
+
+/**
+ * 4882f: Beim Moderator — kam eine Buchung auf genau den Slot, den er einem
+ * Mitglied als Gegenvorschlag gemacht hat, ist die Anfrage angenommen.
+ * Nur, wenn der Slot jetzt wirklich diesem Mitglied gehört.
+ */
+export function settleCounterRequest(templateId: string, slotId: string, memberId: string): boolean {
+  const tmpl = loadTemplates().find((t) => t.id === templateId);
+  const slot = tmpl?.slots.find((s) => s.id === slotId);
+  if (!slot || slot.status !== "booked" || slot.bookedBy !== memberId) return false;
+  const req = loadRequests().find((r) =>
+    r.templateId === templateId && r.requestedBy === memberId && r.status === "counter" && r.counterSlotId === slotId);
+  if (!req) return false;
+  updateRequestStatus(req.id, "accepted");
+  notifyBookingChanged();
+  return true;
+}
+
+// ── 4882f: Verteilung bei Beitritt / Rollenwechsel ──
+// Bis 4882 lief die Verteilung nur nach einer Moderator-Änderung; der Pull
+// beim Öffnen des Hauses ging nur an den Gründer und nur einmal je Öffnen —
+// eine Vorlage von vorher erreichte ein neues Mitglied nie, solange der
+// Moderator nichts änderte. Jetzt schaut jedes Gerät, das in einem Haus
+// eigene Vorlagen hält, bei jeder Haus-Änderung nach: wer ist neu, wessen
+// Rolle hat sich geändert — und schickt genau diesen die gefilterte Sicht.
+// Der erste Blick je Haus nach dem Start legt nur den Stand fest.
+const seenMembers = new Map<string, Map<string, string>>();
+
+type SpaceShape = { id?: unknown; members?: unknown };
+
+function memberSignature(m: { role?: unknown; roles?: unknown }): string {
+  const roles = Array.isArray(m.roles) ? [...m.roles].map(String).sort() : [];
+  return `${String(m.role ?? "")}|${roles.join(",")}`;
+}
+
+/** The members whose view is due: new ones and those whose role changed (never me). */
+export function changedMembers(
+  before: ReadonlyMap<string, string> | undefined,
+  now: ReadonlyMap<string, string>,
+  myId: string,
+): string[] {
+  if (!before) return [];
+  const out: string[] = [];
+  for (const [id, sig] of now) {
+    if (id === myId) continue;
+    if (before.get(id) !== sig) out.push(id);
+  }
+  return out;
+}
+
+export function distributeOnMemberChange(): void {
+  if (typeof window === "undefined" || !cardsReady()) return;
+  let spaces: SpaceShape[];
+  try {
+    spaces = JSON.parse(localStorage.getItem("aregoland_spaces") ?? "[]");
+  } catch {
+    return;
+  }
+  if (!Array.isArray(spaces)) return;
+  for (const sp of spaces) {
+    if (typeof sp?.id !== "string") continue;
+    const now = new Map<string, string>();
+    for (const m of (Array.isArray(sp.members) ? sp.members : []) as any[]) {
+      if (typeof m?.deviceId === "string" && m.deviceId) now.set(m.deviceId, memberSignature(m));
+    }
+    const before = seenMembers.get(sp.id);
+    seenMembers.set(sp.id, now);
+    const identity = hausIdentity(sp.id);
+    if (!identity) continue;
+    const myId = identity.deviceId;
+    const due = changedMembers(before, now, myId);
+    if (due.length === 0) continue;
+    if (!getTemplatesBySpace(sp.id).some((t) => t.createdBy === myId)) continue;
+    for (const { to, message } of distributionMessages(sp.id, myId, due)) {
+      relayBooking(myId, to, message);
+    }
+  }
+}
+
 // Sende eine (lokal bereits angelegte) Anfrage an den Moderator weiter.
 export async function submitRequestAsMember(
   spaceId: string,
@@ -269,6 +392,8 @@ export async function handleBookingRelay(msg: BookingRelayMessage, receivingIden
   }
 
   if (!applyRelayAction(msg, myId)) return;
+  // 4882f: eine Buchung auf den Slot eines Gegenvorschlags nimmt ihn an.
+  if (msg.kind === "book_slot") settleCounterRequest(msg.templateId, msg.slotId, msg.memberId);
   // In jedem Fall neu verteilen — auch bei Ablehnung, damit der Sender die
   // korrigierte (autoritative) Sicht erhält.
   await distributeBookingState(msg.spaceId, myId);

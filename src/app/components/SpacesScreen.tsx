@@ -71,8 +71,8 @@ import EventVisibilityChoice from "./EventVisibilityChoice";
 import { eventVisibilityFlags, eventVisibilityOf } from "@/app/lib/event-visibility";
 import { getConfigByChild, addScheduleConfig, updateScheduleConfig, buildDayPlan, getScheduleSummary, getHolidayForDate, getHolidaysBySpace, addHoliday, updateHoliday, deleteHoliday } from "@/app/lib/school-schedule";
 import type { TimetableEntry, TimetableEntryStatus, DayPlanEntryType } from "@/app/types";
-import { addTemplate, generateSlots, getTemplatesBySpace, filterSlotsForMember, addRequest, getRequestsByTemplate, updateRequestStatus, updateSlotStatus, updateTemplate, removeTemplate, purgeExpiredTemplates } from "@/app/lib/booking";
-import { bookSlotAsMember, submitRequestAsMember, distributeBookingState, requestBookingSyncFrom, subscribeBookingChanged, notifyBookingChanged } from "@/app/lib/booking-sync";
+import { addTemplate, generateSlots, getTemplatesBySpace, filterSlotsForMember, addRequest, getRequestsByTemplate, loadRequests, updateRequestStatus, updateSlotStatus, updateTemplate, removeTemplate, purgeExpiredTemplates } from "@/app/lib/booking";
+import { bookSlotAsMember, cancelSlotAsMember, takeCounterProposal, submitRequestAsMember, distributeBookingState, requestBookingSyncFrom, subscribeBookingChanged, notifyBookingChanged } from "@/app/lib/booking-sync";
 import StatusDot from "./StatusDot";
 import type { AbsenceStatusType, MemberAbsenceStatus, SlotFlexibility, BookingTemplate, BookingRequest, BookingRequestStatus } from "@/app/types";
 import { loadContacts, removeContact } from "@/app/auth/contacts";
@@ -1925,6 +1925,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [bookingReqTemplateId, setBookingReqTemplateId] = useState("");
   const [bookingReqTimes, setBookingReqTimes] = useState<string[]>([""]);
   const [bookingReqMessage, setBookingReqMessage] = useState("");
+  // 4882f: Absagen einer eigenen Buchung (Rückfrage) und die Absage-/
+  // Vorschlags-Fehler je Vorlage bzw. Anfrage.
+  const [cancelBooking, setCancelBooking] = useState<{ templateId: string; slotId: string } | null>(null);
+  const [bookingCardError, setBookingCardError] = useState<{ id: string; text: string } | null>(null);
   // Aufgabe 190b: zählt hoch bei eingehendem Buchungs-Sync, damit die
   // Vorlagen-Liste (spaceBookingTemplates) neu aus dem Storage abgeleitet wird.
   const [bookingVersion, setBookingVersion] = useState(0);
@@ -1998,12 +2002,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Aufgabe 190b: beim Öffnen eines Hauses den aktuellen Buchungsstand beim
   // Gründer anfragen (deckt neu beigetretene Mitglieder ohne frische
   // Moderator-Änderung ab). Nur als Mitglied, nicht als Gründer selbst.
+  // 4882f: auch, wenn ich hier erst Mitglied werde oder eine andere Rolle
+  // bekomme — bis dahin kam der Pull nur einmal je Öffnen.
+  const myBookingRoleSig = useMemo(() => {
+    const me = identity ? selectedSpace?.members.find(m => m.deviceId === identity.deviceId) : undefined;
+    return me ? `${me.role}|${(me.roles ?? []).join(",")}` : "";
+  }, [selectedSpace?.members, identity?.deviceId]);
   useEffect(() => {
     if (!selectedSpace || !identity) return;
     if (selectedSpace.founderId && selectedSpace.founderId !== identity.deviceId) {
       requestBookingSyncFrom(selectedSpace.founderId, selectedSpace.id, identity.deviceId).catch(() => {});
     }
-  }, [selectedSpace?.id, selectedSpace?.founderId, identity?.deviceId]);
+  }, [selectedSpace?.id, selectedSpace?.founderId, identity?.deviceId, myBookingRoleSig]);
 
   // Aufgabe 189f: beim Öffnen eines Hauses den aktuellen Abwesenheits-Stand beim
   // Gründer ziehen (deckt Geräte ohne frische eigene Meldung ab). Nur als
@@ -2177,6 +2187,50 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Kein Erfolgs-Toast: die Anfrage trägt jetzt den Gegenvorschlag.
     setAssignState(null);
   }, [selectedSpace, identity]);
+
+  // ── 4882f: eigene Buchung absagen, Gegenvorschlag annehmen (Mitglied) ──
+  const confirmCancelBooking = useCallback(() => {
+    if (!selectedSpace || !identity || !cancelBooking) return;
+    const tmpl = getTemplatesBySpace(selectedSpace.id).find(x => x.id === cancelBooking.templateId);
+    const target = cancelBooking;
+    setCancelBooking(null);
+    if (!tmpl) return;
+    setBookingCardError(null);
+    cancelSlotAsMember(selectedSpace.id, tmpl, target.slotId, identity.deviceId)
+      .then((r) => { if (!r.ok) setBookingCardError({ id: tmpl.id, text: t("spaces.bookingCancelFailed") }); })
+      .catch(() => setBookingCardError({ id: tmpl.id, text: t("spaces.bookingCancelFailed") }));
+    // Kein Erfolgs-Toast: der Termin ist aus „Deine Buchungen" weg, der Slot wieder frei.
+  }, [selectedSpace, identity, cancelBooking, t]);
+
+  const acceptCounterProposal = useCallback((tmpl: BookingTemplate, req: BookingRequest) => {
+    if (!selectedSpace || !identity) return;
+    setBookingCardError(null);
+    takeCounterProposal(selectedSpace.id, tmpl, req, identity.deviceId)
+      .then((r) => {
+        if (r.ok) return;
+        setBookingCardError({ id: req.id, text: r.reason === "quota" ? t("spaces.bookingMaxReached") : t("spaces.bookingCounterTakeFailed") });
+      })
+      .catch(() => setBookingCardError({ id: req.id, text: t("spaces.bookingCounterTakeFailed") }));
+    // Kein Erfolgs-Toast: die Anfrage steht danach auf „Angenommen", der Slot unter „Deine Buchungen".
+  }, [selectedSpace, identity, t]);
+
+  // Eigene Anfragen je Vorlage (Mitglied-Sicht), neu abgeleitet nach Sync.
+  const myOwnRequests = useMemo(() => {
+    const map: Record<string, BookingRequest[]> = {};
+    if (!identity) return map;
+    for (const r of loadRequests()) {
+      if (r.requestedBy !== identity.deviceId) continue;
+      (map[r.templateId] ??= []).push(r);
+    }
+    return map;
+  }, [identity, bookingVersion, spaceBookingTemplates]);
+
+  // Wer einen Slot gebucht hat — der Moderator hält die vollen Buchungen.
+  const bookerName = useCallback((deviceId: string) => {
+    const member = selectedSpace?.members.find(m => memberHasDevice(m, deviceId));
+    if (member) return memberDisplayName(member);
+    return resolveMemberName(deviceId, identity?.deviceId ?? "");
+  }, [selectedSpace, identity?.deviceId]);
 
   // ── Aufgabe 190e: Vorlage bearbeiten / löschen (Moderator) ──
   const openEditTemplate = useCallback((tmpl: BookingTemplate) => {
@@ -11162,7 +11216,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <div className="flex items-center justify-between gap-2 mb-1">
                               <span className="text-sm font-semibold text-fg truncate">{tmpl.title}</span>
                               <div className="flex items-center gap-1 shrink-0">
-                                <span className="text-[10px] text-fg-muted">{tmpl.date}</span>
+                                <span className="text-[10px] text-fg-muted">{formatIsoDateIn(tmpl.date, i18n.language)}</span>
                                 {isModerator && (
                                   <>
                                     <button
@@ -11215,6 +11269,68 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <div className="flex-1 py-2 text-xs text-center text-warning italic">{t("spaces.bookingMaxReached")}</div>
                               )}
                             </div>
+                            {/* 4882f: Mitglied — eigene Buchungen mit Absagen */}
+                            {!isModerator && myBookings > 0 && (
+                              <div className="mt-2 pt-2 border-t border-line space-y-1">
+                                <p className="text-[10px] font-semibold text-fg-muted uppercase tracking-wider">{t("spaces.bookingMySlotsTitle")}</p>
+                                {tmpl.slots.filter(s => s.bookedBy === identity?.deviceId).map(slot => (
+                                  <div key={slot.id} className="flex items-center gap-2 text-xs text-fg">
+                                    <Check size={12} className="text-accent shrink-0" aria-hidden="true" />
+                                    <span className="flex-1">{slot.startTime} – {slot.endTime}</span>
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => setCancelBooking({ templateId: tmpl.id, slotId: slot.id })}
+                                      aria-label={t("spaces.bookingCancelAria", { time: `${slot.startTime} – ${slot.endTime}` })}
+                                      className="text-xs text-fg-muted hover:text-danger"
+                                    >{t("spaces.bookingCancel")}</Button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                            {/* 4882f: Mitglied — eigene Anfragen mit Stand und Gegenvorschlag */}
+                            {!isModerator && (myOwnRequests[tmpl.id] ?? []).length > 0 && (
+                              <div className="mt-2 pt-2 border-t border-line space-y-2">
+                                <p className="text-[10px] font-semibold text-fg-muted uppercase tracking-wider">{t("spaces.bookingMyRequestsTitle")}</p>
+                                {(myOwnRequests[tmpl.id] ?? []).map(req => {
+                                  const meta = BOOKING_REQUEST_STATUS_META[req.status];
+                                  const counterSlot = req.status === "counter" && req.counterSlotId
+                                    ? tmpl.slots.find(s => s.id === req.counterSlotId)
+                                    : undefined;
+                                  return (
+                                    <div key={req.id} className="text-xs space-y-1">
+                                      <div className="flex items-center gap-2">
+                                        <span className="flex-1 min-w-0 truncate text-fg-muted">{req.preferredTimes && req.preferredTimes.length > 0 ? req.preferredTimes.join(", ") : t("spaces.bookingRequestNoTimes")}</span>
+                                        <span className={`shrink-0 font-medium ${meta.text}`}>{req.status === "pending" ? t("spaces.bookingRequestWaiting") : t(meta.labelKey)}</span>
+                                      </div>
+                                      {counterSlot && (
+                                        <div className="flex items-center gap-2">
+                                          <span className="flex-1 text-accent">{t("spaces.bookingCounterOffer", { time: `${counterSlot.startTime} – ${counterSlot.endTime}` })}</span>
+                                          <Button size="sm" onClick={() => acceptCounterProposal(tmpl, req)} className="text-xs" aria-describedby={bookingCardError?.id === req.id ? `vorschlag-fehler-${req.id}` : undefined}>{t("spaces.bookingCounterTake")}</Button>
+                                        </div>
+                                      )}
+                                      {/* Absage steht immer, nur der Satz ist bedingt (0.1.64). */}
+                                      <InlineError id={`vorschlag-fehler-${req.id}`}>{bookingCardError?.id === req.id ? bookingCardError.text : null}</InlineError>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                            {/* 4882f: Moderator — wer welchen Slot gebucht hat */}
+                            {isModerator && tmpl.slots.some(s => s.status === "booked" && s.bookedBy) && (
+                              <div className="mt-2 pt-2 border-t border-line space-y-1">
+                                <p className="text-[10px] font-semibold text-fg-muted uppercase tracking-wider">{t("spaces.bookingBookedListTitle")}</p>
+                                {tmpl.slots.filter(s => s.status === "booked" && s.bookedBy).map(slot => (
+                                  <div key={slot.id} className="flex items-center gap-2 text-xs">
+                                    <Clock size={12} className="text-fg-muted shrink-0" aria-hidden="true" />
+                                    <span className="text-fg shrink-0">{slot.startTime} – {slot.endTime}</span>
+                                    <span className="flex-1 min-w-0 truncate text-fg-muted">{bookerName(slot.bookedBy!)}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                            {/* Absage steht immer, nur der Satz ist bedingt (0.1.64). */}
+                            <InlineError id={`buchung-fehler-${tmpl.id}`}>{bookingCardError?.id === tmpl.id ? bookingCardError.text : null}</InlineError>
                             {/* Moderator: Anfragen-Inbox (Aufgabe 190d) */}
                             {isModerator && tmplRequests.length > 0 && (
                               <Button
@@ -17943,7 +18059,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <p className="text-sm text-fg-muted">{t("spaces.bookingPreview")}</p>
                   <div className="bg-surface rounded-xl p-3 space-y-1 text-sm">
                     <div className="flex justify-between"><span className="text-fg-muted">{t("spaces.bookingTemplateTitle")}</span><span className="text-fg font-medium">{bookingTitle}</span></div>
-                    <div className="flex justify-between"><span className="text-fg-muted">{t("spaces.bookingDateLabel")}</span><span className="text-fg font-medium">{bookingDate}</span></div>
+                    <div className="flex justify-between"><span className="text-fg-muted">{t("spaces.bookingDateLabel")}</span><span className="text-fg font-medium">{formatIsoDateIn(bookingDate, i18n.language)}</span></div>
                     <div className="flex justify-between"><span className="text-fg-muted">{t("spaces.bookingTimeWindow")}</span><span className="text-fg font-medium">{bookingStartTime} – {bookingEndTime}</span></div>
                     <div className="flex justify-between"><span className="text-fg-muted">{t("spaces.bookingSlotDuration")}</span><span className="text-fg font-medium">{bookingSlotDuration} min</span></div>
                     <div className="flex justify-between"><span className="text-fg-muted">{t("spaces.bookingBreakBetween")}</span><span className="text-fg font-medium">{bookingBreakMin} min</span></div>
@@ -17990,7 +18106,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               {/* Template info */}
               <div className="bg-surface rounded-xl p-3 space-y-1 text-sm">
                 <div className="flex justify-between"><span className="text-fg-muted">{t("spaces.bookingTemplateTitle")}</span><span className="text-fg font-medium">{slotPickerTemplate.title}</span></div>
-                <div className="flex justify-between"><span className="text-fg-muted">{t("spaces.bookingDateLabel")}</span><span className="text-fg font-medium">{slotPickerTemplate.date}</span></div>
+                <div className="flex justify-between"><span className="text-fg-muted">{t("spaces.bookingDateLabel")}</span><span className="text-fg font-medium">{formatIsoDateIn(slotPickerTemplate.date, i18n.language)}</span></div>
                 <div className="flex justify-between"><span className="text-fg-muted">{t("spaces.bookingSlotDuration")}</span><span className="text-fg font-medium">{slotPickerTemplate.slotDuration} min</span></div>
               </div>
 
@@ -17998,7 +18114,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               <div>
                 <p className="text-xs text-fg-muted mb-2">{t("spaces.bookingSelectSlot")}</p>
                 <div className="max-h-60 overflow-y-auto space-y-1">
-                  {filterSlotsForMember(slotPickerTemplate.slots).map(slot => {
+                  {/* 4882f: der Moderator sieht, wer gebucht hat; jedes andere Mitglied nur „Gebucht". */}
+                  {(slotPickerTemplate.createdBy === identity?.deviceId ? slotPickerTemplate.slots : filterSlotsForMember(slotPickerTemplate.slots)).map(slot => {
+                    const bookedBy = "bookedBy" in slot && typeof slot.bookedBy === "string" ? slot.bookedBy : undefined;
                     const isFree = slot.status === "free";
                     const isSelected = slotPickerConfirm === slot.id;
                     return (
@@ -18017,7 +18135,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <Clock size={14} className={isSelected ? "text-accent" : isFree ? "text-fg-muted" : "text-fg-muted"}  aria-hidden="true" />
                         <span className="flex-1 text-start">{slot.startTime} – {slot.endTime}</span>
                         {isFree && <span className="text-[10px] text-accent">{t("spaces.bookingSlotFree")}</span>}
-                        {slot.status === "booked" && <span className="text-[10px] text-fg-muted">{t("spaces.bookingBooked")}</span>}
+                        {slot.status === "booked" && <span className="text-[10px] text-fg-muted">{bookedBy ? t("spaces.bookingBookedBy", { name: bookerName(bookedBy) }) : t("spaces.bookingBooked")}</span>}
                         {slot.status === "blocked" && <Lock size={12} className="text-fg-muted"  aria-hidden="true" />}
                         {isSelected && <Check size={14} className="text-accent"  aria-hidden="true" />}
                       </button>
@@ -18148,7 +18266,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <Button variant="ghost" size="icon" aria-label={t("common.close")} className="text-fg-muted hover:text-fg"><X size={20} aria-hidden="true" /></Button>
               </DialogClose>
             </div>
-            <p className="text-xs text-fg-muted">{inboxTemplate.title} · {inboxTemplate.date}</p>
+            <p className="text-xs text-fg-muted">{inboxTemplate.title} · {formatIsoDateIn(inboxTemplate.date, i18n.language)}</p>
 
             {requests.length === 0 ? (
               <p className="text-sm text-fg-muted text-center py-8">{t("spaces.bookingRequestsEmpty")}</p>
@@ -18359,6 +18477,23 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         cancelLabel={t("common.cancel")}
         variant="delete"
         onConfirm={confirmDeleteTemplate}
+      />
+
+      {/* ── 4882f: EIGENE BUCHUNG ABSAGEN — Rückfrage (Modul 6.12) ── */}
+      {/* delete-confirm-ok: Absagen gibt nur den eigenen Slot wieder frei, er lässt sich gleich wieder buchen; eine Stufe */}
+      <ConfirmDialog
+        open={cancelBooking !== null}
+        onOpenChange={(o) => { if (!o) setCancelBooking(null); }}
+        title={t("spaces.bookingCancelConfirmTitle")}
+        description={(() => {
+          const tp = spaceBookingTemplates.find(x => x.id === cancelBooking?.templateId);
+          const sl = tp?.slots.find(x => x.id === cancelBooking?.slotId);
+          return t("spaces.bookingCancelConfirmBody", { time: sl ? `${sl.startTime} – ${sl.endTime}` : "", title: tp?.title ?? "" });
+        })()}
+        confirmLabel={t("spaces.bookingCancel")}
+        cancelLabel={t("common.cancel")}
+        variant="destructive"
+        onConfirm={confirmCancelBooking}
       />
 
       {/* ── 1004c: ROLLE ZUWEISEN — Rückfrage, wenn Rollen wegfallen (Modul 6.46) ──
