@@ -32131,6 +32131,8 @@
         "free",
         "join",
         "seated",
+        "camera-on",
+        "camera-off",
         "leave",
         "close"
       ]

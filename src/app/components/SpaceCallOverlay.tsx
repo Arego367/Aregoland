@@ -69,6 +69,11 @@ interface SpaceCallOverlayProps {
   onLeave: () => void;
   onToggleMic: () => boolean;
   onToggleCamera: () => boolean;
+  /**
+   * 4893: die eigene Kamera im laufenden Haus-Anruf an/aus — Sprach- ↔ Videoanruf,
+   * ohne den Anruf zu verlassen. Antwortet, ob es geklappt hat.
+   */
+  onSetCamera?: (on: boolean) => Promise<boolean>;
   onSwitchCamera: () => void;
   onToggleScreenShare: () => void;
   onMuteRemote: (targetId: string) => void;
@@ -174,7 +179,18 @@ function ParticipantTile({
 }: ParticipantTileProps) {
   const { t } = useTranslation();
   const videoRef = useRef<HTMLVideoElement>(null);
-  const hasVideo = participant.stream?.getVideoTracks().some(t => t.readyState === 'live' && t.enabled) ?? false;
+  // 4893: a participant who turns the camera off mid-call stops sending — the
+  // picture track goes mute (and the element would keep its last frame). Mute
+  // and unmute redraw the tile; a mute track is no picture.
+  const [, setTrackTick] = useState(0);
+  useEffect(() => {
+    const tracks = participant.stream?.getVideoTracks() ?? [];
+    if (tracks.length === 0) return;
+    const redraw = () => setTrackTick((n) => n + 1);
+    tracks.forEach((tr) => { tr.addEventListener('mute', redraw); tr.addEventListener('unmute', redraw); });
+    return () => tracks.forEach((tr) => { tr.removeEventListener('mute', redraw); tr.removeEventListener('unmute', redraw); });
+  }, [participant.stream]);
+  const hasVideo = participant.stream?.getVideoTracks().some(t => t.readyState === 'live' && t.enabled && !t.muted) ?? false;
 
   // 504h: EIN dauerhaftes, nicht stummgeschaltetes <video> pro Teilnehmer trägt
   // Bild UND Ton. Vorgeschichte (analog 504g): Bei Audio-only-Teilnehmern wurde
@@ -293,10 +309,16 @@ function LocalPip({
   cameraUnavailable: boolean;
   containerRef: React.RefObject<HTMLDivElement | null>;
 }) {
-  const videoRef = useRef<HTMLVideoElement>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const hasVideo = !cameraUnavailable && !isCameraOff &&
     (stream?.getVideoTracks().some(t => t.readyState === 'live' && t.enabled) ?? false);
 
+  // 4893: the own picture can come mid-call (camera on in a voice call) — the
+  // element mounts then; the ref binds it as soon as it is there.
+  const bindVideo = useCallback((el: HTMLVideoElement | null) => {
+    videoRef.current = el;
+    if (el && stream && el.srcObject !== stream) el.srcObject = stream;
+  }, [stream]);
   useEffect(() => {
     if (videoRef.current && stream) {
       videoRef.current.srcObject = stream;
@@ -315,7 +337,7 @@ function LocalPip({
     >
       {hasVideo ? (
         <video
-          ref={videoRef}
+          ref={bindVideo}
           autoPlay
           playsInline
           muted
@@ -378,7 +400,7 @@ export default function SpaceCallOverlay({
   callError = null,
   reconnecting = false,
   sfuStranded = false, onRejoin,
-  getDisplayName, onLeave, onToggleMic, onToggleCamera,
+  getDisplayName, onLeave, onToggleMic, onToggleCamera, onSetCamera,
   onSwitchCamera, onToggleScreenShare, onMuteRemote, onKick, guestIds, asGuest,
   onAddParticipant,
   locked = false,
@@ -422,8 +444,12 @@ export default function SpaceCallOverlay({
   // has no such command yet (3375ab) — no switch that does nothing.
   // 504o/4470: the call's sound output (headset, earpiece, loudspeaker) — set,
   // followed and released in useCallAudioRoute; only the Android shell routes.
-  // 4893: a house video call runs on the loudspeaker where the earpiece would play.
-  const audioRoute = useCallAudioRoute(callState === 'active', mediaType === 'video');
+  // 4893: a house video call — or the own camera on in a voice call — runs on
+  // the loudspeaker where the earpiece would play.
+  const ownCameraLive = !isCameraOff && (localStream?.getVideoTracks().some((t) => t.readyState === 'live' && t.enabled) ?? false);
+  const audioRoute = useCallAudioRoute(callState === 'active', mediaType === 'video' || ownCameraLive);
+  // 4893: one camera switch at a time (camera prompt, renegotiation).
+  const [cameraBusy, setCameraBusy] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   // 556: the questions sheet over the call.
   const [questionsOpen, setQuestionsOpen] = useState(false);
@@ -432,7 +458,9 @@ export default function SpaceCallOverlay({
   const isMod = !!myDeviceId && moderatorIds.includes(myDeviceId);
   // 556g: open questions; a moderator counts the waiting ones too.
   const questionCount = questions ? callQuestionsBadgeCount(questions.view.questions, isMod) : 0;
-  const isVideoCall = mediaType === 'video';
+  // 4893: the video layout (own picture in the corner, controls that hide) also
+  // while the own camera is on in a call that started as voice.
+  const isVideoCall = mediaType === 'video' || ownCameraLive;
   const totalParticipants = participants.length + 1; // +1 fuer mich
 
   // FSK >= 16 Gate fuer Screen Sharing
@@ -509,14 +537,26 @@ export default function SpaceCallOverlay({
   }, [onToggleMic]);
 
   const handleToggleCamera = useCallback(() => {
+    // 4893: in the running call the camera really goes on or off (voice ↔ video).
+    if (onSetCamera && callState === 'active') {
+      if (cameraBusy) return;
+      const want = !ownCameraLive;
+      setCameraBusy(true);
+      void onSetCamera(want)
+        .then((ok) => { if (ok) setIsCameraOff(!want); })
+        .finally(() => setCameraBusy(false));
+      return;
+    }
     const enabled = onToggleCamera();
     setIsCameraOff(!enabled);
-  }, [onToggleCamera]);
+  }, [onToggleCamera, onSetCamera, callState, cameraBusy, ownCameraLive]);
 
   if (callState === 'idle') return null;
 
   const showControls = controlsVisible || !isVideoCall || callState !== 'active';
-  const cameraUnavailable = isVideoCall && !localStream?.getVideoTracks().some(t => t.readyState === 'live');
+  // 4893: with the switch, a camera that is off is no missing camera.
+  const cameraSwitch = !!onSetCamera && callState === 'active';
+  const cameraUnavailable = mediaType === 'video' && !cameraSwitch && !localStream?.getVideoTracks().some(t => t.readyState === 'live');
 
   // ── Joining State ─────────────────────────────────────────────────────────
   if (callState === 'joining') {
@@ -715,18 +755,20 @@ export default function SpaceCallOverlay({
                 icon={isMuted ? <MicOff size={24} aria-hidden="true" /> : <Mic size={24} aria-hidden="true" />}
               />
 
-              {/* Camera (nur bei Video-Call) */}
-              {isVideoCall && !cameraUnavailable && (
+              {/* Camera — im Video-Call, seit 4893 in jedem laufenden Anruf.
+                  Im Sprachanruf ist „aus" der Normalzustand, „an" hell (0.1.27);
+                  im Videoanruf bleibt „aus" die Warnung. */}
+              {(mediaType === 'video' || cameraSwitch) && !cameraUnavailable && (
                 <CallControlButton
                   onClick={handleToggleCamera}
-                  state={isCameraOff ? 'warn' : 'off'}
-                  label={isCameraOff ? t('call.cameraOn') : t('call.cameraOff')}
-                  icon={isCameraOff ? <VideoOff size={24} aria-hidden="true" /> : <Video size={24} aria-hidden="true" />}
+                  state={mediaType === 'video' ? (ownCameraLive ? 'off' : 'warn') : (ownCameraLive ? 'on' : 'off')}
+                  label={ownCameraLive ? t('call.cameraOff') : t('call.cameraOn')}
+                  icon={ownCameraLive ? <Video size={24} aria-hidden="true" /> : <VideoOff size={24} aria-hidden="true" />}
                 />
               )}
 
-              {/* Kamera wechseln (nur bei Video-Call) */}
-              {isVideoCall && !cameraUnavailable && (
+              {/* Kamera wechseln (nur mit laufender Kamera) */}
+              {ownCameraLive && (
                 <CallControlButton
                   onClick={onSwitchCamera}
                   label={t('spaceCall.switchCamera')}

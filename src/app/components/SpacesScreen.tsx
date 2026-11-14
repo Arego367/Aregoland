@@ -17569,6 +17569,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           onLeave={handleLeaveSpaceCall}
           onToggleMic={() => spaceCallManagerRef.current?.toggleMic() ?? false}
           onToggleCamera={() => spaceCallManagerRef.current?.toggleCamera() ?? false}
+          onSetCamera={(on) => spaceCallManagerRef.current?.setCamera(on) ?? Promise.resolve(false)}
           onSwitchCamera={() => { spaceCallManagerRef.current?.switchCamera(); }}
           onToggleScreenShare={() => {
             const mgr = spaceCallManagerRef.current;

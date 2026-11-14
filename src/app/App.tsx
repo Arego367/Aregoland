@@ -5839,6 +5839,7 @@ export default function App() {
         onLeave={() => groupCallManagerRef.current?.leave()}
         onToggleMic={() => groupCallManagerRef.current?.toggleMic() ?? false}
         onToggleCamera={() => groupCallManagerRef.current?.toggleCamera() ?? false}
+        onSetCamera={(on) => groupCallManagerRef.current?.setCamera(on) ?? Promise.resolve(false)}
         onSwitchCamera={() => { groupCallManagerRef.current?.switchCamera(); }}
         onToggleScreenShare={() => {
           const mgr = groupCallManagerRef.current;

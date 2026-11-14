@@ -233,6 +233,36 @@ export class LiveKitManager {
     this.screenPublication = null;
   }
 
+  /**
+   * 4893 — the camera into a running SFU call (a voice call becomes a video
+   * call): publish it as the camera source; a publication that stands takes
+   * the new track instead.
+   */
+  async publishCameraTrack(track: MediaStreamTrack): Promise<void> {
+    if (!this.room || this.room.state !== ConnectionState.Connected) return;
+    for (const [, pub] of this.room.localParticipant.trackPublications) {
+      if (pub.source === Track.Source.Camera && pub.track) {
+        await (pub.track as LocalTrack).replaceTrack(track);
+        return;
+      }
+    }
+    await this.room.localParticipant.publishTrack(track, {
+      source: Track.Source.Camera,
+      videoEncoding: VideoPresets.h720.encoding,
+    });
+  }
+
+  /** 4893 — the camera out of the SFU call: its publication goes, the others unsubscribe it. */
+  async unpublishCameraTrack(): Promise<void> {
+    if (!this.room) return;
+    for (const [, pub] of this.room.localParticipant.trackPublications) {
+      const mediaTrack = pub.source === Track.Source.Camera ? pub.track?.mediaStreamTrack : undefined;
+      if (mediaTrack) {
+        try { await this.room.localParticipant.unpublishTrack(mediaTrack); } catch { /* ok */ }
+      }
+    }
+  }
+
   /** Kamera-Track tauschen (Kamera-Wechsel) ohne Renegotiation-Bruch. */
   async replaceCameraTrack(newTrack: MediaStreamTrack): Promise<void> {
     if (!this.room) return;

@@ -6275,7 +6275,7 @@ async function houseCallInfo(spaceId: string): Promise<number | null> {
 
 const houseCall = scenarioOf({
   id: 'house.call',
-  timeoutMs: 420_000,
+  timeoutMs: 480_000,
   async run(ctx) {
     if (ctx.role !== VIRTUAL_HOST_ROLE) return;
     const { identity, calls } = getTestBridge();
@@ -6343,6 +6343,33 @@ const houseCall = scenarioOf({
         const ok = await pollFor(async () => (await houseCallInfo(founded.id)) === 1, 10_000, ctx.signal);
         if (!ok) throw new Error(`der Server zählt im Anruf ${await houseCallInfo(founded.id) ?? 'keine Angabe'} statt 1`);
       });
+      // 4893: the own camera on and off in the running house voice call — the
+      // call goes on, the microphone stays, the camera is free again after.
+      // 4911/4912: the camera asked as in calls.camera-switch — a list Firefox
+      // does not give without focus, a camera another role's run still holds.
+      const camera = await hasCamera();
+      if (!camera) {
+        ctx.skip('camera-on', 'no camera on this device');
+        ctx.skip('camera-off', 'no camera on this device');
+      } else {
+        await ctx.step('camera-on', async () => {
+          const giveUp = Date.now() + CAMERA_BUSY_WAIT_MS;
+          let on = await m.setCamera(true);
+          while (!on && m.getState() === 'active' && Date.now() < giveUp && !ctx.signal.aborted) {
+            await new Promise((r) => setTimeout(r, 3000));
+            on = await m.setCamera(true);
+          }
+          if (!on) throw new Error(`die Kamera ging im Haus-Anruf nicht an (${await cameraRefusal()}, ${Math.round(CAMERA_BUSY_WAIT_MS / 1000)} s gewartet)`);
+          if (!m.getLocalStream()?.getVideoTracks().some((t) => t.readyState === 'live')) throw new Error('nach „Kamera an“ steht keine Kamera im Anruf');
+          if (m.getState() !== 'active') throw new Error(`der Haus-Anruf endete beim Einschalten (${m.getState()})`);
+        });
+        await ctx.step('camera-off', async () => {
+          if (!await m.setCamera(false)) throw new Error('die Kamera ging im Haus-Anruf nicht aus');
+          if (m.getLocalStream()?.getVideoTracks().length) throw new Error('die Kamera blieb an');
+          if (!m.getLocalStream()?.getAudioTracks().some((t) => t.readyState === 'live')) throw new Error('mit der Kamera ging das Mikrofon');
+          if (m.getState() !== 'active') throw new Error(`der Haus-Anruf endete beim Ausschalten (${m.getState()})`);
+        });
+      }
       await ctx.step('leave', async () => {
         await m.leave();
         if (m.getState() !== 'idle') throw new Error(`nach dem Auflegen steht der Anruf auf „${m.getState()}"`);

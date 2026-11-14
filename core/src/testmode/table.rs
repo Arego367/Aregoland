@@ -158,7 +158,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.house-mirror", "connection", &[], &["6.140"], &["travels", "entries"], None),
     row("connection.founder-devices", "connection", &[], &["6.73"], &["own-houses", "other-houses"], None),
     row("house.family", "house", &["partner"], &["6.7", "6.14", "6.53", "6.87", "6.91", "6.98"], &["world", "found", "invite", "parent", "stranger", "parentIn", "childAlone", "consent", "childIn", "adult", "adultIn", "leave", "close"], Some(HOUR)),
-    row("house.call", "house", &["calls"], &["6.25"], &["found", "free", "join", "seated", "leave", "close"], Some(HOUR)),
+    // 4893: camera-on/-off — the own camera on and off in the running house voice call.
+    row("house.call", "house", &["calls"], &["6.25"], &["found", "free", "join", "seated", "camera-on", "camera-off", "leave", "close"], Some(HOUR)),
     // 3964: P152's held house call with a question standing — only on the
     // tester's order (the web's body is `onOrder`), never in the round.
     row("house.call-questions", "house", &["calls", "partner"], &["2.5", "6.25"], &["linked", "found", "invite", "childIn", "call", "childCall", "question", "held", "leave", "close"], None),

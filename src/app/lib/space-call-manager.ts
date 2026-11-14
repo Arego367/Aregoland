@@ -276,6 +276,8 @@ interface MeshPeer {
   pendingIce: RTCIceCandidateInit[];
   encryptWorkers: Worker[];
   decryptWorkers: Worker[];
+  /** 4893: the id of the peer's own stream (its microphone's) — its camera comes on it, a screen share on another. */
+  mainStreamId?: string;
 }
 
 // ── Manager ─────────────────────────────────────────────────────────────────
@@ -1328,16 +1330,30 @@ export class SpaceCallManager {
   private setupMeshPcCallbacks(meshPeer: MeshPeer) {
     const { pc, remoteStream, deviceId } = meshPeer;
 
-    pc.ontrack = ({ track, receiver }) => {
+    pc.ontrack = ({ track, receiver, streams }) => {
       console.log(`[SpaceCallManager] Mesh ontrack von ${deviceId}:`, track.kind, track.label);
+
+      // 4893: a track that comes again (its line sends again after camera off)
+      // is the one we hold — no second worker, no second place.
+      if (meshPeer.remoteStream.getTracks().includes(track)) {
+        meshPeer.remoteStream = new MediaStream(meshPeer.remoteStream.getTracks());
+        this.emitParticipants();
+        return;
+      }
 
       // Decrypt-Worker fuer diesen Receiver setzen (RTCRtpReceiver existiert
       // erst nach SDP-Aushandlung — daher hier statt in setupInsertableStreams).
-      void this.attachDecryptWorker(meshPeer, receiver);
+      if (!receiver.transform) void this.attachDecryptWorker(meshPeer, receiver);
 
-      // Screen-Share-Track erkennen: zweiter Video-Track
-      const existingVideoTracks = remoteStream.getVideoTracks();
-      if (track.kind === 'video' && existingVideoTracks.length > 0) {
+      // 4893: the peer's own stream (its microphone's) carries its camera; a
+      // video track of another stream is a screen share. Where the stream is
+      // not known yet: the old rule — a second video track is the screen.
+      if (track.kind === 'audio' && streams[0]) meshPeer.mainStreamId = streams[0].id;
+      const existingVideoTracks = meshPeer.remoteStream.getVideoTracks();
+      const screen = track.kind === 'video' && (meshPeer.mainStreamId && streams[0]
+        ? streams[0].id !== meshPeer.mainStreamId
+        : existingVideoTracks.length > 0);
+      if (screen) {
         const screenStream = new MediaStream([track]);
         this.remoteScreenStreams.set(deviceId, screenStream);
         track.onended = () => {
@@ -1348,9 +1364,10 @@ export class SpaceCallManager {
         return;
       }
 
-      remoteStream.addTrack(track);
+      // 4893: the stream of the moment — the first one is replaced on every new track.
+      meshPeer.remoteStream.addTrack(track);
       // Neuen Stream erzeugen damit React re-rendert
-      meshPeer.remoteStream = new MediaStream(remoteStream.getTracks());
+      meshPeer.remoteStream = new MediaStream(meshPeer.remoteStream.getTracks());
       this.emitParticipants();
     };
 
@@ -1576,6 +1593,92 @@ export class SpaceCallManager {
 
   toggleCamera(): boolean {
     return this.media.toggleCamera();
+  }
+
+  /**
+   * 4893 (Aras/CEO 4893i) — the own camera on or off while the house call
+   * runs, in a voice call as in a video call: voice ↔ video without leaving.
+   * On: the camera is asked for and joins the call's stream (peers that join
+   * later get it with the stream). Off: the camera is stopped (its light goes
+   * out) and leaves the stream; the microphone runs on.
+   *
+   * SFU: the camera publication comes and goes (the others subscribe or
+   * unsubscribe it). Mesh: per peer the camera's video line — the one that
+   * carried our camera, else the one the peer's camera came on, else a new
+   * one (`addTrack`, with its encrypt worker like the screen share) — takes
+   * the camera or is emptied, its direction says whether we send, and the
+   * peer gets a renegotiation offer in its SDP order. The peer's picture
+   * track goes mute when we stop sending (its tile shows the avatar).
+   * Answers whether the camera is now as asked.
+   */
+  async setCamera(on: boolean): Promise<boolean> {
+    if (this.state !== 'active') return false;
+    const stream = this.media.getStream();
+    if (!stream) return false;
+    const old = stream.getVideoTracks()[0] ?? null;
+    let track: MediaStreamTrack | null = null;
+    try {
+      if (on) track = await this.media.cameraOn();
+      else this.media.cameraOff();
+    } catch (err) {
+      if ((err as Error)?.name !== 'MediaAcquireCancelledError') {
+        console.warn('[SpaceCallManager] Kamera umschalten fehlgeschlagen:', err);
+        logCallDiag('Haus-Anruf: Kamera nicht verfügbar', String(err));
+      }
+      return false;
+    }
+    if (this.state !== 'active') return false;
+    try {
+      if (this.mode === 'sfu' && this.livekit) {
+        if (track) await this.livekit.publishCameraTrack(track);
+        else await this.livekit.unpublishCameraTrack();
+      } else {
+        const ownKey = track && this.e2ee ? await this.e2ee.loadOwnKey().catch(() => null) : null;
+        for (const [, peer] of this.meshPeers) {
+          if (peer.pc.signalingState === 'closed') continue;
+          const tx = this.cameraTransceiver(peer, old);
+          if (track) {
+            if (tx) {
+              await tx.sender.replaceTrack(track);
+              tx.sender.setStreams?.(stream);
+              if (!tx.sender.transform) this.attachEncryptWorker(peer, tx.sender, ownKey);
+              tx.direction = 'sendrecv';
+            } else {
+              const sender = peer.pc.addTrack(track, stream);
+              this.attachEncryptWorker(peer, sender, ownKey);
+            }
+          } else if (tx) {
+            await tx.sender.replaceTrack(null);
+            tx.direction = 'recvonly';
+          } else {
+            continue;
+          }
+          this.queueSdpTask(peer.deviceId, () => this.sendMeshOffer(peer));
+        }
+      }
+    } catch (err) {
+      console.warn('[SpaceCallManager] Kamera umschalten — Weitergabe fehlgeschlagen:', err);
+    }
+    logCallDiag(on ? 'Haus-Anruf: Kamera an' : 'Haus-Anruf: Kamera aus', `mode=${this.mode}`);
+    this.callbacks.onLocalStream(this.media.getStream());
+    return true;
+  }
+
+  /**
+   * 4893 — a mesh peer's camera line: the one carrying our camera (`own`), else
+   * the video line the peer's camera arrives on; never a screen share's line.
+   */
+  private cameraTransceiver(peer: MeshPeer, own: MediaStreamTrack | null): RTCRtpTransceiver | null {
+    const screenOut = this.screenStream?.getVideoTracks()[0] ?? null;
+    const screenIn = this.remoteScreenStreams.get(peer.deviceId)?.getVideoTracks()[0] ?? null;
+    const video = peer.pc.getTransceivers().filter((t) => t.receiver.track?.kind === 'video'
+      && t.currentDirection !== 'stopped'
+      && !(screenOut && t.sender.track === screenOut)
+      && !(screenIn && t.receiver.track === screenIn));
+    return video.find((t) => !!own && t.sender.track === own)
+      ?? video.find((t) => peer.remoteStream.getVideoTracks().includes(t.receiver.track))
+      ?? video.find((t) => !t.sender.track && t.mid !== null)
+      ?? null;
   }
 
   isMicEnabled(): boolean { return this.media.isMicEnabled(); }
