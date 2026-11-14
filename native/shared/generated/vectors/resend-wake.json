@@ -1,0 +1,650 @@
+{
+  "about": "the resend wake (4454ax, card 0 part `delivery`)",
+  "keepMs": 604800000,
+  "perAbsence": 12,
+  "perMinute": 1,
+  "steps": [
+    {
+      "args": "{\"op\":\"new\",\"kept\":{\"a\":{\"roomId\":\"me:a\",\"count\":3,\"since\":1792583940000},\"old\":{\"roomId\":\"me:old\",\"count\":2,\"since\":1791892800000},\"broken\":{\"roomId\":7,\"count\":1,\"since\":1792584000000},\"zero\":{\"roomId\":\"me:zero\",\"count\":0,\"since\":1792584000000},\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000}}}",
+      "cleared": 0,
+      "knocks": [],
+      "now": 1792584000000,
+      "saved": [],
+      "set": [],
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"set\",\"absent\":{\"me:a\":true,\"me:b\":true,\"me:cap\":true,\"me:c\":false},\"live\":{\"a\":true,\"b\":true,\"cap\":true,\"c\":true}}",
+      "cleared": 0,
+      "knocks": [],
+      "now": 1792584000000,
+      "saved": [],
+      "set": [],
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"consider\",\"rooms\":[\"me:a\",\"me:b\",\"me:a\",\"nopair\",\"me:cap\",\"me:c\"]}",
+      "cleared": 0,
+      "knocks": [],
+      "now": 1792584000000,
+      "saved": [],
+      "set": [
+        2000,
+        2000,
+        2000
+      ],
+      "timers": 3
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":5000}",
+      "cleared": 0,
+      "knocks": [
+        {
+          "at": 1792584002000,
+          "nth": 4,
+          "target": "a"
+        }
+      ],
+      "now": 1792584005000,
+      "saved": [
+        "{\"a\":{\"roomId\":\"me:a\",\"count\":4,\"since\":1792583940000},\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000}}"
+      ],
+      "set": [
+        30000,
+        60000
+      ],
+      "timers": 2
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":60000}",
+      "cleared": 0,
+      "knocks": [
+        {
+          "at": 1792584062000,
+          "nth": 1,
+          "target": "b"
+        }
+      ],
+      "now": 1792584065000,
+      "saved": [
+        "{\"a\":{\"roomId\":\"me:a\",\"count\":4,\"since\":1792583940000},\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":1,\"since\":1792584062000}}"
+      ],
+      "set": [
+        30000,
+        30000,
+        60000
+      ],
+      "timers": 2
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":60000}",
+      "cleared": 0,
+      "knocks": [
+        {
+          "at": 1792584122000,
+          "nth": 5,
+          "target": "a"
+        }
+      ],
+      "now": 1792584125000,
+      "saved": [
+        "{\"a\":{\"roomId\":\"me:a\",\"count\":5,\"since\":1792583940000},\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":1,\"since\":1792584062000}}"
+      ],
+      "set": [
+        30000,
+        30000,
+        60000
+      ],
+      "timers": 2
+    },
+    {
+      "args": "{\"op\":\"set\",\"answers\":{\"b\":[\"Netzfehler\"]}}",
+      "cleared": 0,
+      "knocks": [],
+      "now": 1792584125000,
+      "saved": [],
+      "set": [],
+      "timers": 2
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":120000}",
+      "cleared": 0,
+      "knocks": [
+        {
+          "at": 1792584182000,
+          "nth": 2,
+          "target": "b"
+        },
+        {
+          "at": 1792584242000,
+          "nth": 6,
+          "target": "a"
+        }
+      ],
+      "now": 1792584245000,
+      "saved": [
+        "{\"a\":{\"roomId\":\"me:a\",\"count\":5,\"since\":1792583940000},\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":2,\"since\":1792584062000}}",
+        "{\"a\":{\"roomId\":\"me:a\",\"count\":5,\"since\":1792583940000},\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":1,\"since\":1792584062000}}",
+        "{\"a\":{\"roomId\":\"me:a\",\"count\":6,\"since\":1792583940000},\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":1,\"since\":1792584062000}}"
+      ],
+      "set": [
+        30000,
+        30000,
+        60000,
+        30000,
+        30000,
+        60000
+      ],
+      "timers": 2
+    },
+    {
+      "args": "{\"op\":\"set\",\"due\":{\"a\":600000}}",
+      "cleared": 0,
+      "knocks": [],
+      "now": 1792584245000,
+      "saved": [],
+      "set": [],
+      "timers": 2
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":180000}",
+      "cleared": 0,
+      "knocks": [
+        {
+          "at": 1792584302000,
+          "nth": 2,
+          "target": "b"
+        },
+        {
+          "at": 1792584362000,
+          "nth": 3,
+          "target": "b"
+        },
+        {
+          "at": 1792584422000,
+          "nth": 4,
+          "target": "b"
+        }
+      ],
+      "now": 1792584425000,
+      "saved": [
+        "{\"a\":{\"roomId\":\"me:a\",\"count\":6,\"since\":1792583940000},\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":2,\"since\":1792584062000}}",
+        "{\"a\":{\"roomId\":\"me:a\",\"count\":6,\"since\":1792583940000},\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":3,\"since\":1792584062000}}",
+        "{\"a\":{\"roomId\":\"me:a\",\"count\":6,\"since\":1792583940000},\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":4,\"since\":1792584062000}}"
+      ],
+      "set": [
+        600000,
+        30000,
+        30000,
+        30000,
+        30000,
+        30000
+      ],
+      "timers": 2
+    },
+    {
+      "args": "{\"op\":\"set\",\"connected\":{\"me:a\":true}}",
+      "cleared": 0,
+      "knocks": [],
+      "now": 1792584425000,
+      "saved": [],
+      "set": [],
+      "timers": 2
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":600000}",
+      "cleared": 0,
+      "knocks": [
+        {
+          "at": 1792584482000,
+          "nth": 5,
+          "target": "b"
+        },
+        {
+          "at": 1792584542000,
+          "nth": 6,
+          "target": "b"
+        },
+        {
+          "at": 1792584602000,
+          "nth": 7,
+          "target": "b"
+        },
+        {
+          "at": 1792584662000,
+          "nth": 8,
+          "target": "b"
+        },
+        {
+          "at": 1792584722000,
+          "nth": 9,
+          "target": "b"
+        },
+        {
+          "at": 1792584782000,
+          "nth": 10,
+          "target": "b"
+        },
+        {
+          "at": 1792584842000,
+          "nth": 11,
+          "target": "b"
+        },
+        {
+          "at": 1792584902000,
+          "nth": 12,
+          "target": "b"
+        }
+      ],
+      "now": 1792585025000,
+      "saved": [
+        "{\"a\":{\"roomId\":\"me:a\",\"count\":6,\"since\":1792583940000},\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":5,\"since\":1792584062000}}",
+        "{\"a\":{\"roomId\":\"me:a\",\"count\":6,\"since\":1792583940000},\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":6,\"since\":1792584062000}}",
+        "{\"a\":{\"roomId\":\"me:a\",\"count\":6,\"since\":1792583940000},\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":7,\"since\":1792584062000}}",
+        "{\"a\":{\"roomId\":\"me:a\",\"count\":6,\"since\":1792583940000},\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":8,\"since\":1792584062000}}",
+        "{\"a\":{\"roomId\":\"me:a\",\"count\":6,\"since\":1792583940000},\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":9,\"since\":1792584062000}}",
+        "{\"a\":{\"roomId\":\"me:a\",\"count\":6,\"since\":1792583940000},\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":10,\"since\":1792584062000}}",
+        "{\"a\":{\"roomId\":\"me:a\",\"count\":6,\"since\":1792583940000},\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":11,\"since\":1792584062000}}",
+        "{\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":11,\"since\":1792584062000}}",
+        "{\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":12,\"since\":1792584062000}}"
+      ],
+      "set": [
+        30000,
+        30000,
+        30000,
+        30000,
+        30000,
+        30000,
+        30000,
+        30000,
+        30000,
+        30000,
+        30000,
+        30000,
+        30000,
+        30000,
+        600000,
+        30000,
+        30000
+      ],
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"set\",\"connected\":{\"me:a\":false},\"live\":{\"b\":false}}",
+      "cleared": 0,
+      "knocks": [],
+      "now": 1792585025000,
+      "saved": [],
+      "set": [],
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":300000}",
+      "cleared": 0,
+      "knocks": [],
+      "now": 1792585325000,
+      "saved": [],
+      "set": [],
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"set\",\"waiting\":[\"me:b\",\"me:d\",\"me:cap\"],\"absent\":{\"me:d\":true},\"live\":{\"b\":true,\"d\":true}}",
+      "cleared": 0,
+      "knocks": [],
+      "now": 1792585325000,
+      "saved": [],
+      "set": [],
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"start\"}",
+      "cleared": 0,
+      "knocks": [],
+      "now": 1792585325000,
+      "saved": [],
+      "set": [
+        60000
+      ],
+      "timers": 2
+    },
+    {
+      "args": "{\"op\":\"start\"}",
+      "cleared": 0,
+      "knocks": [],
+      "now": 1792585325000,
+      "saved": [],
+      "set": [],
+      "timers": 2
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":61000}",
+      "cleared": 0,
+      "knocks": [],
+      "now": 1792585386000,
+      "saved": [],
+      "set": [
+        2000,
+        60000
+      ],
+      "timers": 3
+    },
+    {
+      "args": "{\"op\":\"set\",\"connected\":{\"me:d\":true}}",
+      "cleared": 0,
+      "knocks": [],
+      "now": 1792585386000,
+      "saved": [],
+      "set": [],
+      "timers": 3
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":61000}",
+      "cleared": 0,
+      "knocks": [
+        {
+          "at": 1792585387000,
+          "nth": 1,
+          "target": "d"
+        },
+        {
+          "at": 1792585447000,
+          "nth": 1,
+          "target": "d"
+        }
+      ],
+      "now": 1792585447000,
+      "saved": [
+        "{\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":12,\"since\":1792584062000},\"d\":{\"roomId\":\"me:d\",\"count\":1,\"since\":1792585387000}}",
+        "{\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":12,\"since\":1792584062000}}",
+        "{\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":12,\"since\":1792584062000},\"d\":{\"roomId\":\"me:d\",\"count\":1,\"since\":1792585447000}}"
+      ],
+      "set": [
+        30000,
+        30000,
+        60000,
+        30000
+      ],
+      "timers": 3
+    },
+    {
+      "args": "{\"op\":\"set\",\"connected\":{\"me:d\":false}}",
+      "cleared": 0,
+      "knocks": [],
+      "now": 1792585447000,
+      "saved": [],
+      "set": [],
+      "timers": 3
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":1800000}",
+      "cleared": 0,
+      "knocks": [
+        {
+          "at": 1792585507000,
+          "nth": 2,
+          "target": "d"
+        },
+        {
+          "at": 1792585567000,
+          "nth": 3,
+          "target": "d"
+        },
+        {
+          "at": 1792585627000,
+          "nth": 4,
+          "target": "d"
+        },
+        {
+          "at": 1792585687000,
+          "nth": 5,
+          "target": "d"
+        },
+        {
+          "at": 1792585747000,
+          "nth": 6,
+          "target": "d"
+        },
+        {
+          "at": 1792585807000,
+          "nth": 7,
+          "target": "d"
+        },
+        {
+          "at": 1792585867000,
+          "nth": 8,
+          "target": "d"
+        },
+        {
+          "at": 1792585927000,
+          "nth": 9,
+          "target": "d"
+        },
+        {
+          "at": 1792585987000,
+          "nth": 10,
+          "target": "d"
+        },
+        {
+          "at": 1792586047000,
+          "nth": 11,
+          "target": "d"
+        },
+        {
+          "at": 1792586107000,
+          "nth": 12,
+          "target": "d"
+        }
+      ],
+      "now": 1792587247000,
+      "saved": [
+        "{\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":12,\"since\":1792584062000},\"d\":{\"roomId\":\"me:d\",\"count\":2,\"since\":1792585447000}}",
+        "{\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":12,\"since\":1792584062000},\"d\":{\"roomId\":\"me:d\",\"count\":3,\"since\":1792585447000}}",
+        "{\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":12,\"since\":1792584062000},\"d\":{\"roomId\":\"me:d\",\"count\":4,\"since\":1792585447000}}",
+        "{\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":12,\"since\":1792584062000},\"d\":{\"roomId\":\"me:d\",\"count\":5,\"since\":1792585447000}}",
+        "{\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":12,\"since\":1792584062000},\"d\":{\"roomId\":\"me:d\",\"count\":6,\"since\":1792585447000}}",
+        "{\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":12,\"since\":1792584062000},\"d\":{\"roomId\":\"me:d\",\"count\":7,\"since\":1792585447000}}",
+        "{\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":12,\"since\":1792584062000},\"d\":{\"roomId\":\"me:d\",\"count\":8,\"since\":1792585447000}}",
+        "{\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":12,\"since\":1792584062000},\"d\":{\"roomId\":\"me:d\",\"count\":9,\"since\":1792585447000}}",
+        "{\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":12,\"since\":1792584062000},\"d\":{\"roomId\":\"me:d\",\"count\":10,\"since\":1792585447000}}",
+        "{\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":12,\"since\":1792584062000},\"d\":{\"roomId\":\"me:d\",\"count\":11,\"since\":1792585447000}}",
+        "{\"cap\":{\"roomId\":\"me:cap\",\"count\":12,\"since\":1792584000000},\"b\":{\"roomId\":\"me:b\",\"count\":12,\"since\":1792584062000},\"d\":{\"roomId\":\"me:d\",\"count\":12,\"since\":1792585447000}}"
+      ],
+      "set": [
+        600000,
+        30000,
+        60000,
+        30000,
+        30000,
+        60000,
+        30000,
+        30000,
+        60000,
+        30000,
+        30000,
+        60000,
+        30000,
+        30000,
+        60000,
+        30000,
+        30000,
+        60000,
+        30000,
+        30000,
+        60000,
+        30000,
+        30000,
+        60000,
+        30000,
+        30000,
+        60000,
+        30000,
+        30000,
+        60000,
+        30000,
+        600000,
+        30000,
+        60000,
+        30000,
+        60000,
+        60000,
+        60000,
+        60000,
+        60000,
+        60000,
+        60000,
+        60000,
+        60000,
+        600000,
+        60000,
+        60000,
+        60000,
+        60000,
+        60000,
+        60000,
+        60000,
+        60000,
+        60000,
+        60000
+      ],
+      "timers": 2
+    },
+    {
+      "args": "{\"op\":\"stop\"}",
+      "cleared": 2,
+      "knocks": [],
+      "now": 1792587247000,
+      "saved": [],
+      "set": [],
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"consider\",\"rooms\":[\"me:e\"]}",
+      "cleared": 0,
+      "knocks": [],
+      "now": 1792587247000,
+      "saved": [],
+      "set": [],
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":120000}",
+      "cleared": 0,
+      "knocks": [],
+      "now": 1792587367000,
+      "saved": [],
+      "set": [],
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"new\",\"throws\":true,\"gap\":1000,\"first\":0}",
+      "cleared": 0,
+      "knocks": [],
+      "now": 1792587367000,
+      "saved": [],
+      "set": [],
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"set\",\"absent\":{\"me:f\":true},\"live\":{\"f\":true},\"due\":{\"a\":0},\"answers\":{\"f\":[\"403\",\"Netzfehler\",\"200\"]}}",
+      "cleared": 0,
+      "knocks": [],
+      "now": 1792587367000,
+      "saved": [],
+      "set": [],
+      "timers": 0
+    },
+    {
+      "args": "{\"op\":\"consider\",\"rooms\":[\"me:f\"]}",
+      "cleared": 0,
+      "knocks": [],
+      "now": 1792587367000,
+      "saved": [],
+      "set": [
+        0
+      ],
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":1}",
+      "cleared": 0,
+      "knocks": [
+        {
+          "at": 1792587367000,
+          "nth": 1,
+          "target": "f"
+        }
+      ],
+      "now": 1792587367001,
+      "saved": [
+        "{\"f\":{\"roomId\":\"me:f\",\"count\":1,\"since\":1792587367000}}"
+      ],
+      "set": [
+        1000
+      ],
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":61000}",
+      "cleared": 0,
+      "knocks": [
+        {
+          "at": 1792587427000,
+          "nth": 2,
+          "target": "f"
+        }
+      ],
+      "now": 1792587428001,
+      "saved": [
+        "{\"f\":{\"roomId\":\"me:f\",\"count\":2,\"since\":1792587367000}}",
+        "{\"f\":{\"roomId\":\"me:f\",\"count\":1,\"since\":1792587367000}}"
+      ],
+      "set": [
+        59000,
+        1000,
+        59000
+      ],
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":61000}",
+      "cleared": 0,
+      "knocks": [
+        {
+          "at": 1792587487000,
+          "nth": 2,
+          "target": "f"
+        }
+      ],
+      "now": 1792587489001,
+      "saved": [
+        "{\"f\":{\"roomId\":\"me:f\",\"count\":2,\"since\":1792587367000}}"
+      ],
+      "set": [
+        1000,
+        59000
+      ],
+      "timers": 1
+    },
+    {
+      "args": "{\"op\":\"advance\",\"by\":61000}",
+      "cleared": 0,
+      "knocks": [
+        {
+          "at": 1792587547000,
+          "nth": 3,
+          "target": "f"
+        }
+      ],
+      "now": 1792587550001,
+      "saved": [
+        "{\"f\":{\"roomId\":\"me:f\",\"count\":3,\"since\":1792587367000}}"
+      ],
+      "set": [
+        1000,
+        59000
+      ],
+      "timers": 1
+    }
+  ],
+  "sweepMs": 60000
+}

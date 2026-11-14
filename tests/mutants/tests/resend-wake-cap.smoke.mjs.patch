@@ -1,11 +1,13 @@
---- a/src/app/lib/resend-wake.ts
-+++ b/src/app/lib/resend-wake.ts
-@@ -191,7 +191,7 @@
-     if (deps.presence(roomId) !== "absent") return;
-     // Bound 6: enough knocks for this absence.
-     if (expire(now)) persist();
--    if (capped(target)) return;
-+    if (false && capped(target)) return; // mutant 3435b: no cap per absence
-     if (!(await deps.hasLiveItem(target, roomId, now))) return;
-     const due = Math.max(deps.nextWakeDueAt(target, now), budgetFreeAt(now));
-     if (due > now) { schedule(target, roomId, due - now); return; }
+# 4454ax: the code under test runs in the core (WebAssembly, card 0 part `delivery`). Measure: patch -p1 < this, `pnpm core:wasm`, run the smoke (red), patch -p1 -R, `pnpm core:wasm`.
+diff --git a/core/src/transport/delivery/resend_wake.rs b/core/src/transport/delivery/resend_wake.rs
+--- a/core/src/transport/delivery/resend_wake.rs
++++ b/core/src/transport/delivery/resend_wake.rs
+@@ -141,7 +141,7 @@
+         if self.expire(now) {
+             saves.push(self.stored());
+         }
+-        if self.capped(target) {
++        if false && self.capped(target) /* mutant 3435b: no cap per absence */ {
+             return Look::Stop;
+         }
+         Look::AskLive

@@ -72,11 +72,10 @@
 
 import type { PeerPresence } from "@/app/lib/delivery-diag";
 import { localKey, readLocal, writeLocalBackground } from "@/app/lib/local-store";
+import { deliveryAct } from "@/app/lib/core/delivery-core";
 
-/** Resend knocks per minute from this device, all targets together (see head). */
+/** Resend knocks per minute from this device, all targets together (see head) — the core's numbers, named here for callers. */
 export const RESEND_WAKE_PER_MINUTE = 1;
-/** 4691c: the knock's answer when it never reached the server (`sendWakeup`). */
-const NOT_SENT = "Netzfehler";
 /** Bound 6: resend knocks at one target while it stays off the line. */
 export const RESEND_KNOCKS_PER_ABSENCE = 12;
 /**
@@ -147,43 +146,28 @@ export interface ResendWaker {
   stop(): void;
 }
 
+/*
+ * 4454ax: which rooms get a look, whom a look knocks, the minute's budget, the
+ * cap per absence, the counts kept across a start and the sweep's forgetting
+ * are the core's (card 0 part `delivery`, `transport::delivery::resend_wake`,
+ * card 0 0.134.8). Here the readings come in through `deps`, the timers run,
+ * the knock goes out and the counts are stored where the core says.
+ */
 export function createResendWaker(deps: ResendWakeDeps): ResendWaker {
   const timers = new Map<string, unknown>();
-  const knocks: number[] = [];
-  /** Bound 6: resend knocks per target since it was last measured on the line. */
-  const spent = new Map<string, ResendSpent>();
-  try {
-    const kept = deps.spentStore?.load() ?? {};
-    const now = deps.now();
-    for (const [target, s] of Object.entries(kept)) {
-      if (typeof s?.roomId !== "string" || !(s.count > 0) || !(now - s.since < RESEND_COUNT_KEEP_MS)) continue;
-      spent.set(target, { roomId: s.roomId, count: s.count, since: s.since });
+  let kept: string | null = null;
+  try { kept = JSON.stringify(deps.spentStore?.load() ?? {}); } catch { /* nothing kept — start from zero, as before 3536c */ }
+  const id = deliveryAct<{ id: number }>({ op: "rwNew", kept, now: deps.now() }).id;
+  const persist = (saves: ReadonlyArray<Record<string, ResendSpent>>) => {
+    for (const spent of saves) {
+      try { deps.spentStore?.save(spent); } catch { /* the count in memory still holds */ }
     }
-  } catch { /* nothing kept — start from zero, as before 3536c */ }
-  const persist = () => {
-    try { deps.spentStore?.save(Object.fromEntries(spent)); } catch { /* the count in memory still holds */ }
-  };
-  /** A kept count past its time is spent no more. */
-  const expire = (now: number) => {
-    let changed = false;
-    for (const [target, s] of spent) if (now - s.since >= RESEND_COUNT_KEEP_MS) { spent.delete(target); changed = true; }
-    return changed;
-  };
-  const capped = (target: string) => (spent.get(target)?.count ?? 0) >= RESEND_KNOCKS_PER_ABSENCE;
-  const forget = (target: string) => { if (spent.delete(target)) persist(); };
-  /** A target whose room got its line starts its count over — looked at on every sweep. */
-  const forgetReturned = () => {
-    let changed = expire(deps.now());
-    for (const [target, s] of spent) if (deps.connected(s.roomId)) { spent.delete(target); changed = true; }
-    if (changed) persist();
   };
   let stopped = false;
+  /** Looks past their first answer: a stop lets them finish as before, the core's waker leaves after the last. */
+  let inFlight = 0;
+  const dropIfDone = () => { if (stopped && inFlight === 0) deliveryAct({ op: "rwDrop", id }); };
   let sweepTimer: unknown = undefined;
-
-  const budgetFreeAt = (now: number): number => {
-    while (knocks.length > 0 && now - knocks[0] >= MINUTE_MS) knocks.shift();
-    return knocks.length < RESEND_WAKE_PER_MINUTE ? now : knocks[0] + MINUTE_MS;
-  };
 
   const schedule = (target: string, roomId: string, ms: number) => {
     if (stopped) return;
@@ -192,45 +176,44 @@ export function createResendWaker(deps: ResendWakeDeps): ResendWaker {
     timers.set(target, deps.setTimer(() => tick(target, roomId), Math.max(0, ms)));
   };
 
+  type Saves = { saves: Array<Record<string, ResendSpent>> };
   const tick = async (target: string, roomId: string) => {
     timers.delete(target);
     if (stopped) return;
     const now = deps.now();
-    // Bound 1 and 3: stop — the next wave looks again.
-    if (deps.connected(roomId)) forget(target);
-    if (deps.presence(roomId) !== "absent") return;
-    // Bound 6: enough knocks for this absence.
-    if (expire(now)) persist();
-    if (capped(target)) return;
-    if (!(await deps.hasLiveItem(target, roomId, now))) return;
-    const due = Math.max(deps.nextWakeDueAt(target, now), budgetFreeAt(now));
-    if (due > now) { schedule(target, roomId, due - now); return; }
-    knocks.push(now);
-    const before = spent.get(target);
-    const nth = (before?.count ?? 0) + 1;
-    spent.set(target, { roomId, count: nth, since: before?.since ?? now });
-    persist();
+    const look = deliveryAct<{ do: string } & Saves>({
+      op: "rwTick", id, target, now, connected: deps.connected(roomId), absent: deps.presence(roomId) === "absent",
+    });
+    persist(look.saves);
+    if (look.do !== "live") return;
+    inFlight++;
+    try { await look2(target, roomId, now); } finally { inFlight--; dropIfDone(); }
+  };
+  const look2 = async (target: string, roomId: string, now: number) => {
+    const live = await deps.hasLiveItem(target, roomId, now);
+    const step = deliveryAct<{ do: string; ms?: number; nth?: number } & Saves>({
+      op: "rwLive", id, target, room: roomId, now, live, nextDue: live ? deps.nextWakeDueAt(target, now) : now,
+    });
+    persist(step.saves);
+    if (step.do === "again") { schedule(target, roomId, step.ms ?? 0); return; }
+    if (step.do !== "knock") return;
+    const nth = step.nth ?? 1;
     let answer = "";
     try { answer = await deps.knock(target, nth); } catch { /* bound 4: the next slot is the answer */ }
-    // 4691c: a knock that never reached the server (`Netzfehler` — a hidden
-    // Android WebView whose fetch fails at once, #215: every second knock in
-    // ~30 ms) woke nobody, so it does not spend one of the absence's knocks.
-    // Its next try still waits for the curve's slot and the minute's budget.
-    if (answer === NOT_SENT && spent.get(target)?.count === nth) {
-      if (before) spent.set(target, before);
-      else spent.delete(target);
-      persist();
-    }
     const after = deps.now();
-    schedule(target, roomId, Math.max(deps.minGapMs, deps.nextWakeDueAt(target, after) - after));
+    const next = deliveryAct<{ ms: number } & Saves>({
+      op: "rwKnocked", id, target, nth, answer, after, gap: deps.minGapMs, nextDue: deps.nextWakeDueAt(target, after),
+    });
+    persist(next.saves);
+    schedule(target, roomId, next.ms);
   };
 
   const consider = (roomIds: readonly string[]) => {
-    for (const roomId of roomIds) {
+    const rooms = roomIds.map((roomId) => {
       const target = deps.targetOfRoom(roomId);
-      if (!target || timers.has(target)) continue;
-      // Bound 6: a target whose knocks are spent waits until it was back.
-      if (capped(target) && deps.presence(roomId) === "absent") continue;
+      return { room: roomId, target, busy: target ? timers.has(target) : false, absent: target && !timers.has(target) ? deps.presence(roomId) === "absent" : false };
+    });
+    for (const [target, roomId] of deliveryAct<Array<[string, string]>>({ op: "rwConsider", id, rooms })) {
       schedule(target, roomId, deps.firstLookMs);
     }
   };
@@ -238,13 +221,15 @@ export function createResendWaker(deps: ResendWakeDeps): ResendWaker {
   const sweep = async () => {
     sweepTimer = undefined;
     if (stopped) return;
-    forgetReturned();
+    const spentRooms = deliveryAct<string[]>({ op: "rwSweepRooms", id, now: deps.now() });
+    const done = deliveryAct<{ save: Record<string, ResendSpent> | null }>({ op: "rwSweepDone", id, connected: spentRooms.map((r) => deps.connected(r)) });
+    if (done.save) persist([done.save]);
     try { consider(await deps.listWaitingRooms()); } catch { /* the next sweep looks again */ }
     if (!stopped) sweepTimer = deps.setTimer(sweep, RESEND_SWEEP_MS);
   };
 
   return {
-    consider,
+    consider(roomIds) { if (!stopped) consider(roomIds); },
     start() {
       if (stopped || sweepTimer !== undefined) return;
       sweepTimer = deps.setTimer(sweep, RESEND_SWEEP_MS);
@@ -255,6 +240,7 @@ export function createResendWaker(deps: ResendWakeDeps): ResendWaker {
       sweepTimer = undefined;
       for (const h of timers.values()) deps.clearTimer(h);
       timers.clear();
+      dropIfDone();
     },
   };
 }

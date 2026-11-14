@@ -53,11 +53,13 @@ pub struct Delivery {
     pub contact: crate::transport::delivery::contact::ContactMemory,
     /// The wake-back: its entries, block, pacing, drain timer and nonces (4454aw).
     pub wake: crate::transport::delivery::wake_back::WakeBack,
+    /// The resend wakers: their minute budget and knock counts (4454ax).
+    pub resend: super::delivery_wake::ResendWakers,
 }
 
 impl Default for Delivery {
     fn default() -> Delivery {
-        Delivery { spacing: ResendSpacing::default(), ledger: Ledger::with_write_behind(), queue: OrderQueue::new(""), rosters: RosterIntros::default(), doors: Default::default(), rooms: Default::default(), contact: Default::default(), wake: Default::default() }
+        Delivery { spacing: ResendSpacing::default(), ledger: Ledger::with_write_behind(), queue: OrderQueue::new(""), rosters: RosterIntros::default(), doors: Default::default(), rooms: Default::default(), contact: Default::default(), wake: Default::default(), resend: Default::default() }
     }
 }
 
@@ -361,7 +363,7 @@ impl Delivery {
                 only(o, &["q"], "names")?;
                 format!("{{\"throttleMs\":{RESEND_THROTTLE_MS},\"spacingMaxMs\":{RESEND_SPACING_MAX_MS}}}")
             }
-            "wakeKeys" | "wakePick" | "knockRoom" | "knockKept" | "knockVerdict" | "knockNames" | "wakePeerOf" | "wakeCandidates" | "wakeRouting" => match super::delivery_wake::query(what.as_str(), o)? {
+            "wakeKeys" | "wakePick" | "knockRoom" | "knockKept" | "knockVerdict" | "knockNames" | "wakePeerOf" | "wakeCandidates" | "wakeRouting" | "rwNames" => match super::delivery_wake::query(what.as_str(), o)? {
                 Some(t) => t,
                 None => return Err(bad("unknown question")),
             },
@@ -523,6 +525,10 @@ impl Delivery {
                     None => return Err(bad("unknown action")),
                 }
             }
+            "rwNew" | "rwConsider" | "rwTick" | "rwLive" | "rwKnocked" | "rwSweepRooms" | "rwSweepDone" | "rwDrop" => match super::delivery_wake::resend_act(&mut self.resend, op.as_str(), o)? {
+                Some(t) => t,
+                None => return Err(bad("unknown action")),
+            },
             "wbRequest" | "wbSend" | "wbResult" | "wbDrain" | "wbArm" | "wbPace" | "wbReset" | "wbNonce" | "wbNonceDone" => match super::delivery_wake::act(&mut self.wake, op.as_str(), o)? {
                 Some(t) => t,
                 None => return Err(bad("unknown action")),

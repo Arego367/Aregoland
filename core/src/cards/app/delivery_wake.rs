@@ -225,6 +225,11 @@ pub fn query(what: &str, o: &O) -> Result<Option<String>, CoreError> {
             };
             format!("{{\"wakeBack\":{},\"delivery\":{},\"graceMs\":{}}}", should_wake_back(kind), kind == Some("deliver"), js_num(grace_ms(flag(o, "replayed")?)))
         }
+        "rwNames" => {
+            only(o, &["q"], "rwNames")?;
+            use crate::transport::delivery::resend_wake::{RESEND_COUNT_KEEP_MS, RESEND_KNOCKS_PER_ABSENCE, RESEND_SWEEP_MS, RESEND_WAKE_PER_MINUTE};
+            format!("{{\"perMinute\":{RESEND_WAKE_PER_MINUTE},\"perAbsence\":{},\"keepMs\":{},\"sweepMs\":{}}}", js_num(RESEND_KNOCKS_PER_ABSENCE), js_num(RESEND_COUNT_KEEP_MS), js_num(RESEND_SWEEP_MS))
+        }
         "knockNames" => {
             only(o, &["q"], "knockNames")?;
             format!("{{\"holdMs\":{PAIR_KNOCK_HOLD_MS},\"maxOpen\":{PAIR_KNOCK_MAX_OPEN}}}")
@@ -326,6 +331,96 @@ pub fn act(wb: &mut WakeBack, what: &str, o: &O) -> Result<Option<String>, CoreE
             only(o, &["op", "nonce"], "wbNonceDone")?;
             wb.nonce_done(&text(o, "nonce")?);
             "null".to_string()
+        }
+        _ => return Ok(None),
+    }))
+}
+
+/// The resend wakers of this page (`createResendWaker`, 4454ax), by id.
+#[derive(Debug, Default)]
+pub struct ResendWakers {
+    next: u64,
+    list: Vec<(u64, crate::transport::delivery::resend_wake::ResendWaker)>,
+}
+
+fn saves_text(saves: &[String]) -> String {
+    format!("[{}]", saves.join(","))
+}
+
+fn flags(o: &O, k: &str) -> Result<Vec<bool>, CoreError> {
+    o.get(k).and_then(Value::as_array).ok_or_else(|| bad(k))?.iter().map(|v| v.as_bool().ok_or_else(|| bad(k))).collect()
+}
+
+/// The resend wake's actions (`rw…`).
+pub fn resend_act(ws: &mut ResendWakers, what: &str, o: &O) -> Result<Option<String>, CoreError> {
+    use crate::transport::delivery::resend_wake::{Look, ResendWaker};
+    if what == "rwNew" {
+        only(o, &["op", "kept", "now"], "rwNew")?;
+        let kept = match o.get("kept") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(t)) => Some(crate::transport::delivery::json::js::parse(t).ok_or_else(|| bad("kept"))?),
+            _ => return Err(bad("kept")),
+        };
+        ws.next += 1;
+        ws.list.push((ws.next, ResendWaker::new(kept.as_ref(), num(o, "now")?)));
+        return Ok(Some(format!("{{\"id\":{}}}", ws.next)));
+    }
+    if !what.starts_with("rw") || !["rwConsider", "rwTick", "rwLive", "rwKnocked", "rwSweepRooms", "rwSweepDone", "rwDrop"].contains(&what) {
+        return Ok(None);
+    }
+    let wid = o.get("id").and_then(Value::as_u64).ok_or_else(|| bad("id"))?;
+    if what == "rwDrop" {
+        only(o, &["op", "id"], "rwDrop")?;
+        ws.list.retain(|(i, _)| *i != wid);
+        return Ok(Some("null".to_string()));
+    }
+    let w = &mut ws.list.iter_mut().find(|(i, _)| *i == wid).ok_or_else(|| bad("no such waker"))?.1;
+    let mut saves = vec![];
+    Ok(Some(match what {
+        "rwConsider" => {
+            only(o, &["op", "id", "rooms"], "rwConsider")?;
+            let mut rows = vec![];
+            for r in o.get("rooms").and_then(Value::as_array).ok_or_else(|| bad("rooms"))? {
+                let r = r.as_object().ok_or_else(|| bad("rooms"))?;
+                only(r, &["room", "target", "busy", "absent"], "a waiting room")?;
+                let target = match r.get("target") {
+                    None | Some(Value::Null) => None,
+                    Some(Value::String(t)) => Some(t.clone()),
+                    _ => return Err(bad("target")),
+                };
+                rows.push((text(r, "room")?, target, flag(r, "busy")?, flag(r, "absent")?));
+            }
+            let looks: Vec<String> = w.consider(&rows).iter().map(|(t, r)| format!("[{},{}]", js_str(t), js_str(r))).collect();
+            format!("[{}]", looks.join(","))
+        }
+        "rwTick" => {
+            only(o, &["op", "id", "target", "now", "connected", "absent"], "rwTick")?;
+            let look = w.tick(&text(o, "target")?, num(o, "now")?, flag(o, "connected")?, flag(o, "absent")?, &mut saves);
+            format!("{{\"do\":\"{}\",\"saves\":{}}}", if look == Look::AskLive { "live" } else { "stop" }, saves_text(&saves))
+        }
+        "rwLive" => {
+            only(o, &["op", "id", "target", "room", "now", "live", "nextDue"], "rwLive")?;
+            match w.live(&text(o, "target")?, &text(o, "room")?, num(o, "now")?, flag(o, "live")?, num(o, "nextDue")?, &mut saves) {
+                Look::Again(ms) => format!("{{\"do\":\"again\",\"ms\":{},\"saves\":{}}}", js_num(ms), saves_text(&saves)),
+                Look::Knock(nth) => format!("{{\"do\":\"knock\",\"nth\":{},\"saves\":{}}}", js_num(nth), saves_text(&saves)),
+                _ => format!("{{\"do\":\"stop\",\"saves\":{}}}", saves_text(&saves)),
+            }
+        }
+        "rwKnocked" => {
+            only(o, &["op", "id", "target", "nth", "answer", "after", "gap", "nextDue"], "rwKnocked")?;
+            let ms = w.knocked(&text(o, "target")?, num(o, "nth")?, &text(o, "answer")?, num(o, "after")?, num(o, "gap")?, num(o, "nextDue")?, &mut saves);
+            format!("{{\"ms\":{},\"saves\":{}}}", js_num(ms), saves_text(&saves))
+        }
+        "rwSweepRooms" => {
+            only(o, &["op", "id", "now"], "rwSweepRooms")?;
+            list(&w.sweep_rooms(num(o, "now")?))
+        }
+        "rwSweepDone" => {
+            only(o, &["op", "id", "connected"], "rwSweepDone")?;
+            match w.sweep_done(&flags(o, "connected")?) {
+                Some(t) => format!("{{\"save\":{t}}}"),
+                None => r#"{"save":null}"#.to_string(),
+            }
         }
         _ => return Ok(None),
     }))
