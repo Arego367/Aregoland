@@ -213,7 +213,8 @@ ok(await T.wakeChatTag(N, "aaaa1111:bbbb2222") !== await callRoomTag(N, "aaaa111
 {
   const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
   const fanout = read("src/app/lib/message-fanout.ts");
-  ok((fanout.match(/sendDeliveryWake\(waker, t, how, \{ chat: t\.roomId \}\)/g) ?? []).length === 2, "5a 1:1 text and file name the pair room");
+  // 4349: the chat signals (edit, delete one message, delete for both — `fanOutChatSignal`) wake for that same 1:1 chat.
+  ok((fanout.match(/sendDeliveryWake\(waker, t, how, \{ chat: t\.roomId \}\)/g) ?? []).length === 3, "5a 1:1 text, file and the chat signals name the pair room");
   const app = read("src/app/App.tsx");
   ok((app.match(/sendDeliveryWake\(waker\(speaker\), t, how, \{ chat: data\.roomId \}\)/g) ?? []).length === 2, "5b group text and file name the group id");
   ok(/chats: opts\?\.chat \? \[opts\.chat\] : null/.test(read("src/app/lib/delivery-push.ts")), "5c delivery-push hands the chat to sendWakeup");
