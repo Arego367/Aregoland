@@ -80,6 +80,10 @@ export const NOTIF_TEXT_TABLE = {
   call_ongoing_channel_name: { i18n: "notifBackground.channelOngoingCall", de: "Laufender Anruf" },
   call_ongoing_channel_desc: { i18n: "notifBackground.channelOngoingCallDesc", de: "Hält den Anruf am Leben, solange er läuft — auch bei gesperrtem Gerät." },
   call_ongoing_title: { i18n: "notifBackground.callOngoing", de: "Anruf läuft" },
+  // 4892s: the short foreground service of a wake-up (WakeFetchService).
+  wake_fetch_channel_name: { i18n: "notifBackground.channelWakeFetch", de: "Abholen im Hintergrund" },
+  wake_fetch_channel_desc: { i18n: "notifBackground.channelWakeFetchDesc", de: "Kurz sichtbar, während Aregoland Neues abholt, ohne dass du die App öffnest." },
+  wake_fetch_title: { i18n: "notifBackground.wakeFetch", de: "Aregoland holt Neues ab" },
   // Service worker only.
   sw_call_body: { i18n: "notifBackground.callBody", de: "Jemand möchte mit dir sprechen." },
   sw_quiet_body: { i18n: "notifBackground.quietBody", de: "Es liegt etwas für dich an." },

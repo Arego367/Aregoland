@@ -16,6 +16,8 @@ unlock
 launch
 sleep 8
 leave-testlauf
+# the Testlauf screen can stay on top after a cold open (4892s)
+tap? Zurück|Back
 reach Menschen|People
 tap Menschen|People
 tap~ Chat mit {toB}

@@ -208,6 +208,18 @@
             android:foregroundServiceType="microphone|camera" />
 
         <!--
+          4892s: the short foreground service of a wake-up (WakeFetchService). It
+          keeps the process out of the cached-apps freezer for the 45 s thaw window,
+          so the page fetches the message without the app being opened. Android 14+
+          type shortService (no special permission, at most 3 min); started only from
+          a high-priority FCM push, the one background moment Android allows it.
+        -->
+        <service
+            android:name="eu.aregoland.plugin.nativebridge.WakeFetchService"
+            android:exported="false"
+            android:foregroundServiceType="shortService" />
+
+        <!--
           Erinnerungs-Wecker (Aufgabe 907). Zwei Empfänger, beide app-intern
           (exported="false"): System-Broadcasts wie BOOT_COMPLETED kommen auch
           bei nicht-exportierten Empfängern an, fremde Apps können sie aber nicht

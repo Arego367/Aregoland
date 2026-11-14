@@ -5,8 +5,9 @@
 # plus margin), and only then opens the app. The picture must already be in
 # the chat with B: B is gone, so it can only have come in the background
 # (the 45 s thaw after the wake-up, 4.92/4.132). RED = the picture is missing
-# - then the log says whether the thaw ran (`push:thaw`) and the page woke
-# (`wake-delivery`).
+# - then the log says whether the page was alive (`wake to page ... pageAlive=`),
+# the short foreground service ran (`wake-fgs start`), the thaw ran
+# (`push:thaw`) and the page woke (AregoPage `wake-delivery`).
 # (Should kind ever have a Nest, the picture could also come from it on
 # opening - then this green proves less; the test world's kind has none.)
 #   adb-steps devices/steps/4892-p120-check.txt a=RZGL618P50X apkg=eu.aregoland.app.test toB=<B's name at A> pic=<the sent file name> sent=<ms from the sender>
@@ -22,6 +23,8 @@ unlock
 launch
 sleep 5
 leave-testlauf
+# the Testlauf screen can stay on top after a cold open (4892s)
+tap? Zurück|Back
 reach Menschen|People
 tap Menschen|People
 tap~ Chat mit {toB}

@@ -311,9 +311,18 @@ class AregolandFcmService : FirebaseMessagingService() {
         // Stiller Wakeup: nur die (inhaltslosen) Routing-Metadaten weiterreichen —
         // die WebView wacht auf, verbindet P2P neu und holt den eigentlichen Inhalt
         // verschlüsselt über den P2P-Kanal. Kein Server-Inhalt.
-        LocalBroadcastManager.getInstance(applicationContext).sendBroadcast(
+        val pageAlive = LocalBroadcastManager.getInstance(applicationContext).sendBroadcast(
             Intent(ACTION_WAKEUP).putExtra(EXTRA_PAYLOAD, payload.toString())
         )
+        // 4892s: the thaw alone did not reach the page on the Galaxy (Android 15):
+        // an app on HOME is cached, and the cached-apps freezer froze it and its
+        // WebView renderer again right after this push. A short foreground service
+        // holds the process out of the freezer for the thaw window. Only with a
+        // living WebView (the broadcast found the plugin) and an app not in front;
+        // a high-priority push is the moment Android allows the start.
+        val visible = AppVisibility.visible.get()
+        Log.i(TAG, "wake to page kind=${kind ?: "?"} pageAlive=$pageAlive visible=$visible")
+        if (data["_t"] == "wakeup" && pageAlive && !visible) WakeFetchService.start(applicationContext)
     }
 
     /**

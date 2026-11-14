@@ -57,4 +57,8 @@
          nach einer Nachricht sucht, die es nie gab. -->
     <string name="wakeup_test_title">Test-Benachrichtigung</string>
     <string name="wakeup_test_body">Nur ein Test · %1$s</string>
+    <!-- 4892s: the notice of the short foreground service of a wake-up (WakeFetchService) -->
+    <string name="wake_fetch_channel_name">Abholen im Hintergrund</string>
+    <string name="wake_fetch_channel_desc">Kurz sichtbar, während Aregoland Neues abholt, ohne dass du die App öffnest.</string>
+    <string name="wake_fetch_title">Aregoland holt Neues ab</string>
 </resources>
