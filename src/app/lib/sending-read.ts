@@ -29,11 +29,66 @@ import { loadAllPendingFiles, loadHistory, loadPersistedChats, pendingFileHasByt
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { heldTriesUntil, knownKind, tryingEnded, tryingEndedFor } from "@/app/lib/delivery-pipeline";
 import type { CalendarEvent } from "@/app/types";
+import { deliveryAsk, deliveryNum } from "@/app/lib/core/delivery-core";
 
 function earliest(a: number | null, b: number | null): number | null {
   if (a === null) return b;
   if (b === null) return a;
   return Math.min(a, b);
+}
+
+/*
+ * 4454g: the folds of the per-object states are the core's (card 0 part
+ * `delivery`, `transport::delivery::sending_read`, card 0 0.134.8) — which
+ * orders belong to a Sendung, the less free of several states, the word,
+ * who is ended, whether „send again" has anything. Here the stores are read
+ * and handed over: the ledger records as their text, the waiting orders (with
+ * the deadline the recipient's absence holds them to, card 4's answer), the
+ * circle entries, the waiting files and their bytes, and which devices are
+ * one person (card 4). Only what names the object travels — the core picks
+ * the Sendung's own orders from that.
+ */
+
+type CoreOrder = { target: string; receipt?: string; triesUntil?: number | string; held?: number | string; kind?: string; eventId?: string; taskId?: string; listId?: string };
+
+const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
+const recordText = (r: SendingRecord | null | undefined): string | null => (r ? JSON.stringify(r) : null);
+
+/** One order as the core reads it; `held` only where the caller asks for the held deadline. */
+function coreOrder(o: { target: string; receipt: string; triesUntil?: number; order: unknown }, held?: number | null): CoreOrder {
+  const q = (o.order ?? {}) as Record<string, unknown>;
+  const out: CoreOrder = { target: o.target, receipt: o.receipt };
+  if (typeof o.triesUntil === "number") out.triesUntil = deliveryNum(o.triesUntil);
+  if (typeof held === "number") out.held = deliveryNum(held);
+  for (const k of ["kind", "eventId", "taskId", "listId"] as const) {
+    const v = str(q[k]);
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+
+/** The orders of a family that name this object in one of their id fields. */
+function ordersNaming(family: "calendar" | "task", id: string): CoreOrder[] {
+  return loadOrdersOfFamily(family)
+    .filter((o) => {
+      const q = (o.order ?? {}) as Record<string, unknown>;
+      return q.eventId === id || q.taskId === id || q.listId === id;
+    })
+    .map((o) => coreOrder(o));
+}
+
+/** Which of these devices are one person — card 4's answer, as ordered pairs. */
+function samePairs(devices: Iterable<string | null | undefined>): string[][] {
+  const all = [...new Set([...devices].filter((d): d is string => !!d))];
+  if (all.length < 2) return [];
+  const index = buildDeliveryIndex();
+  const out: string[][] = [];
+  for (const a of all) for (const b of all) if (a !== b && index.sameAccount(a, b)) out.push([a, b]);
+  return out;
+}
+
+function devicesOf(...records: Array<SendingRecord | null | undefined>): string[] {
+  return records.flatMap((r) => (r ? [...Object.keys(r.parked ?? {}), ...Object.keys(r.reached ?? {}), ...Object.keys(r.ended ?? {})] : []));
 }
 
 export interface ChatSendingStates {
@@ -52,67 +107,41 @@ export interface ChatSendingStates {
 export async function readChatSendingStates(msgIds: readonly string[], now: number = Date.now()): Promise<ChatSendingStates> {
   const states = new Map<string, SendingState>();
   const bytesGone = new Set<string>();
-  let nextChangeAt: number | null = null;
-  if (msgIds.length === 0) return { states, bytesGone, nextChangeAt };
-
+  if (msgIds.length === 0) return { states, bytesGone, nextChangeAt: null };
   const wanted = new Set(msgIds);
-  const orders = new Map<string, SendingOrder[]>();
-  const add = (msgId: string, o: SendingOrder) => {
-    const list = orders.get(msgId);
-    if (list) list.push(o); else orders.set(msgId, [o]);
-  };
-  // 1827: the deadline the sender sees is the held one — a text or file to a
-  // contact whose absence I carry keeps its clock while the absence lasts.
+  // 1827: the deadline the sender sees is the held one (card 4's absence; the rule is the core's).
   const runs = (by: Record<string, number> | undefined) => Object.values(by ?? {}).reduce((a, b) => a + (b || 0), 0);
-  for (const o of loadOrdersOfFamily("text")) {
-    if (wanted.has(o.receipt)) add(o.receipt, { target: o.target, triesUntil: heldTriesUntil(knownKind(o.kind), o.target, o.triesUntil, runs(o.attemptsBy)) ?? undefined });
-  }
-  const files = new Map<string, PendingFile[]>();
-  const fileTargets = new Map<PendingFile, string>();
-  for (const { roomId, file } of await loadAllPendingFiles()) {
-    if (!wanted.has(file.msgId)) continue;
+  const text = loadOrdersOfFamily("text")
+    .filter((o) => wanted.has(o.receipt))
+    .map((o) => coreOrder(o, heldTriesUntil(knownKind(o.kind), o.target, o.triesUntil, runs(o.attemptsBy))));
+  const pending = (await loadAllPendingFiles()).filter(({ file }) => wanted.has(file.msgId));
+  const files = pending.map(({ roomId, file }) => {
     const target = targetOfRoom(roomId);
-    if (!target) continue;
-    fileTargets.set(file, target);
-    add(file.msgId, { target, triesUntil: heldTriesUntil(file.groupId ? "group-file" : "file", target, file.triesUntil, file.attempts ?? 0) ?? undefined });
-    const list = files.get(file.msgId);
-    if (list) list.push(file); else files.set(file.msgId, [file]);
-  }
-
-  let index: ReturnType<typeof buildDeliveryIndex> | null = null;
-  const samePerson = (a: string, b: string) => (index ??= buildDeliveryIndex()).sameAccount(a, b);
-
+    const kind = file.groupId ? "group-file" : "file";
+    const held = heldTriesUntil(kind, target, file.triesUntil, file.attempts ?? 0);
+    return {
+      msgId: file.msgId,
+      target: target ?? null,
+      ...(typeof held === "number" ? { held: deliveryNum(held) } : {}),
+      ended: target ? tryingEndedFor(kind, target, file.triesUntil, file.attempts ?? 0, now) : false,
+    };
+  });
   const ledger = readSendingLedger(); // 3948: one read for the whole fold
-  for (const msgId of wanted) {
-    const record = ledger.get(chatSending(msgId)) ?? null;
-    const mine = orders.get(msgId) ?? [];
-    if (!record && mine.length === 0) continue;
-    const fold = foldSendingState({
-      recipients: Object.keys(record?.parked ?? {}),
-      parked: record?.parked ?? {},
-      reached: record?.reached ?? {},
-      ended: record?.ended ?? {},
-      done: record?.done === true,
-      orders: mine,
-      samePerson,
-      now,
-    });
-    nextChangeAt = earliest(nextChangeAt, fold.nextChangeAt);
-    if (!fold.state) continue;
-    states.set(msgId, fold.state);
-    if (fold.state !== "not-delivered") continue;
-    // The reason stands only where NOTHING could be sent again: every ended
-    // file entry of this sending has lost its bytes. One entry that still has
-    // them makes „send again" a real action.
-    const ended = (files.get(msgId) ?? []).filter((f) => {
-      const target = fileTargets.get(f);
-      return tryingEndedFor(f.groupId ? "group-file" : "file", target, f.triesUntil, f.attempts ?? 0, now);
-    });
-    if (ended.length === 0) continue;
-    const haveBytes = await Promise.all(ended.map((f) => pendingFileHasBytes(f)));
-    if (haveBytes.every((b) => !b)) bytesGone.add(msgId);
+  const records: Record<string, string | null> = {};
+  for (const m of wanted) records[m] = recordText(ledger.get(chatSending(m)));
+  const r = deliveryAsk<{ states: Array<[string, SendingState]>; check: Array<[string, number[]]>; nextChangeAt: number | null }>({
+    q: "srState", kind: "chat", msgs: [...wanted], records, text, files,
+    same: samePairs([...text.map((o) => o.target), ...files.map((f) => f.target), ...[...wanted].flatMap((m) => devicesOf(ledger.get(chatSending(m))))]),
+    now,
+  });
+  for (const [m, s] of r.states) states.set(m, s);
+  // The reason stands only where NOTHING could be sent again — the core says
+  // which ended files to look at and what their bytes mean.
+  for (const [m, idx] of r.check) {
+    const have = await Promise.all(idx.map((i) => pendingFileHasBytes(pending[i].file)));
+    if (deliveryAsk<boolean>({ q: "srBytesGone", have })) bytesGone.add(m);
   }
-  return { states, bytesGone, nextChangeAt };
+  return { states, bytesGone, nextChangeAt: r.nextChangeAt };
 }
 
 export interface InvitationState {
@@ -138,62 +167,17 @@ export interface InvitationState {
 
 /** The state of the invitation of one of my appointments. */
 export function readInvitationState(event: Pick<CalendarEvent, "id" | "invitees">, myDeviceId: string, now: number = Date.now()): InvitationState {
-  const invitees = (event.invitees ?? []).map((i) => i.deviceId).filter((id) => !!id && id !== myDeviceId);
-  const removal = readWithdrawalState("event", event.id, now);
-  if (invitees.length === 0 && !removal.state) return { state: null, word: "invitation", endedInvitees: [], endedRemoved: [], nextChangeAt: null };
+  const invitees = (event.invitees ?? []).map((i) => i.deviceId).filter((d): d is string => typeof d === "string");
   const record = readSending(invitationSending(event.id));
-  const orders: SendingOrder[] = loadOrdersOfFamily("calendar")
-    .filter((o) => {
-      const q = o.order as { kind?: string; eventId?: string };
-      return q?.kind === "invite" && q.eventId === event.id;
-    })
-    .map((o) => ({ target: o.target, triesUntil: o.triesUntil }));
-  const index = buildDeliveryIndex();
-  const base = {
-    parked: record?.parked ?? {},
-    reached: record?.reached ?? {},
-    ended: record?.ended ?? {},
-    orders,
-    samePerson: (a: string, b: string) => index.sameAccount(a, b),
-    now,
-  };
-  const fold = invitees.length > 0 ? foldSendingState({ ...base, recipients: invitees }) : { state: null, nextChangeAt: null };
-  const endedInvitees = fold.state === "not-delivered"
-    ? invitees.filter((id) => foldSendingState({ ...base, recipients: [id] }).state === "not-delivered")
-    : [];
-  // 2076: the line folds EVERY Sendung of this appointment — the invitation in
-  // its current version and the un-invitations. Any X → X, else any Uhr → Uhr;
-  // a part this device knows nothing about does not hold the other back.
-  const state = combineStates([fold.state, removal.state]);
-  // The word: „Einladung" while an invitee's FIRST invitation is still open;
-  // otherwise „Änderung" if a later version or an un-invitation was sent. An
-  // appointment from before this record existed has no first entries and keeps
-  // the word it always had.
   const first = readSending(firstInvitationSending(event.id));
-  const firstOpen = invitees.some((id) => {
-    const r = first?.parked[id];
-    if (r === undefined) return false;
-    const group = invitees.filter((d) => d === id || index.sameAccount(d, id));
-    return !group.some((d) => first?.parked[d] !== undefined && first?.reached[d] === first?.parked[d]);
+  const removal = readSending(withdrawalSending("event", event.id));
+  const calendar = ordersNaming("calendar", event.id);
+  return deliveryAsk<InvitationState>({
+    q: "srState", kind: "invitation", id: event.id, invitees, me: myDeviceId,
+    record: recordText(record), first: recordText(first), removal: recordText(removal), calendar,
+    same: samePairs([...invitees, ...calendar.map((o) => o.target), ...devicesOf(record, first, removal)]),
+    now,
   });
-  const changed = removal.recipients > 0
-    || invitees.some((id) => first?.parked[id] !== undefined && record?.parked[id] !== undefined && record.parked[id] !== first.parked[id]);
-  return {
-    state,
-    word: !firstOpen && changed ? "change" : "invitation",
-    endedInvitees,
-    endedRemoved: removal.endedTargets,
-    nextChangeAt: earliest(fold.nextChangeAt, removal.nextChangeAt),
-  };
-}
-
-/** 2076: the less free of several states — X before Uhr before Haken; unknown parts do not count. */
-function combineStates(states: ReadonlyArray<SendingState | null>): SendingState | null {
-  const known = states.filter((x): x is SendingState => x !== null);
-  if (known.length === 0) return null;
-  if (known.includes("not-delivered")) return "not-delivered";
-  if (known.includes("in-delivery")) return "in-delivery";
-  return "delivered";
 }
 
 export interface WithdrawalState {
@@ -205,13 +189,6 @@ export interface WithdrawalState {
   nextChangeAt: number | null;
 }
 
-/** The queue, the order kind and the key field of each withdrawal. */
-const WITHDRAWAL_ORDER: Record<WithdrawalObject, { family: "calendar" | "task"; kind: string; key: "eventId" | "taskId" | "listId" }> = {
-  event: { family: "calendar", kind: "invite_cancel", key: "eventId" },
-  task: { family: "task", kind: "task_invite_revoke", key: "taskId" },
-  "task-list": { family: "task", kind: "task_list_invite_revoke", key: "listId" },
-};
-
 /**
  * 2076: the state of a withdrawal of mine — a cancelled or un-invited
  * appointment, a withdrawn task or task list. Folded like an answer: the
@@ -219,28 +196,11 @@ const WITHDRAWAL_ORDER: Record<WithdrawalObject, { family: "calendar" | "task"; 
  */
 export function readWithdrawalState(object: WithdrawalObject, id: string, now: number = Date.now()): WithdrawalState {
   const record = readSending(withdrawalSending(object, id));
-  const spec = WITHDRAWAL_ORDER[object];
-  const mine = loadOrdersOfFamily(spec.family).filter((o) => {
-    const q = o.order as Record<string, unknown>;
-    return q?.kind === spec.kind && q[spec.key] === id;
+  const orders = ordersNaming(object === "event" ? "calendar" : "task", id);
+  return deliveryAsk<WithdrawalState>({
+    q: "srState", kind: "withdrawal", object, id, record: recordText(record), orders,
+    same: samePairs([...orders.map((o) => o.target), ...devicesOf(record)]), now,
   });
-  const recipients = Object.keys(record?.parked ?? {});
-  if (!record && mine.length === 0) return { state: null, endedTargets: [], recipients: 0, nextChangeAt: null };
-  const orders: SendingOrder[] = mine.map((o) => ({ target: o.target, triesUntil: o.triesUntil }));
-  const index = buildDeliveryIndex();
-  const base = {
-    parked: record?.parked ?? {},
-    reached: record?.reached ?? {},
-    ended: record?.ended ?? {},
-    orders,
-    samePerson: (a: string, b: string) => index.sameAccount(a, b),
-    now,
-  };
-  const fold = foldSendingState({ ...base, recipients });
-  const endedTargets = fold.state === "not-delivered"
-    ? recipients.filter((t) => foldSendingState({ ...base, recipients: [t] }).state === "not-delivered")
-    : [];
-  return { state: fold.state, endedTargets, recipients: recipients.length, nextChangeAt: fold.nextChangeAt };
 }
 
 export interface TaskSendingState {
@@ -261,6 +221,7 @@ export interface TaskSendingState {
  * un-invitation only to somebody who still is not — a member taken out since
  * must not be invited back by „Erneut senden", and one taken back in must not
  * receive a stale un-invitation. Same person counts (another device of theirs).
+ * The rule is the core's (4454g); `samePerson` is asked over these devices.
  */
 export function taskOrderFitsMembers(
   object: TaskObject,
@@ -269,15 +230,14 @@ export function taskOrderFitsMembers(
   members: readonly string[],
   samePerson: (a: string, b: string) => boolean,
 ): boolean {
-  const isMember = members.some((m) => m === target || samePerson(m, target));
-  return kind === TASK_ORDER_KINDS[object].revoke ? !isMember : isMember;
+  const same: string[][] = [];
+  for (const m of members) {
+    if (m && target && m !== target) {
+      if (samePerson(m, target)) same.push([m, target]);
+    }
+  }
+  return deliveryAsk<boolean>({ q: "srFits", object, kind: str(kind) ?? null, target, members: [...members], same });
 }
-
-/** The orders of a task's or a list's Sendungen that still lie here, and the field that names the object. */
-const TASK_ORDER_KINDS: Record<TaskObject, { key: "taskId" | "listId"; invite: string; sentOn: string; revoke: string }> = {
-  task: { key: "taskId", invite: "task_invite", sentOn: "task_status_update", revoke: "task_invite_revoke" },
-  "task-list": { key: "listId", invite: "task_list_invite", sentOn: "task_list_item_status", revoke: "task_list_invite_revoke" },
-};
 
 /**
  * 2755 (0.1.68): the state of the line above the member picker of one of my
@@ -294,65 +254,21 @@ export function readTaskSendingState(
   myDeviceId: string,
   now: number = Date.now(),
 ): TaskSendingState {
-  const spec = TASK_ORDER_KINDS[object];
-  const invitees = members.filter((d) => !!d && d !== myDeviceId);
-  const removal = readWithdrawalState(object, id, now);
-  const folded = new Set([spec.invite, spec.sentOn, spec.revoke]);
-  const mine = loadOrdersOfFamily("task").filter((o) => {
-    const q = o.order as Record<string, unknown>;
-    return q?.[spec.key] === id && folded.has(q.kind as string);
-  });
-  const ordersOf = (kind: string, match: (q: Record<string, unknown>) => boolean = () => true): SendingOrder[] =>
-    mine
-      .filter((o) => {
-        const q = o.order as Record<string, unknown>;
-        return q?.kind === kind && match(q);
-      })
-      .map((o) => ({ target: o.target, triesUntil: o.triesUntil }));
-  let index: ReturnType<typeof buildDeliveryIndex> | null = null;
-  const samePerson = (a: string, b: string) => (index ??= buildDeliveryIndex()).sameAccount(a, b);
-  const foldRecord = (record: SendingRecord | null, orders: SendingOrder[], recipients: readonly string[]) =>
-    foldSendingState({ recipients, parked: record?.parked ?? {}, reached: record?.reached ?? {},
-      ended: record?.ended ?? {}, orders, samePerson, now });
-
+  const task = ordersNaming("task", id);
   const invite = readSending(taskInvitationSending(object, id));
-  const inviteFold = invitees.length > 0 ? foldRecord(invite, ordersOf(spec.invite), invitees) : { state: null, nextChangeAt: null };
-
-  // The states it sends on: one record for a task, one per entry for a list.
-  const statusRecords = object === "task"
-    ? [readSending(taskStatusSending(id))].filter((r): r is SendingRecord => r !== null)
-    : readSendingsWithPrefix(listItemStatusPrefix(id));
-  const statusFolds = statusRecords.map((r) => {
-    const entry = object === "task" ? null : r.id.slice(listItemStatusPrefix(id).length);
-    return foldRecord(r, ordersOf(spec.sentOn, (q) => entry === null || q.taskId === entry), Object.keys(r.parked));
-  });
-
-  const state = combineStates([inviteFold.state, removal.state, ...statusFolds.map((f) => f.state)]);
-  let nextChangeAt = earliest(inviteFold.nextChangeAt, removal.nextChangeAt);
-  for (const f of statusFolds) nextChangeAt = earliest(nextChangeAt, f.nextChangeAt);
-
-  // The word, as at the appointment: „Einladung" while a member's FIRST
-  // invitation is still open; otherwise „Änderung" if anything later was sent
-  // — a new version, a state, an un-invitation. A task from before the first
-  // record existed keeps the word it always had (**S15**).
   const first = readSending(firstTaskInvitationSending(object, id));
-  const firstOpen = invitees.some((d) => {
-    if (first?.parked[d] === undefined) return false;
-    const group = invitees.filter((x) => x === d || samePerson(x, d));
-    return !group.some((x) => first?.parked[x] !== undefined && first?.reached[x] === first?.parked[x]);
+  const removal = readSending(withdrawalSending(object, id));
+  // The states it sends on: one record for a task, one per entry for a list.
+  const prefix = object === "task" ? "" : listItemStatusPrefix(id);
+  const status = object === "task"
+    ? [readSending(taskStatusSending(id))].filter((r): r is SendingRecord => r !== null)
+    : readSendingsWithPrefix(prefix);
+  return deliveryAsk<TaskSendingState>({
+    q: "srState", kind: "task", object, id, members: [...members], me: myDeviceId, task,
+    invite: recordText(invite), first: recordText(first), status: status.map((r) => JSON.stringify(r)), prefix, removal: recordText(removal),
+    same: samePairs([...members, ...task.map((o) => o.target), ...devicesOf(invite, first, removal, ...status)]),
+    now,
   });
-  const changed = removal.recipients > 0
-    || statusRecords.some((r) => Object.keys(r.parked).length > 0)
-    || invitees.some((d) => first?.parked[d] !== undefined && invite?.parked[d] !== undefined && invite.parked[d] !== first.parked[d]);
-  return {
-    state,
-    word: !firstOpen && changed ? "change" : "invitation",
-    hasEnded: state === "not-delivered" && (mine.some((o) => tryingEnded(o.triesUntil, now)
-      && taskOrderFitsMembers(object, (o.order as Record<string, unknown>)?.kind, o.target, members, samePerson))
-      // 3644: or its order already left the queue — „Erneut senden“ sends the object anew.
-      || [invite, ...statusRecords].some((r) => endedTargetsOf(r).some((t) => members.some((m) => m === t || samePerson(m, t))))),
-    nextChangeAt,
-  };
 }
 
 export interface CircleGroupStates {
@@ -365,6 +281,10 @@ export interface CircleGroupStates {
   nextChangeAt: number | null;
 }
 
+function circleRows(entries: readonly CirclePendingEntry[]) {
+  return entries.map((e) => ({ groupId: e.groupId ?? null, key: e.key, target: e.target, ...(typeof e.triesUntil === "number" ? { triesUntil: deliveryNum(e.triesUntil) } : {}) }));
+}
+
 /**
  * 2754 (0.1.68): the row above the group list — every Sendung of mine into a
  * group that still lies here: the timeline, the six areas, the moments with
@@ -373,30 +293,12 @@ export interface CircleGroupStates {
  * which human, never a count (**P9**).
  */
 export function readCircleGroupStates(now: number = Date.now()): CircleGroupStates {
-  const states = new Map<string, "in-delivery" | "not-delivered">();
-  let nextChangeAt: number | null = null;
-  const bySending = new Map<string, { groupId: string; entries: CirclePendingEntry[] }>();
-  for (const e of readCirclePending()) {
-    if (!e.groupId) continue;
-    const id = `${e.groupId}|${e.key}`;
-    const slot = bySending.get(id);
-    if (slot) slot.entries.push(e); else bySending.set(id, { groupId: e.groupId, entries: [e] });
-  }
-  if (bySending.size === 0) return { states, nextChangeAt };
-  let index: ReturnType<typeof buildDeliveryIndex> | null = null;
-  const samePerson = (a: string, b: string) => (index ??= buildDeliveryIndex()).sameAccount(a, b);
-  for (const { groupId, entries } of bySending.values()) {
-    // Unrecorded on purpose: the queue alone can say Uhr or X, never the Haken.
-    const fold = foldSendingState({
-      recipients: [], parked: {}, reached: {},
-      orders: entries.map((e) => ({ target: e.target, triesUntil: e.triesUntil })),
-      samePerson, now,
-    });
-    nextChangeAt = earliest(nextChangeAt, fold.nextChangeAt);
-    if (fold.state === "not-delivered") states.set(groupId, "not-delivered");
-    else if (fold.state === "in-delivery" && !states.has(groupId)) states.set(groupId, "in-delivery");
-  }
-  return { states, nextChangeAt };
+  const entries = readCirclePending().filter((e) => e.groupId);
+  if (entries.length === 0) return { states: new Map(), nextChangeAt: null };
+  const r = deliveryAsk<{ states: Array<[string, "in-delivery" | "not-delivered"]>; nextChangeAt: number | null }>({
+    q: "srState", kind: "circleGroups", circle: circleRows(entries), same: samePairs(entries.map((e) => e.target)), now,
+  });
+  return { states: new Map(r.states), nextChangeAt: r.nextChangeAt };
 }
 
 export interface CircleObjectState {
@@ -416,48 +318,21 @@ export interface CircleObjectState {
 export function readCircleObjectState(object: CircleObject, id: string, now: number = Date.now()): CircleObjectState {
   const sending = circleSending(object, id);
   const record = readSending(sending);
-  const orders: SendingOrder[] = readCirclePending()
-    .filter((e) => e.key === sending)
-    .map((e) => ({ target: e.target, triesUntil: e.triesUntil }));
-  if (!record && orders.length === 0) return { state: null, hasEnded: false, nextChangeAt: null };
-  let index: ReturnType<typeof buildDeliveryIndex> | null = null;
-  const fold = foldSendingState({
-    recipients: Object.keys(record?.parked ?? {}),
-    parked: record?.parked ?? {},
-    reached: record?.reached ?? {},
-    ended: record?.ended ?? {},
-    orders,
-    samePerson: (a, b) => (index ??= buildDeliveryIndex()).sameAccount(a, b),
-    now,
+  const entries = readCirclePending().filter((e) => e.key === sending);
+  return deliveryAsk<CircleObjectState>({
+    q: "srState", kind: "circleObject", sending, record: recordText(record), circle: circleRows(entries),
+    same: samePairs([...entries.map((e) => e.target), ...devicesOf(record)]), now,
   });
-  return {
-    state: fold.state,
-    hasEnded: fold.state === "not-delivered" && orders.some((o) => tryingEnded(o.triesUntil, now)),
-    nextChangeAt: fold.nextChangeAt,
-  };
 }
 
 /** The state of my answer to an invitation. `null` before the first answer. */
 export function readAnswerState(eventId: string, now: number = Date.now()): { state: SendingState | null; nextChangeAt: number | null } {
   const record = readSending(answerSending(eventId));
-  const orders: SendingOrder[] = loadOrdersOfFamily("calendar")
-    .filter((o) => {
-      const q = o.order as { kind?: string; eventId?: string };
-      return q?.kind === "rsvp" && q.eventId === eventId;
-    })
-    .map((o) => ({ target: o.target, triesUntil: o.triesUntil }));
-  if (!record && orders.length === 0) return { state: null, nextChangeAt: null };
-  const index = buildDeliveryIndex();
-  const fold = foldSendingState({
-    recipients: Object.keys(record?.parked ?? {}),
-    parked: record?.parked ?? {},
-    reached: record?.reached ?? {},
-    ended: record?.ended ?? {},
-    orders,
-    samePerson: (a, b) => index.sameAccount(a, b),
-    now,
+  const calendar = ordersNaming("calendar", eventId);
+  return deliveryAsk<{ state: SendingState | null; nextChangeAt: number | null }>({
+    q: "srState", kind: "answer", id: eventId, record: recordText(record), calendar,
+    same: samePairs([...calendar.map((o) => o.target), ...devicesOf(record)]), now,
   });
-  return fold;
 }
 
 /**

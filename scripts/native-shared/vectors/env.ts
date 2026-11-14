@@ -173,7 +173,7 @@ function makeIndexedDB() {
       createObjectStore(n: string, opts?: { keyPath?: string }) {
         const def: StoreDef = { keyPath: opts?.keyPath ?? null, rows: new Map(), indexes: new Map() };
         entry.stores.set(n, def);
-        return { createIndex(name: string, keyPath: string) { def.indexes.set(name, keyPath); } };
+        return { indexNames: { contains: (name: string) => def.indexes.has(name) }, createIndex(name: string, keyPath: string) { def.indexes.set(name, keyPath); } };
       },
       deleteObjectStore(n: string) { entry.stores.delete(n); },
       close() { /* nothing to close */ },

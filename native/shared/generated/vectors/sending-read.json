@@ -1,0 +1,6694 @@
+{
+  "about": "what a surface reads about its sendings, the states per object (4454g, card 0 part `delivery`)",
+  "ids": [
+    "A1",
+    "A2",
+    "B",
+    "C",
+    "ME"
+  ],
+  "steps": [
+    {
+      "args": [
+        "m1",
+        "m2",
+        "f1",
+        "f2",
+        "f3",
+        "none"
+      ],
+      "do": "chat",
+      "inputs": {
+        "files": [
+          {
+            "ended": false,
+            "hasBytes": false,
+            "held": 1793188800000,
+            "msgId": "f3",
+            "target": "A2"
+          },
+          {
+            "ended": false,
+            "hasBytes": false,
+            "held": 1792587600000,
+            "msgId": "f2",
+            "target": "B"
+          },
+          {
+            "ended": false,
+            "hasBytes": false,
+            "held": 1792587600000,
+            "msgId": "f1",
+            "target": "C"
+          }
+        ],
+        "records": {
+          "f1": {
+            "id": "chat:f1",
+            "parked": {
+              "C": "f1"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          "f2": {
+            "id": "chat:f2",
+            "parked": {
+              "B": "f2"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          "f3": {
+            "id": "chat:f3",
+            "parked": {
+              "A1": "f3",
+              "A2": "f3"
+            },
+            "reached": {
+              "A1": "f3"
+            },
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          "m1": {
+            "id": "chat:m1",
+            "parked": {
+              "A1": "m1",
+              "A2": "m1",
+              "B": "m1"
+            },
+            "reached": {
+              "A1": "m1"
+            },
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          "m2": null,
+          "none": null
+        },
+        "text": [
+          {
+            "held": 1793188800000,
+            "kind": "message",
+            "order": {
+              "id": "m1",
+              "type": "msg"
+            },
+            "receipt": "m1",
+            "target": "A2",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "message",
+            "order": {
+              "id": "m1",
+              "type": "msg"
+            },
+            "receipt": "m1",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "message",
+            "order": {
+              "id": "m2",
+              "type": "msg"
+            },
+            "receipt": "m2",
+            "target": "C",
+            "triesUntil": 1793188800000
+          }
+        ]
+      },
+      "now": 0,
+      "ret": {
+        "bytesGone": [],
+        "nextChangeAt": 1792587600000,
+        "states": {
+          "f1": "in-delivery",
+          "f2": "in-delivery",
+          "f3": "delivered",
+          "m1": "in-delivery",
+          "m2": "in-delivery"
+        }
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": [],
+      "do": "chat",
+      "inputs": {
+        "files": [],
+        "records": {},
+        "text": []
+      },
+      "now": 0,
+      "ret": {
+        "bytesGone": [],
+        "nextChangeAt": null,
+        "states": {}
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "e3",
+        "invitees": [
+          "A1",
+          "A2",
+          "B"
+        ]
+      },
+      "do": "invitation",
+      "inputs": {
+        "calendar": [
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e3",
+              "kind": "invite"
+            },
+            "receipt": "j-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-revoke",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite_cancel"
+            },
+            "receipt": "can-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-rsvp",
+            "order": {
+              "eventId": "e2",
+              "kind": "rsvp"
+            },
+            "receipt": "rsvp-1",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "first": {
+          "id": "invite-first:e3",
+          "parked": {
+            "A1": "j-a",
+            "B": "j-b"
+          },
+          "reached": {
+            "A1": "j-a",
+            "B": "j-b"
+          },
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "record": {
+          "id": "invite:e3",
+          "parked": {
+            "A1": "j-a2",
+            "B": "j-b"
+          },
+          "reached": {
+            "B": "j-b"
+          },
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "withdrawal": null
+      },
+      "now": 0,
+      "ret": {
+        "endedInvitees": [],
+        "endedRemoved": [],
+        "nextChangeAt": 1793188800000,
+        "state": "in-delivery",
+        "word": "change"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "e1",
+        "invitees": [
+          "A1",
+          "B",
+          "ME",
+          ""
+        ]
+      },
+      "do": "invitation",
+      "inputs": {
+        "calendar": [
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e3",
+              "kind": "invite"
+            },
+            "receipt": "j-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-revoke",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite_cancel"
+            },
+            "receipt": "can-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-rsvp",
+            "order": {
+              "eventId": "e2",
+              "kind": "rsvp"
+            },
+            "receipt": "rsvp-1",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "first": {
+          "id": "invite-first:e1",
+          "parked": {
+            "A1": "inv-a",
+            "B": "inv-b"
+          },
+          "reached": {
+            "A1": "inv-a"
+          },
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "record": {
+          "id": "invite:e1",
+          "parked": {
+            "A1": "inv-a2",
+            "B": "inv-b"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "withdrawal": {
+          "id": "withdraw:event:e1",
+          "parked": {
+            "C": "can-c"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 0,
+      "ret": {
+        "endedInvitees": [],
+        "endedRemoved": [],
+        "nextChangeAt": 1793188800000,
+        "state": "in-delivery",
+        "word": "invitation"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "e9",
+        "invitees": []
+      },
+      "do": "invitation",
+      "inputs": {
+        "calendar": [
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e3",
+              "kind": "invite"
+            },
+            "receipt": "j-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-revoke",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite_cancel"
+            },
+            "receipt": "can-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-rsvp",
+            "order": {
+              "eventId": "e2",
+              "kind": "rsvp"
+            },
+            "receipt": "rsvp-1",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "first": null,
+        "record": null,
+        "withdrawal": null
+      },
+      "now": 0,
+      "ret": {
+        "endedInvitees": [],
+        "endedRemoved": [],
+        "nextChangeAt": null,
+        "state": null,
+        "word": "invitation"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "e1",
+        "object": "event"
+      },
+      "do": "withdrawal",
+      "inputs": {
+        "orders": [
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e3",
+              "kind": "invite"
+            },
+            "receipt": "j-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-revoke",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite_cancel"
+            },
+            "receipt": "can-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-rsvp",
+            "order": {
+              "eventId": "e2",
+              "kind": "rsvp"
+            },
+            "receipt": "rsvp-1",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": {
+          "id": "withdraw:event:e1",
+          "parked": {
+            "C": "can-c"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 0,
+      "ret": {
+        "endedTargets": [],
+        "nextChangeAt": 1793188800000,
+        "recipients": 1,
+        "state": "in-delivery"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "t1",
+        "object": "task"
+      },
+      "do": "withdrawal",
+      "inputs": {
+        "orders": [
+          {
+            "held": 1793188800000,
+            "kind": "task",
+            "order": {
+              "kind": "task_invite",
+              "taskId": "t1"
+            },
+            "receipt": "ti-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-status",
+            "order": {
+              "kind": "task_status_update",
+              "taskId": "t1"
+            },
+            "receipt": "ts-a",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-revoke",
+            "order": {
+              "kind": "task_invite_revoke",
+              "taskId": "t1"
+            },
+            "receipt": "tr-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list",
+            "order": {
+              "kind": "task_list_invite",
+              "listId": "l1"
+            },
+            "receipt": "li-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list-item-status",
+            "order": {
+              "kind": "task_list_item_status",
+              "listId": "l1",
+              "taskId": "x1"
+            },
+            "receipt": "lx-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": {
+          "id": "withdraw:task:t1",
+          "parked": {
+            "C": "tr-c"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 0,
+      "ret": {
+        "endedTargets": [],
+        "nextChangeAt": 1793188800000,
+        "recipients": 1,
+        "state": "in-delivery"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "l1",
+        "object": "task-list"
+      },
+      "do": "withdrawal",
+      "inputs": {
+        "orders": [
+          {
+            "held": 1793188800000,
+            "kind": "task",
+            "order": {
+              "kind": "task_invite",
+              "taskId": "t1"
+            },
+            "receipt": "ti-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-status",
+            "order": {
+              "kind": "task_status_update",
+              "taskId": "t1"
+            },
+            "receipt": "ts-a",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-revoke",
+            "order": {
+              "kind": "task_invite_revoke",
+              "taskId": "t1"
+            },
+            "receipt": "tr-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list",
+            "order": {
+              "kind": "task_list_invite",
+              "listId": "l1"
+            },
+            "receipt": "li-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list-item-status",
+            "order": {
+              "kind": "task_list_item_status",
+              "listId": "l1",
+              "taskId": "x1"
+            },
+            "receipt": "lx-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": null
+      },
+      "now": 0,
+      "ret": {
+        "endedTargets": [],
+        "nextChangeAt": null,
+        "recipients": 0,
+        "state": null
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "none",
+        "object": "task"
+      },
+      "do": "withdrawal",
+      "inputs": {
+        "orders": [
+          {
+            "held": 1793188800000,
+            "kind": "task",
+            "order": {
+              "kind": "task_invite",
+              "taskId": "t1"
+            },
+            "receipt": "ti-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-status",
+            "order": {
+              "kind": "task_status_update",
+              "taskId": "t1"
+            },
+            "receipt": "ts-a",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-revoke",
+            "order": {
+              "kind": "task_invite_revoke",
+              "taskId": "t1"
+            },
+            "receipt": "tr-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list",
+            "order": {
+              "kind": "task_list_invite",
+              "listId": "l1"
+            },
+            "receipt": "li-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list-item-status",
+            "order": {
+              "kind": "task_list_item_status",
+              "listId": "l1",
+              "taskId": "x1"
+            },
+            "receipt": "lx-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": null
+      },
+      "now": 0,
+      "ret": {
+        "endedTargets": [],
+        "nextChangeAt": null,
+        "recipients": 0,
+        "state": null
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "t1",
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task"
+      },
+      "do": "task",
+      "inputs": {
+        "first": {
+          "id": "task-invite-first:t1",
+          "parked": {
+            "A1": "ti-a"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "invite": {
+          "id": "task-invite:t1",
+          "parked": {
+            "A1": "ti-a",
+            "B": "ti-b"
+          },
+          "reached": {
+            "A1": "ti-a"
+          },
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "status": [
+          {
+            "id": "task-status:t1",
+            "parked": {
+              "A1": "ts-a"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "task": [
+          {
+            "held": 1793188800000,
+            "kind": "task",
+            "order": {
+              "kind": "task_invite",
+              "taskId": "t1"
+            },
+            "receipt": "ti-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-status",
+            "order": {
+              "kind": "task_status_update",
+              "taskId": "t1"
+            },
+            "receipt": "ts-a",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-revoke",
+            "order": {
+              "kind": "task_invite_revoke",
+              "taskId": "t1"
+            },
+            "receipt": "tr-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list",
+            "order": {
+              "kind": "task_list_invite",
+              "listId": "l1"
+            },
+            "receipt": "li-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list-item-status",
+            "order": {
+              "kind": "task_list_item_status",
+              "listId": "l1",
+              "taskId": "x1"
+            },
+            "receipt": "lx-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "withdrawal": {
+          "id": "withdraw:task:t1",
+          "parked": {
+            "C": "tr-c"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 0,
+      "ret": {
+        "hasEnded": false,
+        "nextChangeAt": 1793188800000,
+        "state": "in-delivery",
+        "word": "change"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "l1",
+        "members": [
+          "ME",
+          "B"
+        ],
+        "object": "task-list"
+      },
+      "do": "task",
+      "inputs": {
+        "first": null,
+        "invite": {
+          "id": "list-invite:l1",
+          "parked": {
+            "B": "li-b"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "status": [
+          {
+            "id": "list-item-status:l1:x1",
+            "parked": {
+              "B": "lx-b"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "task": [
+          {
+            "held": 1793188800000,
+            "kind": "task",
+            "order": {
+              "kind": "task_invite",
+              "taskId": "t1"
+            },
+            "receipt": "ti-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-status",
+            "order": {
+              "kind": "task_status_update",
+              "taskId": "t1"
+            },
+            "receipt": "ts-a",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-revoke",
+            "order": {
+              "kind": "task_invite_revoke",
+              "taskId": "t1"
+            },
+            "receipt": "tr-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list",
+            "order": {
+              "kind": "task_list_invite",
+              "listId": "l1"
+            },
+            "receipt": "li-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list-item-status",
+            "order": {
+              "kind": "task_list_item_status",
+              "listId": "l1",
+              "taskId": "x1"
+            },
+            "receipt": "lx-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "withdrawal": null
+      },
+      "now": 0,
+      "ret": {
+        "hasEnded": false,
+        "nextChangeAt": 1793188800000,
+        "state": "in-delivery",
+        "word": "change"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "t1",
+        "members": [
+          "ME"
+        ],
+        "object": "task"
+      },
+      "do": "task",
+      "inputs": {
+        "first": {
+          "id": "task-invite-first:t1",
+          "parked": {
+            "A1": "ti-a"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "invite": {
+          "id": "task-invite:t1",
+          "parked": {
+            "A1": "ti-a",
+            "B": "ti-b"
+          },
+          "reached": {
+            "A1": "ti-a"
+          },
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "status": [
+          {
+            "id": "task-status:t1",
+            "parked": {
+              "A1": "ts-a"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "task": [
+          {
+            "held": 1793188800000,
+            "kind": "task",
+            "order": {
+              "kind": "task_invite",
+              "taskId": "t1"
+            },
+            "receipt": "ti-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-status",
+            "order": {
+              "kind": "task_status_update",
+              "taskId": "t1"
+            },
+            "receipt": "ts-a",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-revoke",
+            "order": {
+              "kind": "task_invite_revoke",
+              "taskId": "t1"
+            },
+            "receipt": "tr-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list",
+            "order": {
+              "kind": "task_list_invite",
+              "listId": "l1"
+            },
+            "receipt": "li-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list-item-status",
+            "order": {
+              "kind": "task_list_item_status",
+              "listId": "l1",
+              "taskId": "x1"
+            },
+            "receipt": "lx-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "withdrawal": {
+          "id": "withdraw:task:t1",
+          "parked": {
+            "C": "tr-c"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 0,
+      "ret": {
+        "hasEnded": false,
+        "nextChangeAt": 1793188800000,
+        "state": "in-delivery",
+        "word": "change"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "none",
+        "members": [
+          "ME",
+          "C"
+        ],
+        "object": "task-list"
+      },
+      "do": "task",
+      "inputs": {
+        "first": null,
+        "invite": null,
+        "status": [],
+        "task": [
+          {
+            "held": 1793188800000,
+            "kind": "task",
+            "order": {
+              "kind": "task_invite",
+              "taskId": "t1"
+            },
+            "receipt": "ti-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-status",
+            "order": {
+              "kind": "task_status_update",
+              "taskId": "t1"
+            },
+            "receipt": "ts-a",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-revoke",
+            "order": {
+              "kind": "task_invite_revoke",
+              "taskId": "t1"
+            },
+            "receipt": "tr-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list",
+            "order": {
+              "kind": "task_list_invite",
+              "listId": "l1"
+            },
+            "receipt": "li-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list-item-status",
+            "order": {
+              "kind": "task_list_item_status",
+              "listId": "l1",
+              "taskId": "x1"
+            },
+            "receipt": "lx-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "withdrawal": null
+      },
+      "now": 0,
+      "ret": {
+        "hasEnded": false,
+        "nextChangeAt": null,
+        "state": null,
+        "word": "invitation"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "e2"
+      },
+      "do": "answer",
+      "inputs": {
+        "calendar": [
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e3",
+              "kind": "invite"
+            },
+            "receipt": "j-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-revoke",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite_cancel"
+            },
+            "receipt": "can-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-rsvp",
+            "order": {
+              "eventId": "e2",
+              "kind": "rsvp"
+            },
+            "receipt": "rsvp-1",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": {
+          "id": "answer:e2",
+          "parked": {
+            "B": "rsvp-1"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 0,
+      "ret": {
+        "nextChangeAt": 1793188800000,
+        "state": "in-delivery"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "e8"
+      },
+      "do": "answer",
+      "inputs": {
+        "calendar": [
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e3",
+              "kind": "invite"
+            },
+            "receipt": "j-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-revoke",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite_cancel"
+            },
+            "receipt": "can-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-rsvp",
+            "order": {
+              "eventId": "e2",
+              "kind": "rsvp"
+            },
+            "receipt": "rsvp-1",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": null
+      },
+      "now": 0,
+      "ret": {
+        "nextChangeAt": null,
+        "state": null
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "p1",
+        "object": "pinboard"
+      },
+      "do": "circleObject",
+      "inputs": {
+        "circle": [
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:9e5eef8879678830d8522db9",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "469678e9b1d3c727c611afa3:54b0d259dd31eddf68cdf7f9",
+            "target": "A2",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:8e49a3bf2f126ce4c692436c",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g2",
+            "key": "circle:pinboard:p2",
+            "roomId": "46f758ef2b994ddac3cd5576:54b0d259dd31eddf68cdf7f9",
+            "target": "C",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": {
+          "id": "circle:pinboard:p1",
+          "parked": {
+            "A1": "ack-p1-a1",
+            "A2": "ack-p1-a2",
+            "B": "ack-p1-b"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 0,
+      "ret": {
+        "hasEnded": false,
+        "nextChangeAt": 1793188800000,
+        "state": "in-delivery"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "p2",
+        "object": "pinboard"
+      },
+      "do": "circleObject",
+      "inputs": {
+        "circle": [
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:9e5eef8879678830d8522db9",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "469678e9b1d3c727c611afa3:54b0d259dd31eddf68cdf7f9",
+            "target": "A2",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:8e49a3bf2f126ce4c692436c",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g2",
+            "key": "circle:pinboard:p2",
+            "roomId": "46f758ef2b994ddac3cd5576:54b0d259dd31eddf68cdf7f9",
+            "target": "C",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": {
+          "id": "circle:pinboard:p2",
+          "parked": {
+            "C": "ack-p2-c"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 0,
+      "ret": {
+        "hasEnded": false,
+        "nextChangeAt": 1793188800000,
+        "state": "in-delivery"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "q0",
+        "object": "poll"
+      },
+      "do": "circleObject",
+      "inputs": {
+        "circle": [
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:9e5eef8879678830d8522db9",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "469678e9b1d3c727c611afa3:54b0d259dd31eddf68cdf7f9",
+            "target": "A2",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:8e49a3bf2f126ce4c692436c",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g2",
+            "key": "circle:pinboard:p2",
+            "roomId": "46f758ef2b994ddac3cd5576:54b0d259dd31eddf68cdf7f9",
+            "target": "C",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": null
+      },
+      "now": 0,
+      "ret": {
+        "hasEnded": false,
+        "nextChangeAt": null,
+        "state": null
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": null,
+      "do": "circleGroups",
+      "inputs": {
+        "circle": [
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:9e5eef8879678830d8522db9",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "469678e9b1d3c727c611afa3:54b0d259dd31eddf68cdf7f9",
+            "target": "A2",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:8e49a3bf2f126ce4c692436c",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g2",
+            "key": "circle:pinboard:p2",
+            "roomId": "46f758ef2b994ddac3cd5576:54b0d259dd31eddf68cdf7f9",
+            "target": "C",
+            "triesUntil": 1793188800000
+          }
+        ]
+      },
+      "now": 0,
+      "ret": {
+        "nextChangeAt": 1793188800000,
+        "states": {
+          "g1": "in-delivery",
+          "g2": "in-delivery"
+        }
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "kind": "task_invite",
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task",
+        "target": "B"
+      },
+      "do": "fits",
+      "inputs": {},
+      "now": 0,
+      "ret": true,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "kind": "task_invite",
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task",
+        "target": "C"
+      },
+      "do": "fits",
+      "inputs": {},
+      "now": 0,
+      "ret": false,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "kind": "task_invite_revoke",
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task",
+        "target": "C"
+      },
+      "do": "fits",
+      "inputs": {},
+      "now": 0,
+      "ret": true,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "kind": "task_invite_revoke",
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task",
+        "target": "A1"
+      },
+      "do": "fits",
+      "inputs": {},
+      "now": 0,
+      "ret": false,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "kind": "task_list_invite_revoke",
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task-list",
+        "target": "B"
+      },
+      "do": "fits",
+      "inputs": {},
+      "now": 0,
+      "ret": false,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "kind": "task_list_item_status",
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task-list",
+        "target": "A1"
+      },
+      "do": "fits",
+      "inputs": {},
+      "now": 0,
+      "ret": true,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "kind": 7,
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task",
+        "target": "B"
+      },
+      "do": "fits",
+      "inputs": {},
+      "now": 0,
+      "ret": true,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": [
+        "m1",
+        "m2",
+        "f1",
+        "f2",
+        "f3",
+        "none"
+      ],
+      "do": "chat",
+      "inputs": {
+        "files": [
+          {
+            "ended": false,
+            "hasBytes": false,
+            "held": 1793188800000,
+            "msgId": "f3",
+            "target": "A2"
+          },
+          {
+            "ended": true,
+            "hasBytes": false,
+            "held": 1792587600000,
+            "msgId": "f1",
+            "target": "C"
+          },
+          {
+            "ended": true,
+            "hasBytes": false,
+            "held": 1792587600000,
+            "msgId": "f2",
+            "target": "B"
+          }
+        ],
+        "records": {
+          "f1": {
+            "id": "chat:f1",
+            "parked": {
+              "C": "f1"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          "f2": {
+            "id": "chat:f2",
+            "parked": {
+              "B": "f2"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          "f3": {
+            "id": "chat:f3",
+            "parked": {
+              "A1": "f3",
+              "A2": "f3"
+            },
+            "reached": {
+              "A1": "f3"
+            },
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          "m1": {
+            "id": "chat:m1",
+            "parked": {
+              "A1": "m1",
+              "A2": "m1",
+              "B": "m1"
+            },
+            "reached": {
+              "A1": "m1",
+              "B": "m1"
+            },
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          "m2": null,
+          "none": null
+        },
+        "text": [
+          {
+            "held": 1793188800000,
+            "kind": "message",
+            "order": {
+              "id": "m1",
+              "type": "msg"
+            },
+            "receipt": "m1",
+            "target": "A2",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "message",
+            "order": {
+              "id": "m2",
+              "type": "msg"
+            },
+            "receipt": "m2",
+            "target": "C",
+            "triesUntil": 1793188800000
+          }
+        ]
+      },
+      "now": 7200000,
+      "ret": {
+        "bytesGone": [
+          "f1",
+          "f2"
+        ],
+        "nextChangeAt": 1793188800000,
+        "states": {
+          "f1": "not-delivered",
+          "f2": "not-delivered",
+          "f3": "delivered",
+          "m1": "delivered",
+          "m2": "in-delivery"
+        }
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": [],
+      "do": "chat",
+      "inputs": {
+        "files": [],
+        "records": {},
+        "text": []
+      },
+      "now": 7200000,
+      "ret": {
+        "bytesGone": [],
+        "nextChangeAt": null,
+        "states": {}
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "e3",
+        "invitees": [
+          "A1",
+          "A2",
+          "B"
+        ]
+      },
+      "do": "invitation",
+      "inputs": {
+        "calendar": [
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e3",
+              "kind": "invite"
+            },
+            "receipt": "j-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-revoke",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite_cancel"
+            },
+            "receipt": "can-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-rsvp",
+            "order": {
+              "eventId": "e2",
+              "kind": "rsvp"
+            },
+            "receipt": "rsvp-1",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "first": {
+          "id": "invite-first:e3",
+          "parked": {
+            "A1": "j-a",
+            "B": "j-b"
+          },
+          "reached": {
+            "A1": "j-a",
+            "B": "j-b"
+          },
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "record": {
+          "id": "invite:e3",
+          "parked": {
+            "A1": "j-a2",
+            "B": "j-b"
+          },
+          "reached": {
+            "B": "j-b"
+          },
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "withdrawal": null
+      },
+      "now": 7200000,
+      "ret": {
+        "endedInvitees": [],
+        "endedRemoved": [],
+        "nextChangeAt": 1793188800000,
+        "state": "in-delivery",
+        "word": "change"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "e1",
+        "invitees": [
+          "A1",
+          "B",
+          "ME",
+          ""
+        ]
+      },
+      "do": "invitation",
+      "inputs": {
+        "calendar": [
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e3",
+              "kind": "invite"
+            },
+            "receipt": "j-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-revoke",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite_cancel"
+            },
+            "receipt": "can-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-rsvp",
+            "order": {
+              "eventId": "e2",
+              "kind": "rsvp"
+            },
+            "receipt": "rsvp-1",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "first": {
+          "id": "invite-first:e1",
+          "parked": {
+            "A1": "inv-a",
+            "B": "inv-b"
+          },
+          "reached": {
+            "A1": "inv-a"
+          },
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "record": {
+          "id": "invite:e1",
+          "parked": {
+            "A1": "inv-a2",
+            "B": "inv-b"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "withdrawal": {
+          "id": "withdraw:event:e1",
+          "parked": {
+            "C": "can-c"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 7200000,
+      "ret": {
+        "endedInvitees": [],
+        "endedRemoved": [],
+        "nextChangeAt": 1793188800000,
+        "state": "in-delivery",
+        "word": "invitation"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "e9",
+        "invitees": []
+      },
+      "do": "invitation",
+      "inputs": {
+        "calendar": [
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e3",
+              "kind": "invite"
+            },
+            "receipt": "j-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-revoke",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite_cancel"
+            },
+            "receipt": "can-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-rsvp",
+            "order": {
+              "eventId": "e2",
+              "kind": "rsvp"
+            },
+            "receipt": "rsvp-1",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "first": null,
+        "record": null,
+        "withdrawal": null
+      },
+      "now": 7200000,
+      "ret": {
+        "endedInvitees": [],
+        "endedRemoved": [],
+        "nextChangeAt": null,
+        "state": null,
+        "word": "invitation"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "e1",
+        "object": "event"
+      },
+      "do": "withdrawal",
+      "inputs": {
+        "orders": [
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e3",
+              "kind": "invite"
+            },
+            "receipt": "j-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-revoke",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite_cancel"
+            },
+            "receipt": "can-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-rsvp",
+            "order": {
+              "eventId": "e2",
+              "kind": "rsvp"
+            },
+            "receipt": "rsvp-1",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": {
+          "id": "withdraw:event:e1",
+          "parked": {
+            "C": "can-c"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 7200000,
+      "ret": {
+        "endedTargets": [],
+        "nextChangeAt": 1793188800000,
+        "recipients": 1,
+        "state": "in-delivery"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "t1",
+        "object": "task"
+      },
+      "do": "withdrawal",
+      "inputs": {
+        "orders": [
+          {
+            "held": 1793188800000,
+            "kind": "task",
+            "order": {
+              "kind": "task_invite",
+              "taskId": "t1"
+            },
+            "receipt": "ti-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-status",
+            "order": {
+              "kind": "task_status_update",
+              "taskId": "t1"
+            },
+            "receipt": "ts-a",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-revoke",
+            "order": {
+              "kind": "task_invite_revoke",
+              "taskId": "t1"
+            },
+            "receipt": "tr-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list",
+            "order": {
+              "kind": "task_list_invite",
+              "listId": "l1"
+            },
+            "receipt": "li-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list-item-status",
+            "order": {
+              "kind": "task_list_item_status",
+              "listId": "l1",
+              "taskId": "x1"
+            },
+            "receipt": "lx-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": {
+          "id": "withdraw:task:t1",
+          "parked": {
+            "C": "tr-c"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 7200000,
+      "ret": {
+        "endedTargets": [],
+        "nextChangeAt": 1793188800000,
+        "recipients": 1,
+        "state": "in-delivery"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "l1",
+        "object": "task-list"
+      },
+      "do": "withdrawal",
+      "inputs": {
+        "orders": [
+          {
+            "held": 1793188800000,
+            "kind": "task",
+            "order": {
+              "kind": "task_invite",
+              "taskId": "t1"
+            },
+            "receipt": "ti-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-status",
+            "order": {
+              "kind": "task_status_update",
+              "taskId": "t1"
+            },
+            "receipt": "ts-a",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-revoke",
+            "order": {
+              "kind": "task_invite_revoke",
+              "taskId": "t1"
+            },
+            "receipt": "tr-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list",
+            "order": {
+              "kind": "task_list_invite",
+              "listId": "l1"
+            },
+            "receipt": "li-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list-item-status",
+            "order": {
+              "kind": "task_list_item_status",
+              "listId": "l1",
+              "taskId": "x1"
+            },
+            "receipt": "lx-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": null
+      },
+      "now": 7200000,
+      "ret": {
+        "endedTargets": [],
+        "nextChangeAt": null,
+        "recipients": 0,
+        "state": null
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "none",
+        "object": "task"
+      },
+      "do": "withdrawal",
+      "inputs": {
+        "orders": [
+          {
+            "held": 1793188800000,
+            "kind": "task",
+            "order": {
+              "kind": "task_invite",
+              "taskId": "t1"
+            },
+            "receipt": "ti-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-status",
+            "order": {
+              "kind": "task_status_update",
+              "taskId": "t1"
+            },
+            "receipt": "ts-a",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-revoke",
+            "order": {
+              "kind": "task_invite_revoke",
+              "taskId": "t1"
+            },
+            "receipt": "tr-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list",
+            "order": {
+              "kind": "task_list_invite",
+              "listId": "l1"
+            },
+            "receipt": "li-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list-item-status",
+            "order": {
+              "kind": "task_list_item_status",
+              "listId": "l1",
+              "taskId": "x1"
+            },
+            "receipt": "lx-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": null
+      },
+      "now": 7200000,
+      "ret": {
+        "endedTargets": [],
+        "nextChangeAt": null,
+        "recipients": 0,
+        "state": null
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "t1",
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task"
+      },
+      "do": "task",
+      "inputs": {
+        "first": {
+          "id": "task-invite-first:t1",
+          "parked": {
+            "A1": "ti-a"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "invite": {
+          "id": "task-invite:t1",
+          "parked": {
+            "A1": "ti-a",
+            "B": "ti-b"
+          },
+          "reached": {
+            "A1": "ti-a"
+          },
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "status": [
+          {
+            "id": "task-status:t1",
+            "parked": {
+              "A1": "ts-a"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "task": [
+          {
+            "held": 1793188800000,
+            "kind": "task",
+            "order": {
+              "kind": "task_invite",
+              "taskId": "t1"
+            },
+            "receipt": "ti-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-status",
+            "order": {
+              "kind": "task_status_update",
+              "taskId": "t1"
+            },
+            "receipt": "ts-a",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-revoke",
+            "order": {
+              "kind": "task_invite_revoke",
+              "taskId": "t1"
+            },
+            "receipt": "tr-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list",
+            "order": {
+              "kind": "task_list_invite",
+              "listId": "l1"
+            },
+            "receipt": "li-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list-item-status",
+            "order": {
+              "kind": "task_list_item_status",
+              "listId": "l1",
+              "taskId": "x1"
+            },
+            "receipt": "lx-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "withdrawal": {
+          "id": "withdraw:task:t1",
+          "parked": {
+            "C": "tr-c"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 7200000,
+      "ret": {
+        "hasEnded": false,
+        "nextChangeAt": 1793188800000,
+        "state": "in-delivery",
+        "word": "change"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "l1",
+        "members": [
+          "ME",
+          "B"
+        ],
+        "object": "task-list"
+      },
+      "do": "task",
+      "inputs": {
+        "first": null,
+        "invite": {
+          "id": "list-invite:l1",
+          "parked": {
+            "B": "li-b"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "status": [
+          {
+            "id": "list-item-status:l1:x1",
+            "parked": {
+              "B": "lx-b"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "task": [
+          {
+            "held": 1793188800000,
+            "kind": "task",
+            "order": {
+              "kind": "task_invite",
+              "taskId": "t1"
+            },
+            "receipt": "ti-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-status",
+            "order": {
+              "kind": "task_status_update",
+              "taskId": "t1"
+            },
+            "receipt": "ts-a",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-revoke",
+            "order": {
+              "kind": "task_invite_revoke",
+              "taskId": "t1"
+            },
+            "receipt": "tr-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list",
+            "order": {
+              "kind": "task_list_invite",
+              "listId": "l1"
+            },
+            "receipt": "li-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list-item-status",
+            "order": {
+              "kind": "task_list_item_status",
+              "listId": "l1",
+              "taskId": "x1"
+            },
+            "receipt": "lx-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "withdrawal": null
+      },
+      "now": 7200000,
+      "ret": {
+        "hasEnded": false,
+        "nextChangeAt": 1793188800000,
+        "state": "in-delivery",
+        "word": "change"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "t1",
+        "members": [
+          "ME"
+        ],
+        "object": "task"
+      },
+      "do": "task",
+      "inputs": {
+        "first": {
+          "id": "task-invite-first:t1",
+          "parked": {
+            "A1": "ti-a"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "invite": {
+          "id": "task-invite:t1",
+          "parked": {
+            "A1": "ti-a",
+            "B": "ti-b"
+          },
+          "reached": {
+            "A1": "ti-a"
+          },
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "status": [
+          {
+            "id": "task-status:t1",
+            "parked": {
+              "A1": "ts-a"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "task": [
+          {
+            "held": 1793188800000,
+            "kind": "task",
+            "order": {
+              "kind": "task_invite",
+              "taskId": "t1"
+            },
+            "receipt": "ti-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-status",
+            "order": {
+              "kind": "task_status_update",
+              "taskId": "t1"
+            },
+            "receipt": "ts-a",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-revoke",
+            "order": {
+              "kind": "task_invite_revoke",
+              "taskId": "t1"
+            },
+            "receipt": "tr-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list",
+            "order": {
+              "kind": "task_list_invite",
+              "listId": "l1"
+            },
+            "receipt": "li-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list-item-status",
+            "order": {
+              "kind": "task_list_item_status",
+              "listId": "l1",
+              "taskId": "x1"
+            },
+            "receipt": "lx-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "withdrawal": {
+          "id": "withdraw:task:t1",
+          "parked": {
+            "C": "tr-c"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 7200000,
+      "ret": {
+        "hasEnded": false,
+        "nextChangeAt": 1793188800000,
+        "state": "in-delivery",
+        "word": "change"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "none",
+        "members": [
+          "ME",
+          "C"
+        ],
+        "object": "task-list"
+      },
+      "do": "task",
+      "inputs": {
+        "first": null,
+        "invite": null,
+        "status": [],
+        "task": [
+          {
+            "held": 1793188800000,
+            "kind": "task",
+            "order": {
+              "kind": "task_invite",
+              "taskId": "t1"
+            },
+            "receipt": "ti-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-status",
+            "order": {
+              "kind": "task_status_update",
+              "taskId": "t1"
+            },
+            "receipt": "ts-a",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-revoke",
+            "order": {
+              "kind": "task_invite_revoke",
+              "taskId": "t1"
+            },
+            "receipt": "tr-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list",
+            "order": {
+              "kind": "task_list_invite",
+              "listId": "l1"
+            },
+            "receipt": "li-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list-item-status",
+            "order": {
+              "kind": "task_list_item_status",
+              "listId": "l1",
+              "taskId": "x1"
+            },
+            "receipt": "lx-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "withdrawal": null
+      },
+      "now": 7200000,
+      "ret": {
+        "hasEnded": false,
+        "nextChangeAt": null,
+        "state": null,
+        "word": "invitation"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "e2"
+      },
+      "do": "answer",
+      "inputs": {
+        "calendar": [
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e3",
+              "kind": "invite"
+            },
+            "receipt": "j-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-revoke",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite_cancel"
+            },
+            "receipt": "can-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-rsvp",
+            "order": {
+              "eventId": "e2",
+              "kind": "rsvp"
+            },
+            "receipt": "rsvp-1",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": {
+          "id": "answer:e2",
+          "parked": {
+            "B": "rsvp-1"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 7200000,
+      "ret": {
+        "nextChangeAt": 1793188800000,
+        "state": "in-delivery"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "e8"
+      },
+      "do": "answer",
+      "inputs": {
+        "calendar": [
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e3",
+              "kind": "invite"
+            },
+            "receipt": "j-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-revoke",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite_cancel"
+            },
+            "receipt": "can-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-rsvp",
+            "order": {
+              "eventId": "e2",
+              "kind": "rsvp"
+            },
+            "receipt": "rsvp-1",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": null
+      },
+      "now": 7200000,
+      "ret": {
+        "nextChangeAt": null,
+        "state": null
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "p1",
+        "object": "pinboard"
+      },
+      "do": "circleObject",
+      "inputs": {
+        "circle": [
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:9e5eef8879678830d8522db9",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:8e49a3bf2f126ce4c692436c",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g2",
+            "key": "circle:pinboard:p2",
+            "roomId": "46f758ef2b994ddac3cd5576:54b0d259dd31eddf68cdf7f9",
+            "target": "C",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": {
+          "id": "circle:pinboard:p1",
+          "parked": {
+            "A1": "ack-p1-a1",
+            "A2": "ack-p1-a2",
+            "B": "ack-p1-b"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 7200000,
+      "ret": {
+        "hasEnded": false,
+        "nextChangeAt": 1793188800000,
+        "state": "in-delivery"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "p2",
+        "object": "pinboard"
+      },
+      "do": "circleObject",
+      "inputs": {
+        "circle": [
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:9e5eef8879678830d8522db9",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:8e49a3bf2f126ce4c692436c",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g2",
+            "key": "circle:pinboard:p2",
+            "roomId": "46f758ef2b994ddac3cd5576:54b0d259dd31eddf68cdf7f9",
+            "target": "C",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": {
+          "id": "circle:pinboard:p2",
+          "parked": {
+            "C": "ack-p2-c"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 7200000,
+      "ret": {
+        "hasEnded": false,
+        "nextChangeAt": 1793188800000,
+        "state": "in-delivery"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "q0",
+        "object": "poll"
+      },
+      "do": "circleObject",
+      "inputs": {
+        "circle": [
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:9e5eef8879678830d8522db9",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:8e49a3bf2f126ce4c692436c",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g2",
+            "key": "circle:pinboard:p2",
+            "roomId": "46f758ef2b994ddac3cd5576:54b0d259dd31eddf68cdf7f9",
+            "target": "C",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": null
+      },
+      "now": 7200000,
+      "ret": {
+        "hasEnded": false,
+        "nextChangeAt": null,
+        "state": null
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": null,
+      "do": "circleGroups",
+      "inputs": {
+        "circle": [
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:9e5eef8879678830d8522db9",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:8e49a3bf2f126ce4c692436c",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g2",
+            "key": "circle:pinboard:p2",
+            "roomId": "46f758ef2b994ddac3cd5576:54b0d259dd31eddf68cdf7f9",
+            "target": "C",
+            "triesUntil": 1793188800000
+          }
+        ]
+      },
+      "now": 7200000,
+      "ret": {
+        "nextChangeAt": 1793188800000,
+        "states": {
+          "g1": "in-delivery",
+          "g2": "in-delivery"
+        }
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "kind": "task_invite",
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task",
+        "target": "B"
+      },
+      "do": "fits",
+      "inputs": {},
+      "now": 7200000,
+      "ret": true,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "kind": "task_invite",
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task",
+        "target": "C"
+      },
+      "do": "fits",
+      "inputs": {},
+      "now": 7200000,
+      "ret": false,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "kind": "task_invite_revoke",
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task",
+        "target": "C"
+      },
+      "do": "fits",
+      "inputs": {},
+      "now": 7200000,
+      "ret": true,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "kind": "task_invite_revoke",
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task",
+        "target": "A1"
+      },
+      "do": "fits",
+      "inputs": {},
+      "now": 7200000,
+      "ret": false,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "kind": "task_list_invite_revoke",
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task-list",
+        "target": "B"
+      },
+      "do": "fits",
+      "inputs": {},
+      "now": 7200000,
+      "ret": false,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "kind": "task_list_item_status",
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task-list",
+        "target": "A1"
+      },
+      "do": "fits",
+      "inputs": {},
+      "now": 7200000,
+      "ret": true,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "kind": 7,
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task",
+        "target": "B"
+      },
+      "do": "fits",
+      "inputs": {},
+      "now": 7200000,
+      "ret": true,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": [
+        "m1",
+        "m2",
+        "f1",
+        "f2",
+        "f3",
+        "none"
+      ],
+      "do": "chat",
+      "inputs": {
+        "files": [
+          {
+            "ended": true,
+            "hasBytes": false,
+            "held": 1793188800000,
+            "msgId": "f3",
+            "target": "A2"
+          },
+          {
+            "ended": true,
+            "hasBytes": false,
+            "held": 1792587600000,
+            "msgId": "f1",
+            "target": "C"
+          },
+          {
+            "ended": true,
+            "hasBytes": false,
+            "held": 1792587600000,
+            "msgId": "f2",
+            "target": "B"
+          }
+        ],
+        "records": {
+          "f1": {
+            "id": "chat:f1",
+            "parked": {
+              "C": "f1"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          "f2": {
+            "id": "chat:f2",
+            "parked": {
+              "B": "f2"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          "f3": {
+            "id": "chat:f3",
+            "parked": {
+              "A1": "f3",
+              "A2": "f3"
+            },
+            "reached": {
+              "A1": "f3"
+            },
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          "m1": {
+            "id": "chat:m1",
+            "parked": {
+              "A1": "m1",
+              "A2": "m1",
+              "B": "m1"
+            },
+            "reached": {
+              "A1": "m1",
+              "B": "m1"
+            },
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          "m2": null,
+          "none": null
+        },
+        "text": [
+          {
+            "held": 1793188800000,
+            "kind": "message",
+            "order": {
+              "id": "m1",
+              "type": "msg"
+            },
+            "receipt": "m1",
+            "target": "A2",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "message",
+            "order": {
+              "id": "m2",
+              "type": "msg"
+            },
+            "receipt": "m2",
+            "target": "C",
+            "triesUntil": 1793188800000
+          }
+        ]
+      },
+      "now": 691200000,
+      "ret": {
+        "bytesGone": [
+          "f1",
+          "f2"
+        ],
+        "nextChangeAt": null,
+        "states": {
+          "f1": "not-delivered",
+          "f2": "not-delivered",
+          "f3": "delivered",
+          "m1": "delivered",
+          "m2": "not-delivered"
+        }
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": [],
+      "do": "chat",
+      "inputs": {
+        "files": [],
+        "records": {},
+        "text": []
+      },
+      "now": 691200000,
+      "ret": {
+        "bytesGone": [],
+        "nextChangeAt": null,
+        "states": {}
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "e3",
+        "invitees": [
+          "A1",
+          "A2",
+          "B"
+        ]
+      },
+      "do": "invitation",
+      "inputs": {
+        "calendar": [
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e3",
+              "kind": "invite"
+            },
+            "receipt": "j-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-revoke",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite_cancel"
+            },
+            "receipt": "can-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-rsvp",
+            "order": {
+              "eventId": "e2",
+              "kind": "rsvp"
+            },
+            "receipt": "rsvp-1",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "first": {
+          "id": "invite-first:e3",
+          "parked": {
+            "A1": "j-a",
+            "B": "j-b"
+          },
+          "reached": {
+            "A1": "j-a",
+            "B": "j-b"
+          },
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "record": {
+          "id": "invite:e3",
+          "parked": {
+            "A1": "j-a2",
+            "B": "j-b"
+          },
+          "reached": {
+            "B": "j-b"
+          },
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "withdrawal": null
+      },
+      "now": 691200000,
+      "ret": {
+        "endedInvitees": [
+          "A1",
+          "A2"
+        ],
+        "endedRemoved": [],
+        "nextChangeAt": null,
+        "state": "not-delivered",
+        "word": "change"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "e1",
+        "invitees": [
+          "A1",
+          "B",
+          "ME",
+          ""
+        ]
+      },
+      "do": "invitation",
+      "inputs": {
+        "calendar": [
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e3",
+              "kind": "invite"
+            },
+            "receipt": "j-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-revoke",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite_cancel"
+            },
+            "receipt": "can-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-rsvp",
+            "order": {
+              "eventId": "e2",
+              "kind": "rsvp"
+            },
+            "receipt": "rsvp-1",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "first": {
+          "id": "invite-first:e1",
+          "parked": {
+            "A1": "inv-a",
+            "B": "inv-b"
+          },
+          "reached": {
+            "A1": "inv-a"
+          },
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "record": {
+          "id": "invite:e1",
+          "parked": {
+            "A1": "inv-a2",
+            "B": "inv-b"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "withdrawal": {
+          "id": "withdraw:event:e1",
+          "parked": {
+            "C": "can-c"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 691200000,
+      "ret": {
+        "endedInvitees": [
+          "A1",
+          "B"
+        ],
+        "endedRemoved": [
+          "C"
+        ],
+        "nextChangeAt": null,
+        "state": "not-delivered",
+        "word": "invitation"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "e9",
+        "invitees": []
+      },
+      "do": "invitation",
+      "inputs": {
+        "calendar": [
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e3",
+              "kind": "invite"
+            },
+            "receipt": "j-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-revoke",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite_cancel"
+            },
+            "receipt": "can-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-rsvp",
+            "order": {
+              "eventId": "e2",
+              "kind": "rsvp"
+            },
+            "receipt": "rsvp-1",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "first": null,
+        "record": null,
+        "withdrawal": null
+      },
+      "now": 691200000,
+      "ret": {
+        "endedInvitees": [],
+        "endedRemoved": [],
+        "nextChangeAt": null,
+        "state": null,
+        "word": "invitation"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "e1",
+        "object": "event"
+      },
+      "do": "withdrawal",
+      "inputs": {
+        "orders": [
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e3",
+              "kind": "invite"
+            },
+            "receipt": "j-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-revoke",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite_cancel"
+            },
+            "receipt": "can-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-rsvp",
+            "order": {
+              "eventId": "e2",
+              "kind": "rsvp"
+            },
+            "receipt": "rsvp-1",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": {
+          "id": "withdraw:event:e1",
+          "parked": {
+            "C": "can-c"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 691200000,
+      "ret": {
+        "endedTargets": [
+          "C"
+        ],
+        "nextChangeAt": null,
+        "recipients": 1,
+        "state": "not-delivered"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "t1",
+        "object": "task"
+      },
+      "do": "withdrawal",
+      "inputs": {
+        "orders": [
+          {
+            "held": 1793188800000,
+            "kind": "task",
+            "order": {
+              "kind": "task_invite",
+              "taskId": "t1"
+            },
+            "receipt": "ti-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-status",
+            "order": {
+              "kind": "task_status_update",
+              "taskId": "t1"
+            },
+            "receipt": "ts-a",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-revoke",
+            "order": {
+              "kind": "task_invite_revoke",
+              "taskId": "t1"
+            },
+            "receipt": "tr-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list",
+            "order": {
+              "kind": "task_list_invite",
+              "listId": "l1"
+            },
+            "receipt": "li-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list-item-status",
+            "order": {
+              "kind": "task_list_item_status",
+              "listId": "l1",
+              "taskId": "x1"
+            },
+            "receipt": "lx-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": {
+          "id": "withdraw:task:t1",
+          "parked": {
+            "C": "tr-c"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 691200000,
+      "ret": {
+        "endedTargets": [
+          "C"
+        ],
+        "nextChangeAt": null,
+        "recipients": 1,
+        "state": "not-delivered"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "l1",
+        "object": "task-list"
+      },
+      "do": "withdrawal",
+      "inputs": {
+        "orders": [
+          {
+            "held": 1793188800000,
+            "kind": "task",
+            "order": {
+              "kind": "task_invite",
+              "taskId": "t1"
+            },
+            "receipt": "ti-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-status",
+            "order": {
+              "kind": "task_status_update",
+              "taskId": "t1"
+            },
+            "receipt": "ts-a",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-revoke",
+            "order": {
+              "kind": "task_invite_revoke",
+              "taskId": "t1"
+            },
+            "receipt": "tr-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list",
+            "order": {
+              "kind": "task_list_invite",
+              "listId": "l1"
+            },
+            "receipt": "li-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list-item-status",
+            "order": {
+              "kind": "task_list_item_status",
+              "listId": "l1",
+              "taskId": "x1"
+            },
+            "receipt": "lx-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": null
+      },
+      "now": 691200000,
+      "ret": {
+        "endedTargets": [],
+        "nextChangeAt": null,
+        "recipients": 0,
+        "state": null
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "none",
+        "object": "task"
+      },
+      "do": "withdrawal",
+      "inputs": {
+        "orders": [
+          {
+            "held": 1793188800000,
+            "kind": "task",
+            "order": {
+              "kind": "task_invite",
+              "taskId": "t1"
+            },
+            "receipt": "ti-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-status",
+            "order": {
+              "kind": "task_status_update",
+              "taskId": "t1"
+            },
+            "receipt": "ts-a",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-revoke",
+            "order": {
+              "kind": "task_invite_revoke",
+              "taskId": "t1"
+            },
+            "receipt": "tr-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list",
+            "order": {
+              "kind": "task_list_invite",
+              "listId": "l1"
+            },
+            "receipt": "li-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list-item-status",
+            "order": {
+              "kind": "task_list_item_status",
+              "listId": "l1",
+              "taskId": "x1"
+            },
+            "receipt": "lx-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": null
+      },
+      "now": 691200000,
+      "ret": {
+        "endedTargets": [],
+        "nextChangeAt": null,
+        "recipients": 0,
+        "state": null
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "t1",
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task"
+      },
+      "do": "task",
+      "inputs": {
+        "first": {
+          "id": "task-invite-first:t1",
+          "parked": {
+            "A1": "ti-a"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "invite": {
+          "id": "task-invite:t1",
+          "parked": {
+            "A1": "ti-a",
+            "B": "ti-b"
+          },
+          "reached": {
+            "A1": "ti-a"
+          },
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "status": [
+          {
+            "id": "task-status:t1",
+            "parked": {
+              "A1": "ts-a"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "task": [
+          {
+            "held": 1793188800000,
+            "kind": "task",
+            "order": {
+              "kind": "task_invite",
+              "taskId": "t1"
+            },
+            "receipt": "ti-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-status",
+            "order": {
+              "kind": "task_status_update",
+              "taskId": "t1"
+            },
+            "receipt": "ts-a",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-revoke",
+            "order": {
+              "kind": "task_invite_revoke",
+              "taskId": "t1"
+            },
+            "receipt": "tr-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list",
+            "order": {
+              "kind": "task_list_invite",
+              "listId": "l1"
+            },
+            "receipt": "li-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list-item-status",
+            "order": {
+              "kind": "task_list_item_status",
+              "listId": "l1",
+              "taskId": "x1"
+            },
+            "receipt": "lx-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "withdrawal": {
+          "id": "withdraw:task:t1",
+          "parked": {
+            "C": "tr-c"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 691200000,
+      "ret": {
+        "hasEnded": true,
+        "nextChangeAt": null,
+        "state": "not-delivered",
+        "word": "change"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "l1",
+        "members": [
+          "ME",
+          "B"
+        ],
+        "object": "task-list"
+      },
+      "do": "task",
+      "inputs": {
+        "first": null,
+        "invite": {
+          "id": "list-invite:l1",
+          "parked": {
+            "B": "li-b"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "status": [
+          {
+            "id": "list-item-status:l1:x1",
+            "parked": {
+              "B": "lx-b"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "task": [
+          {
+            "held": 1793188800000,
+            "kind": "task",
+            "order": {
+              "kind": "task_invite",
+              "taskId": "t1"
+            },
+            "receipt": "ti-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-status",
+            "order": {
+              "kind": "task_status_update",
+              "taskId": "t1"
+            },
+            "receipt": "ts-a",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-revoke",
+            "order": {
+              "kind": "task_invite_revoke",
+              "taskId": "t1"
+            },
+            "receipt": "tr-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list",
+            "order": {
+              "kind": "task_list_invite",
+              "listId": "l1"
+            },
+            "receipt": "li-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list-item-status",
+            "order": {
+              "kind": "task_list_item_status",
+              "listId": "l1",
+              "taskId": "x1"
+            },
+            "receipt": "lx-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "withdrawal": null
+      },
+      "now": 691200000,
+      "ret": {
+        "hasEnded": true,
+        "nextChangeAt": null,
+        "state": "not-delivered",
+        "word": "change"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "t1",
+        "members": [
+          "ME"
+        ],
+        "object": "task"
+      },
+      "do": "task",
+      "inputs": {
+        "first": {
+          "id": "task-invite-first:t1",
+          "parked": {
+            "A1": "ti-a"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "invite": {
+          "id": "task-invite:t1",
+          "parked": {
+            "A1": "ti-a",
+            "B": "ti-b"
+          },
+          "reached": {
+            "A1": "ti-a"
+          },
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "status": [
+          {
+            "id": "task-status:t1",
+            "parked": {
+              "A1": "ts-a"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "task": [
+          {
+            "held": 1793188800000,
+            "kind": "task",
+            "order": {
+              "kind": "task_invite",
+              "taskId": "t1"
+            },
+            "receipt": "ti-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-status",
+            "order": {
+              "kind": "task_status_update",
+              "taskId": "t1"
+            },
+            "receipt": "ts-a",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-revoke",
+            "order": {
+              "kind": "task_invite_revoke",
+              "taskId": "t1"
+            },
+            "receipt": "tr-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list",
+            "order": {
+              "kind": "task_list_invite",
+              "listId": "l1"
+            },
+            "receipt": "li-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list-item-status",
+            "order": {
+              "kind": "task_list_item_status",
+              "listId": "l1",
+              "taskId": "x1"
+            },
+            "receipt": "lx-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "withdrawal": {
+          "id": "withdraw:task:t1",
+          "parked": {
+            "C": "tr-c"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 691200000,
+      "ret": {
+        "hasEnded": true,
+        "nextChangeAt": null,
+        "state": "not-delivered",
+        "word": "change"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "none",
+        "members": [
+          "ME",
+          "C"
+        ],
+        "object": "task-list"
+      },
+      "do": "task",
+      "inputs": {
+        "first": null,
+        "invite": null,
+        "status": [],
+        "task": [
+          {
+            "held": 1793188800000,
+            "kind": "task",
+            "order": {
+              "kind": "task_invite",
+              "taskId": "t1"
+            },
+            "receipt": "ti-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-status",
+            "order": {
+              "kind": "task_status_update",
+              "taskId": "t1"
+            },
+            "receipt": "ts-a",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-revoke",
+            "order": {
+              "kind": "task_invite_revoke",
+              "taskId": "t1"
+            },
+            "receipt": "tr-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list",
+            "order": {
+              "kind": "task_list_invite",
+              "listId": "l1"
+            },
+            "receipt": "li-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "task-list-item-status",
+            "order": {
+              "kind": "task_list_item_status",
+              "listId": "l1",
+              "taskId": "x1"
+            },
+            "receipt": "lx-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "withdrawal": null
+      },
+      "now": 691200000,
+      "ret": {
+        "hasEnded": false,
+        "nextChangeAt": null,
+        "state": null,
+        "word": "invitation"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "e2"
+      },
+      "do": "answer",
+      "inputs": {
+        "calendar": [
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e3",
+              "kind": "invite"
+            },
+            "receipt": "j-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-revoke",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite_cancel"
+            },
+            "receipt": "can-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-rsvp",
+            "order": {
+              "eventId": "e2",
+              "kind": "rsvp"
+            },
+            "receipt": "rsvp-1",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": {
+          "id": "answer:e2",
+          "parked": {
+            "B": "rsvp-1"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 691200000,
+      "ret": {
+        "nextChangeAt": null,
+        "state": "not-delivered"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "e8"
+      },
+      "do": "answer",
+      "inputs": {
+        "calendar": [
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e3",
+              "kind": "invite"
+            },
+            "receipt": "j-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-a2",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite"
+            },
+            "receipt": "inv-b",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-revoke",
+            "order": {
+              "eventId": "e1",
+              "kind": "invite_cancel"
+            },
+            "receipt": "can-c",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "held": 1793188800000,
+            "kind": "calendar-rsvp",
+            "order": {
+              "eventId": "e2",
+              "kind": "rsvp"
+            },
+            "receipt": "rsvp-1",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": null
+      },
+      "now": 691200000,
+      "ret": {
+        "nextChangeAt": null,
+        "state": null
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "p1",
+        "object": "pinboard"
+      },
+      "do": "circleObject",
+      "inputs": {
+        "circle": [
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:9e5eef8879678830d8522db9",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:8e49a3bf2f126ce4c692436c",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g2",
+            "key": "circle:pinboard:p2",
+            "roomId": "46f758ef2b994ddac3cd5576:54b0d259dd31eddf68cdf7f9",
+            "target": "C",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": {
+          "id": "circle:pinboard:p1",
+          "parked": {
+            "A1": "ack-p1-a1",
+            "A2": "ack-p1-a2",
+            "B": "ack-p1-b"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 691200000,
+      "ret": {
+        "hasEnded": true,
+        "nextChangeAt": null,
+        "state": "not-delivered"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "p2",
+        "object": "pinboard"
+      },
+      "do": "circleObject",
+      "inputs": {
+        "circle": [
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:9e5eef8879678830d8522db9",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:8e49a3bf2f126ce4c692436c",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g2",
+            "key": "circle:pinboard:p2",
+            "roomId": "46f758ef2b994ddac3cd5576:54b0d259dd31eddf68cdf7f9",
+            "target": "C",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": {
+          "id": "circle:pinboard:p2",
+          "parked": {
+            "C": "ack-p2-c"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 691200000,
+      "ret": {
+        "hasEnded": true,
+        "nextChangeAt": null,
+        "state": "not-delivered"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "q0",
+        "object": "poll"
+      },
+      "do": "circleObject",
+      "inputs": {
+        "circle": [
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:9e5eef8879678830d8522db9",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:8e49a3bf2f126ce4c692436c",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g2",
+            "key": "circle:pinboard:p2",
+            "roomId": "46f758ef2b994ddac3cd5576:54b0d259dd31eddf68cdf7f9",
+            "target": "C",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": null
+      },
+      "now": 691200000,
+      "ret": {
+        "hasEnded": false,
+        "nextChangeAt": null,
+        "state": null
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": null,
+      "do": "circleGroups",
+      "inputs": {
+        "circle": [
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:9e5eef8879678830d8522db9",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:8e49a3bf2f126ce4c692436c",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g2",
+            "key": "circle:pinboard:p2",
+            "roomId": "46f758ef2b994ddac3cd5576:54b0d259dd31eddf68cdf7f9",
+            "target": "C",
+            "triesUntil": 1793188800000
+          }
+        ]
+      },
+      "now": 691200000,
+      "ret": {
+        "nextChangeAt": null,
+        "states": {
+          "g1": "not-delivered",
+          "g2": "not-delivered"
+        }
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "kind": "task_invite",
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task",
+        "target": "B"
+      },
+      "do": "fits",
+      "inputs": {},
+      "now": 691200000,
+      "ret": true,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "kind": "task_invite",
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task",
+        "target": "C"
+      },
+      "do": "fits",
+      "inputs": {},
+      "now": 691200000,
+      "ret": false,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "kind": "task_invite_revoke",
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task",
+        "target": "C"
+      },
+      "do": "fits",
+      "inputs": {},
+      "now": 691200000,
+      "ret": true,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "kind": "task_invite_revoke",
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task",
+        "target": "A1"
+      },
+      "do": "fits",
+      "inputs": {},
+      "now": 691200000,
+      "ret": false,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "kind": "task_list_invite_revoke",
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task-list",
+        "target": "B"
+      },
+      "do": "fits",
+      "inputs": {},
+      "now": 691200000,
+      "ret": false,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "kind": "task_list_item_status",
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task-list",
+        "target": "A1"
+      },
+      "do": "fits",
+      "inputs": {},
+      "now": 691200000,
+      "ret": true,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "kind": 7,
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task",
+        "target": "B"
+      },
+      "do": "fits",
+      "inputs": {},
+      "now": 691200000,
+      "ret": true,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": [
+        "m1",
+        "m2",
+        "f1",
+        "f2",
+        "f3",
+        "none"
+      ],
+      "do": "chat",
+      "inputs": {
+        "files": [],
+        "records": {
+          "f1": {
+            "ended": {
+              "C": "f1"
+            },
+            "id": "chat:f1",
+            "parked": {
+              "C": "f1"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          "f2": {
+            "ended": {
+              "B": "f2"
+            },
+            "id": "chat:f2",
+            "parked": {
+              "B": "f2"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          "f3": {
+            "ended": {
+              "A2": "f3"
+            },
+            "id": "chat:f3",
+            "parked": {
+              "A1": "f3",
+              "A2": "f3"
+            },
+            "reached": {
+              "A1": "f3"
+            },
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          "m1": {
+            "ended": {
+              "A2": "m1"
+            },
+            "id": "chat:m1",
+            "parked": {
+              "A1": "m1",
+              "A2": "m1",
+              "B": "m1"
+            },
+            "reached": {
+              "A1": "m1",
+              "B": "m1"
+            },
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          "m2": null,
+          "none": null
+        },
+        "text": [
+          {
+            "held": 1793188800000,
+            "kind": "message",
+            "order": {
+              "id": "m2",
+              "type": "msg"
+            },
+            "receipt": "m2",
+            "target": "C",
+            "triesUntil": 1793188800000
+          }
+        ]
+      },
+      "now": 691200000,
+      "ret": {
+        "bytesGone": [],
+        "nextChangeAt": null,
+        "states": {
+          "f1": "not-delivered",
+          "f2": "not-delivered",
+          "f3": "delivered",
+          "m1": "delivered",
+          "m2": "not-delivered"
+        }
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": [],
+      "do": "chat",
+      "inputs": {
+        "files": [],
+        "records": {},
+        "text": []
+      },
+      "now": 691200000,
+      "ret": {
+        "bytesGone": [],
+        "nextChangeAt": null,
+        "states": {}
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "e3",
+        "invitees": [
+          "A1",
+          "A2",
+          "B"
+        ]
+      },
+      "do": "invitation",
+      "inputs": {
+        "calendar": [],
+        "first": {
+          "id": "invite-first:e3",
+          "parked": {
+            "A1": "j-a",
+            "B": "j-b"
+          },
+          "reached": {
+            "A1": "j-a",
+            "B": "j-b"
+          },
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "record": {
+          "ended": {
+            "A1": "j-a2"
+          },
+          "id": "invite:e3",
+          "parked": {
+            "A1": "j-a2",
+            "B": "j-b"
+          },
+          "reached": {
+            "B": "j-b"
+          },
+          "updatedAt": "2026-10-29T12:00:00.000Z"
+        },
+        "withdrawal": null
+      },
+      "now": 691200000,
+      "ret": {
+        "endedInvitees": [
+          "A1",
+          "A2"
+        ],
+        "endedRemoved": [],
+        "nextChangeAt": null,
+        "state": "not-delivered",
+        "word": "change"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "e1",
+        "invitees": [
+          "A1",
+          "B",
+          "ME",
+          ""
+        ]
+      },
+      "do": "invitation",
+      "inputs": {
+        "calendar": [],
+        "first": {
+          "ended": {
+            "B": "inv-b"
+          },
+          "id": "invite-first:e1",
+          "parked": {
+            "A1": "inv-a",
+            "B": "inv-b"
+          },
+          "reached": {
+            "A1": "inv-a"
+          },
+          "updatedAt": "2026-10-29T12:00:00.000Z"
+        },
+        "record": {
+          "ended": {
+            "A1": "inv-a2",
+            "B": "inv-b"
+          },
+          "id": "invite:e1",
+          "parked": {
+            "A1": "inv-a2",
+            "B": "inv-b"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-29T12:00:00.000Z"
+        },
+        "withdrawal": {
+          "ended": {
+            "C": "can-c"
+          },
+          "id": "withdraw:event:e1",
+          "parked": {
+            "C": "can-c"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-29T12:00:00.000Z"
+        }
+      },
+      "now": 691200000,
+      "ret": {
+        "endedInvitees": [
+          "A1",
+          "B"
+        ],
+        "endedRemoved": [
+          "C"
+        ],
+        "nextChangeAt": null,
+        "state": "not-delivered",
+        "word": "invitation"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "e9",
+        "invitees": []
+      },
+      "do": "invitation",
+      "inputs": {
+        "calendar": [],
+        "first": null,
+        "record": null,
+        "withdrawal": null
+      },
+      "now": 691200000,
+      "ret": {
+        "endedInvitees": [],
+        "endedRemoved": [],
+        "nextChangeAt": null,
+        "state": null,
+        "word": "invitation"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "e1",
+        "object": "event"
+      },
+      "do": "withdrawal",
+      "inputs": {
+        "orders": [],
+        "record": {
+          "ended": {
+            "C": "can-c"
+          },
+          "id": "withdraw:event:e1",
+          "parked": {
+            "C": "can-c"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-29T12:00:00.000Z"
+        }
+      },
+      "now": 691200000,
+      "ret": {
+        "endedTargets": [
+          "C"
+        ],
+        "nextChangeAt": null,
+        "recipients": 1,
+        "state": "not-delivered"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "t1",
+        "object": "task"
+      },
+      "do": "withdrawal",
+      "inputs": {
+        "orders": [],
+        "record": {
+          "ended": {
+            "C": "tr-c"
+          },
+          "id": "withdraw:task:t1",
+          "parked": {
+            "C": "tr-c"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-29T12:00:00.000Z"
+        }
+      },
+      "now": 691200000,
+      "ret": {
+        "endedTargets": [
+          "C"
+        ],
+        "nextChangeAt": null,
+        "recipients": 1,
+        "state": "not-delivered"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "l1",
+        "object": "task-list"
+      },
+      "do": "withdrawal",
+      "inputs": {
+        "orders": [],
+        "record": null
+      },
+      "now": 691200000,
+      "ret": {
+        "endedTargets": [],
+        "nextChangeAt": null,
+        "recipients": 0,
+        "state": null
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "none",
+        "object": "task"
+      },
+      "do": "withdrawal",
+      "inputs": {
+        "orders": [],
+        "record": null
+      },
+      "now": 691200000,
+      "ret": {
+        "endedTargets": [],
+        "nextChangeAt": null,
+        "recipients": 0,
+        "state": null
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "t1",
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task"
+      },
+      "do": "task",
+      "inputs": {
+        "first": {
+          "id": "task-invite-first:t1",
+          "parked": {
+            "A1": "ti-a"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "invite": {
+          "ended": {
+            "B": "ti-b"
+          },
+          "id": "task-invite:t1",
+          "parked": {
+            "A1": "ti-a",
+            "B": "ti-b"
+          },
+          "reached": {
+            "A1": "ti-a"
+          },
+          "updatedAt": "2026-10-29T12:00:00.000Z"
+        },
+        "status": [
+          {
+            "ended": {
+              "A1": "ts-a"
+            },
+            "id": "task-status:t1",
+            "parked": {
+              "A1": "ts-a"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          }
+        ],
+        "task": [],
+        "withdrawal": {
+          "ended": {
+            "C": "tr-c"
+          },
+          "id": "withdraw:task:t1",
+          "parked": {
+            "C": "tr-c"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-29T12:00:00.000Z"
+        }
+      },
+      "now": 691200000,
+      "ret": {
+        "hasEnded": true,
+        "nextChangeAt": null,
+        "state": "not-delivered",
+        "word": "change"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "l1",
+        "members": [
+          "ME",
+          "B"
+        ],
+        "object": "task-list"
+      },
+      "do": "task",
+      "inputs": {
+        "first": null,
+        "invite": {
+          "ended": {
+            "B": "li-b"
+          },
+          "id": "list-invite:l1",
+          "parked": {
+            "B": "li-b"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-29T12:00:00.000Z"
+        },
+        "status": [
+          {
+            "ended": {
+              "B": "lx-b"
+            },
+            "id": "list-item-status:l1:x1",
+            "parked": {
+              "B": "lx-b"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          }
+        ],
+        "task": [],
+        "withdrawal": null
+      },
+      "now": 691200000,
+      "ret": {
+        "hasEnded": true,
+        "nextChangeAt": null,
+        "state": "not-delivered",
+        "word": "change"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "t1",
+        "members": [
+          "ME"
+        ],
+        "object": "task"
+      },
+      "do": "task",
+      "inputs": {
+        "first": {
+          "id": "task-invite-first:t1",
+          "parked": {
+            "A1": "ti-a"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        },
+        "invite": {
+          "ended": {
+            "B": "ti-b"
+          },
+          "id": "task-invite:t1",
+          "parked": {
+            "A1": "ti-a",
+            "B": "ti-b"
+          },
+          "reached": {
+            "A1": "ti-a"
+          },
+          "updatedAt": "2026-10-29T12:00:00.000Z"
+        },
+        "status": [
+          {
+            "ended": {
+              "A1": "ts-a"
+            },
+            "id": "task-status:t1",
+            "parked": {
+              "A1": "ts-a"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          }
+        ],
+        "task": [],
+        "withdrawal": {
+          "ended": {
+            "C": "tr-c"
+          },
+          "id": "withdraw:task:t1",
+          "parked": {
+            "C": "tr-c"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-29T12:00:00.000Z"
+        }
+      },
+      "now": 691200000,
+      "ret": {
+        "hasEnded": false,
+        "nextChangeAt": null,
+        "state": "not-delivered",
+        "word": "change"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "none",
+        "members": [
+          "ME",
+          "C"
+        ],
+        "object": "task-list"
+      },
+      "do": "task",
+      "inputs": {
+        "first": null,
+        "invite": null,
+        "status": [],
+        "task": [],
+        "withdrawal": null
+      },
+      "now": 691200000,
+      "ret": {
+        "hasEnded": false,
+        "nextChangeAt": null,
+        "state": null,
+        "word": "invitation"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "e2"
+      },
+      "do": "answer",
+      "inputs": {
+        "calendar": [],
+        "record": {
+          "ended": {
+            "B": "rsvp-1"
+          },
+          "id": "answer:e2",
+          "parked": {
+            "B": "rsvp-1"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-29T12:00:00.000Z"
+        }
+      },
+      "now": 691200000,
+      "ret": {
+        "nextChangeAt": null,
+        "state": "not-delivered"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "e8"
+      },
+      "do": "answer",
+      "inputs": {
+        "calendar": [],
+        "record": null
+      },
+      "now": 691200000,
+      "ret": {
+        "nextChangeAt": null,
+        "state": null
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "p1",
+        "object": "pinboard"
+      },
+      "do": "circleObject",
+      "inputs": {
+        "circle": [
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:9e5eef8879678830d8522db9",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:8e49a3bf2f126ce4c692436c",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g2",
+            "key": "circle:pinboard:p2",
+            "roomId": "46f758ef2b994ddac3cd5576:54b0d259dd31eddf68cdf7f9",
+            "target": "C",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": {
+          "id": "circle:pinboard:p1",
+          "parked": {
+            "A1": "ack-p1-a1",
+            "A2": "ack-p1-a2",
+            "B": "ack-p1-b"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 691200000,
+      "ret": {
+        "hasEnded": true,
+        "nextChangeAt": null,
+        "state": "not-delivered"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "p2",
+        "object": "pinboard"
+      },
+      "do": "circleObject",
+      "inputs": {
+        "circle": [
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:9e5eef8879678830d8522db9",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:8e49a3bf2f126ce4c692436c",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g2",
+            "key": "circle:pinboard:p2",
+            "roomId": "46f758ef2b994ddac3cd5576:54b0d259dd31eddf68cdf7f9",
+            "target": "C",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": {
+          "id": "circle:pinboard:p2",
+          "parked": {
+            "C": "ack-p2-c"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 691200000,
+      "ret": {
+        "hasEnded": true,
+        "nextChangeAt": null,
+        "state": "not-delivered"
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "q0",
+        "object": "poll"
+      },
+      "do": "circleObject",
+      "inputs": {
+        "circle": [
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:9e5eef8879678830d8522db9",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:8e49a3bf2f126ce4c692436c",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g2",
+            "key": "circle:pinboard:p2",
+            "roomId": "46f758ef2b994ddac3cd5576:54b0d259dd31eddf68cdf7f9",
+            "target": "C",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "record": null
+      },
+      "now": 691200000,
+      "ret": {
+        "hasEnded": false,
+        "nextChangeAt": null,
+        "state": null
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": null,
+      "do": "circleGroups",
+      "inputs": {
+        "circle": [
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:9e5eef8879678830d8522db9",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g1",
+            "key": "circle:pinboard:p1",
+            "roomId": "54b0d259dd31eddf68cdf7f9:8e49a3bf2f126ce4c692436c",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "groupId": "g2",
+            "key": "circle:pinboard:p2",
+            "roomId": "46f758ef2b994ddac3cd5576:54b0d259dd31eddf68cdf7f9",
+            "target": "C",
+            "triesUntil": 1793188800000
+          }
+        ]
+      },
+      "now": 691200000,
+      "ret": {
+        "nextChangeAt": null,
+        "states": {
+          "g1": "not-delivered",
+          "g2": "not-delivered"
+        }
+      },
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "kind": "task_invite",
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task",
+        "target": "B"
+      },
+      "do": "fits",
+      "inputs": {},
+      "now": 691200000,
+      "ret": true,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "kind": "task_invite",
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task",
+        "target": "C"
+      },
+      "do": "fits",
+      "inputs": {},
+      "now": 691200000,
+      "ret": false,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "kind": "task_invite_revoke",
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task",
+        "target": "C"
+      },
+      "do": "fits",
+      "inputs": {},
+      "now": 691200000,
+      "ret": true,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "kind": "task_invite_revoke",
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task",
+        "target": "A1"
+      },
+      "do": "fits",
+      "inputs": {},
+      "now": 691200000,
+      "ret": false,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "kind": "task_list_invite_revoke",
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task-list",
+        "target": "B"
+      },
+      "do": "fits",
+      "inputs": {},
+      "now": 691200000,
+      "ret": false,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "kind": "task_list_item_status",
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task-list",
+        "target": "A1"
+      },
+      "do": "fits",
+      "inputs": {},
+      "now": 691200000,
+      "ret": true,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "kind": 7,
+        "members": [
+          "ME",
+          "A2",
+          "B"
+        ],
+        "object": "task",
+        "target": "B"
+      },
+      "do": "fits",
+      "inputs": {},
+      "now": 691200000,
+      "ret": true,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    }
+  ]
+}

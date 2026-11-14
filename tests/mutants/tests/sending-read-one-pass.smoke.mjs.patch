@@ -1,11 +1,11 @@
 --- a/src/app/lib/sending-read.ts
 +++ b/src/app/lib/sending-read.ts
-@@ -79,7 +79,7 @@
- 
+@@ -128,7 +128,7 @@
+   });
    const ledger = readSendingLedger(); // 3948: one read for the whole fold
-   for (const msgId of wanted) {
--    const record = ledger.get(chatSending(msgId)) ?? null;
-+    const record = readSending(chatSending(msgId)); // mutant 3948: one ledger read per sending
-     const mine = orders.get(msgId) ?? [];
-     if (!record && mine.length === 0) continue;
-     const fold = foldSendingState({
+   const records: Record<string, string | null> = {};
+-  for (const m of wanted) records[m] = recordText(ledger.get(chatSending(m)));
++  for (const m of wanted) records[m] = recordText(readSending(chatSending(m))); // mutant 3948: one ledger read per sending
+   const r = deliveryAsk<{ states: Array<[string, SendingState]>; check: Array<[string, number[]]>; nextChangeAt: number | null }>({
+     q: "srState", kind: "chat", msgs: [...wanted], records, text, files,
+     same: samePairs([...text.map((o) => o.target), ...files.map((f) => f.target), ...[...wanted].flatMap((m) => devicesOf(ledger.get(chatSending(m))))]),

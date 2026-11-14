@@ -39,6 +39,7 @@ pub mod delivery_stall;
 pub mod delivery_targets;
 pub mod delivery_wake;
 pub mod delivery_tap;
+pub mod delivery_sending;
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
 pub mod line_mux;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]

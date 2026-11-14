@@ -1,0 +1,12 @@
+diff --git a/core/src/transport/delivery/sending_read.rs b/core/src/transport/delivery/sending_read.rs
+--- a/core/src/transport/delivery/sending_read.rs
++++ b/core/src/transport/delivery/sending_read.rs
+@@ -218,7 +218,7 @@
+ /// `readWithdrawalState`: `orders` the orders of the object's family.
+ pub fn withdrawal(object: &str, id: &str, record: Option<&Record>, orders: &[Order], same: Same, now: Millis) -> Option<Withdrawal> {
+     let (kind, key) = withdrawal_order(object)?;
+-    let mine: Vec<&Order> = orders.iter().filter(|o| o.kind.as_deref() == Some(kind) && key(o) == Some(id)).collect();
++    let mine: Vec<&Order> = orders.iter().filter(|o| { let _ = kind; key(o) == Some(id) } /* mutant 4454g: any order naming the object joins its withdrawal */).collect();
+     let m = maps(record);
+     let recipients = keys(&m.parked);
+     if record.is_none() && mine.is_empty() {

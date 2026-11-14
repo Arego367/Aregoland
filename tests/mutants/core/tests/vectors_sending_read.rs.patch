@@ -1,0 +1,12 @@
+diff --git a/core/src/transport/delivery/sending_read.rs b/core/src/transport/delivery/sending_read.rs
+--- a/core/src/transport/delivery/sending_read.rs
++++ b/core/src/transport/delivery/sending_read.rs
+@@ -282,7 +282,7 @@
+     let orders = plain(&mine);
+     let m = maps(record);
+     let f = if invitees.is_empty() { Fold { state: None, next_change_at: None } } else { fold_with(&m, &invitees, false, &orders, same, now) };
+-    let ended_invitees = if f.state == Some(SendingState::NotDelivered) {
++    let ended_invitees = if false && f.state == Some(SendingState::NotDelivered) /* mutant 4454g: „send again" reaches no invitee */ {
+         invitees.iter().filter(|d| fold_with(&m, &[(*d).clone()], false, &orders, same, now).state == Some(SendingState::NotDelivered)).cloned().collect()
+     } else {
+         vec![]
