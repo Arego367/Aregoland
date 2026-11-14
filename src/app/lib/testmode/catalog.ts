@@ -1542,7 +1542,7 @@ const taskPlaces = scenarioOf({
         setAlltagTasksAtOnce(4);
         if (alltagTasksAtOnce() !== 4) throw new Error('the Alltag number was not kept');
         for (const key of ['kreis.areaGroupTasks', 'kreis.tasksInAlltag', 'kreis.stageMine', 'kreis.tasksAtOnce', 'day.ownTasksHeading', 'kreis.tasksVisibleInGroup', 'kreis.tasksShowInAlltag', 'kreis.tasksNoneOpen', 'kreis.tasksNoneDone', 'kreis.tasksDeleteDone', 'kreis.taskDeleteForAll', 'kreis.taskDeleteForMe']) {
-          if (i18n.t(key) === key) throw new Error(`text ${key} is missing`);
+          if (!i18n.exists(key)) throw new Error(`text ${key} is missing`);
         }
       });
     } finally {
@@ -1593,10 +1593,11 @@ const taskWindow = scenarioOf({
     });
     await ctx.step('texts', async () => {
       for (const key of ['day.taskGroupFor', 'day.taskGroupWhat', 'day.peopleAll', 'day.peopleOnlyYou', 'day.peopleSelfRow', 'day.peopleSearch', 'day.peopleSearchNone', 'day.taskVisibleGroup', 'day.taskVisibleOn', 'day.taskVisibleOff', 'day.reminderOnDue', 'day.reminderWeekBefore', 'day.reminderOnDate', 'day.reminderCount', 'day.blockerSearch', 'day.blockerSearchNone', 'calendar.duplicate', 'calendar.copySuffix', 'calendar.bdAddReminder']) {
-        if (i18n.t(key) === key) throw new Error(`text ${key} is missing`);
+        if (!i18n.exists(key)) throw new Error(`text ${key} is missing`);
       }
+      // 4900: a missing key never comes back raw (humanizeMissingKey), so ask the store.
       for (const key of ['day.taskGroupWhoWhat', 'day.taskViewersTitle']) {
-        if (i18n.t(key) !== key) throw new Error(`text ${key} is still there`);
+        if (i18n.exists(key)) throw new Error(`text ${key} is still there`);
       }
     });
   },
@@ -7401,7 +7402,7 @@ const columnFrameScenario = scenarioOf({
         if (m.fr.a !== 1.5 || m.fr.b !== 0.5 || m.hidden.join() !== 'a') throw new Error(`stored ${JSON.stringify(m)}`);
         if (Object.keys(withEqualWidths(m).fr).length !== 0 || withEqualWidths(m).hidden.join() !== 'a') throw new Error('„all equal" did not drop only the widths');
         for (const key of ['columnFrame.hide', 'columnFrame.show', 'columnFrame.width']) {
-          if (i18n.t(key) === key) throw new Error(`text ${key} is missing`);
+          if (!i18n.exists(key)) throw new Error(`text ${key} is missing`);
         }
       });
     } finally {
