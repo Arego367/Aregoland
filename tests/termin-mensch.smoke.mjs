@@ -189,6 +189,8 @@ half = "A";
     useState: (v) => [typeof v === "function" ? v() : v, () => {}],
     useDraft: (_key, v) => [v, () => {}, () => {}],
     useMemo: (f) => f(), useCallback: (f) => f, useEffect: () => {}, useLayoutEffect: () => {}, useRef: (v) => ({ current: v }),
+    // 4873ag: outside a column frame there is no column slot — the form is today's page.
+    useColumnPage: () => null, useColumnPageSlot: () => null,
   };
   const render = (props) => {
     try {
