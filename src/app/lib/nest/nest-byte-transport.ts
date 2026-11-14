@@ -79,7 +79,7 @@ import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
 import { nestFetch, NestUnreachableError, setNestLineRoute } from "@/app/lib/nest/nest-auth";
 import { sha256HexOfBlob } from "@/app/lib/sha256-stream";
 import {
-  NEST_WINDOW_CHUNKS, putNestWindow, getNestWindows, dropNestWindows, sweepNestWindows,
+  NEST_WINDOW_CHUNKS, putNestWindow, getNestWindows, heldNestWindows, dropNestWindows, sweepNestWindows,
   windowBitmap, windowsFromBitmap,
 } from "@/app/lib/nest/nest-partial-store";
 import {
@@ -1192,7 +1192,7 @@ export class NestByteTransport {
       // offered hash), assembled and checked in `finishWindowed`.
       if (msg.size >= MEDIA_WINDOWED_MIN_BYTES && typeof msg.hash === "string" && /^[0-9a-f]{64}$/.test(msg.hash)) {
         const count = Math.ceil(msg.chunks / NEST_WINDOW_CHUNKS);
-        const stored = new Set((await getNestWindows(msg.hash)).keys());
+        const stored = await heldNestWindows(msg.hash);
         this.incoming.set(msg.id, {
           offer: msg, area: msg.area, parts: [], got: 0, fromPeer, touched: Date.now(), persist: false,
           windows: { stored, open: new Map(), count, chain: Promise.resolve(), finished: false },
@@ -1240,7 +1240,7 @@ export class NestByteTransport {
         // Fortsetzbar (2916g): was aus einem früheren Anlauf schon liegt, meldet
         // die Antwort — der Sender schickt nur den Rest.
         const count = Math.ceil(msg.chunks / NEST_WINDOW_CHUNKS);
-        const stored = new Set((await getNestWindows(msg.hash)).keys());
+        const stored = await heldNestWindows(msg.hash);
         this.incoming.set(msg.id, {
           offer: msg, area: msg.area, parts: [], got: 0, fromPeer, touched: Date.now(), persist: true,
           windows: { stored, open: new Map(), count, chain: Promise.resolve(), finished: false },

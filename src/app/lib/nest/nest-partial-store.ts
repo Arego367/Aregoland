@@ -12,9 +12,17 @@
  *
  * Eine eigene Datenbank neben `aregoland-nest-bytes`: das hier ist
  * Zwischenstand, kein Bestand. Was sieben Tage nicht weiterkam, fliegt raus.
+ *
+ * 4889: every window lies sealed at rest — under the device's at-rest key of
+ * the chat media (`media-at-rest.ts`, AES-GCM, non-extractable), the content
+ * hash and the window number in its associated data, so a window moved under
+ * another hash or number does not open. A row that does not open (a window
+ * from before 4889, written plain, or the key lost) counts as not here and is
+ * deleted on read — the sender offers it again.
  */
 
 import { cardsReady, queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
+import { openBlob, sealBlob } from "@/app/lib/media-at-rest";
 
 // 3835l: the bitmap and the expiry are the core's (`nest_pieces.rs`); IndexedDB stays here.
 const rules = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { nestPieces: q });
@@ -30,9 +38,15 @@ interface WindowRow {
   key: string;
   hash: string;
   win: number;
+  /** The window sealed at rest (4889) — never the plain bytes. */
   blob: Blob;
+  /** 4889: 1 = `blob` is sealed; a row without it is from before and not trusted. */
+  sealed?: 1;
   at: number;
 }
+
+/** 4889: what a window's seal is bound to — its content and its place. */
+const windowAad = (hash: string, win: number): string => `nest-partial|${hash}|${win}`;
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -67,37 +81,68 @@ function done(tx: IDBTransaction): Promise<void> {
   });
 }
 
-/** Ein fertiges Fenster ablegen. */
+/** Ein fertiges Fenster ablegen — versiegelt (4889). */
 export async function putNestWindow(hash: string, win: number, blob: Blob): Promise<void> {
+  const sealed = await sealBlob(blob, windowAad(hash, win));
   const db = await openDb();
   const tx = db.transaction(STORE, "readwrite");
-  tx.objectStore(STORE).put({ key: `${hash}:${win}`, hash, win, blob, at: Date.now() } satisfies WindowRow);
+  tx.objectStore(STORE).put({ key: `${hash}:${win}`, hash, win, blob: sealed, sealed: 1, at: Date.now() } satisfies WindowRow);
   await done(tx);
 }
 
-/** Alle schon abgelegten Fenster eines Inhalts: Fenster-Nummer → Blob. */
-export async function getNestWindows(hash: string): Promise<Map<number, Blob>> {
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
+function rowsOf(hash: string): Promise<WindowRow[]> {
+  return openDb().then((db) => new Promise<WindowRow[]>((resolve, reject) => {
     const tx = db.transaction(STORE, "readonly");
     const req = tx.objectStore(STORE).index("hash").getAll(hash);
-    req.onsuccess = () => {
-      const out = new Map<number, Blob>();
-      for (const r of (req.result as WindowRow[]) ?? []) out.set(r.win, r.blob);
-      resolve(out);
-    };
+    req.onsuccess = () => resolve(((req.result as WindowRow[]) ?? []).filter((r) => r && r.hash === hash));
     req.onerror = () => reject(req.error);
-  });
+  }));
+}
+
+async function deleteKeys(keys: string[]): Promise<void> {
+  if (!keys.length) return;
+  const db = await openDb();
+  const tx = db.transaction(STORE, "readwrite");
+  for (const key of keys) tx.objectStore(STORE).delete(key);
+  await done(tx);
+}
+
+/**
+ * Welche Fenster eines Inhalts schon liegen — nur die Nummern, nichts wird
+ * geöffnet (4889). Ein Fenster von vor 4889 (unversiegelt) zählt nicht und
+ * wird gelöscht.
+ */
+export async function heldNestWindows(hash: string): Promise<Set<number>> {
+  const rows = await rowsOf(hash);
+  const legacy = rows.filter((r) => r.sealed !== 1).map((r) => r.key);
+  await deleteKeys(legacy).catch(() => { /* the sweep takes it */ });
+  return new Set(rows.filter((r) => r.sealed === 1).map((r) => r.win));
+}
+
+/**
+ * Alle schon abgelegten Fenster eines Inhalts, geöffnet: Fenster-Nummer → Blob.
+ * Was nicht aufgeht (von vor 4889, verschoben, Schlüssel weg), fehlt in der
+ * Antwort und wird gelöscht — der Sender bietet es wieder an.
+ */
+export async function getNestWindows(hash: string): Promise<Map<number, Blob>> {
+  const rows = await rowsOf(hash);
+  const out = new Map<number, Blob>();
+  const gone: string[] = [];
+  for (const r of rows) {
+    if (r.sealed !== 1 || !(r.blob instanceof Blob)) { gone.push(r.key); continue; }
+    try {
+      out.set(r.win, await openBlob(r.blob, windowAad(hash, r.win), ""));
+    } catch {
+      gone.push(r.key);
+    }
+  }
+  await deleteKeys(gone).catch(() => { /* the sweep takes it */ });
+  return out;
 }
 
 /** Den Zwischenstand eines Inhalts wegwerfen (fertig oder verworfen). */
 export async function dropNestWindows(hash: string): Promise<void> {
-  const wins = await getNestWindows(hash);
-  if (!wins.size) return;
-  const db = await openDb();
-  const tx = db.transaction(STORE, "readwrite");
-  for (const win of wins.keys()) tx.objectStore(STORE).delete(`${hash}:${win}`);
-  await done(tx);
+  await deleteKeys((await rowsOf(hash)).map((r) => r.key));
 }
 
 /** Was {@link PARTIAL_EXPIRE_MS} lang nicht weiterkam, wegräumen (beim Start). */

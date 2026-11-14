@@ -34,7 +34,7 @@ import { sealPiece, openPiece, type NestByteMaterial } from "@/app/lib/nest/nest
 import { nestMailSignedData } from "@/app/lib/nest/nest-mail-send";
 import { getOwnNestCard, sameDeviceId, signOwnNestCard, signOwnNestLine } from "@/app/lib/nest/nest-card";
 import { getNestMailSink, getNestBodySink } from "@/app/lib/nest/nest-mail-sink";
-import { putNestWindow, getNestWindows, dropNestWindows } from "@/app/lib/nest/nest-partial-store";
+import { putNestWindow, getNestWindows, heldNestWindows, dropNestWindows } from "@/app/lib/nest/nest-partial-store";
 import { sha256HexOfBlob } from "@/app/lib/sha256-stream";
 import { logDiag } from "@/app/lib/diagnostics";
 
@@ -155,9 +155,10 @@ export async function fetchNestMailBody(
 ): Promise<Blob | null> {
   if (!Number.isSafeInteger(body.size) || body.size <= 0 || !/^[0-9a-f]{64}$/.test(body.sha)) return null;
   const windows = Math.ceil(body.size / NEST_BODY_WINDOW);
-  const held = await getNestWindows(body.sha);
+  // 4889: the windows lie sealed — only their numbers are read here, opened once the body is whole.
+  const have = await heldNestWindows(body.sha);
   for (let w = 0; w < windows; w++) {
-    if (held.has(w)) continue;
+    if (have.has(w)) continue;
     if (budget.left <= 0) return null;
     const from = w * NEST_BODY_WINDOW;
     const len = Math.min(NEST_BODY_WINDOW, body.size - from);
@@ -167,9 +168,11 @@ export async function fetchNestMailBody(
     if (plain === null || plain.length !== len) return null;
     const blob = new Blob([plain.slice().buffer]);
     await putNestWindow(body.sha, w, blob);
-    held.set(w, blob);
+    have.add(w);
     budget.left -= len;
   }
+  const held = await getNestWindows(body.sha);
+  if (held.size < windows) return null;
   const whole = new Blob(Array.from({ length: windows }, (_, w) => held.get(w) as Blob));
   if (whole.size !== body.size || (await sha256HexOfBlob(whole)) !== body.sha) {
     await dropNestWindows(body.sha);
