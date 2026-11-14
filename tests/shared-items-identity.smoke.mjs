@@ -54,6 +54,7 @@ const helpers = await import("../src/app/lib/app-helpers.ts");
 const tasks = await import("../src/app/lib/tasks.ts");
 await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const inv = await import("../src/app/lib/calendar-invitations.ts");
+const taskInv = await import("../src/app/lib/task-invitations.ts");
 const { deriveRoomId } = await import("../src/app/auth/share.ts");
 
 async function makeKeys() {
@@ -98,6 +99,9 @@ function handler(name) {
   const scope = {
     selfSide, actorOf, jeZiel, invitationReceiverOf: inv.invitationReceiverOf, deriveRoomId,
     ...gate, // 3005e: my name gated per recipient (a profile's nickname passes)
+    // 4115s: the outbox asks first whether an own answer is silenced (a viewer's
+    // task) — the real rule; the made-up task here is no viewer's, so it goes.
+    ownAnswerSilenced: taskInv.ownAnswerSilenced,
     buildCalendarInviteMessage: (ev, to, name, from) => ({ _t: "calendar_invite", eventId: ev.id, organizerDeviceId: ev.organizerDeviceId ?? from, organizerName: name, to }),
     deliver: async (kind, req, how) => {
       doors.push({ kind, req });
