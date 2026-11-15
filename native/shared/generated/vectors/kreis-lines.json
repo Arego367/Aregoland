@@ -1,0 +1,834 @@
+{
+  "about": "the lines of the row above the group list (4454bl, card 0 part `delivery`)",
+  "ids": [
+    "A1",
+    "A2",
+    "B",
+    "C",
+    "ME"
+  ],
+  "steps": [
+    {
+      "boards": {
+        "a-1": "Foto vom See"
+      },
+      "days": {
+        "m-2": "03.11."
+      },
+      "do": "what",
+      "item": "{\"kind\":\"post\",\"momentId\":\"m-1\",\"moment\":{\"createdAt\":\"2026-11-05T12:00:00.000Z\"}}",
+      "queue": "moment",
+      "ret": "kreis.sendingLineMoment{\"date\":\"05.11.\"}"
+    },
+    {
+      "boards": {
+        "a-1": "Foto vom See"
+      },
+      "days": {
+        "m-2": "03.11."
+      },
+      "do": "what",
+      "item": "{\"kind\":\"react\",\"momentId\":\"m-2\"}",
+      "queue": "moment",
+      "ret": "kreis.sendingLineMoment{\"date\":\"03.11.\"}"
+    },
+    {
+      "boards": {
+        "a-1": "Foto vom See"
+      },
+      "days": {
+        "m-2": "03.11."
+      },
+      "do": "what",
+      "item": "{\"kind\":\"comment\",\"momentId\":\"m-x\"}",
+      "queue": "moment",
+      "ret": "kreis.sendingLineMomentBare"
+    },
+    {
+      "boards": {
+        "a-1": "Foto vom See"
+      },
+      "days": {
+        "m-2": "03.11."
+      },
+      "do": "what",
+      "item": "{\"moment\":{\"createdAt\":\"kaputt\"},\"momentId\":\"m-2\"}",
+      "queue": "moment",
+      "ret": "kreis.sendingLineMoment{\"date\":\"03.11.\"}"
+    },
+    {
+      "boards": {
+        "a-1": "Foto vom See"
+      },
+      "days": {
+        "m-2": "03.11."
+      },
+      "do": "what",
+      "item": "{\"text\":\"  Grillen\\n am   See  \"}",
+      "queue": "pinboard",
+      "ret": "kreis.sendingLinePinboard{\"title\":\"Grillen am See\"}"
+    },
+    {
+      "boards": {
+        "a-1": "Foto vom See"
+      },
+      "days": {
+        "m-2": "03.11."
+      },
+      "do": "what",
+      "item": "{\"text\":\"   \",\"link\":\"https://x.test/a\"}",
+      "queue": "pinboard",
+      "ret": "kreis.sendingLinePinboard{\"title\":\"https://x.test/a\"}"
+    },
+    {
+      "boards": {
+        "a-1": "Foto vom See"
+      },
+      "days": {
+        "m-2": "03.11."
+      },
+      "do": "what",
+      "item": "{\"text\":5}",
+      "queue": "pinboard",
+      "ret": "kreis.sendingLinePinboardBare"
+    },
+    {
+      "boards": {
+        "a-1": "Foto vom See"
+      },
+      "days": {
+        "m-2": "03.11."
+      },
+      "do": "what",
+      "item": "{\"text\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+      "queue": "pinboard",
+      "ret": "kreis.sendingLinePinboard{\"title\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}"
+    },
+    {
+      "boards": {
+        "a-1": "Foto vom See"
+      },
+      "days": {
+        "m-2": "03.11."
+      },
+      "do": "what",
+      "item": "{\"text\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+      "queue": "pinboard",
+      "ret": "kreis.sendingLinePinboard{\"title\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…\"}"
+    },
+    {
+      "boards": {
+        "a-1": "Foto vom See"
+      },
+      "days": {
+        "m-2": "03.11."
+      },
+      "do": "what",
+      "item": "{\"text\":\"Ein Satz der genau an dieser Stelle yyyyy\"}",
+      "queue": "pinboard",
+      "ret": "kreis.sendingLinePinboard{\"title\":\"Ein Satz der genau an dieser Stelle yyy…\"}"
+    },
+    {
+      "boards": {
+        "a-1": "Foto vom See"
+      },
+      "days": {
+        "m-2": "03.11."
+      },
+      "do": "what",
+      "item": "{\"text\":\"abcdefghij abcdefghij abcdefghij abcdefg hij\"}",
+      "queue": "pinboard",
+      "ret": "kreis.sendingLinePinboard{\"title\":\"abcdefghij abcdefghij abcdefghij abcdef…\"}"
+    },
+    {
+      "boards": {
+        "a-1": "Foto vom See"
+      },
+      "days": {
+        "m-2": "03.11."
+      },
+      "do": "what",
+      "item": "{\"text\":\"  Feld﻿\"}",
+      "queue": "pinboard",
+      "ret": "kreis.sendingLinePinboard{\"title\":\"Feld\"}"
+    },
+    {
+      "boards": {
+        "a-1": "Foto vom See"
+      },
+      "days": {
+        "m-2": "03.11."
+      },
+      "do": "what",
+      "item": "{\"attachmentId\":\"a-1\"}",
+      "queue": "attachment",
+      "ret": "kreis.sendingLinePinboard{\"title\":\"Foto vom See\"}"
+    },
+    {
+      "boards": {
+        "a-1": "Foto vom See"
+      },
+      "days": {
+        "m-2": "03.11."
+      },
+      "do": "what",
+      "item": "{\"attachmentId\":\"a-x\"}",
+      "queue": "attachment",
+      "ret": "kreis.sendingLinePinboardBare"
+    },
+    {
+      "boards": {
+        "a-1": "Foto vom See"
+      },
+      "days": {
+        "m-2": "03.11."
+      },
+      "do": "what",
+      "item": "{}",
+      "queue": "attachment",
+      "ret": "kreis.sendingLinePinboardBare"
+    },
+    {
+      "boards": {
+        "a-1": "Foto vom See"
+      },
+      "days": {
+        "m-2": "03.11."
+      },
+      "do": "what",
+      "item": "{\"title\":\"Salat\"}",
+      "queue": "bring",
+      "ret": "kreis.sendingLineBring{\"title\":\"Salat\"}"
+    },
+    {
+      "boards": {
+        "a-1": "Foto vom See"
+      },
+      "days": {
+        "m-2": "03.11."
+      },
+      "do": "what",
+      "item": "{}",
+      "queue": "bring",
+      "ret": "kreis.sendingLineBringBare"
+    },
+    {
+      "boards": {
+        "a-1": "Foto vom See"
+      },
+      "days": {
+        "m-2": "03.11."
+      },
+      "do": "what",
+      "item": "{\"title\":\"Kuchen\"}",
+      "queue": "food",
+      "ret": "kreis.sendingLineFood{\"title\":\"Kuchen\"}"
+    },
+    {
+      "boards": {
+        "a-1": "Foto vom See"
+      },
+      "days": {
+        "m-2": "03.11."
+      },
+      "do": "what",
+      "item": "{\"meals\":[{\"name\":\"Pizza\"},{\"name\":\"Pasta\"}]}",
+      "queue": "meal",
+      "ret": "kreis.sendingLineMeal{\"title\":\"Pizza\"}"
+    },
+    {
+      "boards": {
+        "a-1": "Foto vom See"
+      },
+      "days": {
+        "m-2": "03.11."
+      },
+      "do": "what",
+      "item": "{\"meals\":\"x\"}",
+      "queue": "meal",
+      "ret": "kreis.sendingLineMealBare"
+    },
+    {
+      "boards": {
+        "a-1": "Foto vom See"
+      },
+      "days": {
+        "m-2": "03.11."
+      },
+      "do": "what",
+      "item": "{\"question\":\"Grillen?\"}",
+      "queue": "poll",
+      "ret": "kreis.sendingLinePoll{\"title\":\"Grillen?\"}"
+    },
+    {
+      "boards": {
+        "a-1": "Foto vom See"
+      },
+      "days": {
+        "m-2": "03.11."
+      },
+      "do": "what",
+      "item": "{\"title\":\"x\"}",
+      "queue": "timetable",
+      "ret": "kreis.sendingLineTimetable"
+    },
+    {
+      "boards": {
+        "a-1": "Foto vom See"
+      },
+      "days": {
+        "m-2": "03.11."
+      },
+      "do": "what",
+      "item": "{\"item\":{\"note\":\"Pizza\",\"title\":\"Essen\"}}",
+      "queue": "cost",
+      "ret": "kreis.sendingLineCost{\"title\":\"Pizza\"}"
+    },
+    {
+      "boards": {
+        "a-1": "Foto vom See"
+      },
+      "days": {
+        "m-2": "03.11."
+      },
+      "do": "what",
+      "item": "{\"item\":{\"title\":\"Essen\"}}",
+      "queue": "cost",
+      "ret": "kreis.sendingLineCost{\"title\":\"Essen\"}"
+    },
+    {
+      "boards": {
+        "a-1": "Foto vom See"
+      },
+      "days": {
+        "m-2": "03.11."
+      },
+      "do": "what",
+      "item": "{\"item\":\"x\"}",
+      "queue": "cost",
+      "ret": "kreis.sendingLineCostBare"
+    },
+    {
+      "boards": {
+        "a-1": "Foto vom See"
+      },
+      "days": {
+        "m-2": "03.11."
+      },
+      "do": "what",
+      "item": "{}",
+      "queue": "budget",
+      "ret": "kreis.sendingLineBudget"
+    },
+    {
+      "boards": {
+        "a-1": "Foto vom See"
+      },
+      "days": {
+        "m-2": "03.11."
+      },
+      "do": "what",
+      "item": "{}",
+      "queue": "areas",
+      "ret": "kreis.sendingLineAreas"
+    },
+    {
+      "boards": {
+        "a-1": "Foto vom See"
+      },
+      "days": {
+        "m-2": "03.11."
+      },
+      "do": "what",
+      "item": "{}",
+      "queue": "timeline",
+      "ret": "kreis.sendingLineTimeline"
+    },
+    {
+      "do": "lines",
+      "inputs": {
+        "entries": [
+          {
+            "item": "{\"id\":\"p1\",\"groupId\":\"g-lines\",\"authorDeviceId\":\"fcab04258312229396cbbb5e\",\"authorName\":{\"name\":\"Ich\"},\"text\":\"Grillfest am Samstag\",\"order\":0,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"ackId\":\"ack-p1-856c\",\"sending\":\"circle:pinboard:p1\",\"order\":\"c-2f5ad0fd2f47497ca253bcbfc98a9472\",\"triesUntil\":1793188800000}}",
+            "key": "circle:pinboard:p1",
+            "queue": "pinboard",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "item": "{\"id\":\"p1\",\"groupId\":\"g-lines\",\"authorDeviceId\":\"fcab04258312229396cbbb5e\",\"authorName\":{\"name\":\"Ich\"},\"text\":\"Grillfest am Samstag\",\"order\":0,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"ackId\":\"ack-p1-f203\",\"sending\":\"circle:pinboard:p1\",\"order\":\"c-7b63caeccec0426e9f7cc9697459e879\",\"triesUntil\":1793188800000}}",
+            "key": "circle:pinboard:p1",
+            "queue": "pinboard",
+            "target": "A2",
+            "triesUntil": 1793188800000
+          },
+          {
+            "item": "{\"id\":\"p1\",\"groupId\":\"g-lines\",\"authorDeviceId\":\"fcab04258312229396cbbb5e\",\"authorName\":{\"name\":\"Ich\"},\"text\":\"Grillfest am Samstag\",\"order\":0,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"ackId\":\"ack-p1-f030\",\"sending\":\"circle:pinboard:p1\",\"order\":\"c-2c8661d7b4964dfc83bb82dcf697d958\",\"triesUntil\":1793188800000}}",
+            "key": "circle:pinboard:p1",
+            "queue": "pinboard",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "item": "{\"id\":\"p3\",\"groupId\":\"g-lines\",\"authorDeviceId\":\"fcab04258312229396cbbb5e\",\"authorName\":{\"name\":\"Ich\"},\"text\":\"Nur Ben\",\"order\":0,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"ackId\":\"ack-p3\",\"sending\":\"circle:pinboard:p3\",\"order\":\"c-182a9b883771482c87ae571f3224a9f5\",\"triesUntil\":1793188800000}}",
+            "key": "circle:pinboard:p3",
+            "queue": "pinboard",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "item": "{\"id\":\"p1\",\"groupId\":\"g-lines\",\"authorDeviceId\":\"fcab04258312229396cbbb5e\",\"authorName\":{\"name\":\"Ich\"},\"text\":\"Grillfest am Samstag\",\"order\":0,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"ackId\":\"ack-p1-a473\",\"sending\":\"circle:pinboard:p1\",\"order\":\"c-18baa742e57c4cf39b509a5c949d7e62\",\"triesUntil\":1793188800000}}",
+            "key": "circle:pinboard:p1",
+            "queue": "pinboard",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "item": "{\"id\":\"p2\",\"groupId\":\"g-lines\",\"authorDeviceId\":\"fcab04258312229396cbbb5e\",\"authorName\":{\"name\":\"Ich\"},\"text\":\"   \",\"order\":0,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"ackId\":\"ack-p2\",\"sending\":\"circle:pinboard:p2\",\"order\":\"c-5fd2fae99a3846d79a8d5b9f12017717\",\"triesUntil\":1793188800000}}",
+            "key": "circle:pinboard:p2",
+            "queue": "pinboard",
+            "target": "C",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "known": {
+          "A1": "Anna   Beispiel",
+          "A2": null,
+          "B": "AL-BEN-1",
+          "C": null,
+          "ME": null
+        },
+        "members": [
+          {
+            "deviceId": "A2",
+            "displayName": "Anna-Lena Zweit",
+            "role": "member"
+          },
+          {
+            "deviceId": "B",
+            "displayName": "Benjamin Blau",
+            "role": "member"
+          },
+          {
+            "deviceId": "C",
+            "displayName": "AL-CARL-9",
+            "role": "member"
+          }
+        ]
+      },
+      "label": "everything still tries",
+      "now": 0,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A1"
+        ],
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ],
+        [
+          "A2",
+          "A2"
+        ],
+        [
+          "B",
+          "B"
+        ],
+        [
+          "C",
+          "C"
+        ],
+        [
+          "ME",
+          "ME"
+        ]
+      ]
+    },
+    {
+      "do": "lines",
+      "inputs": {
+        "entries": [
+          {
+            "item": "{\"id\":\"p1\",\"groupId\":\"g-lines\",\"authorDeviceId\":\"fcab04258312229396cbbb5e\",\"authorName\":{\"name\":\"Ich\"},\"text\":\"Grillfest am Samstag\",\"order\":0,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"ackId\":\"ack-p1-856c\",\"sending\":\"circle:pinboard:p1\",\"order\":\"c-2f5ad0fd2f47497ca253bcbfc98a9472\",\"triesUntil\":1793188800000}}",
+            "key": "circle:pinboard:p1",
+            "queue": "pinboard",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "item": "{\"id\":\"p1\",\"groupId\":\"g-lines\",\"authorDeviceId\":\"fcab04258312229396cbbb5e\",\"authorName\":{\"name\":\"Ich\"},\"text\":\"Grillfest am Samstag\",\"order\":0,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"ackId\":\"ack-p1-f203\",\"sending\":\"circle:pinboard:p1\",\"order\":\"c-7b63caeccec0426e9f7cc9697459e879\",\"triesUntil\":1793188800000}}",
+            "key": "circle:pinboard:p1",
+            "queue": "pinboard",
+            "target": "A2",
+            "triesUntil": 1793188800000
+          },
+          {
+            "item": "{\"id\":\"p1\",\"groupId\":\"g-lines\",\"authorDeviceId\":\"fcab04258312229396cbbb5e\",\"authorName\":{\"name\":\"Ich\"},\"text\":\"Grillfest am Samstag\",\"order\":0,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"ackId\":\"ack-p1-f030\",\"sending\":\"circle:pinboard:p1\",\"order\":\"c-2c8661d7b4964dfc83bb82dcf697d958\",\"triesUntil\":1793188800000}}",
+            "key": "circle:pinboard:p1",
+            "queue": "pinboard",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "item": "{\"id\":\"p3\",\"groupId\":\"g-lines\",\"authorDeviceId\":\"fcab04258312229396cbbb5e\",\"authorName\":{\"name\":\"Ich\"},\"text\":\"Nur Ben\",\"order\":0,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"ackId\":\"ack-p3\",\"sending\":\"circle:pinboard:p3\",\"order\":\"c-182a9b883771482c87ae571f3224a9f5\",\"triesUntil\":1793188800000}}",
+            "key": "circle:pinboard:p3",
+            "queue": "pinboard",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "item": "{\"id\":\"p1\",\"groupId\":\"g-lines\",\"authorDeviceId\":\"fcab04258312229396cbbb5e\",\"authorName\":{\"name\":\"Ich\"},\"text\":\"Grillfest am Samstag\",\"order\":0,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"ackId\":\"ack-p1-a473\",\"sending\":\"circle:pinboard:p1\",\"order\":\"c-18baa742e57c4cf39b509a5c949d7e62\",\"triesUntil\":1793188800000}}",
+            "key": "circle:pinboard:p1",
+            "queue": "pinboard",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "item": "{\"id\":\"p2\",\"groupId\":\"g-lines\",\"authorDeviceId\":\"fcab04258312229396cbbb5e\",\"authorName\":{\"name\":\"Ich\"},\"text\":\"   \",\"order\":0,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"ackId\":\"ack-p2\",\"sending\":\"circle:pinboard:p2\",\"order\":\"c-5fd2fae99a3846d79a8d5b9f12017717\",\"triesUntil\":1793188800000}}",
+            "key": "circle:pinboard:p2",
+            "queue": "pinboard",
+            "target": "C",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "known": {
+          "A1": "Anna   Beispiel",
+          "A2": null,
+          "B": "AL-BEN-1",
+          "C": null,
+          "ME": null
+        },
+        "members": [
+          {
+            "deviceId": "A2",
+            "displayName": "Anna-Lena Zweit",
+            "role": "member"
+          },
+          {
+            "deviceId": "B",
+            "displayName": "Benjamin Blau",
+            "role": "member"
+          },
+          {
+            "deviceId": "C",
+            "displayName": "AL-CARL-9",
+            "role": "member"
+          }
+        ]
+      },
+      "label": "every deadline past",
+      "now": 691200000,
+      "ret": [
+        {
+          "id": "g-lines|circle:pinboard:p1",
+          "names": [
+            "Anna",
+            "Benjamin",
+            "kreis.sendingNameMember"
+          ],
+          "what": "kreis.sendingLinePinboard{\"title\":\"Grillfest am Samstag\"}"
+        },
+        {
+          "id": "g-lines|circle:pinboard:p3",
+          "names": [
+            "Benjamin"
+          ],
+          "what": "kreis.sendingLinePinboard{\"title\":\"Nur Ben\"}"
+        },
+        {
+          "id": "g-lines|circle:pinboard:p2",
+          "names": [
+            "kreis.sendingNameMember"
+          ],
+          "what": "kreis.sendingLinePinboardBare"
+        }
+      ],
+      "same": [
+        [
+          "A1",
+          "A1"
+        ],
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ],
+        [
+          "A2",
+          "A2"
+        ],
+        [
+          "B",
+          "B"
+        ],
+        [
+          "C",
+          "C"
+        ],
+        [
+          "ME",
+          "ME"
+        ]
+      ]
+    },
+    {
+      "do": "lines",
+      "inputs": {
+        "entries": [
+          {
+            "item": "{\"id\":\"p1\",\"groupId\":\"g-lines\",\"authorDeviceId\":\"fcab04258312229396cbbb5e\",\"authorName\":{\"name\":\"Ich\"},\"text\":\"Grillfest am Samstag\",\"order\":0,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"ackId\":\"ack-p1-f203\",\"sending\":\"circle:pinboard:p1\",\"order\":\"c-7b63caeccec0426e9f7cc9697459e879\",\"triesUntil\":1793188800000}}",
+            "key": "circle:pinboard:p1",
+            "queue": "pinboard",
+            "target": "A2",
+            "triesUntil": 1793188800000
+          },
+          {
+            "item": "{\"id\":\"p1\",\"groupId\":\"g-lines\",\"authorDeviceId\":\"fcab04258312229396cbbb5e\",\"authorName\":{\"name\":\"Ich\"},\"text\":\"Grillfest am Samstag\",\"order\":0,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"ackId\":\"ack-p1-f030\",\"sending\":\"circle:pinboard:p1\",\"order\":\"c-2c8661d7b4964dfc83bb82dcf697d958\",\"triesUntil\":1793188800000}}",
+            "key": "circle:pinboard:p1",
+            "queue": "pinboard",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "item": "{\"id\":\"p3\",\"groupId\":\"g-lines\",\"authorDeviceId\":\"fcab04258312229396cbbb5e\",\"authorName\":{\"name\":\"Ich\"},\"text\":\"Nur Ben\",\"order\":0,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"ackId\":\"ack-p3\",\"sending\":\"circle:pinboard:p3\",\"order\":\"c-182a9b883771482c87ae571f3224a9f5\",\"triesUntil\":1793188800000}}",
+            "key": "circle:pinboard:p3",
+            "queue": "pinboard",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "item": "{\"id\":\"p1\",\"groupId\":\"g-lines\",\"authorDeviceId\":\"fcab04258312229396cbbb5e\",\"authorName\":{\"name\":\"Ich\"},\"text\":\"Grillfest am Samstag\",\"order\":0,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"ackId\":\"ack-p1-a473\",\"sending\":\"circle:pinboard:p1\",\"order\":\"c-18baa742e57c4cf39b509a5c949d7e62\",\"triesUntil\":1793188800000}}",
+            "key": "circle:pinboard:p1",
+            "queue": "pinboard",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "item": "{\"id\":\"p2\",\"groupId\":\"g-lines\",\"authorDeviceId\":\"fcab04258312229396cbbb5e\",\"authorName\":{\"name\":\"Ich\"},\"text\":\"   \",\"order\":0,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"ackId\":\"ack-p2\",\"sending\":\"circle:pinboard:p2\",\"order\":\"c-5fd2fae99a3846d79a8d5b9f12017717\",\"triesUntil\":1793188800000}}",
+            "key": "circle:pinboard:p2",
+            "queue": "pinboard",
+            "target": "C",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "known": {
+          "A1": "Anna   Beispiel",
+          "A2": null,
+          "B": "AL-BEN-1",
+          "C": null,
+          "ME": null
+        },
+        "members": [
+          {
+            "deviceId": "A2",
+            "displayName": "Anna-Lena Zweit",
+            "role": "member"
+          },
+          {
+            "deviceId": "B",
+            "displayName": "Benjamin Blau",
+            "role": "member"
+          },
+          {
+            "deviceId": "C",
+            "displayName": "AL-CARL-9",
+            "role": "member"
+          }
+        ]
+      },
+      "label": "one of Anna's devices answered",
+      "now": 691200000,
+      "ret": [
+        {
+          "id": "g-lines|circle:pinboard:p1",
+          "names": [
+            "Anna-Lena",
+            "Benjamin",
+            "kreis.sendingNameMember"
+          ],
+          "what": "kreis.sendingLinePinboard{\"title\":\"Grillfest am Samstag\"}"
+        },
+        {
+          "id": "g-lines|circle:pinboard:p3",
+          "names": [
+            "Benjamin"
+          ],
+          "what": "kreis.sendingLinePinboard{\"title\":\"Nur Ben\"}"
+        },
+        {
+          "id": "g-lines|circle:pinboard:p2",
+          "names": [
+            "kreis.sendingNameMember"
+          ],
+          "what": "kreis.sendingLinePinboardBare"
+        }
+      ],
+      "same": [
+        [
+          "A1",
+          "A1"
+        ],
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ],
+        [
+          "A2",
+          "A2"
+        ],
+        [
+          "B",
+          "B"
+        ],
+        [
+          "C",
+          "C"
+        ],
+        [
+          "ME",
+          "ME"
+        ]
+      ]
+    },
+    {
+      "do": "lines",
+      "inputs": {
+        "entries": [
+          {
+            "item": "{\"id\":\"p1\",\"groupId\":\"g-lines\",\"authorDeviceId\":\"fcab04258312229396cbbb5e\",\"authorName\":{\"name\":\"Ich\"},\"text\":\"Grillfest am Samstag\",\"order\":0,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"ackId\":\"ack-p1-f030\",\"sending\":\"circle:pinboard:p1\",\"order\":\"c-2c8661d7b4964dfc83bb82dcf697d958\",\"triesUntil\":1793188800000}}",
+            "key": "circle:pinboard:p1",
+            "queue": "pinboard",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "item": "{\"id\":\"p3\",\"groupId\":\"g-lines\",\"authorDeviceId\":\"fcab04258312229396cbbb5e\",\"authorName\":{\"name\":\"Ich\"},\"text\":\"Nur Ben\",\"order\":0,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"ackId\":\"ack-p3\",\"sending\":\"circle:pinboard:p3\",\"order\":\"c-182a9b883771482c87ae571f3224a9f5\",\"triesUntil\":1793188800000}}",
+            "key": "circle:pinboard:p3",
+            "queue": "pinboard",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "item": "{\"id\":\"p1\",\"groupId\":\"g-lines\",\"authorDeviceId\":\"fcab04258312229396cbbb5e\",\"authorName\":{\"name\":\"Ich\"},\"text\":\"Grillfest am Samstag\",\"order\":0,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"ackId\":\"ack-p1-a473\",\"sending\":\"circle:pinboard:p1\",\"order\":\"c-18baa742e57c4cf39b509a5c949d7e62\",\"triesUntil\":1793188800000}}",
+            "key": "circle:pinboard:p1",
+            "queue": "pinboard",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "item": "{\"id\":\"p2\",\"groupId\":\"g-lines\",\"authorDeviceId\":\"fcab04258312229396cbbb5e\",\"authorName\":{\"name\":\"Ich\"},\"text\":\"   \",\"order\":0,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"_receipt\":{\"ackId\":\"ack-p2\",\"sending\":\"circle:pinboard:p2\",\"order\":\"c-5fd2fae99a3846d79a8d5b9f12017717\",\"triesUntil\":1793188800000}}",
+            "key": "circle:pinboard:p2",
+            "queue": "pinboard",
+            "target": "C",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "known": {
+          "A1": "Anna   Beispiel",
+          "A2": null,
+          "B": "AL-BEN-1",
+          "C": null,
+          "ME": null
+        },
+        "members": [
+          {
+            "deviceId": "A2",
+            "displayName": "Anna-Lena Zweit",
+            "role": "member"
+          },
+          {
+            "deviceId": "B",
+            "displayName": "Benjamin Blau",
+            "role": "member"
+          },
+          {
+            "deviceId": "C",
+            "displayName": "AL-CARL-9",
+            "role": "member"
+          }
+        ]
+      },
+      "label": "Anna answered on both",
+      "now": 691200000,
+      "ret": [
+        {
+          "id": "g-lines|circle:pinboard:p1",
+          "names": [
+            "Benjamin",
+            "kreis.sendingNameMember"
+          ],
+          "what": "kreis.sendingLinePinboard{\"title\":\"Grillfest am Samstag\"}"
+        },
+        {
+          "id": "g-lines|circle:pinboard:p3",
+          "names": [
+            "Benjamin"
+          ],
+          "what": "kreis.sendingLinePinboard{\"title\":\"Nur Ben\"}"
+        },
+        {
+          "id": "g-lines|circle:pinboard:p2",
+          "names": [
+            "kreis.sendingNameMember"
+          ],
+          "what": "kreis.sendingLinePinboardBare"
+        }
+      ],
+      "same": [
+        [
+          "A1",
+          "A1"
+        ],
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ],
+        [
+          "A2",
+          "A2"
+        ],
+        [
+          "B",
+          "B"
+        ],
+        [
+          "C",
+          "C"
+        ],
+        [
+          "ME",
+          "ME"
+        ]
+      ]
+    },
+    {
+      "do": "lines",
+      "inputs": {
+        "entries": [],
+        "known": {},
+        "members": []
+      },
+      "label": "no group",
+      "now": 691200000,
+      "ret": [],
+      "same": []
+    }
+  ]
+}

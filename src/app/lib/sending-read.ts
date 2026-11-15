@@ -478,12 +478,6 @@ export function dayMonth(stamp: unknown): string | null {
   return `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.`;
 }
 
-function text(v: unknown, max = 40): string | null {
-  if (typeof v !== "string") return null;
-  const s = v.replace(/\s+/g, " ").trim();
-  if (!s) return null;
-  return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
-}
 
 export interface WhatLookups {
   /** The moment's „TT.MM." by its id, from this device's feed. */
@@ -494,44 +488,27 @@ export interface WhatLookups {
 
 /** What one waiting entry is, in the row's words (0.1.68 label list). Pure. */
 export function circleSendingWhat(queue: CircleQueueName, item: object, look: WhatLookups, t: T, groupId: string | null = null): string {
-  const o = item as Record<string, unknown>;
-  const inner = (o.item ?? null) as Record<string, unknown> | null;
+  // 4454bl: which field is the title, folded and cut, is the core's; the words and the day are the screen's.
+  const w = deliveryAsk<{ title: string | null; stamp: string | null; momentId: string | null; attachmentId: string | null }>({
+    q: "srRows", part: "kreisWhat", queue, item: JSON.stringify(item ?? null) ?? "null",
+  });
   switch (queue) {
     case "moment": {
-      const moment = o.moment as Record<string, unknown> | undefined;
-      const day = dayMonth(moment?.createdAt) ?? (typeof o.momentId === "string" ? look.momentDay(o.momentId) : null);
+      const day = dayMonth(w.stamp) ?? (w.momentId !== null ? look.momentDay(w.momentId) : null);
       return day ? t("kreis.sendingLineMoment", { date: day }) : t("kreis.sendingLineMomentBare");
     }
-    case "pinboard": {
-      const title = text(o.text) ?? text(o.link);
-      return title ? t("kreis.sendingLinePinboard", { title }) : t("kreis.sendingLinePinboardBare");
-    }
+    case "pinboard":
+      return w.title ? t("kreis.sendingLinePinboard", { title: w.title }) : t("kreis.sendingLinePinboardBare");
     case "attachment": {
-      const title = typeof o.attachmentId === "string" ? look.pinboardOfAttachment(groupId, o.attachmentId) : null;
+      const title = w.attachmentId !== null ? look.pinboardOfAttachment(groupId, w.attachmentId) : null;
       return title ? t("kreis.sendingLinePinboard", { title }) : t("kreis.sendingLinePinboardBare");
     }
-    case "bring": {
-      const title = text(o.title);
-      return title ? t("kreis.sendingLineBring", { title }) : t("kreis.sendingLineBringBare");
-    }
-    case "food": {
-      const title = text(o.title);
-      return title ? t("kreis.sendingLineFood", { title }) : t("kreis.sendingLineFoodBare");
-    }
-    case "meal": {
-      const meals = Array.isArray(o.meals) ? (o.meals as Array<Record<string, unknown>>) : [];
-      const title = text(meals[0]?.name);
-      return title ? t("kreis.sendingLineMeal", { title }) : t("kreis.sendingLineMealBare");
-    }
-    case "poll": {
-      const title = text(o.question);
-      return title ? t("kreis.sendingLinePoll", { title }) : t("kreis.sendingLinePollBare");
-    }
+    case "bring": return w.title ? t("kreis.sendingLineBring", { title: w.title }) : t("kreis.sendingLineBringBare");
+    case "food": return w.title ? t("kreis.sendingLineFood", { title: w.title }) : t("kreis.sendingLineFoodBare");
+    case "meal": return w.title ? t("kreis.sendingLineMeal", { title: w.title }) : t("kreis.sendingLineMealBare");
+    case "poll": return w.title ? t("kreis.sendingLinePoll", { title: w.title }) : t("kreis.sendingLinePollBare");
     case "timetable": return t("kreis.sendingLineTimetable");
-    case "cost": {
-      const title = text(inner?.note) ?? text(inner?.title);
-      return title ? t("kreis.sendingLineCost", { title }) : t("kreis.sendingLineCostBare");
-    }
+    case "cost": return w.title ? t("kreis.sendingLineCost", { title: w.title }) : t("kreis.sendingLineCostBare");
     case "budget": return t("kreis.sendingLineBudget");
     case "areas": return t("kreis.sendingLineAreas");
     case "timeline": return t("kreis.sendingLineTimeline");
@@ -546,11 +523,6 @@ export function circleSendingNames(names: readonly string[], t: T): string {
   return t("kreis.sendingNamesMore", { a: names[0], b: names[1], count: names.length - 2 });
 }
 
-function firstName(name: string | null | undefined): string | null {
-  const s = typeof name === "string" ? name.trim() : "";
-  if (!s) return null;
-  return s.split(/\s+/)[0] ?? null;
-}
 
 /**
  * The lines of one group's row, oldest Sendung first. Empty when nothing of
@@ -558,16 +530,19 @@ function firstName(name: string | null | undefined): string | null {
  */
 export function readCircleGroupLines(groupId: string, t: T, now: number = Date.now()): CircleSendingLine[] {
   if (!groupId) return [];
-  const bySending = new Map<string, CirclePendingItem[]>();
-  for (const e of readCirclePendingItems()) {
-    if (e.groupId !== groupId) continue;
-    const list = bySending.get(e.key);
-    if (list) list.push(e); else bySending.set(e.key, [e]);
-  }
-  if (bySending.size === 0) return [];
-  let index: ReturnType<typeof buildDeliveryIndex> | null = null;
-  const samePerson = (a: string, b: string) => a === b || (index ??= buildDeliveryIndex()).sameAccount(a, b);
-  let members: ReturnType<typeof loadGroupMembers> | null = null;
+  const entries = readCirclePendingItems().filter((e) => e.groupId === groupId);
+  if (entries.length === 0) return [];
+  // 4454bl: which Sendungen stand, whom and by which name is the core's; here the
+  // stores are read — the known names (card 4), the members (card 11), who is one person.
+  const devices = [...new Set(entries.map((e) => e.target))];
+  const members = loadGroupMembers(groupId);
+  const known = Object.fromEntries(devices.map((d) => [d, resolveKnownSenderName(d)]));
+  const lines = deliveryAsk<Array<{ key: string; first: number; names: Array<string | null> }>>({
+    q: "srRows", part: "kreisLines",
+    entries: entries.map((e) => ({ key: e.key, target: e.target, ...(typeof e.triesUntil === "number" ? { triesUntil: deliveryNum(e.triesUntil) } : {}) })),
+    known, members: members.map((m) => ({ deviceId: m.deviceId, displayName: typeof m.displayName === "string" ? m.displayName : null })),
+    same: samePairsWithSelf([...devices, ...members.map((m) => m.deviceId)]), now,
+  });
   let moments: Map<string, string | null> | null = null;
   const look: WhatLookups = {
     momentDay: (id) => {
@@ -577,40 +552,14 @@ export function readCircleGroupLines(groupId: string, t: T, now: number = Date.n
     pinboardOfAttachment: (g, attachmentId) => {
       if (!g) return null;
       const entry = loadPinboardEntries(g).find((p) => p.photoId === attachmentId);
-      return entry ? text(entry.text) ?? text(entry.link) : null;
+      return entry ? deliveryAsk<string | null>({ q: "srRows", part: "kreisTitle", entry: JSON.stringify({ text: entry.text, link: entry.link }) }) : null;
     },
   };
-  // An AL-ID is never a name (3336), and a device id never shows.
-  const asName = (n: string | null | undefined) => (n && !/^AL-[0-9A-Z-]+$/i.test(n.trim()) ? firstName(n) : null);
-  const nameOf = (device: string): string => {
-    const known = asName(resolveKnownSenderName(device));
-    if (known) return known;
-    members ??= loadGroupMembers(groupId);
-    const member = members.find((m) => m.deviceId === device || samePerson(m.deviceId, device));
-    return asName(member?.displayName) ?? t("kreis.sendingNameMember");
-  };
-  const lines: CircleSendingLine[] = [];
-  for (const [key, entries] of bySending) {
-    const fold = foldSendingState({
-      recipients: [], parked: {}, reached: {},
-      orders: entries.map((e) => ({ target: e.target, triesUntil: e.triesUntil })),
-      samePerson, now,
-    });
-    if (fold.state !== "not-delivered") continue;
-    // Persons: groups of devices; a person counts once all of its entries ended.
-    const persons: string[][] = [];
-    for (const e of entries) {
-      const group = persons.find((g) => g.some((d) => samePerson(d, e.target)));
-      if (group) { if (!group.includes(e.target)) group.push(e.target); } else persons.push([e.target]);
-    }
+  // The word for a member where the core found no name; each once, as the core counted.
+  return lines.map((l) => {
     const names: string[] = [];
-    for (const group of persons) {
-      const mine = entries.filter((e) => group.includes(e.target));
-      if (mine.length === 0 || !mine.every((e) => tryingEnded(e.triesUntil, now))) continue;
-      const name = nameOf(group[0]);
-      if (!names.includes(name)) names.push(name);
-    }
-    lines.push({ id: `${groupId}|${key}`, what: circleSendingWhat(entries[0].queue, entries[0].item, look, t, groupId), names });
-  }
-  return lines;
+    for (const n of l.names.map((x) => x ?? t("kreis.sendingNameMember"))) if (!names.includes(n)) names.push(n);
+    const e = entries[l.first];
+    return { id: `${groupId}|${l.key}`, what: circleSendingWhat(e.queue, e.item, look, t, groupId), names };
+  });
 }

@@ -17,6 +17,7 @@ use crate::transport::delivery::json::js;
 use crate::transport::delivery::ledger::Record;
 use crate::transport::delivery::sending_read::{self as sr, CircleEntry, File, Order};
 use crate::transport::delivery::undelivered as sr_rows;
+use crate::transport::delivery::kreis_lines as kl;
 use crate::transport::delivery::state::{Fold, SendingState};
 use crate::viewmodel::CoreError;
 
@@ -447,6 +448,55 @@ pub fn rows(o: &O) -> Result<String, CoreError> {
                 .collect::<Result<Vec<_>, CoreError>>()?;
             let (ids, next) = sr_rows::declined_on_their_way(&answers);
             format!("{{\"eventIds\":{},\"nextChangeAt\":{}}}", list(&ids), next_text(next))
+        }
+        "kreisWhat" => {
+            only(o, &["q", "part", "queue", "item"], "srRows kreisWhat")?;
+            let item = js::parse(&text(o, "item")?).ok_or_else(|| bad("item"))?;
+            let w = kl::what(&text(o, "queue")?, &item);
+            let opt = |v: &Option<String>| v.as_deref().map_or("null".to_string(), js_str);
+            format!("{{\"title\":{},\"stamp\":{},\"momentId\":{},\"attachmentId\":{}}}", opt(&w.title), opt(&w.stamp), opt(&w.moment), opt(&w.attachment))
+        }
+        "kreisTitle" => {
+            only(o, &["q", "part", "entry"], "srRows kreisTitle")?;
+            let e = js::parse(&text(o, "entry")?).ok_or_else(|| bad("entry"))?;
+            kl::pinboard_title(e.field("text"), e.field("link")).map_or("null".to_string(), |t| js_str(&t))
+        }
+        "kreisLines" => {
+            only(o, &["q", "part", "entries", "known", "members", "same", "now"], "srRows kreisLines")?;
+            let same = same_with_self(o)?;
+            let entries = o
+                .get("entries")
+                .and_then(Value::as_array)
+                .ok_or_else(|| bad("entries"))?
+                .iter()
+                .map(|v| {
+                    let r = obj(v, "an entry")?;
+                    only(r, &["key", "target", "triesUntil"], "an entry")?;
+                    Ok(kl::Entry { key: text(r, "key")?, target: text(r, "target")?, tries_until: deadline(r, "triesUntil")? })
+                })
+                .collect::<Result<Vec<_>, CoreError>>()?;
+            let known_map = obj(o.get("known").ok_or_else(|| bad("known"))?, "known")?;
+            let known = |d: &str| known_map.get(d).and_then(Value::as_str).map(str::to_string);
+            let members = o
+                .get("members")
+                .and_then(Value::as_array)
+                .ok_or_else(|| bad("members"))?
+                .iter()
+                .map(|v| {
+                    let r = obj(v, "a member")?;
+                    only(r, &["deviceId", "displayName"], "a member")?;
+                    Ok((text(r, "deviceId")?, r.get("displayName").and_then(Value::as_str).map(str::to_string)))
+                })
+                .collect::<Result<Vec<_>, CoreError>>()?;
+            let lines = kl::lines(&entries, &same, &known, &members, now()?);
+            let l: Vec<String> = lines
+                .iter()
+                .map(|x| {
+                    let names: Vec<String> = x.names.iter().map(|n| n.as_deref().map_or("null".to_string(), js_str)).collect();
+                    format!("{{\"key\":{},\"first\":{},\"names\":[{}]}}", js_str(&x.key), x.first, names.join(","))
+                })
+                .collect();
+            format!("[{}]", l.join(","))
         }
         _ => return Err(bad("part")),
     })
