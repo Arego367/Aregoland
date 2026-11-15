@@ -18,6 +18,7 @@ import SpacesScreen from '@/app/components/SpacesScreen';
 import HelpScreen from '@/app/components/HelpScreen';
 import { deriveDeviceIdFromJwk } from '@/app/auth/crypto';
 import i18n from '@/i18n/i18n';
+import { whenCards } from '@/app/lib/core/app-core';
 
 export const HOST_ID = 'official-removed-host';
 
@@ -86,6 +87,9 @@ async function seed(opts: MountOptions): Promise<void> {
 const noop = () => {};
 
 export async function mountOfficialRemoved(opts: MountOptions): Promise<void> {
+  // The app loads Hilfe and Haus only once the cards module stands
+  // (`screen-chunks.ts`); mounted directly, the screen must wait the same way.
+  await whenCards();
   await seed(opts);
   await i18n.changeLanguage('de');
 
