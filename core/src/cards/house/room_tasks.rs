@@ -83,6 +83,8 @@ const STATUSES: [&str; 4] = ["open", "in_progress", "done", "rejected"];
 const PROOF_VISIBILITIES: [&str; 2] = ["requester_and_assignee", "whole_space"];
 /// 4894: at most so many reminder rows on a house task.
 const MAX_REMINDERS: usize = 20;
+/// 4894: at most so many photos on a house task.
+const MAX_PHOTOS: usize = 20;
 /// 4894: `reportedAt` — an assignee reports done where the creator confirms.
 const ASSIGNEE_FIELDS: [&str; 6] = ["status", "proofAttachment", "updatedAt", "rewardedAt", "dueDate", "reportedAt"];
 
@@ -399,7 +401,9 @@ pub(super) fn build(r: &Run, space: Option<&Jv>, input: Option<&Jv>, id: Jv) -> 
         .set("reminders", f("reminders")?)
         .set("priority", f("priority")?)
         .set("color", f("color")?)
-        .set("requiresApproval", f("requiresApproval")?);
+        .set("requiresApproval", f("requiresApproval")?)
+        .set("photos", f("photos")?)
+        .set("parentTaskId", f("parentTaskId")?);
     Ok(t.done())
 }
 
@@ -659,6 +663,18 @@ fn sanitize(r: &mut Run, raw: Option<&Jv>, space: Option<&Jv>) -> S<Option<Jv>> 
     // 4894: „Erledigung muss ich bestätigen" and an assignee's waiting report.
     if f("requiresApproval").is_some_and(|v| !matches!(v, Jv::Bool(_))) || !opt_text(f("reportedAt"), 64) {
         return Ok(None);
+    }
+    // 4894: the photos are references (the pictures go as attachments of the
+    // container `room~<house>~<task>`): an id and a mime each.
+    // 4894: a sub-task names its parent task (an id; one level, the web keeps it).
+    if f("parentTaskId").is_some_and(|v| !is_id(Some(v))) {
+        return Ok(None);
+    }
+    if let Some(photos) = f("photos") {
+        let Jv::Arr(photos) = photos else { return Ok(None) };
+        if photos.len() > MAX_PHOTOS || !photos.iter().all(|p| matches!(p, Jv::Obj(_)) && is_id(p.get("attachmentId")) && text_upto(p.get("mime"), 100)) {
+            return Ok(None);
+        }
     }
     if let Some(rows) = f("reminders") {
         let Jv::Arr(rows) = rows else { return Ok(None) };

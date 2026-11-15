@@ -372,3 +372,27 @@ fn the_reminder_items_are_the_ones_i_do() {
     assert_eq!(items(&mut r, L).as_array().unwrap().len(), 1);
     assert!(items(&mut r, A).as_array().unwrap().is_empty(), "an admin who is nobody's person");
 }
+
+/// 4894: photo references and a sub-task's parent are checked whole.
+#[test]
+fn photos_and_sub_tasks_are_checked() {
+    let mut r = setup();
+    for (n, bad) in [
+        ("photos no list", json!({ "photos": { "attachmentId": "p1", "mime": "image/jpeg" } })),
+        ("photo without id", json!({ "photos": [{ "mime": "image/jpeg" }] })),
+        ("photo mime", json!({ "photos": [{ "attachmentId": "p1", "mime": "x".repeat(101) }] })),
+        ("many photos", json!({ "photos": vec![json!({ "attachmentId": "p1", "mime": "image/jpeg" }); 21] })),
+        ("parent", json!({ "parentTaskId": 7 })),
+    ] {
+        let mut t = task(json!({ "id": format!("bad-{n}") }));
+        for (k, v) in bad.as_object().unwrap() {
+            t[k] = v.clone();
+        }
+        assert!(!apply(&mut r, t, F, T0), "{n}");
+    }
+    assert!(apply(&mut r, task(json!({ "id": "p", "photos": [{ "attachmentId": "p1", "mime": "image/jpeg" }] })), F, T0));
+    assert!(apply(&mut r, task(json!({ "id": "c", "parentTaskId": "p" })), F, T0));
+    let mut forged = task(json!({ "id": "c", "parentTaskId": "other" }));
+    forged["updatedAt"] = json!(iso(T0 + 60_000));
+    assert!(!apply(&mut r, forged, K, T0 + 60_000), "an assignee moves a sub-task");
+}

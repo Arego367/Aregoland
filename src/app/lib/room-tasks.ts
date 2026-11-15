@@ -159,6 +159,8 @@ export interface RoomTaskInput {
   priority?: number;
   color?: string;
   requiresApproval?: boolean;
+  photos?: RoomTask['photos'];
+  parentTaskId?: string;
 }
 
 /**
@@ -168,6 +170,37 @@ export interface RoomTaskInput {
  */
 export function houseReminderItems(spaceIds: readonly string[]): Task[] {
   return spaceIds.flatMap((spaceId) => read<Task[]>('roomTaskReminderItems', { spaceId, me: loadMyDeviceIdIn(spaceId) }));
+}
+
+/**
+ * 4894: the attachment container of a house task's photos — the `task`
+ * scope's id for it (admission: `circle-core.ts` `taskAllowed`; the orphan
+ * sweep in `cloud-backup-sources.ts` keeps it while the task is here).
+ */
+export function roomTaskPhotoContainer(spaceId: string, taskId: string): string {
+  return `room~${spaceId}~${taskId}`;
+}
+
+/** The house and task a photo container names, or `null`. */
+export function parseRoomTaskPhotoContainer(id: string): { spaceId: string; taskId: string } | null {
+  const m = /^room~([^~]+)~([^~]+)$/.exec(id);
+  return m ? { spaceId: m[1], taskId: m[2] } : null;
+}
+
+/**
+ * Who may send a house task's photos (4894): its creator and whoever may edit
+ * the house's tasks (founder, admins) — `createAllowed`'s rule without this
+ * device's child flag, which says nothing about the sender.
+ */
+export function roomTaskPhotoSenders(spaceId: string, task: RoomTask): string[] {
+  const editors = loadRoomMemberIds(spaceId).filter((id) => read<boolean>('createAllowed', { spaceId, userId: id, child: false }));
+  return [...new Set([task.createdBy, ...editors])];
+}
+
+/** Whom a house task goes to whole (4894): the fan-out's receivers without the stub ones. */
+export function roomTaskFullRecipients(spaceId: string, task: RoomTask): string[] {
+  const sends = read<Array<{ to: string[]; hide?: boolean }>>('roomTaskFanOut', { spaceId, task });
+  return sends.filter((s) => !s.hide).flatMap((s) => s.to);
 }
 
 export function addRoomTask(spaceId: string, input: RoomTaskInput): RoomTask {

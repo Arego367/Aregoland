@@ -22,6 +22,8 @@ import {
   loadRoomMemberIds,
   isRewardActiveForSpace,
   awardRoomTaskCompletion,
+  roomTaskPhotoContainer,
+  roomTaskFullRecipients,
   type RoomTaskInput,
   type RoomTaskPatch,
 } from "@/app/lib/room-tasks";
@@ -38,7 +40,9 @@ import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import RoomTaskTemplatesSection from "./RoomTaskTemplatesSection";
 import TaskEditorModal, { type TaskEditorPatch, type ContactPickerEntry } from "./TaskEditorModal";
 import { snoozeActions } from "./DayView";
-import { PersonDueLine } from "./TaskCardParts";
+import { PersonDueLine, TaskPhotoStrip } from "./TaskCardParts";
+import { storeAndSendTaskPhotos, taskPhotoRefs } from "./task-photos";
+import { deleteAttachmentsForGroup } from "@/app/lib/group-attachments";
 import AppMenu from "./AppMenu";
 import CollapsibleSection from "./CollapsibleSection";
 import type { Task } from "@/app/types";
@@ -207,7 +211,9 @@ export default function RoomTaskManagerSection({
     priority: task.priority,
     color: task.color,
     requiresApproval: task.requiresApproval,
-    status: "open",
+    photos: task.photos,
+    parentTaskId: task.parentTaskId,
+    status: task.status === "done" || task.status === "rejected" ? "done" : "open",
     createdAt: task.createdAt,
     invitedBy: myDeviceId,
     invitedMembers: task.assignedTo.map((id) => ({
@@ -235,7 +241,10 @@ export default function RoomTaskManagerSection({
           rewardPoints,
           ...houseExtras(patch),
         });
-        if (updated) fanOutRoomTaskUpsert(spaceId, updated);
+        if (updated) {
+          fanOutRoomTaskUpsert(spaceId, updated);
+          sendHousePhotos(spaceId, updated, patch, myDeviceId);
+        }
       } else {
         const input: RoomTaskInput = {
           title: patch.title,
@@ -252,12 +261,35 @@ export default function RoomTaskManagerSection({
           rewardPoints,
           ...houseExtras(patch),
         };
-        fanOutRoomTaskUpsert(spaceId, addRoomTask(spaceId, input));
+        const created = addRoomTask(spaceId, input);
+        fanOutRoomTaskUpsert(spaceId, created);
+        sendHousePhotos(spaceId, created, patch, myDeviceId);
       }
       setEditor(null);
       refresh();
     },
     [spaceId, myDeviceId, rewardActive, refresh],
+  );
+
+  /** 4894: a sub-task under a house task — its people and its visibility. */
+  const handleAddSubtask = useCallback(
+    (parentId: string, title: string) => {
+      const parent = tasks.find((x) => x.id === parentId);
+      if (!parent || parent.parentTaskId) return;
+      const created = addRoomTask(spaceId, {
+        title,
+        assignedTo: parent.assignedTo,
+        proofRequired: false,
+        proofVisibility: "requester_and_assignee",
+        tags: [],
+        createdBy: myDeviceId,
+        parentTaskId: parent.id,
+        visibleToAll: parent.visibleToAll !== false,
+      });
+      fanOutRoomTaskUpsert(spaceId, created);
+      refresh();
+    },
+    [spaceId, tasks, myDeviceId, refresh],
   );
 
   const handleUpdate = useCallback(
@@ -312,13 +344,17 @@ export default function RoomTaskManagerSection({
           console.warn("[RoomTaskAttachment] delete failed:", err);
         }
       }
-      removeRoomTask(spaceId, taskId);
-      fanOutFlat("remove", {
-        _t: "room_task_remove",
-        spaceId,
-        taskId,
-        removedAt: new Date().toISOString(),
-      });
+      // 4894: a task goes with its sub-tasks (5.34) and its photos.
+      for (const id of [taskId, ...tasks.filter((t) => t.parentTaskId === taskId).map((t) => t.id)]) {
+        removeRoomTask(spaceId, id);
+        fanOutFlat("remove", {
+          _t: "room_task_remove",
+          spaceId,
+          taskId: id,
+          removedAt: new Date().toISOString(),
+        });
+        void deleteAttachmentsForGroup(roomTaskPhotoContainer(spaceId, id)).catch(() => {});
+      }
       setEditor(null);
       refresh();
     },
@@ -345,7 +381,7 @@ export default function RoomTaskManagerSection({
     const visible = viewerRole === "guest"
       ? tasks.filter(t => t.public === true)
       : tasks;
-    return [...visible].sort((a, b) => {
+    const sorted = [...visible].sort((a, b) => {
       const aDone = a.status === "done" || a.status === "rejected";
       const bDone = b.status === "done" || b.status === "rejected";
       if (aDone !== bDone) return aDone ? 1 : -1;
@@ -354,6 +390,11 @@ export default function RoomTaskManagerSection({
       if (aDue !== bDue) return aDue.localeCompare(bDue);
       return (a.createdAt ?? "").localeCompare(b.createdAt ?? "");
     });
+    // 4894: a sub-task stands right under its task (one whose task is not
+    // here stands on its own).
+    const ids = new Set(sorted.map((t) => t.id));
+    const top = sorted.filter((t) => !t.parentTaskId || !ids.has(t.parentTaskId));
+    return top.flatMap((t) => [t, ...sorted.filter((c) => c.parentTaskId === t.id)]);
   }, [tasks, viewerRole]);
 
   // 6.34a: Zähler aus derselben gast-gefilterten Liste wie die Anzeige.
@@ -378,8 +419,8 @@ export default function RoomTaskManagerSection({
           </div>
         )}
         {sortedTasks.map((task) => (
+          <div key={task.id} className={task.parentTaskId && tasks.some((p) => p.id === task.parentTaskId) ? "ps-6" : undefined}>
           <HouseTaskCard
-            key={task.id}
             task={task}
             comments={comments
               .filter((c) => c.roomTaskId === task.id)
@@ -398,6 +439,7 @@ export default function RoomTaskManagerSection({
             onAddComment={(text) => handleAddComment(task.id, text)}
             onReport={(on) => handleUpdate(task.id, on ? { reportedAt: new Date().toISOString() } : { reportedAt: undefined })}
           />
+          </div>
         ))}
       </div>
 
@@ -422,6 +464,10 @@ export default function RoomTaskManagerSection({
           samePerson={samePersonById}
           onSave={(patch) => handleSave(editor.roomTaskId, patch)}
           onSaveAsNew={canCreate ? (patch) => handleSave(null, patch) : undefined}
+          // 4894: sub-tasks of a house task, made and opened here.
+          allTasks={tasks.map(asTask)}
+          onAddSubtask={editor.roomTaskId ? (title) => handleAddSubtask(editor.roomTaskId!, title) : undefined}
+          onOpenSubtask={(sub) => setEditor({ roomTaskId: sub.id, initial: sub })}
           onDelete={editor.roomTaskId ? () => void handleDelete(editor.roomTaskId!) : undefined}
           onClose={() => setEditor(null)}
         />
@@ -455,7 +501,18 @@ function houseExtras(patch: TaskEditorPatch) {
     priority: patch.priority,
     color: patch.color,
     requiresApproval: patch.requiresApproval,
+    photos: taskPhotoRefs(patch.photos),
   };
+}
+
+/**
+ * 4894: a house task's photos after the task — stored here (new ones) and
+ * sent as attachments of its container to whoever gets the task whole.
+ */
+function sendHousePhotos(spaceId: string, task: RoomTask, patch: TaskEditorPatch, myDeviceId: string) {
+  if (!patch.photos?.length) return;
+  const to = roomTaskFullRecipients(spaceId, task).filter((id) => id !== myDeviceId);
+  storeAndSendTaskPhotos({ id: roomTaskPhotoContainer(spaceId, task.id) } as Task, patch.photos, to, myDeviceId);
 }
 
 /** House members are one id each — two ids are the same person only when equal. */
@@ -551,7 +608,9 @@ function HouseTaskCard({
   );
 
   return (
-    <div data-task-card="" data-photos={task.proofAttachment ? "" : undefined} className={`rounded-2xl border border-line overflow-hidden ${finished ? "bg-surface-2" : "bg-surface"}`}>
+    <div data-task-card="" data-photos={task.proofAttachment || task.photos?.length ? "" : undefined} className={`rounded-2xl border border-line overflow-hidden ${finished ? "bg-surface-2" : "bg-surface"}`}>
+      {/* 4894: the one task card's photo strip, as a group task's. */}
+      {!!task.photos?.length && <TaskPhotoStrip photos={task.photos} />}
       {task.proofAttachment && (
         <div className="h-24 overflow-hidden [&_img]:w-full [&_img]:h-24 [&_img]:object-cover">
           <ProofPreview attachment={task.proofAttachment} myDeviceId={myDeviceId} />

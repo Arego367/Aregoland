@@ -1275,6 +1275,13 @@ export interface RoomTask {
   requiresApproval?: boolean;
   /** 4894: when an assignee reported done; cleared by done and by declining. */
   reportedAt?: string;
+  /**
+   * 4894: „Fotos (optional)" — references; the pictures travel as attachments
+   * of the container `room~<house>~<task>` (`roomTaskPhotoContainer`).
+   */
+  photos?: TaskPhoto[];
+  /** 4894: the task this one is a sub-task of (same house; one level only). */
+  parentTaskId?: string;
 }
 
 /**

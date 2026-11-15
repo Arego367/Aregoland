@@ -639,7 +639,7 @@ export default function TaskEditorModal({
   // unmöglich → für Sub-Aufgaben selbst auch versteckt.
   // A house task holds no sub-tasks (4851e): the section and its hint stay away.
   const showSubtaskSection =
-    !house && !copyMode && !!initial?.id && !initial.parentTaskId && !initial.listId;
+    !copyMode && !!initial?.id && !initial.parentTaskId && !initial.listId;
   const subtasks = useMemo<Task[]>(() => {
     if (!showSubtaskSection || !allTasks) return [];
     return allTasks
@@ -1034,7 +1034,7 @@ export default function TaskEditorModal({
               disabled={readOnly}
             />
           </FormPart>
-          {!house && (!readOnly || photos.length > 0) && (
+          {(!readOnly || photos.length > 0) && (
             <FormPart>
               <TaskPhotosField photos={photos} onChange={setPhotos} readOnly={!!readOnly} />
             </FormPart>
@@ -1484,7 +1484,7 @@ export default function TaskEditorModal({
             )}
           </div>
         )}
-        {!house && !showSubtaskSection && !editing && !listId && (
+        {!showSubtaskSection && !editing && !listId && (
           <p className="text-xs text-fg-muted italic">
             {t("day.editorSubtasksNeedSave")}
           </p>

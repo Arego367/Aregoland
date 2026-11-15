@@ -83,6 +83,10 @@ export function sanitizeTask(raw, spaceId, now = Date.now()) {
   if (t.proofAttachment !== undefined && (!t.proofAttachment || typeof t.proofAttachment !== 'object')) return null;
   if (t.visibleToAll !== undefined && typeof t.visibleToAll !== 'boolean') return null;
   if (t.requiresApproval !== undefined && typeof t.requiresApproval !== 'boolean') return null;
+  // 4894: photo references and a sub-task's parent — shape only, as the app checks it.
+  if (t.photos !== undefined && (!Array.isArray(t.photos) || t.photos.length > 20
+    || !t.photos.every((p) => p && typeof p === 'object' && isId(p.attachmentId) && typeof p.mime === 'string' && p.mime.length <= 100))) return null;
+  if (t.parentTaskId !== undefined && !isId(t.parentTaskId)) return null;
   if (t.reportedAt !== undefined && (typeof t.reportedAt !== 'string' || t.reportedAt.length > 64)) return null;
   if (!isId(t.createdBy) || typeof t.createdAt !== 'string') return null;
   if (t.rewardPoints !== undefined && !(typeof t.rewardPoints === 'number' && Number.isFinite(t.rewardPoints) && t.rewardPoints >= 0 && t.rewardPoints <= MAX_REWARD_POINTS)) return null;

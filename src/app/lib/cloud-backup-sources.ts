@@ -24,6 +24,7 @@ import { whenCards } from '@/app/lib/core/app-core';
 import { sweepOrphanedAttachments } from '@/app/lib/group-attachments';
 import { loadGroupMembers, loadGroupMeta } from '@/app/lib/menschen-group-members';
 import { loadTasks } from '@/app/lib/tasks';
+import { getRoomTask, parseRoomTaskPhotoContainer } from '@/app/lib/room-tasks';
 import { sweepStaleIncoming } from '@/app/lib/file-chunk-store';
 import { purgeExpiredPendingDecrypt } from '@/app/lib/space-chats';
 import { collectWantedFileTransfers } from '@/app/lib/space-chat-files';
@@ -96,7 +97,12 @@ export function initCloudBackupSources(): void {
   // in der ich bin, bleibt immer liegen.
   let taskIds: Set<string> | null = null;
   void sweepOrphanedAttachments((id, scope) => {
-    if (scope === 'task') return (taskIds ??= new Set(loadTasks().map((t) => t.id))).has(id);
+    if (scope === 'task') {
+      // 4894: a house task's photos live as long as the task is here.
+      const room = parseRoomTaskPhotoContainer(id);
+      if (room) return !!getRoomTask(room.spaceId, room.taskId);
+      return (taskIds ??= new Set(loadTasks().map((t) => t.id))).has(id);
+    }
     return loadGroupMeta(id) !== null || loadGroupMembers(id).length > 0;
   }).catch(() => { /* nicht aufräumen ist die sichere Seite */ });
   // 879: Ebenso die Stücke abgebrochener Datei-Übertragungen, die niemand mehr
