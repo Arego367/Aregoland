@@ -71,7 +71,7 @@ import type {
   MealPlanEntry,
   Recipe,
 } from "@/app/types";
-import { expandEventSegments, segmentToDisplayEvent } from "@/app/lib/event-span";
+import { durationMinutesOf, expandEventSegments, fromMinutes, segmentToDisplayEvent, toMinutes } from "@/app/lib/event-span";
 import {
   loadTasks,
   addTask,
@@ -252,7 +252,15 @@ interface DayEventInstance {
   source: CalendarEvent;
   occurrenceDate: string;
   startTime: string;
+  /** Until when, as the opened appointment says it (4927): over midnight the next day's time. */
+  endTime: string;
   duration: CalendarEvent["duration"];
+}
+
+/** End of an appointment's daily window from its start — 20:00 + 10 h is „06:00". */
+function windowEndTime(ev: CalendarEvent): string {
+  const total = toMinutes(ev.startTime) + Math.max(0, durationMinutesOf(ev.duration, ev.customDurationMinutes));
+  return fromMinutes(total > 24 * 60 ? total - 24 * 60 : total);
 }
 
 function getEventsForDay(events: CalendarEvent[], day: string): DayEventInstance[] {
@@ -272,6 +280,7 @@ function getEventsForDay(events: CalendarEvent[], day: string): DayEventInstance
         source: ev,
         occurrenceDate: seg.date,
         startTime: disp.startTime,
+        endTime: windowEndTime(ev),
         duration: disp.duration,
       });
     }
@@ -1911,15 +1920,21 @@ function EventsSection({
                   className={`w-full flex items-center gap-3 px-4 py-3 hover:bg-surface-2 border rounded-2xl text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${openTaskId === inst.source.id ? "bg-surface-2 border-accent" : "bg-surface border-line"}`}
                 >
                   <div
-                    className={`w-1 h-10 rounded-full shrink-0 ${eventColorSurface(inst.source.color).className}`}
+                    className={`w-1 self-stretch min-h-10 rounded-full shrink-0 ${eventColorSurface(inst.source.color).className}`}
                     style={eventColorSurface(inst.source.color).style}
                   />
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm font-semibold text-fg truncate">{inst.source.title}</div>
-                    <div className="text-xs text-fg-muted flex items-center gap-1.5">
+                    {/* 4927 (Q794): the name is never cut, the time says until
+                        when („17:00 – 18:00", as in the opened appointment),
+                        and a place stands below when one is set. */}
+                    <div className="text-sm font-semibold text-fg break-words">{inst.source.title}</div>
+                    <div className="text-xs text-fg-muted flex items-center gap-1.5 tabular-nums">
                       <Clock size={12} aria-hidden="true" />
-                      {inst.duration === "allday" ? t("day.allDay") : inst.startTime}
+                      {inst.duration === "allday" ? t("day.allDay") : `${inst.startTime} – ${inst.endTime}`}
                     </div>
+                    {inst.source.address?.trim() && (
+                      <div className="text-xs text-fg-muted break-words">📍 {inst.source.address.trim()}</div>
+                    )}
                   </div>
                 </button>
               ))}

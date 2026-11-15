@@ -8,7 +8,7 @@ import type { Page } from '@playwright/test';
  * nimmt; `SwipeArea` hört auf nichts anderes.
  */
 
-/** Das Datum in der Leiste („30.10.", „30.10.–01.11.", „Okt. 26"). */
+/** Das Datum in der Leiste — seit 4927 die längste Stufe, die passt („Mittwoch, 18. November 2026" … „18.11."). */
 export async function leistenDatum(page: Page): Promise<string> {
   return ((await page.locator('[data-bar-date]').first().innerText()) ?? '').replace(/\s+/g, ' ').trim();
 }

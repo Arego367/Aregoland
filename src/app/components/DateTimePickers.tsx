@@ -79,6 +79,9 @@ interface DatePickerSheetProps {
   ariaLabel: string;
 }
 
+/** Week rows the day grid always keeps room for (4927): the most a month needs. */
+export const PICKER_WEEK_ROWS = 6;
+
 /**
  * Monatsraster zum Auswählen eines Tages. Tastatur wie bei einem Kalender
  * erwartet: Pfeile ± 1 Tag / ± 1 Woche, Bild auf/ab ± 1 Monat, Pos1/Ende an den
@@ -328,6 +331,11 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel }: Dat
               );
             })}
           </div>
+        ))}
+        {/* Always six week rows (4927, Q797): a 4- or 5-week month keeps empty
+            rows below, so the arrows above stand still from month to month. */}
+        {Array.from({ length: Math.max(0, PICKER_WEEK_ROWS - grid.length) }, (_, i) => (
+          <div key={`pad-${i}`} aria-hidden="true" data-picker-pad="" className="min-h-[44px]" />
         ))}
       </div>
 

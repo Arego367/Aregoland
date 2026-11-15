@@ -118,11 +118,12 @@ test('„Heute" steht in der Werkzeugleiste und springt in allen drei Ansichten 
 
 /**
  * Die Leiste ist EINE Zeile auf jedem Handy (4111, Blatt Alltag-Einzeile-4111
- * #bauvorlage): Symbol-Reiter · „Heute" · Datum, keine Pfeile. Nichts wird
- * abgeschnitten; die Woche zeigt die Spanne, wo sie passt, sonst den ersten
- * Tag. Ein Tipp aufs Datum öffnet die Datumswahl — nie ein Sprung zu heute.
+ * #bauvorlage): Symbol-Reiter · „Heute" · Datum, keine Pfeile. Seit 4927
+ * (Alltag-Termine-mehr-4927 #bauvorlage) wächst das Datum mit dem Platz: die
+ * längste Stufe der Sprache, die ganz passt — nie abgeschnitten. Ein Tipp aufs
+ * Datum öffnet die Datumswahl — nie ein Sprung zu heute.
  */
-test('Alltag-Zeile: eine Zeile ab 320 px, kurzes Datum, Datum öffnet die Datumswahl', async ({ page }) => {
+test('Alltag-Zeile: eine Zeile ab 320 px, Datum wächst mit dem Platz, Datum öffnet die Datumswahl', async ({ page }) => {
   await page.setViewportSize({ width: 600, height: 800 });
   await openApp(page);
   await page.getByTestId('dashboard-tile-calendar').click();
@@ -138,23 +139,34 @@ test('Alltag-Zeile: eine Zeile ab 320 px, kurzes Datum, Datum öffnet die Datums
     await expect(reiter).toHaveCount(1);
     expect((await reiter.innerText()).trim(), `Reiter „${name}" zeigt Text statt Symbol`).toBe('');
   }
-  // Keine Pfeile mehr in der Leiste.
+  // Keine Pfeile in der Leiste (bis 4927o sie als Wachstumsstufe zurückbringt).
   await expect(leiste(page).getByRole('button', { name: 'Vorheriger' })).toHaveCount(0);
   await expect(leiste(page).getByRole('button', { name: 'Weiter' })).toHaveCount(0);
 
-  // Die Datumsformen (de): Tag „30.10.", Monat „Okt. 26", Woche die Spanne.
-  const soll = await page.evaluate(() => {
+  // Die Stufen (de) für heute, aus der Datumsform der Sprache — wie die App sie baut.
+  const stufen = await page.evaluate(() => {
     const d = new Date();
+    const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('de', o).format(d);
     return {
-      tag: d.toLocaleDateString('de', { day: '2-digit', month: '2-digit' }),
-      monat: d.toLocaleDateString('de', { month: 'short', year: '2-digit' }),
+      tag: [
+        f({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+        f({ weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }),
+        f({ day: 'numeric', month: 'long', year: 'numeric' }),
+        f({ day: 'numeric', month: 'long', year: '2-digit' }),
+        f({ day: 'numeric', month: 'short', year: '2-digit' }),
+        f({ day: 'numeric', month: 'short' }),
+        f({ day: '2-digit', month: '2-digit' }),
+      ],
+      monat: [f({ month: 'long', year: 'numeric' }), f({ month: 'long', year: '2-digit' }), f({ month: 'short', year: '2-digit' })],
     };
   });
-  await expect(datum).toHaveText(soll.tag);
+  const text = async () => ((await datum.innerText()) ?? '').replace(/\s+/g, ' ').trim();
+  // 600 px: Platz für die längste Stufe.
+  await expect(datum).toHaveText(stufen.tag[0]);
   await tabs.getByRole('tab', { name: 'Monat', exact: true }).click();
-  await expect(datum).toHaveText(soll.monat);
+  await expect(datum).toHaveText(stufen.monat[0]);
   await tabs.getByRole('tab', { name: 'Woche', exact: true }).click();
-  await expect(datum, 'Woche: bei 600 px passt die Spanne').toHaveText(new RegExp(`^${soll.tag.replace(/\./g, '\\.')}–\\d\\d\\.\\d\\d\\.$`));
+  await expect.poll(text, 'Woche: die Spanne der Sprache').toMatch(/–/);
 
   const eineZeile = async () => {
     const [t, h, d, bar] = await Promise.all([tabs.boundingBox(), heute.boundingBox(), datum.boundingBox(), leiste(page).boundingBox()]);
@@ -171,16 +183,18 @@ test('Alltag-Zeile: eine Zeile ab 320 px, kurzes Datum, Datum öffnet die Datums
     for (const name of ['Tag', 'Monat', 'Woche']) {
       await tabs.getByRole('tab', { name, exact: true }).click();
       await expect.poll(eineZeile, `${breite} px, ${name}`).toEqual({ eineZeile: true, imRahmen: true, abgeschnitten: false });
+      if (name === 'Tag') expect(stufen.tag, `${breite} px, Tag`).toContain(await text());
+      if (name === 'Monat') expect(stufen.monat, `${breite} px, Monat`).toContain(await text());
     }
-    // Woche: Spanne oder — wenn sie nicht passt — der erste Tag allein.
-    await expect(datum).toHaveText(new RegExp(`^${soll.tag.replace(/\./g, '\\.')}(–\\d\\d\\.\\d\\d\\.)?$`));
   }
 
   // Die größte Schrift der App (20 px, `xlarge`) auf dem kleinsten Handy: die
-  // Woche fällt auf den ersten Tag zurück, die Zeile hält.
+  // Zeile hält, das Datum wird kürzer statt abgeschnitten.
   await page.evaluate(() => document.documentElement.style.setProperty('--font-size', '20px'));
-  await expect(datum).toHaveText(soll.tag);
   await expect.poll(eineZeile, '320 px, 20 px Schrift').toEqual({ eineZeile: true, imRahmen: true, abgeschnitten: false });
+  await tabs.getByRole('tab', { name: 'Tag', exact: true }).click();
+  await expect.poll(eineZeile, '320 px, 20 px Schrift, Tag').toEqual({ eineZeile: true, imRahmen: true, abgeschnitten: false });
+  expect(stufen.tag.slice(1), '320 px, 20 px Schrift: nicht die längste Stufe').toContain(await text());
 
   // Ein Tipp aufs Datum öffnet die Datumswahl.
   await datum.click();

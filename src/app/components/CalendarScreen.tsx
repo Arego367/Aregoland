@@ -140,7 +140,7 @@ import { shownBirthdays, subscribeBirthdaySources, isContactBirthday } from "@/a
 import { loadDaysConfig, DAYS_CONFIG_CHANGED_EVENT, type DaysConfig } from "@/app/lib/days-config";
 import { loadTimeBlocks, persistTimeBlockList, TIME_BLOCKS_CHANGED_EVENT } from "@/app/lib/time-blocks-store";
 import { DatePickerSheet } from "./DateTimePickers";
-import { barDay, barMonth, barWeek } from "@/app/lib/calendar-bar-date";
+import { barSteps } from "@/app/lib/calendar-bar-date";
 import { isShoppingListShown, setShoppingListShown } from "@/app/lib/shopping-list-place";
 import { reminderUnitKey, toCustomReminderMinutes, fromCustomReminderMinutes, type ReminderUnit } from "@/app/lib/reminder-units";
 import { TimeBlockEditor, effectiveBlockType, tbColor } from "./TimeBlockEditor";
@@ -614,44 +614,66 @@ function useElementHeight<T extends HTMLElement>(
   return h;
 }
 
-/**
- * Passt die Spanne der Woche ins Datum der Leiste (4111, Aras 4111e)? Die
- * Leiste ist EINE Zeile: Symbol-Reiter · „Heute" · Datum. Die Spanne
- * „30.10.–01.11." steht, wo sie Platz hat; sonst steht der erste Tag allein —
- * nie abgeschnitten. Ob sie passt, sagt nur die Messung (Breite, Schriftgröße,
- * Sprache): gemessen wird die Spanne in einem unsichtbaren Abdruck mit den
- * Klassen des Datumsknopfs (`[data-bar-probe]`) gegen den Platz, den Reiter und
- * „Heute" übrig lassen. Der Abdruck misst immer die Spanne, darum kippt die
- * Anzeige nicht hin und her. Ein Callback-Ref, weil die Leiste weg ist, solange
- * die Einstellungen offen sind, und beim Zurückkommen neu vermessen wird.
- */
-/** Datumsknopf der Leiste — der Mess-Abdruck trägt dieselben Klassen. */
+/** Width of an element that may come and go — a callback ref plus its width (0 until measured). */
+function useWidthOf<T extends HTMLElement>(): [(el: T | null) => void, number] {
+  const [el, setEl] = useState<T | null>(null);
+  const [w, setW] = useState(0);
+  useLayoutEffect(() => {
+    if (!el) return;
+    setW(el.getBoundingClientRect().width);
+    const ro = new ResizeObserver((entries) => {
+      for (const e of entries) setW(e.contentRect.width);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [el]);
+  return [setEl, w];
+}
+
+/** Datumsknopf der Leiste — die Mess-Abdrücke tragen dieselben Klassen. */
 const BAR_DATE_CLS =
   "inline-flex items-center min-h-[44px] px-1 text-sm font-bold whitespace-nowrap rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
-function useWeekSpanFits(span: string): [(el: HTMLDivElement | null) => void, boolean] {
+/**
+ * Which step of the bar's date ladder fits (4927, card 5.3)? The bar is ONE
+ * row: symbol tabs · „Heute" · date. Every step of the ladder (longest first,
+ * `barSteps`) stands as an invisible print with the date button's classes
+ * (`[data-bar-probe]`); the first one whose print fits wholly in the room the
+ * tabs and „Heute" leave wins, else the last. „Heute" and the tabs are never
+ * squeezed — they are measured as they are. The prints always carry every
+ * step, so the shown one never flips back and forth. Measured again on every
+ * resize and once the fonts are ready. A callback ref, because the bar is gone
+ * while the settings are open and is measured anew on return.
+ */
+function useBarStep(steps: readonly string[]): [(el: HTMLDivElement | null) => void, number] {
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
-  const [fits, setFits] = useState(true);
+  const [step, setStep] = useState(0);
+  const key = steps.join("\u0000");
   useLayoutEffect(() => {
     if (!bar) return;
+    let live = true;
     const measure = () => {
+      if (!live) return;
       const tabs = bar.querySelector<HTMLElement>('[role="tablist"]');
       const heute = bar.querySelector<HTMLElement>("[data-bar-heute]");
-      const probe = bar.querySelector<HTMLElement>("[data-bar-probe]");
-      if (!tabs || !heute || !probe) return;
+      const probes = Array.from(bar.querySelectorAll<HTMLElement>("[data-bar-probe]"));
+      if (!tabs || !heute || probes.length === 0) return;
       const cs = getComputedStyle(bar);
       const gap = parseFloat(cs.columnGap) || 0;
       const room = bar.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
         - tabs.getBoundingClientRect().width - heute.getBoundingClientRect().width - 2 * gap;
-      setFits(probe.getBoundingClientRect().width <= room);
+      const fit = probes.findIndex((p) => p.getBoundingClientRect().width <= room);
+      setStep(fit < 0 ? probes.length - 1 : fit);
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(bar);
     for (const el of Array.from(bar.children)) ro.observe(el);
-    return () => ro.disconnect();
-  }, [bar, span]);
-  return [setBar, fits];
+    // Webfonts change every width: measure again once they are there.
+    void document.fonts?.ready.then(measure);
+    return () => { live = false; ro.disconnect(); };
+  }, [bar, key]);
+  return [setBar, Math.min(step, Math.max(0, steps.length - 1))];
 }
 
 interface DayTimeColumnProps {
@@ -681,9 +703,18 @@ interface DraggableEventPillProps {
   heightPx: number;
   leftPct: number;
   widthPct: number;
+  /** Width in pixels (0 while the column is not measured yet). */
+  widthPx: number;
 }
 
-function DraggableEventPill({ event, dateStr, compact, onSelectEvent, topPx, heightPx, leftPct, widthPct }: DraggableEventPillProps) {
+/** From this pill width the start time stands before the name (4927, sheet threshold). */
+const PILL_TIME_MIN_W = 72;
+/** From this pill height the place gets its own line (as the one-day mode before 4927). */
+const PILL_ADDR_MIN_H = 42;
+/** Line height of the place line (`text-[10px] leading-tight`). */
+const PILL_ADDR_LINE_H = 13;
+
+function DraggableEventPill({ event, dateStr, compact, onSelectEvent, topPx, heightPx, leftPct, widthPct, widthPx }: DraggableEventPillProps) {
   const { t } = useTranslation();
   // 159c: fremde/synthetische Termine bleiben klick-only (kein scheinbarer Drag).
   const enableDrag = isDraggableOwnEvent(event.id);
@@ -696,9 +727,12 @@ function DraggableEventPill({ event, dateStr, compact, onSelectEvent, topPx, hei
     disabled: !enableDrag,
   });
 
+  // 4927 (Q793): in every mode — the start time before the name when the pill
+  // is wide enough, 📍 place as a second line when it is high enough, and the
+  // name wrapping over the lines the height leaves.
   const hasAddr = !!event.address?.trim();
-  const showTime = heightPx >= 26;
-  const showAddr = hasAddr && !compact && heightPx >= 42;
+  const showTime = heightPx >= 26 && widthPx >= PILL_TIME_MIN_W;
+  const showAddr = hasAddr && heightPx >= PILL_ADDR_MIN_H;
 
   // 485b: Titel-Schrift skaliert mit der Pillen-Höhe — kleine Blöcke bleiben
   // kompakt, große Blöcke bekommen gut lesbaren Text. Gedeckelt, damit die
@@ -706,6 +740,8 @@ function DraggableEventPill({ event, dateStr, compact, onSelectEvent, topPx, hei
   const baseFontPx = compact ? 11 : 12;
   const maxFontPx = compact ? 15 : 18;
   const titleFontPx = Math.round(Math.min(maxFontPx, Math.max(baseFontPx, heightPx * 0.16)));
+  // `leading-tight` = 1.25; py-0.5 = 2 px above and below.
+  const titleLines = Math.max(1, Math.floor((heightPx - 4 - (showAddr ? PILL_ADDR_LINE_H : 0)) / (titleFontPx * 1.25)));
   // 2076 (0.1.68): a cancelled appointment on its way — neutral, sign, struck through.
   const withdrawal = (event as DisplayEvent).withdrawal;
 
@@ -723,15 +759,23 @@ function DraggableEventPill({ event, dateStr, compact, onSelectEvent, topPx, hei
         ...(withdrawal ? {} : eventColorPaint(event.color).style),
       }}
     >
-      <span className="flex items-baseline gap-1 min-w-0 leading-tight" style={{ fontSize: titleFontPx }}>
-        {withdrawal && <WithdrawnSign state={withdrawal} size={Math.max(10, titleFontPx - 1)} />}
-        {showTime && !compact && (
-          <span className="font-semibold opacity-80 shrink-0 tabular-nums">{event.startTime}</span>
+      <span
+        className="block min-w-0 leading-tight font-semibold break-words hyphens-auto"
+        style={{
+          fontSize: titleFontPx,
+          display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: titleLines, overflow: "hidden",
+        }}
+      >
+        {withdrawal && (
+          <span className="inline-block align-[-0.1em] me-1"><WithdrawnSign state={withdrawal} size={Math.max(10, titleFontPx - 1)} /></span>
         )}
-        <span className={`truncate font-semibold ${withdrawal ? "line-through" : ""}`}>{event.title}</span>
+        {showTime && (
+          <span className="opacity-80 tabular-nums me-1">{event.startTime}</span>
+        )}
+        <span className={withdrawal ? "line-through" : ""}>{event.title}</span>
       </span>
       {showAddr && (
-        <span className="truncate opacity-90 text-[10px] leading-tight">📍 {event.address}</span>
+        <span className="shrink-0 truncate opacity-90 text-[10px] leading-tight">📍 {event.address}</span>
       )}
     </button>
   );
@@ -837,6 +881,8 @@ function DayTimeColumn({
   // in einem gesperrten Block liegt. Das leistete früher das `hover:` bzw. das
   // `cursor-not-allowed` des einzelnen Knopfes.
   const [hover, setHover] = useState<{ startMin: number; blocked: boolean } | null>(null);
+  // 4927: the pill's width in pixels decides whether its time fits before the name.
+  const [columnRef, columnWidth] = useWidthOf<HTMLDivElement>();
 
   if (height <= 0 || range <= 0) return null;
   const compact = density === "compact";
@@ -896,7 +942,7 @@ function DayTimeColumn({
   })() : null;
 
   return (
-    <div className="relative w-full overflow-hidden" style={{ height }}>
+    <div ref={columnRef} className="relative w-full overflow-hidden" style={{ height }}>
       {/* Zeitblock-Bänder (Hintergrund) */}
       {bands.map(({ tb, top, height: h }, i) => {
         const tc = tbColor(tb.color);
@@ -1002,6 +1048,7 @@ function DayTimeColumn({
               heightPx={Math.max(MIN_EVENT_PX, (e - s) * pxPerMin)}
               leftPct={lane * widthPct}
               widthPct={widthPct}
+              widthPx={columnWidth > 0 ? (columnWidth * widthPct) / 100 - 2 : 0}
             />
           );
         })}
@@ -2805,19 +2852,18 @@ export default function CalendarScreen({
     return selectedDate.getFullYear() === now.getFullYear() && selectedDate.getMonth() === now.getMonth();
   })();
 
-  // Das Datum in der Leiste, kurz und ohne Wochentag (4111, Aras 4111c): Tag
-  // „30.10.", Woche die Spanne der gezeigten Tage „30.10.–01.11.", Monat
-  // „Okt. 26" — jede Sprache in ihrer eigenen kurzen Zahlenform. Passt die
-  // Spanne nicht in die Zeile, steht der erste Tag allein (`useWeekSpanFits`).
+  // Das Datum in der Leiste wächst mit dem Platz (4927, Karte 5.3): die
+  // längste Stufe, die ganz in die Zeile passt — Tag „Mittwoch, 18. November
+  // 2026" … „18.11.", Woche die Spanne der gezeigten Tage in der Form der
+  // Sprache, passt keine, der erste Tag; Monat „November 2026" … „Nov. 26".
   const weekShown = view === "week"
     ? computeRollingDates(weekAnchor ?? new Date(), daysConfig.count, daysConfig.selectedDays)
     : [];
-  const { first: weekFirst, span: weekSpan } = barWeek(i18n.language, weekShown);
-  const [barRef, weekSpanFits] = useWeekSpanFits(weekSpan);
-  const dateLabel =
-    view === "month" ? barMonth(i18n.language, selectedDate)
-    : view === "day" ? barDay(i18n.language, parseDate(dayViewDate))
-    : weekSpanFits ? weekSpan : weekFirst;
+  const barLadder = barSteps(i18n.language, view, {
+    day: parseDate(dayViewDate), shown: weekShown, month: selectedDate,
+  });
+  const [barRef, barStep] = useBarStep(barLadder);
+  const dateLabel = barLadder[barStep] ?? "";
 
   /** Ein im Datums-Auswähler gewählter Tag — für die gerade gezeigte Ansicht. */
   const jumpToDate = (iso: string) => {
@@ -3486,9 +3532,10 @@ export default function CalendarScreen({
           Alltag-Einzeile-4111 #bauvorlage): Symbol-Reiter Monat · Woche · Tag
           (schmale Form, 0.1.35; der Name wird vorgelesen) · „Heute" · Datum.
           Keine Pfeile: geblättert wird mit dem Wisch über den Inhalt (5.68),
-          ein bestimmter Tag kommt über die Datumswahl. Das Datum ist kurz und
-          ohne Wochentag, öffnet immer die Datumswahl; zu heute springt allein
-          „Heute". Lupe und Zahnrad stehen im Kopf (0.1.1 Ausnahme 5). */}
+          ein bestimmter Tag kommt über die Datumswahl. Das Datum wächst mit
+          dem Platz (4927, useBarStep), öffnet immer die Datumswahl; zu heute
+          springt allein „Heute". Lupe und Zahnrad stehen im Kopf (0.1.1
+          Ausnahme 5). */}
       <div ref={barRef} className={`${SCREEN_EDGE} pt-1 pb-1 flex items-center justify-between gap-x-1 bg-background relative`}>
         <Tabs
           size="compact"
@@ -3520,10 +3567,15 @@ export default function CalendarScreen({
         >
           {dateLabel}
         </button>
-        {/* Abdruck der Wochen-Spanne — nur zum Messen, nie zu sehen (useWeekSpanFits). */}
-        <span data-bar-probe="" aria-hidden="true" className={`${BAR_DATE_CLS} absolute invisible pointer-events-none`}>
-          {weekSpan}
-        </span>
+        {/* Abdrücke jeder Stufe — nur zum Messen, nie zu sehen (useBarStep). */}
+        {/* Clipped, so a long print never widens the page. */}
+        <div aria-hidden="true" className="absolute inset-0 overflow-hidden invisible pointer-events-none">
+          {barLadder.map((label, i) => (
+            <span key={i} data-bar-probe="" className={`${BAR_DATE_CLS} absolute start-0 top-0`}>
+              {label}
+            </span>
+          ))}
+        </div>
       </div>
 
       {/* Datum wählen (3240ac) — derselbe Auswähler wie in jedem Datumsfeld
@@ -4127,6 +4179,82 @@ const MONTH_OVERFLOW_H = 14;
 /** Cell vertical padding (px). */
 const MONTH_CELL_PAD = 4;
 
+/** One text line of a Monat pill (`text-[11px] leading-[12px]`), px. */
+const MONTH_LINE_H = 12;
+/** A Monat cell from which the start time stands before the name instead of above it (4927). */
+const MONTH_WIDE_CELL_W = 72;
+/** Most name lines a Monat pill wraps over (4927). */
+const MONTH_NAME_LINES_MAX = 3;
+
+let textCanvas: CanvasRenderingContext2D | null | undefined;
+/** Width of a text in a CSS font, px — a rough guess where no canvas measures. */
+function textWidthPx(text: string, font: string): number {
+  if (textCanvas === undefined) {
+    try { textCanvas = document.createElement("canvas").getContext("2d"); } catch { textCanvas = null; }
+  }
+  if (!textCanvas) return text.length * 6.5;
+  textCanvas.font = font;
+  return textCanvas.measureText(text).width;
+}
+
+/** Lines a text wraps over at a width (words first, a too-long word broken, like `break-words`). */
+function wrappedLines(text: string, width: number, font: string, indent = 0): number {
+  if (width <= 0) return Number.POSITIVE_INFINITY;
+  const space = textWidthPx(" ", font);
+  let lines = 1;
+  let cur = indent;
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    let w = textWidthPx(word, font);
+    if (cur > 0 && cur + space + w <= width) { cur += space + w; continue; }
+    if (cur > 0) lines++;
+    while (w > width) { lines++; w -= width; }
+    cur = w;
+  }
+  return lines;
+}
+
+/** How a Monat pill is drawn (4927): its lines, and whether and where the start time stands. */
+type MonthPillShape = { lines: number; time: "none" | "above" | "before" };
+
+/**
+ * The fall-back ladder of one Monat cell (4927, Q792 „Name und Uhrzeit"):
+ * names wrap (up to three lines) with the start time — on its own line above
+ * the name in a narrow cell, before it in a wide one — while everything fits
+ * the cell; then fewer lines; then, as before 4927, one line each without the
+ * time and „+N weitere" for the rest. Birthdays, done tasks, withdrawn pills
+ * and a child's task stay one line. `null` = the cell falls back to the old way.
+ */
+function planMonthCell(
+  evs: readonly DisplayEvent[],
+  birthdays: number,
+  available: number,
+  textW: number,
+  font: string,
+): MonthPillShape[] | null {
+  if (available <= 0 || textW <= 0) return null;
+  const wide = textW >= MONTH_WIDE_CELL_W;
+  const timeW = textWidthPx("00:00 ", font);
+  const oneLine = (ev: DisplayEvent) =>
+    !!ev.withdrawal || isDoneTaskEventId(ev.id) || !!parseRoomTaskChildEventId(ev.id);
+  for (let max = MONTH_NAME_LINES_MAX; max >= 1; max--) {
+    const shapes = evs.map((ev): MonthPillShape => {
+      if (oneLine(ev)) return { lines: 1, time: "none" };
+      const icon = isRoomTaskEventId(ev.id) ? 14 : 0;
+      const timed = ev.duration !== "allday";
+      if (timed && wide) {
+        return { lines: Math.min(max, wrappedLines(ev.title, textW, font, timeW + icon)), time: "before" };
+      }
+      const name = Math.min(max, wrappedLines(ev.title, textW, font, icon));
+      return timed ? { lines: 1 + name, time: "above" } : { lines: name, time: "none" };
+    });
+    const height = birthdays * MONTH_EVENT_H
+      + shapes.reduce((sum, sh) => sum + sh.lines * MONTH_LINE_H + 4 + 2, 0);
+    const richer = shapes.some((sh) => sh.lines > 1 || sh.time !== "none");
+    if (height <= available && richer) return shapes;
+  }
+  return null;
+}
+
 function MonthView({
   date, todayStr, eventsMap, birthdaysMap, onSelectDate, onSelectBirthday,
 }: {
@@ -4143,6 +4271,26 @@ function MonthView({
   // Measure row height to compute max visible events
   const rowRef = useRef<HTMLDivElement>(null);
   const rowHeight = useElementHeight(rowRef);
+  // 4927: the row's width gives each cell's text width; the font the names are
+  // measured in is the app's own (measured again once the webfonts are there).
+  const [rowWidthRef, rowWidth] = useWidthOf<HTMLDivElement>();
+  const setRow = useCallback((el: HTMLDivElement | null) => {
+    (rowRef as React.MutableRefObject<HTMLDivElement | null>).current = el;
+    rowWidthRef(el);
+  }, [rowWidthRef]);
+  const [fontsReady, setFontsReady] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void document.fonts?.ready.then(() => { if (live) setFontsReady((n) => n + 1); });
+    return () => { live = false; };
+  }, []);
+  const pillFont = useMemo(
+    () => `600 11px ${getComputedStyle(document.documentElement).fontFamily || "sans-serif"}`,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fontsReady: measure again once fonts load
+    [fontsReady],
+  );
+  // Cell: 1 px grid gap, p-0.5 (2 px each side); pill px-1 (4 px each side).
+  const cellTextW = rowWidth > 0 ? (rowWidth - 6) / 7 - 4 - 8 : 0;
 
   // 309c — Pill-Budget der Tageszelle. `slotsFit` = wie viele Pills ganz ohne
   // "+X mehr"-Label passen, `slotsWithOverflow` = wie viele bei reserviertem
@@ -4168,7 +4316,7 @@ function MonthView({
       </div>
       {/* Days */}
       {grid.map((row, ri) => (
-        <div key={ri} ref={ri === 0 ? rowRef : undefined} className="grid grid-cols-7 gap-px flex-1 min-w-[44px]">
+        <div key={ri} ref={ri === 0 ? setRow : undefined} className="grid grid-cols-7 gap-px flex-1 min-w-[44px]">
           {row.map((cell, ci) => {
             if (!cell) return <div key={ci} />;
             const ds = toDateStr(cell);
@@ -4179,8 +4327,14 @@ function MonthView({
             // 309c — Budget über Geburtstage UND Termine zusammen rechnen.
             // Geburtstage zuerst (wichtiger Indikator), dann Termine auffüllen,
             // Rest landet im "+X mehr"-Label.
+            // 4927: while the cell has room, names wrap and the start time
+            // stands with them (`planMonthCell`); otherwise the old one line.
+            const shapes = planMonthCell(
+              dayEvents, dayBirthdays.length,
+              rowHeight - MONTH_CELL_PAD - MONTH_DATE_H, cellTextW, pillFont,
+            );
             const totalItems = dayBirthdays.length + dayEvents.length;
-            const allFit = totalItems <= slotsFit;
+            const allFit = shapes !== null || totalItems <= slotsFit;
             const cap = allFit ? totalItems : Math.max(1, slotsWithOverflow);
             const visibleBirthdays = dayBirthdays.slice(0, cap);
             const eventCap = Math.max(0, cap - visibleBirthdays.length);
@@ -4224,7 +4378,8 @@ function MonthView({
                       </button>
                     );
                   })}
-                  {visible.map((ev) => {
+                  {visible.map((ev, vi) => {
+                    const shape = shapes?.[vi];
                     if (ev.withdrawal) {
                       return (
                         <div
@@ -4241,6 +4396,32 @@ function MonthView({
                     const isDoneTask = isDoneTaskEventId(ev.id);
                     const childParsed = parseRoomTaskChildEventId(ev.id);
                     const childName = childParsed ? getChildDisplayName(childParsed.childId) : null;
+                    if (shape && (shape.lines > 1 || shape.time !== "none")) {
+                      const nameLines = shape.time === "above" ? shape.lines - 1 : shape.lines;
+                      return (
+                        <div
+                          key={displayKey(ev)}
+                          className={`${eventColorPaint(ev.color).className} rounded px-1 py-[2px] text-[11px] leading-[12px] font-semibold min-w-0 overflow-hidden`}
+                          style={eventColorPaint(ev.color).style}
+                        >
+                          {shape.time === "above" && (
+                            <span className="block opacity-80 tabular-nums truncate">{ev.startTime}</span>
+                          )}
+                          <span
+                            className="block break-words hyphens-auto"
+                            style={{ display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: nameLines, overflow: "hidden" }}
+                          >
+                            {isRoomTask && (
+                              <ClipboardCheck size={10} className="inline-block align-[-1px] me-1 opacity-90" aria-hidden="true" />
+                            )}
+                            {shape.time === "before" && (
+                              <span className="opacity-80 tabular-nums me-1">{ev.startTime}</span>
+                            )}
+                            {ev.title}
+                          </span>
+                        </div>
+                      );
+                    }
                     return (
                       <div
                         key={displayKey(ev)}

@@ -232,7 +232,8 @@ import { createElement, useRef, useState, type ReactElement } from 'react';
 import { flushSync } from 'react-dom';
 import Tabs from '@/app/components/Tabs';
 import { Calendar as CalendarGlyph, Columns3, Sun } from 'lucide-react';
-import { barDay, barMonth, barWeek } from '@/app/lib/calendar-bar-date';
+import { barDay, barMonth, barSteps, barWeek } from '@/app/lib/calendar-bar-date';
+import { PICKER_WEEK_ROWS } from '@/app/components/DateTimePickers';
 import { createRoot } from 'react-dom/client';
 import { Smile } from 'lucide-react';
 import AppMenu, { AppMenuDotsButton } from '@/app/components/AppMenu';
@@ -1996,7 +1997,11 @@ const groupViewers = scenarioOf({
  * this device's bundle and reads them: three tabs, each with its symbol and no
  * visible word, named „Monat", „Woche", „Tag" for the speech output, one
  * selected. Then the bar's short dates in this device's engine: Tag „30.10.",
- * Woche „30.10.–01.11." and the first day alone, Monat „Okt. 26" — no weekday.
+ * Woche „30.10.–01.11." and the first day alone, Monat „Okt. 26". Since 4927
+ * (same step): the steps the date grows through, longest first, in this
+ * device's engine — Tag „Freitag, 30. Oktober 2026" … „30. Okt." … „30.10.",
+ * Woche the span in the language's form down to the first day, Monat „Oktober
+ * 2026" … „Okt. 26", no step twice; and the date picker keeps six week rows.
  * Pure: nothing of the person's is read or written.
  */
 const alltagBar = scenarioOf({
@@ -2039,6 +2044,24 @@ const alltagBar = scenarioOf({
       want(week.span, '30.10.–01.11.', 'Woche');
       want(week.first, '30.10.', 'Woche, erster Tag');
       want(barWeek('de', [a]).span, '30.10.', 'Woche mit einem Tag');
+      // 4927: the steps the date grows through, longest first.
+      const same = (got: readonly string[], soll: readonly string[], was: string) => {
+        if (got.join(' | ') !== soll.join(' | ')) throw new Error(`${was}: „${got.join('" · „')}" statt „${soll.join('" · „')}"`);
+      };
+      const at = { day: a, shown: [a, new Date(2026, 9, 31), b], month: a };
+      same(barSteps('de', 'day', at), [
+        'Freitag, 30. Oktober 2026', 'Fr., 30. Oktober 2026', '30. Oktober 2026', '30. Oktober 26', '30. Okt. 26', '30. Okt.', '30.10.',
+      ], 'Tag');
+      same(barSteps('de', 'month', at), ['Oktober 2026', 'Oktober 26', 'Okt. 26'], 'Monat');
+      const ladder = barSteps('de', 'week', at);
+      if (ladder[0] !== 'Freitag, 30. Oktober – Sonntag, 1. November 2026') throw new Error(`Woche, längste Stufe: „${ladder[0]}"`);
+      same(ladder.slice(-3), ['30.10.–01.11.', '30. Okt.', '30.10.'], 'Woche, letzte Stufen');
+      same(barSteps('de', 'week', { ...at, shown: [a] }), barSteps('de', 'day', at), 'Woche mit einem Tag');
+      for (const [was, steps] of [['Tag', barSteps('en', 'day', at)], ['Woche', ladder]] as const) {
+        if (new Set(steps).size !== steps.length) throw new Error(`${was}: eine Stufe doppelt`);
+      }
+      if (barSteps('en', 'day', at)[0] !== 'Friday, October 30, 2026') throw new Error(`English, Tag: „${barSteps('en', 'day', at)[0]}"`);
+      if (PICKER_WEEK_ROWS !== 6) throw new Error(`Datum wählen hält ${PICKER_WEEK_ROWS} Wochen-Zeilen statt 6`);
     });
   },
 });

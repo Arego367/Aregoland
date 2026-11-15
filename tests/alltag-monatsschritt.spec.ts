@@ -23,10 +23,12 @@ async function mountAt(page: Page, iso: string): Promise<void> {
 
 const kopf = leistenDatum;
 
-async function erwartet(page: Page, jahr: number, monat: number): Promise<string> {
-  // 4111: der Monat steht kurz da, „Okt. 26".
+async function erwartet(page: Page, jahr: number, monat: number): Promise<string[]> {
+  // 4927: der Monat wächst mit dem Platz — „Oktober 2026", „Oktober 26" oder „Okt. 26".
   return page.evaluate(
-    ({ jahr, monat }) => new Date(jahr, monat, 1).toLocaleDateString('de', { month: 'short', year: '2-digit' }),
+    ({ jahr, monat }) => ([
+      { month: 'long', year: 'numeric' }, { month: 'long', year: '2-digit' }, { month: 'short', year: '2-digit' },
+    ] as const).map((o) => new Date(jahr, monat, 1).toLocaleDateString('de', o)),
     { jahr, monat },
   );
 }
@@ -40,7 +42,7 @@ async function lauf(page: Page, start: string, schritte: Array<{ dir: -1 | 1; an
   let zaehler = sj * 12 + (sm - 1);
 
   const { jahr, monat } = jm(zaehler);
-  expect(await kopf(page), `Startmonat stimmt nicht (gestellt: ${start})`).toBe(await erwartet(page, jahr, monat));
+  expect(await erwartet(page, jahr, monat), `Startmonat stimmt nicht (gestellt: ${start})`).toContain(await kopf(page));
 
   for (const { dir, anzahl } of schritte) {
     for (let i = 0; i < anzahl; i++) {
@@ -48,9 +50,9 @@ async function lauf(page: Page, start: string, schritte: Array<{ dir: -1 | 1; an
       zaehler += dir;
       const soll = jm(zaehler);
       expect(
-        await kopf(page),
+        await erwartet(page, soll.jahr, soll.monat),
         `ab ${start}: Schritt ${dir === 1 ? 'vorwaerts' : 'rueckwaerts'} Nr. ${i + 1} steht nicht auf dem Nachbarmonat`,
-      ).toBe(await erwartet(page, soll.jahr, soll.monat));
+      ).toContain(await kopf(page));
     }
   }
 }
