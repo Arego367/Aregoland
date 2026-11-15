@@ -29,10 +29,20 @@
 # Antwort") and its results reached dev up to 12 minutes late, while
 # grosseltern on the same Mac stayed on time. Those lines come from the kernel,
 # not from the process, so they are counted by the process id they name; the
-# test app's process is counted the same way. Safari itself is not ended: only
-# its network process gets the signal, and WebKit starts a new one at the next
-# request — the page's open requests and lines fail once and are made anew.
+# test app's process is counted the same way. From 4625 to 4910 only that
+# network process got the signal (WebKit started a new one at the next request).
 # Its own once-an-hour bound, and it does not wait for the test app to run.
+#
+# Ending only that network process broke Safari's WebRTC (4910), as it did the
+# iPhone's (4640): the page's HTTP came back, but from that kill on 09.11
+# 23:03 local every peer connection of safari-mac gathered not one candidate —
+# no host, no STUN, no TURN, ICE „gathering" for good — through every reload
+# and even in page processes started days later; pair rooms, calls and
+# calls.camera-switch (both ends in the same page) stayed red until 15.11. So
+# the cure is Safari itself, ended and started anew: `open -a Safari` brings
+# back its own window, and when safari-mac sends no result within
+# SAFARI_BACK_S its page is opened (SAFARI_URL) — never both, so no second
+# tab runs the role.
 #
 # A closed lid is the fourth case (4670), and no restart cures it: from 08.11
 # ~15:37 UTC the MacBook stood clamshelled (sleep is off, so it ran on), its
@@ -58,8 +68,8 @@
 #   kz-device mac start <folder> mac-app-keeper log       its last 40 lines
 #   kz-device mac start <folder> mac-app-keeper count     the counts right now, and the lid (4670)
 #   kz-device mac start <folder> mac-app-keeper renew     a renewal at once
-#   kz-device mac start <folder> mac-app-keeper renew-safari   Safari's network
-#       process renewed at once (4625)
+#   kz-device mac start <folder> mac-app-keeper renew-safari   Safari ended and
+#       started anew at once, its network process with it (4625, 4910)
 #   (no word)                                             one round — launchd's call
 # Bash 3.2 (macOS): no associative arrays, no mapfile.
 set -uo pipefail
@@ -73,6 +83,10 @@ BUNDLE=eu.aregoland.app.test
 # 4625: Safari's container, and when its network process was last renewed
 SAFARI_BUNDLE=com.apple.Safari
 SAFARI_STATE=$BASE/mac-app-keeper.safari-renewed
+# 4910: Safari's role, its page, and how long a fresh Safari may take to send
+SAFARI_ROLE=safari-mac
+SAFARI_URL='https://dev.aregoland.eu/#testwelt=1'
+SAFARI_BACK_S=180
 # A healthy network process logs none; 3989's onset was ~12 in ten minutes,
 # a sick one some 1,300.
 BOUND=50
@@ -103,17 +117,22 @@ net_pid() {
 	done
 }
 
-# 4069: minutes since the role's last result on the test server; nothing when
-# the server does not answer or does not say (a server without `lastAt` yet).
-silent_minutes() {
-	local last
-	last=$(curl -s -m 15 "$ROLES_URL" 2>/dev/null | /usr/bin/python3 -I -c '
+# 4069: the last result of the role $1 (default the test app's) on the test
+# server, in ms; nothing when the server does not answer or does not say.
+last_at() {
+	curl -s -m 15 "$ROLES_URL" 2>/dev/null | /usr/bin/python3 -I -c '
 import json, sys
 try:
     r = [x for x in json.load(sys.stdin)["roles"] if x["role"] == sys.argv[1]]
     print(int(r[0]["lastAt"]) if r and r[0].get("lastAt") else "")
 except Exception:
-    print("")' "$ROLE" 2>/dev/null)
+    print("")' "${1:-$ROLE}" 2>/dev/null
+}
+
+# 4069: minutes since the role $1's last result (default the test app's role).
+silent_minutes() {
+	local last
+	last=$(last_at "${1:-}")
 	[ -n "$last" ] || return
 	echo $((($(date +%s) - last / 1000) / 60))
 }
@@ -134,16 +153,33 @@ refusals() {
 		2>/dev/null | grep -cE 'Cannot allocate memory|flow advisory table full'
 }
 
-# 4625: Safari's network process $1 gets a signal; WebKit starts a new one at
-# the next request. $2 says why.
-renew_safari_net() {
+# 4910: Safari's own process (the browser, not one of its helpers).
+safari_pid() {
+	pgrep -f '/Safari\.app/Contents/MacOS/Safari$' | head -1
+}
+
+# 4910: Safari ended and started anew; $1 its network process, $2 says why.
+renew_safari() {
+	local app net=$1 since back
 	date +%s >"$SAFARI_STATE"
-	say "$2 — ending Safari's network process $1"
-	kill "$1" 2>/dev/null
-	for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$1" 2>/dev/null || break; sleep 1; done
-	kill -0 "$1" 2>/dev/null && kill -9 "$1" 2>/dev/null
-	sleep 5
-	say "Safari's network process now: $(net_pid "$SAFARI_BUNDLE")"
+	app=$(safari_pid)
+	say "$2 — ending Safari ${app:-(not running)} and its network process $net"
+	# a signal, not an AppleEvent (no automation permission on a Mac nobody sits at)
+	[ -n "$app" ] && kill "$app" 2>/dev/null
+	for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "${app:-0}" 2>/dev/null || break; sleep 1; done
+	[ -n "$app" ] && kill -0 "$app" 2>/dev/null && kill -9 "$app" 2>/dev/null
+	# the network process goes with Safari; one left over would serve the new one
+	[ -n "$net" ] && kill -0 "$net" 2>/dev/null && { kill "$net" 2>/dev/null; sleep 2; kill -9 "$net" 2>/dev/null; }
+	sleep 3
+	since=$(($(date +%s) * 1000))
+	open -a Safari 2>/dev/null
+	for _ in $(seq 1 $((SAFARI_BACK_S / 15))); do
+		sleep 15
+		back=$(last_at "$SAFARI_ROLE")
+		[ -n "$back" ] && [ "$back" -gt "$since" ] && { say "Safari $(safari_pid) back, $SAFARI_ROLE sends again"; return; }
+	done
+	open -a Safari "$SAFARI_URL" 2>/dev/null
+	say "Safari $(safari_pid): $SAFARI_ROLE silent ${SAFARI_BACK_S} s after the start — its page opened"
 }
 
 # 4625: one round for Safari (safari-mac) — its own bound and spacing.
@@ -159,7 +195,7 @@ safari_round() {
 		say "Safari's network process $net refused $n flows in 10 min — renewed $(((now - last) / 60)) min ago, waits"
 		return 0
 	fi
-	renew_safari_net "$net" "Safari's network process $net refused $n flows in 10 min"
+	renew_safari "$net" "Safari's network process $net refused $n flows in 10 min"
 }
 
 # Ends the test app $1 and starts it anew from where it ran; $2 says why.
@@ -226,10 +262,8 @@ EOF
 		exit 0
 		;;
 	renew-safari)
-		net=$(net_pid "$SAFARI_BUNDLE")
-		[ -n "$net" ] || { echo "no network process of Safari"; exit 0; }
-		renew_safari_net "$net" "asked by hand"
-		tail -2 "$LOG"
+		renew_safari "$(net_pid "$SAFARI_BUNDLE")" "asked by hand"
+		tail -3 "$LOG"
 		exit 0
 		;;
 	count)
