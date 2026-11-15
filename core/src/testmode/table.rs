@@ -193,6 +193,8 @@ pub const SCENARIOS: &[Row] = &[
     // 4317 (card 10 10.15a/10.15b): „An wen senden?" offers and hands over; in
     // the Android app the phone gallery and the share inbox answer — read only.
     row("media.phone-gallery", "media", &[], &["10.15a", "10.15b"], &["targets", "handoff", "gallery", "inbox"], None),
+    // 4896 (card 10 10.7, 10.66): the Haus file to a member's own cloud — the copy sealed for the member only, the size limit, no stranger's carried copy taken, and the door my Nest hands a member who holds no card of it; local only.
+    row("media.member-copy", "media", &[], &["10.7", "10.66"], &["seal", "limits", "gate", "door"], None),
     // 4352c (card 0 0.79): a sister device fetches the bytes of a waiting file —
     // the check against the order on made-up bytes; in the app, a question for
     // a made-up medium over the own byte mesh that nobody holds. Nothing filed.

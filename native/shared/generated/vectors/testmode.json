@@ -26323,6 +26323,10 @@
             "st": "reihe"
           },
           {
+            "id": "media.member-copy",
+            "st": "reihe"
+          },
+          {
             "id": "media.file-orders",
             "st": "reihe"
           },
@@ -26949,6 +26953,10 @@
             "st": "reihe"
           },
           {
+            "id": "media.member-copy",
+            "st": "reihe"
+          },
+          {
             "id": "media.file-orders",
             "st": "reihe"
           },
@@ -27604,6 +27612,10 @@
           },
           {
             "id": "media.phone-gallery",
+            "st": "reihe"
+          },
+          {
+            "id": "media.member-copy",
             "st": "reihe"
           },
           {
@@ -28230,6 +28242,10 @@
             "st": "reihe"
           },
           {
+            "id": "media.member-copy",
+            "st": "reihe"
+          },
+          {
             "id": "media.file-orders",
             "st": "reihe"
           },
@@ -28842,6 +28858,10 @@
             "st": "reihe"
           },
           {
+            "id": "media.member-copy",
+            "st": "reihe"
+          },
+          {
             "id": "media.file-orders",
             "st": "reihe"
           },
@@ -29096,6 +29116,7 @@
           "media.moment-comment-emoji",
           "media.group-attachment",
           "media.phone-gallery",
+          "media.member-copy",
           "media.file-orders",
           "calendar.reminder",
           "calendar.label-remove",
@@ -29219,6 +29240,7 @@
           "media.moment-comment-emoji",
           "media.group-attachment",
           "media.phone-gallery",
+          "media.member-copy",
           "media.file-orders",
           "calendar.reminder",
           "calendar.label-remove",
@@ -29349,6 +29371,7 @@
           "media.moment-comment-emoji",
           "media.group-attachment",
           "media.phone-gallery",
+          "media.member-copy",
           "media.file-orders",
           "calendar.invite",
           "calendar.reminder",
@@ -29483,6 +29506,7 @@
           "media.moment-comment-emoji",
           "media.group-attachment",
           "media.phone-gallery",
+          "media.member-copy",
           "media.file-orders",
           "calendar.invite",
           "calendar.reminder",
@@ -29628,6 +29652,7 @@
           "media.moment-comment-emoji",
           "media.group-attachment",
           "media.phone-gallery",
+          "media.member-copy",
           "media.file-orders",
           "calendar.invite",
           "calendar.reminder",
@@ -32469,6 +32494,21 @@
         "handoff",
         "gallery",
         "inbox"
+      ]
+    },
+    {
+      "category": "media",
+      "id": "media.member-copy",
+      "needs": [],
+      "sections": [
+        "10.7",
+        "10.66"
+      ],
+      "steps": [
+        "seal",
+        "limits",
+        "gate",
+        "door"
       ]
     },
     {
