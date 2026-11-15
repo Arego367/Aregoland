@@ -1063,8 +1063,8 @@ export default function TaskEditorModal({
 
         {/* ── Weitere Angaben: what is rarely touched, in ONE card (Aras 4390a) ── */}
         {/* 4894: the house gets „Weitere Angaben" too — Erinnerung, Priorität,
-            Farbe travel with it; Liste, Zeitblock, Wartet auf … (each viewer's
-            own) follow in 4894u. */}
+            Farbe travel with it; Liste, Zeitblock, Wartet auf … are each
+            viewer's own (4894u, kept on this device only). */}
         {<CollapsibleSection
           variant="card"
           title={t("calendar.form.more")}
@@ -1108,8 +1108,9 @@ export default function TaskEditorModal({
               </>
             </FormPart>
 
-            {/* Liste — unter „Weitere Angaben" (Aras' note on Q681). */}
-            {!house && <FormPart>
+            {/* Liste — unter „Weitere Angaben" (Aras' note on Q681); for a house
+                task each viewer's own (4894u, designer 4894s). */}
+            {<FormPart>
               <FormHead>{t("day.taskCard.list")}</FormHead>
               <>
                 {!readOnly && onCreateTaskList && (
@@ -1167,7 +1168,7 @@ export default function TaskEditorModal({
             {/* Zeitblock-Zuordnung (5.58) — nur, wenn es einen gibt oder einer
                 hier angelegt werden kann. Alle Blöcke wählbar, auch nicht-
                 unterbrechbare; eine verwaiste Zuordnung bleibt als Platzhalter. */}
-            {timeBlockAvailable && !house && (
+            {timeBlockAvailable && (
               <FormPart>
                 <FormHead>{t("day.taskCard.timeBlock")}</FormHead>
                 <>
@@ -1205,7 +1206,7 @@ export default function TaskEditorModal({
             )}
 
             {/* Wartet auf … (1155b → 805). */}
-            {!house && <FormPart>
+            {<FormPart>
               <FormHead>{t("day.editorTrigger")}</FormHead>
               <>
                 {blockers.length > 0 && (

@@ -24,6 +24,8 @@ import {
   awardRoomTaskCompletion,
   roomTaskPhotoContainer,
   roomTaskFullRecipients,
+  loadRoomTaskOwn,
+  setRoomTaskOwn,
   type RoomTaskInput,
   type RoomTaskPatch,
 } from "@/app/lib/room-tasks";
@@ -43,6 +45,9 @@ import { snoozeActions } from "./DayView";
 import { PersonDueLine, TaskPhotoStrip } from "./TaskCardParts";
 import { storeAndSendTaskPhotos, taskPhotoRefs } from "./task-photos";
 import { deleteAttachmentsForGroup } from "@/app/lib/group-attachments";
+import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
+import { loadTimeBlocksRaw } from "@/app/lib/block-dnd";
+import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import AppMenu from "./AppMenu";
 import CollapsibleSection from "./CollapsibleSection";
 import type { Task } from "@/app/types";
@@ -213,6 +218,8 @@ export default function RoomTaskManagerSection({
     requiresApproval: task.requiresApproval,
     photos: task.photos,
     parentTaskId: task.parentTaskId,
+    // 4894u: the own list, time block and „Wartet auf …" of this device.
+    ...loadRoomTaskOwn(spaceId)[task.id],
     status: task.status === "done" || task.status === "rejected" ? "done" : "open",
     createdAt: task.createdAt,
     invitedBy: myDeviceId,
@@ -244,6 +251,7 @@ export default function RoomTaskManagerSection({
         if (updated) {
           fanOutRoomTaskUpsert(spaceId, updated);
           sendHousePhotos(spaceId, updated, patch, myDeviceId);
+          setRoomTaskOwn(spaceId, updated.id, ownOf(patch));
         }
       } else {
         const input: RoomTaskInput = {
@@ -264,6 +272,7 @@ export default function RoomTaskManagerSection({
         const created = addRoomTask(spaceId, input);
         fanOutRoomTaskUpsert(spaceId, created);
         sendHousePhotos(spaceId, created, patch, myDeviceId);
+        setRoomTaskOwn(spaceId, created.id, ownOf(patch));
       }
       setEditor(null);
       refresh();
@@ -354,6 +363,7 @@ export default function RoomTaskManagerSection({
           removedAt: new Date().toISOString(),
         });
         void deleteAttachmentsForGroup(roomTaskPhotoContainer(spaceId, id)).catch(() => {});
+        setRoomTaskOwn(spaceId, id, {});
       }
       setEditor(null);
       refresh();
@@ -458,14 +468,17 @@ export default function RoomTaskManagerSection({
           defaultIncludeSelf
           peopleHint={t("day.peopleFromGroup", { name: spaceName })}
           house={{ rewardActive, rewardPoints: editingTask?.rewardPoints ?? 0, name: spaceName, visibleToAll: editingTask?.visibleToAll }}
-          lists={[]}
           myDeviceId={myDeviceId}
           contacts={contacts}
           samePerson={samePersonById}
           onSave={(patch) => handleSave(editor.roomTaskId, patch)}
           onSaveAsNew={canCreate ? (patch) => handleSave(null, patch) : undefined}
           // 4894: sub-tasks of a house task, made and opened here.
-          allTasks={tasks.map(asTask)}
+          allTasks={[...tasks.map(asTask), ...loadTasks()]}
+          // 4894u: the own Liste, Zeitblock and „Wartet auf …" pick from this device's.
+          lists={loadTaskLists()}
+          timeBlocks={loadTimeBlocksRaw()}
+          calendarEvents={loadCalendarEvents()}
           onAddSubtask={editor.roomTaskId ? (title) => handleAddSubtask(editor.roomTaskId!, title) : undefined}
           onOpenSubtask={(sub) => setEditor({ roomTaskId: sub.id, initial: sub })}
           onDelete={editor.roomTaskId ? () => void handleDelete(editor.roomTaskId!) : undefined}
@@ -503,6 +516,11 @@ function houseExtras(patch: TaskEditorPatch) {
     requiresApproval: patch.requiresApproval,
     photos: taskPhotoRefs(patch.photos),
   };
+}
+
+/** 4894u: this device's own choices on a house task — never on the RoomTask. */
+function ownOf(patch: TaskEditorPatch) {
+  return { listId: patch.listId, timeBlockId: patch.timeBlockId, dependsOn: patch.dependsOn ?? undefined };
 }
 
 /**

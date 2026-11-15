@@ -3336,6 +3336,14 @@
       "declaredIn": "src/app/lib/room-tasks.ts"
     },
     {
+      "name": "aregoland_room_task_own_",
+      "family": true,
+      "reach": {
+        "stays": "device"
+      },
+      "declaredIn": "src/app/lib/room-tasks.ts"
+    },
+    {
       "name": "aregoland_room_task_templates_",
       "family": true,
       "reach": {

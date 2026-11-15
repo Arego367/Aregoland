@@ -225,6 +225,7 @@ import {
   awardRoomTaskCompletion,
   getRoomTask,
   loadRoomTasks,
+  loadRoomTaskOwn,
 } from "@/app/lib/room-tasks";
 
 // The shared, shelf-aware event loader (2944b #8) — no own copy of it here.
@@ -1119,6 +1120,7 @@ export default function DayView({
     // Houses: „Nur meine" = what is assigned to me (and still open), „Alle" = every open task of that house.
     const spaces = loadSpaces();
     const houses: { space: AggregatedRoomTask["space"]; items: AggregatedRoomTask[] }[] = [];
+    const houseInList: Record<string, AggregatedRoomTask[]> = {};
     for (const space of spaces) {
       const stage = taskPlaces.houses[space.id]?.stage ?? "none";
       if (stage === "none") continue;
@@ -1126,11 +1128,31 @@ export default function DayView({
       const list = stage === "mine"
         ? fromSpacesTasks.filter((e) => e.space.id === space.id)
         : loadRoomTasks(space.id).filter((task) => task.status !== "done").map((task) => ({ task, space: lite }));
-      if (list.length) houses.push({ space: lite, items: list });
+      // 4894u: this device's own choices on a house task act as on a group
+      // task — „Wartet auf …" holds it back until met, an own list takes it
+      // into that list's card, its time block shows on the card.
+      const own = loadRoomTaskOwn(space.id);
+      const shown: AggregatedRoomTask[] = [];
+      for (const e of list) {
+        const mine = own[e.task.id];
+        if (mine?.dependsOn?.length && !isTaskVisible({ id: e.task.id, dependsOn: mine.dependsOn } as Task, tasks, day, events)) continue;
+        if (mine?.listId && taskLists.some((l) => l.id === mine.listId)) {
+          (houseInList[mine.listId] ??= []).push(e);
+          continue;
+        }
+        shown.push(e);
+      }
+      if (shown.length) houses.push({ space: lite, items: shown });
     }
-    return { items, sections, sectionOf: (item: Task) => sectionOfId.get(item.id) ?? "own", houses };
-  }, [dayTaskItems, tasks, taskPlaces, myDeviceId, ownIds, fromSpacesTasks, t]);
+    return { items, sections, sectionOf: (item: Task) => sectionOfId.get(item.id) ?? "own", houses, houseInList };
+  }, [dayTaskItems, tasks, taskPlaces, myDeviceId, ownIds, fromSpacesTasks, t, taskLists, day, events]);
   const houseTaskCount = alltagTasks.houses.reduce((n, h) => n + h.items.length, 0);
+  // 4894u: a house task's own time block (this device's choice) as the task card's pill.
+  const houseBlockOf = (entry: AggregatedRoomTask) => {
+    const id = loadRoomTaskOwn(entry.space.id)[entry.task.id]?.timeBlockId;
+    const block = id ? timeBlockById.get(id) : undefined;
+    return block ? <TimeBlockPill block={block} catalog={blockTypeCatalog} /> : null;
+  };
 
   const refreshTasksAndLists = () => {
     setTasks(loadTasks());
@@ -1602,6 +1624,7 @@ export default function DayView({
                         myDeviceId={myDeviceId}
                         onOpenSpaceTasks={onOpenSpaceTasks}
                         onStatusChange={handleRoomTaskStatusChange}
+                        blockOf={houseBlockOf}
                         defaultOpen
                       />
                     </Fragment>
@@ -1682,6 +1705,18 @@ export default function DayView({
                     // 4115t: a list I only look at has no add row either.
                     onAddItem={list.revoked || taskViewOnly(list) ? undefined : (title) => handleAddListItem(list.id, title)}
                     withdrawnTasks={withdrawnTasks.filter((e) => e.listId === list.id)}
+                    // 4894u: house tasks this device put into the list.
+                    afterCards={alltagTasks.houseInList[list.id]?.length ? (
+                      <FromSpacesSection
+                        bare
+                        items={alltagTasks.houseInList[list.id]}
+                        myDeviceId={myDeviceId}
+                        onOpenSpaceTasks={onOpenSpaceTasks}
+                        onStatusChange={handleRoomTaskStatusChange}
+                        blockOf={houseBlockOf}
+                        defaultOpen
+                      />
+                    ) : undefined}
                     onOpenEditContainer={list.revoked ? undefined : () => {
                       if (editingList && editingList.id !== list.id && guardReplace) guardReplace(["list"], () => setEditingList(list));
                       else setEditingList(list);
@@ -2217,7 +2252,10 @@ function FromSpacesSection({
   onStatusChange,
   defaultOpen,
   bare = false,
+  blockOf,
 }: {
+  /** 4894u: this device's own time block of a house task, shown as on a task card. */
+  blockOf?: (entry: AggregatedRoomTask) => React.ReactNode;
   /** Settings → Alltag → Tagesansicht (3300e). */
   defaultOpen: boolean;
   /** 4698: only the cards, inside the card „Aufgaben" under the house's name. */
@@ -2283,6 +2321,7 @@ function FromSpacesSection({
                       </span>
                     )}
                     <StatusBadge status={task.status} />
+                    {blockOf?.(entry)}
                   </div>
                 </div>
                 <ClipboardList size={16} className="text-fg-muted shrink-0" aria-hidden="true" />
@@ -3038,7 +3077,7 @@ function ContainerBubble({
             )}
 
             <div className={`px-2 py-2 ${cardMode ? "space-y-2" : "space-y-1"}`}>
-              {activeItems.length === 0 && blockedItems.length === 0 && withdrawnTasks.length === 0 && undoRows.length === 0 && (
+              {activeItems.length === 0 && blockedItems.length === 0 && withdrawnTasks.length === 0 && undoRows.length === 0 && !afterCards && (
                 <div className="text-sm text-fg-muted italic px-2 py-2">
                   {cardMode && finishedItems.length > 0 ? t("day.allDoneToday") : (emptyLabel ?? t("day.bubbleEmpty"))}
                 </div>
@@ -3048,7 +3087,7 @@ function ContainerBubble({
                   {cardsWithUndo()}
                   {afterCards}
                 </FixedTaskList>
-              ) : cardMode ? cardsWithUndo() : displayItems.map(renderItemRow)}
+              ) : cardMode ? <>{cardsWithUndo()}{afterCards}</> : <>{displayItems.map(renderItemRow)}{afterCards}</>}
 
               {cappedOpenCount > 0 && (
                 <CollapsibleSection

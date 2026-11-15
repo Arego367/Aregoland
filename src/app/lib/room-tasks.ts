@@ -27,6 +27,7 @@ import type {
   RoomTask,
   RoomTaskStatus,
   Task,
+  TaskDependency,
   RoomTaskProofVisibility,
   RoomTaskAttachment,
   RoomTaskComment,
@@ -40,7 +41,7 @@ import { nextOccurrenceAfter } from '@/app/lib/rrule';
 import { isMyChild } from '@/app/lib/space-child-guardians';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
 import { isSpaceMemberDevice } from "@/app/lib/space-member-gate";
-import { localKeyFamily } from "@/app/lib/local-store";
+import { dropLocal, localKeyFamily, readLocal, writeLocal } from "@/app/lib/local-store";
 import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { houseRoles, houseRolesAct, houseText, type HouseSyncRules } from "@/app/lib/core/house-core";
 
@@ -201,6 +202,49 @@ export function roomTaskPhotoSenders(spaceId: string, task: RoomTask): string[] 
 export function roomTaskFullRecipients(spaceId: string, task: RoomTask): string[] {
   const sends = read<Array<{ to: string[]; hide?: boolean }>>('roomTaskFanOut', { spaceId, task });
   return sends.filter((s) => !s.hide).flatMap((s) => s.to);
+}
+
+// ── The own choices on a house task (4894, card 0.1.119; designer 4894s) ────
+//
+// Liste, Zeitblock and „Wartet auf …" of a house task are each viewer's own:
+// they never travel with the RoomTask to the house or its members. They lie
+// on this device, one map per house: task id → the three choices.
+
+/** What this device keeps of its own for one house task. */
+export interface RoomTaskOwn {
+  listId?: string;
+  timeBlockId?: string;
+  dependsOn?: TaskDependency[];
+}
+
+const ownKeyOf = localKeyFamily('aregoland_room_task_own_', {
+  stays: 'device',
+  why: 'Liste, Zeitblock und „Wartet auf …“ einer Haus-Aufgabe sind die eigene Ordnung auf diesem Gerät; sie zeigen auf dessen Listen, Blöcke und Aufgaben, und weder das Haus noch seine Mitglieder sehen sie.',
+});
+
+/** Every own choice on the house's tasks (task id → choices); `{}` when none or unreadable. */
+export function loadRoomTaskOwn(spaceId: string): Record<string, RoomTaskOwn> {
+  try {
+    const raw = readLocal(ownKeyOf(spaceId));
+    const v = raw ? JSON.parse(raw) : {};
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, RoomTaskOwn>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Set (or with nothing in it, drop) the own choices on one house task. */
+export function setRoomTaskOwn(spaceId: string, taskId: string, own: RoomTaskOwn): void {
+  const all = loadRoomTaskOwn(spaceId);
+  const kept: RoomTaskOwn = {
+    ...(own.listId ? { listId: own.listId } : {}),
+    ...(own.timeBlockId ? { timeBlockId: own.timeBlockId } : {}),
+    ...(own.dependsOn?.length ? { dependsOn: own.dependsOn } : {}),
+  };
+  if (Object.keys(kept).length) all[taskId] = kept;
+  else delete all[taskId];
+  if (Object.keys(all).length) writeLocal(ownKeyOf(spaceId), JSON.stringify(all));
+  else dropLocal(ownKeyOf(spaceId));
 }
 
 export function addRoomTask(spaceId: string, input: RoomTaskInput): RoomTask {
