@@ -866,6 +866,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // Zähler, Vorschau oder Meldung — das Nachsenden des Absenders bringt sie
       // wieder, und dann meldet sie sich einmal, als die Nachricht, die sie ist.
       if (filed.filed !== 'yes') return filed;
+      // 4892ac: filed while nobody looks — the proof of the background fetch a
+      // device check reads (content-free, the push probe's line, also in the
+      // shells' device logs).
+      if (!appIsVisible()) logDiag('push', 'filed while hidden', 'kind=message');
       // 3495j: came into the open chat in front of the person — read here, so
       // read on the other own devices too.
       if (isOpen && chatId && appIsVisible()) noteChatRead(chatId);
@@ -4571,6 +4575,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
 
       if (filed.filed !== 'yes') return filed; // 2013: offener Chat, nicht gespeichert
+      if (!appIsVisible()) logDiag('push', 'filed while hidden', 'kind=group-message'); // 4892ac
       // Vorschau + Sortierung nachziehen (für offenen wie geschlossenen Chat).
       // Läuft NACH incrementChatUnread im geschlossenen Zweig — früher nullte
       // updateChatLastMessage dabei den gerade hochgezählten Ungelesen-Zähler

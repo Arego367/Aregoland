@@ -113,6 +113,11 @@ final class IpcHandler: NSObject, WKScriptMessageHandlerWithReply {
         case "plugin:aregolandnative|set_notif_prefs":
             NotifShared.savePrefs(try str(args, "prefsJson"))
             return nil
+        // 4892ac: a content-free line of the page (the push probe) on the console,
+        // as Android's logcat AregoPage — `apple-testworld bgwake` reads it.
+        case "plugin:aregolandnative|log_line":
+            if let line = args["line"] as? String, !line.isEmpty { print("AregoPage \(line.prefix(300))") }
+            return nil
         // 3495cd: the muted chats — the extension stays silent for a wake-up naming only them.
         case "plugin:aregolandnative|set_muted_chats":
             NotifShared.saveMutedChats(try str(args, "mutedJson"))

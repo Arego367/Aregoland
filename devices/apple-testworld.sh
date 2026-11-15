@@ -22,6 +22,9 @@
 #                                      „Erlauben" (3691) — a fresh test app was
 #                                      never asked, so calls did not ring there.
 #                                      A new `apple-testworld` does it at its end.
+#   apple-testworld bgwake [min]       4892ac: the test app built, its console held, the
+#                                      phone sent home for [min] (8); reports whether a
+#                                      message was fetched in the background (card 4.132)
 #   apple-testworld macask             the Mac's test app started once with the
 #                                      same `notifask`, and the job ends at once:
 #                                      macOS lets no hand answer its privacy
@@ -89,6 +92,50 @@ if [ "${1:-}" = notify ]; then
 	sleep 30
 	xcrun devicectl device capture screenshot --device "$udid" --destination "$KZ_RESULT/iphone-testworld.png" 2>&1 | tail -1 || true
 	exit "$rc"
+fi
+
+# 4892ac (card 4 P120, 4.132): does the iPhone fetch in the background? The test
+# app of this folder built and installed (data stays), started with its console
+# held, sent to the home screen by the iPhone hand, and left there for
+# `bgwake [minutes]` (default 8) while its partners' test loops write to it.
+# The console says what ran while it was away: the shell's
+# 'push: background wake-up' (PushWake.swift, a message line woke it), the
+# page's AregoPage lines (push-wakeup, wake-delivery, and 'filed while hidden'
+# = a message was stored while nobody looked). Each line carries the Mac's time.
+# Green = a background wake-up and a 'filed while hidden' after it; no
+# background wake-up at all = "iOS did not run it" (the accepted limit, 4.132).
+# Caveat: a console held by devicectl may change how iOS treats the app.
+if [ "${1:-}" = bgwake ]; then
+	minutes=${2:-8}
+	case "$minutes" in ''|*[!0-9]*) echo "error: minutes must be a number"; exit 2 ;; esac
+	hand=$HOME/kz/hand/kz-hand
+	[ -x "$hand" ] || { echo "bgwake: no iPhone hand at $hand — devices/hand.sh install first"; exit 4; }
+	debug_builds "$udid" AregolandTest
+	log=$KZ_RESULT/iphone-bgwake.log
+	xcrun devicectl device process launch --console --terminate-existing --device "$udid" "$bundle" 2>&1 |
+		while IFS= read -r line; do printf '%s %s\n' "$(date +%H:%M:%S)" "$(printf '%s' "$line" | tr -d '\r')"; done >"$log" &
+	phone=$!
+	echo "bgwake: app started, 90 s for its page and lines"
+	sleep 90
+	"$hand" iphone key home >/dev/null 2>&1 || { echo "bgwake: the hand could not press home"; kill "$phone" 2>/dev/null || true; exit 4; }
+	away=$(date +%H:%M:%S)
+	echo "bgwake: home pressed at $away — waiting $minutes min"
+	sleep $((minutes * 60))
+	xcrun devicectl device capture screenshot --device "$udid" --destination "$KZ_RESULT/iphone-bgwake-home.png" 2>&1 | tail -1 || true
+	kill "$phone" 2>/dev/null || true
+	sleep 2
+	after=$(awk -v t="$away" '$1 >= t' "$log")
+	bg=$(printf '%s\n' "$after" | grep -c 'push: background wake-up' || true)
+	filed=$(printf '%s\n' "$after" | grep -c 'AregoPage filed while hidden' || true)
+	echo "— lines after home ($away):"
+	printf '%s\n' "$after" | grep -E 'push: |AregoPage (push-wakeup|wake-delivery|filed while hidden|Rück-Weckruf)' | tail -40 || true
+	echo "bgwake: background wake-ups=$bg, filed while hidden=$filed"
+	if [ "$bg" -gt 0 ] && [ "$filed" -gt 0 ]; then echo "bgwake: GREEN — fetched in the background"
+	elif [ "$bg" -eq 0 ]; then echo "bgwake: iOS did not run it (no background wake-up in $minutes min)"
+	else echo "bgwake: woken but nothing filed while hidden"; fi
+	# the console's end ended the app — start it again the plain way
+	xcrun devicectl device process launch --terminate-existing --device "$udid" "$bundle" 2>&1 | tail -1
+	exit 0
 fi
 
 if [ "${1:-}" = macask ]; then
