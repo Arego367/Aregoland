@@ -168,10 +168,17 @@ test('1902z: one running app per profile — the second tab stands back and noth
   for (const t of ['B1 aus Tab eins', 'B2 aus Tab zwei', 'B3 aus Tab eins']) {
     await expect(tab3.getByText(t).first(), `${t} survived`).toBeVisible();
   }
-  const order = await tab3.evaluate(() => {
-    const txt = document.body.innerText;
+  // The chat's own column, not the whole page: since 4873m (45bccdb3f) the
+  // chat list stands beside the open chat and previews the last message (B3)
+  // before the thread. The column is the composer's nearest ancestor that
+  // holds B1 (the list never shows it).
+  const order = await composerOf(tab3).evaluate((composer) => {
+    let col: HTMLElement | null = composer as HTMLElement;
+    while (col && !col.innerText.includes('B1 aus Tab eins')) col = col.parentElement;
+    const txt = col?.innerText ?? '';
     return ['B1 aus Tab eins', 'B2 aus Tab zwei', 'B3 aus Tab eins'].map((t) => txt.indexOf(t));
   });
+  expect(order[0], 'B1 stands in the chat column').toBeGreaterThanOrEqual(0);
   expect(order[0]).toBeLessThan(order[1]);
   expect(order[1]).toBeLessThan(order[2]);
   await ctx.close();

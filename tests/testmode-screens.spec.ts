@@ -10,6 +10,14 @@ const MODUL = '/tests/testmode-screens.mount.ts';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
+// The run's round counts the partners before each scenario; since 3924a a
+// refused list is asked again for up to 35 s — the dev server has no test
+// server behind it, so the first scenario would come after the waits here.
+// The test server's answer for a role without partners (specs below route their own).
+test.beforeEach(async ({ page }) => {
+  await page.route('**/testgeraete/partner', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ role: 'kind', partners: [] }) }));
+});
+
 test('Rollenwahl: frei, vergeben mit Gerät, gesperrt', async ({ page }) => {
   await page.route('**/testgeraete/rollen', (route) => route.fulfill({
     contentType: 'application/json',

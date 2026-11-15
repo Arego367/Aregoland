@@ -38,25 +38,34 @@ async function setUp(page: Page, startScreen: string | null): Promise<void> {
   }, { startScreen });
 }
 
-async function screenAfterStart(page: Page): Promise<string | undefined> {
+/**
+ * Start the app and expect it to settle on `expected`. The spot is applied one
+ * macrotask after the start effect — on a loaded machine later than any fixed
+ * wait (4873bm), so the screen is polled; the settle time stays so a jump that
+ * comes late still shows on a „dashboard" answer.
+ */
+async function expectScreenAfterStart(page: Page, expected: string): Promise<void> {
   await page.goto('/');
   await page.waitForFunction(() => !!document.documentElement.dataset.screen);
-  // The spot is applied one macrotask after the start effect.
   await page.waitForTimeout(600);
-  return page.evaluate(() => document.documentElement.dataset.screen);
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.dataset.screen), { timeout: 10_000 })
+    .toBe(expected);
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => document.documentElement.dataset.screen)).toBe(expected);
 }
 
 for (const [setting, expected] of [[null, 'dashboard'], ['calendar', 'calendar'], ['dashboard', 'dashboard']] as const) {
   test(`restart opens the setting (${setting ?? 'none'}), not the last place`, async ({ page, context }) => {
     await setUp(page, setting);
     // Same run: a reload comes back to the place.
-    expect(await screenAfterStart(page)).toBe('menschen');
+    await expectScreenAfterStart(page, 'menschen');
     // New run: the setting, never the last place. The first window closes
     // first — the app runs in one window only (a second shows „in einem
     // anderen Fenster offen").
     await page.close();
     const fresh = await context.newPage();
     await stubServer(fresh);
-    expect(await screenAfterStart(fresh)).toBe(expected);
+    await expectScreenAfterStart(fresh, expected);
   });
 }

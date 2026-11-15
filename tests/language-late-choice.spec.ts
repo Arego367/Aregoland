@@ -127,7 +127,7 @@ async function languageState(page: Page) {
 
 test('A shelf that never answers does not hold the first screen', async ({ page, context }) => {
   // Three starts in one test, each of which may be slow under a loaded gate.
-  test.setTimeout(DEADMAN_MS * 12);
+  test.setTimeout(DEADMAN_MS * 16);
   // The normal returning device: the choice IS in the raw store. Nothing on
   // the shelf is needed — and before 2079p the start waited for it all the
   // same, because it could not know that.
@@ -142,7 +142,9 @@ test('A shelf that never answers does not hold the first screen', async ({ page,
     const free = await context.newPage();
     const began = Date.now();
     await free.goto('/');
-    await free.waitForSelector('button', { state: 'visible', timeout: DEADMAN_MS * 2 });
+    // A wait limit only (see the head): a cold start on a loaded gate can take
+    // longer than the dead-man by itself; the gap below is what is measured.
+    await free.waitForSelector('button', { state: 'visible', timeout: DEADMAN_MS * 4 });
     const took = Date.now() - began;
     await free.close();
     return took;
@@ -152,7 +154,7 @@ test('A shelf that never answers does not hold the first screen', async ({ page,
 
   const started = Date.now();
   await page.goto('/');
-  await page.waitForSelector('button', { state: 'visible', timeout: DEADMAN_MS * 3 });
+  await page.waitForSelector('button', { state: 'visible', timeout: DEADMAN_MS * 4 });
   const untilFirstScreen = Date.now() - started;
 
   // The hold really took hold — otherwise this run measures an ordinary start.
@@ -210,8 +212,9 @@ test('A choice that arrives after the first screen is still applied', async ({ p
   // again.
   await expect(page.getByRole('heading', { name: 'Wähle deine Sprache' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Choose your language' })).toHaveCount(0);
-  const screen = await page.locator('body').innerText();
-  expect(screen).toContain('Willkommen bei Aregoland');
+  // The welcome is drawn lazily after the first paint, over the start screen
+  // (`AfterPaint`, 1966f) — so wait for it instead of reading the body once.
+  await expect(page.getByRole('heading', { name: 'Willkommen bei Aregoland' })).toBeVisible({ timeout: DEADMAN_MS * 2 });
 });
 
 test('A start that never finishes says so instead of going blank', async ({ page }) => {
@@ -232,11 +235,15 @@ test('A start that never finishes says so instead of going blank', async ({ page
     });
   });
 
+  // The dead-man starts only once main-app.tsx runs, i.e. after its whole
+  // import graph has loaded — on a dev server shared with neighbour specs that
+  // alone can take seconds. The bound below is a separator, not a target.
+  test.setTimeout(DEADMAN_MS * 8);
   await page.goto('/');
 
   // The reason stands on the start screen, with the way out beside it (P14).
   const alert = page.locator('#boot-alert[role="alert"]');
-  await expect(alert).toContainText('Der Start ist nicht fertig geworden', { timeout: DEADMAN_MS * 2 });
+  await expect(alert).toContainText('Der Start ist nicht fertig geworden', { timeout: DEADMAN_MS * 5 });
   expect(injected, `\`${anchor}\` is gone from main-app.tsx — this run held nothing`).toBe(true);
 
   await expect(alert).toContainText('Gelöscht wurde nichts');

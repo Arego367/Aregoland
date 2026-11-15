@@ -23,7 +23,7 @@
  * NICHT entschlüsseln.
  */
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   Trash2, Edit2, Check, X, Loader2, RefreshCw,
   Info, Star, HardDrive, MonitorSmartphone, CloudOff, RefreshCcw, ShieldOff,
@@ -245,13 +245,22 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   // asking for it opens the panel first, then hands the signal on once the
   // card is there (it reacts only to a rise after it mounted, 1349f).
   const [cardCodeSignal, setCardCodeSignal] = useState(0);
+  // 4873: a setTimeout(0) hand-on raced the panel's mount — when the timer
+  // fired before React rendered the open panel, both updates landed in one
+  // render, the card mounted with the raised value already and never opened
+  // the code. Now the rise waits in a ref until a commit shows the panel.
+  const pendingCardCode = useRef(false);
   useEffect(() => {
     if (!showCodeSignal) return;
+    pendingCardCode.current = true;
     setDeviceView(null);
     setConnectOpen(true);
-    const id = window.setTimeout(() => setCardCodeSignal((n) => n + 1), 0);
-    return () => window.clearTimeout(id);
   }, [showCodeSignal]);
+  useEffect(() => {
+    if (!pendingCardCode.current || !connectOpen || deviceView !== null) return;
+    pendingCardCode.current = false;
+    setCardCodeSignal((n) => n + 1);
+  }, [showCodeSignal, connectOpen, deviceView]);
   const toggleSection = (key: string) => setOpenSection((cur) => (cur === key ? null : key));
   // 662p: erwiesener Abgleich-Ausfall (dieses Gerät kann ein Geschwister-Gerät
   // nicht mehr entschlüsseln) — Dauer-Warnung oben, Weg: Relink-Karte öffnen.

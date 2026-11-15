@@ -30,7 +30,7 @@ test('3534d: the key manager loads the Olm core, signs its keys, and sessions ru
     const A = me.deviceId;
     const B = `${me.deviceId}-b`;
     const bBundle = { ...b.bundle!, deviceId: B };
-    await verifyAndStoreLearnedBundle(A, me.publicKeyJwk, a.bundle!);
+    const verified = await verifyAndStoreLearnedBundle(A, me.publicKeyJwk, a.bundle!);
     const { storeLearnedBundle } = await import('/src/app/lib/signal/peer-bundle-store.ts');
     await storeLearnedBundle(B, bBundle);
     const m1 = await S.olmEncryptText(B, 'Hallo B', null);
@@ -40,13 +40,20 @@ test('3534d: the key manager loads the Olm core, signs its keys, and sessions ru
     const dbs = (await indexedDB.databases()).map((d) => d.name);
     return {
       olm: a.bundle?.olm ?? null,
+      v: a.bundle?.v ?? null,
+      accountSig: a.bundle?.accountSig ?? null,
+      verified: verified !== null,
       olmB: b.bundle?.olm?.identityKey ?? null,
       r1, r2, t1: m1.type, t2: m2.type,
       dbs,
     };
   });
   expect(first.olm?.identityKey, 'the bundle carries the Olm identity key').toBeTruthy();
-  expect(first.olm?.sig, 'signed by the account').toBeTruthy();
+  // 3534g (575cc42fd): the Olm keys have no signature of their own any more —
+  // a v2 bundle carries them under the one account signature, which a peer checks.
+  expect(first.v).toBe(2);
+  expect(first.accountSig, 'signed by the account').toBeTruthy();
+  expect(first.verified, 'the account signature holds for the Olm keys').toBe(true);
   expect(first.olmB).not.toBe(first.olm?.identityKey);
   expect([first.r1, first.r2, first.t1, first.t2]).toEqual(['Hallo B', 'Hallo A', 0, 1]);
   expect(first.dbs).toContain('aregoland-olm');

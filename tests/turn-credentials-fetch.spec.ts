@@ -164,7 +164,9 @@ test.describe('TURN-Abruf im Anruf-Aufbau', () => {
     // 1) Der Vorabruf fragt VON SICH AUS — niemand ruft buildIceServers().
     //    `waitForResponse` statt fester Schlafzeit: unter CPU-Stau im Gate
     //    (2 Worker, echte WebRTC-Specs daneben) wäre jede feste Frist ein Flaky.
-    const prefetchLanded = page.waitForResponse((res) => res.url().includes('/turn-credentials'));
+    //    Genau der Pfad: seit 3724a heißt das Modul selbst `turn-credentials.ts`,
+    //    sein Laden beim Import wäre sonst schon „die Antwort".
+    const prefetchLanded = page.waitForResponse((res) => new URL(res.url()).pathname === '/turn-credentials');
     await page.evaluate(async () => {
       const m = await import('/src/app/lib/p2p-manager.ts');
       m.initTurnPrefetch(); // wie main.tsx beim App-Start

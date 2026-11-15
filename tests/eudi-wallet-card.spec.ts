@@ -5,7 +5,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
  * gap), the server's /eudi/sandbox/* doors answered by page.route:
  *   W1 the server cannot run it → the card is not there
  *   W2 start → the wallet code and „Warte auf die Wallet …"; the wallet's
- *      answer FSK 16 without a raise → „Deine Stufe war schon so hoch."
+ *      answer FSK 16 without a raise → „Das war schon so gespeichert." (3304i)
  *   W3 the wallet proves no age from 12 → the level stays, said so
  *   W4 the round trip is gone (404) → „Die Zeit ist abgelaufen."
  *   W5 the server refuses the clock → the clock sentence, no code
@@ -46,7 +46,7 @@ test('W2 start shows the wallet code, the answer without a raise says so', async
   await expect(page.getByText('Warte auf die Wallet …')).toBeVisible();
   await expect(page.getByLabel('Code für die EU-Wallet')).toBeVisible();
   expect(starts).toHaveLength(1);
-  await expect(page.getByText('Bestätigt: FSK 16. Deine Stufe war schon so hoch.')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText('Bestätigt: mindestens 16 Jahre – FSK 16. Das war schon so gespeichert.')).toBeVisible({ timeout: 10_000 });
   await expect(page.getByRole('button', { name: 'Mit EU-Wallet bestätigen', exact: true })).toHaveCount(0);
 });
 

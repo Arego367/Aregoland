@@ -13,7 +13,11 @@ import { test, expect, type Page } from '@playwright/test';
  *
  * Vier Zusicherungen, die niemand von Hand nachmisst:
  *  1. Beide Knöpfe stehen nebeneinander in EINER Karte.
- *  2. Ein Klick genügt bis zum Code — kein zweiter Knopf dazwischen.
+ *  2. Ein Klick genügt bis zum Code — kein zweiter Knopf dazwischen. Seit
+ *     4225y (Geräte-Seite, Bogen Nest-Wolke-4225) stehen die Wege erst nach
+ *     „Gerät verbinden" unten im Geräte-Rahmen; gemeint ist darum: ein Klick
+ *     in diesem Feld bis zum Code (kein „Empfang starten" mehr dazwischen).
+ *     Von der Seite aus sind es zwei Klicks; die Warnung springt mit einem.
  *  3. Ein Kind unter 12 sieht den Verwalter-Weg ZUERST, kommt aber weiterhin
  *     selbst an den QR-Weg (Weg-Unterschied statt Riegel — ein Riegel dort
  *     schlösse die Konto-Rückholung nach Geräteverlust zu, P4).
@@ -101,15 +105,21 @@ const host = (page: Page) => page.locator('#device-list-host');
 const scanBtn = (page: Page) => host(page).getByRole('button', { name: 'Code des anderen Geräts scannen' });
 const showBtn = (page: Page) => host(page).getByRole('button', { name: 'Code dieses Geräts zeigen' });
 const qrTile = (page: Page) => host(page).getByRole('img', { name: 'Der Code dieses Geräts' });
+/** 4225y: the ways sit behind „Gerät verbinden" at the bottom of the device frame. */
+const openConnect = async (page: Page) => {
+  await host(page).getByRole('button', { name: 'Gerät verbinden', exact: true }).click();
+};
 
 test('beide Richtungen stehen nebeneinander', async ({ page }) => {
   await mount(page);
+  await openConnect(page);
   await expect(scanBtn(page)).toBeVisible();
   await expect(showBtn(page)).toBeVisible();
 });
 
 test('ein Klick genügt bis zum Code', async ({ page }) => {
   await mount(page);
+  await openConnect(page);
   await showBtn(page).click();
   // Kein „Empfang starten" mehr dazwischen: der Code steht direkt da.
   await expect(qrTile(page)).toBeVisible({ timeout: 10_000 });
@@ -122,6 +132,7 @@ test('ein Klick genügt bis zum Code', async ({ page }) => {
 
 test('Kind unter 12: Verwalter-Weg zuerst, QR-Weg bleibt erreichbar', async ({ page }) => {
   await mount(page, { child: true, fsk: 6 });
+  await openConnect(page);
   const guardianHint = host(page).getByText('Dein Verwalter kann dein neues Gerät für dich verbinden', { exact: false });
   await expect(guardianHint).toBeVisible();
   // Kein Riegel: der eigene Weg steht weiter offen (P4 — sonst wäre die
@@ -136,18 +147,24 @@ test('Kind unter 12: Verwalter-Weg zuerst, QR-Weg bleibt erreichbar', async ({ p
 
 test('Ausfall-Warnung springt direkt an den Code', async ({ page }) => {
   await mount(page, { syncBroken: true });
+  // The panel is still closed: the only „Code dieses Geräts zeigen" is the
+  // warning's own button, and one press opens the panel AND the code (4225y).
+  await expect(showBtn(page)).toHaveCount(1);
   await host(page).getByRole('button', { name: 'Code dieses Geräts zeigen' }).first().click();
   await expect(qrTile(page)).toBeVisible({ timeout: 10_000 });
 });
 
 test('Hardware-Schlüssel: Grund steht da, Weg zurück auch', async ({ page }) => {
   await mount(page, { hardware: true });
+  await openConnect(page);
   await showBtn(page).click();
   await expect(host(page).getByText('Hardware-Schlüssel', { exact: false })).toBeVisible();
   // P14: eine Absage ohne Weg zurück wäre eine Sackgasse. Der Kopfzeilen-Pfeil
   // heißt ebenfalls „Zurück" und trägt keinen sichtbaren Text — darum über den
   // Text filtern, sonst greift der Selektor beide.
-  await expect(host(page).getByRole('button').filter({ hasText: 'Abbrechen' })).toBeVisible();
+  // 4225y: the frame's own „Abbrechen" (closes „Gerät verbinden") stands
+  // below the panel — the first one is the panel's own way back.
+  await expect(host(page).getByRole('button').filter({ hasText: 'Abbrechen' }).first()).toBeVisible();
 });
 
 test('ohne Konto-Anker steht der echte Grund da, keine Ausweis-Prüfung', async ({ page }) => {

@@ -2,7 +2,7 @@
 
 The extension runs a few app modules as they are (`device-sync-mesh.ts`,
 `signaling-mux.ts`, `ownership-proof.ts`, `crypto.ts`)
-so it speaks exactly the protocol the own devices speak. Four modules those
+so it speaks exactly the protocol the own devices speak. Seven modules those
 import are hubs of the whole app — each one leads, import by import, into
 nearly all of it (identities, profiles, guardian outboxes, every locale, the
 core's WebAssembly). The extension has its own, much smaller truth for each,
@@ -11,11 +11,13 @@ their place:
 
 | App module | Stand-in | The extension's truth |
 | --- | --- | --- |
+| `src/app/lib/core/app-core.ts` | `app-core.ts` | only card 2's `sync` pieces (`pieces`, `piece`, `dropPieces`) that `device-sync-mesh.ts` asks since 4092a — the rules of `core/src/transport/sync/mesh.rs` in plain TS |
+| `src/app/lib/core/line-core.ts` | `line-core.ts` | the line's `mux*` answers `signaling-mux.ts` asks since 4454c — the rules of `core/src/cards/app/line_mux.rs` in plain TS |
 | `src/app/lib/cross-owner-crypto.ts` | `cross-owner-crypto.ts` | opens the names its devices seal for it, in WebCrypto — the app's module asks the core since 3835an; held against the core's vectors |
 | `src/app/lib/diagnostics.ts` | `diagnostics.ts` | no diagnostic log — nobody could read it |
 | `src/app/lib/identities/haus-identity.ts` | `haus-identity.ts` | one identity: the extension's own device |
 | `src/app/lib/learned-identity-keys.ts` | `learned-identity-keys.ts` | learns no keys — a parcel is sealed to the key it names |
-| `src/app/lib/native/bridge.ts` | `native-bridge.ts` | no native shell — no hardware key |
+| `src/app/lib/native/bridge.ts` | `native-bridge.ts` | no native shell — no hardware key, `isNativeShell` false |
 
 A stand-in exports only what the bundled modules import; a new import of
 something it lacks fails the extension build (Rollup: "is not exported"). The

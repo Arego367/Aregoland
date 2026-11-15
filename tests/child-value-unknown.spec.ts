@@ -72,7 +72,9 @@ async function sent(page: Page): Promise<string[]> {
   return page.evaluate(async () => (await import('/tests/child-value-unknown.mount.ts')).sentUrls());
 }
 
-const ROWS = ['Anrufe', 'Gefällt-mir im Haus', 'Links erlauben', 'Häuser finden'] as const;
+// 4703f: the „Anrufe" switch was removed; „Nachrichten von Unbekannten" is a
+// choice row of the same kind.
+const ROWS = ['Nachrichten von Unbekannten', 'Gefällt-mir im Haus', 'Links erlauben', 'Häuser finden'] as const;
 
 test('empty mirror: every choice row says it does not know, and no pill is lit', async ({ page }) => {
   await mount(page);
@@ -118,8 +120,8 @@ test('counter-check: a known value lights exactly the right pill', async ({ page
   expect(await stateLine(page, 'Gefällt-mir im Haus')).toBe('Aus — keine Gefällt-mir-Zähler im Haus');
   expect(await pills(page, 'Häuser finden')).toEqual({ An: 'false', Aus: 'true' });
   // A row still unknown next to known ones keeps saying so.
-  expect(await pills(page, 'Anrufe')).toEqual({ An: 'false', Aus: 'false' });
-  expect(await stateLine(page, 'Anrufe')).toBe(UNKNOWN);
+  expect(await pills(page, 'Nachrichten von Unbekannten')).toEqual({ An: 'false', Aus: 'false' });
+  expect(await stateLine(page, 'Nachrichten von Unbekannten')).toBe(UNKNOWN);
   // Tapping the pill that is already lit sends nothing.
   await tapPill(page, 'Links erlauben', 'An');
   await page.waitForTimeout(300);
