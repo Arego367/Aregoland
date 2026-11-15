@@ -81,6 +81,8 @@ const MAX_REWARD_POINTS: f64 = 10000.0;
 const TOMBSTONE_CAP: usize = 1000;
 const STATUSES: [&str; 4] = ["open", "in_progress", "done", "rejected"];
 const PROOF_VISIBILITIES: [&str; 2] = ["requester_and_assignee", "whole_space"];
+/// 4894: at most so many reminder rows on a house task.
+const MAX_REMINDERS: usize = 20;
 const ASSIGNEE_FIELDS: [&str; 5] = ["status", "proofAttachment", "updatedAt", "rewardedAt", "dueDate"];
 
 fn s(t: &str) -> Jv {
@@ -390,7 +392,12 @@ pub(super) fn build(r: &Run, space: Option<&Jv>, input: Option<&Jv>, id: Jv) -> 
         .set("public", or(f("public")?, Jv::Bool(false)))
         .set("recurrence", rec.clone())
         .set("recurrenceStart", if truthy(rec.as_ref()) && truthy(due.as_ref()) { due } else { None })
-        .set("rewardPoints", f("rewardPoints")?);
+        .set("rewardPoints", f("rewardPoints")?)
+        // 4894: what a house task holds as a group task does.
+        .set("visibleToAll", f("visibleToAll")?)
+        .set("reminders", f("reminders")?)
+        .set("priority", f("priority")?)
+        .set("color", f("color")?);
     Ok(t.done())
 }
 
@@ -564,6 +571,26 @@ fn clamp(r: &mut Run, v: Option<&Jv>) -> Option<Jv> {
     Some(if ms > max { iso_of(max) } else { Jv::Str(t.clone()) })
 }
 
+/// One reminder row (`TaskReminder`, 4894): an object whose time is a
+/// minute of the day, whose lead is whole days up to ten years, whose own day
+/// is a short text.
+fn reminder_row_ok(row: &Jv) -> bool {
+    let Jv::Obj(_) = row else { return false };
+    let num_in = |k: &str, max: f64| match row.get(k) {
+        None => true,
+        Some(Jv::Num(n)) => n.is_finite() && *n >= 0.0 && *n <= max,
+        _ => false,
+    };
+    num_in("atMinutes", 1439.0) && num_in("offsetMinutes", 1440.0) && num_in("leadDays", 3660.0)
+        && opt_text(row.get("onDate"), 64) && opt_text(row.get("channel"), 16)
+}
+
+/// Is the task shut to everybody but its creator and its people (4894,
+/// „Für alle im Haus sichtbar" off)? Absent = visible, as every older task.
+fn hidden(task: Option<&Jv>) -> S<bool> {
+    Ok(matches!(dot(task, "visibleToAll")?, Some(Jv::Bool(false))))
+}
+
 /// `sanitizeIncomingTask(raw, spaceId)`: the task with a clamped `updatedAt`
 /// and the checked attachment record, or `None`.
 fn sanitize(r: &mut Run, raw: Option<&Jv>, space: Option<&Jv>) -> S<Option<Jv>> {
@@ -614,6 +641,23 @@ fn sanitize(r: &mut Run, raw: Option<&Jv>, space: Option<&Jv>) -> S<Option<Jv>> 
     }
     if f("rewardedAt").is_some_and(|v| !matches!(v, Jv::Str(_))) {
         return Ok(None);
+    }
+    // 4894 (card 0.1.119): what a house task holds as a group task does —
+    // the visibility switch, the priority 1–10, a colour, the reminder rows.
+    if f("visibleToAll").is_some_and(|v| !matches!(v, Jv::Bool(_))) {
+        return Ok(None);
+    }
+    if f("priority").is_some_and(|v| !matches!(v, Jv::Num(n) if n.is_finite() && *n >= 1.0 && *n <= 10.0)) {
+        return Ok(None);
+    }
+    if !opt_text(f("color"), 64) {
+        return Ok(None);
+    }
+    if let Some(rows) = f("reminders") {
+        let Jv::Arr(rows) = rows else { return Ok(None) };
+        if rows.len() > MAX_REMINDERS || !rows.iter().all(reminder_row_ok) {
+            return Ok(None);
+        }
     }
     let Some(updated) = clamp(r, f("updatedAt")) else { return Ok(None) };
     let mut out = Lit::new();
@@ -711,7 +755,37 @@ fn merge(r: &Run, space: Option<&Jv>, incoming: Jv) -> S<bool> {
 }
 
 /// `applyIncomingRoomTask(spaceId, raw, senderId)`.
-pub(super) fn apply(r: &mut Run, space_id: Option<&Jv>, raw: Option<&Jv>, sender: Option<&Jv>) -> S<bool> {
+/// May `me` hold the task (4894)? A visible task everybody; a hidden one only
+/// its creator and its people — any device of theirs. Without `me` (an older
+/// caller) the question is not asked.
+fn sees(space: &Jv, me: Option<&Jv>, task: &Jv) -> S<bool> {
+    if !truthy(me) || !hidden(Some(task))? {
+        return Ok(true);
+    }
+    let mine = standing(space, me)?;
+    if mine.owns(task.get("createdBy"))? {
+        return Ok(true);
+    }
+    if let Some(Jv::Arr(ids)) = task.get("assignedTo") {
+        for id in ids {
+            if mine.owns(Some(id))? {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// A hidden task's copy leaves this device — without a deletion mark, so the
+/// task comes back when it is made visible again.
+fn drop_copy(r: &Run, space: Option<&Jv>, id: Option<&Jv>) -> S<bool> {
+    let mut all = list(r, &tasks_key(space));
+    let Some(idx) = find_at(&all, "id", id)? else { return Ok(true) };
+    all.remove(idx);
+    Ok(place(r, &tasks_key(space), &Jv::Arr(all).text()))
+}
+
+pub(super) fn apply(r: &mut Run, space_id: Option<&Jv>, raw: Option<&Jv>, sender: Option<&Jv>, me: Option<&Jv>) -> S<bool> {
     let Some(space) = space(r, space_id)? else { return Ok(false) };
     if !truthy(sender) {
         return Ok(false);
@@ -724,7 +798,7 @@ pub(super) fn apply(r: &mut Run, space_id: Option<&Jv>, raw: Option<&Jv>, sender
     let st = standing(&space, sender)?;
     let all = list(r, &tasks_key(space_id));
     let Some(idx) = find_at(&all, "id", incoming.get("id"))? else {
-        return if st.privileged { merge(r, space_id, incoming) } else { Ok(false) };
+        return if st.privileged && sees(&space, me, &incoming)? { merge(r, space_id, incoming) } else { Ok(false) };
     };
     let local = all[idx].clone();
     let l = |k: &str| dot(Some(&local), k);
@@ -791,6 +865,11 @@ pub(super) fn apply(r: &mut Run, space_id: Option<&Jv>, raw: Option<&Jv>, sender
         t.spread(Some(&next));
         t.set("proofAttachment", local_proof);
         next = t.done();
+    }
+    // 4894: shut to me now — my copy goes (an older one may not stay behind).
+    if !sees(&space, me, &next)? {
+        let newer = !jsx::lt(next.get("updatedAt"), dot(Some(&local), "updatedAt")?.as_ref());
+        return if newer { drop_copy(r, space_id, next.get("id")) } else { Ok(false) };
     }
     merge(r, space_id, next)
 }
@@ -909,15 +988,21 @@ fn member_ids(r: &Run, space_id: Option<&Jv>) -> S<Vec<Jv>> {
 /// `fanOutRoomTaskUpsert`'s targets: `[{to, strip}]` in the order the web sends.
 fn fan_out(r: &Run, space_id: Option<&Jv>, task: Option<&Jv>) -> S<Jv> {
     let all = member_ids(r, space_id)?;
-    let send = |to: Vec<Jv>, strip: bool| {
+    let send = |to: Vec<Jv>, strip: bool, hide: bool| {
         let mut o = Jv::obj();
         o.set("to", Jv::Arr(to));
         o.set("strip", Jv::Bool(strip));
+        if hide {
+            o.set("hide", Jv::Bool(true));
+        }
         Jv::Obj(o)
     };
     let restricted = truthy(dot(task, "proofAttachment")?.as_ref()) && dot(task, "proofVisibility")?.is_some_and(|v| v.is_str("requester_and_assignee"));
-    if !restricted {
-        return Ok(Jv::Arr(vec![send(all, false)]));
+    // 4894: „Für alle im Haus sichtbar" off — the others get only a stub
+    // (`hide`), which makes their device drop its copy; nothing of the task.
+    let shut = hidden(task)?;
+    if !restricted && !shut {
+        return Ok(Jv::Arr(vec![send(all, false, false)]));
     }
     let mut allowed = vec![dot(task, "createdBy")?.unwrap_or(Jv::Null)];
     let assigned = dot(task, "assignedTo")?.ok_or_else(|| Stop::Err(type_err()))?;
@@ -926,10 +1011,10 @@ fn fan_out(r: &Run, space_id: Option<&Jv>, task: Option<&Jv>) -> S<Jv> {
     let (yes, no): (Vec<Jv>, Vec<Jv>) = all.into_iter().partition(|id| has(id));
     let mut out = Vec::new();
     if !yes.is_empty() {
-        out.push(send(yes, false));
+        out.push(send(yes, false, false));
     }
     if !no.is_empty() {
-        out.push(send(no, true));
+        out.push(send(no, true, shut));
     }
     Ok(Jv::Arr(out))
 }
@@ -986,8 +1071,8 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
             Ok(None)
         }
         "applyIncomingRoomTask" => {
-            let (raw, sender) = (a("raw")?, a("senderId")?);
-            Ok(b(apply(r, sp, raw.as_ref(), sender.as_ref())?))
+            let (raw, sender, me) = (a("raw")?, a("senderId")?, a("me")?);
+            Ok(b(apply(r, sp, raw.as_ref(), sender.as_ref(), me.as_ref())?))
         }
         "applyIncomingRoomTaskRemove" => {
             let (id, at, sender) = (a("taskId")?, a("removedAt")?, a("senderId")?);

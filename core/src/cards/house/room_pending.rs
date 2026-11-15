@@ -371,12 +371,12 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
             Ok(Some(Jv::Arr(rt_remove(queue, kind.as_ref(), key.as_ref(), msg.as_ref())?)))
         }
         "handleRoomTaskUpsert" | "handleRoomTaskRemove" | "handleRoomTaskComment" => {
-            let (msg, sender) = (a("msg")?, a("sender")?);
+            let (msg, sender, me) = (a("msg")?, a("sender")?, a("me")?);
             let Some(space) = accepted(r, msg.as_ref(), sender.as_ref())? else { return Ok(b(false)) };
             let m = msg.as_ref();
             let sp = Some(&space);
             Ok(b(match op {
-                "handleRoomTaskUpsert" => apply(r, sp, dot(m, "task")?.as_ref(), sender.as_ref())?,
+                "handleRoomTaskUpsert" => apply(r, sp, dot(m, "task")?.as_ref(), sender.as_ref(), me.as_ref())?,
                 "handleRoomTaskRemove" => {
                     let (id, at) = (dot(m, "taskId")?, dot(m, "removedAt")?);
                     apply_remove(r, sp, id.as_ref(), at.as_ref(), sender.as_ref())?

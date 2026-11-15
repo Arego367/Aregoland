@@ -130,6 +130,8 @@ export interface TaskEditorPatch {
   includeSelf?: boolean;
   /** 4115t: the Kreis group the task was made in (kept on the task). */
   groupId?: string;
+  /** 4894: a house task's „Für alle im Haus sichtbar" (only with `house`). */
+  visibleToAll?: boolean;
   /**
    * 4115t: group members who are not invited but may see the task, view only
    * (one id per person). `undefined` = none.
@@ -174,7 +176,7 @@ interface Props {
    * due date, repetition, its people, description and, where the house has
    * rewards, its points; what it cannot hold is not offered.
    */
-  house?: { rewardActive: boolean; rewardPoints: number; name?: string };
+  house?: { rewardActive: boolean; rewardPoints: number; name?: string; visibleToAll?: boolean };
   lists: TaskList[];
   /** Zeitblöcke für die Zuordnungs-Auswahl (5.58). Alle Blöcke wählbar — auch
    *  nicht-unterbrechbare wie Arbeit oder Schlaf. Ohne Prop kein Picker. */
@@ -512,7 +514,8 @@ export default function TaskEditorModal({
   const viewerCandidates = useViewerCandidates(groupId, memberIds, samePerson);
   const [visibleToAll, setVisibleToAll] = useState<boolean>(() =>
     // a saved task: on when it had viewers, or nobody was left to view it
-    initial ? (initial.viewers?.length ?? 0) > 0 || viewerCandidates.ids.length === 0 : true,
+    house ? house.visibleToAll !== false
+      : initial ? (initial.viewers?.length ?? 0) > 0 || viewerCandidates.ids.length === 0 : true,
   );
   const pickedViewers = groupId && visibleToAll ? viewerCandidates.ids : [];
   // Where the people come from — „Alle aus <Gruppe/Haus>", the visibility line.
@@ -710,6 +713,8 @@ export default function TaskEditorModal({
       // invited (4894), else none.
       groupId,
       viewerIds: pickedViewers.length > 0 ? pickedViewers : undefined,
+      // 4894: a house task carries its switch itself (fan-out, node, receive rule).
+      ...(house ? { visibleToAll } : {}),
     });
   };
 
@@ -990,11 +995,12 @@ export default function TaskEditorModal({
                 {t("day.editorMembersReadOnly")}
               </div>
             )}
-            {/* „Für alle in der Gruppe sichtbar" (4894) — only in a group, only
-                the owner chooses (who else sees it never travels). */}
-            {groupId && !house && !readOnly && (
+            {/* „Für alle in der Gruppe sichtbar" / „… im Haus …" (4894) — only
+                the owner chooses. In a group who else sees it never travels;
+                a house task carries the switch. */}
+            {(groupId || house) && !readOnly && (
               <SettingRow
-                title={t("day.taskVisibleGroup")}
+                title={t(house ? "day.taskVisibleHouse" : "day.taskVisibleGroup")}
                 description={visibleToAll
                   ? t("day.taskVisibleOn", { name: placeName ?? t("kreis.areaGroupTasks") })
                   : t("day.taskVisibleOff")}
@@ -1056,7 +1062,10 @@ export default function TaskEditorModal({
         )}
 
         {/* ── Weitere Angaben: what is rarely touched, in ONE card (Aras 4390a) ── */}
-        {!house && <CollapsibleSection
+        {/* 4894: the house gets „Weitere Angaben" too — Erinnerung, Priorität,
+            Farbe travel with it; Liste, Zeitblock, Wartet auf … (each viewer's
+            own) follow in 4894u. */}
+        {<CollapsibleSection
           variant="card"
           title={t("calendar.form.more")}
           subtitle={moreSummary}
@@ -1100,7 +1109,7 @@ export default function TaskEditorModal({
             </FormPart>
 
             {/* Liste — unter „Weitere Angaben" (Aras' note on Q681). */}
-            <FormPart>
+            {!house && <FormPart>
               <FormHead>{t("day.taskCard.list")}</FormHead>
               <>
                 {!readOnly && onCreateTaskList && (
@@ -1125,7 +1134,7 @@ export default function TaskEditorModal({
                   ]}
                 />
               </>
-            </FormPart>
+            </FormPart>}
 
             {/* Farb-Auswahl (0.1.42). „Keine Farbe" bleibt eine eigene Wahl daneben. */}
             <FormPart>
@@ -1158,7 +1167,7 @@ export default function TaskEditorModal({
             {/* Zeitblock-Zuordnung (5.58) — nur, wenn es einen gibt oder einer
                 hier angelegt werden kann. Alle Blöcke wählbar, auch nicht-
                 unterbrechbare; eine verwaiste Zuordnung bleibt als Platzhalter. */}
-            {timeBlockAvailable && (
+            {timeBlockAvailable && !house && (
               <FormPart>
                 <FormHead>{t("day.taskCard.timeBlock")}</FormHead>
                 <>
@@ -1196,7 +1205,7 @@ export default function TaskEditorModal({
             )}
 
             {/* Wartet auf … (1155b → 805). */}
-            <FormPart>
+            {!house && <FormPart>
               <FormHead>{t("day.editorTrigger")}</FormHead>
               <>
                 {blockers.length > 0 && (
@@ -1395,7 +1404,7 @@ export default function TaskEditorModal({
                   </div>
                 )}
               </>
-            </FormPart>
+            </FormPart>}
           </div>
         </CollapsibleSection>}
 

@@ -202,6 +202,10 @@ export default function RoomTaskManagerSection({
     description: task.description,
     dueDate: task.dueDate,
     recurrence: task.recurrence,
+    // 4894: what „Weitere Angaben" holds for a house task.
+    reminders: task.reminders,
+    priority: task.priority,
+    color: task.color,
     status: "open",
     createdAt: task.createdAt,
     invitedBy: myDeviceId,
@@ -228,6 +232,7 @@ export default function RoomTaskManagerSection({
           dueDate: patch.dueDate,
           recurrence: patch.recurrence,
           rewardPoints,
+          ...houseExtras(patch),
         });
         if (updated) fanOutRoomTaskUpsert(spaceId, updated);
       } else {
@@ -244,6 +249,7 @@ export default function RoomTaskManagerSection({
           createdBy: myDeviceId,
           recurrence: patch.recurrence,
           rewardPoints,
+          ...houseExtras(patch),
         };
         fanOutRoomTaskUpsert(spaceId, addRoomTask(spaceId, input));
       }
@@ -407,7 +413,7 @@ export default function RoomTaskManagerSection({
           defaultInvitedMemberIds={otherMembers.map((m) => m.deviceId)}
           defaultIncludeSelf
           peopleHint={t("day.peopleFromGroup", { name: spaceName })}
-          house={{ rewardActive, rewardPoints: editingTask?.rewardPoints ?? 0, name: spaceName }}
+          house={{ rewardActive, rewardPoints: editingTask?.rewardPoints ?? 0, name: spaceName, visibleToAll: editingTask?.visibleToAll }}
           lists={[]}
           myDeviceId={myDeviceId}
           contacts={contacts}
@@ -433,6 +439,20 @@ export default function RoomTaskManagerSection({
       <HouseAlltagCard spaceId={spaceId} />
     </div>
   );
+}
+
+/**
+ * 4894 (card 0.1.119): what a house task holds besides the house's own fields
+ * — the visibility switch, the reminder rows, the priority and the colour.
+ * Each one written as it stands, so clearing one clears it on the task.
+ */
+function houseExtras(patch: TaskEditorPatch) {
+  return {
+    visibleToAll: patch.visibleToAll !== false,
+    reminders: patch.reminders,
+    priority: patch.priority,
+    color: patch.color,
+  };
 }
 
 /** House members are one id each — two ids are the same person only when equal. */

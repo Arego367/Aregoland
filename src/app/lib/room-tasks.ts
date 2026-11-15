@@ -152,6 +152,11 @@ export interface RoomTaskInput {
   // 1172c: Belohnungs-Punkte für Kind-Mitglieder beim Erledigen — siehe
   // `awardRoomTaskCompletion`. Undefined heißt „keine Belohnung".
   rewardPoints?: number;
+  // 4894 (card 0.1.119): the visibility switch and what „Weitere Angaben" holds.
+  visibleToAll?: boolean;
+  reminders?: RoomTask['reminders'];
+  priority?: number;
+  color?: string;
 }
 
 export function addRoomTask(spaceId: string, input: RoomTaskInput): RoomTask {
@@ -236,7 +241,8 @@ export function isRoomTaskTombstoned(spaceId: string, taskId: string): boolean {
  * then LWW. Returns whether this device took the change.
  */
 export function applyIncomingRoomTask(spaceId: string, raw: unknown, senderId: string): boolean {
-  return act<boolean>('applyIncomingRoomTask', { spaceId, raw, senderId });
+  // 4894: with my device in the house, a task shut to me does not stay here.
+  return act<boolean>('applyIncomingRoomTask', { spaceId, raw, senderId, me: loadMyDeviceIdIn(spaceId) });
 }
 
 /**
@@ -338,9 +344,13 @@ export function fanOutRoomTaskUpsert(spaceId: string, task: RoomTask): void {
   // 3510ef: the full task to the house's node too, which keeps it for members
   // who are away (node-room-tasks.ts); it strips the proof per recipient itself.
   void import('@/app/lib/node-room-tasks').then((m) => m.handRoomTaskToNodes(spaceId, { op: 'upsert', task })).catch(() => {});
-  const sends = read<Array<{ to: string[]; strip: boolean }>>('roomTaskFanOut', { spaceId, task });
+  const sends = read<Array<{ to: string[]; strip: boolean; hide?: boolean }>>('roomTaskFanOut', { spaceId, task });
   for (const send of sends) {
-    const sent: RoomTask = send.strip ? { ...task, proofAttachment: undefined } : task;
+    // 4894: shut to them — a stub without its words, only so their device
+    // drops the copy it may hold (the core's receive rule).
+    const sent: RoomTask = send.hide
+      ? { ...task, title: '', description: undefined, reminders: undefined, priority: undefined, color: undefined, proofAttachment: undefined }
+      : send.strip ? { ...task, proofAttachment: undefined } : task;
     window.dispatchEvent(
       new CustomEvent('aregoland-send-room-task-upsert', {
         detail: {

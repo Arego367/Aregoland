@@ -123,6 +123,9 @@ ok(await put(A, { op: "upsert", task: task("t1", { status: "done", updatedAt: la
 ok(!(await put(A, { op: "upsert", task: task("t1", { status: "done", title: "Anders", updatedAt: new Date().toISOString() }) })), "the assignee renames it → not kept");
 ok(await put(F, { op: "upsert", task: task("t3", { proofVisibility: "requester_and_assignee", proofAttachment: proof }) }), "a task with a proof only for creator and assignee");
 ok(await put(F, { op: "upsert", task: task("t4") }) && await put(F, { op: "remove", taskId: "t4", removedAt: later() }), "a task, then its removal by the founder");
+// 4894: „Für alle im Haus sichtbar" off — only its creator and its people hold it.
+ok(await put(F, { op: "upsert", task: task("t6", { visibleToAll: false }) }), "a task shut to all but its people → kept");
+ok(!(await put(F, { op: "upsert", task: task("t7", { visibleToAll: "nein" }) })), "a visibility that is no yes/no → not kept");
 ok(!(await put(F, { op: "upsert", task: task("t4", { updatedAt: new Date().toISOString() }) })), "deletion wins: a late edit does not bring it back");
 const comment = { id: "c1", roomTaskId: "t1", authorId: G.deviceId, text: "Danke!", createdAt: later() };
 ok(await put(G, { op: "comment", comment }), "a comment by its author → kept");
@@ -147,6 +150,7 @@ ok(mine.some((t) => t.id === "t3") && !mine.find((t) => t.id === "t3").proofAtta
 ok(isRoomTaskTombstoned(SPACE, "t4") && !mine.some((t) => t.id === "t4"), "the removal reaches it");
 ok(loadRoomTaskComments(SPACE).some((c) => c.id === "c1"), "and the comment");
 ok(!mine.some((t) => t.id === "t2" || t.id === "t5"), "nothing the node did not keep");
+ok(!mine.some((t) => t.id === "t6"), "a task shut to all but its people does not reach another member (4894)");
 mark = onLine.length;
 await roomTasks.sendTo(A.deviceId);
 const forA = onLine.slice(mark).filter((f) => f.target_device_id === A.deviceId);
@@ -154,6 +158,7 @@ asDevice(A);
 localStorage.setItem("aregoland_room_tasks_" + SPACE, "[]");
 for (const f of forA) await applyIncomingNodeOlm(relay(f));
 ok(!!loadRoomTasks(SPACE).find((t) => t.id === "t3")?.proofAttachment, "the assignee gets the proof");
+ok(loadRoomTasks(SPACE).some((t) => t.id === "t6"), "the person of a shut task gets it (4894)");
 ok((await roomTasks.sendTo(X.deviceId)) === 0, "a device outside the house gets nothing");
 
 console.log("4. what the app refuses");

@@ -1593,11 +1593,11 @@ const taskWindow = scenarioOf({
       if (savedTaskReminders([], true).reminders !== undefined) throw new Error('no row saved a reminder');
     });
     await ctx.step('texts', async () => {
-      for (const key of ['day.taskGroupFor', 'day.taskGroupWhat', 'day.peopleAll', 'day.peopleOnlyYou', 'day.peopleSelfRow', 'day.peopleSearch', 'day.peopleSearchNone', 'day.taskVisibleGroup', 'day.taskVisibleOn', 'day.taskVisibleOff', 'day.reminderOnDue', 'day.reminderWeekBefore', 'day.reminderOnDate', 'day.reminderCount', 'day.blockerSearch', 'day.blockerSearchNone', 'calendar.duplicate', 'calendar.copySuffix', 'calendar.bdAddReminder']) {
+      for (const key of ['day.taskGroupFor', 'day.taskGroupWhat', 'day.peopleAll', 'day.peopleOnlyYou', 'day.peopleSelfRow', 'day.peopleSearch', 'day.peopleSearchNone', 'day.taskVisibleGroup', 'day.taskVisibleHouse', 'day.taskVisibleOn', 'day.taskVisibleOff', 'day.reminderOnDue', 'day.reminderWeekBefore', 'day.reminderOnDate', 'day.reminderCount', 'day.blockerSearch', 'day.blockerSearchNone', 'calendar.duplicate', 'calendar.copySuffix', 'calendar.bdAddReminder']) {
         if (!i18n.exists(key)) throw new Error(`text ${key} is missing`);
       }
       // 4900: a missing key never comes back raw (humanizeMissingKey), so ask the store.
-      for (const key of ['day.taskGroupWhoWhat', 'day.taskViewersTitle']) {
+      for (const key of ['day.taskGroupWhoWhat', 'day.taskViewersTitle', 'day.editorReminderEnable', 'day.editorReminderTime']) {
         if (i18n.exists(key)) throw new Error(`text ${key} is still there`);
       }
     });

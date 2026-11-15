@@ -9066,7 +9066,8 @@
     "reminderSummary": "{{choice}}, {{time}}",
     "reminderCount": "{{count}} Erinnerungen",
     "blockerSearch": "Suchen …",
-    "blockerSearchNone": "Nichts passt zu „{{query}}“."
+    "blockerSearchNone": "Nichts passt zu „{{query}}“.",
+    "taskVisibleHouse": "Für alle im Haus sichtbar"
   },
   "version": {
     "updateApplying": "Wird aktualisiert …",

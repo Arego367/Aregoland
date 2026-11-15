@@ -252,7 +252,10 @@ export function handleRoomTaskUpsert(
   msg: RoomTaskUpsertMessage,
   senderDeviceId: string | null | undefined,
 ): boolean {
-  return houseRolesAct<boolean>('handleRoomTaskUpsert', wire({ msg, sender: senderDeviceId }), RULES);
+  // 4894: my device in the house — a task shut to me („Für alle im Haus
+  // sichtbar" off, not mine) leaves this device instead of being kept.
+  const me = typeof msg?.spaceId === 'string' ? hausIdentity(msg.spaceId)?.deviceId ?? null : null;
+  return houseRolesAct<boolean>('handleRoomTaskUpsert', wire({ msg, sender: senderDeviceId, me }), RULES);
 }
 
 export function handleRoomTaskRemove(

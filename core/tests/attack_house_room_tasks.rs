@@ -269,3 +269,68 @@ fn a_broken_store_is_refused_not_half_read() {
     r.raw(&format!("aregoland_room_tasks_{S}"), &json!("kaputt"));
     assert!(tasks(&mut r).is_empty());
 }
+
+fn apply_as(r: &mut Rig, raw: Value, sender: &str, me: &str, clock: i64) -> bool {
+    call(&mut r.m, "applyIncomingRoomTask", json!({ "spaceId": S, "raw": raw, "senderId": sender, "me": me }), clock, true).unwrap() == json!(true)
+}
+
+/// 4894 („Für alle im Haus sichtbar" off): a hidden task stays with its
+/// creator and its people — another member's device neither keeps a new one
+/// nor an older copy, and gets it back when it is made visible again.
+#[test]
+fn a_hidden_task_stays_with_its_people() {
+    let mut r = setup();
+    assert!(!apply_as(&mut r, task(json!({ "visibleToAll": false })), F, L, T0), "a member who is not its person");
+    assert!(tasks(&mut r).is_empty());
+    assert!(apply_as(&mut r, task(json!({ "visibleToAll": false })), F, K, T0), "its person");
+    assert_eq!(tasks(&mut r).len(), 1);
+
+    let mut r = setup();
+    assert!(apply_as(&mut r, task(json!({})), F, L, T0));
+    let mut shut = task(json!({ "visibleToAll": false, "title": "" }));
+    shut["updatedAt"] = json!(iso(T0 + 60_000));
+    assert!(apply_as(&mut r, shut, F, L, T0 + 60_000), "made hidden: the copy goes");
+    assert!(tasks(&mut r).is_empty());
+    let mut open = task(json!({ "visibleToAll": true }));
+    open["updatedAt"] = json!(iso(T0 + 120_000));
+    assert!(apply_as(&mut r, open, F, L, T0 + 120_000), "visible again: no deletion mark holds it off");
+    assert_eq!(tasks(&mut r).len(), 1);
+}
+
+/// 4894: an assignee may not switch the visibility; broken new fields are refused whole.
+#[test]
+fn the_new_fields_are_checked() {
+    let mut r = setup();
+    assert!(apply(&mut r, task(json!({})), F, T0));
+    let mut t = task(json!({ "visibleToAll": false }));
+    t["updatedAt"] = json!(iso(T0 + 60_000));
+    assert!(!apply(&mut r, t, K, T0 + 60_000), "an assignee hides it");
+    for (n, bad) in [
+        ("visibility", json!({ "visibleToAll": "nein" })),
+        ("priority", json!({ "priority": 11 })),
+        ("colour", json!({ "color": "x".repeat(65) })),
+        ("reminders", json!({ "reminders": { "atMinutes": 540 } })),
+        ("reminder time", json!({ "reminders": [{ "atMinutes": 5000 }] })),
+        ("reminder lead", json!({ "reminders": [{ "leadDays": -1 }] })),
+        ("many reminders", json!({ "reminders": vec![json!({ "atMinutes": 540 }); 21] })),
+    ] {
+        let mut t = task(json!({ "id": format!("bad-{n}") }));
+        for (k, v) in bad.as_object().unwrap() {
+            t[k] = v.clone();
+        }
+        assert!(!apply(&mut r, t, F, T0), "{n}");
+    }
+    let ok = task(json!({ "id": "good", "priority": 7, "color": "#2563EB", "visibleToAll": true,
+        "reminders": [{ "atMinutes": 540, "channel": "push" }, { "atMinutes": 600, "leadDays": 1 }, { "atMinutes": 660, "onDate": "2026-12-24" }] }));
+    assert!(apply(&mut r, ok, F, T0));
+}
+
+/// 4894: a hidden task goes whole to its creator and its people, the others get a stub.
+#[test]
+fn a_hidden_task_goes_only_to_its_people() {
+    let mut r = setup();
+    let out = call(&mut r.m, "roomTaskFanOut", json!({ "spaceId": S, "task": task(json!({ "visibleToAll": false })) }), T0, false).unwrap();
+    assert_eq!(out, json!([{ "to": [F, K], "strip": false }, { "to": [A, L], "strip": true, "hide": true }]));
+    let open = call(&mut r.m, "roomTaskFanOut", json!({ "spaceId": S, "task": task(json!({})) }), T0, false).unwrap();
+    assert_eq!(open, json!([{ "to": [F, A, L, K], "strip": false }]));
+}

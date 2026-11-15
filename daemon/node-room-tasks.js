@@ -80,6 +80,7 @@ export function sanitizeTask(raw, spaceId, now = Date.now()) {
   if (!Array.isArray(t.assignedTo) || t.assignedTo.length > MAX_LIST_LEN || !t.assignedTo.every(isId)) return null;
   if (typeof t.status !== 'string' || !STATUSES.includes(t.status)) return null;
   if (t.proofAttachment !== undefined && (!t.proofAttachment || typeof t.proofAttachment !== 'object')) return null;
+  if (t.visibleToAll !== undefined && typeof t.visibleToAll !== 'boolean') return null;
   if (!isId(t.createdBy) || typeof t.createdAt !== 'string') return null;
   if (t.rewardPoints !== undefined && !(typeof t.rewardPoints === 'number' && Number.isFinite(t.rewardPoints) && t.rewardPoints >= 0 && t.rewardPoints <= MAX_REWARD_POINTS)) return null;
   const updatedAt = clampPeerTime(t.updatedAt, now);
@@ -96,6 +97,17 @@ export function senderStanding(state, senderId) {
   const privileged = isFounder || roles.includes('founder') || roles.includes('admin');
   const owns = (deviceId) => !!deviceId && (deviceId === senderId || (!!member && memberHasDevice(member, deviceId)));
   return { member, privileged, owns };
+}
+
+/**
+ * 4894 (card 0.1.119): may `recipientId` hold `task` at all? „Für alle im
+ * Haus sichtbar" off (`visibleToAll: false`) shuts it to everybody but its
+ * creator and its people, as `roomTaskFanOut` and the receive rule do.
+ */
+export function taskFor(state, task, recipientId) {
+  if (task.visibleToAll !== false) return true;
+  const me = senderStanding(state, recipientId);
+  return [task.createdBy, ...(task.assignedTo ?? [])].some((id) => me.owns(id));
 }
 
 /** Does the proof of `task` belong in `recipientId`'s copy? (`fanOutRoomTaskUpsert`) */
@@ -233,7 +245,9 @@ export async function createNodeRoomTasks({ db, identity, nodeId, spaceId, house
     async sendTo(deviceId) {
       const state = await houseState.current();
       if (!state || !houseDevicesOf(state).has(deviceId)) return 0;
-      const tasks = (await readAll('task')).map((t) => (proofFor(state, t, deviceId) ? t : { ...t, proofAttachment: undefined }));
+      const tasks = (await readAll('task'))
+        .filter((t) => taskFor(state, t, deviceId))
+        .map((t) => (proofFor(state, t, deviceId) ? t : { ...t, proofAttachment: undefined }));
       const removed = await readAll('removed');
       const comments = await readAll('comment');
       if (!tasks.length && !removed.length && !comments.length) return 0;

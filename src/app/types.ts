@@ -1256,6 +1256,18 @@ export interface RoomTask {
    * Gesetzt/ausgewertet in `completeRoomTaskOccurrence`.
    */
   rewardedAt?: string;
+  /**
+   * 4894 (card 0.1.119): „Für alle im Haus sichtbar". `false` = only its
+   * creator and its people hold it (fan-out, node, receive rule in
+   * `room_tasks.rs`); absent = visible, as every older task.
+   */
+  visibleToAll?: boolean;
+  /** 4894: the reminder rows, as a task's (`Task.reminders`). */
+  reminders?: TaskReminder[];
+  /** 4894: priority 1–10, as a task's (`Task.priority`). */
+  priority?: number;
+  /** 4894: a colour, as a task's (`Task.color`). */
+  color?: string;
 }
 
 /**
