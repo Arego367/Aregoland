@@ -196,6 +196,12 @@ function Harness() {
 
 export async function mountTextFields(): Promise<void> {
   fired.length = 0;
+  // The colours, the ring and the pressed tone come from the app stylesheet;
+  // the app's own import of it may still be on its way (4873bl). Measure
+  // only once it stands.
+  await import('@/styles/index.css');
+  await document.fonts.ready;
+  await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
   await i18n.changeLanguage('de');
 
   // Die echte App aus dem Weg räumen — sonst liegt sie darunter und fängt

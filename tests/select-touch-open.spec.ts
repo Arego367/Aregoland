@@ -57,6 +57,9 @@ test('a tap opens the field', async ({ page }) => {
 
 test('the mouse still opens it on press', async ({ page }) => {
   await mount(page);
+  // A mouse presses only what is on screen; the task page grew (photos,
+  // 4894g picker) and the field may stand below the fold.
+  await feld(page).scrollIntoViewIfNeeded();
   const box = (await feld(page).boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();

@@ -3289,6 +3289,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             {!ownDeviceIds.has(live.authorDeviceId) && (
               <ActionRow
                 icon={<EyeOff size={18} aria-hidden="true" />}
+                wrapTitle
                 title={t("kreis.hidePersonTitle", { name: momentAuthorLabel(live.authorDeviceId, live.authorName) })}
                 subtitle={t("kreis.hidePersonHint")}
                 actionLabel={t("kreis.hidePersonAction")}
