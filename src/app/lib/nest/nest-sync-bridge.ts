@@ -47,6 +47,7 @@ import { logDiag } from "@/app/lib/diagnostics";
 import { nestFetch, nestUnreachable, nestHasLineRoute } from "@/app/lib/nest/nest-auth";
 import { writeLocal, type LocalKey, localKey } from "@/app/lib/local-store";
 import { takeNestMail, dropOwnCardIfNoNest } from "@/app/lib/nest/nest-mail-take";
+import { noteNestWakeTake } from "@/app/lib/wake-marks";
 
 /** Pro Endpunkt: bis zu welcher LOKALEN Engine-Sequenz wurde gepusht. */
 const PUSHED_KEY = localKey("aregoland_nest_sync_pushed", {
@@ -521,6 +522,7 @@ export const NEST_WAKE_RETAKE_MS = 10_000;
  * without a running bridge (no Nest, no account).
  */
 export function takeNestMailOnWake(): void {
+  noteNestWakeTake(); // 4892ag: the scenario chat.background-fetch reads it
   if (!bridge) return;
   const b = bridge;
   void b.takeMailNow();

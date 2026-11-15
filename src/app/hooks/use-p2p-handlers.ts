@@ -70,6 +70,7 @@ import { storesChangedBy, isKreisNewsArea, KREIS_NEWS_KIDS } from "@/app/lib/kre
 import { noteAndAnnounceKreisNews } from "@/app/lib/kreis-news-notice";
 import { CALL_CANCEL_EVENT } from "@/app/lib/boot-call";
 import { postAppNotification, appIsInForeground, appIsVisible } from "@/app/lib/app-notification";
+import { noteWakeDelivery } from "@/app/lib/wake-marks";
 import { noteChatRead } from "@/app/lib/chat-read-sync";
 import { loadContacts, updateContactDisplayName, updateContactAlId, clearContactDisplayName } from "@/app/auth/contacts";
 import { isDeviceId } from "@/app/auth/crypto";
@@ -5884,6 +5885,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         lastDeliveryWakeMs = now;
       }
       logDiag('push', 'wake-delivery', `source=${source} kind=${kind ?? '-'}`);
+      noteWakeDelivery(kind); // 4892ag: the scenario chat.background-fetch reads it
       try { getSignalingMux().wake(); } catch { /* Mux noch nicht gebaut — Boot erledigt es */ }
       flushAllPending('wake');
       // 4892d: someone sent me something — when it lies at my Nest, take it in

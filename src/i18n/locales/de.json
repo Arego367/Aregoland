@@ -9889,6 +9889,14 @@
             "read": "Chat lesen",
             "mark": "Lese-Marke für die eigenen Geräte"
           }
+        },
+        "background-fetch": {
+          "title": "Nachricht im Hintergrund abholen",
+          "steps": {
+            "sign": "Beim Absender steht nur ein Fehler, kein Haken",
+            "wake": "Ein Weckruf erreicht die Seite",
+            "nest": "Ein Weckruf holt die Post aus der Box"
+          }
         }
       },
       "media": {

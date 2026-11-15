@@ -26051,6 +26051,12 @@
             "t": 900
           },
           {
+            "id": "chat.background-fetch",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calendar.group-invite",
             "s": "4.*",
             "st": "vorn",
@@ -26667,6 +26673,12 @@
             "t": 900
           },
           {
+            "id": "chat.background-fetch",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calendar.group-invite",
             "s": "4.*",
             "st": "vorn",
@@ -27294,6 +27306,12 @@
           },
           {
             "id": "chat.read-mark",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "chat.background-fetch",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -27894,6 +27912,12 @@
             "t": 900
           },
           {
+            "id": "chat.background-fetch",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "media.picture",
             "s": "4.*",
             "st": "vorn",
@@ -28496,6 +28520,12 @@
             "t": 900
           },
           {
+            "id": "chat.background-fetch",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "media.picture",
             "s": "4.*",
             "st": "vorn",
@@ -29041,6 +29071,7 @@
           "connection.link-safety",
           "connection.identity-start",
           "connection.column-frame",
+          "chat.background-fetch",
           "media.moment-video-cellular",
           "media.moment-comment-emoji",
           "media.group-attachment",
@@ -29162,6 +29193,7 @@
           "connection.link-safety",
           "connection.identity-start",
           "connection.column-frame",
+          "chat.background-fetch",
           "media.moment-video-cellular",
           "media.moment-comment-emoji",
           "media.group-attachment",
@@ -29288,6 +29320,7 @@
           "connection.column-frame",
           "chat.text",
           "chat.read-mark",
+          "chat.background-fetch",
           "media.picture",
           "media.pictures",
           "media.moment-video-cellular",
@@ -29420,6 +29453,7 @@
           "connection.column-frame",
           "chat.text",
           "chat.read-mark",
+          "chat.background-fetch",
           "media.picture",
           "media.pictures",
           "media.moment-video-cellular",
@@ -29563,6 +29597,7 @@
           "connection.column-frame",
           "chat.text",
           "chat.read-mark",
+          "chat.background-fetch",
           "media.picture",
           "media.pictures",
           "media.moment-video-cellular",
@@ -32300,6 +32335,20 @@
         "answer",
         "read",
         "mark"
+      ]
+    },
+    {
+      "category": "chat",
+      "id": "chat.background-fetch",
+      "needs": [],
+      "sections": [
+        "4.132",
+        "0.1.68"
+      ],
+      "steps": [
+        "sign",
+        "wake",
+        "nest"
       ]
     },
     {

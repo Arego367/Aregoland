@@ -25,6 +25,19 @@ import { WifiOff, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import type { SendingState } from "@/app/lib/sending-state";
 
+/**
+ * 4892j (card 0.1.68, 4.132): which sign stands behind the time of an own
+ * message — nothing by default; only a failure: the no-network sign while it
+ * waits on an offline device, the X when it was not delivered in the end.
+ * Pure, so the test-mode scenario `chat.background-fetch` reads the same rule.
+ */
+export type SendingSignKind = "offline" | "not-delivered";
+export function sendingSignOf(state: SendingState | null | undefined, offline: boolean): SendingSignKind | null {
+  if (state === "not-delivered") return "not-delivered";
+  if (state === "in-delivery" && offline) return "offline";
+  return null;
+}
+
 /** 4892j: is this device offline right now? One subscription per bubble to the browser's online/offline events. */
 function subscribeOnline(onChange: () => void): () => void {
   window.addEventListener("online", onChange);
@@ -43,10 +56,11 @@ export default function SendingSign({ state, size = 13 }: { state: SendingState 
   const { t } = useTranslation();
   const offline = useDeviceOffline();
   // 4892j: only failure gets a sign — waiting while offline, or not delivered in the end.
-  const sign = state === "not-delivered"
-    ? { Icon: X, word: "chat.delivery.notDelivered", mark: "not-delivered" }
-    : state === "in-delivery" && offline
-      ? { Icon: WifiOff, word: "chat.delivery.offline", mark: "offline" }
+  const kind = sendingSignOf(state, offline);
+  const sign = kind === "not-delivered"
+    ? { Icon: X, word: "chat.delivery.notDelivered", mark: kind }
+    : kind === "offline"
+      ? { Icon: WifiOff, word: "chat.delivery.offline", mark: kind }
       : null;
   if (!sign) return null;
   const { Icon, word, mark } = sign;
