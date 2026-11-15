@@ -8954,8 +8954,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
    * und aus der Liste heraus, wenn eine Einladung von außen hereinkommt
    * (`?invite=`/allgemeiner QR-Scanner). Jeder `view === …`-Zweig kehrt eigen
    * zurück; lag der Dialog nur in einem davon, setzte der Knopf zwar den Zustand,
-   * aber nichts erschien — der Knopf war stumm tot. Wer einen neuen Zweig anlegt,
-   * nimmt `{renderJoinConfirm()}` mit.
+   * aber nichts erschien — der Knopf war stumm tot.
+   * 4873az: since the column frame (0.1.120) every view returns through
+   * `houseFrame`, and the list stays mounted beside the opened view — so the
+   * dialog stands there, ONCE. In each branch it stood twice at once (list +
+   * view), and two dialogs hid each other from screen readers.
    */
   const renderJoinConfirm = () => {
     if (!pendingJoin) return null;
@@ -9492,7 +9495,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             </div>
           )}
         </div>
-        {renderJoinConfirm()}
       </div>
   );
   const houseFrame = (node: ReactNode | null, id: string, title: string, key?: string, deeper: ColumnLevel[] = []) => (
@@ -9507,6 +9509,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         ]}
       />
       {houseReplace.dialog}
+      {renderJoinConfirm()}
     </>
   );
   if (view === "list") return houseFrame(null, "list", "");
@@ -9595,7 +9598,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             </button>
           </div>
         </div>
-        {renderJoinConfirm()}
       </div>
     ), "newMenu", t('spaces.title'));
   }
@@ -9955,7 +9957,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             )}
           </div>
         </div>
-        {renderJoinConfirm()}
       </div>
     ), "discover", t('spaces.title'));
   }
@@ -10052,7 +10053,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             <InlineError id="invite-code-absage">{inviteTypedError}</InlineError>
           </div>
         </div>
-        {renderJoinConfirm()}
       </div>
     ), "scanInvite", t('spaces.title'));
   }
@@ -10066,7 +10066,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         {renderHeader(t('spaceLibrary.title'), () => setView("list"))}
         <SpaceLibraryView />
-        {renderJoinConfirm()}
       </div>
     ), "library", t('spaces.title'));
   }
@@ -10135,7 +10134,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })}
           </div>
         </div>
-        {renderJoinConfirm()}
       </div>
     ), "templates", t('spaces.title'));
   }
@@ -10229,7 +10227,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             {t('spaces.featuresStep_continue')} <ChevronRight className="rtl-mirror" size={18}  aria-hidden="true" />
           </Button>
         </div>
-        {renderJoinConfirm()}
       </div>
     ), "features", t('spaces.title'));
   }
@@ -10486,7 +10483,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             </Button>
           </div>
         </div>
-        {renderJoinConfirm()}
       </div>
     ), "create", t('spaces.title'));
   }
@@ -18472,7 +18468,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         );
       })()}
 
-      {renderJoinConfirm()}
 
       {/* ── Aufgabe 190e: VORLAGE LÖSCHEN — Bestätigung (Modul 6.12) ── */}
       <ConfirmDialog

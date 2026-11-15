@@ -87,7 +87,8 @@ test.describe('Kochen', () => {
     // In the browser „Rezept hinzufügen" offers Selbst schreiben and Von einem Foto — no link.
     await expect(page.getByRole('dialog').getByText('Aus einem Link')).toHaveCount(0);
     await page.getByRole('dialog').getByRole('button', { name: /Selbst schreiben/ }).click();
-    const form = page.getByRole('dialog', { name: 'Neues Rezept' });
+    // 4873 (0.1.120): on a wide window the form stands as a column (a named region), not a dialog.
+    const form = page.getByRole('dialog', { name: 'Neues Rezept' }).or(page.getByRole('region', { name: 'Neues Rezept' }));
     await form.getByRole('button', { name: 'Rezept anlegen' }).click();
     await expect(form.getByText('Gib dem Rezept einen Namen.')).toBeVisible();
     await form.getByLabel('Name').fill('Linsensuppe');
@@ -130,7 +131,8 @@ test.describe('Kochen', () => {
     await expect(h.getByText('500 g')).toBeVisible();
     expect(await page.evaluate(async (m) => (await import(m)).recipeAmounts('Pfannkuchen'), MODUL)).toEqual(['2', '250 g', '500 ml', '3 Stück']);
     // Back to the list and opened again: the recipe stands at its stored persons.
-    await h.getByRole('button', { name: 'Zurück' }).first().click();
+    // 4873: the recipe page's back — beside the list it is the rightmost one.
+    await h.getByRole('button', { name: 'Zurück' }).last().click();
     await h.getByRole('list', { name: 'Abendessen' }).getByRole('button', { name: /^Pfannkuchen \d/ }).click();
     await expect(h.getByText('250 g')).toBeVisible();
     await expect(h.getByText('500 g')).toHaveCount(0);
@@ -236,7 +238,8 @@ test.describe('Kochen', () => {
     await expect(sheet.getByText('Erkannt: Linsensuppe')).toBeVisible({ timeout: 60_000 });
     await expect(sheet.getByText('2 Zutaten · 2 Schritte.')).toBeVisible();
     await sheet.getByRole('button', { name: 'Übernehmen und prüfen' }).click();
-    const form = page.getByRole('dialog', { name: 'Neues Rezept' });
+    // 4873 (0.1.120): on a wide window the form stands as a column (a named region), not a dialog.
+    const form = page.getByRole('dialog', { name: 'Neues Rezept' }).or(page.getByRole('region', { name: 'Neues Rezept' }));
     await expect(form.getByLabel('Name')).toHaveValue('Linsensuppe');
     await expect(form.getByLabel('Zutat 1')).toHaveValue('Linsen');
     await expect(form.getByLabel('Zubereitung')).toHaveValue('Linsen waschen.\nIn der Brühe kochen.');

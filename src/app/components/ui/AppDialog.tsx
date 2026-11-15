@@ -611,8 +611,9 @@ export function FullScreenDialog(props: FullScreenDialogProps): JSX.Element {
       outsideClosable={dismissable}
       layer={layer}
       ariaLabel={title == null ? ariaLabel : undefined}
-      // 4873o: as a column it brings its own head and scrolling body.
-      columnPadClassName="flex flex-col overflow-hidden"
+      // 4873o: as a column it brings its own head and scrolling body — and its
+      // own surface (a card shown white stays white in the dark theme, 4873az).
+      columnPadClassName={cn('flex flex-col overflow-hidden', white && 'bg-white text-[#111827]')}
       contentClassName={cn(
         // 1043a: `inset-visible` statt `inset-0` — die Seite endet an der
         // Tastatur. Der rollende Rumpf darunter wird dadurch kürzer, statt unter

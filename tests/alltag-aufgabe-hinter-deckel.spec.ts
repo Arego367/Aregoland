@@ -55,7 +55,9 @@ test('the list is as high as three cards; the fourth is reached by scrolling ins
 test('a task just made shows without opening anything', async ({ page }) => {
   await openAlltag(page, ['Alt-A', 'Alt-B', 'Alt-C']);
   await page.getByRole('button', { name: 'Neue Aufgabe' }).click();
-  await page.getByRole('textbox').first().fill('Ganz-Neu');
+  // 4873 (0.1.120): on a wide window the task page stands beside the day view,
+  // which stays usable — so the title field is the task page's, not the first on the page.
+  await page.locator('[data-task-page]').getByRole('textbox').first().fill('Ganz-Neu');
   await page.getByRole('button', { name: 'Aufgabe erstellen' }).last().click();
   await expect(page.getByText('Ganz-Neu', { exact: true })).toBeVisible();
 });

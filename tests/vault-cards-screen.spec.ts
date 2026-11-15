@@ -1,5 +1,16 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { deflateRawSync } from 'node:zlib';
+
+/**
+ * 4873 (0.1.120): on a wide window an opened entry, card or form stands as a
+ * column of the Tresor (a named region), on a narrow one as today's dialog.
+ */
+function pane(page: Page, name?: string): Locator {
+  return name
+    ? page.getByRole('dialog', { name }).or(page.getByRole('region', { name }))
+    : page.getByRole('dialog').or(page.locator('[data-column-window]'));
+}
+
 
 /** A one-file `.pkpass` (pass.json deflated, as issuers pack it). */
 function pkpass(pass: object): Buffer {
@@ -102,7 +113,7 @@ test.describe('Tresor: Karten und Tickets', () => {
   test('Karte zeigen: weiß im dunklen Theme, Strichcode, Nummer', async ({ page }) => {
     await mount(page, { dark: true });
     await host(page).getByRole('button', { name: /^Payback/ }).click();
-    const view = page.getByRole('dialog', { name: 'Payback' });
+    const view = pane(page, 'Payback');
     await expect(view).toBeVisible();
     const bg = await view.evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(bg).toBe('rgb(255, 255, 255)');
@@ -119,7 +130,7 @@ test.describe('Tresor: Karten und Tickets', () => {
   test('Ticket mit zwei Plätzen: blättern', async ({ page }) => {
     await mount(page);
     await host(page).getByRole('button', { name: /^Coldplay/ }).click();
-    const view = page.getByRole('dialog', { name: 'Coldplay' });
+    const view = pane(page, 'Coldplay');
     await expect(view.getByRole('img', { name: 'QR-Code von Coldplay' })).toBeVisible();
     await expect(view.getByText('Ticket 1 von 2')).toBeVisible();
     await expect(view.getByText('Block C · Reihe 12 · Platz 7')).toBeVisible();
@@ -134,15 +145,15 @@ test.describe('Tresor: Karten und Tickets', () => {
   test('Bearbeiten hinter dem Stift, Löschen fragt zweimal', async ({ page }) => {
     await mount(page);
     await host(page).getByRole('button', { name: /^Payback/ }).click();
-    await page.getByRole('dialog', { name: 'Payback' }).getByRole('button', { name: 'Bearbeiten' }).click();
-    const form = page.getByRole('dialog', { name: 'Kundenkarte' });
+    await pane(page, 'Payback').getByRole('button', { name: 'Bearbeiten' }).click();
+    const form = pane(page, 'Kundenkarte');
     await form.getByLabel('Name').fill('Payback Karte');
     await form.getByRole('button', { name: 'Speichern' }).click();
     await expect(page.getByText('„Payback Karte“ ist gespeichert').locator('visible=true').first()).toBeVisible();
     await expect.poll(() => cardNames(page)).toContain('Payback Karte');
 
-    await page.getByRole('dialog', { name: 'Payback Karte' }).getByRole('button', { name: 'Bearbeiten' }).click();
-    await page.getByRole('dialog', { name: 'Kundenkarte' }).getByRole('button', { name: 'Löschen' }).click();
+    await pane(page, 'Payback Karte').getByRole('button', { name: 'Bearbeiten' }).click();
+    await pane(page, 'Kundenkarte').getByRole('button', { name: 'Löschen' }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Löschen' }).click();
     expect(await cardNames(page)).toContain('Payback Karte');
     await page.getByRole('alertdialog').getByRole('button', { name: /löschen/i }).last().click();
@@ -153,14 +164,14 @@ test.describe('Tresor: Karten und Tickets', () => {
   test('Ticket bearbeiten: zwei Plätze, Einlass bleibt', async ({ page }) => {
     await mount(page);
     await host(page).getByRole('button', { name: /^Coldplay/ }).click();
-    await page.getByRole('dialog', { name: 'Coldplay' }).getByRole('button', { name: 'Bearbeiten' }).click();
-    const form = page.getByRole('dialog', { name: 'Ticket' });
+    await pane(page, 'Coldplay').getByRole('button', { name: 'Bearbeiten' }).click();
+    const form = pane(page, 'Ticket');
     await expect(form.getByText('QR-Code erkannt.')).toHaveCount(0);
     await expect(form.getByLabel('Platz · Ticket 2 (freiwillig)')).toHaveValue('Block C · Reihe 12 · Platz 8');
     await form.getByLabel('Was').fill('Coldplay – Music of the Spheres');
     await form.getByLabel('Platz · Ticket 2 (freiwillig)').fill('Block C · Reihe 12 · Platz 9');
     await form.getByRole('button', { name: 'Speichern' }).click();
-    const view = page.getByRole('dialog', { name: 'Coldplay – Music of the Spheres' });
+    const view = pane(page, 'Coldplay – Music of the Spheres');
     await expect(view.getByText(/Einlass 18:00/)).toBeVisible();
     await view.getByRole('button', { name: 'Nächstes Ticket' }).click();
     await expect(view.getByText('Block C · Reihe 12 · Platz 9')).toBeVisible();
@@ -170,7 +181,7 @@ test.describe('Tresor: Karten und Tickets', () => {
     await mount(page);
     await host(page).getByRole('button', { name: 'Neu' }).click();
     await page.getByRole('button', { name: /Nummer eintippen/ }).click();
-    const form = page.getByRole('dialog', { name: 'Kundenkarte' });
+    const form = pane(page, 'Kundenkarte');
     await form.getByRole('button', { name: 'Speichern' }).click();
     await expect(form.getByText('Gib der Karte einen Namen.')).toBeVisible();
     await expect(form.getByText('Die Nummer fehlt.')).toBeVisible();
@@ -199,7 +210,7 @@ test.describe('Tresor: Karten und Tickets', () => {
       semantics: { eventName: 'Die Ärzte', eventStartDate: '2026-12-05T19:30:00+01:00', venueName: 'Uber Arena Berlin' },
       eventTicket: {},
     });
-    const form = page.getByRole('dialog', { name: 'Ticket' });
+    const form = pane(page, 'Ticket');
     await expect(form.getByText('Aus der Wallet-Datei übernommen. Prüfen, dann speichern.')).toBeVisible();
     await expect(form.getByLabel('Was')).toHaveValue('Die Ärzte');
     await expect(form.getByLabel('Ort (freiwillig)')).toHaveValue('Uber Arena Berlin');
@@ -208,7 +219,7 @@ test.describe('Tresor: Karten und Tickets', () => {
     await expect(host(page).getByRole('list', { name: 'Tickets · nach Datum' })).toContainText('Die Ärzte');
 
     await pick({ organizationName: 'Fitnessstudio', storeCard: {}, barcodes: [{ format: 'PKBarcodeFormatCode128', message: 'FIT-0042' }] });
-    const card = page.getByRole('dialog', { name: 'Kundenkarte' });
+    const card = pane(page, 'Kundenkarte');
     await expect(card.getByText('Aus der Wallet-Datei übernommen. Prüfen, dann speichern.')).toBeVisible();
     await expect(card.getByLabel('Nummer')).toHaveValue('FIT-0042');
     await card.getByRole('button', { name: 'Speichern' }).click();
@@ -220,14 +231,14 @@ test.describe('Tresor: Karten und Tickets', () => {
     await page.evaluate(async (m) => (await import(m)).stageBarcodeCamera('LIB-0042', 'code39'), MODUL);
     await host(page).getByRole('button', { name: 'Neu' }).click();
     await page.getByRole('button', { name: /Strichcode der Karte scannen/ }).click();
-    const form = page.getByRole('dialog', { name: 'Kundenkarte' });
+    const form = pane(page, 'Kundenkarte');
     await expect(form.getByText('Strichcode erkannt.')).toBeVisible({ timeout: 15_000 });
     await expect(form.getByLabel('Nummer')).toHaveValue('LIB-0042');
     await form.getByLabel('Name').fill('Bücherei');
     await form.getByRole('button', { name: 'Speichern' }).click();
     await expect.poll(async () => (await page.evaluate(async (m) => (await import(m)).cardCodes(), MODUL))['Bücherei']).toBe('code39:LIB-0042');
     await host(page).getByRole('button', { name: /^Bücherei/ }).click();
-    await expect(page.getByRole('dialog', { name: 'Bücherei' }).getByRole('img', { name: 'Strichcode von Bücherei' })).toBeVisible();
+    await expect(pane(page, 'Bücherei').getByRole('img', { name: 'Strichcode von Bücherei' })).toBeVisible();
   });
 
   test('Strichcode mit Leerzeichen bleibt, wie er gelesen wurde (3384j)', async ({ page }) => {
@@ -235,7 +246,7 @@ test.describe('Tresor: Karten und Tickets', () => {
     await page.evaluate(async (m) => (await import(m)).stageBarcodeCamera('A1 B2.$', 'code39'), MODUL);
     await host(page).getByRole('button', { name: 'Neu' }).click();
     await page.getByRole('button', { name: /Strichcode der Karte scannen/ }).click();
-    const form = page.getByRole('dialog', { name: 'Kundenkarte' });
+    const form = pane(page, 'Kundenkarte');
     await expect(form.getByText('Strichcode erkannt.')).toBeVisible({ timeout: 15_000 });
     await expect(form.getByLabel('Nummer')).toHaveValue('A1 B2.$');
     await form.getByLabel('Name').fill('Verein');
@@ -275,7 +286,7 @@ test.describe('Tresor: Karten und Tickets', () => {
     await page.getByTestId('ticket-picture').setInputFiles({ name: 'leer.png', mimeType: 'image/png', buffer: await shot(false) });
     await expect(page.getByText('In diesem Bild hat Aregoland keinen QR-Code gefunden. Nimm ein Bild, auf dem der Code ganz und scharf zu sehen ist.')).toBeVisible();
     await page.getByTestId('ticket-picture').setInputFiles({ name: 'ticket.png', mimeType: 'image/png', buffer: await shot(true) });
-    const form = page.getByRole('dialog', { name: 'Ticket' });
+    const form = pane(page, 'Ticket');
     await expect(form.getByText('QR-Code erkannt.')).toBeVisible();
     await form.getByLabel('Was').fill('Die Ärzte');
     await form.getByRole('button', { name: 'Speichern' }).click();
@@ -289,12 +300,12 @@ test.describe('Tresor: Karten und Tickets', () => {
     await mount(page);
     // The gear opens Tresor-Einstellungen in the browser too — with the card „Filter".
     await host(page).getByRole('button', { name: 'Tresor-Einstellungen' }).click();
-    const settings = page.getByRole('dialog', { name: 'Tresor-Einstellungen' });
+    const settings = pane(page, 'Tresor-Einstellungen');
     await expect(settings.getByText('Was im Filter-Menü steht. Eigene Filter legst du selbst an.')).toBeVisible();
     await expect(settings.getByRole('switch', { name: 'Alle im Menü zeigen' })).toBeDisabled();
     await settings.getByRole('switch', { name: 'Tickets im Menü zeigen' }).click();
     await settings.getByRole('button', { name: 'Neuer Filter' }).click();
-    const sheet = page.getByRole('dialog', { name: 'Neuer Filter' });
+    const sheet = pane(page, 'Neuer Filter');
     await sheet.getByRole('button', { name: 'Speichern' }).click();
     await expect(sheet.getByText('Gib dem Filter einen Namen.')).toBeVisible();
     await sheet.getByLabel('Name').fill('Arbeit');
@@ -318,12 +329,12 @@ test.describe('Tresor: Karten und Tickets', () => {
     // „Filter bearbeiten …" leads to the settings; deleting the filter keeps its entries.
     await host(page).getByRole('button', { name: 'Filter: Arbeit' }).click();
     await page.getByRole('menuitem', { name: 'Filter bearbeiten …' }).click();
-    await page.getByRole('dialog', { name: 'Tresor-Einstellungen' }).getByRole('button', { name: 'Arbeit bearbeiten' }).click();
-    await page.getByRole('dialog', { name: 'Filter bearbeiten' }).getByRole('button', { name: 'Löschen' }).click();
+    await pane(page, 'Tresor-Einstellungen').getByRole('button', { name: 'Arbeit bearbeiten' }).click();
+    await pane(page, 'Filter bearbeiten').getByRole('button', { name: 'Löschen' }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Löschen' }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: /löschen/i }).last().click();
-    await expect(page.getByRole('dialog', { name: 'Tresor-Einstellungen' }).getByText('0 eingebaut · 0 eigene')).toHaveCount(0);
-    await page.getByRole('dialog', { name: 'Tresor-Einstellungen' }).getByRole('button', { name: 'Schließen' }).first().click();
+    await expect(pane(page, 'Tresor-Einstellungen').getByText('0 eingebaut · 0 eigene')).toHaveCount(0);
+    await pane(page, 'Tresor-Einstellungen').getByRole('button', { name: 'Schließen' }).first().click();
     await expect(host(page).getByRole('button', { name: 'Filter: Alle' })).toBeVisible();
     expect(await cardNames(page)).toContain('Payback');
     await expect(host(page).locator('li', { hasText: 'GitHub' })).toHaveCount(1);

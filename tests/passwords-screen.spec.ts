@@ -1,4 +1,15 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
+
+/**
+ * 4873 (0.1.120): on a wide window an opened entry, card or form stands as a
+ * column of the Tresor (a named region), on a narrow one as today's dialog.
+ */
+function pane(page: Page, name?: string): Locator {
+  return name
+    ? page.getByRole('dialog', { name }).or(page.getByRole('region', { name }))
+    : page.getByRole('dialog').or(page.locator('[data-column-window]'));
+}
+
 
 /**
  * Der Passwort-Tresor (597, `Tresor-597.html`) an der echt gerenderten Oberfläche.
@@ -84,7 +95,7 @@ test.describe('Tresor', () => {
   test('Eintrag: Passwort verborgen, Code stimmt mit RFC 6238', async ({ page }) => {
     await mount(page);
     await host(page).getByRole('button', { name: /^GitHub/ }).first().click();
-    const dialog = page.getByRole('dialog');
+    const dialog = pane(page);
     await expect(dialog.getByText('v9#Qe2!mTz7Lr4xW')).toHaveCount(0);
     await dialog.getByRole('button', { name: 'Passwort anzeigen' }).click();
     await expect(dialog.getByText('v9#Qe2!mTz7Lr4xW')).toBeVisible();
@@ -101,7 +112,7 @@ test.describe('Tresor', () => {
     await mount(page);
     await host(page).getByRole('button', { name: 'Neu' }).click();
     await page.getByRole('button', { name: /Neues Passwort/ }).click();
-    const form = page.getByRole('dialog', { name: 'Neuer Eintrag' });
+    const form = pane(page, 'Neuer Eintrag');
     await form.getByRole('button', { name: 'Speichern' }).click();
     await expect(form.getByText('Gib dem Eintrag einen Namen.')).toBeVisible();
     await form.getByLabel('Name', { exact: true }).fill('Posteo');
@@ -119,7 +130,7 @@ test.describe('Tresor', () => {
     await mount(page);
     await host(page).getByRole('button', { name: 'Neu' }).click();
     await page.getByRole('button', { name: /Schlüssel eintippen/ }).click();
-    const sheet = page.getByRole('dialog');
+    const sheet = pane(page);
     await sheet.getByLabel('Dienst').fill('Hetzner');
     await sheet.getByLabel('Schlüssel').fill('JBSW Y3DP EHPK 3PX1');
     await sheet.getByRole('button', { name: 'Speichern' }).click();
@@ -133,8 +144,8 @@ test.describe('Tresor', () => {
   test('Löschen fragt zweimal', async ({ page }) => {
     await mount(page);
     await host(page).getByRole('button', { name: /^Sparkasse/ }).first().click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Bearbeiten' }).click();
-    const form = page.getByRole('dialog', { name: 'Eintrag bearbeiten' });
+    await pane(page).getByRole('button', { name: 'Bearbeiten' }).click();
+    const form = pane(page, 'Eintrag bearbeiten');
     await form.getByRole('button', { name: 'Löschen' }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Löschen' }).click();
     const names1 = await page.evaluate(async (m) => (await import(m)).names(), MODUL);

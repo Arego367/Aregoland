@@ -49,7 +49,9 @@ async function openAlltag(page: Page): Promise<void> {
 test('a photo added in „Neue Aufgabe" stands on the card and again in „Aufgabe bearbeiten"', async ({ page }) => {
   await openAlltag(page);
   await page.getByRole('button', { name: 'Neue Aufgabe' }).click();
-  await page.getByRole('textbox').first().fill('Mit Foto');
+  // 4873 (0.1.120): on a wide window the task page stands beside the day view,
+  // which stays usable — so the title field is the task page's, not the first on the page.
+  await page.locator('[data-task-page]').getByRole('textbox').first().fill('Mit Foto');
   await expect(page.getByText('Fotos (optional)')).toBeVisible();
   await page.locator('input[type=file][accept="image/*"]').first().setInputFiles({ name: 'zimmer.png', mimeType: 'image/png', buffer: png() });
   await expect(page.getByRole('button', { name: 'Entfernen' })).toHaveCount(1);

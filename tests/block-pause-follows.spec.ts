@@ -116,7 +116,9 @@ test('Cancelling the form after „Ja, pausieren" makes no pause', async ({ page
   await page.getByRole('button', { name: 'Neuer Termin' }).first().click();
   await page.getByRole('button', { name: 'Ja, pausieren' }).click();
   // The form is a page since 3693 (0.1.113): its header's back closes it.
-  await page.getByRole('button', { name: 'Zurück', exact: true }).click();
+  // 4873 (0.1.120): on a wide window it stands as a column beside the day
+  // view — its back is the rightmost one.
+  await page.getByRole('button', { name: 'Zurück', exact: true }).last().click();
   await expect(page.getByRole('button', { name: 'Termin erstellen' })).toHaveCount(0);
   expect(await pauses(page)).toEqual([]);
 });

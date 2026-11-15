@@ -236,7 +236,9 @@ test.describe('Haus-Suche im Kopf-Menü (1154)', () => {
     await page.getByRole('menuitem', { name: /Häuser entdecken/i }).click();
     await expect(page.getByPlaceholder('Haus suchen…')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Zurück' }).click();
+    // 4873 (0.1.120): on a wide window Discover stands beside the list — its
+    // „Zurück" is the one in the rightmost column.
+    await page.getByRole('button', { name: 'Zurück' }).last().click();
     await expect(page.getByRole('button', { name: 'Menü' })).toBeVisible();
     await expect(page.getByText('Noch kein Haus')).toBeVisible();
   });
