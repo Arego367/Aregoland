@@ -426,6 +426,14 @@
       "declaredIn": "src/app/lib/privacy-visibility.ts"
     },
     {
+      "name": "aregoland_app_setting_at_unknown_call_policy",
+      "family": false,
+      "reach": {
+        "stays": "transport"
+      },
+      "declaredIn": "src/app/lib/menschen-unknown.ts"
+    },
+    {
       "name": "aregoland_app_setting_at_unknown_policy",
       "family": false,
       "reach": {
@@ -4234,6 +4242,15 @@
         "stays": "device"
       },
       "declaredIn": "src/app/lib/transfer-gate.ts"
+    },
+    {
+      "name": "aregoland_unknown_call_policy",
+      "family": false,
+      "reach": {
+        "travels": "pot",
+        "pot": "setting_unknown_call_policy"
+      },
+      "declaredIn": "src/app/lib/menschen-unknown.ts"
     },
     {
       "name": "aregoland_unknown_policy",

@@ -39,6 +39,20 @@ const UNKNOWN_POLICY_KEY = localKey("aregoland_unknown_policy", { travels: "pot"
 
 export const UNKNOWN_POLICY_CHANGED_EVENT = "aregoland-unknown-policy-changed";
 
+/**
+ * 4936o: the calls from strangers have their own rule (Aras 4936g/4936i:
+ * messages allowed but no calls, or the other way round). Until it is set, the
+ * stored messages value counts for calls too — one rule held both before. It
+ * travels like the messages rule; the core reads it (`unknownCalls`).
+ */
+const UNKNOWN_CALL_POLICY_KEY = localKey("aregoland_unknown_call_policy", { travels: "pot", pot: "setting_unknown_call_policy" });
+
+/** Änderungs-Stempel der Anruf-Regel (4936o), wie der der Nachrichten-Regel. */
+export const UNKNOWN_CALL_POLICY_SYNC_AT_KEY = localKey("aregoland_app_setting_at_unknown_call_policy", {
+  stays: "transport",
+  why: "Änderungs-Stempel dieses Wert-Topfs; der Wert reist, der Stempel ist Buchhaltung des Verteilers auf diesem Gerät.",
+});
+
 /** Änderungs-Stempel der Regel; zeigt zugleich, ob dieses Gerät schon abgeglichen hat. */
 export const UNKNOWN_POLICY_SYNC_AT_KEY = localKey("aregoland_app_setting_at_unknown_policy", {
   stays: "transport",
@@ -70,6 +84,34 @@ function notifyUnknownPolicy(): void {
 // Declared here for the door list (card 0.78); the core names the keys itself.
 void UNKNOWN_POLICY_KEY;
 void UNKNOWN_POLICY_SYNC_AT_KEY;
+void UNKNOWN_CALL_POLICY_KEY;
+void UNKNOWN_CALL_POLICY_SYNC_AT_KEY;
+
+/**
+ * 4936o — „Anrufe von Unbekannten": the rule for a stranger's call, on its
+ * own beside the messages rule ({@link loadUnknownPolicy}). Never set → the
+ * stored messages value, else the same default (off from 12). A stranger's
+ * call still needs the self-unlock as well ({@link strangerCallsAllowed}).
+ */
+export function loadUnknownCallPolicy(): UnknownPolicy {
+  return peopleAsk<UnknownPolicy>("menschen", { q: "unknownCalls", self: isChildSelfDetermined() });
+}
+
+export function setUnknownCallPolicy(p: UnknownPolicy): void {
+  peopleAct("menschen", { op: "setUnknownCalls", value: p });
+  notifyUnknownPolicy();
+}
+
+/** The calls rule as this device set it — `null`: never set here (the pot then carries nothing). */
+export function readUnknownCallPolicySetting(): UnknownPolicy | null {
+  return peopleAsk<UnknownPolicy | null>("menschen", { q: "unknownCallsSetting" });
+}
+
+/** Receiving side of the calls pot — the same first-sync rule as {@link internalApplyUnknownPolicy}. */
+export function internalApplyUnknownCallPolicy(value: unknown): void {
+  const { set } = peopleAct<{ set: boolean }>("menschen", { op: "applyUnknownCalls", value: JSON.stringify(value) ?? "null" });
+  if (set) notifyUnknownPolicy();
+}
 
 /** Die Regel, wie sie hier liegt — `null`: auf diesem Gerät nie gesetzt. */
 export function readUnknownPolicySetting(): UnknownPolicy | null {
@@ -213,8 +255,9 @@ export function shouldDropContactRequestFrom(deviceId: string): boolean {
  * Default NEIN: Anruf ist für ALLE kontakte-only (Aras 550n/550q — „ohne Kontakte
  * gibts kein Anruf", gilt für Kind UND Erwachsene). Nur ein Konto, das die
  * Fremd-Erreichbarkeit SELBST freigeschaltet hat, lässt Fremde durch — und das
- * geht ausschließlich ab EUDI-verbürgtem FSK 16 mit dem Schalter „Anfragen
- * erlauben" ({@link loadContactRequestPolicy}). Der globale Live-Gang-Hebel
+ * geht ausschließlich ab EUDI-verbürgtem FSK 16 mit dem Schalter „Anrufe von
+ * Unbekannten" ({@link loadUnknownCallPolicy}; bis 4936o war es „Anfragen
+ * erlauben"). Der globale Live-Gang-Hebel
  * ({@link canSelfUnlockReachability}) steuert, ob die Selbst-Freischaltung
  * überhaupt greift: in der Testphase AN (jetzt testbar), zum offiziellen Start
  * AUS — dann ist JEDER strikt contacts-only.
@@ -222,6 +265,11 @@ export function shouldDropContactRequestFrom(deviceId: string): boolean {
  * 2952jn: Die Kontakt-Anfrage selbst hängt NICHT mehr an diesem Riegel — der
  * Schalter ist ab 12 für jeden bedienbar ({@link shouldDropContactRequestFrom}).
  * Der Anruf eines Fremden bleibt bei EUDI-FSK 16 + Live-Gang-Hebel.
+ *
+ * 4936o: the second condition is the calls rule of its own, so messages and
+ * calls from strangers are allowed or blocked each on its own. A stranger's
+ * call frame is no longer dropped by the messages rule (p2p-manager
+ * `handleFrame`) — this gate decides it, on both signal ways.
  */
 export function strangerCallsAllowed(): boolean {
   return gateFrom("strangerCalls", "", gateInputs("", null));

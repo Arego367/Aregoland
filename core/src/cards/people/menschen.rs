@@ -12,9 +12,11 @@
 //! * the per-house list settings `aregoland_room_floating` (4.6/4.7,
 //!   1021h/1021i) with their notification mode: an old „all" without the mark
 //!   of a choice reads as the default (873i);
-//! * the stranger rule `aregoland_unknown_policy` (4.12, 1146b): its default
-//!   follows the request switch's (2943bv), and at a device's first sync
-//!   „block" wins on either side (1685);
+//! * the stranger rules (4.12): messages `aregoland_unknown_policy` (1146b)
+//!   and, since 4936o, calls `aregoland_unknown_call_policy` — two switches,
+//!   each on its own; a calls rule never set carries the stored messages
+//!   value over. Their default follows the request switch's (2943bv), and at
+//!   a device's first sync „block" wins on either side (1685);
 //! * who is an unknown sender — neither a direct contact nor a PROVEN further
 //!   device of one (1650, never a claimed one), seen from a further own
 //!   identity only that identity's contacts count (3301 H4e) — and the four
@@ -59,6 +61,10 @@ pub enum MenschenAction {
     SetUnknown { value: String },
     /// `internalApplyUnknownPolicy(value)` — value as JSON text.
     ApplyUnknown { value: String },
+    /// `setUnknownCallPolicy(p)` (4936o).
+    SetUnknownCalls { value: String },
+    /// `internalApplyUnknownCallPolicy(value)` — value as JSON text (4936o).
+    ApplyUnknownCalls { value: String },
 }
 
 #[derive(Debug, Clone)]
@@ -77,6 +83,10 @@ pub enum MenschenQuery {
     Unknown { self_: bool },
     /// `readUnknownPolicySetting()`.
     UnknownSetting {},
+    /// `loadUnknownCallPolicy()` (4936o) — `self_` as for `Unknown`.
+    UnknownCalls { self_: bool },
+    /// `readUnknownCallPolicySetting()` — this device's own calls value only (4936o).
+    UnknownCallsSetting {},
     /// `unknownSenderFrom` / `gateFrom`: `kind` = `unknown` or a gate.
     Gate { kind: String, id: String, me: Option<String>, input: GateIn },
 }
@@ -301,8 +311,46 @@ fn unknown_policy(cx: &Context, self_: bool) -> Result<String, CoreError> {
     if let Some(s) = unknown_setting(cx) {
         return Ok(s.into());
     }
+    stranger_default(cx, self_)
+}
+
+fn stranger_default(cx: &Context, self_: bool) -> Result<String, CoreError> {
     let d = super::policy::query(cx, super::policy::PolicyQuery::Default { self_ })?;
     Ok(d.as_str().unwrap_or("allow").to_string())
+}
+
+/// 4936o: the calls rule as stored on this device — its own key only.
+fn unknown_call_own(cx: &Context) -> Option<&'static str> {
+    match js::read(cx, &keys::AREGOLAND_UNKNOWN_CALL_POLICY).as_deref() {
+        Some("block") => Some("block"),
+        Some("allow") => Some("allow"),
+        _ => None,
+    }
+}
+
+/// The calls rule in force: its own value, else the stored messages value
+/// (until 4936o one rule held both — what a person chose carries over).
+fn unknown_call_setting(cx: &Context) -> Option<&'static str> {
+    unknown_call_own(cx).or_else(|| unknown_setting(cx))
+}
+
+fn unknown_call_policy(cx: &Context, self_: bool) -> Result<String, CoreError> {
+    if let Some(s) = unknown_call_setting(cx) {
+        return Ok(s.into());
+    }
+    stranger_default(cx, self_)
+}
+
+/// A pot value from another own device, by the first-sync rule (1685): at a
+/// device's first sync „block" wins on either side, afterwards the last set.
+fn apply_rule(value: &str, synced: bool, local: Option<&'static str>) -> Result<Option<&'static str>, CoreError> {
+    let value = match js::parse(value)? {
+        Jv::Str(s) if js::is_text(Some(&Jv::Str(s.clone())), "allow") => "allow",
+        Jv::Str(s) if js::is_text(Some(&Jv::Str(s.clone())), "block") => "block",
+        _ => return Ok(None),
+    };
+    let next = if synced || local != Some("block") { value } else { "block" };
+    Ok(if Some(next) == local { None } else { Some(next) })
 }
 
 fn request_policy(cx: &Context, self_: bool) -> Result<String, CoreError> {
@@ -347,7 +395,9 @@ fn unknown_sender(cx: &Context, id: &str, me: Option<&str>, i: &GateIn) -> Resul
 fn gate(cx: &Context, kind: &str, id: &str, me: Option<&str>, i: &GateIn) -> Result<Gate, CoreError> {
     let stranger_calls = |cx: &Context| -> Result<Gate, CoreError> {
         let Some(can) = i.can_self else { return Ok(Gate::Need("canSelf")) };
-        Ok(Gate::Is(can && request_policy(cx, i.self_)? == "allow"))
+        // 4936o: the calls switch of its own — no longer the request switch
+        // (2952jn); the self-unlock (EUDI 16 + the launch lever, 550q) stays.
+        Ok(Gate::Is(can && unknown_call_policy(cx, i.self_)? == "allow"))
     };
     match kind {
         "unknown" => unknown_sender(cx, id, me, i),
@@ -449,18 +499,20 @@ pub fn act(cx: &Context, a: MenschenAction) -> Result<Value, CoreError> {
             Value::Null
         }
         MenschenAction::ApplyUnknown { value } => {
-            let value = match js::parse(&value)? {
-                Jv::Str(s) if js::is_text(Some(&Jv::Str(s.clone())), "allow") => "allow",
-                Jv::Str(s) if js::is_text(Some(&Jv::Str(s.clone())), "block") => "block",
-                _ => return Ok(json!({ "set": false })),
-            };
             let synced = js::read(cx, &keys::AREGOLAND_APP_SETTING_AT_UNKNOWN_POLICY).is_some_and(|r| !r.is_empty());
-            let local = unknown_setting(cx);
-            let next = if synced || local != Some("block") { value } else { "block" };
-            if Some(next) == local {
-                return Ok(json!({ "set": false }));
-            }
+            let Some(next) = apply_rule(&value, synced, unknown_setting(cx))? else { return Ok(json!({ "set": false })) };
             js::write(cx, &keys::AREGOLAND_UNKNOWN_POLICY, next);
+            json!({ "set": true })
+        }
+        MenschenAction::SetUnknownCalls { value } => {
+            js::write(cx, &keys::AREGOLAND_UNKNOWN_CALL_POLICY, &value);
+            Value::Null
+        }
+        MenschenAction::ApplyUnknownCalls { value } => {
+            let synced = js::read(cx, &keys::AREGOLAND_APP_SETTING_AT_UNKNOWN_CALL_POLICY).is_some_and(|r| !r.is_empty());
+            // The value in force here counts for the first sync, the carried-over one included.
+            let Some(next) = apply_rule(&value, synced, unknown_call_setting(cx))? else { return Ok(json!({ "set": false })) };
+            js::write(cx, &keys::AREGOLAND_UNKNOWN_CALL_POLICY, next);
             json!({ "set": true })
         }
     })
@@ -488,6 +540,8 @@ pub fn query(cx: &Context, q: MenschenQuery) -> Result<Value, CoreError> {
         MenschenQuery::Room { id } => json!(room_of(&rooms(cx), &id)?.text()),
         MenschenQuery::Unknown { self_ } => json!(unknown_policy(cx, self_)?),
         MenschenQuery::UnknownSetting {} => json!(unknown_setting(cx)),
+        MenschenQuery::UnknownCalls { self_ } => json!(unknown_call_policy(cx, self_)?),
+        MenschenQuery::UnknownCallsSetting {} => json!(unknown_call_own(cx)),
         MenschenQuery::Gate { kind, id, me, input } => match gate(cx, &kind, &id, me.as_deref(), &input)? {
             Gate::Is(b) => json!(b),
             Gate::Need(what) => json!({ "need": what }),

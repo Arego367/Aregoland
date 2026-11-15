@@ -112,7 +112,7 @@ const MATCHES: [unknown, unknown, string[] | null][] = [
 
 // ── people-menschen-settings.json ───────────────────────────────────────────
 
-const SETTINGS_KEYS = ['aregoland_group_settings', 'aregoland_room_floating', 'aregoland_unknown_policy', 'aregoland_app_setting_at_unknown_policy'] as const;
+const SETTINGS_KEYS = ['aregoland_group_settings', 'aregoland_room_floating', 'aregoland_unknown_policy', 'aregoland_app_setting_at_unknown_policy', 'aregoland_unknown_call_policy', 'aregoland_app_setting_at_unknown_call_policy'] as const;
 const G1 = 'group-abc';
 const G2 = 'fg-def';
 
@@ -219,11 +219,48 @@ const SETTINGS: Scenario[] = [
       { op: 'uRead' },
     ],
   },
+  {
+    // 4936o: the calls rule of its own; never set, the stored messages value counts.
+    name: 'stranger calls rule',
+    steps: [
+      { op: 'cLoad' },
+      { op: 'cRead' },
+      { op: 'uSet', value: 'allow' },
+      { op: 'cLoad' },
+      { op: 'cRead' },
+      { op: 'cSet', value: 'block' },
+      { op: 'cLoad' },
+      { op: 'uLoad' },
+      { op: 'cRead' },
+      { op: 'uSet', value: 'block' },
+      { op: 'cSet', value: 'allow' },
+      { op: 'cLoad' },
+      { op: 'uLoad' },
+      { op: 'raw', key: 'aregoland_unknown_call_policy', value: 'ALLOW' },
+      { op: 'cRead' },
+      { op: 'cLoad' },
+      // First sync: „block" wins on either side — the carried-over one too.
+      { op: 'raw', key: 'aregoland_unknown_call_policy', value: null },
+      { op: 'raw', key: 'aregoland_unknown_policy', value: 'block' },
+      { op: 'cApply', value: 'allow' },
+      { op: 'raw', key: 'aregoland_unknown_policy', value: null },
+      { op: 'cApply', value: 'allow' },
+      { op: 'cApply', value: 'block' },
+      // After the first sync, the last value wins.
+      { op: 'raw', key: 'aregoland_app_setting_at_unknown_call_policy', value: '2026-11-15T12:00:00.000Z' },
+      { op: 'cApply', value: 'allow' },
+      { op: 'cApply', value: 'allow' },
+      { op: 'cApply', value: 'nonsense' },
+      { op: 'cApply', value: null },
+      { op: 'cLoad' },
+      { op: 'uLoad' },
+    ],
+  },
 ];
 
 // ── people-menschen-gates.json ──────────────────────────────────────────────
 
-const GATE_KEYS = ['aregoland_contacts', 'aregoland_blocked', 'aregoland_unknown_policy', 'aregoland_contact_request_policy'] as const;
+const GATE_KEYS = ['aregoland_contacts', 'aregoland_blocked', 'aregoland_unknown_policy', 'aregoland_unknown_call_policy', 'aregoland_contact_request_policy'] as const;
 
 const GATES: Scenario[] = [
   {
@@ -266,6 +303,19 @@ const GATES: Scenario[] = [
         { op: 'gate', kind, id: X1, canSelf: true },
         { op: 'gate', kind, id: D1, canSelf: false, persons: persons([roster(C1, [dev(C1), dev(D1)], [C1, D1])]) },
       ]),
+      // 4936o: messages and calls each on their own — calls allowed, messages blocked …
+      { op: 'raw', key: 'aregoland_unknown_call_policy', value: 'allow' },
+      ...(['dropUnknown', 'dropRequest', 'strangerCalls', 'dropIncoming'] as const).flatMap((kind) => [
+        { op: 'gate', kind, id: X1, canSelf: false },
+        { op: 'gate', kind, id: X1, canSelf: true },
+      ]),
+      // … and the other way round; the request switch no longer opens calls.
+      { op: 'raw', key: 'aregoland_unknown_policy', value: 'allow' },
+      { op: 'raw', key: 'aregoland_unknown_call_policy', value: 'block' },
+      ...(['dropUnknown', 'strangerCalls', 'dropIncoming'] as const).flatMap((kind) => [
+        { op: 'gate', kind, id: X1, canSelf: true },
+      ]),
+      { op: 'raw', key: 'aregoland_unknown_call_policy', value: null },
       { op: 'raw', key: 'aregoland_unknown_policy', value: 'allow' },
       { op: 'raw', key: 'aregoland_contact_request_policy', value: 'block' },
       { op: 'raw', key: 'aregoland_blocked', value: j([C1]) },
@@ -401,10 +451,14 @@ export const menschenSettings = {
           case 'uRead': return { ret: text(unknown.readUnknownPolicySetting()) };
           case 'uSet': unknown.setUnknownPolicy(step.value as 'block'); return { ret: null };
           case 'uApply': unknown.internalApplyUnknownPolicy(step.value); return { ret: null };
+          case 'cLoad': { const inn = give({ self: isChildSelfDetermined() }); return { in: inn, ret: text(unknown.loadUnknownCallPolicy()) }; }
+          case 'cRead': return { ret: text(unknown.readUnknownCallPolicySetting()) };
+          case 'cSet': unknown.setUnknownCallPolicy(step.value as 'block'); return { ret: null };
+          case 'cApply': unknown.internalApplyUnknownCallPolicy(step.value); return { ret: null };
           default: throw new Error(`people vectors: no op ${step.op}`);
         }
       });
-      return { about: 'People: the per-group and per-house list settings, the stranger rule (3882x)', scenarios };
+      return { about: 'People: the per-group and per-house list settings, the stranger rules for messages and calls (3882x, 4936o)', scenarios };
     });
   },
   async check(doc: Awaited<ReturnType<typeof menschenSettings.build>>): Promise<string[]> {

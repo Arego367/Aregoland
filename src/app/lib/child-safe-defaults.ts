@@ -27,7 +27,7 @@ import { loadIdentity } from "@/app/auth/identity";
 import { loadFskLevel } from "@/app/lib/child-lock";
 import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { setContactRequestPolicy } from "@/app/lib/contact-request-policy";
-import { setUnknownPolicy } from "@/app/lib/menschen-unknown";
+import { setUnknownCallPolicy, setUnknownPolicy } from "@/app/lib/menschen-unknown";
 import { saveNotifContentSettings, type NotifContentSettings } from "@/app/lib/notif-content";
 import { saveNotifSettings, type NotifSettings } from "@/app/lib/notif-settings";
 import { PUSH_TRIGGER_KEYS, savePushTriggerSettings, type PushTriggerSettings } from "@/app/lib/push-triggers";
@@ -101,8 +101,10 @@ export async function resetToSafeChildDefaults(): Promise<SafeDefaultsResult> {
 
   const identity = loadIdentity();
 
-  // 4) Keine Pakete von Unbekannten (clientseitiger P2P-Drop).
+  // 4) Keine Nachrichten und keine Anrufe von Unbekannten (clientseitiger
+  // P2P-Drop; seit 4936o zwei Regeln).
   setUnknownPolicy("block");
+  setUnknownCallPolicy("block");
 
   // 5) Keine Kontakt-Anfragen von Unbekannten (server-seitig, signiert) — only
   // from 12, where the child decides its own contacts. Below 12 a stranger's

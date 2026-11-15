@@ -113,8 +113,15 @@ const selbst = (level) => ({ level, verified: level > 0, verifiedAt: null, metho
 {
   welt({ policy: 'allow', fsk: selbst(16) });
   ok(strangerCallsAllowed() === false, 'C1 selbst gewählte 16 + Anfragen erlaubt: der Fremde klingelt trotzdem nicht');
+  // 4936o: calls from strangers have their own switch — „Anfragen erlauben"
+  // no longer opens them; „Anrufe von Unbekannten" does (with EUDI 16).
   welt({ policy: 'allow', fsk: { level: 16, verified: true, verifiedAt: null, method: 'eudi' } });
-  ok(strangerCallsAllowed() === true, 'C2 EUDI-16 + Anfragen erlaubt: der Fremd-Anruf ist freigeschaltet (Gegenprobe)');
+  ok(strangerCallsAllowed() === false, 'C2 EUDI-16 + Anfragen erlaubt allein: der Fremde klingelt nicht (4936o)');
+  store.set('aregoland_unknown_call_policy', 'allow');
+  ok(strangerCallsAllowed() === true, 'C3 EUDI-16 + Anrufe von Unbekannten erlaubt: der Fremd-Anruf ist freigeschaltet (Gegenprobe)');
+  welt({ policy: 'block', fsk: selbst(16) });
+  store.set('aregoland_unknown_call_policy', 'allow');
+  ok(strangerCallsAllowed() === false, 'C4 selbst gewählte 16 + Anrufe erlaubt: ohne EUDI klingelt der Fremde nicht');
 }
 
 // ── D. Der Kinder-Reset nimmt einem Kind unter 12 nicht den Verwalter-Weg ──────

@@ -106,6 +106,19 @@ fn menschen_settings_replay() {
                 assert_eq!(a["set"] == json!(true), events == 1, "{name} step {i}: the change event follows a write");
                 Value::Null
             }
+            // 4936o: the calls rule.
+            "cLoad" => rec(thrown(r.ask("menschen", json!({ "q": "unknownCalls", "self": st["in"]["self"] })))),
+            "cRead" => rec(thrown(r.ask("menschen", json!({ "q": "unknownCallsSetting" })))),
+            "cSet" => {
+                r.act("menschen", json!({ "op": "setUnknownCalls", "value": st["value"] })).unwrap();
+                assert_eq!(events, 1, "{name} step {i}: setting always tells");
+                Value::Null
+            }
+            "cApply" => {
+                let a = r.act("menschen", json!({ "op": "applyUnknownCalls", "value": st["value"].to_string() })).unwrap();
+                assert_eq!(a["set"] == json!(true), events == 1, "{name} step {i}: the change event follows a write");
+                Value::Null
+            }
             other => panic!("no op {other}"),
         }
     });

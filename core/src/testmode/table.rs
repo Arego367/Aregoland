@@ -147,6 +147,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.seal-key-open", "connection", &[], &["2.5.8", "6.7", "6.74"], &["target", "guardian", "join", "cloud"], None),
     row("connection.no-directory", "connection", &[], &["2.4.6"], &["bare", "search"], None),
     row("connection.request-switch", "connection", &[], &["4.30"], &["read", "gate"], None),
+    // 4936o: messages and calls from strangers, each its own rule; read only, nothing is set.
+    row("connection.stranger-rules", "connection", &[], &["4.12"], &["carry", "messages", "calls"], None),
     row("connection.child-anchor-gate", "connection", &["partner"], &["2.5.20"], &["partners", "refused"], None),
     row("connection.young-join", "connection", &[], &["6.91"], &["level", "refused"], None),
     row("connection.eudi-sandbox", "connection", &[], &["2.4.13c"], &["info", "csr"], None),

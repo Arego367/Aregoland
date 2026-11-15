@@ -117,7 +117,8 @@ import { deviceCertHintCase } from '@/app/lib/device-cert-hint';
 import { actsForFounder, isFounderDevice } from '@/app/lib/founder-acting';
 import { proofHeaders } from '@/app/lib/proof-headers';
 import { fetchChildAccountAnchor, type ChildAccountAnchorResult } from '@/app/lib/child-account-anchor';
-import { SELF_DETERMINATION_FSK } from '@/app/lib/child-lock';
+import { SELF_DETERMINATION_FSK, canSelfUnlockReachability } from '@/app/lib/child-lock';
+import { loadUnknownCallPolicy, loadUnknownPolicy, readUnknownCallPolicySetting, readUnknownPolicySetting, shouldDropFromUnknown, shouldDropIncomingFrom, strangerCallsAllowed } from '@/app/lib/menschen-unknown';
 import { DEFAULT_COLOR_ROW, READY_COLORS, colorOfToned, eventColorPaint, eventColorTint, inkFor, shortColorName, toEventColor, toneAndColor } from '@/app/lib/event-colors';
 import { spaceSurfacePaint } from '@/app/lib/space-text-color';
 import { sanitizeSpaceLook } from '@/app/lib/space-look';
@@ -3855,6 +3856,42 @@ const requestSwitch = scenarioOf({
       } else if (!res.ok) {
         throw new Error(`die eigene Stellung wurde nicht angenommen (${String(error ?? res.status)})`);
       }
+    });
+  },
+});
+
+/**
+ * 4936o (card 4.12): messages and calls from strangers are two rules. On this
+ * device's own stored state: a calls rule never set carries the messages
+ * value; a stranger's packet falls under the messages rule, a stranger's call
+ * under the calls rule (and the self-unlock) — each gate follows its own rule
+ * and not the other. Read only: setting a rule would travel to the sister
+ * devices. Nothing leaves the device.
+ */
+const strangerRules = scenarioOf({
+  id: 'connection.stranger-rules',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    await whenCards();
+    // An id that is nobody's: 32 random bytes, no contact, no device of one.
+    const stranger = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join('');
+    const messages = loadUnknownPolicy();
+    const calls = loadUnknownCallPolicy();
+    await ctx.step('carry', async () => {
+      if (readUnknownCallPolicySetting() === null && readUnknownPolicySetting() !== null && calls !== messages) {
+        throw new Error(`calls rule never set, but it reads ${calls} while the stored messages rule is ${messages}`);
+      }
+    });
+    await ctx.step('messages', async () => {
+      const dropped = shouldDropFromUnknown(stranger);
+      if (dropped !== (messages === 'block')) throw new Error(`messages rule ${messages}, a stranger's packet ${dropped ? 'dropped' : 'let through'}`);
+    });
+    await ctx.step('calls', async () => {
+      const want = canSelfUnlockReachability() && calls === 'allow';
+      const allowed = strangerCallsAllowed();
+      if (allowed !== want) throw new Error(`calls rule ${calls} (self-unlock ${canSelfUnlockReachability() ? 'on' : 'off'}), stranger calls ${allowed ? 'allowed' : 'refused'}; messages rule ${messages}`);
+      const dropped = shouldDropIncomingFrom(stranger);
+      if (dropped !== !want) throw new Error(`a stranger's call ${dropped ? 'dropped' : 'let through'} while stranger calls are ${want ? 'allowed' : 'refused'}`);
     });
   },
 });
@@ -8145,6 +8182,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   sealKeyOpen,
   noDirectory,
   requestSwitch,
+  strangerRules,
   childAnchorGate,
   youngJoin,
   eudiSandbox,

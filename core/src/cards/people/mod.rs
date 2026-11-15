@@ -390,6 +390,8 @@ fn read_action(v: Value) -> Result<PeopleAction, String> {
         ("menschen", "setRoom") => PeopleAction::Menschen(menschen::MenschenAction::SetRoom { id: m.string("id")?, patch: m.string("patch")? }),
         ("menschen", "setUnknown") => PeopleAction::Menschen(menschen::MenschenAction::SetUnknown { value: m.string("value")? }),
         ("menschen", "applyUnknown") => PeopleAction::Menschen(menschen::MenschenAction::ApplyUnknown { value: m.string("value")? }),
+        ("menschen", "setUnknownCalls") => PeopleAction::Menschen(menschen::MenschenAction::SetUnknownCalls { value: m.string("value")? }),
+        ("menschen", "applyUnknownCalls") => PeopleAction::Menschen(menschen::MenschenAction::ApplyUnknownCalls { value: m.string("value")? }),
         ("persons", "kids") => PeopleAction::Persons(persons::PersonsAction::Kids { ids: opt_strings(&mut m, "ids")?.unwrap_or_default() }),
         (p, o) => return Err(format!("people action: unknown variant `{p}.{o}`")),
     };
@@ -521,6 +523,8 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("menschen", "room") => PeopleQuery::Menschen(menschen::MenschenQuery::Room { id: m.string("id")? }),
         ("menschen", "unknown") => PeopleQuery::Menschen(menschen::MenschenQuery::Unknown { self_: m.bool("self")? }),
         ("menschen", "unknownSetting") => PeopleQuery::Menschen(menschen::MenschenQuery::UnknownSetting {}),
+        ("menschen", "unknownCalls") => PeopleQuery::Menschen(menschen::MenschenQuery::UnknownCalls { self_: m.bool("self")? }),
+        ("menschen", "unknownCallsSetting") => PeopleQuery::Menschen(menschen::MenschenQuery::UnknownCallsSetting {}),
         ("menschen", "gate") => PeopleQuery::Menschen(menschen::MenschenQuery::Gate {
             kind: m.string("kind")?,
             id: m.string("id")?,

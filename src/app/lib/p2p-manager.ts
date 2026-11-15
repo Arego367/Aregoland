@@ -7233,7 +7233,12 @@ export class P2PManager {
       try {
         const { text, innerMsg: msg } = opened ?? await this.decryptForConn(c, data);
 
-        if (dropStranger) {
+        // 4936o: a stranger's call frame is the calls rule's, not the messages
+        // rule's — it goes on to `dispatchCallSignal`, whose gate
+        // (`shouldDropIncomingFrom` → „Anrufe von Unbekannten" + self-unlock)
+        // drops it silently there unless both let it through.
+        const strangerCallFrame = (dropStranger || dropUnknownNonGroup) && msg.t === 'call';
+        if (dropStranger && !strangerCallFrame) {
           // 3509ao: a group call frame from someone who is no contact and in
           // no group of mine vouched for — said in the call diagnostics, since
           // the device run's silent receiver could have been exactly this.
@@ -7252,7 +7257,7 @@ export class P2PManager {
         // acknowledged in it (1816), so nothing of mine reaches the stranger.
         // Dropped, every group message to a co-member who is no contact kept
         // its clock for good: since 2943bv strangers are off by default.
-        if (dropUnknownNonGroup && !coMemberFramePasses(msg.t, text)) return;
+        if (dropUnknownNonGroup && !strangerCallFrame && !coMemberFramePasses(msg.t, text)) return;
 
         // 1477: Der Konto-Beleg eines Zweitgeräts — hier aufgenommen und NICHT
         // in den zwölf Gruppen-Handlern darunter (**S12**), damit auch der

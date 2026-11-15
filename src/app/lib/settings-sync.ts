@@ -32,8 +32,11 @@ import {
 import {
   UNKNOWN_POLICY_CHANGED_EVENT,
   UNKNOWN_POLICY_SYNC_AT_KEY,
+  UNKNOWN_CALL_POLICY_SYNC_AT_KEY,
   internalApplyUnknownPolicy,
+  internalApplyUnknownCallPolicy,
   readUnknownPolicySetting,
+  readUnknownCallPolicySetting,
 } from "@/app/lib/menschen-unknown";
 import {
   PRIVACY_VISIBILITY_CHANGED_EVENT,
@@ -108,6 +111,15 @@ export function initSettingsSync(): void {
     atKey: UNKNOWN_POLICY_SYNC_AT_KEY,
     read: () => readUnknownPolicySetting(),
     apply: (value) => internalApplyUnknownPolicy(value),
+    changeEvents: [UNKNOWN_POLICY_CHANGED_EVENT],
+  });
+
+  registerSyncedValue({
+    // 4936o: „Anrufe von Unbekannten" — durchgesetzt im Anruf-Gate jedes Geräts.
+    pot: defineValuePot("setting_unknown_call_policy"),
+    atKey: UNKNOWN_CALL_POLICY_SYNC_AT_KEY,
+    read: () => readUnknownCallPolicySetting(),
+    apply: (value) => internalApplyUnknownCallPolicy(value),
     changeEvents: [UNKNOWN_POLICY_CHANGED_EVENT],
   });
 

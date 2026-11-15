@@ -74,7 +74,7 @@ const SETTING_KEYS = new Set([
   'aregoland_transfer_priority', 'aregoland_transfer_rate', 'aregoland_auto_upload_cellular', 'aregoland_network_helper',
   'aregoland_desktop_auto_check', 'aregoland_desktop_auto_install', 'aregoland_battery_exemption_asked',
   'aregoland_last_spot', 'aregoland_last_contact', 'aregoland_last_contact_locked', 'aregoland_last_notification_tid',
-  'aregoland_contact_request_policy', 'aregoland_unknown_policy', 'aregoland_privacy_visibility', 'aregoland_allow_links',
+  'aregoland_contact_request_policy', 'aregoland_unknown_policy', 'aregoland_unknown_call_policy', 'aregoland_privacy_visibility', 'aregoland_allow_links',
   'aregoland_link_safety', 'aregoland_day_layout', 'aregoland_cooking_settings', 'aregoland_security_lock', 'aregoland_self_lock',
 ]);
 const SETTING_PREFIXES = ['aregoland_app_setting_at_', 'aregoland_dashboard_', 'aregoland_weather_active'];

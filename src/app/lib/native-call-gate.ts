@@ -58,7 +58,7 @@
 import { resolveCallTargets } from "@/app/lib/call-targets";
 import { loadContacts, isBlocked } from "@/app/auth/contacts";
 import { loadIdentity } from "@/app/auth/identity";
-import { strangerCallsAllowed } from "@/app/lib/menschen-unknown";
+import { strangerCallsAllowed, UNKNOWN_POLICY_CHANGED_EVENT } from "@/app/lib/menschen-unknown";
 import { nativeSetCallContacts } from "@/app/lib/native/bridge";
 import { IDENTITY_CONTACTS_CHANGED_EVENT, listIdentityContacts } from "@/app/lib/identities/identity-contacts";
 import { readIdentityKeys } from "@/app/lib/identities/keys";
@@ -196,6 +196,8 @@ export function setupNativeCallContactsSync(): () => void {
     "aregoland-contacts-changed",
     "aregoland-fsk-updated",
     "aregoland-contact-request-policy-changed",
+    // 4936o: „Anrufe von Unbekannten" decides the stranger flag now.
+    UNKNOWN_POLICY_CHANGED_EVENT,
     IDENTITY_CONTACTS_CHANGED_EVENT, // 3301 (H4e): a profile's contacts ring too
   ];
   for (const e of events) window.addEventListener(e, sync);

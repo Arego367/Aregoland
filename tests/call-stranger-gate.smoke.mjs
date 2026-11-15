@@ -65,10 +65,12 @@ const FREMD = 'cccc3333';
 const ERLAUBT = deriveRoomId(ME, FREUND);
 const FREMDRAUM = deriveRoomId(ME, FREMD);
 
-function welt({ fsk, requests } = {}) {
+function welt({ fsk, calls, requests } = {}) {
   store.clear();
-  // 2943bv: from 12 strangers are off until the person switches „Anfragen
-  // erlauben" on — an opened account is one that did.
+  // 2943bv: from 12 strangers are off until the person switches them on — an
+  // opened account is one that did. 4936o: for calls that is „Anrufe von
+  // Unbekannten" (`aregoland_unknown_call_policy`), no longer „Anfragen erlauben".
+  if (calls) store.set('aregoland_unknown_call_policy', calls);
   if (requests) store.set('aregoland_contact_request_policy', requests);
   store.set('aregoland_identity', JSON.stringify({ deviceId: ME, publicKey: 'x' }));
   store.set('aregoland_contacts', JSON.stringify([
@@ -105,7 +107,11 @@ function welt({ fsk, requests } = {}) {
   ok(JSON.parse(computeCallContactsPayload()).allowStrangers === false, 'default (2943bv): never switched on, strangers stay off');
   ok(callRoomAllowed(FREMDRAUM) === false, 'default (2943bv): the stranger does not ring');
 
+  // 4936o: the request switch alone no longer opens calls.
   welt({ fsk: { level: 16, verified: true, method: 'eudi' }, requests: 'allow' });
+  ok(JSON.parse(computeCallContactsPayload()).allowStrangers === false, '4936o: „Anfragen erlauben" alone does not open calls');
+
+  welt({ fsk: { level: 16, verified: true, method: 'eudi' }, calls: 'allow' });
   const p = JSON.parse(computeCallContactsPayload());
   ok(p.allowStrangers === true, 'Aufbau trägt: die Fremd-Erreichbarkeit ist offen');
   ok(callRoomAllowed(FREMDRAUM) === true, 'geöffnetes Konto: der Fremde klingelt weiter');
@@ -318,7 +324,7 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
     ok(callRoomAllowed(MITRAUM, true) === true && callRoomAllowed(MITRAUM) === false, 'page gate: group ring yes, direct call no');
   }
 
-  welt({ fsk: { level: 16, verified: true, method: 'eudi' }, requests: 'allow' });
+  welt({ fsk: { level: 16, verified: true, method: 'eudi' }, calls: 'allow' });
   await saveCallContacts(JSON.parse(computeCallContactsPayload()));
   ok((await klingel(FREMDRAUM)).klingelt, 'driven: whoever opened up for strangers, the stranger rings there');
 
@@ -448,8 +454,14 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
   // Wer sich für Fremde geöffnet hat, bleibt erreichbar (**P16**).
   store.set('aregoland_fsk', JSON.stringify({ level: 16, verified: true, method: 'eudi' }));
   ok(shouldDropIncomingFrom(FREMD) === true, 'default (2943bv): at 16 without switching on, the stranger stays out');
-  store.set('aregoland_contact_request_policy', 'allow');
+  store.set('aregoland_unknown_call_policy', 'allow');
   ok(shouldDropIncomingFrom(FREMD) === false, 'geöffnetes Konto: der Fremde kommt weiter durch');
+  // 4936o: the messages rule does not decide a call — blocked messages, allowed calls.
+  store.set('aregoland_unknown_policy', 'block');
+  ok(shouldDropIncomingFrom(FREMD) === false, '4936o: messages blocked, calls allowed — the stranger still rings');
+  store.set('aregoland_unknown_policy', 'allow');
+  store.set('aregoland_unknown_call_policy', 'block');
+  ok(shouldDropIncomingFrom(FREMD) === true, '4936o: messages allowed, calls blocked — the stranger does not ring');
 }
 {
   const h = nurCode(read('src/app/hooks/use-p2p-handlers.ts'));
