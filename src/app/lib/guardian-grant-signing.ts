@@ -7,7 +7,7 @@
  * beendet):
  *  1. Verwalter signiert   — `contact-grants.ts` (und die anderen Freigaben)
  *  2. Kind prüft           — `use-child-actions.ts` (`applyApprovedContact`, …)
- *  3. Outbox-Selbst-Check  — `guardian-delivery-outbox.ts` `isDeliveryStale`
+ *  3. Outbox-Selbst-Check  — `guardian-delivery-outbox.ts` `deliveryStaleness` (the core's `guardianOutbox`)
  *     prüft die EIGENE Unterschrift des gehaltenen Pakets gegen das HEUTIGE
  *     Format; passt sie nicht mehr, ist das Paket veraltet und fliegt raus.
  *

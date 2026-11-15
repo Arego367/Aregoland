@@ -33,11 +33,7 @@
  * Übernahme am Kind-Gerät läuft über genau diese Outbox mit.
  */
 
-import {
-  signData,
-  verifyAnyIdentitySignature,
-  type SigningKey,
-} from "@/app/auth/crypto";
+import { signData, type SigningKey } from "@/app/auth/crypto";
 import { loadIdentity, getSigningKey, isVerwalterConfirmedByServer, type UserIdentity } from "@/app/auth/identity";
 import { readLocal, localKey, type LocalPlacement } from "@/app/lib/local-store";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
@@ -45,7 +41,6 @@ import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sy
 import { deliveryKind, logGuardianAnswerOut } from "@/app/lib/guardian-bridge-diag";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import type { ExpiryRule } from "@/app/lib/delivery-pipeline";
-import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 
 // 3900q: the held packages, the waiting questions, the pull resend and the
 // timed rounds, the receipt's and the refusal's strings and every check of
@@ -82,7 +77,7 @@ function outboxAct<T>(action: Record<string, unknown>): T {
 // of its guardian ({@link sendGuardianDeliveryAck}), so the device that
 // actually delivered can end the package and the end travels on. The profile
 // goes over the sister's own proven line, where the server names it as `from`.
-// The stale self-check ({@link isDeliveryStale}) already reads a foreign
+// The stale self-check ({@link deliveryStaleness}) already reads a foreign
 // package by its signer's self-certifying key (1855c) and keeps what it cannot
 // check — it does not drop a sister's package.
 
@@ -463,14 +458,16 @@ export function withVia(message: Record<string, unknown>): Record<string, unknow
  * Everything else still goes over the relay; its receivers verify the
  * guardian's signature themselves.
  */
-function deliverToChild(childId: string, message: Record<string, unknown>): void {
+export function deliverToChild(childId: string, message: Record<string, unknown>): void {
   // 2170: what the probe may honestly write differs BETWEEN the two ways, and
   // saying „sent" for both would be the diagnostic line that names its own
   // layer instead of the wire. Over this device's own proven connection we know
   // whether the frame really went out; the relay is best-effort and opens its
   // own socket, so all this layer can say is that the package was handed over.
-  if (message.type === "child_profile_sync") {
-    const raus = sendChildProfileSyncViaServer(childId, message);
+  // 4456av: which way a package takes and the frame are the core's.
+  const way = outboxAsk<{ way: string; frame?: string | null }>({ q: "way", child: String(childId ?? ""), message: JSON.stringify(message ?? null) });
+  if (way.way === "own") {
+    const raus = sendOverOwnLine(way.frame ?? null);
     logGuardianAnswerOut(deliveryKind(message), raus ? "sent_over_own_link" : "not_sent_no_link");
     return;
   }
@@ -479,19 +476,17 @@ function deliverToChild(childId: string, message: Record<string, unknown>): void
 }
 
 export function sendChildProfileSyncViaServer(childId: string, message: Record<string, unknown>): boolean {
-  const cipher = typeof message.encrypted_profile === "string" ? message.encrypted_profile : "";
-  if (!childId || !cipher || typeof window === "undefined") return false;
+  // 2943 D11: the package stamp travels along in the frame (the core's).
+  return sendOverOwnLine(outboxAsk<string | null>({ q: "profileFrame", child: String(childId ?? ""), message: JSON.stringify(message ?? null) }));
+}
+
+/** This device's own proven connection: `false` when it is not open now. */
+function sendOverOwnLine(frame: string | null): boolean {
+  if (frame === null || typeof window === "undefined") return false;
   try {
     const ws = (window as unknown as { __aregolandWs?: WebSocket | null }).__aregolandWs;
     if (!ws || ws.readyState !== WebSocket.OPEN) return false;
-    // 2943 D11: the package stamp travels along; the server has to pass it
-    // into the attested frame for the child's ack to be bound to it (until then
-    // the ack falls back to the unbound legacy form).
-    const deliveryAt = typeof message.delivery_at === "string" ? message.delivery_at : undefined;
-    ws.send(JSON.stringify({
-      type: "child_profile_sync", child_id: childId, encrypted_profiles: { [childId]: cipher },
-      ...(deliveryAt ? { delivery_at: deliveryAt } : {}),
-    }));
+    ws.send(frame);
     return true;
   } catch {
     return false;
@@ -519,17 +514,9 @@ export function sendChildProfileDelivery(args: {
   report?: boolean;
 }): boolean {
   const { childId, from, encryptedProfile, updatedAt, report } = args;
-  return sendGuardianDelivery(
-    childId,
-    report ? childProfileReportDeliveryKey(childId) : childProfileDeliveryKey(childId),
-    {
-      type: "child_profile_sync",
-      child_id: childId,
-      from,
-      encrypted_profile: encryptedProfile,
-      timestamp: updatedAt,
-    },
-  );
+  // 4456av: the key and the package are the core's.
+  const p = outboxAsk<{ key: string; message: string }>({ q: "profileDelivery", child: String(childId), from: String(from), cipher: String(encryptedProfile), updatedAt: String(updatedAt), report: report === true });
+  return sendGuardianDelivery(childId, p.key, JSON.parse(p.message) as Record<string, unknown>);
 }
 
 /**
@@ -599,58 +586,18 @@ export function deliverySignedData(childId: string, msg: Record<string, unknown>
  * Fail-safe: Lässt sich das Paket NICHT positiv als veraltet erkennen
  * (unbekannter Typ, fehlender Schlüssel/fehlende Signatur, Prüf-Fehler), bleibt
  * es liegen — die eiserne Regel schützt das Warten, im Zweifel nicht wegwerfen.
+ *
+ * What the flush does with a stale package: `"resend"` a setting (marked,
+ * then dropped), `"drop"` the rest, `null` = not stale. 4456av: the whole
+ * judgement — which key (1855c: the signer's id picks it), whose signature —
+ * is the core's (`guardianOutbox`, q `stale`).
  */
-async function isDeliveryStale(item: GuardianDeliveryItem): Promise<boolean> {
-  const msg = item.message;
-  const str = (k: string): string => (typeof msg[k] === "string" ? (msg[k] as string) : "");
-  const type = str("type");
-  const signedData = deliverySignedData(item.childId, msg);
-  if (signedData === null) return false; // unsignierter Typ → nie selbst-pruning
-  const signature = str("signature");
-  // 3356c: A SETTING with nothing to check (built before 1375h: no signature,
-  // or no time or signer) passes no child of today — the reports of 17.10.
-  // show it refused `no-signature` dozens of times per start, for good. Unlike
-  // a yes it can be rebuilt from the mirror: stale, so the flush marks the
-  // device and the held state goes out freshly signed.
-  if (type === "child_settings_update" && (!signature || !str("timestamp") || !(str("guardian_id") || str("parent_id")))) {
-    return true;
-  }
-  if (!signature) return false; // nichts zu prüfen → liegen lassen
-  // 1855c — Welcher Schlüssel gilt, entscheidet die KENNUNG des Unterzeichners,
-  // nicht das Paket (**S17**). Ein mitgebrachter Schlüssel zählt nur, wenn er
-  // sich selbst auf genau diese Kennung zertifiziert — dieselbe Prüfung wie beim
-  // Kind (`resolveGuardianPublicKey` in `use-child-actions.ts`). Sonst gilt der
-  // eigene, und zwar nur, wenn das Paket auf dieses Gerät lautet.
-  //
-  // Bis 1855 wurde der mitgebrachte Schlüssel ungeprüft genommen, mit dem Grund,
-  // die Outbox sei geräte-örtlich und das Paket also selbst gebaut. Der Grund
-  // stimmt heute noch — aber ein Riegel, der nur hält, solange niemand sonst in
-  // die Liste schreibt, hält nicht mehr, sobald sie einen Sync-Topf bekommt
-  // (1817). Er steht jetzt, bevor das geschieht.
-  //
-  // Findet sich kein Schlüssel, bleibt das Paket liegen (fail-safe unten): ob ein
-  // fremdes Paket hier überhaupt stehen darf, ist eine andere Frage als seine
-  // Echtheit, und sie wird nicht durch Wegwerfen beantwortet.
-  const signerId = str("parent_id") || str("guardian_id");
-  if (!signerId) return false;
-  const embedded =
-    msg.parent_public_key_jwk && typeof msg.parent_public_key_jwk === "object"
-      ? (msg.parent_public_key_jwk as JsonWebKey)
-      : null;
-  let verifyKey: JsonWebKey | null = null;
-  if (embedded && (await isKeySelfCertifying(signerId, embedded))) {
-    verifyKey = embedded;
-  } else {
-    const me = loadIdentity();
-    if (me?.deviceId === signerId && me.publicKeyJwk) verifyKey = me.publicKeyJwk;
-  }
-  if (!verifyKey) return false; // kein Schlüssel zu dieser Kennung → liegen lassen
-  try {
-    const valid = await verifyAnyIdentitySignature(verifyKey, signature, signedData);
-    return !valid; // heute ungültig → veraltet → raus
-  } catch {
-    return false; // Prüf-Fehler → liegen lassen (fail-safe)
-  }
+export function deliveryStaleness(item: GuardianDeliveryItem): "drop" | "resend" | null {
+  const me = loadIdentity();
+  return outboxAsk<"drop" | "resend" | null>({
+    q: "stale", child: String(item.childId), message: JSON.stringify(item.message ?? null), me: String(me?.deviceId ?? ""),
+    ...(me?.publicKeyJwk ? { myKey: JSON.stringify(me.publicKeyJwk) } : {}),
+  });
 }
 
 /**
@@ -659,7 +606,7 @@ async function isDeliveryStale(item: GuardianDeliveryItem): Promise<boolean> {
  * (`child_pull_guardian_settings`) — dann auf das anfragende Kind gefiltert.
  *
  * 836: VOR jedem (Weck-)Sende-Versuch prüft der Verwalter jedes Paket selbst
- * (`isDeliveryStale`). Ein nach einer Format-Änderung veraltetes Paket wird
+ * (`deliveryStaleness`). Ein nach einer Format-Änderung veraltetes Paket wird
  * gelöscht statt zugestellt — so hören die endlosen Weck-Rufe beim Kind beim
  * nächsten Takt von allein auf, ohne dass das Kind etwas melden muss.
  */
@@ -735,13 +682,14 @@ export async function flushGuardianDeliveries(forChildId?: string): Promise<void
       markRefused(item, "unsigned_held");
       continue;
     }
-    if (await isDeliveryStale(item)) {
+    const stale = deliveryStaleness(item);
+    if (stale) {
       // 1855: Eine veraltete EINSTELLUNG ist nicht erledigt, nur falsch
       // unterschrieben — erst nachliefern vormerken, dann räumen. Hält der
       // Speicher den Merker nicht, bleibt das Paket bis zum nächsten Takt liegen,
       // statt still zu verschwinden (**P16**). Geladen erst hier: das
       // Nachliefern sendet selbst über diese Outbox.
-      if (item.message.type === "child_settings_update") {
+      if (stale === "resend") {
         const { markChildDeviceForResend } = await import("@/app/lib/child-settings-resend");
         if (!markChildDeviceForResend(item.childId)) continue;
         logGuardianAnswerOut(deliveryKind(item.message), "stale_resend_marked");
@@ -798,18 +746,15 @@ export async function sendGuardianDeliveryAck(
   } catch {
     return;
   }
-  const ack = {
-    type: "guardian_delivery_ack",
-    child_id: identity.deviceId,
-    key,
-    child_public_key_jwk: identity.publicKeyJwk,
-    signature,
-    timestamp,
-    ...(forPackage ? { delivery_at: forPackage } : {}),
-  };
+  // 4456av: the receipt and who else gets it are the core's.
+  const out = outboxAsk<{ message: string; sister: string }>({
+    q: "ackFrame", child: String(identity.deviceId), key: String(key), signature, timestamp, deliveryAt: forPackage, guardian: String(guardianId),
+    ...(identity.publicKeyJwk === undefined ? {} : { jwk: JSON.stringify(identity.publicKeyJwk) }),
+    ...(via === undefined ? {} : { via }),
+  });
+  const ack = JSON.parse(out.message) as Record<string, unknown>;
   relayToInbox(guardianId, ack);
-  const sister = typeof via === "string" ? via : "";
-  if (sister && sister !== guardianId && isMyGuardianDevice(sister)) relayToInbox(sister, ack);
+  if (out.sister && isMyGuardianDevice(out.sister)) relayToInbox(out.sister, ack);
 }
 
 
@@ -956,11 +901,6 @@ export async function refuseGuardianDelivery(
   return true;
 }
 
-/** Does the held package itself carry what an `unsigned` refusal says it lacks? */
-function heldPackageIsSigned(item: GuardianDeliveryItem): boolean {
-  return outboxAsk<boolean>({ q: "packageSigned", message: item.message });
-}
-
 /**
  * Guardian side: the child's refusal receipt. Checked like the ack — the key
  * must certify itself for the child id, the signature must hold, the stamp
@@ -1016,23 +956,23 @@ function markRefused(held: GuardianDeliveryItem, probeWord: string): boolean {
  * @returns how many held packages were replaced.
  */
 export async function resealHeldDeliveries(childDeviceId: string): Promise<number> {
-  const sealed = loadGuardianDeliveries().filter((i) => i.childId === childDeviceId
-    && (typeof i.message.payload_encrypted === "string" || typeof i.message.encrypted_profile === "string"));
-  if (!sealed.length) return 0;
+  // 4456av: which held packages are sealed, and which of them it replaces, are the core's.
+  const plan = outboxAsk<{ sealed: number; settings: string }>({ q: "resealPlan", child: String(childDeviceId) });
+  if (!plan.sealed) return 0;
   const { isMyChild } = await import("@/app/lib/guardian-children");
   if (!isMyChild(childDeviceId)) return 0;
   const { markChildDeviceForResend, flushChildSettingsResend } = await import("@/app/lib/child-settings-resend");
   // The marker first: did the store not take it, the packages stay (**P16**).
   if (!markChildDeviceForResend(childDeviceId)) return 0;
   let n = 0;
-  for (const item of sealed) {
-    if (item.message.type !== "child_settings_update") continue; // the profile is rebuilt by the marker and replaces itself
+  // The settings only: the profile is rebuilt by the marker and replaces itself.
+  for (const item of JSON.parse(plan.settings) as GuardianDeliveryItem[]) {
     removeGuardianDeliveryIfUnchanged(item.childId, item.key, item.createdAt);
     logGuardianAnswerOut(deliveryKind(item.message), "resealed");
     n++;
   }
   void flushChildSettingsResend();
-  return n || sealed.length;
+  return n || plan.sealed;
 }
 
 /**
@@ -1056,8 +996,7 @@ export async function resendRefusedGuardianDelivery(
   childDeviceIds: readonly string[],
   key: string,
 ): Promise<number> {
-  const ids = new Set(childDeviceIds);
-  const refused = loadGuardianDeliveries().filter((i) => ids.has(i.childId) && i.key === key && !isTrying(i));
+  const refused = JSON.parse(outboxAsk<string>({ q: "refusedOf", devices: [...childDeviceIds].map(String), key: String(key) })) as GuardianDeliveryItem[];
   if (!refused.length) return 0;
   if (isResealedOnResend(key)) {
     const { markChildDeviceForResend, flushChildSettingsResend } = await import("@/app/lib/child-settings-resend");
@@ -1094,21 +1033,16 @@ function isResealedOnResend(key: string): boolean {
 }
 
 /** An unsigned approval this device sent is signed now, under a fresh time; anything else stays as it is. */
-async function resignedIfUnsigned(item: GuardianDeliveryItem): Promise<Record<string, unknown>> {
-  if (heldPackageIsSigned(item)) return item.message;
+export async function resignedIfUnsigned(item: GuardianDeliveryItem): Promise<Record<string, unknown>> {
+  // 4456av: whether it is signed now, and what, are the core's; the signing stays here.
   const me = loadIdentity();
-  const signer = typeof item.message.parent_id === "string" ? item.message.parent_id : "";
-  if (!me?.deviceId || (signer && signer !== me.deviceId)) return item.message;
-  const message: Record<string, unknown> = {
-    ...item.message,
-    parent_id: me.deviceId,
-    parent_public_key_jwk: me.publicKeyJwk,
-    timestamp: new Date().toISOString(),
-  };
-  const signedData = deliverySignedData(item.childId, message);
-  if (signedData === null) return item.message;
+  const plan = outboxAsk<{ message: string; data: string } | null>({
+    q: "resign", child: String(item.childId), message: JSON.stringify(item.message ?? null), me: String(me?.deviceId ?? ""), timestamp: new Date().toISOString(),
+    ...(me?.publicKeyJwk === undefined ? {} : { myKey: JSON.stringify(me.publicKeyJwk) }),
+  });
+  if (!plan || !me) return item.message;
   try {
-    return { ...message, signature: await signData(getSigningKey(me), signedData) };
+    return { ...(JSON.parse(plan.message) as Record<string, unknown>), signature: await signData(getSigningKey(me), plan.data) };
   } catch {
     return item.message;
   }

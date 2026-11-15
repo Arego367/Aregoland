@@ -1,0 +1,11 @@
+--- a/core/src/cards/account/guardian_outbox.rs
++++ b/core/src/cards/account/guardian_outbox.rs
+@@ -499,7 +499,7 @@
+             }
+             // 4351b: the delivering sister device gets the same receipt.
+             let sister = match via {
+-                Some(Value::String(v)) if !v.is_empty() && v != guardian => v,
++                Some(Value::String(v)) if !v.is_empty() => v, // mutant 4456av: the guardian may get it twice
+                 _ => String::new(),
+             };
+             json!({ "message": Jv::Obj(o).text(), "sister": sister })

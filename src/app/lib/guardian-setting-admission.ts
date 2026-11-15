@@ -42,7 +42,7 @@
  * (`bad-signature`) — es hielte das Loch offen, gleich ob es von einem alten
  * Verwalter-Gerät kommt. Liegen bleibt es trotzdem nicht: der Verwalter prüft
  * seine gehaltenen Einstellungen selbst gegen das heutige Format
- * (`isDeliveryStale` in `guardian-delivery-outbox.ts`), räumt eine veraltete und
+ * (`deliveryStaleness` in `guardian-delivery-outbox.ts`, its rule in the core), räumt eine veraltete und
  * merkt das Gerät zum Nachliefern vor — dann geht der gehaltene Stand frisch
  * unterschrieben neu raus. Ein Verwalter auf altem Stand kommt gar nicht erst so
  * weit: der Server weist seine Unterschrift als `client_outdated` ab, bevor

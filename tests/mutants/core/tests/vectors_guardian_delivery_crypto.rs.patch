@@ -1,0 +1,11 @@
+--- a/core/src/cards/account/guardian_outbox.rs
++++ b/core/src/cards/account/guardian_outbox.rs
+@@ -919,7 +919,7 @@
+     }
+     let embedded = m.get("parent_public_key_jwk").filter(|j| j.truthy() && matches!(j, Jv::Obj(_) | Jv::Arr(_)));
+     let key = match embedded {
+-        Some(j) if super::cert::self_certifying(&Jv::s(&signer), j) => j,
++        Some(j) => j, // mutant 4456av: any carried key counts
+         _ => match my_key {
+             Some(k) if me == signer && k.truthy() => k,
+             _ => return Ok(false),

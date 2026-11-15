@@ -13,11 +13,17 @@
 //! **Start module** (card 0.134.5), beside the other guardian parts: the
 //! inbox listener and the backoff driver hold and pull from the start.
 //!
-//! What stays on the web: the relay and the own line (sending), the stale
-//! check over the approval strings (part 2d's), re-signing and re-sealing,
-//! the flush's order around them, the diagnosis words (part 2d), the
-//! notices; and what other parts answer — one of my guardians, a claimed
-//! guardian device, the server's confirmation.
+//! Since 4456an/av also the rules the web kept beside them: the pot id, the
+//! stamps, `via`, what was signed per kind, the key formats; whether a held
+//! package is stale and with which key, the unsigned yes signed anew, the
+//! profile's way and frame, the receipt's sister device, what a new seal key
+//! replaces and what „Erneut senden" starts.
+//!
+//! What stays on the web: signing with the identity key, the relay and the
+//! own line's socket, the re-delivery marker and its flush, the diagnosis
+//! words (part 2d), the notices; and what other parts answer — one of my
+//! children, one of my guardians, a claimed guardian device, the server's
+//! confirmation.
 
 use std::collections::HashMap;
 
@@ -89,6 +95,28 @@ pub enum Query {
     Signed { child: String, message: String },
     /// The delivery key formats both sides compute (`settingDeliveryKey` …).
     Key { kind: String, id: String },
+    /// 4456av — TS `deliveryStaleness`: is a held package stale (`"resend"` a
+    /// setting, `"drop"` the rest), or `null`. The package as text; `me` and
+    /// `myKey` (JSON text) are this device's identity as the web read it.
+    Stale { child: String, message: String, me: String, my_key: Option<String> },
+    /// TS `resignedIfUnsigned`: `null` = it goes as it is; else the message to
+    /// sign (text) and the string the web signs into `signature`.
+    Resign { child: String, message: String, me: String, my_key: Option<String>, timestamp: String },
+    /// TS `deliverToChild`: `{way: "own", frame}` for the profile (the own
+    /// proven line, `frame` `null` = nothing to send), else `{way: "relay"}`.
+    Way { child: String, message: String },
+    /// TS `sendChildProfileSyncViaServer`: the frame the server checks, or `null`.
+    ProfileFrame { child: String, message: String },
+    /// TS `sendChildProfileDelivery`: the profile's key and package (text).
+    ProfileDelivery { child: String, from: String, cipher: String, updated_at: String, report: bool },
+    /// TS `sendGuardianDeliveryAck`: the receipt (text) and the sister device
+    /// that delivered it (`""` = none; the web asks whether she is one of my guardians').
+    AckFrame { child: String, key: String, jwk: Option<String>, signature: String, timestamp: String, delivery_at: String, guardian: String, via: Option<Value> },
+    /// TS `resealHeldDeliveries`: how many held packages to this device are
+    /// sealed, and the sealed settings a new seal key replaces (text).
+    ResealPlan { child: String },
+    /// TS `resendRefusedGuardianDelivery`: the refused packages of this key for these devices (text).
+    RefusedOf { devices: Vec<String>, key: String },
 }
 
 #[derive(Debug, Clone)]
@@ -145,6 +173,23 @@ impl Query {
             "stamp" => Query::Stamp { item: m.string("item")? },
             "signed" => Query::Signed { child: m.string("child")?, message: m.string("message")? },
             "key" => Query::Key { kind: m.string("kind")?, id: m.string("id")? },
+            "stale" => Query::Stale { child: m.string("child")?, message: m.string("message")?, me: m.string("me")?, my_key: m.opt_string("myKey")? },
+            "resign" => Query::Resign { child: m.string("child")?, message: m.string("message")?, me: m.string("me")?, my_key: m.opt_string("myKey")?, timestamp: m.string("timestamp")? },
+            "way" => Query::Way { child: m.string("child")?, message: m.string("message")? },
+            "profileFrame" => Query::ProfileFrame { child: m.string("child")?, message: m.string("message")? },
+            "profileDelivery" => Query::ProfileDelivery { child: m.string("child")?, from: m.string("from")?, cipher: m.string("cipher")?, updated_at: m.string("updatedAt")?, report: m.bool("report")? },
+            "ackFrame" => Query::AckFrame {
+                child: m.string("child")?,
+                key: m.string("key")?,
+                jwk: m.opt_string("jwk")?,
+                signature: m.string("signature")?,
+                timestamp: m.string("timestamp")?,
+                delivery_at: m.string("deliveryAt")?,
+                guardian: m.string("guardian")?,
+                via: m.opt_value("via")?,
+            },
+            "resealPlan" => Query::ResealPlan { child: m.string("child")? },
+            "refusedOf" => Query::RefusedOf { devices: m.strings("devices")?, key: m.string("key")? },
             other => return Err(format!("guardian outbox question: unknown variant `{other}`")),
         };
         m.done()?;
@@ -410,6 +455,68 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
             json!(kind != "child_settings_update" && SIGNED_KINDS.contains(&kind.as_str()) && !package_signed(&m))
         }
         Query::Resealed { key } => json!(resealed(&key)),
+        Query::Stale { child, message, me, my_key } => {
+            let m = parse_text(&message, "the package")?;
+            let key = parse_key(my_key.as_deref())?;
+            match stale(cx, &child, &m, &me, key.as_ref())? {
+                false => Value::Null,
+                true if is(&m, "type", "child_settings_update") => json!("resend"),
+                true => json!("drop"),
+            }
+        }
+        Query::Resign { child, message, me, my_key, timestamp } => {
+            let m = parse_text(&message, "the package")?;
+            let key = parse_key(my_key.as_deref())?;
+            match resign(cx, &child, &m, &me, key, &timestamp)? {
+                None => Value::Null,
+                Some((msg, data)) => json!({ "message": msg.text(), "data": data }),
+            }
+        }
+        Query::Way { child, message } => {
+            let m = parse_text(&message, "the package")?;
+            if is(&m, "type", "child_profile_sync") {
+                json!({ "way": "own", "frame": profile_frame(&child, &m) })
+            } else {
+                json!({ "way": "relay" })
+            }
+        }
+        Query::ProfileFrame { child, message } => json!(profile_frame(&child, &parse_text(&message, "the package")?)),
+        Query::ProfileDelivery { child, from, cipher, updated_at, report } => {
+            let mut o = Jv::obj();
+            o.set("type", Jv::s("child_profile_sync"));
+            o.set("child_id", Jv::s(&child));
+            o.set("from", Jv::s(&from));
+            o.set("encrypted_profile", Jv::s(&cipher));
+            o.set("timestamp", Jv::s(&updated_at));
+            json!({ "key": format!("{}:{child}", if report { "childprofilereport" } else { "childprofile" }), "message": Jv::Obj(o).text() })
+        }
+        Query::AckFrame { child, key, jwk, signature, timestamp, delivery_at, guardian, via } => {
+            let mut o = Jv::obj();
+            o.set("type", Jv::s(ACK_ACTION));
+            o.set("child_id", Jv::s(&child));
+            o.set("key", Jv::s(&key));
+            if let Some(j) = jwk {
+                o.set("child_public_key_jwk", parse_text(&j, "the child's key")?);
+            }
+            o.set("signature", Jv::s(&signature));
+            o.set("timestamp", Jv::s(&timestamp));
+            if !delivery_at.is_empty() {
+                o.set("delivery_at", Jv::s(&delivery_at));
+            }
+            // 4351b: the delivering sister device gets the same receipt.
+            let sister = match via {
+                Some(Value::String(v)) if !v.is_empty() && v != guardian => v,
+                _ => String::new(),
+            };
+            json!({ "message": Jv::Obj(o).text(), "sister": sister })
+        }
+        Query::ResealPlan { child } => {
+            let sealed: Vec<Jv> = list.into_iter().filter(|i| is(i, "childId", &child) && i.get("message").is_some_and(|m| matches!(m.get("payload_encrypted"), Some(Jv::Str(_))) || matches!(m.get("encrypted_profile"), Some(Jv::Str(_))))).collect();
+            let n = sealed.len();
+            let settings: Vec<Jv> = sealed.into_iter().filter(|i| i.get("message").is_some_and(|m| is(m, "type", "child_settings_update"))).collect();
+            json!({ "sealed": n, "settings": Jv::Arr(settings).text() })
+        }
+        Query::RefusedOf { devices, key } => json!(Jv::Arr(list.into_iter().filter(|i| text(i, "childId").is_some_and(|c| devices.contains(&c)) && is(i, "key", &key) && !trying(i)).collect()).text()),
     })
 }
 
@@ -786,4 +893,88 @@ fn signed_data(cx: &Context, child: &str, msg: &Jv) -> Result<Option<String>, Co
         }
         _ => Ok(None),
     }
+}
+
+fn parse_text(t: &str, what: &str) -> Result<Jv, CoreError> {
+    Jv::parse(t).ok_or_else(|| CoreError::Format(format!("guardian outbox: {what} is no JSON")))
+}
+
+fn parse_key(t: Option<&str>) -> Result<Option<Jv>, CoreError> {
+    t.map(|t| parse_text(t, "my key")).transpose()
+}
+
+/// TS `isDeliveryStale` (836, 1855, 3356c): judged by this device alone. A
+/// setting with nothing to check is stale — the flush rebuilds it from the
+/// mirror. Else the signer's id picks the key (1855c, S17): a carried key only
+/// when it certifies itself for that id, else my own when the package names
+/// me; no key, no signature or an unsigned kind leave it held (fail-safe). It
+/// is stale when the signature no longer holds.
+fn stale(cx: &Context, child: &str, m: &Jv, me: &str, my_key: Option<&Jv>) -> Result<bool, CoreError> {
+    let s = |k: &str| text(m, k).unwrap_or_default();
+    let Some(data) = signed_data(cx, child, m)? else { return Ok(false) };
+    let signature = s("signature");
+    if is(m, "type", "child_settings_update") && (signature.is_empty() || s("timestamp").is_empty() || (s("guardian_id").is_empty() && s("parent_id").is_empty())) {
+        return Ok(true);
+    }
+    if signature.is_empty() {
+        return Ok(false);
+    }
+    let signer = Some(s("parent_id")).filter(|p| !p.is_empty()).unwrap_or_else(|| s("guardian_id"));
+    if signer.is_empty() {
+        return Ok(false);
+    }
+    let embedded = m.get("parent_public_key_jwk").filter(|j| j.truthy() && matches!(j, Jv::Obj(_) | Jv::Arr(_)));
+    let key = match embedded {
+        Some(j) if super::cert::self_certifying(&Jv::s(&signer), j) => j,
+        _ => match my_key {
+            Some(k) if me == signer && k.truthy() => k,
+            _ => return Ok(false),
+        },
+    };
+    Ok(!super::cert::signature_holds(key, Some(&Jv::s(&signature)), &data))
+}
+
+/// TS `resignedIfUnsigned` (3356c): an unsigned approval this device sent is
+/// signed now, under a fresh time — the signer, my key and the time set on
+/// it. A signed package, one another device signed, one without an identity
+/// here or of a kind without a signature goes as it is.
+fn resign(cx: &Context, child: &str, m: &Jv, me: &str, my_key: Option<Jv>, timestamp: &str) -> Result<Option<(Jv, String)>, CoreError> {
+    if package_signed(m) || me.is_empty() {
+        return Ok(None);
+    }
+    let signer = text(m, "parent_id").unwrap_or_default();
+    if !signer.is_empty() && signer != me {
+        return Ok(None);
+    }
+    let mut o = m.spread();
+    o.set("parent_id", Jv::s(me));
+    match my_key {
+        Some(k) => o.set("parent_public_key_jwk", k),
+        None => {
+            // `parent_public_key_jwk: undefined` — it leaves the JSON.
+            o.remove("parent_public_key_jwk");
+        }
+    }
+    o.set("timestamp", Jv::s(timestamp));
+    let msg = Jv::Obj(o);
+    Ok(signed_data(cx, child, &msg)?.map(|data| (msg, data)))
+}
+
+/// TS `sendChildProfileSyncViaServer` (1859, 2943 D11): the profile goes only
+/// in the frame the server attests — for this child, with the package stamp.
+fn profile_frame(child: &str, m: &Jv) -> Option<String> {
+    let cipher = text(m, "encrypted_profile").unwrap_or_default();
+    if child.is_empty() || cipher.is_empty() {
+        return None;
+    }
+    let mut profiles = Jv::obj();
+    profiles.set(child, Jv::s(&cipher));
+    let mut o = Jv::obj();
+    o.set("type", Jv::s("child_profile_sync"));
+    o.set("child_id", Jv::s(child));
+    o.set("encrypted_profiles", Jv::Obj(profiles));
+    if let Some(at) = text(m, "delivery_at").filter(|a| !a.is_empty()) {
+        o.set("delivery_at", Jv::s(&at));
+    }
+    Some(Jv::Obj(o).text())
 }
