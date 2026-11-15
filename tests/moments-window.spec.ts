@@ -12,6 +12,11 @@
  */
 import { test, expect } from '@playwright/test';
 
+// 4873 (0.1.120): these tests walk the moments window page by page; at desktop
+// width the group and the window stand side by side and the group's own
+// „Momente“ area doubles every heading and tile. One page at a time, as written.
+test.use({ viewport: { width: 700, height: 900 } });
+
 test('Alle Momente: years from feed and archive, down to an archived moment', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(async () => {

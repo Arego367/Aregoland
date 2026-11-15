@@ -27,7 +27,8 @@ test('Passkeys: Schildchen, Filter, Karte, Löschen', async ({ page }) => {
   await expect(host(page).locator('li', { hasText: 'Sparkasse' })).toHaveCount(0);
 
   await host(page).getByRole('button', { name: /^GitHub/ }).first().click();
-  const view = page.getByRole('dialog', { name: 'GitHub' });
+  // 4873 (0.1.120): on a wide window the entry stands as a column of the Tresor (a named region).
+  const view = page.getByRole('dialog', { name: 'GitHub' }).or(page.getByRole('region', { name: 'GitHub' }));
   await expect(view.getByText('aras-wilkat').last()).toBeVisible();
   await expect(view.getByText('02.10.2026 auf Pixel 8')).toBeVisible();
   await expect(view.getByText('Ein Passkey hat nichts zum Anzeigen oder Kopieren. Er meldet dich nur bei github.com an, auf keiner anderen Seite.')).toBeVisible();
@@ -45,7 +46,7 @@ test('Passkeys: Schildchen, Filter, Karte, Löschen', async ({ page }) => {
 
   // A passkey-only entry goes with its passkey — and the question says it has no password.
   await host(page).getByRole('button', { name: /^webauthn\.io/ }).click();
-  const only = page.getByRole('dialog', { name: 'webauthn.io' });
+  const only = page.getByRole('dialog', { name: 'webauthn.io' }).or(page.getByRole('region', { name: 'webauthn.io' }));
   await only.getByRole('button', { name: 'Löschen' }).click();
   await expect(page.getByRole('alertdialog')).toContainText('Dieses Konto hat kein Passwort.');
   await page.getByRole('alertdialog').getByRole('button', { name: 'Löschen' }).click();

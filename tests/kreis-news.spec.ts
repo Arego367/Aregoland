@@ -84,7 +84,8 @@ test('a group with news says „Neu" and what; opening marks the area and clears
   await expect(titleLine.getByText('Neu', { exact: true })).toBeVisible();
 
   // Back to the list: seen, the row shows its last message again.
-  await page.getByRole('button', { name: /zurück/i }).first().click();
+  // 4873 (0.1.120): beside the list the group's back is the rightmost one.
+  await page.getByRole('button', { name: /zurück/i }).last().click();
   await expect(row(page)).toBeVisible();
   await expect(row(page)).not.toContainText('Neu');
   await expect(row(page)).toContainText('Hallo');
