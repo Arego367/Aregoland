@@ -28,8 +28,13 @@ test('„Aufgabe hinzufügen" opens the one window with only the house\'s member
   await page.getByRole('button', { name: 'Aufgabe hinzufügen' }).click();
   await expect(page.getByRole('heading', { name: 'Neue Aufgabe' })).toBeVisible();
   await expect(page.getByText(`Nur Mitglieder von ${HOUSE} · voreingestellt: alle`)).toBeVisible();
-  const picker = page.getByRole('group', { name: 'Einladen' });
-  await expect(picker.getByRole('checkbox')).toHaveCount(1);
+  // 4894g: the members stand folded behind „Alle aus <Haus> · Ändern" — open them first.
+  await expect(page.getByText(`Alle aus ${HOUSE}`)).toBeVisible();
+  await page.getByRole('button', { name: 'Ändern' }).click();
+  // 4894g: the group is „Für wen" and holds the house's members including me — and nobody else.
+  const picker = page.getByRole('group', { name: 'Für wen' });
+  await expect(picker.getByRole('checkbox')).toHaveCount(2);
+  await expect(picker.getByRole('checkbox', { name: 'Aras Prüf (du)' })).toHaveAttribute('aria-checked', 'true');
   await expect(picker.getByRole('checkbox', { name: 'Petra Lang' })).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByText('Nachweis erforderlich')).toHaveCount(0);
   await expect(page.getByText('Auch für Gäste sichtbar')).toHaveCount(0);

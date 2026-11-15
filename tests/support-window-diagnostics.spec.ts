@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
 
 /**
@@ -16,8 +17,15 @@ import { test, expect, type Page } from '@playwright/test';
 test.use({ viewport: { width: 390, height: 760 } });
 
 const SWITCH = /Diagnose mitsenden/;
-/** DIAG_PROBES (src/app/lib/diagnostics.ts). */
-const PROBES = ['connection', 'delivery', 'push', 'sync', 'day', 'guardian', 'chat', 'cloud', 'discover', 'network', 'sensors'];
+/**
+ * DIAG_PROBES (src/app/lib/diagnostics.ts) — read from the source, not copied:
+ * a hand copy missed „speed" (4433n), that probe kept recording, and the
+ * switch stood enabled although every listed probe was cleared.
+ */
+const PROBES = [...(readFileSync(new URL('../src/app/lib/diagnostics.ts', import.meta.url), 'utf8')
+  .match(/export const DIAG_PROBES[^=]*=\s*\[([^\]]*)\]/)?.[1] ?? '')
+  .matchAll(/"([a-z]+)"/g)].map((m) => m[1]);
+if (!PROBES.includes('connection')) throw new Error('DIAG_PROBES not found in src/app/lib/diagnostics.ts');
 
 async function openSupport(page: Page, seed: Record<string, string>): Promise<void> {
   await page.goto('/');

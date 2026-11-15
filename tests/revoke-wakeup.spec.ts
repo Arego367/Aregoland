@@ -30,6 +30,18 @@ async function bootWithIdentity(page: Page): Promise<void> {
   // Die App erzeugt ihre Identität asynchron beim ersten Boot — auf sie WARTEN,
   // nicht schlafen (Muster wie room-delete-confirm.spec).
   await page.waitForFunction(() => !!localStorage.getItem('aregoland_identity'), undefined, { timeout: 20_000 });
+  // While the welcome/consent page stands (privacy consent and an age level),
+  // the app hands no identity to its background piece — the outbox does not
+  // listen, and no revoke is ever sent. Agree the way the other specs do: with
+  // the app's own functions (alltag-heute.spec.ts), then start again.
+  await page.evaluate(async () => {
+    const { recordPrivacyConsent } = await import('/src/app/lib/privacy-consent.ts');
+    recordPrivacyConsent();
+    const { saveFsk } = await import('/src/app/auth/fsk.ts');
+    saveFsk({ level: 18, verified: true, verifiedAt: new Date().toISOString(), method: 'self' });
+  });
+  await page.goto('/');
+  await page.waitForSelector('[data-testid="dashboard-tile-menschen"]', { state: 'visible', timeout: 30_000 });
   await page.waitForTimeout(1500);
   const verstanden = page.locator('text=Verstanden').first();
   if (await verstanden.isVisible({ timeout: 3000 }).catch(() => false)) await verstanden.click();
@@ -113,23 +125,25 @@ test('Rückzugs-Handler wecken still (kind revoke) und puffern das Paket', async
   // Die Rücknahme selbst reist NICHT im Push (eiserne Regel) — sie wartet in
   // der Pending-Queue auf die P2P-Zustellung. Aufgaben und Termine liegen im
   // gemeinsamen Topf `delivery_order` (`aregoland_delivery_queue`, getrennt über
-  // `family`), die Momente weiter in ihrer eigenen Schlüssel-Familie.
-  const pending = await page.evaluate(() => {
+  // `family`), die Momente seit 4348c ebenso (Familie „circle") — gelesen über
+  // `loadMomentPending`.
+  const pending = await page.evaluate(async () => {
     const orders = JSON.parse(localStorage.getItem('aregoland_delivery_queue') || '[]') as Array<{
       family: string;
       order: { kind?: string };
     }>;
     const ofFamily = (family: string): string[] =>
       orders.filter((o) => o.family === family).map((o) => String(o.order?.kind));
-    const collect = (prefix: string): string[] =>
-      Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) as string) /* not Object.keys: behind the device vault (0.88) that lists sealed names */
-        .filter((k) => k.startsWith(prefix))
-        .flatMap((k) => (JSON.parse(localStorage.getItem(k) || '[]') as Array<{ kind: string }>).map((i) => i.kind));
     return {
       auftraege: orders.length,
       tasks: ofFamily('task'),
       calendar: ofFamily('calendar'),
-      moments: collect('aregoland_moments_pending_'),
+      // 4348c: the moments' line queues moved into the shared pot too (family
+      // „circle") — read through the app's own reader, not a storage key.
+      moments: await (async () => {
+        const m = await import('/src/app/lib/moments.ts');
+        return m.listMomentPendingRooms().flatMap((room) => m.loadMomentPending(room).map((i) => i.kind));
+      })(),
     };
   });
   // Erst die Gegenprobe, dann die Behauptung. Ein Schlüssel, den es nicht (mehr)
