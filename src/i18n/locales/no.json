@@ -3904,9 +3904,7 @@
       "callsHeader": "Anrop",
       "senderMe": "Du",
       "callOutgoing": "Utgående",
-      "callIncoming": "Innkommende",
-      "expand": "Søk",
-      "collapse": "Lukk søk"
+      "callIncoming": "Innkommende"
     },
     "categories": {
       "friends": "Venner",

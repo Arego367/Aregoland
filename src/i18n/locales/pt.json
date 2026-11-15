@@ -3910,9 +3910,7 @@
       "callsHeader": "Chamadas",
       "senderMe": "Tu",
       "callOutgoing": "Efetuada",
-      "callIncoming": "Recebida",
-      "expand": "Pesquisar",
-      "collapse": "Fechar a pesquisa"
+      "callIncoming": "Recebida"
     },
     "categories": {
       "friends": "Amigos",

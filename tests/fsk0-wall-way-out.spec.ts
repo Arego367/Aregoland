@@ -39,9 +39,10 @@ async function freshAccount(page: import('@playwright/test').Page) {
 
 async function openAddContact(page: import('@playwright/test').Page) {
   await page.getByTestId('dashboard-tile-menschen').click();
-  // Die Seiten-Aktionen liegen im Kopf hinter „Menü" (AppHeader `actions`).
-  await page.getByRole('button', { name: 'Menü' }).click();
-  await page.getByRole('menuitem', { name: 'Kontakt hinzufügen' }).click();
+  // 4936n: „Kontakt hinzufügen" sitzt auf Einstellungen › Menschen — das
+  // Zahnrad „Menschen einstellen" im Kopf der Liste führt dorthin.
+  await page.getByRole('button', { name: 'Menschen einstellen' }).click();
+  await page.getByRole('button', { name: 'Kontakt hinzufügen' }).click();
 }
 
 test.describe('FSK-0-Mauer', () => {

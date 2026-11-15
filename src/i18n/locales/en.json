@@ -4037,8 +4037,6 @@
       "senderMe": "You",
       "callOutgoing": "Outgoing",
       "callIncoming": "Incoming",
-      "expand": "Search",
-      "collapse": "Close search",
       "sectionCount": "{{n}} results in {{section}}"
     },
     "categories": {

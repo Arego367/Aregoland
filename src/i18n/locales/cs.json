@@ -3905,9 +3905,7 @@
       "callsHeader": "Hovory",
       "senderMe": "Ty",
       "callOutgoing": "Odchozí",
-      "callIncoming": "Příchozí",
-      "expand": "Hledat",
-      "collapse": "Zavřít hledání"
+      "callIncoming": "Příchozí"
     },
     "categories": {
       "friends": "Přátelé",

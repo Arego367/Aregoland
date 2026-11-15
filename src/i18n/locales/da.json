@@ -3904,9 +3904,7 @@
       "callsHeader": "Opkald",
       "senderMe": "Dig",
       "callOutgoing": "Udgående",
-      "callIncoming": "Indgående",
-      "expand": "Søg",
-      "collapse": "Luk søgning"
+      "callIncoming": "Indgående"
     },
     "categories": {
       "friends": "Venner",

@@ -3906,9 +3906,7 @@
       "callsHeader": "Połączenia",
       "senderMe": "Ty",
       "callOutgoing": "Wychodzące",
-      "callIncoming": "Przychodzące",
-      "expand": "Szukaj",
-      "collapse": "Zamknij wyszukiwanie"
+      "callIncoming": "Przychodzące"
     },
     "categories": {
       "friends": "Przyjaciele",

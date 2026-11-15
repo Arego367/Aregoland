@@ -3910,9 +3910,7 @@
       "callsHeader": "Sejħiet",
       "senderMe": "Int",
       "callOutgoing": "Ħierġa",
-      "callIncoming": "Dieħla",
-      "expand": "Fittex",
-      "collapse": "Agħlaq it-tfittxija"
+      "callIncoming": "Dieħla"
     },
     "categories": {
       "friends": "Ħbieb",

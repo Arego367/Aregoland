@@ -4515,9 +4515,7 @@
       "callsHeader": "Apeluri",
       "senderMe": "Tu",
       "callOutgoing": "Efectuat",
-      "callIncoming": "Primit",
-      "expand": "Caută",
-      "collapse": "Închide căutarea"
+      "callIncoming": "Primit"
     },
     "categories": {
       "friends": "Prieteni",

@@ -3904,9 +3904,7 @@
       "callsHeader": "Обаждания",
       "senderMe": "Ти",
       "callOutgoing": "Изходящо",
-      "callIncoming": "Входящо",
-      "expand": "Търсене",
-      "collapse": "Затваряне на търсенето"
+      "callIncoming": "Входящо"
     },
     "categories": {
       "friends": "Приятели",

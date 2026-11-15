@@ -48,11 +48,15 @@ interface SettingsScreenProps {
    * Tap eindeutig, damit ein zweiter Sprung auch dann greift, wenn die Seite
    * schon offen war.
    */
-  notificationDeepLink?: { submenu: "notifications" | "security" | "app" | "cloud-backup" | "kreis-keep" | "discover-categories"; nonce: number } | null;
+  notificationDeepLink?: { submenu: "notifications" | "security" | "app" | "cloud-backup" | "kreis-keep" | "discover-categories" | "menschen"; nonce: number } | null;
   onNotificationDeepLinkConsumed?: () => void;
+  /** 4936n: „QR-Code scannen" on the add-contact page opened from Einstellungen › Menschen. */
+  onScanQRCode?: () => void;
+  /** 4936n: a contact was added from Einstellungen › Menschen — the lists reload. */
+  onContactAdded?: () => void;
 }
 
-export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, onOpenQRCode, onOpenHelp, onOpenDevices, notificationDeepLink = null, onNotificationDeepLinkConsumed }: SettingsScreenProps) {
+export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, onOpenQRCode, onOpenHelp, onOpenDevices, notificationDeepLink = null, onNotificationDeepLinkConsumed, onScanQRCode, onContactAdded }: SettingsScreenProps) {
   const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "appearance" | "notifications" | "fsk" | "module" | "security">("main");
   const [moduleSubmenuId, setModuleSubmenuId] = useState<ModuleSettingsId | null>(null);
   // Tief-Einstieg in eine Unterseite der Wolke-Einstellung; `nonce` als Schlüssel,
@@ -63,6 +67,9 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
   // 385j: Entdecken opened from its own gear — „Kategorien" open, and back
   // leaves Settings straight to Entdecken instead of the settings menu.
   const [discoverInitial, setDiscoverInitial] = useState<{ section: "categories"; nonce: number } | null>(null);
+  // 4936n: Menschen opened from the gear on the Menschen list — back leaves
+  // Settings straight to the list instead of the settings menu.
+  const [menschenFromList, setMenschenFromList] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const { t } = useTranslation();
@@ -84,6 +91,10 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
       setActiveSubmenu("module");
       setModuleSubmenuId("kreis");
       setKreisInitial({ section: "keep", nonce: notificationDeepLink.nonce });
+    } else if (notificationDeepLink.submenu === "menschen") {
+      setActiveSubmenu("module");
+      setModuleSubmenuId("menschen");
+      setMenschenFromList(true);
     } else if (notificationDeepLink.submenu === "discover-categories") {
       setActiveSubmenu("module");
       setModuleSubmenuId("discover");
@@ -95,9 +106,9 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
     onNotificationDeepLinkConsumed?.();
   }, [notificationDeepLink, onNotificationDeepLinkConsumed]);
 
-  const goMain = () => { setActiveSubmenu("main"); setModuleSubmenuId(null); setCloudInitialView(null); setKreisInitial(null); setDiscoverInitial(null); };
+  const goMain = () => { setActiveSubmenu("main"); setModuleSubmenuId(null); setCloudInitialView(null); setKreisInitial(null); setDiscoverInitial(null); setMenschenFromList(false); };
 
-  const openModuleSettings = (id: ModuleSettingsId) => { setModuleSubmenuId(id); setActiveSubmenu("module"); };
+  const openModuleSettings = (id: ModuleSettingsId) => { setModuleSubmenuId(id); setActiveSubmenu("module"); setMenschenFromList(false); };
 
   // 2941ah: Katalog-Regel 1 gilt auch hier — die Einstellungs-Zeile eines
   // Moduls über der Stufe steht gar nicht da (heute trifft das „Entdecken",
@@ -167,7 +178,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
   else if (activeSubmenu === "security") page = <SecuritySettingsTab onBack={goMain} t={t} {...subHeaderProps} />;
   else if (activeSubmenu === "fsk") page = <FskTab onBack={goMain} t={t} {...subHeaderProps} />;
   const moduleOpen = activeSubmenu === "module" && moduleSubmenuId !== null && moduleAllowed(moduleSubmenuId);
-  if (moduleOpen && moduleSubmenuId === "menschen") page = <MenschenSettingsTab onBack={goMain} t={t} {...subHeaderProps} />;
+  if (moduleOpen && moduleSubmenuId === "menschen") page = <MenschenSettingsTab onBack={menschenFromList ? onBack : goMain} t={t} onScanQRCode={onScanQRCode} onContactAdded={onContactAdded} {...subHeaderProps} />;
   else if (moduleOpen && moduleSubmenuId === "calendar") page = <CalendarSettingsTab onBack={goMain} {...subHeaderProps} />;
   else if (moduleOpen && moduleSubmenuId === "cooking") page = <CookingSettingsTab onBack={goMain} {...subHeaderProps} />;
   else if (moduleOpen && moduleSubmenuId === "kreis") page = <KreisSettingsTab key={kreisInitial?.nonce ?? "kreis"} initialSection={kreisInitial?.section} onBack={goMain} {...subHeaderProps} />;

@@ -3904,9 +3904,7 @@
       "callsHeader": "Samtal",
       "senderMe": "Du",
       "callOutgoing": "Utgående",
-      "callIncoming": "Inkommande",
-      "expand": "Sök",
-      "collapse": "Stäng sökning"
+      "callIncoming": "Inkommande"
     },
     "categories": {
       "friends": "Vänner",

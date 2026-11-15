@@ -3910,9 +3910,7 @@
       "callsHeader": "Κλήσεις",
       "senderMe": "Εσύ",
       "callOutgoing": "Εξερχόμενη",
-      "callIncoming": "Εισερχόμενη",
-      "expand": "Αναζήτηση",
-      "collapse": "Κλείσιμο αναζήτησης"
+      "callIncoming": "Εισερχόμενη"
     },
     "categories": {
       "friends": "Φίλοι",

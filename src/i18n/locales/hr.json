@@ -3905,9 +3905,7 @@
       "callsHeader": "Pozivi",
       "senderMe": "Ti",
       "callOutgoing": "Odlazni",
-      "callIncoming": "Dolazni",
-      "expand": "Traži",
-      "collapse": "Zatvori pretragu"
+      "callIncoming": "Dolazni"
     },
     "categories": {
       "friends": "Prijatelji",

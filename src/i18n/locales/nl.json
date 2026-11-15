@@ -3904,9 +3904,7 @@
       "callsHeader": "Oproepen",
       "senderMe": "Jij",
       "callOutgoing": "Uitgaand",
-      "callIncoming": "Inkomend",
-      "expand": "Zoeken",
-      "collapse": "Zoeken sluiten"
+      "callIncoming": "Inkomend"
     },
     "categories": {
       "friends": "Vrienden",

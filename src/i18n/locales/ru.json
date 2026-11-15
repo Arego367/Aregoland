@@ -3909,9 +3909,7 @@
       "callsHeader": "Звонки",
       "senderMe": "Вы",
       "callOutgoing": "Исходящий",
-      "callIncoming": "Входящий",
-      "expand": "Поиск",
-      "collapse": "Закрыть поиск"
+      "callIncoming": "Входящий"
     },
     "categories": {
       "friends": "Друзья",

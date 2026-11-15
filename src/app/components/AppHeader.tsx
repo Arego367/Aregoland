@@ -17,7 +17,8 @@ import { useColumnSlot } from "./column-slot";
 // angehefteten Schnellzugriff-Knöpfe im Kopf — jede Seiten-Aktion läuft über
 // `actions` in die untere Gruppe des Profil-Menüs. Die einzigen sichtbaren
 // Zusatz-Knöpfe sind eng getippt: `callActions` (Chat, Haus-Kanal),
-// `dayTools` (Alltag) und `discoverTools` (Entdecken). Das Zahnrad der Seite
+// `dayTools` (Alltag), `discoverTools` (Entdecken) und `peopleTools`
+// (Menschen). Das Zahnrad der Seite
 // „Neue Aufgabe" fiel mit 4390 weg.
 
 /**
@@ -79,6 +80,18 @@ interface AppHeaderProps {
    * Entdecken mit „Kategorien" offen.
    */
   discoverTools?: {
+    onSettings: () => void;
+  };
+
+  /**
+   * Menschen — Lupe, dann Zahnrad vor dem Profil (0.1.1 Ausnahme 7, 4936n).
+   * Eng getippt wie `dayTools`: genau diese zwei Knöpfe, kein freier Slot. Die
+   * Lupe klappt die Suchzeile auf (`searchOpen` = gedrückt), das Zahnrad
+   * „Menschen einstellen" öffnet Einstellungen › Menschen.
+   */
+  peopleTools?: {
+    searchOpen: boolean;
+    onSearch: () => void;
     onSettings: () => void;
   };
 
@@ -216,6 +229,7 @@ export default function AppHeader({
   callActions,
   dayTools,
   discoverTools,
+  peopleTools,
   backgroundClass,
   backgroundStyle,
   inkClass,
@@ -360,6 +374,32 @@ export default function AppHeader({
               size="icon"
               onClick={dayTools.onSettings}
               aria-label={dayTools.settingsLabel}
+              className="shrink-0"
+            >
+              <Settings size={20} aria-hidden="true" />
+            </Button>
+          </>
+        )}
+
+        {/* Menschen-Ausnahme (0.1.1, 7): Lupe, dann Zahnrad — ghost, 44×44. */}
+        {peopleTools && (
+          <>
+            <Button
+              variant={peopleTools.searchOpen ? "soft" : "ghost"}
+              tone="accent"
+              size="icon"
+              onClick={peopleTools.onSearch}
+              aria-pressed={peopleTools.searchOpen}
+              aria-label={t("common.search")}
+              className="shrink-0"
+            >
+              <Search size={20} aria-hidden="true" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={peopleTools.onSettings}
+              aria-label={t("menschen.settingsGear")}
               className="shrink-0"
             >
               <Settings size={20} aria-hidden="true" />

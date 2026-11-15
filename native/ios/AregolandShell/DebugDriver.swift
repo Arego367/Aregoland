@@ -120,8 +120,8 @@ enum DebugDriver {
     /// The side that types the short code in and writes the message.
     private static let chatGuestBase: [Step] = adultAccount + [
         Step(what: "Menschen", op: ["selector": "[data-testid=dashboard-tile-menschen]", "click": true]),
-        Step(what: "menu", op: ["selector": "[data-app-menu='header']", "click": true]),
-        Step(what: "Kontakt hinzufügen", op: ["text": "Kontakt hinzufügen", "exact": true, "click": true]),
+        Step(what: "Menschen einstellen", op: ["selector": "[aria-label='Menschen einstellen']", "click": true]),
+        Step(what: "Kontakt hinzufügen", op: ["selector": "[data-add-contact]", "click": true]),
         Step(what: "type the short code", op: ["field": "Kurzcode", "input": "contactCode", "timeout": 240000]),
         Step(what: "add", op: ["text": "Kontakt hinzufügen", "exact": true, "button": true, "click": true]),
         Step(what: "added", op: ["text": "Kontakt wurde hinzugefügt", "timeout": 60000]),
@@ -147,8 +147,8 @@ enum DebugDriver {
     /// goes the same way and the chat is read out after a minute.
     static let chatCode: [Step] = adultAccount + [
         Step(what: "Menschen", op: ["selector": "[data-testid=dashboard-tile-menschen]", "click": true]),
-        Step(what: "menu", op: ["selector": "[data-app-menu='header']", "click": true]),
-        Step(what: "Kontakt hinzufügen", op: ["text": "Kontakt hinzufügen", "exact": true, "click": true]),
+        Step(what: "Menschen einstellen", op: ["selector": "[aria-label='Menschen einstellen']", "click": true]),
+        Step(what: "Kontakt hinzufügen", op: ["selector": "[data-add-contact]", "click": true]),
         Step(what: "type the short code", op: ["field": "Kurzcode", "input": "contactCode", "timeout": 120000]),
         Step(what: "add", op: ["text": "Kontakt hinzufügen", "exact": true, "button": true, "click": true]),
         Step(what: "added", op: ["text": "Kontakt wurde hinzugefügt", "timeout": 60000]),

@@ -87,10 +87,9 @@ export const CASES: AuditCases = {
   'menschen/suche': {
     deck: '913',
     modus: 'ansicht',
-    // Die Kopf-Aktion sitzt im Konto-Menue (0.1.1), nicht als Knopf im Kopf.
+    // 4936n (0.1.1 Ausnahme 7): die Lupe steht im Kopf vor dem Profil.
     open: [
-      '[data-app-menu="header"]',
-      '[role="menuitem"]:has-text("Suchen")',
+      'header button[aria-pressed]',
       { fill: 'input[type="search"]', text: 'Anna' },
     ],
     render: menschenSchirm,

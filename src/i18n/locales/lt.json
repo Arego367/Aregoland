@@ -3908,9 +3908,7 @@
       "callsHeader": "Skambučiai",
       "senderMe": "Jūs",
       "callOutgoing": "Išeinantis",
-      "callIncoming": "Įeinantis",
-      "expand": "Ieškoti",
-      "collapse": "Uždaryti paiešką"
+      "callIncoming": "Įeinantis"
     },
     "categories": {
       "friends": "Draugai",

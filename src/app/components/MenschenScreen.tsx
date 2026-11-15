@@ -18,9 +18,7 @@ import Button from "./Button";
 import TextField from "./TextField";
 import CrisisHelpCard from "./CrisisHelpCard";
 import { isCrisisQuery } from "@/app/lib/crisis-help";
-import { AddContactScreen } from "./AddContactScreen";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
-import { isChildLocked } from "@/app/lib/child-lock";
 import { loadMenschenEntries, guardianBitteEntry, sortMenschenEntries, type MenschenEntry, type MenschenLastActivity } from "@/app/lib/menschen";
 import { useGuardianBitten } from "@/app/hooks/use-guardian-bitten";
 import { useContactAbsences } from "@/app/hooks/use-contact-absence";
@@ -33,22 +31,21 @@ import { ConfirmDialog } from "@/app/components/ui/AppDialog";
 import { getRoomFloatingSettings, loadHiddenCallingMemberIds } from "@/app/lib/menschen-rooms";
 import { loadSpaces } from "@/app/lib/spaces-domain";
 import { searchMenschen, totalHits, type MessageHit, type CallHit } from "@/app/lib/menschen-search";
-import { loadContacts, blockContact, type StoredContact } from "@/app/auth/contacts";
+import { loadContacts, blockContact } from "@/app/auth/contacts";
 import {
   type MenschenTab,
   DEFAULT_TAB_ID,
   loadTabs, loadActiveTabId, saveActiveTabId,
   entryMatchesFilter, sortByMode,
 } from "@/app/lib/menschen-tabs";
-import { type UserIdentity } from "@/app/auth/identity";
 import { spaceSurfacePaint, type SpaceTextColor } from "@/app/lib/space-text-color";
 
 interface MenschenScreenProps {
   onBack: () => void;
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
-  /** 599d: Öffnet den EINEN universellen Scanner (Mein Konto → QR-Code) im Scan-Modus. */
-  onScanQRCode?: () => void;
+  /** 4936n: the header gear — Einstellungen › Menschen; back returns to the list. */
+  onOpenMenschenSettings: () => void;
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
   /** 4873m (0.1.120): the person whose chat or details stand open beside the list — their row is marked. */
@@ -79,10 +76,6 @@ interface MenschenScreenProps {
   /** 1188: Nach „Neue Gruppe anlegen" — App.tsx routet in den Gruppen-Chat. */
   /** Inkrementiert bei externem Update (neue Nachricht, neuer Anruf) → Live-Refresh */
   entriesVersion?: number;
-  /** Identität für AddContactScreen (QR/Shortcode-Generierung). */
-  identity?: UserIdentity | null;
-  /** Wird nach erfolgreichem Kontakt-Hinzufügen aus AddContactScreen aufgerufen. */
-  onContactAdded?: (contact: StoredContact) => void;
 }
 
 function getInitials(name: string): string {
@@ -255,7 +248,7 @@ export default function MenschenScreen({
   onBack,
   onOpenProfile,
   onOpenQRCode,
-  onScanQRCode,
+  onOpenMenschenSettings,
   onOpenSettings,
   onOpenHelp,
   onSelectEntry,
@@ -271,8 +264,6 @@ export default function MenschenScreen({
   onOpenPendingShare,
   onRemoveDeletedAccount,
   entriesVersion,
-  identity,
-  onContactAdded,
 }: MenschenScreenProps) {
   // 1834 (0.1.68): in welchen Chats eine eigene Sendung nicht zugestellt ist.
   const undeliveredChats = useSendingRead(
@@ -373,11 +364,6 @@ export default function MenschenScreen({
   const [searchQuery, setSearchQuery] = useState("");
   // 1259: Lupe-Toggle im Header — Suchleiste nur sichtbar wenn aufgeklappt oder Query befüllt.
   const [searchOpen, setSearchOpen] = useState(false);
-  // 1143b: Plus-Button öffnet die Kontakt-hinzufügen-Seite.
-  // 358c: kein Dropdown und kein Bottom-Sheet mehr — der Plus-Knopf öffnet
-  // direkt eine ganz normale Seite (AddContactScreen) mit drei aufklappbaren
-  // Karten (+ Kontakt / Mein Code / Suchen).
-  const [addContactOpen, setAddContactOpen] = useState(false);
   // 1146b: deviceIds der bekannten Kontakte — Listen-Einträge ausserhalb
   // dieser Menge bekommen die „Unbekannt"-Markierung. Refresh bei Kontakt-
   // Änderungen via 'aregoland-contacts-changed'.
@@ -449,7 +435,6 @@ export default function MenschenScreen({
   }, [tabs, activeTabId]);
 
   // FSK-Hardlock (4.9): auf Kind-Konten weiterhin nur freigegebene Kontakte.
-  const childLocked = useMemo(() => isChildLocked(), [entriesVersion]);
 
   // 1187: Aktiver Reiter (Fallback Default), gefilterte + sortierte Liste.
   const activeTab = useMemo<MenschenTab>(
@@ -502,15 +487,6 @@ export default function MenschenScreen({
 
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans overflow-hidden">
-      {/* 2955cb: while the full page „Kontakt hinzufügen“ covers this screen,
-          the screen under it is out of reach — inert for focus and clicks,
-          aria-hidden for screen readers (Playwright's tree ignores inert).
-          Same pattern as LockShield; `display: contents` keeps the layout. */}
-      <div
-        style={{ display: "contents" }}
-        aria-hidden={addContactOpen || undefined}
-        {...(addContactOpen ? ({ inert: "" } as unknown as { inert?: string }) : null)}
-      >
       <AppHeader
         title={t("menschen.title")}
         onBack={onBack}
@@ -518,29 +494,20 @@ export default function MenschenScreen({
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
-        actions={[
-          {
-            id: "addContact",
-            label: childLocked ? t("menschen.addContactDisabled") : t("menschen.addContactBtn"),
-            icon: UserPlus,
-            onClick: () => setAddContactOpen(true),
-            disabled: childLocked,
-            disabledLabel: t("menschen.addContactDisabled"),
+        // 4936n (0.1.1 exception 7): magnifier and gear before the profile;
+        // „Kontakt hinzufügen" and „Suchen" left the profile menu — adding a
+        // contact sits on Einstellungen › Menschen now.
+        peopleTools={{
+          searchOpen: searchBarVisible,
+          onSearch: () => {
+            setSearchOpen((prev) => {
+              const next = !prev;
+              if (!next) setSearchQuery("");
+              return next;
+            });
           },
-          {
-            id: "search",
-            label: searchBarVisible ? t("menschen.search.collapse") : t("menschen.search.expand"),
-            icon: Search,
-            active: searchBarVisible,
-            onClick: () => {
-              setSearchOpen((prev) => {
-                const next = !prev;
-                if (!next) setSearchQuery("");
-                return next;
-              });
-            },
-          },
-        ]}
+          onSettings: onOpenMenschenSettings,
+        }}
       />
 
       {/* 1259: Suchleiste — nur sichtbar wenn Lupe aktiv oder Query befüllt. */}
@@ -915,7 +882,6 @@ export default function MenschenScreen({
           </>
         )}
       </div>
-      </div>
 
       <GuardianBitteSheet open={bitteSheet} onClose={() => setBitteSheetId(null)} />
       {/* 3641g: „Entfernen" of a „Gelöschtes Konto" row — two stages (0.1.8, 3276). */}
@@ -931,22 +897,6 @@ export default function MenschenScreen({
         onConfirm={confirmRemoveDeletedAccount}
       />
 
-      {/* 1143b/358c: Plus-Button → AddContactScreen (Vollbild-Seite). Auf Kind-Konten
-          ist der Button disabled — defensiver Child-Lock-Check zusätzlich im Screen selbst, vgl. 4.9 */}
-      <AddContactScreen
-        open={addContactOpen}
-        onClose={() => setAddContactOpen(false)}
-        identity={identity ?? null}
-        onOpenProfile={onOpenProfile}
-        onOpenQRCode={onOpenQRCode}
-        onScanQRCode={onScanQRCode ? () => { setAddContactOpen(false); onScanQRCode(); } : undefined}
-        onOpenSettings={onOpenSettings}
-        onOpenHelp={onOpenHelp}
-        onContactAdded={(c) => {
-          onContactAdded?.(c);
-          setEntries(loadMenschenEntries());
-        }}
-      />
     </div>
   );
 }

@@ -3909,9 +3909,7 @@
       "callsHeader": "Дзвінки",
       "senderMe": "Ви",
       "callOutgoing": "Вихідний",
-      "callIncoming": "Вхідний",
-      "expand": "Пошук",
-      "collapse": "Закрити пошук"
+      "callIncoming": "Вхідний"
     },
     "categories": {
       "friends": "Друзі",

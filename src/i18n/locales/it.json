@@ -3910,9 +3910,7 @@
       "callsHeader": "Chiamate",
       "senderMe": "Tu",
       "callOutgoing": "In uscita",
-      "callIncoming": "In arrivo",
-      "expand": "Cerca",
-      "collapse": "Chiudi la ricerca"
+      "callIncoming": "In arrivo"
     },
     "categories": {
       "friends": "Amici",

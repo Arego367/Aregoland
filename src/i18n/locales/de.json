@@ -8082,9 +8082,7 @@
       "callsHeader": "Anrufe",
       "senderMe": "Du",
       "callOutgoing": "Ausgehend",
-      "callIncoming": "Eingehend",
-      "expand": "Suchen",
-      "collapse": "Suche schließen"
+      "callIncoming": "Eingehend"
     },
     "categories": {
       "friends": "Freunde",
@@ -8124,7 +8122,8 @@
     "pendingShareView": "Ansehen",
     "storageFullTitle": "Neue Kontakte und Freigaben kommen gerade nicht an",
     "storageFullBody": "Der Speicher dieses Geräts ist voll. Ein neuer Kontakt oder etwas, das dir jemand freigibt, wird gerade nicht gespeichert — auch dann nicht, wenn du nichts drückst. Schaffe Platz, dann geht es weiter.",
-    "unseenBadge_one": "{{count}} ungelesene Nachricht"
+    "unseenBadge_one": "{{count}} ungelesene Nachricht",
+    "settingsGear": "Menschen einstellen"
   },
   "contactRequest": {
     "title": "Kontakt-Anfrage",

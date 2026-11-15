@@ -3909,9 +3909,7 @@
       "callsHeader": "Kõned",
       "senderMe": "Sina",
       "callOutgoing": "Väljuv",
-      "callIncoming": "Sisenev",
-      "expand": "Otsi",
-      "collapse": "Sulge otsing"
+      "callIncoming": "Sisenev"
     },
     "categories": {
       "friends": "Sõbrad",

@@ -1,7 +1,8 @@
 import { useState, useMemo, useEffect } from "react";
 import { Shield, Check, Ban, Users, MapPin, Phone, Link as LinkIcon, UserPlus, UserX, X, DoorOpen, MessageSquareOff, MessageSquare, Plus, Trash2, List, ArrowDownAZ, Lock, Pencil, AlertTriangle } from "lucide-react";
 import { loadIdentity } from "@/app/auth/identity";
-import { isChildAccount as readIsChildAccount } from "@/app/lib/child-lock";
+import { isChildAccount as readIsChildAccount, isChildLocked } from "@/app/lib/child-lock";
+import { AddContactScreen } from "../AddContactScreen";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 import ChildSafeDefaultsSection from "./ChildSafeDefaultsSection";
 import InlineError from "../InlineError";
@@ -61,6 +62,10 @@ interface MenschenSettingsTabProps {
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
   onOpenSearch: () => void;
+  /** 4936n: „QR-Code scannen" on the add-contact page opened here. */
+  onScanQRCode?: () => void;
+  /** 4936n: a contact was added from here — the lists reload. */
+  onContactAdded?: () => void;
 }
 
 // 367a: Profil-Sichtbarkeit ist aus „Datenschutz & Sicherheit" (PrivacyTab)
@@ -91,8 +96,13 @@ type SectionKey = "transferPriority" | "menschenTabs" | "menschenSort" | "childS
 // 367a: Hierher (Einstellungen → Menschen) kamen Kontakt-Anfragen von Unbekannten
 // und Profil-Sichtbarkeit — beide aus dem PrivacyTab, weil sie thematisch zu
 // Menschen gehören.
-export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: MenschenSettingsTabProps) {
+export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch, onScanQRCode, onContactAdded }: MenschenSettingsTabProps) {
   const identity = useMemo(() => loadIdentity(), []);
+  // 4936n: „Kontakt hinzufügen" left the Menschen profile menu and lives here
+  // (sheet Menschen-Einstellungen-Fassung6-4936 #bauvorlage). Child accounts
+  // get it disabled, as the menu entry was (4.9; the page checks again).
+  const [addContactOpen, setAddContactOpen] = useState(false);
+  const childLocked = useMemo(() => isChildLocked(), []);
   // 2943: the stricter of storage and the last server answer (child-lock.ts) —
   // a raw read of the stored identity could be edited open on the device.
   const isChildAccount = useMemo(() => readIsChildAccount(), []);
@@ -281,6 +291,14 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
 
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
+      {/* 2955cb/4936n: while the full page „Kontakt hinzufügen“ covers this
+          page, the page under it is out of reach — inert for focus and clicks,
+          aria-hidden for screen readers. `display: contents` keeps the layout. */}
+      <div
+        style={{ display: "contents" }}
+        aria-hidden={addContactOpen || undefined}
+        {...(addContactOpen ? ({ inert: "" } as unknown as { inert?: string }) : null)}
+      >
       <AppHeader
         title={t('dashboard.menschen')}
         onBack={onBack}
@@ -291,6 +309,17 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
       />
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="space-y-4 max-w-lg mx-auto">
+
+          <Button
+            variant="secondary"
+            block
+            onClick={() => setAddContactOpen(true)}
+            disabled={childLocked}
+            data-add-contact
+          >
+            <UserPlus size={18} aria-hidden="true" />
+            {childLocked ? t("menschen.addContactDisabled") : t("menschen.addContactBtn")}
+          </Button>
 
           {/* 471: „Reiter" + „Sortieren" sind aus dem Drei-Punkte-Menü der
                 Menschen-Liste hierher gewandert. Oben platziert, weil sie die
@@ -685,6 +714,19 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
 
         </div>
       </div>
+      </div>
+
+      <AddContactScreen
+        open={addContactOpen}
+        onClose={() => setAddContactOpen(false)}
+        identity={identity}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onScanQRCode={onScanQRCode ? () => { setAddContactOpen(false); onScanQRCode(); } : undefined}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+        onContactAdded={() => onContactAdded?.()}
+      />
     </div>
   );
 }

@@ -3906,9 +3906,7 @@
       "callsHeader": "Klici",
       "senderMe": "Ti",
       "callOutgoing": "Odhodni",
-      "callIncoming": "Dohodni",
-      "expand": "Išči",
-      "collapse": "Zapri iskanje"
+      "callIncoming": "Dohodni"
     },
     "categories": {
       "friends": "Prijatelji",

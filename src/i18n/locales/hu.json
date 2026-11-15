@@ -3910,9 +3910,7 @@
       "callsHeader": "Hívások",
       "senderMe": "Te",
       "callOutgoing": "Kimenő",
-      "callIncoming": "Bejövő",
-      "expand": "Keresés",
-      "collapse": "Keresés bezárása"
+      "callIncoming": "Bejövő"
     },
     "categories": {
       "friends": "Barátok",

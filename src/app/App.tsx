@@ -484,7 +484,7 @@ export default function App() {
   // Einstellungen, von wo aus der Test gestartet wurde. Zähler statt Wahr/Falsch,
   // damit ein zweiter Tap denselben Sprung erneut auslöst, auch wenn die Seite
   // schon offen war.
-  const [settingsDeepLink, setSettingsDeepLink] = useState<{ submenu: "notifications" | "security" | "app" | "cloud-backup" | "kreis-keep" | "discover-categories"; nonce: number } | null>(null);
+  const [settingsDeepLink, setSettingsDeepLink] = useState<{ submenu: "notifications" | "security" | "app" | "cloud-backup" | "kreis-keep" | "discover-categories" | "menschen"; nonce: number } | null>(null);
   // Absage am eingehenden Anruf (Annehmen ging nicht) — sie steht im Banner
   // unter dessen Knöpfen und hält es offen (`0 App Module.md` 0.1.56).
   const [incomingCallError, setIncomingCallError] = useState<string | null>(null);
@@ -4709,8 +4709,13 @@ export default function App() {
             onBack={() => goBack("dashboard")}
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
-            onScanQRCode={navigateToQrScan}
             onOpenSettings={() => navigateTo("settings")}
+            onOpenMenschenSettings={() => {
+              // 4936n: the gear — Einstellungen › Menschen; back returns here
+              // through returnTo.
+              setSettingsDeepLink({ submenu: "menschen", nonce: Date.now() });
+              navigateTo("settings");
+            }}
             onOpenHelp={openHelp}
             onSelectEntry={(entry) => menschenReplace.guard(contactDetail ? ["contact"] : [], () => { setContactDetail(null); handleMenschenOpenChat(entry); })}
             openEntryId={chatInMenschen ? activeChatData?.id ?? null : contactDetail?.id ?? null}
@@ -4725,8 +4730,6 @@ export default function App() {
             onOpenRoomMessage={handleSearchOpenRoomMessage}
             onOpenCallContact={handleSearchOpenCallContact}
             entriesVersion={chatListVersion + contactsVersion}
-            identity={identity}
-            onContactAdded={() => { setContactsVersion((v) => v + 1); setChatListVersion((v) => v + 1); }}
           />
   );
   const contactDetailNode = contactDetail ? (
@@ -5129,6 +5132,8 @@ export default function App() {
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenHelp={openHelp}
             onOpenDevices={openDevices}
+            onScanQRCode={navigateToQrScan}
+            onContactAdded={() => { setContactsVersion((v) => v + 1); setChatListVersion((v) => v + 1); }}
             onResetAccount={async () => {
               // Aufgabe 19: Konto-Reset wipet alles und lädt neu — der Mount-Effect
               // erzeugt anschließend silent eine neue Identität.

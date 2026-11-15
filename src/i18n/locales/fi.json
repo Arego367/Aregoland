@@ -3910,9 +3910,7 @@
       "callsHeader": "Puhelut",
       "senderMe": "Sinä",
       "callOutgoing": "Lähtevä",
-      "callIncoming": "Saapuva",
-      "expand": "Hae",
-      "collapse": "Sulje haku"
+      "callIncoming": "Saapuva"
     },
     "categories": {
       "friends": "Ystävät",

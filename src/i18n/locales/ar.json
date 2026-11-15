@@ -3910,9 +3910,7 @@
       "callsHeader": "مكالمات",
       "senderMe": "أنت",
       "callOutgoing": "صادرة",
-      "callIncoming": "واردة",
-      "expand": "بحث",
-      "collapse": "إغلاق البحث"
+      "callIncoming": "واردة"
     },
     "categories": {
       "friends": "أصدقاء",
