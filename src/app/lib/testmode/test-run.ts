@@ -21,7 +21,7 @@ import { isScriptRole, SCRIPT_ROLE_SCENARIOS } from '@/app/lib/testmode/script-r
 import { reportQueue, reportResult } from '@/app/lib/testmode/report';
 import { loadTestCore } from '@/app/lib/testmode/testmode-core';
 import { startPageLoad } from '@/app/lib/testmode/page-load';
-import { partners } from '@/app/lib/testmode/peer';
+import { partnersNow } from '@/app/lib/testmode/peer';
 import { heldForNewCode, reloadForNewCode } from '@/app/lib/testmode/new-code';
 import { houseCallHeld, servingPartnerCall, setPausedByPerson, setRoundBusy } from '@/app/lib/testmode/partner-half';
 import { fetchOrder, fetchVorrang } from '@/app/lib/testmode/roles-api';
@@ -181,9 +181,13 @@ function record(r: ScenarioResult): void {
   set({ results: { ...state.results, [r.scenario]: { last: r, redSince } } });
 }
 
+/**
+ * How many partners there are, for the capability — asked once, never waited
+ * on (4873bt): a run must not wait for what its scenario does not need.
+ */
 async function partnerCount(): Promise<number | null> {
   try {
-    return (await partners()).length;
+    return (await partnersNow())?.length ?? null;
   } catch {
     return null;
   }

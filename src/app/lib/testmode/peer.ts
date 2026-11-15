@@ -50,6 +50,24 @@ export async function partners(now = Date.now(), deviceId?: string): Promise<Par
   return list;
 }
 
+/**
+ * 4873bt: the list as far as it is known right now — the cached one while
+ * fresh, else ONE ask, without the patient retry of {@link partners}. The run
+ * asks this before every scenario (how many partners there are); a refused
+ * ask answers null („not known"), which keeps the partner capability, so a
+ * scenario that needs partners still runs and waits in its own `partners()`
+ * step — one that needs none starts at once.
+ */
+export async function partnersNow(
+  now = Date.now(),
+  ask: () => Promise<Partner[] | null> = fetchPartners,
+): Promise<Partner[] | null> {
+  if (!partnerListStale(partnerCache, now)) return partnerCache!.list;
+  const list = partnerListAfterFetch(partnerCache, await ask());
+  if (list && list !== partnerCache?.list) partnerCache = { at: now, list };
+  return list;
+}
+
 const PARTNER_RETRY_MS = 5_000;
 const PARTNER_RETRY_BUDGET_MS = 35_000;
 

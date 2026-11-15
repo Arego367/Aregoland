@@ -1,0 +1,12 @@
+--- a/extension/src/stand-ins/app-core.ts
++++ b/extension/src/stand-ins/app-core.ts
+@@ -63,7 +63,8 @@
+   let buf = pieces.get(room);
+   if (!buf) pieces.set(room, (buf = new Map()));
+   const now = Date.now();
+-  for (const [fid, e] of buf) if (now - e.at > CHUNK_STALE_MS) buf.delete(fid);
++  // mutant 4873: a frame counts as stale already AT 60 s, not past it
++  for (const [fid, e] of buf) if (now - e.at >= CHUNK_STALE_MS) buf.delete(fid);
+   let e = buf.get(id);
+   if (e) {
+     if (e.parts.length !== n) return { dropped: true };

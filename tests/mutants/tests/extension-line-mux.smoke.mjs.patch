@@ -1,0 +1,12 @@
+--- a/extension/src/stand-ins/line-core.ts
++++ b/extension/src/stand-ins/line-core.ts
+@@ -7,7 +7,8 @@
+  * any other question is refused. Answers are the parsed values `lineAsk` gives.
+  */
+ 
+-const RECONNECT_DELAYS_MS = [1_000, 2_000, 5_000, 15_000, 30_000];
++// mutant 4873: the reconnect table loses its 5 s step
++const RECONNECT_DELAYS_MS = [1_000, 2_000, 15_000, 30_000];
+ const HEARTBEAT_INTERVAL_MS = 15_000;
+ const PONG_TIMEOUT_MS = 10_000;
+ const CONNECT_TIMEOUT_MS = 10_000;

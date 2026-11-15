@@ -11,8 +11,8 @@ their place:
 
 | App module | Stand-in | The extension's truth |
 | --- | --- | --- |
-| `src/app/lib/core/app-core.ts` | `app-core.ts` | only card 2's `sync` pieces (`pieces`, `piece`, `dropPieces`) that `device-sync-mesh.ts` asks since 4092a — the rules of `core/src/transport/sync/mesh.rs` in plain TS |
-| `src/app/lib/core/line-core.ts` | `line-core.ts` | the line's `mux*` answers `signaling-mux.ts` asks since 4454c — the rules of `core/src/cards/app/line_mux.rs` in plain TS |
+| `src/app/lib/core/app-core.ts` | `app-core.ts` | only card 2's `sync` pieces (`pieces`, `piece`, `dropPieces`) that `device-sync-mesh.ts` asks since 4092a — the rules of `core/src/transport/sync/mesh.rs` in plain TS; held against the core's vectors (`tests/extension-mesh-pieces.smoke.mjs`) |
+| `src/app/lib/core/line-core.ts` | `line-core.ts` | the line's `mux*` answers `signaling-mux.ts` asks since 4454c — the rules of `core/src/cards/app/line_mux.rs` in plain TS; held against the core's vectors (`tests/extension-line-mux.smoke.mjs`) |
 | `src/app/lib/cross-owner-crypto.ts` | `cross-owner-crypto.ts` | opens the names its devices seal for it, in WebCrypto — the app's module asks the core since 3835an; held against the core's vectors |
 | `src/app/lib/diagnostics.ts` | `diagnostics.ts` | no diagnostic log — nobody could read it |
 | `src/app/lib/identities/haus-identity.ts` | `haus-identity.ts` | one identity: the extension's own device |

@@ -27,7 +27,7 @@ globalThis.document = { addEventListener() {}, removeEventListener() {}, createE
 try { Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node', language: 'de', onLine: true }, configurable: true }); } catch { /* set */ }
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
-const { fetchPartnersPatiently, partnerListAfterFetch, partnerListStale } = await import('../src/app/lib/testmode/peer.ts');
+const { fetchPartnersPatiently, partnerListAfterFetch, partnerListStale, partnersNow } = await import('../src/app/lib/testmode/peer.ts');
 
 const t0 = 1_000_000;
 const cache = { at: t0, list: [{ role: 'kind', deviceId: 'known' }] };
@@ -65,6 +65,22 @@ assert.equal(partnerListAfterFetch(null, null), null, 'no answer and never a lis
   now = 0; asked = 0;
   await fetchPartnersPatiently(async () => { asked++; now += 45_000; return null; }, sleep, clock);
   assert.equal(asked, 1, 'a slow refusal is not asked again');
+}
+
+// 4873bt: the run's count before each scenario asks ONCE and never waits —
+// a refused ask is „not known" (null), the partner capability stays, and a
+// scenario without partners starts at once. Its answer fills the cache.
+{
+  let asked = 0;
+  const refused = await partnersNow(t0, async () => { asked++; return null; });
+  assert.equal(refused, null, 'refused and no list yet: not known');
+  assert.equal(asked, 1, 'asked once, no retry');
+  asked = 0;
+  const got = await partnersNow(t0 + 1_000, async () => { asked++; return fresh; });
+  assert.equal(got, fresh, 'answered: the list');
+  const again = await partnersNow(t0 + 2_000, async () => { asked++; return null; });
+  assert.equal(again, fresh, 'a fresh list answers from the cache');
+  assert.equal(asked, 1, 'no second ask while the list is fresh');
 }
 
 console.log('testmode-partner-miss: ok');
