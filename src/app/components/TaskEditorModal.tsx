@@ -1010,7 +1010,7 @@ export default function TaskEditorModal({
             )}
             {/* Freigabe (5.60) — only when somebody besides me gets it; at the
                 recipient shown, but locked: his report must be confirmed. */}
-            {!house && (memberIds.length > 0 || initial?.requiresApproval) && (
+            {(memberIds.length > 0 || initial?.requiresApproval) && (
               <SettingRow
                 title={t("day.editorRequiresApproval")}
                 description={readOnly ? t("day.editorRequiresApprovalReadOnlyHint") : undefined}

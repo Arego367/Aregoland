@@ -206,6 +206,7 @@ export default function RoomTaskManagerSection({
     reminders: task.reminders,
     priority: task.priority,
     color: task.color,
+    requiresApproval: task.requiresApproval,
     status: "open",
     createdAt: task.createdAt,
     invitedBy: myDeviceId,
@@ -395,6 +396,7 @@ export default function RoomTaskManagerSection({
             }}
             onLater={(until) => handleUpdate(task.id, { dueDate: until })}
             onAddComment={(text) => handleAddComment(task.id, text)}
+            onReport={(on) => handleUpdate(task.id, on ? { reportedAt: new Date().toISOString() } : { reportedAt: undefined })}
           />
         ))}
       </div>
@@ -452,6 +454,7 @@ function houseExtras(patch: TaskEditorPatch) {
     reminders: patch.reminders,
     priority: patch.priority,
     color: patch.color,
+    requiresApproval: patch.requiresApproval,
   };
 }
 
@@ -478,6 +481,7 @@ function HouseTaskCard({
   onStatusChange,
   onLater,
   onAddComment,
+  onReport,
 }: {
   task: RoomTask;
   comments: RoomTaskComment[];
@@ -490,6 +494,11 @@ function HouseTaskCard({
   onStatusChange: (status: RoomTaskStatus, comment?: string) => void;
   onLater: (until: string) => void;
   onAddComment: (text: string) => void;
+  /**
+   * 4894 („Erledigung muss ich bestätigen"): an assignee reports done
+   * (`true`) or takes the report back; the creator declines (`false`).
+   */
+  onReport: (reported: boolean) => void;
 }) {
   const { t } = useTranslation();
   const [rejecting, setRejecting] = useState(false);
@@ -501,6 +510,10 @@ function HouseTaskCard({
   // 1158f — a guardian sees the „für [Kind]" mark and no buttons for the child's task.
   const childNames = task.assignedTo.map((id) => myChildIdToName.get(id)).filter((n): n is string => !!n);
   const finished = task.status === "done" || task.status === "rejected";
+  // 4894: where the creator confirms, an assignee's done is a report; the
+  // creator doing it himself needs no confirmation.
+  const needsConfirm = !!task.requiresApproval && !isCreator;
+  const reported = !!task.reportedAt && !finished;
   const stateLabel: Record<RoomTaskStatus, string> = {
     open: t("spaces.roomTasks.statusOpen"),
     in_progress: t("spaces.roomTasks.statusInProgress"),
@@ -570,6 +583,14 @@ function HouseTaskCard({
                   <Button size="sm" className="flex-1" onClick={() => onStatusChange("in_progress")}>
                     {t("spaces.roomTasks.actionAccept")}
                   </Button>
+                ) : needsConfirm && reported ? (
+                  <Button variant="secondary" size="sm" className="flex-1" onClick={() => onReport(false)}>
+                    {t("day.approvalWithdraw")}
+                  </Button>
+                ) : needsConfirm ? (
+                  <Button size="sm" className="flex-1" onClick={() => onReport(true)}>
+                    {t("day.approvalReportSubmit")}
+                  </Button>
                 ) : (
                   <Button size="sm" className="flex-1" onClick={() => onStatusChange("done")}>
                     {t("spaces.roomTasks.actionDone")}
@@ -590,6 +611,20 @@ function HouseTaskCard({
                 </Button>
               </>
             )}
+          </div>
+        )}
+        {reported && needsConfirm && (
+          <p className="mt-2 text-xs font-semibold text-warning">{t("day.approvalPendingPill")}</p>
+        )}
+        {/* 4894: the creator confirms a report (done, points) or declines it (open again). */}
+        {isCreator && reported && (
+          <div className="flex gap-2 mt-2">
+            <Button size="sm" className="flex-1" onClick={() => onStatusChange("done")}>
+              {t("day.approvalApprove")}
+            </Button>
+            <Button variant="soft" tone="danger" size="sm" className="flex-1" onClick={() => onReport(false)}>
+              {t("day.approvalReject")}
+            </Button>
           </div>
         )}
         {!isAssignee && isCreator && finished && (

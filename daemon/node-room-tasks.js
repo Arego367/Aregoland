@@ -39,7 +39,8 @@ const MAX_JSON = 64 * 1024;
 const MAX_ROWS = { task: 500, removed: 1000, comment: 3000 };
 const PER_MESSAGE = 100;
 const STATUSES = ['open', 'in_progress', 'done', 'rejected'];
-const ASSIGNEE_FIELDS = ['status', 'proofAttachment', 'updatedAt', 'rewardedAt', 'dueDate'];
+// 4894: `reportedAt` — an assignee reports done where the creator confirms.
+const ASSIGNEE_FIELDS = ['status', 'proofAttachment', 'updatedAt', 'rewardedAt', 'dueDate', 'reportedAt'];
 
 const isId = (v) => typeof v === 'string' && v.length > 0 && v.length <= MAX_ID_LEN;
 const isOptString = (v, max) => v === undefined || (typeof v === 'string' && v.length <= max);
@@ -81,6 +82,8 @@ export function sanitizeTask(raw, spaceId, now = Date.now()) {
   if (typeof t.status !== 'string' || !STATUSES.includes(t.status)) return null;
   if (t.proofAttachment !== undefined && (!t.proofAttachment || typeof t.proofAttachment !== 'object')) return null;
   if (t.visibleToAll !== undefined && typeof t.visibleToAll !== 'boolean') return null;
+  if (t.requiresApproval !== undefined && typeof t.requiresApproval !== 'boolean') return null;
+  if (t.reportedAt !== undefined && (typeof t.reportedAt !== 'string' || t.reportedAt.length > 64)) return null;
   if (!isId(t.createdBy) || typeof t.createdAt !== 'string') return null;
   if (t.rewardPoints !== undefined && !(typeof t.rewardPoints === 'number' && Number.isFinite(t.rewardPoints) && t.rewardPoints >= 0 && t.rewardPoints <= MAX_REWARD_POINTS)) return null;
   const updatedAt = clampPeerTime(t.updatedAt, now);
@@ -180,6 +183,9 @@ export async function createNodeRoomTasks({ db, identity, nodeId, spaceId, house
       const anchorFill = !local.recurrenceStart && !!local.recurrence && incoming.recurrenceStart === local.dueDate;
       const fields = anchorFill ? [...ASSIGNEE_FIELDS, 'recurrenceStart'] : ASSIGNEE_FIELDS;
       if (canonicalWithout(incoming, fields) !== canonicalWithout(local, fields)) return false;
+      // 4894: where the creator confirms, an assignee only reports — never done itself.
+      if (local.requiresApproval && ((incoming.status === 'done' && local.status !== 'done')
+        || (local.recurrence && incoming.dueDate !== local.dueDate))) return false;
       if (incoming.dueDate !== local.dueDate) {
         // Only forward: a series' next occurrence or „Verschieben" (4698) — never back, never cleared.
         if (!incoming.dueDate || (local.dueDate && incoming.dueDate <= local.dueDate)) return false;

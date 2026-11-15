@@ -19,10 +19,13 @@
  */
 
 import i18n from "@/i18n/i18n";
+import type { Task } from "@/app/types";
 import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { replanBirthdayReminders } from "@/app/lib/calendar-birthday-sources";
 import { loadTimeBlocksRaw } from "@/app/lib/block-dnd";
 import { loadTasks } from "@/app/lib/tasks";
+import { houseReminderItems } from "@/app/lib/room-tasks";
+import { loadSpaces } from "@/app/lib/spaces-domain";
 import {
   scheduleReminder,
   scheduleBlockReminder,
@@ -83,6 +86,22 @@ export async function rerenderStoredReminders(): Promise<number> {
 }
 
 /**
+ * 4894: the own tasks plus the house tasks that remind me — one set under
+ * `task-rem:`, so a house task's reminder is replaced and cleared with them.
+ */
+function withHouseTasks(tasks: Task[]): Task[] {
+  let house: Task[] = [];
+  try { house = houseReminderItems(loadSpaces().map((s) => s.id)); } catch { /* the own tasks alone */ }
+  return house.length ? [...tasks, ...house] : tasks;
+}
+
+/** 4894: a house task changed — its reminders follow (the task set only). */
+export async function replanTaskReminders(): Promise<void> {
+  if (!cardsReady()) await whenCards();
+  await rescheduleAllTaskReminders(withHouseTasks(loadTasks()));
+}
+
+/**
  * Alles, wofür es eine Quelle gibt, neu planen (in Reihe, best-effort).
  *
  * 3362: the whole plan, not only what changed — card 5.7 needs it at every
@@ -105,7 +124,7 @@ export async function rescheduleAllReminders(): Promise<void> {
   }
   const tasks = loadTasks();
   try { await rescheduleAllTaskNudges(tasks, tally); } catch { /* weiter */ }
-  try { await rescheduleAllTaskReminders(tasks, tally); } catch { /* weiter */ }
+  try { await rescheduleAllTaskReminders(withHouseTasks(tasks), tally); } catch { /* weiter */ }
   try { await rerenderStoredReminders(); } catch { /* weiter */ }
   logDiag("day", "reminder plan replanned", formatReminderTally(tally));
 }
@@ -157,11 +176,18 @@ export function setupReminderReplan(ownerId: string): () => void {
   };
   const onFocus = () => check();
   const onLanguage = () => check(true);
+  // 4894: a house task's reminders follow its change (made here or received).
+  let houseTimer: ReturnType<typeof setTimeout> | null = null;
+  const onHouseTasks = () => {
+    if (houseTimer) clearTimeout(houseTimer);
+    houseTimer = setTimeout(() => { houseTimer = null; if (!stopped && claimed) void replanTaskReminders().catch(() => {}); }, 500);
+  };
 
   check(true);
   const timer = setInterval(() => check(), CHECK_INTERVAL_MS);
   if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisible);
   if (typeof window !== "undefined") window.addEventListener("focus", onFocus);
+  if (typeof window !== "undefined") window.addEventListener("aregoland:room-tasks-changed", onHouseTasks);
   i18n.on("languageChanged", onLanguage);
 
   return () => {
@@ -169,6 +195,8 @@ export function setupReminderReplan(ownerId: string): () => void {
     clearInterval(timer);
     if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisible);
     if (typeof window !== "undefined") window.removeEventListener("focus", onFocus);
+    if (typeof window !== "undefined") window.removeEventListener("aregoland:room-tasks-changed", onHouseTasks);
+    if (houseTimer) clearTimeout(houseTimer);
     i18n.off("languageChanged", onLanguage);
   };
 }

@@ -57,8 +57,8 @@ use crate::js::JsObject;
 use crate::jsv::jv::{u16s, Jv, U16};
 use crate::jsv::wire::Members;
 
-pub const OPS: [&str; 18] = [
-    "loadRoomTasks", "getRoomTask", "roomTaskOccurrenceId", "isRoomTaskTombstoned", "loadRoomTaskComments",
+pub const OPS: [&str; 19] = [
+    "loadRoomTasks", "getRoomTask", "roomTaskOccurrenceId", "isRoomTaskTombstoned", "loadRoomTaskComments", "roomTaskReminderItems",
     "createAllowed", "loadRoomMemberIds", "roomTaskFanOut",
     "saveRoomTasks", "saveRoomTaskComments", "addRoomTask", "completeRoomTaskOccurrence", "updateRoomTask",
     "removeRoomTask", "applyIncomingRoomTask", "applyIncomingRoomTaskRemove", "addRoomTaskComment", "applyIncomingRoomTaskComment",
@@ -83,7 +83,8 @@ const STATUSES: [&str; 4] = ["open", "in_progress", "done", "rejected"];
 const PROOF_VISIBILITIES: [&str; 2] = ["requester_and_assignee", "whole_space"];
 /// 4894: at most so many reminder rows on a house task.
 const MAX_REMINDERS: usize = 20;
-const ASSIGNEE_FIELDS: [&str; 5] = ["status", "proofAttachment", "updatedAt", "rewardedAt", "dueDate"];
+/// 4894: `reportedAt` — an assignee reports done where the creator confirms.
+const ASSIGNEE_FIELDS: [&str; 6] = ["status", "proofAttachment", "updatedAt", "rewardedAt", "dueDate", "reportedAt"];
 
 fn s(t: &str) -> Jv {
     Jv::Str(u16s(t))
@@ -397,7 +398,8 @@ pub(super) fn build(r: &Run, space: Option<&Jv>, input: Option<&Jv>, id: Jv) -> 
         .set("visibleToAll", f("visibleToAll")?)
         .set("reminders", f("reminders")?)
         .set("priority", f("priority")?)
-        .set("color", f("color")?);
+        .set("color", f("color")?)
+        .set("requiresApproval", f("requiresApproval")?);
     Ok(t.done())
 }
 
@@ -428,7 +430,7 @@ fn complete(r: &mut Run, space: Option<&Jv>, id: Option<&Jv>) -> S<Option<Jv>> {
         if truthy(next.as_ref()) {
             let mut t = Lit::new();
             t.spread(c);
-            t.set("dueDate", next).set("status", Some(s("open"))).set("proofAttachment", None).set("rewardedAt", None).set("updatedAt", Some(at));
+            t.set("dueDate", next).set("status", Some(s("open"))).set("proofAttachment", None).set("rewardedAt", None).set("reportedAt", None).set("updatedAt", Some(at));
             let advanced = t.done();
             all[idx] = advanced.clone();
             place(r, &tasks_key(space), &Jv::Arr(all).text());
@@ -440,7 +442,8 @@ fn complete(r: &mut Run, space: Option<&Jv>, id: Option<&Jv>) -> S<Option<Jv>> {
     let mut t = Lit::new();
     t.spread(c);
     let rewarded = if awarded { Some(at.clone()) } else { dot(c, "rewardedAt")? };
-    t.set("status", Some(s("done"))).set("updatedAt", Some(at)).set("rewardedAt", rewarded);
+    // 4894: done ends a waiting report.
+    t.set("status", Some(s("done"))).set("updatedAt", Some(at)).set("rewardedAt", rewarded).set("reportedAt", None);
     let done = t.done();
     all[idx] = done.clone();
     place(r, &tasks_key(space), &Jv::Arr(all).text());
@@ -653,6 +656,10 @@ fn sanitize(r: &mut Run, raw: Option<&Jv>, space: Option<&Jv>) -> S<Option<Jv>> 
     if !opt_text(f("color"), 64) {
         return Ok(None);
     }
+    // 4894: „Erledigung muss ich bestätigen" and an assignee's waiting report.
+    if f("requiresApproval").is_some_and(|v| !matches!(v, Jv::Bool(_))) || !opt_text(f("reportedAt"), 64) {
+        return Ok(None);
+    }
     if let Some(rows) = f("reminders") {
         let Jv::Arr(rows) = rows else { return Ok(None) };
         if rows.len() > MAX_REMINDERS || !rows.iter().all(reminder_row_ok) {
@@ -838,6 +845,16 @@ pub(super) fn apply(r: &mut Run, space_id: Option<&Jv>, raw: Option<&Jv>, sender
         if canonical_without(&incoming, &fields) != canonical_without(&local, &fields) {
             return Ok(false);
         }
+        // 4894: where the creator confirms, an assignee only reports — it may
+        // not set the task done itself (an occurrence moving on is the
+        // creator's confirmation, so the due date stays too).
+        if truthy(l("requiresApproval")?.as_ref()) {
+            let now_done = incoming.get("status").is_some_and(|v| v.is_str("done"));
+            let was_done = l("status")?.is_some_and(|v| v.is_str("done"));
+            if (now_done && !was_done) || !same(incoming.get("dueDate"), l("dueDate")?.as_ref()) && truthy(l("recurrence")?.as_ref()) {
+                return Ok(false);
+            }
+        }
         // The due date only forward: an occurrence of a series was completed,
         // or the assignee moved the task to later („Verschieben", 4698, card
         // 0.1.119) — never back, never cleared; one without a date may get one.
@@ -1019,6 +1036,51 @@ fn fan_out(r: &Run, space_id: Option<&Jv>, task: Option<&Jv>) -> S<Jv> {
     Ok(Jv::Arr(out))
 }
 
+/// `roomTaskReminderItems(spaceId, me)` (4894, card 0.1.119): the house tasks
+/// that remind `me` — those I am one of the people of and that hold reminder
+/// rows —, each as the task the reminder plan reads (`id` `room~<house>~<task>`,
+/// title, description, due date, series, rows, `done` once finished or declined).
+fn reminder_items(r: &Run, space_id: Option<&Jv>, me: Option<&Jv>) -> S<Jv> {
+    let mut out = Vec::new();
+    let Some(space) = space(r, space_id)? else { return Ok(Jv::Arr(out)) };
+    if !truthy(me) {
+        return Ok(Jv::Arr(out));
+    }
+    let mine = standing(&space, me)?;
+    let text = |v: Option<&Jv>| match v {
+        Some(Jv::Str(t)) => String::from_utf16_lossy(t),
+        _ => String::new(),
+    };
+    for t in list(r, &tasks_key(space_id)) {
+        if !matches!(t.get("reminders"), Some(Jv::Arr(rows)) if !rows.is_empty()) {
+            continue;
+        }
+        let mut mine_task = false;
+        if let Some(Jv::Arr(ids)) = t.get("assignedTo") {
+            for id in ids {
+                if mine.owns(Some(id))? {
+                    mine_task = true;
+                    break;
+                }
+            }
+        }
+        if !mine_task {
+            continue;
+        }
+        let finished = t.get("status").is_some_and(|v| v.is_str("done") || v.is_str("rejected"));
+        let mut o = Lit::new();
+        o.set("id", Some(Jv::Str(u16s(&format!("room~{}~{}", text(space_id), text(t.get("id")))))))
+            .set("title", t.get("title").cloned())
+            .set("description", t.get("description").cloned())
+            .set("dueDate", t.get("dueDate").cloned())
+            .set("recurrence", t.get("recurrence").cloned())
+            .set("reminders", t.get("reminders").cloned())
+            .set("status", Some(s(if finished { "done" } else { "open" })));
+        out.push(o.done());
+    }
+    Ok(Jv::Arr(out))
+}
+
 fn b(v: bool) -> Option<Jv> {
     Some(Jv::Bool(v))
 }
@@ -1037,6 +1099,10 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         "roomTaskOccurrenceId" => occurrence_id(a("task")?.as_ref()),
         "isRoomTaskTombstoned" => Ok(b(tombstoned(r, sp, a("taskId")?.as_ref()))),
         "loadRoomTaskComments" => Ok(Some(Jv::Arr(list(r, &comments_key(sp))))),
+        "roomTaskReminderItems" => {
+            let me = a("me")?;
+            Ok(Some(reminder_items(r, sp, me.as_ref())?))
+        }
         "createAllowed" => {
             let (user, child) = (a("userId")?, a("child")?);
             Ok(b(create_allowed(r, sp, user.as_ref(), truthy(child.as_ref()))?))

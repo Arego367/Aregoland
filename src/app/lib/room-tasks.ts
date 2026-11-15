@@ -26,6 +26,7 @@
 import type {
   RoomTask,
   RoomTaskStatus,
+  Task,
   RoomTaskProofVisibility,
   RoomTaskAttachment,
   RoomTaskComment,
@@ -157,6 +158,16 @@ export interface RoomTaskInput {
   reminders?: RoomTask['reminders'];
   priority?: number;
   color?: string;
+  requiresApproval?: boolean;
+}
+
+/**
+ * 4894 (card 0.1.119): the house tasks that remind me — mine to do and with
+ * reminder rows —, each as the task the reminder plan reads (the core's
+ * `roomTaskReminderItems`; ids `room~<house>~<task>`, beside the own tasks).
+ */
+export function houseReminderItems(spaceIds: readonly string[]): Task[] {
+  return spaceIds.flatMap((spaceId) => read<Task[]>('roomTaskReminderItems', { spaceId, me: loadMyDeviceIdIn(spaceId) }));
 }
 
 export function addRoomTask(spaceId: string, input: RoomTaskInput): RoomTask {

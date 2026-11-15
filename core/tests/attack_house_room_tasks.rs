@@ -334,3 +334,41 @@ fn a_hidden_task_goes_only_to_its_people() {
     let open = call(&mut r.m, "roomTaskFanOut", json!({ "spaceId": S, "task": task(json!({})) }), T0, false).unwrap();
     assert_eq!(open, json!([{ "to": [F, A, L, K], "strip": false }]));
 }
+
+/// 4894 („Erledigung muss ich bestätigen"): an assignee only reports; the
+/// creator sets it done. A forged done or a series moved on is refused.
+#[test]
+fn an_assignee_only_reports_where_the_creator_confirms() {
+    let mut r = setup();
+    assert!(apply(&mut r, task(json!({ "requiresApproval": true, "status": "in_progress" })), F, T0));
+    let at = |extra: Value, n: i64| {
+        let mut t = task(json!({ "requiresApproval": true, "status": "in_progress" }));
+        for (k, v) in extra.as_object().unwrap() {
+            t[k] = v.clone();
+        }
+        t["updatedAt"] = json!(iso(T0 + n * 60_000));
+        t
+    };
+    assert!(!apply(&mut r, at(json!({ "status": "done" }), 1), K, T0 + 60_000), "the assignee sets it done");
+    assert!(!apply(&mut r, at(json!({ "requiresApproval": false }), 2), K, T0 + 120_000), "the assignee drops the confirmation");
+    assert!(apply(&mut r, at(json!({ "reportedAt": iso(T0 + 180_000) }), 3), K, T0 + 180_000), "the assignee reports");
+    assert_eq!(tasks(&mut r)[0]["reportedAt"], json!(iso(T0 + 180_000)));
+    assert!(apply(&mut r, at(json!({ "status": "done" }), 4), F, T0 + 240_000), "the creator confirms");
+    assert!(!apply(&mut r, task(json!({ "id": "bad", "reportedAt": 5 })), F, T0), "a report that is no time text");
+}
+
+/// 4894: the house tasks that remind me — mine to do, with reminder rows.
+#[test]
+fn the_reminder_items_are_the_ones_i_do() {
+    let mut r = setup();
+    let rows = json!([{ "atMinutes": 540 }]);
+    assert!(apply(&mut r, task(json!({ "id": "mine", "reminders": rows, "dueDate": "2026-11-20" })), F, T0));
+    assert!(apply(&mut r, task(json!({ "id": "plain", "dueDate": "2026-11-20" })), F, T0));
+    assert!(apply(&mut r, task(json!({ "id": "theirs", "assignedTo": [L], "reminders": rows })), F, T0));
+    let items = |r: &mut Rig, me: &str| call(&mut r.m, "roomTaskReminderItems", json!({ "spaceId": S, "me": me }), T0, false).unwrap();
+    let k = items(&mut r, K);
+    assert_eq!(k.as_array().unwrap().len(), 1, "{k}");
+    assert_eq!((k[0]["id"].clone(), k[0]["status"].clone(), k[0]["dueDate"].clone()), (json!("room~space-a~mine"), json!("open"), json!("2026-11-20")));
+    assert_eq!(items(&mut r, L).as_array().unwrap().len(), 1);
+    assert!(items(&mut r, A).as_array().unwrap().is_empty(), "an admin who is nobody's person");
+}

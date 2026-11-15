@@ -1268,6 +1268,13 @@ export interface RoomTask {
   priority?: number;
   /** 4894: a colour, as a task's (`Task.color`). */
   color?: string;
+  /**
+   * 4894: „Erledigung muss ich bestätigen" — an assignee only reports
+   * (`reportedAt`), the creator confirms (done, points) or declines.
+   */
+  requiresApproval?: boolean;
+  /** 4894: when an assignee reported done; cleared by done and by declining. */
+  reportedAt?: string;
 }
 
 /**

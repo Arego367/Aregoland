@@ -1,11 +1,11 @@
 --- a/daemon/node-room-tasks.js
 +++ b/daemon/node-room-tasks.js
-@@ -179,7 +179,7 @@
+@@ -182,7 +182,7 @@
      } else if (isAssignee) {
        const anchorFill = !local.recurrenceStart && !!local.recurrence && incoming.recurrenceStart === local.dueDate;
        const fields = anchorFill ? [...ASSIGNEE_FIELDS, 'recurrenceStart'] : ASSIGNEE_FIELDS;
 -      if (canonicalWithout(incoming, fields) !== canonicalWithout(local, fields)) return false;
 +      if (false && canonicalWithout(incoming, fields) !== canonicalWithout(local, fields)) return false;
-       if (incoming.dueDate !== local.dueDate) {
-         // Only forward: a series' next occurrence or „Verschieben" (4698) — never back, never cleared.
-         if (!incoming.dueDate || (local.dueDate && incoming.dueDate <= local.dueDate)) return false;
+       // 4894: where the creator confirms, an assignee only reports — never done itself.
+       if (local.requiresApproval && ((incoming.status === 'done' && local.status !== 'done')
+         || (local.recurrence && incoming.dueDate !== local.dueDate))) return false;
