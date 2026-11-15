@@ -1,0 +1,2496 @@
+{
+  "about": "what a surface reads about its sendings, the rows (4454bi, card 0 part `delivery`)",
+  "ids": [
+    "A1",
+    "A2",
+    "B",
+    "C",
+    "ME",
+    "D"
+  ],
+  "steps": [
+    {
+      "args": null,
+      "do": "undelivered",
+      "inputs": {
+        "chatRecords": [
+          {
+            "id": "chat:m1",
+            "parked": {
+              "B": "m1"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "chat:m3",
+            "parked": {
+              "C": "m3"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "chat:f1",
+            "parked": {
+              "A2": "f1"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "chat:g-m",
+            "parked": {
+              "B": "g-m"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "chat:m9",
+            "parked": {
+              "A1": "m9"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "chats": [
+          {
+            "history": [],
+            "id": "D",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "m3",
+                "theirs": false
+              },
+              {
+                "at": 1792587600000,
+                "id": "r1",
+                "theirs": true
+              }
+            ],
+            "id": "C",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "m1",
+                "theirs": false
+              }
+            ],
+            "id": "B",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "f1",
+                "theirs": false
+              }
+            ],
+            "id": "A1",
+            "sortKey": 1792584000000
+          }
+        ],
+        "files": [
+          {
+            "group": false,
+            "msg": "f1",
+            "target": "A2",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "inviteRecords": [
+          {
+            "id": "task-invite:t1",
+            "parked": {
+              "B": "ti-b"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "task-invite:t2",
+            "parked": {
+              "A2": "ti-a"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "task-invite:t3",
+            "parked": {
+              "D": "ti-d"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "list-invite:l1",
+            "parked": {
+              "C": "li-c"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "states": {
+          "f1": "in-delivery",
+          "g-m": "in-delivery",
+          "m1": "in-delivery",
+          "m3": "in-delivery",
+          "m9": "in-delivery"
+        },
+        "task": [
+          {
+            "kind": "task_invite",
+            "listId": null,
+            "queuedAt": "2026-10-21T12:00:00.000Z",
+            "target": "B",
+            "taskId": "t1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "kind": "task_list_invite",
+            "listId": "l1",
+            "queuedAt": "2026-10-21T12:00:00.000Z",
+            "target": "C",
+            "taskId": null,
+            "triesUntil": 1793188800000
+          },
+          {
+            "kind": "task_invite",
+            "listId": null,
+            "queuedAt": "2026-10-21T12:00:00.000Z",
+            "target": "A2",
+            "taskId": "t2",
+            "triesUntil": 1793188800000
+          },
+          {
+            "kind": "task_invite",
+            "listId": null,
+            "queuedAt": "2026-10-21T12:00:00.000Z",
+            "target": "D",
+            "taskId": "t3",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "text": [
+          {
+            "group": false,
+            "msg": "m1",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "group": false,
+            "msg": "m3",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "group": true,
+            "msg": "g-m",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "group": false,
+            "msg": "m9",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          }
+        ]
+      },
+      "now": 0,
+      "ret": {
+        "chatIds": [],
+        "nextChangeAt": 1793188800000
+      },
+      "same": [
+        [
+          "A1",
+          "A1"
+        ],
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ],
+        [
+          "A2",
+          "A2"
+        ],
+        [
+          "B",
+          "B"
+        ],
+        [
+          "C",
+          "C"
+        ],
+        [
+          "D",
+          "D"
+        ],
+        [
+          "ME",
+          "ME"
+        ]
+      ]
+    },
+    {
+      "answers": [
+        {
+          "id": "e2",
+          "nextChangeAt": 1793188800000,
+          "state": "in-delivery"
+        },
+        {
+          "id": "e3",
+          "nextChangeAt": null,
+          "state": "delivered"
+        },
+        {
+          "id": "e9",
+          "nextChangeAt": null,
+          "state": null
+        },
+        {
+          "id": "e1",
+          "nextChangeAt": null,
+          "state": null
+        }
+      ],
+      "args": [
+        "e2",
+        "e3",
+        "e9",
+        "e1"
+      ],
+      "do": "declined",
+      "inputs": {
+        "chatRecords": [
+          {
+            "id": "chat:m1",
+            "parked": {
+              "B": "m1"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "chat:m3",
+            "parked": {
+              "C": "m3"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "chat:f1",
+            "parked": {
+              "A2": "f1"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "chat:g-m",
+            "parked": {
+              "B": "g-m"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "chat:m9",
+            "parked": {
+              "A1": "m9"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "chats": [
+          {
+            "history": [],
+            "id": "D",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "m3",
+                "theirs": false
+              },
+              {
+                "at": 1792587600000,
+                "id": "r1",
+                "theirs": true
+              }
+            ],
+            "id": "C",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "m1",
+                "theirs": false
+              }
+            ],
+            "id": "B",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "f1",
+                "theirs": false
+              }
+            ],
+            "id": "A1",
+            "sortKey": 1792584000000
+          }
+        ],
+        "files": [
+          {
+            "group": false,
+            "msg": "f1",
+            "target": "A2",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "inviteRecords": [
+          {
+            "id": "task-invite:t1",
+            "parked": {
+              "B": "ti-b"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "task-invite:t2",
+            "parked": {
+              "A2": "ti-a"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "task-invite:t3",
+            "parked": {
+              "D": "ti-d"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "list-invite:l1",
+            "parked": {
+              "C": "li-c"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "states": {
+          "f1": "in-delivery",
+          "g-m": "in-delivery",
+          "m1": "in-delivery",
+          "m3": "in-delivery",
+          "m9": "in-delivery"
+        },
+        "task": [
+          {
+            "kind": "task_invite",
+            "listId": null,
+            "queuedAt": "2026-10-21T12:00:00.000Z",
+            "target": "B",
+            "taskId": "t1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "kind": "task_list_invite",
+            "listId": "l1",
+            "queuedAt": "2026-10-21T12:00:00.000Z",
+            "target": "C",
+            "taskId": null,
+            "triesUntil": 1793188800000
+          },
+          {
+            "kind": "task_invite",
+            "listId": null,
+            "queuedAt": "2026-10-21T12:00:00.000Z",
+            "target": "A2",
+            "taskId": "t2",
+            "triesUntil": 1793188800000
+          },
+          {
+            "kind": "task_invite",
+            "listId": null,
+            "queuedAt": "2026-10-21T12:00:00.000Z",
+            "target": "D",
+            "taskId": "t3",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "text": [
+          {
+            "group": false,
+            "msg": "m1",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "group": false,
+            "msg": "m3",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "group": true,
+            "msg": "g-m",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "group": false,
+            "msg": "m9",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          }
+        ]
+      },
+      "now": 0,
+      "ret": {
+        "eventIds": [
+          "e2"
+        ],
+        "nextChangeAt": 1793188800000
+      },
+      "same": [
+        [
+          "A1",
+          "A1"
+        ],
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ],
+        [
+          "A2",
+          "A2"
+        ],
+        [
+          "B",
+          "B"
+        ],
+        [
+          "C",
+          "C"
+        ],
+        [
+          "D",
+          "D"
+        ],
+        [
+          "ME",
+          "ME"
+        ]
+      ]
+    },
+    {
+      "args": null,
+      "do": "undelivered",
+      "inputs": {
+        "chatRecords": [
+          {
+            "id": "chat:m1",
+            "parked": {
+              "B": "m1"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "chat:m3",
+            "parked": {
+              "C": "m3"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "chat:f1",
+            "parked": {
+              "A2": "f1"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "chat:g-m",
+            "parked": {
+              "B": "g-m"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "chat:m9",
+            "parked": {
+              "A1": "m9"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "chats": [
+          {
+            "history": [],
+            "id": "D",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "m3",
+                "theirs": false
+              },
+              {
+                "at": 1792587600000,
+                "id": "r1",
+                "theirs": true
+              }
+            ],
+            "id": "C",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "m1",
+                "theirs": false
+              }
+            ],
+            "id": "B",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "f1",
+                "theirs": false
+              }
+            ],
+            "id": "A1",
+            "sortKey": 1792584000000
+          }
+        ],
+        "files": [
+          {
+            "group": false,
+            "msg": "f1",
+            "target": "A2",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "inviteRecords": [
+          {
+            "id": "task-invite:t1",
+            "parked": {
+              "B": "ti-b"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "task-invite:t2",
+            "parked": {
+              "A2": "ti-a"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "task-invite:t3",
+            "parked": {
+              "D": "ti-d"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "list-invite:l1",
+            "parked": {
+              "C": "li-c"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "states": {
+          "f1": "not-delivered",
+          "g-m": "not-delivered",
+          "m1": "not-delivered",
+          "m3": "not-delivered",
+          "m9": "not-delivered"
+        },
+        "task": [
+          {
+            "kind": "task_invite",
+            "listId": null,
+            "queuedAt": "2026-10-21T12:00:00.000Z",
+            "target": "B",
+            "taskId": "t1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "kind": "task_list_invite",
+            "listId": "l1",
+            "queuedAt": "2026-10-21T12:00:00.000Z",
+            "target": "C",
+            "taskId": null,
+            "triesUntil": 1793188800000
+          },
+          {
+            "kind": "task_invite",
+            "listId": null,
+            "queuedAt": "2026-10-21T12:00:00.000Z",
+            "target": "A2",
+            "taskId": "t2",
+            "triesUntil": 1793188800000
+          },
+          {
+            "kind": "task_invite",
+            "listId": null,
+            "queuedAt": "2026-10-21T12:00:00.000Z",
+            "target": "D",
+            "taskId": "t3",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "text": [
+          {
+            "group": false,
+            "msg": "m1",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "group": false,
+            "msg": "m3",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "group": true,
+            "msg": "g-m",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "group": false,
+            "msg": "m9",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          }
+        ]
+      },
+      "now": 691200000,
+      "ret": {
+        "chatIds": [
+          "B",
+          "A1",
+          "D"
+        ],
+        "nextChangeAt": null
+      },
+      "same": [
+        [
+          "A1",
+          "A1"
+        ],
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ],
+        [
+          "A2",
+          "A2"
+        ],
+        [
+          "B",
+          "B"
+        ],
+        [
+          "C",
+          "C"
+        ],
+        [
+          "D",
+          "D"
+        ],
+        [
+          "ME",
+          "ME"
+        ]
+      ]
+    },
+    {
+      "answers": [
+        {
+          "id": "e2",
+          "nextChangeAt": null,
+          "state": "not-delivered"
+        },
+        {
+          "id": "e3",
+          "nextChangeAt": null,
+          "state": "delivered"
+        },
+        {
+          "id": "e9",
+          "nextChangeAt": null,
+          "state": null
+        },
+        {
+          "id": "e1",
+          "nextChangeAt": null,
+          "state": null
+        }
+      ],
+      "args": [
+        "e2",
+        "e3",
+        "e9",
+        "e1"
+      ],
+      "do": "declined",
+      "inputs": {
+        "chatRecords": [
+          {
+            "id": "chat:m1",
+            "parked": {
+              "B": "m1"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "chat:m3",
+            "parked": {
+              "C": "m3"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "chat:f1",
+            "parked": {
+              "A2": "f1"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "chat:g-m",
+            "parked": {
+              "B": "g-m"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "chat:m9",
+            "parked": {
+              "A1": "m9"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "chats": [
+          {
+            "history": [],
+            "id": "D",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "m3",
+                "theirs": false
+              },
+              {
+                "at": 1792587600000,
+                "id": "r1",
+                "theirs": true
+              }
+            ],
+            "id": "C",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "m1",
+                "theirs": false
+              }
+            ],
+            "id": "B",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "f1",
+                "theirs": false
+              }
+            ],
+            "id": "A1",
+            "sortKey": 1792584000000
+          }
+        ],
+        "files": [
+          {
+            "group": false,
+            "msg": "f1",
+            "target": "A2",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "inviteRecords": [
+          {
+            "id": "task-invite:t1",
+            "parked": {
+              "B": "ti-b"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "task-invite:t2",
+            "parked": {
+              "A2": "ti-a"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "task-invite:t3",
+            "parked": {
+              "D": "ti-d"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "list-invite:l1",
+            "parked": {
+              "C": "li-c"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "states": {
+          "f1": "not-delivered",
+          "g-m": "not-delivered",
+          "m1": "not-delivered",
+          "m3": "not-delivered",
+          "m9": "not-delivered"
+        },
+        "task": [
+          {
+            "kind": "task_invite",
+            "listId": null,
+            "queuedAt": "2026-10-21T12:00:00.000Z",
+            "target": "B",
+            "taskId": "t1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "kind": "task_list_invite",
+            "listId": "l1",
+            "queuedAt": "2026-10-21T12:00:00.000Z",
+            "target": "C",
+            "taskId": null,
+            "triesUntil": 1793188800000
+          },
+          {
+            "kind": "task_invite",
+            "listId": null,
+            "queuedAt": "2026-10-21T12:00:00.000Z",
+            "target": "A2",
+            "taskId": "t2",
+            "triesUntil": 1793188800000
+          },
+          {
+            "kind": "task_invite",
+            "listId": null,
+            "queuedAt": "2026-10-21T12:00:00.000Z",
+            "target": "D",
+            "taskId": "t3",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "text": [
+          {
+            "group": false,
+            "msg": "m1",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "group": false,
+            "msg": "m3",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "group": true,
+            "msg": "g-m",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "group": false,
+            "msg": "m9",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          }
+        ]
+      },
+      "now": 691200000,
+      "ret": {
+        "eventIds": [
+          "e2"
+        ],
+        "nextChangeAt": null
+      },
+      "same": [
+        [
+          "A1",
+          "A1"
+        ],
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ],
+        [
+          "A2",
+          "A2"
+        ],
+        [
+          "B",
+          "B"
+        ],
+        [
+          "C",
+          "C"
+        ],
+        [
+          "D",
+          "D"
+        ],
+        [
+          "ME",
+          "ME"
+        ]
+      ]
+    },
+    {
+      "args": null,
+      "do": "undelivered",
+      "inputs": {
+        "chatRecords": [
+          {
+            "id": "chat:m1",
+            "parked": {
+              "B": "m1"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "chat:m3",
+            "parked": {
+              "C": "m3"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "chat:f1",
+            "parked": {
+              "A2": "f1"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "chat:g-m",
+            "parked": {
+              "B": "g-m"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "chat:m9",
+            "parked": {
+              "A1": "m9"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "chats": [
+          {
+            "history": [],
+            "id": "D",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "m3",
+                "theirs": false
+              },
+              {
+                "at": 1792587600000,
+                "id": "r1",
+                "theirs": true
+              }
+            ],
+            "id": "C",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "m1",
+                "theirs": false
+              },
+              {
+                "at": 1793275200000,
+                "id": "r2",
+                "theirs": true
+              }
+            ],
+            "id": "B",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "f1",
+                "theirs": false
+              }
+            ],
+            "id": "A1",
+            "sortKey": 1792584000000
+          }
+        ],
+        "files": [
+          {
+            "group": false,
+            "msg": "f1",
+            "target": "A2",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "inviteRecords": [
+          {
+            "id": "task-invite:t1",
+            "parked": {
+              "B": "ti-b"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "task-invite:t2",
+            "parked": {
+              "A2": "ti-a"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "task-invite:t3",
+            "parked": {
+              "D": "ti-d"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "list-invite:l1",
+            "parked": {
+              "C": "li-c"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "states": {
+          "f1": "not-delivered",
+          "g-m": "not-delivered",
+          "m1": "not-delivered",
+          "m3": "not-delivered",
+          "m9": "not-delivered"
+        },
+        "task": [
+          {
+            "kind": "task_invite",
+            "listId": null,
+            "queuedAt": "2026-10-21T12:00:00.000Z",
+            "target": "B",
+            "taskId": "t1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "kind": "task_list_invite",
+            "listId": "l1",
+            "queuedAt": "2026-10-21T12:00:00.000Z",
+            "target": "C",
+            "taskId": null,
+            "triesUntil": 1793188800000
+          },
+          {
+            "kind": "task_invite",
+            "listId": null,
+            "queuedAt": "2026-10-21T12:00:00.000Z",
+            "target": "A2",
+            "taskId": "t2",
+            "triesUntil": 1793188800000
+          },
+          {
+            "kind": "task_invite",
+            "listId": null,
+            "queuedAt": "2026-10-21T12:00:00.000Z",
+            "target": "D",
+            "taskId": "t3",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "text": [
+          {
+            "group": false,
+            "msg": "m1",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "group": false,
+            "msg": "m3",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "group": true,
+            "msg": "g-m",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "group": false,
+            "msg": "m9",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          }
+        ]
+      },
+      "now": 691200000,
+      "ret": {
+        "chatIds": [
+          "A1",
+          "D"
+        ],
+        "nextChangeAt": null
+      },
+      "same": [
+        [
+          "A1",
+          "A1"
+        ],
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ],
+        [
+          "A2",
+          "A2"
+        ],
+        [
+          "B",
+          "B"
+        ],
+        [
+          "C",
+          "C"
+        ],
+        [
+          "D",
+          "D"
+        ],
+        [
+          "ME",
+          "ME"
+        ]
+      ]
+    },
+    {
+      "answers": [
+        {
+          "id": "e2",
+          "nextChangeAt": null,
+          "state": "not-delivered"
+        },
+        {
+          "id": "e3",
+          "nextChangeAt": null,
+          "state": "delivered"
+        },
+        {
+          "id": "e9",
+          "nextChangeAt": null,
+          "state": null
+        },
+        {
+          "id": "e1",
+          "nextChangeAt": null,
+          "state": null
+        }
+      ],
+      "args": [
+        "e2",
+        "e3",
+        "e9",
+        "e1"
+      ],
+      "do": "declined",
+      "inputs": {
+        "chatRecords": [
+          {
+            "id": "chat:m1",
+            "parked": {
+              "B": "m1"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "chat:m3",
+            "parked": {
+              "C": "m3"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "chat:f1",
+            "parked": {
+              "A2": "f1"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "chat:g-m",
+            "parked": {
+              "B": "g-m"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "chat:m9",
+            "parked": {
+              "A1": "m9"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "chats": [
+          {
+            "history": [],
+            "id": "D",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "m3",
+                "theirs": false
+              },
+              {
+                "at": 1792587600000,
+                "id": "r1",
+                "theirs": true
+              }
+            ],
+            "id": "C",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "m1",
+                "theirs": false
+              },
+              {
+                "at": 1793275200000,
+                "id": "r2",
+                "theirs": true
+              }
+            ],
+            "id": "B",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "f1",
+                "theirs": false
+              }
+            ],
+            "id": "A1",
+            "sortKey": 1792584000000
+          }
+        ],
+        "files": [
+          {
+            "group": false,
+            "msg": "f1",
+            "target": "A2",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "inviteRecords": [
+          {
+            "id": "task-invite:t1",
+            "parked": {
+              "B": "ti-b"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "task-invite:t2",
+            "parked": {
+              "A2": "ti-a"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "task-invite:t3",
+            "parked": {
+              "D": "ti-d"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "id": "list-invite:l1",
+            "parked": {
+              "C": "li-c"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          }
+        ],
+        "states": {
+          "f1": "not-delivered",
+          "g-m": "not-delivered",
+          "m1": "not-delivered",
+          "m3": "not-delivered",
+          "m9": "not-delivered"
+        },
+        "task": [
+          {
+            "kind": "task_invite",
+            "listId": null,
+            "queuedAt": "2026-10-21T12:00:00.000Z",
+            "target": "B",
+            "taskId": "t1",
+            "triesUntil": 1793188800000
+          },
+          {
+            "kind": "task_list_invite",
+            "listId": "l1",
+            "queuedAt": "2026-10-21T12:00:00.000Z",
+            "target": "C",
+            "taskId": null,
+            "triesUntil": 1793188800000
+          },
+          {
+            "kind": "task_invite",
+            "listId": null,
+            "queuedAt": "2026-10-21T12:00:00.000Z",
+            "target": "A2",
+            "taskId": "t2",
+            "triesUntil": 1793188800000
+          },
+          {
+            "kind": "task_invite",
+            "listId": null,
+            "queuedAt": "2026-10-21T12:00:00.000Z",
+            "target": "D",
+            "taskId": "t3",
+            "triesUntil": 1793188800000
+          }
+        ],
+        "text": [
+          {
+            "group": false,
+            "msg": "m1",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "group": false,
+            "msg": "m3",
+            "target": "C",
+            "triesUntil": 1793188800000
+          },
+          {
+            "group": true,
+            "msg": "g-m",
+            "target": "B",
+            "triesUntil": 1793188800000
+          },
+          {
+            "group": false,
+            "msg": "m9",
+            "target": "A1",
+            "triesUntil": 1793188800000
+          }
+        ]
+      },
+      "now": 691200000,
+      "ret": {
+        "eventIds": [
+          "e2"
+        ],
+        "nextChangeAt": null
+      },
+      "same": [
+        [
+          "A1",
+          "A1"
+        ],
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ],
+        [
+          "A2",
+          "A2"
+        ],
+        [
+          "B",
+          "B"
+        ],
+        [
+          "C",
+          "C"
+        ],
+        [
+          "D",
+          "D"
+        ],
+        [
+          "ME",
+          "ME"
+        ]
+      ]
+    },
+    {
+      "args": null,
+      "do": "undelivered",
+      "inputs": {
+        "chatRecords": [
+          {
+            "ended": {
+              "B": "m1"
+            },
+            "id": "chat:m1",
+            "parked": {
+              "B": "m1"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          {
+            "ended": {
+              "C": "m3"
+            },
+            "id": "chat:m3",
+            "parked": {
+              "C": "m3"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          {
+            "ended": {
+              "A2": "f1"
+            },
+            "id": "chat:f1",
+            "parked": {
+              "A2": "f1"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          {
+            "id": "chat:g-m",
+            "parked": {
+              "B": "g-m"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "ended": {
+              "A1": "m9"
+            },
+            "id": "chat:m9",
+            "parked": {
+              "A1": "m9"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          }
+        ],
+        "chats": [
+          {
+            "history": [],
+            "id": "D",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "m3",
+                "theirs": false
+              },
+              {
+                "at": 1792587600000,
+                "id": "r1",
+                "theirs": true
+              }
+            ],
+            "id": "C",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "m1",
+                "theirs": false
+              },
+              {
+                "at": 1793275200000,
+                "id": "r2",
+                "theirs": true
+              }
+            ],
+            "id": "B",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "f1",
+                "theirs": false
+              }
+            ],
+            "id": "A1",
+            "sortKey": 1792584000000
+          }
+        ],
+        "files": [],
+        "inviteRecords": [
+          {
+            "ended": {
+              "B": "ti-b"
+            },
+            "id": "task-invite:t1",
+            "parked": {
+              "B": "ti-b"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          {
+            "ended": {
+              "A2": "ti-a"
+            },
+            "id": "task-invite:t2",
+            "parked": {
+              "A2": "ti-a"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          {
+            "ended": {
+              "D": "ti-d"
+            },
+            "id": "task-invite:t3",
+            "parked": {
+              "D": "ti-d"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          {
+            "ended": {
+              "C": "li-c"
+            },
+            "id": "list-invite:l1",
+            "parked": {
+              "C": "li-c"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          }
+        ],
+        "states": {
+          "f1": "not-delivered",
+          "g-m": "not-delivered",
+          "m1": "not-delivered",
+          "m3": "not-delivered",
+          "m9": "not-delivered"
+        },
+        "task": [],
+        "text": [
+          {
+            "group": true,
+            "msg": "g-m",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ]
+      },
+      "now": 691200000,
+      "ret": {
+        "chatIds": [
+          "A1",
+          "D"
+        ],
+        "nextChangeAt": null
+      },
+      "same": [
+        [
+          "A1",
+          "A1"
+        ],
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ],
+        [
+          "A2",
+          "A2"
+        ],
+        [
+          "B",
+          "B"
+        ],
+        [
+          "C",
+          "C"
+        ],
+        [
+          "D",
+          "D"
+        ],
+        [
+          "ME",
+          "ME"
+        ]
+      ]
+    },
+    {
+      "answers": [
+        {
+          "id": "e2",
+          "nextChangeAt": null,
+          "state": "not-delivered"
+        },
+        {
+          "id": "e3",
+          "nextChangeAt": null,
+          "state": "delivered"
+        },
+        {
+          "id": "e9",
+          "nextChangeAt": null,
+          "state": null
+        },
+        {
+          "id": "e1",
+          "nextChangeAt": null,
+          "state": null
+        }
+      ],
+      "args": [
+        "e2",
+        "e3",
+        "e9",
+        "e1"
+      ],
+      "do": "declined",
+      "inputs": {
+        "chatRecords": [
+          {
+            "ended": {
+              "B": "m1"
+            },
+            "id": "chat:m1",
+            "parked": {
+              "B": "m1"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          {
+            "ended": {
+              "C": "m3"
+            },
+            "id": "chat:m3",
+            "parked": {
+              "C": "m3"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          {
+            "ended": {
+              "A2": "f1"
+            },
+            "id": "chat:f1",
+            "parked": {
+              "A2": "f1"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          {
+            "id": "chat:g-m",
+            "parked": {
+              "B": "g-m"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "ended": {
+              "A1": "m9"
+            },
+            "id": "chat:m9",
+            "parked": {
+              "A1": "m9"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          }
+        ],
+        "chats": [
+          {
+            "history": [],
+            "id": "D",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "m3",
+                "theirs": false
+              },
+              {
+                "at": 1792587600000,
+                "id": "r1",
+                "theirs": true
+              }
+            ],
+            "id": "C",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "m1",
+                "theirs": false
+              },
+              {
+                "at": 1793275200000,
+                "id": "r2",
+                "theirs": true
+              }
+            ],
+            "id": "B",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "f1",
+                "theirs": false
+              }
+            ],
+            "id": "A1",
+            "sortKey": 1792584000000
+          }
+        ],
+        "files": [],
+        "inviteRecords": [
+          {
+            "ended": {
+              "B": "ti-b"
+            },
+            "id": "task-invite:t1",
+            "parked": {
+              "B": "ti-b"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          {
+            "ended": {
+              "A2": "ti-a"
+            },
+            "id": "task-invite:t2",
+            "parked": {
+              "A2": "ti-a"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          {
+            "ended": {
+              "D": "ti-d"
+            },
+            "id": "task-invite:t3",
+            "parked": {
+              "D": "ti-d"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          {
+            "ended": {
+              "C": "li-c"
+            },
+            "id": "list-invite:l1",
+            "parked": {
+              "C": "li-c"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          }
+        ],
+        "states": {
+          "f1": "not-delivered",
+          "g-m": "not-delivered",
+          "m1": "not-delivered",
+          "m3": "not-delivered",
+          "m9": "not-delivered"
+        },
+        "task": [],
+        "text": [
+          {
+            "group": true,
+            "msg": "g-m",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ]
+      },
+      "now": 691200000,
+      "ret": {
+        "eventIds": [
+          "e2"
+        ],
+        "nextChangeAt": null
+      },
+      "same": [
+        [
+          "A1",
+          "A1"
+        ],
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ],
+        [
+          "A2",
+          "A2"
+        ],
+        [
+          "B",
+          "B"
+        ],
+        [
+          "C",
+          "C"
+        ],
+        [
+          "D",
+          "D"
+        ],
+        [
+          "ME",
+          "ME"
+        ]
+      ]
+    },
+    {
+      "args": null,
+      "do": "undelivered",
+      "inputs": {
+        "chatRecords": [
+          {
+            "ended": {
+              "B": "m1"
+            },
+            "id": "chat:m1",
+            "parked": {
+              "B": "m1"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          {
+            "ended": {
+              "C": "m3"
+            },
+            "id": "chat:m3",
+            "parked": {
+              "C": "m3"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          {
+            "ended": {
+              "A2": "f1"
+            },
+            "id": "chat:f1",
+            "parked": {
+              "A2": "f1"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          {
+            "id": "chat:g-m",
+            "parked": {
+              "B": "g-m"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "ended": {
+              "A1": "m9"
+            },
+            "id": "chat:m9",
+            "parked": {
+              "A1": "m9"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          }
+        ],
+        "chats": [
+          {
+            "history": [
+              {
+                "at": 1793275200001,
+                "id": "m5",
+                "theirs": false
+              }
+            ],
+            "id": "D",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "m3",
+                "theirs": false
+              },
+              {
+                "at": 1792587600000,
+                "id": "r1",
+                "theirs": true
+              },
+              {
+                "at": 1793275200001,
+                "id": "m4",
+                "theirs": false
+              }
+            ],
+            "id": "C",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "m1",
+                "theirs": false
+              },
+              {
+                "at": 1793275200000,
+                "id": "r2",
+                "theirs": true
+              }
+            ],
+            "id": "B",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "f1",
+                "theirs": false
+              }
+            ],
+            "id": "A1",
+            "sortKey": 1792584000000
+          }
+        ],
+        "files": [],
+        "inviteRecords": [
+          {
+            "ended": {
+              "B": "ti-b"
+            },
+            "id": "task-invite:t1",
+            "parked": {
+              "B": "ti-b"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          {
+            "ended": {
+              "A2": "ti-a"
+            },
+            "id": "task-invite:t2",
+            "parked": {
+              "A2": "ti-a"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          {
+            "ended": {
+              "D": "ti-d"
+            },
+            "id": "task-invite:t3",
+            "parked": {
+              "D": "ti-d"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          {
+            "ended": {
+              "C": "li-c"
+            },
+            "id": "list-invite:l1",
+            "parked": {
+              "C": "li-c"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          }
+        ],
+        "states": {
+          "f1": "not-delivered",
+          "g-m": "not-delivered",
+          "m1": "not-delivered",
+          "m3": "not-delivered",
+          "m9": "not-delivered"
+        },
+        "task": [],
+        "text": [
+          {
+            "group": true,
+            "msg": "g-m",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ]
+      },
+      "now": 691200000,
+      "ret": {
+        "chatIds": [
+          "A1"
+        ],
+        "nextChangeAt": null
+      },
+      "same": [
+        [
+          "A1",
+          "A1"
+        ],
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ],
+        [
+          "A2",
+          "A2"
+        ],
+        [
+          "B",
+          "B"
+        ],
+        [
+          "C",
+          "C"
+        ],
+        [
+          "D",
+          "D"
+        ],
+        [
+          "ME",
+          "ME"
+        ]
+      ]
+    },
+    {
+      "answers": [
+        {
+          "id": "e2",
+          "nextChangeAt": null,
+          "state": "not-delivered"
+        },
+        {
+          "id": "e3",
+          "nextChangeAt": null,
+          "state": "delivered"
+        },
+        {
+          "id": "e9",
+          "nextChangeAt": null,
+          "state": null
+        },
+        {
+          "id": "e1",
+          "nextChangeAt": null,
+          "state": null
+        }
+      ],
+      "args": [
+        "e2",
+        "e3",
+        "e9",
+        "e1"
+      ],
+      "do": "declined",
+      "inputs": {
+        "chatRecords": [
+          {
+            "ended": {
+              "B": "m1"
+            },
+            "id": "chat:m1",
+            "parked": {
+              "B": "m1"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          {
+            "ended": {
+              "C": "m3"
+            },
+            "id": "chat:m3",
+            "parked": {
+              "C": "m3"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          {
+            "ended": {
+              "A2": "f1"
+            },
+            "id": "chat:f1",
+            "parked": {
+              "A2": "f1"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          {
+            "id": "chat:g-m",
+            "parked": {
+              "B": "g-m"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          {
+            "ended": {
+              "A1": "m9"
+            },
+            "id": "chat:m9",
+            "parked": {
+              "A1": "m9"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          }
+        ],
+        "chats": [
+          {
+            "history": [
+              {
+                "at": 1793275200001,
+                "id": "m5",
+                "theirs": false
+              }
+            ],
+            "id": "D",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "m3",
+                "theirs": false
+              },
+              {
+                "at": 1792587600000,
+                "id": "r1",
+                "theirs": true
+              },
+              {
+                "at": 1793275200001,
+                "id": "m4",
+                "theirs": false
+              }
+            ],
+            "id": "C",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "m1",
+                "theirs": false
+              },
+              {
+                "at": 1793275200000,
+                "id": "r2",
+                "theirs": true
+              }
+            ],
+            "id": "B",
+            "sortKey": 1792584000000
+          },
+          {
+            "history": [
+              {
+                "at": 1792584000000,
+                "id": "f1",
+                "theirs": false
+              }
+            ],
+            "id": "A1",
+            "sortKey": 1792584000000
+          }
+        ],
+        "files": [],
+        "inviteRecords": [
+          {
+            "ended": {
+              "B": "ti-b"
+            },
+            "id": "task-invite:t1",
+            "parked": {
+              "B": "ti-b"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          {
+            "ended": {
+              "A2": "ti-a"
+            },
+            "id": "task-invite:t2",
+            "parked": {
+              "A2": "ti-a"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          {
+            "ended": {
+              "D": "ti-d"
+            },
+            "id": "task-invite:t3",
+            "parked": {
+              "D": "ti-d"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          {
+            "ended": {
+              "C": "li-c"
+            },
+            "id": "list-invite:l1",
+            "parked": {
+              "C": "li-c"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          }
+        ],
+        "states": {
+          "f1": "not-delivered",
+          "g-m": "not-delivered",
+          "m1": "not-delivered",
+          "m3": "not-delivered",
+          "m9": "not-delivered"
+        },
+        "task": [],
+        "text": [
+          {
+            "group": true,
+            "msg": "g-m",
+            "target": "B",
+            "triesUntil": 1793188800000
+          }
+        ]
+      },
+      "now": 691200000,
+      "ret": {
+        "eventIds": [
+          "e2"
+        ],
+        "nextChangeAt": null
+      },
+      "same": [
+        [
+          "A1",
+          "A1"
+        ],
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ],
+        [
+          "A2",
+          "A2"
+        ],
+        [
+          "B",
+          "B"
+        ],
+        [
+          "C",
+          "C"
+        ],
+        [
+          "D",
+          "D"
+        ],
+        [
+          "ME",
+          "ME"
+        ]
+      ]
+    }
+  ]
+}

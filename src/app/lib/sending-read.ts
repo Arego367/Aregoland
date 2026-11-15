@@ -342,6 +342,13 @@ export function readAnswerState(eventId: string, now: number = Date.now()): { st
  *
  * Only an ENDED order can make a sending not delivered, so only chats with an
  * ended order are folded at all — the list stays cheap for everybody else.
+ *
+ * 4454bi: the rows are the core's (card 0 part `delivery`,
+ * `transport::delivery::undelivered`) — which sendings are candidates, the
+ * chat each belongs to, whether it still is the chat's newest, a task
+ * invitation's „a message since". Here the stores are read: the orders, the
+ * files, the ledger's records, the chat list, the newest message of the chats
+ * the core names, which devices are one person.
  */
 export async function readUndeliveredChats(now: number = Date.now()): Promise<{ chatIds: Set<string>; nextChangeAt: number | null }> {
   const messages = await readUndeliveredMessageChats(now);
@@ -352,163 +359,86 @@ export async function readUndeliveredChats(now: number = Date.now()): Promise<{ 
   return { chatIds: messages.chatIds, nextChangeAt: earliest(messages.nextChangeAt, tasks.nextChangeAt) };
 }
 
-/** The task invitations whose order kind joins the Menschen row, and the field that names their object. */
-const TASK_INVITATION_KINDS: Record<string, { object: TaskObject; key: "taskId" | "listId" }> = {
-  task_invite: { object: "task", key: "taskId" },
-  task_list_invite: { object: "task-list", key: "listId" },
-};
+/** Which of these devices are one person — a device with itself too (`sameAccount`). */
+function samePairsWithSelf(devices: Iterable<string | null | undefined>): string[][] {
+  const all = [...new Set([...devices].filter((d): d is string => !!d))];
+  if (all.length === 0) return [];
+  const index = buildDeliveryIndex();
+  const out: string[][] = [];
+  for (const a of all) for (const b of all) if (index.sameAccount(a, b)) out.push([a, b]);
+  return out;
+}
+
+const n = (v: unknown) => (typeof v === "number" ? deliveryNum(v) : null);
 
 /**
  * 2754 (0.1.68): the 1:1 chats with somebody my task or task-list invitation
- * did not reach. Only an ENDED order can make it so, so only those are folded.
- * Not for a chat with any message since, theirs or mine (4112): it goes first.
- * An order has no place in the history, so „since" is read off the chat
- * itself — its last message came after the order was queued.
+ * did not reach. Not for a chat with any message since, theirs or mine (4112):
+ * it goes first. An order has no place in the history, so „since" is read off
+ * the chat itself — its last message came after the order was queued.
  */
 function readUndeliveredTaskInvitationChats(now: number): { chatIds: Set<string>; nextChangeAt: number | null } {
-  const chatIds = new Set<string>();
-  let nextChangeAt: number | null = null;
-  const orders = loadOrdersOfFamily("task").filter((o) => !!TASK_INVITATION_KINDS[(o.order as { kind?: string })?.kind ?? ""]);
-  const ended = orders.filter((o) => {
-    if (tryingEnded(o.triesUntil, now)) return true;
-    if (typeof o.triesUntil === "number") nextChangeAt = earliest(nextChangeAt, o.triesUntil);
-    return false;
+  const orders = loadOrdersOfFamily("task").map((o) => {
+    const q = (o.order ?? {}) as Record<string, unknown>;
+    return { target: o.target, triesUntil: n(o.triesUntil), queuedAt: str(o.queuedAt) ?? null, kind: str(q.kind) ?? null, taskId: str(q.taskId) ?? null, listId: str(q.listId) ?? null };
   });
-  // 3644: invitations whose ended order already left the queue (the ledger keeps the mark).
-  const left: Array<{ target: string; record: SendingRecord }> = [];
-  for (const prefix of ["task-invite:", "list-invite:"]) {
-    for (const record of readSendingsWithPrefix(prefix)) {
-      for (const target of endedTargetsOf(record)) left.push({ target, record });
-    }
-  }
-  if (ended.length === 0 && left.length === 0) return { chatIds, nextChangeAt };
-
-  const index = buildDeliveryIndex();
-  const samePerson = (a: string, b: string) => index.sameAccount(a, b);
+  const records = [...readSendingsWithPrefix("task-invite:"), ...readSendingsWithPrefix("list-invite:")];
   const chats = loadPersistedChats().filter((c) => !c.isGroup);
-  const ledger = readSendingLedger(); // 3948: one read for the whole fold
-  for (const { target, record } of left) {
-    const chat = chats.find((c) => samePerson(c.id, target));
-    if (!chat || chatIds.has(chat.id)) continue;
-    const fold = foldSendingState({
-      recipients: [target], parked: record.parked, reached: record.reached, ended: record.ended ?? {},
-      orders: [], samePerson, now,
-    });
-    if (fold.state !== "not-delivered") continue;
-    // 4112: a message after the mark was written — either direction — goes first.
-    const last = loadHistory(chat.roomId).at(-1);
-    const markedAt = Date.parse(record.updatedAt);
-    if (last && (last.sender === "them" || (Number.isFinite(markedAt) && (last.at ?? 0) > markedAt))) continue;
-    chatIds.add(chat.id);
-  }
-  for (const o of ended) {
-    const q = o.order as Record<string, unknown>;
-    const spec = TASK_INVITATION_KINDS[q.kind as string];
-    const id = q[spec.key];
-    if (typeof id !== "string") continue;
-    const chat = chats.find((c) => samePerson(c.id, o.target));
-    if (!chat || chatIds.has(chat.id)) continue;
-    const record = ledger.get(taskInvitationSending(spec.object, id)) ?? null;
-    const fold = foldSendingState({
-      recipients: [o.target],
-      parked: record?.parked ?? {},
-      reached: record?.reached ?? {},
-      ended: record?.ended ?? {},
-      orders: orders
-        .filter((x) => {
-          const xq = x.order as Record<string, unknown>;
-          return xq?.kind === q.kind && xq[spec.key] === id;
-        })
-        .map((x) => ({ target: x.target, triesUntil: x.triesUntil })),
-      samePerson,
-      now,
-    });
-    if (fold.state !== "not-delivered") continue;
-    const last = loadHistory(chat.roomId).at(-1);
-    const queuedAt = Date.parse(o.queuedAt);
-    // 4112: any message since the order was queued — theirs or mine — goes first.
-    if (last && Number.isFinite(queuedAt) && (last.at ?? chat.sortKey) > queuedAt) continue;
-    chatIds.add(chat.id);
-  }
-  return { chatIds, nextChangeAt };
+  const plan = deliveryAsk<{ checks: Array<{ chat: string; left: boolean; markedAt?: number | string; queuedAt?: number | string; sortKey?: number | string }>; nextChangeAt: number | null }>({
+    q: "srRows", part: "taskChecks", orders, records: records.map((r) => JSON.stringify(r)),
+    chats: chats.map((c) => ({ id: c.id, sortKey: n(c.sortKey) })),
+    same: samePairsWithSelf([...chats.map((c) => c.id), ...orders.map((o) => o.target), ...devicesOf(...records)]), now,
+  });
+  if (plan.checks.length === 0) return { chatIds: new Set(), nextChangeAt: plan.nextChangeAt };
+  const rooms = new Map(chats.map((c) => [c.id, c.roomId]));
+  const checks = plan.checks.map((check) => {
+    const last = loadHistory(rooms.get(check.chat) ?? "").at(-1);
+    return { check, last: last ? { theirs: last.sender === "them", ...(typeof last.at === "number" ? { at: last.at } : {}) } : null };
+  });
+  return { chatIds: new Set(deliveryAsk<string[]>({ q: "srRows", part: "taskPick", checks })), nextChangeAt: plan.nextChangeAt };
 }
 
 async function readUndeliveredMessageChats(now: number): Promise<{ chatIds: Set<string>; nextChangeAt: number | null }> {
-  const chatIds = new Set<string>();
-  const candidates = new Set<string>();
-  let nextChangeAt: number | null = null;
-  for (const o of loadOrdersOfFamily("text")) {
-    if ((o.order as { groupId?: string }).groupId) continue;
-    if (tryingEnded(o.triesUntil, now)) candidates.add(o.receipt);
-    else if (typeof o.triesUntil === "number") nextChangeAt = earliest(nextChangeAt, o.triesUntil);
-  }
-  const files = await loadAllPendingFiles();
-  for (const { file } of files) {
-    if (file.groupId) continue;
-    if (tryingEnded(file.triesUntil, now)) candidates.add(file.msgId);
-    else if (typeof file.triesUntil === "number") nextChangeAt = earliest(nextChangeAt, file.triesUntil);
-  }
+  const text = loadOrdersOfFamily("text").map((o) => ({ msg: o.receipt, group: !!(o.order as { groupId?: string } | null)?.groupId, triesUntil: n(o.triesUntil), target: o.target }));
+  const pending = await loadAllPendingFiles();
+  const files = pending.map(({ roomId, file }) => ({ msg: file.msgId, group: !!file.groupId, triesUntil: n(file.triesUntil), target: targetOfRoom(roomId) ?? null }));
   // 3644: sendings whose ended order already left the queue — their mark stands in the ledger.
-  const leftTargets = new Map<string, string[]>();
-  for (const record of readSendingsWithPrefix("chat:")) {
-    const targets = endedTargetsOf(record);
-    if (targets.length === 0) continue;
-    const msgId = record.id.slice("chat:".length);
-    candidates.add(msgId);
-    leftTargets.set(msgId, targets);
-  }
-  if (candidates.size === 0) return { chatIds, nextChangeAt };
-
-  const { states } = await readChatSendingStates([...candidates], now);
+  const records = readSendingsWithPrefix("chat:");
+  const c = deliveryAsk<{ msgs: string[]; left: Array<[string, string[]]>; nextChangeAt: number | null }>({
+    q: "srRows", part: "msgCandidates", text, files, records: records.map((r) => JSON.stringify(r)), now,
+  });
+  if (c.msgs.length === 0) return { chatIds: new Set(), nextChangeAt: c.nextChangeAt };
+  const { states } = await readChatSendingStates(c.msgs, now);
   const undelivered = [...states].filter(([, s]) => s === "not-delivered").map(([id]) => id);
-  if (undelivered.length === 0) return { chatIds, nextChangeAt };
-
-  const index = buildDeliveryIndex();
-  const targetsOf = new Map<string, string[]>();
-  for (const o of loadOrdersOfFamily("text")) {
-    if (!(o.order as { groupId?: string }).groupId) targetsOf.set(o.receipt, [...(targetsOf.get(o.receipt) ?? []), o.target]);
-  }
-  for (const { roomId, file } of files) {
-    const target = targetOfRoom(roomId);
-    if (target && !file.groupId) targetsOf.set(file.msgId, [...(targetsOf.get(file.msgId) ?? []), target]);
-  }
-  for (const [msgId, targets] of leftTargets) targetsOf.set(msgId, [...(targetsOf.get(msgId) ?? []), ...targets]);
-  const chats = loadPersistedChats().filter((c) => !c.isGroup);
-  for (const msgId of undelivered) {
-    const targets = targetsOf.get(msgId) ?? [];
-    const chat = chats.find((c) => targets.some((t) => index.sameAccount(c.id, t)));
-    if (!chat || chatIds.has(chat.id)) continue;
-    const history = loadHistory(chat.roomId);
-    const at = history.findIndex((m) => m.id === msgId);
-    // 4112: the mark stands only while the failed message is the chat's newest.
-    // Anything after it — theirs, or a later one of mine — goes first in the
-    // line (0.1.68); a later failed one of mine marks the chat by itself. Not
-    // in the history (deleted, chat emptied) = not the newest either: the
-    // ledger keeps its mark for good, and it stood in the row for ever.
-    if (at < 0 || at < history.length - 1) continue;
-    chatIds.add(chat.id);
-  }
-  return { chatIds, nextChangeAt };
+  if (undelivered.length === 0) return { chatIds: new Set(), nextChangeAt: c.nextChangeAt };
+  const chats = loadPersistedChats().filter((x) => !x.isGroup);
+  const pairs = deliveryAsk<Array<[string, string]>>({
+    q: "srRows", part: "msgChats", undelivered, text, files, left: c.left, chats: chats.map((x) => x.id),
+    same: samePairsWithSelf([...chats.map((x) => x.id), ...text.map((t) => t.target), ...files.map((f) => f.target), ...c.left.flatMap(([, ts]) => ts)]),
+  });
+  const rooms = new Map(chats.map((x) => [x.id, x.roomId]));
+  const placed = pairs.map(([msg, chat]) => {
+    const history = loadHistory(rooms.get(chat) ?? "");
+    return { msg, chat, at: history.findIndex((m) => m.id === msg), len: history.length };
+  });
+  return { chatIds: new Set(deliveryAsk<string[]>({ q: "srRows", part: "msgPick", pairs: placed })), nextChangeAt: c.nextChangeAt };
 }
 
 /**
  * The declined invitations whose answer is still on its way or did not arrive
  * — they stay visible (0.1.68): an invitation that vanished at the tap would be
  * exactly the declined one nobody ever learns about. Only once the answer is
- * delivered may it go.
+ * delivered may it go. Which ones, and in which order, is the core's (4454bi).
  */
 export function readDeclinedAnswersOnTheirWay(
   declinedEventIds: readonly string[],
   now: number = Date.now(),
 ): { eventIds: string[]; nextChangeAt: number | null } {
-  const eventIds: string[] = [];
-  let nextChangeAt: number | null = null;
-  for (const eventId of declinedEventIds) {
-    const read = readAnswerState(eventId, now);
-    nextChangeAt = earliest(nextChangeAt, read.nextChangeAt);
-    if (read.state === "in-delivery" || read.state === "not-delivered") eventIds.push(eventId);
-  }
-  return { eventIds: eventIds.sort(), nextChangeAt };
+  const answers = declinedEventIds.map((id) => {
+    const read = readAnswerState(id, now);
+    return { id, state: read.state, nextChangeAt: n(read.nextChangeAt) };
+  });
+  return deliveryAsk<{ eventIds: string[]; nextChangeAt: number | null }>({ q: "srRows", part: "declined", answers });
 }
 
 // ── 4393: the lines of the row above the group list ─────────────────────────

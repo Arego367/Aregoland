@@ -365,7 +365,7 @@ impl Delivery {
                 only(o, &["q"], "names")?;
                 format!("{{\"throttleMs\":{RESEND_THROTTLE_MS},\"spacingMaxMs\":{RESEND_SPACING_MAX_MS}}}")
             }
-            "srState" | "srFits" | "srBytesGone" => match super::delivery_sending::query(what.as_str(), o)? {
+            "srState" | "srFits" | "srBytesGone" | "srRows" => match super::delivery_sending::query(what.as_str(), o)? {
                 Some(t) => t,
                 None => return Err(bad("unknown question")),
             },

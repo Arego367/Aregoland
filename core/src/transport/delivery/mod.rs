@@ -16,6 +16,7 @@
 //! | [`resend_wake`] | `resend-wake.ts` (4454ax) | the resend wake: one look per target, twelve knocks per absence, one a minute, the counts kept across a restart |
 //! | [`tap`] | `notification-tap.ts`, `notification-start.ts` (4454ay) | where a tapped notification leads: a target from outside cleaned, the exact targets, the tap reservation and its windows, a shell's tap by its number, the first screen and chat |
 //! | [`sending_read`] | `sending-read.ts` (4454g) | what a surface reads about its sendings, per object: a chat sending, an invitation with its word, a withdrawal, a task's line, my answer, a circle object, the group row |
+//! | [`undelivered`] | `sending-read.ts` (4454bi) | the rows: the 1:1 chats marked „Nicht zugestellt" (messages, task invitations), the declined answers still on their way |
 //!
 //! **The life of one entry**, as the machine runs it:
 //!
@@ -53,6 +54,7 @@ pub mod wake_back;
 pub mod resend_wake;
 pub mod tap;
 pub mod sending_read;
+pub mod undelivered;
 pub mod start_sweep;
 pub mod transit;
 pub mod state;

@@ -1,0 +1,12 @@
+diff --git a/core/src/transport/delivery/undelivered.rs b/core/src/transport/delivery/undelivered.rs
+--- a/core/src/transport/delivery/undelivered.rs
++++ b/core/src/transport/delivery/undelivered.rs
+@@ -254,7 +254,7 @@
+     let mut chosen: Vec<String> = vec![];
+     for (c, last) in checks {
+         let (chat, skip) = match c {
+-            Check::Left { chat, marked_at } => (chat, last.as_ref().is_some_and(|l| l.theirs || (marked_at.is_finite() && l.at.unwrap_or(0.0) > *marked_at))),
++            Check::Left { chat, marked_at } => (chat, last.as_ref().is_some_and(|l| /* mutant 4454bi: their answer does not count */ (marked_at.is_finite() && l.at.unwrap_or(0.0) > *marked_at))),
+             Check::Order { chat, queued_at, sort_key } => (chat, last.as_ref().is_some_and(|l| queued_at.is_finite() && l.at.unwrap_or(*sort_key) > *queued_at)),
+         };
+         if chosen.contains(chat) || skip {

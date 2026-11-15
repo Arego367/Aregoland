@@ -16,6 +16,7 @@ use crate::js::{js_num, js_str};
 use crate::transport::delivery::json::js;
 use crate::transport::delivery::ledger::Record;
 use crate::transport::delivery::sending_read::{self as sr, CircleEntry, File, Order};
+use crate::transport::delivery::undelivered as sr_rows;
 use crate::transport::delivery::state::{Fold, SendingState};
 use crate::viewmodel::CoreError;
 
@@ -177,6 +178,7 @@ pub fn query(what: &str, o: &O) -> Result<Option<String>, CoreError> {
             sr::bytes_gone(&have).to_string()
         }
         "srState" => state(o)?,
+        "srRows" => rows(o)?,
         _ => return Ok(None),
     }))
 }
@@ -265,5 +267,187 @@ fn state(o: &O) -> Result<String, CoreError> {
             let s: Vec<String> = states.iter().map(|(g, st)| format!("[{},\"{}\"]", js_str(g), st.as_str())).collect();
             format!("{{\"states\":[{}],\"nextChangeAt\":{}}}", s.join(","), next_text(next))
         }
+    })
+}
+
+// ── 4454bi: the rows (`srRows`) ─────────────────────────────────────────────
+
+fn waiting(o: &O, k: &str) -> Result<Vec<sr_rows::Waiting>, CoreError> {
+    o.get(k)
+        .and_then(Value::as_array)
+        .ok_or_else(|| bad(k))?
+        .iter()
+        .map(|v| {
+            let r = obj(v, "a waiting entry")?;
+            only(r, &["msg", "group", "triesUntil", "target"], "a waiting entry")?;
+            Ok(sr_rows::Waiting { msg: text(r, "msg")?, group: r.get("group").and_then(Value::as_bool).ok_or_else(|| bad("group"))?, tries_until: deadline(r, "triesUntil")?, target: opt_text(r, "target")? })
+        })
+        .collect()
+}
+
+fn same_with_self(o: &O) -> Result<impl Fn(&str, &str) -> bool, CoreError> {
+    let pairs = same_pairs(o)?;
+    Ok(move |a: &str, b: &str| (!a.is_empty() && a == b) || pairs.iter().any(|(x, y)| x == a && y == b))
+}
+
+fn left_list(o: &O) -> Result<Vec<(String, Vec<String>)>, CoreError> {
+    o.get("left")
+        .and_then(Value::as_array)
+        .ok_or_else(|| bad("left"))?
+        .iter()
+        .map(|p| match p.as_array().map(Vec::as_slice) {
+            Some([Value::String(m), Value::Array(ts)]) => Ok((m.clone(), ts.iter().map(|t| t.as_str().map(str::to_string).ok_or_else(|| bad("left"))).collect::<Result<_, _>>()?)),
+            _ => Err(bad("left")),
+        })
+        .collect()
+}
+
+fn loose(v: Option<&Value>) -> f64 {
+    match v {
+        Some(Value::Number(n)) => n.as_f64().unwrap_or(f64::NAN),
+        Some(Value::String(s)) if s == "Infinity" => f64::INFINITY,
+        Some(Value::String(s)) if s == "-Infinity" => f64::NEG_INFINITY,
+        _ => f64::NAN,
+    }
+}
+
+fn last_of(v: &Value) -> Result<Option<sr_rows::Last>, CoreError> {
+    match v {
+        Value::Null => Ok(None),
+        Value::Object(r) => {
+            only(r, &["theirs", "at"], "a newest message")?;
+            Ok(Some(sr_rows::Last { theirs: r.get("theirs").and_then(Value::as_bool).ok_or_else(|| bad("theirs"))?, at: r.get("at").and_then(Value::as_f64) }))
+        }
+        _ => Err(bad("last")),
+    }
+}
+
+fn check_text(c: &sr_rows::Check) -> String {
+    match c {
+        sr_rows::Check::Left { chat, marked_at } => format!("{{\"chat\":{},\"left\":true,\"markedAt\":{}}}", js_str(chat), num_text(*marked_at)),
+        sr_rows::Check::Order { chat, queued_at, sort_key } => format!("{{\"chat\":{},\"left\":false,\"queuedAt\":{},\"sortKey\":{}}}", js_str(chat), num_text(*queued_at), num_text(*sort_key)),
+    }
+}
+
+/// A number for the border: JSON has no Infinity or NaN, so those travel as their names.
+fn num_text(n: f64) -> String {
+    if n.is_finite() { js_num(n) } else { js_str(&js_num(n)) }
+}
+
+fn check_of(v: &Value) -> Result<sr_rows::Check, CoreError> {
+    let r = obj(v, "a check")?;
+    only(r, &["chat", "left", "markedAt", "queuedAt", "sortKey"], "a check")?;
+    let chat = text(r, "chat")?;
+    Ok(if r.get("left").and_then(Value::as_bool).ok_or_else(|| bad("left"))? {
+        sr_rows::Check::Left { chat, marked_at: loose(r.get("markedAt")) }
+    } else {
+        sr_rows::Check::Order { chat, queued_at: loose(r.get("queuedAt")), sort_key: loose(r.get("sortKey")) }
+    })
+}
+
+/// The rows' questions (`srRows`, `part` …).
+pub fn rows(o: &O) -> Result<String, CoreError> {
+    let part = text(o, "part")?;
+    let now = || num(o, "now").map(|n| n as crate::transport::Millis);
+    Ok(match part.as_str() {
+        "msgCandidates" => {
+            only(o, &["q", "part", "text", "files", "records", "now"], "srRows msgCandidates")?;
+            let c = sr_rows::message_candidates(&waiting(o, "text")?, &waiting(o, "files")?, &records(o, "records")?, now()?);
+            let left: Vec<String> = c.left.iter().map(|(m, ts)| format!("[{},{}]", js_str(m), list(ts))).collect();
+            format!("{{\"msgs\":{},\"left\":[{}],\"nextChangeAt\":{}}}", list(&c.msgs), left.join(","), next_text(c.next_change_at))
+        }
+        "msgChats" => {
+            only(o, &["q", "part", "undelivered", "text", "files", "left", "chats", "same"], "srRows msgChats")?;
+            let same = same_with_self(o)?;
+            let pairs = sr_rows::message_chats(&texts(o, "undelivered")?, &waiting(o, "text")?, &waiting(o, "files")?, &left_list(o)?, &texts(o, "chats")?, &same);
+            let p: Vec<String> = pairs.iter().map(|(m, c)| format!("[{},{}]", js_str(m), js_str(c))).collect();
+            format!("[{}]", p.join(","))
+        }
+        "msgPick" => {
+            only(o, &["q", "part", "pairs"], "srRows msgPick")?;
+            let pairs = o
+                .get("pairs")
+                .and_then(Value::as_array)
+                .ok_or_else(|| bad("pairs"))?
+                .iter()
+                .map(|p| {
+                    let r = obj(p, "a pair")?;
+                    only(r, &["msg", "chat", "at", "len"], "a pair")?;
+                    let at = r.get("at").and_then(Value::as_i64).ok_or_else(|| bad("at"))?;
+                    let len = r.get("len").and_then(Value::as_u64).ok_or_else(|| bad("len"))? as usize;
+                    Ok((text(r, "msg")?, text(r, "chat")?, sr_rows::Place { at: usize::try_from(at).ok(), len }))
+                })
+                .collect::<Result<Vec<_>, CoreError>>()?;
+            list(&sr_rows::message_pick(&pairs))
+        }
+        "taskChecks" => {
+            only(o, &["q", "part", "orders", "records", "chats", "same", "now"], "srRows taskChecks")?;
+            let same = same_with_self(o)?;
+            let orders = o
+                .get("orders")
+                .and_then(Value::as_array)
+                .ok_or_else(|| bad("orders"))?
+                .iter()
+                .map(|v| {
+                    let r = obj(v, "a task order")?;
+                    only(r, &["target", "triesUntil", "queuedAt", "kind", "taskId", "listId"], "a task order")?;
+                    let queued_at = opt_text(r, "queuedAt")?.as_deref().and_then(crate::transport::delivery::json::parse_iso).unwrap_or(f64::NAN);
+                    Ok(sr_rows::TaskOrder { target: text(r, "target")?, tries_until: deadline(r, "triesUntil")?, queued_at, kind: opt_text(r, "kind")?, task: opt_text(r, "taskId")?, list: opt_text(r, "listId")? })
+                })
+                .collect::<Result<Vec<_>, CoreError>>()?;
+            let chats = o
+                .get("chats")
+                .and_then(Value::as_array)
+                .ok_or_else(|| bad("chats"))?
+                .iter()
+                .map(|v| {
+                    let r = obj(v, "a chat")?;
+                    only(r, &["id", "sortKey"], "a chat")?;
+                    Ok(sr_rows::Chat { id: text(r, "id")?, sort_key: loose(r.get("sortKey")) })
+                })
+                .collect::<Result<Vec<_>, CoreError>>()?;
+            let (checks, next) = sr_rows::task_checks(&orders, &records(o, "records")?, &chats, &same, now()?);
+            let c: Vec<String> = checks.iter().map(check_text).collect();
+            format!("{{\"checks\":[{}],\"nextChangeAt\":{}}}", c.join(","), next_text(next))
+        }
+        "taskPick" => {
+            only(o, &["q", "part", "checks"], "srRows taskPick")?;
+            let checks = o
+                .get("checks")
+                .and_then(Value::as_array)
+                .ok_or_else(|| bad("checks"))?
+                .iter()
+                .map(|v| {
+                    let r = obj(v, "a looked-at check")?;
+                    only(r, &["check", "last"], "a looked-at check")?;
+                    Ok((check_of(r.get("check").ok_or_else(|| bad("check"))?)?, last_of(r.get("last").unwrap_or(&Value::Null))?))
+                })
+                .collect::<Result<Vec<_>, CoreError>>()?;
+            list(&sr_rows::task_pick(&checks))
+        }
+        "declined" => {
+            only(o, &["q", "part", "answers"], "srRows declined")?;
+            let answers = o
+                .get("answers")
+                .and_then(Value::as_array)
+                .ok_or_else(|| bad("answers"))?
+                .iter()
+                .map(|v| {
+                    let r = obj(v, "an answer")?;
+                    only(r, &["id", "state", "nextChangeAt"], "an answer")?;
+                    let state = match opt_text(r, "state")?.as_deref() {
+                        None => None,
+                        Some("in-delivery") => Some(SendingState::InDelivery),
+                        Some("delivered") => Some(SendingState::Delivered),
+                        Some("not-delivered") => Some(SendingState::NotDelivered),
+                        Some(_) => return Err(bad("state")),
+                    };
+                    Ok((text(r, "id")?, state, deadline(r, "nextChangeAt")?))
+                })
+                .collect::<Result<Vec<_>, CoreError>>()?;
+            let (ids, next) = sr_rows::declined_on_their_way(&answers);
+            format!("{{\"eventIds\":{},\"nextChangeAt\":{}}}", list(&ids), next_text(next))
+        }
+        _ => return Err(bad("part")),
     })
 }
