@@ -26375,6 +26375,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.wheel",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.room-tasks",
             "st": "reihe"
           },
@@ -27009,6 +27013,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.wheel",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.room-tasks",
             "st": "reihe"
           },
@@ -27676,6 +27684,10 @@
           },
           {
             "id": "calendar.bar",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.wheel",
             "st": "reihe"
           },
           {
@@ -28310,6 +28322,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.wheel",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.room-tasks",
             "st": "reihe"
           },
@@ -28930,6 +28946,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.wheel",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.room-tasks",
             "st": "reihe"
           },
@@ -29149,6 +29169,7 @@
           "calendar.colour-everywhere",
           "calendar.viewers",
           "calendar.bar",
+          "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
           "calendar.shopping-household",
@@ -29274,6 +29295,7 @@
           "calendar.colour-everywhere",
           "calendar.viewers",
           "calendar.bar",
+          "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
           "calendar.shopping-household",
@@ -29407,6 +29429,7 @@
           "calendar.colour-everywhere",
           "calendar.viewers",
           "calendar.bar",
+          "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
           "calendar.shopping-household",
@@ -29543,6 +29566,7 @@
           "calendar.colour-everywhere",
           "calendar.viewers",
           "calendar.bar",
+          "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
           "calendar.shopping-household",
@@ -29690,6 +29714,7 @@
           "calendar.colour-everywhere",
           "calendar.viewers",
           "calendar.bar",
+          "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
           "calendar.shopping-household",
@@ -32837,6 +32862,21 @@
       "steps": [
         "tabs",
         "date"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.wheel",
+      "needs": [],
+      "sections": [
+        "0.1.55",
+        "5.70"
+      ],
+      "steps": [
+        "plain",
+        "burst",
+        "held",
+        "across"
       ]
     },
     {

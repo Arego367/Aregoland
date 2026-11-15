@@ -1,0 +1,11 @@
+--- a/src/app/components/ui/Swipe.tsx
++++ b/src/app/components/ui/Swipe.tsx
+@@ -371,7 +371,7 @@
+         const rtl = window.getComputedStyle(root).direction === "rtl";
+         amount = rtl ? -dx : dx;
+       } else {
+-        if (dy === 0 || scrollsVertically(e.target)) return;
++        if (dy === 0 || (false && scrollsVertically(e.target))) return; // mutant 4935: the plain wheel pages over a scrolling list
+         amount = dy;
+       }
+       if (cbRef.current.isBlocked?.() === true) return;

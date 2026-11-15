@@ -40,9 +40,42 @@
  * zusätzlich das Aufziehen (R5, WCAG 1.4.4) und jeden quer rollenden Streifen
  * innerhalb der Fläche gekostet.
  *
- * **Nur Finger (und Stift, wo er als Finger gemeldet wird).** Mit der Maus
- * zieht man Text auf, nicht Seiten um; am Rechner sind die Knöpfe der Weg. Das
- * ergibt sich hier von selbst: eine Maus erzeugt keine Touch-Ereignisse.
+ * **Streichen nur mit dem Finger (und Stift, wo er als Finger gemeldet wird).**
+ * Mit der Maus zieht man Text auf, nicht Seiten um. Das ergibt sich hier von
+ * selbst: eine Maus erzeugt keine Touch-Ereignisse.
+ *
+ * ## Das Mausrad (4935)
+ *
+ * Am Rechner ohne Touch (Windows-App, Mac, Browser) gibt es kein Streichen —
+ * darum blättert dieselbe Fläche auch mit dem Rad, über dieselbe Meldung
+ * `onSwipe(±1)`. Jede Wisch-Fläche hat das Rad damit von selbst; eine Stelle
+ * baut es nie selbst nach.
+ *
+ *  - **Quer (Kipprad, Touchpad quer, Umschalt + Rad) blättert immer** — außer
+ *    über einem Eingabefeld oder etwas, das selbst quer rollt (dieselbe Regel
+ *    wie beim Streichen, `claimedByTarget`). Quer rollt in den Ansichten sonst
+ *    nichts, also geht dem Rad dabei nichts verloren.
+ *  - **Das schlichte Rad (senkrecht) blättert nur, wenn nichts rollt** — weder
+ *    vom Zeiger bis zur Fläche noch darüber steht etwas, das senkrecht rollen
+ *    KANN (gleich, wo es gerade steht). Rollt etwas, rollt es weiter wie zuvor:
+ *    ein Blättern am Listenende wäre eine Überraschung. Runter = vor, hoch =
+ *    zurück; das senkrechte Rad dreht in `rtl` nicht mit, Umschalt + Rad auch
+ *    nicht (Browser liefern es mal quer, mal senkrecht — eine Richtung für
+ *    alle).
+ *  - **Eine Raste = ein Schritt.** Nach dem Blättern ist das Rad gesperrt, bis
+ *    es 250 ms ruht; jedes weitere Ereignis verlängert die Sperre. Ein Touchpad
+ *    schiebt nach dem Loslassen noch eine Sekunde Schwung-Ereignisse nach — die
+ *    blättern nicht weiter und rollen auch nichts darunter (sie werden
+ *    geschluckt). Bis zum Blättern sammelt das Rad 40 px, damit ein Zucken am
+ *    Touchpad nicht blättert; eine Maus-Raste (~100 px) reicht allein.
+ *  - Strg + Rad ist Zoomen (auch das Zusammenziehen am Touchpad) — nie Blättern.
+ *  - Dieselben Sperren wie beim Finger: `isBlocked()` und nur, was IM DOM der
+ *    Fläche geschieht (kein Blättern aus einem Portal-Dialog heraus).
+ *
+ * Gehört wird auf ein eigenes `wheel` mit `passive: false` — nur so darf ein
+ * geblättertes Rad `preventDefault` rufen (sonst rollte es zusätzlich, und ein
+ * querer Touchpad-Zug wäre im Browser „Zurück"). Gerufen wird es nur, wenn das
+ * Rad blättert oder gerade blättern will — nie, wenn es rollen soll.
  *
  * **Kein Klick-Schlucker.** Naheliegend wäre, den Klick nach dem Wisch
  * abzufangen (so macht es das Ziehen & Ablegen nebenan) — damit ein Wisch über
@@ -89,9 +122,7 @@ const MAX_MOVE_DURATION_MS = 1000;
 function claimedByTarget(target: Element | null, root: Element | null): boolean {
   let el: Element | null = target;
   while (el && el !== root) {
-    const tag = el.tagName;
-    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
-    if (el instanceof HTMLElement && el.isContentEditable) return true;
+    if (isField(el)) return true;
     const overflowX = window.getComputedStyle(el).overflowX;
     if (
       (overflowX === "auto" || overflowX === "scroll" || overflowX === "overlay") &&
@@ -102,6 +133,48 @@ function claimedByTarget(target: Element | null, root: Element | null): boolean 
     el = el.parentElement;
   }
   return false;
+}
+
+/** So viel Rad-Weg sammelt sich, bevor es blättert (siehe Kopf, „Mausrad"). */
+const WHEEL_STEP_PX = 40;
+/** So lange muss das Rad ruhen, bis es wieder blättern darf. */
+const WHEEL_QUIET_MS = 250;
+/** Zeilen-Rad (Firefox, `deltaMode` 1) in Pixel — eine Zeile ≈ 16 px. */
+const WHEEL_LINE_PX = 16;
+
+function isField(el: Element): boolean {
+  const tag = el.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT"
+    || (el instanceof HTMLElement && el.isContentEditable);
+}
+
+/**
+ * Rollt vom Zeiger aufwärts etwas senkrecht — bis ganz oben, nicht nur bis zur
+ * Fläche: rollt die Seite um die Fläche herum, gehört ihr das Rad genauso.
+ * Ein Eingabefeld zählt mit (ein Textfeld rollt selbst, ein Auswahlfeld
+ * wechselt am Rad den Wert).
+ */
+function scrollsVertically(target: Element | null): boolean {
+  let el: Element | null = target;
+  while (el) {
+    if (isField(el)) return true;
+    const overflowY = window.getComputedStyle(el).overflowY;
+    const rolls = el === document.scrollingElement
+      ? overflowY !== "hidden" && overflowY !== "clip"
+      : overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay";
+    if (rolls && el.scrollHeight > el.clientHeight + 1) return true;
+    el = el.parentElement;
+  }
+  return false;
+}
+
+interface WheelState {
+  /** Gesammelter Weg seit dem letzten Blättern bzw. der letzten Ruhe. */
+  sum: number;
+  /** Zeitpunkt des letzten zählenden Ereignisses. */
+  lastAt: number;
+  /** Bis wann das Rad nach einem Blättern gesperrt ist. */
+  lockedUntil: number;
 }
 
 interface Track {
@@ -266,6 +339,55 @@ export function SwipeArea({ onSwipe, isBlocked, className, style, children }: Sw
 
   // Beim Ausbauen der Komponente nichts hängen lassen.
   React.useEffect(() => detach, [detach]);
+
+  // Das Mausrad (Kopf, „Mausrad"). Ein eigener Listener statt `onWheel`:
+  // React hängt Rad-Ereignisse passiv an, `preventDefault` wäre dort wirkungslos.
+  React.useEffect(() => {
+    const root = nodeRef.current;
+    if (!root) return;
+    const state: WheelState = { sum: 0, lastAt: 0, lockedUntil: 0 };
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey) return;
+      if (!(e.target instanceof Element) || !root.contains(e.target)) return;
+      const now = Date.now();
+      // Nach dem Blättern: alles schlucken, bis das Rad ruht.
+      if (now < state.lockedUntil) {
+        state.lockedUntil = now + WHEEL_QUIET_MS;
+        e.preventDefault();
+        return;
+      }
+      const scale = e.deltaMode === 1 ? WHEEL_LINE_PX : e.deltaMode === 2 ? root.clientHeight : 1;
+      const dx = e.deltaX * scale;
+      const dy = e.deltaY * scale;
+      let amount: number;
+      if (e.shiftKey) {
+        // Umschalt + Rad: quer gemeint, gleich wie der Browser es liefert.
+        amount = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
+        if (claimedByTarget(e.target, root)) return;
+      } else if (Math.abs(dx) > Math.abs(dy)) {
+        if (claimedByTarget(e.target, root)) return;
+        // Quer gewischt (Touchpad): `dx > 0` ist der Zug nach links — wie der
+        // Finger, der nach links streicht; in `rtl` gespiegelt.
+        const rtl = window.getComputedStyle(root).direction === "rtl";
+        amount = rtl ? -dx : dx;
+      } else {
+        if (dy === 0 || scrollsVertically(e.target)) return;
+        amount = dy;
+      }
+      if (cbRef.current.isBlocked?.() === true) return;
+      e.preventDefault();
+      if (now - state.lastAt > WHEEL_QUIET_MS) state.sum = 0;
+      state.lastAt = now;
+      state.sum += amount;
+      if (Math.abs(state.sum) < WHEEL_STEP_PX) return;
+      const direction: -1 | 1 = state.sum > 0 ? 1 : -1;
+      state.sum = 0;
+      state.lockedUntil = now + WHEEL_QUIET_MS;
+      cbRef.current.onSwipe(direction);
+    };
+    root.addEventListener("wheel", onWheel, { passive: false });
+    return () => root.removeEventListener("wheel", onWheel);
+  }, []);
 
   return (
     <div ref={nodeRef} className={className} style={style} onTouchStart={handleTouchStart}>

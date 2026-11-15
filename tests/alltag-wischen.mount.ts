@@ -1,7 +1,7 @@
 /**
  * Test-Helfer zu `alltag-monatsschritt.spec.ts` (5 Day Module.md 5.68). Die
  * Wisch-Spec, fuer die er gebaut wurde, hat der Schnitt 2870a69d geloescht;
- * genutzt wird heute nur noch `mountCalendar()`.
+ * seit 4935 nutzt `alltag-mausrad.spec.ts` beide Prüfstände (das Mausrad).
  *
  * Zwei Prüfstände:
  *
@@ -51,7 +51,7 @@ function host(): HTMLElement {
 }
 
 /** Der nackte Baustein — meldet jeden Wisch in ein Ausgabe-Feld. */
-export async function mountProbe(opts?: { blocked?: boolean; rtl?: boolean }): Promise<void> {
+export async function mountProbe(opts?: { blocked?: boolean; rtl?: boolean; noRoller?: boolean }): Promise<void> {
   await i18n.changeLanguage('de');
   const h = host();
   if (opts?.rtl) h.dir = 'rtl';
@@ -85,8 +85,9 @@ export async function mountProbe(opts?: { blocked?: boolean; rtl?: boolean }): P
             { 'data-testid': 'wisch-streifen', style: { width: '300px', height: '60px', overflowX: 'auto' } },
             React.createElement('div', { style: { width: '2000px', height: '40px', background: '#ccc' } }, 'breit'),
           ),
-          // Sorgt dafür, dass der Roller wirklich rollt.
-          React.createElement('div', { style: { height: '900px' } }, 'Fuellung'),
+          // Sorgt dafür, dass der Roller wirklich rollt — `noRoller` lässt sie
+          // weg: dann rollt nichts, und das schlichte Mausrad blättert (4935).
+          opts?.noRoller ? null : React.createElement('div', { style: { height: '900px' } }, 'Fuellung'),
         ),
       ),
       React.createElement('output', { 'data-testid': 'wisch-log' }, log.join(',')),
