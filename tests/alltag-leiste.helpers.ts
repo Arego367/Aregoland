@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 
 /**
  * Helfer für die Alltag-Leiste seit 4111 (Blatt Alltag-Einzeile-4111): EINE
- * Zeile mit Symbol-Reitern · „Heute" · Datum, keine Pfeile mehr. Geblättert
+ * Zeile mit Symbol-Reitern · „Heute" · Datum (‹ › nur, wo sie passen, 4927o). Geblättert
  * wird mit dem Wisch über den Inhalt (5.68) — hier als echte Touch-Kette
  * (`touchstart` → `touchmove` → `touchend`), denselben Weg, den der Finger
  * nimmt; `SwipeArea` hört auf nichts anderes.
@@ -20,7 +20,7 @@ export async function leistenDatum(page: Page): Promise<string> {
 export async function wischen(page: Page, dir: -1 | 1): Promise<void> {
   const vorher = await leistenDatum(page);
   await page.evaluate((dir) => {
-    const bar = document.querySelector('[data-bar-date]')!.parentElement!;
+    const bar = document.querySelector('[data-bar-date]')!.closest('div:has(> [role="tablist"])')!;
     const r = bar.getBoundingClientRect();
     const y = r.bottom + 160;
     const x0 = window.innerWidth / 2 + dir * 90;

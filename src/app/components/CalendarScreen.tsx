@@ -23,6 +23,7 @@ import {
   RotateCcw,
   Columns3,
   Sun,
+  ChevronLeft,
   ChevronRight,
   X,
   Trash2,
@@ -140,7 +141,7 @@ import { shownBirthdays, subscribeBirthdaySources, isContactBirthday } from "@/a
 import { loadDaysConfig, DAYS_CONFIG_CHANGED_EVENT, type DaysConfig } from "@/app/lib/days-config";
 import { loadTimeBlocks, persistTimeBlockList, TIME_BLOCKS_CHANGED_EVENT } from "@/app/lib/time-blocks-store";
 import { DatePickerSheet } from "./DateTimePickers";
-import { barSteps } from "@/app/lib/calendar-bar-date";
+import { barLadder, type BarStep } from "@/app/lib/calendar-bar-date";
 import { isShoppingListShown, setShoppingListShown } from "@/app/lib/shopping-list-place";
 import { reminderUnitKey, toCustomReminderMinutes, fromCustomReminderMinutes, type ReminderUnit } from "@/app/lib/reminder-units";
 import { TimeBlockEditor, effectiveBlockType, tbColor } from "./TimeBlockEditor";
@@ -630,6 +631,12 @@ function useWidthOf<T extends HTMLElement>(): [(el: T | null) => void, number] {
   return [setEl, w];
 }
 
+/** The ‹ › buttons of the bar — the pre-4111 44-px targets, back since 4927o. */
+const NAV_ARROW_CLS =
+  "inline-flex items-center justify-center min-w-[44px] min-h-[44px] shrink-0 text-fg-muted hover:text-fg transition-colors rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+/** Room the two arrows take beside the date: 2 × 44 px plus the group's two `gap-0.5`. */
+const BAR_ARROWS_W = 2 * 44 + 2 * 2;
+
 /** Datumsknopf der Leiste — die Mess-Abdrücke tragen dieselben Klassen. */
 const BAR_DATE_CLS =
   "inline-flex items-center min-h-[44px] px-1 text-sm font-bold whitespace-nowrap rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
@@ -645,10 +652,10 @@ const BAR_DATE_CLS =
  * resize and once the fonts are ready. A callback ref, because the bar is gone
  * while the settings are open and is measured anew on return.
  */
-function useBarStep(steps: readonly string[]): [(el: HTMLDivElement | null) => void, number] {
+function useBarStep(steps: readonly BarStep[]): [(el: HTMLDivElement | null) => void, number] {
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
   const [step, setStep] = useState(0);
-  const key = steps.join("\u0000");
+  const key = steps.map((s) => `${s.arrows ? "<>" : ""}${s.label}`).join("\u0000");
   useLayoutEffect(() => {
     if (!bar) return;
     let live = true;
@@ -662,7 +669,9 @@ function useBarStep(steps: readonly string[]): [(el: HTMLDivElement | null) => v
       const gap = parseFloat(cs.columnGap) || 0;
       const room = bar.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
         - tabs.getBoundingClientRect().width - heute.getBoundingClientRect().width - 2 * gap;
-      const fit = probes.findIndex((p) => p.getBoundingClientRect().width <= room);
+      // A rung with arrows needs their room too (4927o).
+      const fit = probes.findIndex((p) =>
+        p.getBoundingClientRect().width + (p.dataset.barArrows === "1" ? BAR_ARROWS_W : 0) <= room);
       setStep(fit < 0 ? probes.length - 1 : fit);
     };
     measure();
@@ -2859,11 +2868,14 @@ export default function CalendarScreen({
   const weekShown = view === "week"
     ? computeRollingDates(weekAnchor ?? new Date(), daysConfig.count, daysConfig.selectedDays)
     : [];
-  const barLadder = barSteps(i18n.language, view, {
+  // 4927o: the ‹ › arrows are the first growth step — where they fit with the
+  // date they stand, else the date grows alone (`barLadder`).
+  const ladder = barLadder(i18n.language, view, {
     day: parseDate(dayViewDate), shown: weekShown, month: selectedDate,
   });
-  const [barRef, barStep] = useBarStep(barLadder);
-  const dateLabel = barLadder[barStep] ?? "";
+  const [barRef, barStep] = useBarStep(ladder);
+  const dateLabel = ladder[barStep]?.label ?? "";
+  const barArrows = ladder[barStep]?.arrows ?? false;
 
   /** Ein im Datums-Auswähler gewählter Tag — für die gerade gezeigte Ansicht. */
   const jumpToDate = (iso: string) => {
@@ -2920,8 +2932,8 @@ export default function CalendarScreen({
 
   /**
    * Einen Schritt in der Zeit weiter — die EINE Stelle dafür. Der Wisch über
-   * die Fläche (5.68) ruft hier hinein; die Pfeile in der Leiste sind seit 4111
-   * weg. Die Schrittweite gehört der Ansicht — Monat einen Monat, Woche eine
+   * die Fläche (5.68) ruft hier hinein, und die ‹ › der Leiste, wo sie Platz
+   * haben (4927o). Die Schrittweite gehört der Ansicht — Monat einen Monat, Woche eine
    * Wochen-Seite, Tag einen Tag.
    */
   const navigate = (dir: -1 | 1) => {
@@ -3531,9 +3543,10 @@ export default function CalendarScreen({
       {/* Die Leiste unter dem Kopf — EINE Zeile auf jedem Handy (4111, Blatt
           Alltag-Einzeile-4111 #bauvorlage): Symbol-Reiter Monat · Woche · Tag
           (schmale Form, 0.1.35; der Name wird vorgelesen) · „Heute" · Datum.
-          Keine Pfeile: geblättert wird mit dem Wisch über den Inhalt (5.68),
-          ein bestimmter Tag kommt über die Datumswahl. Das Datum wächst mit
-          dem Platz (4927, useBarStep), öffnet immer die Datumswahl; zu heute
+          Geblättert wird mit dem Wisch über den Inhalt (5.68) und mit ‹ ›,
+          wo sie neben dem Datum ganz passen (4927o); ein bestimmter Tag kommt
+          über die Datumswahl. Das Datum wächst mit dem Platz (4927,
+          useBarStep), öffnet immer die Datumswahl (in Monat die Monatswahl); zu heute
           springt allein „Heute". Lupe und Zahnrad stehen im Kopf (0.1.1
           Ausnahme 5). */}
       <div ref={barRef} className={`${SCREEN_EDGE} pt-1 pb-1 flex items-center justify-between gap-x-1 bg-background relative`}>
@@ -3556,23 +3569,37 @@ export default function CalendarScreen({
             {t('calendar.today')}
           </span>
         </button>
-        {/* Die Trefferfläche ist der Knopf (44 px hoch), nicht der Text. */}
-        <button
-          type="button"
-          data-bar-date=""
-          onClick={() => setShowDatePicker(true)}
-          aria-label={t('calendar.pickDateFor', { date: dateLabel })}
-          aria-haspopup="dialog"
-          className={`${BAR_DATE_CLS} shrink-0 ${showsToday ? "text-accent" : "text-fg"}`}
-        >
-          {dateLabel}
-        </button>
+        {/* ‹ Datum › (4927o): die Pfeile stehen, wo sie mit dem Datum ganz
+            passen (useBarStep), und blättern wie der Wisch (navigate). */}
+        <div data-bar-date-group="" className="flex items-center gap-0.5 shrink-0">
+          {barArrows && (
+            <button type="button" className={NAV_ARROW_CLS} onClick={() => navigate(-1)} aria-label={t('common.previous')}>
+              <ChevronLeft className="rtl-mirror" size={18} aria-hidden="true" />
+            </button>
+          )}
+          {/* Die Trefferfläche ist der Knopf (44 px hoch), nicht der Text. */}
+          <button
+            type="button"
+            data-bar-date=""
+            onClick={() => setShowDatePicker(true)}
+            aria-label={t('calendar.pickDateFor', { date: dateLabel })}
+            aria-haspopup="dialog"
+            className={`${BAR_DATE_CLS} shrink-0 ${showsToday ? "text-accent" : "text-fg"}`}
+          >
+            {dateLabel}
+          </button>
+          {barArrows && (
+            <button type="button" className={NAV_ARROW_CLS} onClick={() => navigate(1)} aria-label={t('common.next')}>
+              <ChevronRight className="rtl-mirror" size={18} aria-hidden="true" />
+            </button>
+          )}
+        </div>
         {/* Abdrücke jeder Stufe — nur zum Messen, nie zu sehen (useBarStep). */}
         {/* Clipped, so a long print never widens the page. */}
         <div aria-hidden="true" className="absolute inset-0 overflow-hidden invisible pointer-events-none">
-          {barLadder.map((label, i) => (
-            <span key={i} data-bar-probe="" className={`${BAR_DATE_CLS} absolute start-0 top-0`}>
-              {label}
+          {ladder.map((rung, i) => (
+            <span key={i} data-bar-probe="" data-bar-arrows={rung.arrows ? "1" : "0"} className={`${BAR_DATE_CLS} absolute start-0 top-0`}>
+              {rung.label}
             </span>
           ))}
         </div>
@@ -3586,6 +3613,7 @@ export default function CalendarScreen({
         value={view === "day" ? dayViewDate : toDateStr(view === "week" ? (weekAnchor ?? new Date()) : selectedDate)}
         onPick={jumpToDate}
         ariaLabel={t('calendar.pickDateTitle')}
+        pickMonth={view === "month"}
       />
 
       {/* Konflikt-Pille (Welle D / 1080b) — über dem Tagesraster */}

@@ -69,7 +69,7 @@ async function openApp(page: Page): Promise<void> {
  * Knopf anderswo auf dem Schirm nicht als Treffer durchgeht.
  */
 const leiste = (page: Page) =>
-  page.locator('div:has(> [role="tablist"]):has(> [data-bar-date])').first();
+  page.locator('div:has(> [role="tablist"]):has([data-bar-date])').first();
 
 /** „Heute" in der Leiste antippen — der echte Klickpfad. */
 async function clickHeute(page: Page): Promise<void> {
@@ -105,7 +105,7 @@ test('„Heute" steht in der Werkzeugleiste und springt in allen drei Ansichten 
 
     const heute = await leistenDatum(page);
 
-    // Wegblättern — mit dem Wisch, die Pfeile sind seit 4111 weg. Dreimal,
+    // Wegblättern — mit dem Wisch (die ‹ › prüft der Test unten). Dreimal,
     // damit auch im Monat sicher ein anderer Monat steht.
     for (let i = 0; i < 3; i++) await wischen(page, -1);
     const weg = await leistenDatum(page);
@@ -118,10 +118,12 @@ test('„Heute" steht in der Werkzeugleiste und springt in allen drei Ansichten 
 
 /**
  * Die Leiste ist EINE Zeile auf jedem Handy (4111, Blatt Alltag-Einzeile-4111
- * #bauvorlage): Symbol-Reiter · „Heute" · Datum, keine Pfeile. Seit 4927
+ * #bauvorlage): Symbol-Reiter · „Heute" · Datum. Seit 4927
  * (Alltag-Termine-mehr-4927 #bauvorlage) wächst das Datum mit dem Platz: die
- * längste Stufe der Sprache, die ganz passt — nie abgeschnitten. Ein Tipp aufs
- * Datum öffnet die Datumswahl — nie ein Sprung zu heute.
+ * längste Stufe der Sprache, die ganz passt — nie abgeschnitten; seit 4927o
+ * (Alltag-Pfeile-Monatswahl-4927) stehen ‹ › als erste Stufe, wo sie mit dem
+ * Datum ganz passen. Ein Tipp aufs Datum öffnet die Datumswahl — nie ein
+ * Sprung zu heute.
  */
 test('Alltag-Zeile: eine Zeile ab 320 px, Datum wächst mit dem Platz, Datum öffnet die Datumswahl', async ({ page }) => {
   await page.setViewportSize({ width: 600, height: 800 });
@@ -139,9 +141,11 @@ test('Alltag-Zeile: eine Zeile ab 320 px, Datum wächst mit dem Platz, Datum öf
     await expect(reiter).toHaveCount(1);
     expect((await reiter.innerText()).trim(), `Reiter „${name}" zeigt Text statt Symbol`).toBe('');
   }
-  // Keine Pfeile in der Leiste (bis 4927o sie als Wachstumsstufe zurückbringt).
-  await expect(leiste(page).getByRole('button', { name: 'Vorheriger' })).toHaveCount(0);
-  await expect(leiste(page).getByRole('button', { name: 'Weiter' })).toHaveCount(0);
+  // 600 px: Platz für ‹ › samt längster Stufe (4927o).
+  const zurueck = leiste(page).getByRole('button', { name: 'Vorheriger', exact: true });
+  const weiter = leiste(page).getByRole('button', { name: 'Weiter', exact: true });
+  await expect(zurueck).toBeVisible();
+  await expect(weiter).toBeVisible();
 
   // Die Stufen (de) für heute, aus der Datumsform der Sprache — wie die App sie baut.
   const stufen = await page.evaluate(() => {
@@ -163,13 +167,19 @@ test('Alltag-Zeile: eine Zeile ab 320 px, Datum wächst mit dem Platz, Datum öf
   const text = async () => ((await datum.innerText()) ?? '').replace(/\s+/g, ' ').trim();
   // 600 px: Platz für die längste Stufe.
   await expect(datum).toHaveText(stufen.tag[0]);
+  // ‹ › blättern einen Tag, „Heute" führt zurück.
+  await weiter.click();
+  await expect(datum).not.toHaveText(stufen.tag[0]);
+  await zurueck.click();
+  await expect(datum).toHaveText(stufen.tag[0]);
   await tabs.getByRole('tab', { name: 'Monat', exact: true }).click();
   await expect(datum).toHaveText(stufen.monat[0]);
   await tabs.getByRole('tab', { name: 'Woche', exact: true }).click();
   await expect.poll(text, 'Woche: die Spanne der Sprache').toMatch(/–/);
 
   const eineZeile = async () => {
-    const [t, h, d, bar] = await Promise.all([tabs.boundingBox(), heute.boundingBox(), datum.boundingBox(), leiste(page).boundingBox()]);
+    // Die Gruppe ‹ Datum › muss ganz in der Zeile stehen, samt Pfeilen (4927o).
+    const [t, h, d, bar] = await Promise.all([tabs.boundingBox(), heute.boundingBox(), leiste(page).locator('[data-bar-date-group]').boundingBox(), leiste(page).boundingBox()]);
     const abgeschnitten = await datum.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
     return {
       eineZeile: Math.abs(t!.y + t!.height / 2 - (h!.y + h!.height / 2)) < 4 && Math.abs(h!.y + h!.height / 2 - (d!.y + d!.height / 2)) < 4,
@@ -199,4 +209,64 @@ test('Alltag-Zeile: eine Zeile ab 320 px, Datum wächst mit dem Platz, Datum öf
   // Ein Tipp aufs Datum öffnet die Datumswahl.
   await datum.click();
   await expect(page.getByRole('dialog', { name: 'Datum wählen' })).toBeVisible();
+});
+
+/**
+ * 4927o (Blatt Alltag-Pfeile-Monatswahl-4927 #bauvorlage): in „Monat" öffnet
+ * das Datum die Monatswahl statt der Tage — das Jahr als Titel, ‹ › ein Jahr,
+ * zwölf Kacheln in der Gruppe „Monat wählen", der gezeigte Monat gedrückt.
+ * Ein gewählter Monat steht danach in der Leiste. „Tag" behält die Tage.
+ */
+test('Monat: das Datum öffnet die Monatswahl, ein Monat wird gewählt', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openApp(page);
+  await page.getByTestId('dashboard-tile-calendar').click();
+  const tabs = leiste(page).getByRole('tablist', { name: 'Ansicht' });
+  await tabs.getByRole('tab', { name: 'Monat', exact: true }).click();
+  await leiste(page).locator('[data-bar-date]').click();
+
+  const blatt = page.getByRole('dialog', { name: 'Datum wählen' });
+  await expect(blatt).toBeVisible();
+  const jahr = new Date().getFullYear();
+  const gruppe = blatt.getByRole('group', { name: 'Monat wählen' });
+  await expect(gruppe.getByRole('button')).toHaveCount(12);
+  await expect(blatt.getByRole('grid')).toHaveCount(0);
+  await expect(blatt.getByRole('button', { name: `${jahr} – Jahr wählen` })).toBeVisible();
+  const monat = new Date().getMonth();
+  await expect(gruppe.getByRole('button').nth(monat)).toHaveAttribute('aria-pressed', 'true');
+  await expect(gruppe.getByRole('button').nth(monat)).toHaveAttribute('aria-current', 'date');
+  // Kein Name abgeschnitten: lang, oder für alle zwölf kurz.
+  const namen = await gruppe.locator('[data-month-name]').evaluateAll((els) =>
+    els.map((el) => ({ text: el.textContent ?? '', cut: el.scrollWidth > el.clientWidth + 0.5 })));
+  expect(namen.filter((n) => n.cut), 'ein Monatsname ist abgeschnitten').toEqual([]);
+  const lang = await page.evaluate(() => Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat('de', { month: 'long' }).format(new Date(2024, i, 15))));
+  const kurz = await page.evaluate(() => Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat('de', { month: 'short' }).format(new Date(2024, i, 15))));
+  const gezeigt = namen.map((n) => n.text);
+  expect([lang.join('|'), kurz.join('|')], 'alle zwölf lang oder alle kurz').toContain(gezeigt.join('|'));
+
+  // ‹ › blättern ein Jahr.
+  await blatt.getByRole('button', { name: 'Nächstes Jahr', exact: true }).click();
+  await expect(blatt.getByRole('button', { name: `${jahr + 1} – Jahr wählen` })).toBeVisible();
+  await blatt.getByRole('button', { name: 'Voriges Jahr', exact: true }).click();
+  await blatt.getByRole('button', { name: 'Voriges Jahr', exact: true }).click();
+  await expect(blatt.getByRole('button', { name: `${jahr - 1} – Jahr wählen` })).toBeVisible();
+  // Das Jahr führt in die Jahresansicht, ein Jahr zurück in die Monate.
+  await blatt.getByRole('button', { name: `${jahr - 1} – Jahr wählen` }).click();
+  await expect(blatt.getByRole('group', { name: 'Jahr wählen' })).toBeVisible();
+  await blatt.getByRole('group', { name: 'Jahr wählen' }).getByRole('button', { name: String(jahr - 1), exact: true }).click();
+  await expect(blatt.getByRole('group', { name: 'Monat wählen' })).toBeVisible();
+  const gewaehltesJahr = jahr - 1;
+
+  // März wählen: der Monat steht in der Leiste.
+  await blatt.getByRole('group', { name: 'Monat wählen' }).getByRole('button').nth(2).click();
+  await expect(blatt).toHaveCount(0);
+  const soll = await page.evaluate((j) => ([
+    { month: 'long', year: 'numeric' }, { month: 'long', year: '2-digit' }, { month: 'short', year: '2-digit' },
+  ] as const).map((o) => new Date(j, 2, 1).toLocaleDateString('de', o)), gewaehltesJahr);
+  expect(soll).toContain(((await leiste(page).locator('[data-bar-date]').innerText()) ?? '').trim());
+
+  // „Tag" behält die Tage.
+  await tabs.getByRole('tab', { name: 'Tag', exact: true }).click();
+  await leiste(page).locator('[data-bar-date]').click();
+  await expect(page.getByRole('dialog', { name: 'Datum wählen' }).getByRole('grid')).toBeVisible();
 });

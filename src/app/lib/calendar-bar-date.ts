@@ -1,8 +1,8 @@
 /**
  * The dates of the Alltag bar (card 5.3). Since 4927 the date grows with the
- * room: the bar shows the longest step of a ladder that fits wholly in its row
- * (`barSteps`, longest first); the short numeric forms of 4111 are the last
- * steps. Every step is the language's own date form (`Intl.DateTimeFormat`,
+ * room: the bar shows the longest rung of a ladder that fits wholly in its row
+ * (`barLadder`, longest first: with the ‹ › arrows first since 4927o, then
+ * without); the short numeric forms of 4111 are the last steps. Every step is the language's own date form (`Intl.DateTimeFormat`,
  * never a hand-made pattern). One place for the bar and for the test-device
  * scenario `calendar.bar` that reads them.
  */
@@ -61,9 +61,22 @@ function range(fmt: Intl.DateTimeFormat, a: Date, b: Date): string {
   return x === y ? x : `${x} – ${y}`;
 }
 
+/** Tag: every growth step (no fallback). */
+function dayGrowth(lang: string, d: Date): string[] {
+  return DAY_STEPS.map((o) => new Intl.DateTimeFormat(lang, o).format(d));
+}
+
 /** Tag: every day step, then today's numeric „18.11.". */
 export function barDaySteps(lang: string, d: Date): string[] {
-  return once([...DAY_STEPS.map((o) => new Intl.DateTimeFormat(lang, o).format(d)), barDay(lang, d)]);
+  return once([...dayGrowth(lang, d), barDay(lang, d)]);
+}
+
+/** Woche: the shown span in every day step (`formatRange`); one shown day is the day's steps. */
+function weekGrowth(lang: string, shown: readonly Date[]): string[] {
+  const a = shown[0] ?? new Date();
+  const b = shown[shown.length - 1] ?? a;
+  if (a.toDateString() === b.toDateString()) return dayGrowth(lang, a);
+  return DAY_STEPS.map((o) => range(new Intl.DateTimeFormat(lang, o), a, b));
 }
 
 /**
@@ -77,25 +90,48 @@ export function barWeekSteps(lang: string, shown: readonly Date[]): string[] {
   if (a.toDateString() === b.toDateString()) return barDaySteps(lang, a);
   const { first, span } = barWeek(lang, shown);
   const firstShort = new Intl.DateTimeFormat(lang, DAY_STEPS[DAY_STEPS.length - 1]).format(a);
-  return once([...DAY_STEPS.map((o) => range(new Intl.DateTimeFormat(lang, o), a, b)), span, firstShort, first]);
+  return once([...weekGrowth(lang, shown), span, firstShort, first]);
+}
+
+/** Monat: every growth step. */
+function monthGrowth(lang: string, d: Date): string[] {
+  return MONTH_STEPS.map((o) => new Intl.DateTimeFormat(lang, o).format(d));
 }
 
 /** Monat: every month step, then today's „Nov. 26". */
 export function barMonthSteps(lang: string, d: Date): string[] {
-  return once([...MONTH_STEPS.map((o) => new Intl.DateTimeFormat(lang, o).format(d)), barMonth(lang, d)]);
+  return once([...monthGrowth(lang, d), barMonth(lang, d)]);
 }
 
+type BarAt = { day: Date; shown: readonly Date[]; month: Date };
+
 /**
- * The bar's ladder for a view, longest first — the bar shows the first step
- * that fits wholly in its row, and the last when none does. Kept a plain list
- * so a further growth step (the ‹ › arrows, 4927o) can be laid over it.
+ * The bar's dates for a view, longest first — the 4927l ladder without the
+ * arrows: growth steps, then the fallbacks (Woche first day, numeric form).
  */
-export function barSteps(
-  lang: string,
-  view: 'day' | 'week' | 'month',
-  at: { day: Date; shown: readonly Date[]; month: Date },
-): string[] {
+export function barSteps(lang: string, view: 'day' | 'week' | 'month', at: BarAt): string[] {
   if (view === 'month') return barMonthSteps(lang, at.month);
   if (view === 'week') return barWeekSteps(lang, at.shown);
   return barDaySteps(lang, at.day);
+}
+
+/** One rung of the bar: a date, with or without the ‹ › arrows beside it. */
+export type BarStep = { label: string; arrows: boolean };
+
+/**
+ * The whole ladder of the bar (4927o, Aras Q805 „Pfeile, wo sie passen"),
+ * longest first: the ‹ › arrows with every growth step of the date, then all
+ * of `barSteps` without arrows (growth steps, then the fallbacks). The bar
+ * shows the first rung that fits wholly in its row, else the last.
+ */
+export function barLadder(lang: string, view: 'day' | 'week' | 'month', at: BarAt): BarStep[] {
+  const growth = once(
+    view === 'month' ? monthGrowth(lang, at.month)
+    : view === 'week' ? weekGrowth(lang, at.shown)
+    : dayGrowth(lang, at.day),
+  );
+  return [
+    ...growth.map((label) => ({ label, arrows: true })),
+    ...barSteps(lang, view, at).map((label) => ({ label, arrows: false })),
+  ];
 }

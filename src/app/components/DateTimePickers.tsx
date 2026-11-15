@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { AdaptiveSheet, DialogTitle, DialogClose } from "./ui/AppDialog";
@@ -77,6 +77,19 @@ interface DatePickerSheetProps {
   onPick: (value: string) => void;
   /** Name des Blattes für die Sprachausgabe. */
   ariaLabel: string;
+  /**
+   * Pick a month instead of a day (4927o, Alltag's Monat view): the sheet opens
+   * on twelve month tiles of the shown year; ‹ › step a year, the year title
+   * leads to the year view. The picked value is that month on the same day
+   * (clamped to its end).
+   */
+  pickMonth?: boolean;
+}
+
+/** The twelve month names of a locale, long („Januar") or short („Jan."). */
+function monthNames(locale: string, form: "long" | "short"): string[] {
+  const fmt = new Intl.DateTimeFormat(locale, { month: form });
+  return Array.from({ length: 12 }, (_, i) => fmt.format(new Date(2024, i, 15)));
 }
 
 /** Week rows the day grid always keeps room for (4927): the most a month needs. */
@@ -87,7 +100,7 @@ export const PICKER_WEEK_ROWS = 6;
  * erwartet: Pfeile ± 1 Tag / ± 1 Woche, Bild auf/ab ± 1 Monat, Pos1/Ende an den
  * Wochenrand, Eingabe/Leertaste wählt.
  */
-export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel }: DatePickerSheetProps) {
+export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel, pickMonth = false }: DatePickerSheetProps) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
   const today = useMemo(() => new Date(), []);
@@ -99,7 +112,11 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel }: Dat
   const gridRef = useRef<HTMLDivElement>(null);
   // Year view (3300b): a tap on the month title chooses the year — paged in
   // twelves, or typed, for every year from 1 to 9999.
-  const [mode, setMode] = useState<"days" | "years">("days");
+  const [mode, setMode] = useState<"days" | "years" | "months">(pickMonth ? "months" : "days");
+  // Q806: the month tiles show the long names, and the short ones for all
+  // twelve as soon as one long name would not fit its tile.
+  const [shortMonths, setShortMonths] = useState(false);
+  const monthTilesRef = useRef<HTMLDivElement>(null);
   const [yearBase, setYearBase] = useState(() => yearPageStart(cursor.getFullYear()));
   const [typedYear, setTypedYear] = useState<number | null>(null);
   const [typedYearError, setTypedYearError] = useState(false);
@@ -111,11 +128,11 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel }: Dat
     if (open) {
       setCursor(pickerStart(value, new Date()));
       moved.current = false;
-      setMode("days");
+      setMode(pickMonth ? "months" : "days");
       setTypedYear(null);
       setTypedYearError(false);
     }
-  }, [open, value]);
+  }, [open, value, pickMonth]);
 
   useEffect(() => {
     if (!open || !moved.current) return;
@@ -167,7 +184,38 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel }: Dat
   };
   const chooseYear = (year: number) => {
     setCursor(withYear(cursor, year));
-    setMode("days");
+    setMode(pickMonth ? "months" : "days");
+  };
+  const longMonths = useMemo(() => monthNames(locale, "long"), [locale]);
+  const months = useMemo(() => (shortMonths ? monthNames(locale, "short") : longMonths), [locale, shortMonths, longMonths]);
+  // The long names are measured as unseen prints (`data-month-probe`, in the
+  // selected tile's weight) against a tile's text width — layout widths
+  // (`offsetWidth`/`clientWidth`), which the sheet's opening animation does
+  // not scale; again whenever the tiles change width.
+  useLayoutEffect(() => {
+    const group = monthTilesRef.current;
+    if (!open || mode !== "months" || !group) return;
+    const measure = () => {
+      const tile = group.querySelector<HTMLElement>("[data-month-name]");
+      const probes = Array.from(group.querySelectorAll<HTMLElement>("[data-month-probe]"));
+      if (!tile || tile.clientWidth === 0 || probes.length === 0) return;
+      setShortMonths(probes.some((p) => p.offsetWidth > tile.clientWidth + 0.5));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(group);
+    void document.fonts?.ready.then(measure);
+    return () => ro.disconnect();
+  }, [open, mode, longMonths]);
+  const chooseMonth = (month: number) => {
+    const year = cursor.getFullYear();
+    const lastDay = localDate(year, month + 1, 0).getDate();
+    pick(localDate(year, month, Math.min(cursor.getDate(), lastDay)));
+  };
+  const stepYear = (dir: -1 | 1) => {
+    const year = cursor.getFullYear() + dir;
+    if (year < YEAR_PICKER_START || year > YEAR_PICKER_END) return;
+    setCursor(withYear(cursor, year));
   };
   const submitTypedYear = () => {
     if (typedYear === null || !Number.isInteger(typedYear) || typedYear < YEAR_PICKER_START || typedYear > YEAR_PICKER_END) {
@@ -185,9 +233,9 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel }: Dat
       <div className="flex items-center gap-1 mb-3">
         <button
           type="button"
-          onClick={() => (mode === "days" ? move(shiftMonths(cursor, -1)) : setYearBase((b) => Math.max(YEAR_PICKER_START, b - YEARS_PER_PAGE)))}
-          disabled={mode === "years" && yearBase <= YEAR_PICKER_START}
-          aria-label={mode === "days" ? t("common.previousMonth") : t("common.previousYears")}
+          onClick={() => (mode === "days" ? move(shiftMonths(cursor, -1)) : mode === "months" ? stepYear(-1) : setYearBase((b) => Math.max(YEAR_PICKER_START, b - YEARS_PER_PAGE)))}
+          disabled={(mode === "years" && yearBase <= YEAR_PICKER_START) || (mode === "months" && cursor.getFullYear() <= YEAR_PICKER_START)}
+          aria-label={mode === "days" ? t("common.previousMonth") : mode === "months" ? t("common.previousYear") : t("common.previousYears")}
           className={cn(navCls, "disabled:cursor-not-allowed disabled:hover:bg-transparent")}
         >
           <ChevronLeft size={20} aria-hidden="true" className="rtl-mirror" />
@@ -208,6 +256,16 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel }: Dat
           >
             <span aria-live="polite">{monthTitle(locale, cursor)}</span>
           </button>
+        ) : mode === "months" ? (
+          // 4927o: the month picker's title is the year — the same door to the year view.
+          <button
+            type="button"
+            onClick={openYears}
+            aria-label={t("common.pickYearOf", { month: String(cursor.getFullYear()) })}
+            className="flex-1 min-w-0 min-h-[44px] rounded-lg text-center text-base font-semibold text-fg truncate hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <span aria-live="polite">{cursor.getFullYear()}</span>
+          </button>
           // live-region-ok: the year range opens with the year view itself; paging changes the text inside it.
         ) : (
           <div aria-live="polite" className="flex-1 min-w-0 text-center text-base font-semibold text-fg truncate">
@@ -216,9 +274,9 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel }: Dat
         )}
         <button
           type="button"
-          onClick={() => (mode === "days" ? move(shiftMonths(cursor, 1)) : setYearBase((b) => Math.min(YEAR_PICKER_END - YEARS_PER_PAGE + 1, b + YEARS_PER_PAGE)))}
-          disabled={mode === "years" && yearBase + YEARS_PER_PAGE > YEAR_PICKER_END}
-          aria-label={mode === "days" ? t("common.nextMonth") : t("common.nextYears")}
+          onClick={() => (mode === "days" ? move(shiftMonths(cursor, 1)) : mode === "months" ? stepYear(1) : setYearBase((b) => Math.min(YEAR_PICKER_END - YEARS_PER_PAGE + 1, b + YEARS_PER_PAGE)))}
+          disabled={(mode === "years" && yearBase + YEARS_PER_PAGE > YEAR_PICKER_END) || (mode === "months" && cursor.getFullYear() >= YEAR_PICKER_END)}
+          aria-label={mode === "days" ? t("common.nextMonth") : mode === "months" ? t("common.nextYear") : t("common.nextYears")}
           className={cn(navCls, "disabled:cursor-not-allowed disabled:hover:bg-transparent")}
         >
           <ChevronRight size={20} aria-hidden="true" className="rtl-mirror" />
@@ -234,7 +292,46 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel }: Dat
         </DialogClose>
       </div>
 
-      {mode === "years" ? (
+      {mode === "months" ? (
+        <div>
+          <div ref={monthTilesRef} className="relative grid grid-cols-4 gap-1.5" role="group" aria-label={t("common.pickMonth")}>
+            <div aria-hidden="true" className="absolute inset-0 overflow-hidden invisible pointer-events-none">
+              {longMonths.map((name) => (
+                <span key={name} data-month-probe="" className="absolute start-0 top-0 whitespace-nowrap text-sm font-semibold">{name}</span>
+              ))}
+            </div>
+            {months.map((name, m) => {
+              const selected = m === cursor.getMonth();
+              const isThisMonth = m === today.getMonth() && cursor.getFullYear() === currentYear;
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => chooseMonth(m)}
+                  aria-pressed={selected}
+                  aria-current={isThisMonth ? "date" : undefined}
+                  className={cn(
+                    "min-h-[44px] min-w-0 px-1 rounded-lg text-sm transition-colors",
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                    selected
+                      ? "bg-accent text-accent-fg font-semibold"
+                      : isThisMonth
+                        ? "bg-accent-soft text-accent font-semibold ring-1 ring-accent"
+                        : "bg-surface-2 text-fg hover:bg-fg/10",
+                  )}
+                >
+                  <span data-month-name="" className="block truncate">{name}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="mt-3">
+            <Button variant="secondary" size="sm" block onClick={() => pick(new Date())}>
+              {t("common.today")}
+            </Button>
+          </div>
+        </div>
+      ) : mode === "years" ? (
         <div>
           <div className="grid grid-cols-4 gap-1.5" role="group" aria-label={t("common.pickYear")}>
             {Array.from({ length: YEARS_PER_PAGE }, (_, i) => yearBase + i)
