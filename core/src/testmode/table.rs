@@ -230,6 +230,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calendar.task-places", "calendar", &[], &["0.1.119"], &["defaults", "group", "house", "alltag"], None),
     // 4894: the task window's reminder rows and its texts.
     row("calendar.task-window", "calendar", &[], &["0.1.119"], &["rows", "saved", "texts"], None),
+    // 4699: group appointments in Alltag only by the stage, the card's number beside the tasks', a received one's group (4699n), the window's texts.
+    row("calendar.event-places", "calendar", &[], &["0.1.121"], &["defaults", "stage", "beside", "received", "texts"], None),
     // 4115: the free colour of an appointment (0.1.42) — ready colours, names, lettering, paint.
     row("calendar.free-colour", "calendar", &[], &["5.4", "5.27"], &["ready", "names", "ink", "paint"], None),
     // 4319: the free colour everywhere (0.1.42 „Since 4319“) — House banner surface and its lettering (6.16), World tile, time-block tint (5.10), accent, House look.

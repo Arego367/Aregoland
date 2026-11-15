@@ -199,7 +199,7 @@ import {
 import { loadHistory, saveHistory, loadPersistedChats, type StoredMessage } from "@/app/lib/chats";
 import { currentGroupId } from "@/app/lib/group-move";
 import { loadSpaces } from "@/app/lib/spaces-domain";
-import { loadTaskPlaces, TASK_PLACES_EVENT, TASKS_AT_ONCE_DEFAULT } from "@/app/lib/task-places";
+import { eventShownInAlltag, loadTaskPlaces, TASK_PLACES_EVENT, TASKS_AT_ONCE_DEFAULT } from "@/app/lib/task-places";
 import MiniChat from "./MiniChat";
 import { WithdrawnEventRow, WithdrawnListHead, WithdrawnTaskRow } from "./WithdrawnRows";
 import { TaskRowSendingState } from "./SendingLine";
@@ -263,11 +263,12 @@ function windowEndTime(ev: CalendarEvent): string {
   return fromMinutes(total > 24 * 60 ? total - 24 * 60 : total);
 }
 
-function getEventsForDay(events: CalendarEvent[], day: string): DayEventInstance[] {
+function getEventsForDay(events: CalendarEvent[], day: string, shown: (ev: CalendarEvent) => boolean = inMyCalendar): DayEventInstance[] {
   const out: DayEventInstance[] = [];
   for (const ev of events) {
-    // Nur für andere gestellt (5.66, 3336): steht nur in der Gruppe.
-    if (!inMyCalendar(ev)) continue;
+    // Nur für andere gestellt (5.66, 3336): steht nur in der Gruppe. 4699: a
+    // group's appointment only by the stage („Im Alltag anzeigen").
+    if (!shown(ev)) continue;
     // Wiederholung und Spanne (5.4.4) in einem: ein mehrtägiger Termin liegt an
     // jedem Tag seiner Spanne, ein Fenster über Mitternacht auch am Folgetag.
     // Mehrere Stücke am selben Tag (20–24 Uhr und 00–06 Uhr) sind zwei Zeilen.
@@ -925,10 +926,35 @@ export default function DayView({
     { eventIds: [] as string[], nextChangeAt: null as number | null },
   );
   const keepDeclinedKey = declinedOnTheirWay.eventIds.join(",");
+  // 4699 (card 0.1.121): group appointments only by the person's stage, each
+  // group under its name, the rest under „Eigene Termine".
+  const [eventPlaces, setEventPlaces] = useState(loadTaskPlaces);
+  useEffect(() => {
+    const reload = () => setEventPlaces(loadTaskPlaces());
+    window.addEventListener(TASK_PLACES_EVENT, reload);
+    return () => window.removeEventListener(TASK_PLACES_EVENT, reload);
+  }, []);
   const dayEvents = useMemo(() => {
     const keepDeclined = new Set(keepDeclinedKey ? keepDeclinedKey.split(",") : []);
-    return getEventsForDay([...events, ...invitationsToEvents(invitations, (id) => keepDeclined.has(id)), ...(layerEvents ?? [])], day);
-  }, [events, invitations, keepDeclinedKey, day, layerEvents]);
+    return getEventsForDay(
+      [...events, ...invitationsToEvents(invitations, (id) => keepDeclined.has(id)), ...(layerEvents ?? [])],
+      day,
+      (ev) => eventShownInAlltag(ev, eventPlaces, currentGroupId),
+    );
+  }, [events, invitations, keepDeclinedKey, day, layerEvents, eventPlaces]);
+  const eventSections = useMemo((): TaskCardSection[] => {
+    const keys: string[] = [];
+    for (const inst of dayEvents) {
+      const g = inst.source.groupId ? currentGroupId(inst.source.groupId) : null;
+      if (g && !keys.includes(g)) keys.push(g);
+    }
+    if (keys.length === 0) return [];
+    const names = new Map(loadPersistedChats().filter((c) => c.isGroup).map((c) => [c.id, c.name]));
+    return [
+      { key: "own", title: t("day.ownEventsHeading"), icon: "user" },
+      ...keys.map((g) => ({ key: `g:${g}`, title: names.get(g) ?? t("kreis.areaGroupEvents"), icon: "users" as const })),
+    ];
+  }, [dayEvents, t]);
 
   const dayBirthdays = useMemo(() => getBirthdaysForDay(birthdays, day), [birthdays, day]);
 
@@ -1575,6 +1601,7 @@ export default function DayView({
             events: (
                 <EventsSection
                   events={dayEvents}
+                  sections={eventSections}
                   withdrawn={withdrawnEvents}
                   birthdays={dayBirthdays}
                   day={day}
@@ -1862,6 +1889,7 @@ export default function DayView({
 function EventsSection({
   day,
   events,
+  sections,
   withdrawn,
   birthdays,
   onOpenEvent,
@@ -1873,6 +1901,11 @@ function EventsSection({
   /** Der angezeigte Tag (YYYY-MM-DD) — für das Alter am Geburtstag. */
   day: string;
   events: DayEventInstance[];
+  /**
+   * 4699: „Eigene Termine" and one heading per group whose appointments stand
+   * here (by its stage) — empty while there is none of a group.
+   */
+  sections: TaskCardSection[];
   /** 2076: cancelled appointments of this day whose cancellation is on its way. */
   withdrawn: ShownEcho<EventEcho>[];
   birthdays: CalendarBirthday[];
@@ -1912,7 +1945,8 @@ function EventsSection({
                   </div>
                 </div>
               ))}
-              {events.map((inst) => (
+              {(() => {
+                const eventRow = (inst: DayEventInstance) => (
                 <button
                   key={inst.id}
                   onClick={() => onOpenEvent({ ...inst.source, date: inst.occurrenceDate })}
@@ -1936,8 +1970,16 @@ function EventsSection({
                       <div className="text-xs text-fg-muted break-words">📍 {inst.source.address.trim()}</div>
                     )}
                   </div>
-                </button>
-              ))}
+                </button>);
+                if (sections.length === 0) return events.map(eventRow);
+                // 4699: own ones first under „Eigene Termine", then each group under its name.
+                const sectionOf = (inst: DayEventInstance) => (inst.source.groupId ? `g:${currentGroupId(inst.source.groupId)}` : "own");
+                return sections.flatMap((sec) => {
+                  const rows = events.filter((inst) => sectionOf(inst) === sec.key);
+                  if (rows.length === 0 && sec.key !== "own") return [];
+                  return [<TaskSectionHeading key={`evsec-${sec.key}`} section={sec} />, ...rows.map(eventRow)];
+                });
+              })()}
               {withdrawn.map((echo) => (
                 <WithdrawnEventRow
                   key={`withdrawn-${echo.id}`}

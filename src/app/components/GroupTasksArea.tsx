@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "@/i18n/react";
-import { CheckCircle2, EyeOff, ListTodo, Pencil, Settings, Trash2 } from "lucide-react";
+import { CalendarDays, CheckCircle2, EyeOff, History, ListTodo, Pencil, Settings, Trash2 } from "lucide-react";
 import type { Task } from "@/app/types";
 import Button from "./Button";
 import ChoicePills from "./ChoicePills";
@@ -295,6 +295,115 @@ export function GroupTasksPage({ entries, atOnce, stage, groupName, renderCard, 
             </Button>
             <p className="text-xs text-fg-muted mt-2">{t("kreis.areaHideHint")}</p>
           </div>
+      </PagePart>
+    </div>
+  );
+}
+
+// ── Group appointments (card 0.1.121, 4699) ─────────────────────────────────
+
+/** One appointment of a group: its row, and whether it lies behind today. */
+export interface GroupEventEntry {
+  key: string;
+  past: boolean;
+  row: ReactNode;
+}
+
+/**
+ * The card „Gruppen-Termine" in the group window (4699): the coming ones, no
+ * count, a list as high as „Sichtbare Termine in der Gruppe", the rest
+ * scrolls inside; no „N weitere Einträge" — the page behind the gear has all.
+ */
+export function GroupEventsCard({ entries, atOnce, groupName, onAdd, onSettings, newsMark }: {
+  entries: GroupEventEntry[];
+  atOnce: number;
+  groupName: string;
+  onAdd?: () => void;
+  onSettings: () => void;
+  newsMark?: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const coming = entries.filter((e) => !e.past);
+  const title = t("kreis.areaGroupEvents");
+  return (
+    <div className="border-t border-line px-3 py-2.5 space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="flex items-center gap-2 min-w-0">
+          <SmallHead icon={CalendarDays} label={title} />
+          {newsMark}
+        </span>
+        <AreaSettingsButton area={title} groupName={groupName} onOpen={onSettings} />
+      </div>
+      {coming.length > 0 ? (
+        <FixedTaskList atOnce={atOnce} label={title}>
+          {coming.map((e) => e.row)}
+        </FixedTaskList>
+      ) : (
+        <p className="text-xs text-fg-muted">{t("kreis.eventsNoneComing")}</p>
+      )}
+      {onAdd && (
+        <AddEntryButton size="sm" label={t("kreis.childAddEventShort")} ariaLabel={t("kreis.groupAddEventAria", { name: groupName })} onClick={onAdd} />
+      )}
+    </div>
+  );
+}
+
+/**
+ * The page „Termine · <Gruppe>" (4699), like the group-tasks page: Kommend
+ * (with „+ Termin"), Vergangen, and one card „Einstellungen": how many the
+ * group card shows, the Alltag stage, hiding the card.
+ */
+export function GroupEventsPage({ entries, atOnce, stage, groupName, onAdd, onAtOnce, onStage, onHide }: {
+  entries: GroupEventEntry[];
+  atOnce: number;
+  stage: AlltagStage;
+  groupName: string;
+  onAdd?: () => void;
+  onAtOnce: (n: number) => void;
+  onStage: (s: AlltagStage) => void;
+  onHide: () => void;
+}) {
+  const { t } = useTranslation();
+  const coming = entries.filter((e) => !e.past);
+  const past = entries.filter((e) => e.past);
+  const comingLabel = t("kreis.eventsPageComing");
+  const pastLabel = t("kreis.eventsPagePast");
+  const settingsLabel = t("common.settings");
+  return (
+    <div className="space-y-4 max-w-lg mx-auto">
+      <PagePart label={comingLabel} head={<SmallHead icon={CalendarDays} label={comingLabel} count={coming.length} />}>
+        {coming.length > 0
+          ? <div className="space-y-1">{coming.map((e) => e.row)}</div>
+          : <p className="text-xs text-fg-muted">{t("kreis.eventsNoneComing")}</p>}
+        {onAdd && (
+          <div className="mt-2">
+            <AddEntryButton size="sm" label={t("kreis.childAddEventShort")} ariaLabel={t("kreis.groupAddEventAria", { name: groupName })} onClick={onAdd} />
+          </div>
+        )}
+      </PagePart>
+      <PagePart label={pastLabel} head={<SmallHead icon={History} label={pastLabel} count={past.length} />}>
+        {past.length > 0
+          ? <div className="space-y-1">{past.map((e) => e.row)}</div>
+          : <p className="text-xs text-fg-muted">{t("kreis.eventsNonePast")}</p>}
+      </PagePart>
+      <PagePart label={settingsLabel} head={<SmallHead icon={Settings} label={settingsLabel} />}>
+        <p className="text-sm font-medium text-fg mb-2">{t("kreis.eventsVisibleInGroup")}</p>
+        <ChoicePills<string>
+          ariaLabel={t("kreis.eventsVisibleInGroup")}
+          value={String(atOnce)}
+          onChange={(v) => onAtOnce(Number(v))}
+          options={TASKS_AT_ONCE.map((n) => ({ value: String(n), label: String(n) }))}
+        />
+        <div className="border-t border-line pt-3 mt-3">
+          <p className="text-sm font-medium text-fg mb-2">{t("kreis.tasksShowInAlltag")}</p>
+          <AlltagStagePills value={stage} onChange={onStage} label={t("kreis.tasksShowInAlltag")} />
+        </div>
+        <div className="border-t border-line pt-3 mt-3">
+          <Button variant="secondary" block onClick={onHide}>
+            <EyeOff size={16} aria-hidden="true" /> {t("kreis.areaHideButton", { area: t("kreis.areaEvents") })}
+          </Button>
+          <p className="text-xs text-fg-muted mt-2">{t("kreis.areaHideHint")}</p>
+        </div>
       </PagePart>
     </div>
   );

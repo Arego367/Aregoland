@@ -341,7 +341,6 @@ src/app/lib/support-outside.ts	GLUE	0	platform: crypto/PoW
 src/app/lib/sync-backfill.ts	MIXED	15	to move: one-time backfill, cap 300
 src/app/lib/sync-engine.ts	LOGIC	1000	to move: LWW merge, tombstones, history/seq, restore offer, apply state
 src/app/lib/task-cancel.ts	ADAPTER	0	hands on: constant; rule in core
-src/app/lib/task-places.ts	GLUE	0	platform: one value-pot store of the person's task view settings (stage, tasks at once), no app rule
 src/app/lib/tauri-bridge.ts	GLUE	0	platform: Tauri detection and storage adapter
 src/app/lib/terms-of-service.ts	VIEW	0	screens: terms structure
 src/app/lib/test-app.ts	TEST	0	test mode: test hooks

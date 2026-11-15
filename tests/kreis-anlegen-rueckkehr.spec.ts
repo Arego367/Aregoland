@@ -189,7 +189,7 @@ test('Kreis normal betreten → die Liste steht, kein Gruppen-Fenster', async ({
 // `App.tsx` — und genau dort lag der Befund: eine vergessene Kennung wäre ein
 // stiller Fehlwurf, bei dem beide Hälften für sich grün blieben. Darum hier
 // derselbe Weg noch einmal, aber getippt wie ein Nutzer: Kreis → „+ Termin" →
-// Zuweisung → Alltag → anlegen → wieder Kreis.
+// „Neuer Termin" (seit 4699 ohne Zuweisung) → Alltag → anlegen → wieder Kreis.
 const E2E_GRUPPE = 'Wandergruppe E2E';
 const E2E_ID = 'group-e2e-rueckkehr';
 
@@ -235,11 +235,9 @@ test('Ganzer Weg: aus der Gruppe angelegt → wieder in der Gruppe', async ({ pa
   await karte.click();
   await expect(gruppenFenster(page, E2E_GRUPPE)).toBeVisible();
 
-  // 2. „+ Termin" in DIESER Gruppe → die Zuweisung geht auf.
+  // 2. „+ Termin" in DIESER Gruppe → „Neuer Termin" geht sofort auf (4699:
+  //    kein „Termin zuweisen" mehr davor).
   await page.locator(`button[aria-label="Termin in ${E2E_GRUPPE} anlegen"]`).click();
-  const zuweisung = page.getByRole('dialog').first();
-  await expect(zuweisung).toBeVisible();
-  await zuweisung.getByRole('button', { name: 'Anlegen', exact: true }).click();
 
   // 3. Jetzt hält der Alltag die Termin-Maske, vorbelegt aus der Gruppe.
   const maskeE2E = maske(page);

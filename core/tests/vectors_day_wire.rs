@@ -220,6 +220,23 @@ mod attack {
     }
 
     #[test]
+    fn the_group_travels_only_with_the_whole_entry() {
+        // 4699n: the Kreis group it was made in — an id is kept, anything
+        // else dropped without refusing the invitation; never on a blocked one.
+        let mut r = rig();
+        let got = invite(&mut r, with("groupId", json!("grp-1")));
+        assert_eq!(got.get("groupId"), Some(&Jv::s("grp-1")));
+        for odd in [json!(5), json!(""), json!({ "x": 1 }), json!(true)] {
+            let got = invite(&mut r, with("groupId", odd.clone()));
+            assert_ne!(got, Jv::Null, "{odd} refused the invitation");
+            assert_eq!(got.get("groupId"), None, "{odd} was kept");
+        }
+        let mut b = with("groupId", json!("grp-1"));
+        b["blocked"] = json!(true);
+        assert_eq!(invite(&mut r, b).get("groupId"), None);
+    }
+
+    #[test]
     fn size_and_depth_are_harmless() {
         let mut r = rig();
         let t = Instant::now();

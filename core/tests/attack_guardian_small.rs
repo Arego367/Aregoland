@@ -104,6 +104,33 @@ fn my_own_devices_never_make_a_round() {
 }
 
 #[test]
+fn a_group_appointment_reaches_alltag_only_by_its_stage() {
+    // 4699 (card 0.1.121): default „none"; „mine" without one I only look at
+    // (4699n) or do not attend; an unknown stage is „none".
+    let (m, _) = rig();
+    let shown = |grouped: bool, stage: Option<&str>, attending: bool, view_only: bool| {
+        let mut q = json!({ "q": "alltagShown", "grouped": grouped, "attending": attending, "viewOnly": view_only });
+        if let Some(st) = stage { q["stage"] = json!(st); }
+        m.query(Card::Circle, json!({ "round": q })).unwrap()
+    };
+    assert_eq!(shown(false, None, true, false), json!(true));
+    assert_eq!(shown(false, Some("none"), false, false), json!(false), "an own one only for the others stays out");
+    assert_eq!(shown(true, None, true, false), json!(false));
+    assert_eq!(shown(true, Some("none"), true, false), json!(false));
+    assert_eq!(shown(true, Some("Mine"), true, false), json!(false));
+    assert_eq!(shown(true, Some("mine"), true, false), json!(true));
+    assert_eq!(shown(true, Some("mine"), true, true), json!(false));
+    assert_eq!(shown(true, Some("mine"), false, false), json!(false));
+    assert_eq!(shown(true, Some("all"), false, true), json!(true));
+    // 4699n: a received group stays only where it stands, I am in it and the sender is a member.
+    let keep = |known: bool, ended: bool, member: bool| m.query(Card::Circle, json!({ "round": { "q": "keepGroup", "known": known, "ended": ended, "member": member } })).unwrap();
+    assert_eq!(keep(true, false, true), json!(true));
+    assert_eq!(keep(false, false, true), json!(false));
+    assert_eq!(keep(true, true, true), json!(false));
+    assert_eq!(keep(true, false, false), json!(false));
+}
+
+#[test]
 fn bent_questions_are_refused() {
     let (mut m, _) = rig();
     for q in [
@@ -112,6 +139,9 @@ fn bent_questions_are_refused() {
         json!({ "round": { "q": "inRound", "ids": [5], "round": [], "mine": [] } }),
         json!({ "round": { "q": "taskDone", "status": "done", "members": [5] } }),
         json!({ "round": { "q": "inRound", "ids": [], "round": [], "mine": [], "extra": 1 } }),
+        json!({ "round": { "q": "alltagShown", "grouped": "yes", "attending": true, "viewOnly": false } }),
+        json!({ "round": { "q": "alltagShown", "grouped": true, "stage": 3, "attending": true, "viewOnly": false } }),
+        json!({ "round": { "q": "keepGroup", "known": true, "ended": false } }),
     ] {
         assert!(m.query(Card::Circle, q.clone()).is_err(), "{q}");
     }

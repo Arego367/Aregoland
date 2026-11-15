@@ -174,7 +174,8 @@ import type { DeliveryOrder } from '@/app/lib/delivery-queue';
 import { nestCarrySignedData } from '@/app/lib/nest/nest-carry-receive';
 import { getOwnNestCard } from '@/app/lib/nest/nest-card';
 import { dropLocal, lastLocalWriteRejection, localKey, localKeyReach, measureLocalStore, readLocal, writeLocal } from '@/app/lib/local-store';
-import { alltagTasksAtOnce, groupTaskPlace, houseTaskStage, loadTaskPlaces, setAlltagTasksAtOnce, setGroupTaskPlace, setHouseTaskStage, TASK_PLACES_EVENT, TASK_PLACES_KEY } from '@/app/lib/task-places';
+import { receivedGroupId } from '@/app/lib/received-group';
+import { alltagTasksAtOnce, eventShownInAlltag, groupEventPlace, groupTaskPlace, houseTaskStage, loadTaskPlaces, setAlltagTasksAtOnce, setGroupEventPlace, setGroupTaskPlace, setHouseTaskStage, TASK_PLACES_EVENT, TASK_PLACES_KEY } from '@/app/lib/task-places';
 import { rawStoreSize } from '@/app/lib/vault/local-vault';
 import { ACCENT_L, FREE_ACCENT_L, accentPaint, accentPatch, loadTheme, saveTheme, themesEqual } from '@/app/lib/theme';
 import { appCoreStarted, cardsReady, CoreCard, queryCard, whenCards } from '@/app/lib/core/app-core';
@@ -1729,6 +1730,71 @@ const taskPlaces = scenarioOf({
         if (alltagTasksAtOnce() !== 4) throw new Error('the Alltag number was not kept');
         for (const key of ['kreis.areaGroupTasks', 'kreis.tasksInAlltag', 'kreis.stageMine', 'kreis.tasksAtOnce', 'day.ownTasksHeading', 'kreis.tasksVisibleInGroup', 'kreis.tasksShowInAlltag', 'kreis.tasksNoneOpen', 'kreis.tasksNoneDone', 'kreis.tasksDeleteDone', 'kreis.taskDeleteForAll', 'kreis.taskDeleteForMe']) {
           if (!i18n.exists(key)) throw new Error(`text ${key} is missing`);
+        }
+      });
+    } finally {
+      if (before === null) dropLocal(TASK_PLACES_KEY);
+      else writeLocal(TASK_PLACES_KEY, before);
+      window.dispatchEvent(new Event(TASK_PLACES_EVENT));
+    }
+  },
+});
+
+/**
+ * 4699 (card 0.1.121): group appointments. A group's appointment reaches
+ * Alltag only by the stage set for that group („Keine" by default · „Nur
+ * meine" = I attend it · „Alle"); one without a group stands as before (an
+ * appointment only for the others stays out); the group card's number is its
+ * own, beside the tasks'; the window's new texts are there and the dropped
+ * ones gone. With a made-up group; the stored value is put back at the end.
+ */
+const eventPlaces = scenarioOf({
+  id: 'calendar.event-places',
+  timeoutMs: 10_000,
+  async run(ctx) {
+    const before = readLocal(TASK_PLACES_KEY);
+    const G = 'tm-event-places-gruppe';
+    try {
+      await ctx.step('defaults', async () => {
+        const g = groupEventPlace(G);
+        if (g.stage !== 'none' || g.atOnce !== 3) throw new Error(`a new group starts at ${JSON.stringify(g)}`);
+        const places = loadTaskPlaces();
+        if (eventShownInAlltag({ groupId: G }, places)) throw new Error('a group appointment stands in Alltag without a stage');
+        if (!eventShownInAlltag({}, places)) throw new Error('an own appointment left Alltag');
+        if (eventShownInAlltag({ organizerAttending: false }, places)) throw new Error('an appointment only for the others came into Alltag');
+      });
+      await ctx.step('stage', async () => {
+        setGroupEventPlace(G, { stage: 'mine' });
+        let places = loadTaskPlaces();
+        if (!eventShownInAlltag({ groupId: G }, places)) throw new Error('„Nur meine" hid one I attend');
+        if (eventShownInAlltag({ groupId: G, organizerAttending: false }, places)) throw new Error('„Nur meine" showed one I do not attend');
+        setGroupEventPlace(G, { stage: 'all' });
+        places = loadTaskPlaces();
+        if (!eventShownInAlltag({ groupId: G, organizerAttending: false }, places)) throw new Error('„Alle" hid one of the group');
+        if (eventShownInAlltag({ groupId: 'tm-event-places-andere' }, places)) throw new Error('the stage of one group opened another');
+      });
+      await ctx.step('beside', async () => {
+        setGroupEventPlace(G, { atOnce: 5 });
+        if (groupEventPlace(G).atOnce !== 5) throw new Error('the number was not kept');
+        if (groupTaskPlace(G).atOnce !== 3 || groupTaskPlace(G).stage !== 'none') throw new Error('the appointments changed the tasks of the group');
+        setGroupEventPlace(G, { atOnce: 9 });
+        if (groupEventPlace(G).atOnce !== 3) throw new Error('a number outside 2–5 was kept');
+      });
+      // 4699n: a received item keeps its group only where it means something
+      // here; one I only look at is not „Nur meine".
+      await ctx.step('received', async () => {
+        if (receivedGroupId(G, 'tm-event-places-fremd') !== undefined) throw new Error('a group not on this device was kept');
+        if (receivedGroupId(42, 'tm-event-places-fremd') !== undefined) throw new Error('a group id that is none was kept');
+        setGroupEventPlace(G, { stage: 'mine' });
+        if (eventShownInAlltag({ groupId: G, viewOnly: true }, loadTaskPlaces())) throw new Error('„Nur meine" showed one I only look at');
+        if (!eventShownInAlltag({ groupId: G }, loadTaskPlaces())) throw new Error('„Nur meine" hid an invitation I got');
+      });
+      await ctx.step('texts', async () => {
+        for (const key of ['kreis.areaGroupEvents', 'kreis.eventsPageComing', 'kreis.eventsPagePast', 'kreis.eventsVisibleInGroup', 'kreis.eventsNoneComing', 'kreis.eventsNonePast', 'calendar.form.groupWhereWhat', 'calendar.form.visibleOn', 'calendar.form.visibleOff', 'day.ownEventsHeading', 'day.taskGroupFor', 'day.taskVisibleGroup']) {
+          if (!i18n.exists(key)) throw new Error(`text ${key} is missing`);
+        }
+        for (const key of ['calendar.form.viewersTitle', 'calendar.form.groupWhoWhere', 'calendar.inviteeRemove']) {
+          if (i18n.exists(key)) throw new Error(`text ${key} is still there`);
         }
       });
     } finally {
@@ -8042,6 +8108,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   taskFormRepeat,
   taskPlaces,
   taskWindow,
+  eventPlaces,
   freeColour,
   colourEverywhere,
   groupViewers,

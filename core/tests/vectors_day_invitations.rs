@@ -203,6 +203,31 @@ mod attack {
     }
 
     #[test]
+    fn the_group_goes_with_the_invitation() {
+        // 4699n: an entry made in a group says so to its invitees and viewers,
+        // never in the busy-only variant; the received one shows it.
+        let ev = json!({"id":"e","title":"Elternabend","date":"2026-11-10","startTime":"19:30","duration":"1h","organizerDeviceId":ME,
+            "invitees":[{"deviceId":"karin"}],"groupId":"grp-1"});
+        let mut r = rig_at(None, ME);
+        let m = |r: &mut Rig, ev: &Value| v(&call(r, "q", "message", &args(json!({"ev": ev, "to": "karin", "me": ME, "name": "Ich"}))));
+        assert_eq!(m(&mut r, &ev)["groupId"], json!("grp-1"));
+        let mut none = ev.clone();
+        none["groupId"] = json!(null);
+        assert!(m(&mut r, &none).get("groupId").is_none());
+        let mut sh = ev.clone();
+        sh["shielded"] = json!(true);
+        sh["shieldedRecipients"] = json!([]);
+        assert!(m(&mut r, &sh).get("groupId").is_none());
+        let inv = json!({"eventId":"x","title":"T","date":"2026-11-10","startTime":"19:30","duration":"1h","organizerDeviceId":"org","organizerName":"Ola","myStatus":"accepted","receivedAt":"2026-10-30T10:00:00.000Z","groupId":"grp-1"});
+        let shown = v(&call(&mut r, "q", "toEvents", &args(json!({"list": [inv.clone()]}))));
+        assert_eq!(shown[0]["groupId"], json!("grp-1"));
+        let mut plain = inv;
+        plain["groupId"] = json!(null);
+        let shown = v(&call(&mut r, "q", "toEvents", &args(json!({"list": [plain]}))));
+        assert!(shown[0].get("groupId").is_none());
+    }
+
+    #[test]
     fn a_viewer_only_looks() {
         // 4115r: Karin is invited, Emma only ticked as viewer, Mia not at all.
         let ev = json!({"id":"e","title":"Elternabend","date":"2026-11-10","startTime":"19:30","duration":"1h","organizerDeviceId":ME,

@@ -1,4 +1,5 @@
 import { replyFromWire, replyOfStored } from "@/app/lib/reply-quote";
+import { receivedGroupId } from "@/app/lib/received-group";
 import { clockStamp } from "@/app/lib/clock-format";
 import { placeReceived, receivedIndex } from "@/app/lib/message-time";
 import { acceptGroupAvatar, acceptGroupName } from "@/app/lib/group-avatar";
@@ -2684,6 +2685,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         blocked: invite.blocked,
         // 4115r: only to look at — no answer asked.
         ...(invite.viewer ? { viewer: true } : {}),
+        // 4699n: its group, where the sender and I are members of it.
+        ...(receivedGroupId(invite.groupId, peerId) ? { groupId: receivedGroupId(invite.groupId, peerId) } : {}),
         // 2944c #9: Serie, Spanne, freie Dauer.
         ...(invite.rrule ? { rrule: invite.rrule } : {}),
         ...(invite.exdates ? { exdates: invite.exdates } : {}),
@@ -3050,6 +3053,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // 2944e #1: Hülle und Aufgabe müssen dieselbe Kennung nennen — sonst
       // prüften Zustimmung und Urheber eine andere Aufgabe als die übernommene.
       if (!isTaskInviteConsistent(msg)) return neverFiled(DAY_MALFORMED_WHY);
+      // 4699n: the task's group stays only where the sender and I are its
+      // members — otherwise it is an own task here, as before.
+      if (msg.task.groupId !== undefined) {
+        const gid = receivedGroupId(msg.task.groupId, peerId);
+        msg = { ...msg, task: { ...msg.task, groupId: gid } };
+        if (!gid) delete msg.task.groupId;
+      }
       const gate = gateIncomingShare({ kind: 'task', objectId: msg.task.id, fromDeviceId: msg.senderDeviceId, peerId, title: msg.task.title ?? '', payload: { msg, peerId, asDeviceId: me.deviceId } });
       if (gate === 'held') return FILED; // liegt in der Zustimmungs-Warteschlange
       if (gate === 'dropped') return neverFiled(

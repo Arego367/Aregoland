@@ -1,7 +1,7 @@
 import { appLocale } from "@/app/lib/clock-format";
-import { AreaSettingsButton, AreaPage, DoneTaskCard, GroupTasksCard, GroupTasksPage, type GroupTaskEntry } from "./GroupTasksArea";
+import { AreaSettingsButton, AreaPage, DoneTaskCard, GroupEventsCard, GroupEventsPage, GroupTasksCard, GroupTasksPage, type GroupEventEntry, type GroupTaskEntry } from "./GroupTasksArea";
 import { TaskCard, useTaskCardActions, useOwnIds, isFinishedForCard } from "./DayView";
-import { loadTaskPlaces, setGroupTaskPlace, TASK_PLACES_EVENT, TASKS_AT_ONCE_DEFAULT } from "@/app/lib/task-places";
+import { loadTaskPlaces, setGroupEventPlace, setGroupTaskPlace, TASK_PLACES_EVENT, TASKS_AT_ONCE_DEFAULT } from "@/app/lib/task-places";
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import { isValidElement, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "@/i18n/react";
@@ -15,7 +15,6 @@ import {
   Tag,
   Baby,
   BarChart3,
-  CalendarDays,
   Check,
   ChevronRight,
   Download,
@@ -292,7 +291,7 @@ import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { loadInvitations } from "@/app/lib/calendar-invitations";
 import { eventDatesInRange } from "@/app/lib/event-span";
 import { loadTasks, loadTaskLists, expandTaskOccurrences, keepRevokedTask, deleteRevokedTask, isContentLockedFor, removeTask } from "@/app/lib/tasks";
-import type { Task, TaskList, TimeBlock } from "@/app/types";
+import type { CalendarEvent, Task, TaskList, TimeBlock } from "@/app/types";
 import {
   MOMENTS_EVENT,
   readArchivedMomentsOfActiveProfile,
@@ -353,7 +352,7 @@ import { FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
  * `day` ist der Sammel-Sprung von „+N weitere": Tag aufschlagen, kein Detail.
  */
 export type CircleOpenTarget =
-  | { kind: "event"; eventId: string; date: string }
+  | { kind: "event"; eventId: string; date: string; edit?: true }
   | { kind: "task"; taskId: string; date?: string }
   | { kind: "list"; listId: string }
   | { kind: "day"; date: string };
@@ -949,7 +948,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     const othersOf = (ids: string[]) => [...new Set(ids.filter((id) => !mine.has(id)))];
     for (const ev of snapshot.events) {
       const inviteeIds = (ev.invitees ?? []).map((i) => i.deviceId);
-      if (!ofGroup(ev, inviteeIds)) continue;
+      // 4699 (card 0.1.121 „Not mixed"): in a group only its own appointments,
+      // by their group id — as the tasks since 4698. One without the mark
+      // (an own one, Alltag) never stands in a group.
+      if (groupId ? !ev.groupId || currentGroupId(ev.groupId) !== groupId : !ofGroup(ev, inviteeIds)) continue;
       // Wiederholung UND Spanne (5.4.4) in einem: ein mehrtägiger Termin, der
       // gestern begann und heute noch läuft, gehört weiter in die Liste.
       const next = eventDatesInRange(ev, today, horizon)[0] ?? null;
@@ -960,8 +962,11 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       // 1834 (0.1.68): eine Absage, die noch unterwegs oder nicht zugestellt ist,
       // hält die Einladung sichtbar — erst die zugestellte darf gehen.
       if (inv.blocked) continue;
+      // 4699n: in a group a received invitation stands by its group id (kept
+      // on receipt only where the sender and I are its members).
+      if (groupId ? !inv.groupId || currentGroupId(inv.groupId) !== groupId : false) continue;
       if (inv.myStatus === "declined" && readDeclinedAnswersOnTheirWay([inv.eventId]).eventIds.length === 0) continue;
-      if (!deviceIds.has(inv.organizerDeviceId) || inv.date < today) continue;
+      if ((!groupId && !deviceIds.has(inv.organizerDeviceId)) || inv.date < today) continue;
       // Empfangene Einladung: im Kalender liegt sie unter `invite-<eventId>`
       // (invitationsToEvents) — nicht unter der nackten Termin-Kennung.
       events.push({ key: `inv-${inv.eventId}`, eventId: `invite-${inv.eventId}`, title: inv.title, date: inv.date, startTime: inv.startTime, people: othersOf([inv.organizerDeviceId]) });
@@ -1501,6 +1506,13 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     const devices = Array.from(new Set(ids.flatMap((id) => recipientDevicesOf(id))));
     onCreateCircleTask(devices, true, chat.id);
   };
+  // 4699 (0.1.121): „+ Termin" opens „Neuer Termin" right away — the group's
+  // members all preselected; no „Termin zuweisen" step before it.
+  const startGroupEvent = (chat: PersistedChat) => {
+    const ids = (groupMemberPersonsById[chat.id] ?? []).map((p) => p.id);
+    const devices = Array.from(new Set(ids.flatMap((id) => recipientDevicesOf(id))));
+    onCreateCircleEvent(devices, true, chat.id);
+  };
   const confirmAssign = (memberIds: string[], includeSelf: boolean) => {
     if (!assignTarget) return;
     const devices = Array.from(new Set(memberIds.flatMap((id) => recipientDevicesOf(id))));
@@ -1531,8 +1543,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       else setComposeFood({ group: chat, ...(food?.presetRecipeId ? { presetRecipeId: food.presetRecipeId } : {}) });
       return;
     }
-    if (assignTarget.kind === "event") onCreateCircleEvent(devices, includeSelf, groupId);
-    else if (assignTarget.kind === "task") onCreateCircleTask(devices, includeSelf, groupId);
+    if (assignTarget.kind === "task") onCreateCircleTask(devices, includeSelf, groupId);
     else if (assignTarget.kind === "list") onCreateCircleList(devices, includeSelf, groupId);
     setAssignTarget(null);
   };
@@ -1628,6 +1639,72 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       out.push({ item, done });
     }
     return out.sort((a, b) => (a.done !== b.done ? (a.done ? 1 : -1) : (a.item.dueDate || "9999").localeCompare(b.item.dueDate || "9999")));
+  };
+  /**
+   * 4699 (card 0.1.121): a group's appointments — only those with its group
+   * id; the coming ones by their next day, the past ones newest first. Its
+   * creator opens one as „Termin bearbeiten", for everybody else nothing opens.
+   */
+  const groupEventEntries = (groupId: string): GroupEventEntry[] => {
+    const today = familyRewardToday();
+    const ahead = new Date();
+    ahead.setDate(ahead.getDate() + 366);
+    const back = new Date();
+    back.setDate(back.getDate() - 366);
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const persons = groupMemberPersonsById[groupId] ?? [];
+    const tagOf = (people: string[]): AudienceTag => {
+      const named = new Set(people.map((d) => personIndex.personIdOf(d)));
+      const inside = persons.filter((p) => named.has(personIndex.personIdOf(p.id)));
+      if (!inside.length) return { kind: "self" };
+      if (inside.length >= persons.length) return { kind: "all" };
+      return { kind: "person", name: inside[0].name, anchorId: inside[0].id, extra: inside.length - 1 };
+    };
+    const coming: { item: CircleEventItem; mine: boolean }[] = [];
+    const past: { item: CircleEventItem; mine: boolean }[] = [];
+    for (const ev of snapshot.events) {
+      if (!ev.groupId || currentGroupId(ev.groupId) !== groupId) continue;
+      const inviteeIds = (ev.invitees ?? []).map((i) => i.deviceId);
+      const people = [...new Set([...inviteeIds, ...(ev.viewers ?? [])].filter((id) => !taskOwnIds.has(id)))];
+      const mine = !ev.organizerDeviceId || taskOwnIds.has(ev.organizerDeviceId);
+      const next = eventDatesInRange(ev, today, toDateStr(ahead))[0];
+      const make = (date: string): CircleEventItem => ({ key: `ev-${ev.id}`, eventId: ev.id, title: ev.title, date, startTime: ev.startTime, people, onlyHere: ev.organizerAttending === false });
+      if (next) { coming.push({ item: make(next), mine }); continue; }
+      const last = ev.rrule
+        ? eventDatesInRange(ev, toDateStr(back), toDateStr(yesterday)).at(-1)
+        : (ev.date < today ? ev.date : undefined);
+      if (last) past.push({ item: make(last), mine });
+    }
+    // 4699n: received invitations of this group (its id kept on receipt) —
+    // never mine, so nothing opens on a tap.
+    for (const inv of snapshot.invitations) {
+      if (inv.blocked || !inv.groupId || currentGroupId(inv.groupId) !== groupId) continue;
+      if (inv.myStatus === "declined") continue;
+      // A series or a span by its next day, as the own ones.
+      const asEvent = inv as unknown as CalendarEvent;
+      const next = eventDatesInRange(asEvent, today, toDateStr(ahead))[0];
+      const last = next ? undefined : (inv.rrule ? eventDatesInRange(asEvent, toDateStr(back), toDateStr(yesterday)).at(-1) : (inv.date < today ? inv.date : undefined));
+      const date = next ?? last;
+      if (!date) continue;
+      const item: CircleEventItem = { key: `inv-${inv.eventId}`, eventId: `invite-${inv.eventId}`, title: inv.title, date, startTime: inv.startTime, people: [inv.organizerDeviceId] };
+      (next ? coming : past).push({ item, mine: false });
+    }
+    coming.sort((a, b) => (a.item.date + a.item.startTime).localeCompare(b.item.date + b.item.startTime));
+    past.sort((a, b) => (b.item.date + b.item.startTime).localeCompare(a.item.date + a.item.startTime));
+    const row = ({ item, mine }: { item: CircleEventItem; mine: boolean }, isPast: boolean): GroupEventEntry => ({
+      key: item.key,
+      past: isPast,
+      row: (
+        <CircleEventRow
+          key={item.key}
+          item={item}
+          tag={tagOf(item.people)}
+          onOpen={mine ? () => onOpenCalendar({ kind: "event", eventId: item.eventId, date: item.date, edit: true }, groupId) : undefined}
+        />
+      ),
+    });
+    return [...coming.map((e) => row(e, false)), ...past.map((e) => row(e, true))];
   };
   const renderGroupTaskCard = (groupId: string) => (item: Task): ReactNode => (
     <TaskCard
@@ -2111,20 +2188,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     const gOwn = ownDeviceIdsIn(chat.id);
     const gMoments = groupMomentsById[chat.id] ?? [];
     const content = groupSharedById[chat.id] ?? { events: { items: [], more: 0 }, tasks: { items: [], more: 0 }, lists: { items: [], more: 0 }, total: 0 };
-    // 4220r: a row's chip — its people as persons of THIS group (11.30: one
-    // person, one row), my own devices left out.
-    const groupPersons = groupMemberPersonsById[chat.id] ?? [];
-    const audienceTag = (people: string[]): AudienceTag => {
-      const named = new Set(people.map((d) => personIndex.personIdOf(d)));
-      const inside = groupPersons.filter((p) => named.has(personIndex.personIdOf(p.id)));
-      if (!inside.length) return { kind: "self" };
-      if (inside.length >= groupPersons.length) return { kind: "all" };
-      return { kind: "person", name: inside[0].name, anchorId: inside[0].id, extra: inside.length - 1 };
-    };
     // Ein Bereich ist "aktiv", wenn dort etwas liegt — dann blendet
     // der Auflöser ihn auch ohne Einschalten ein (Auto-Aktivität).
     const activity: Partial<Record<GroupAreaKey, boolean>> = {
-      events: content.events.items.length > 0 || content.events.more > 0,
+      events: groupEventEntries(chat.id).length > 0,
       tasks: content.tasks.items.length > 0 || content.tasks.more > 0,
       lists: content.lists.items.length > 0 || content.lists.more > 0,
       moments: gMoments.length > 0,
@@ -2155,12 +2222,15 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     const sections: ReactNode[] = [];
     for (const area of visible) {
       if (area === "events") {
+        // 4699 (0.1.121): the group's own appointments (by their group id), a
+        // list as high as „Sichtbare Termine in der Gruppe", no count.
         sections.push(
-          <GroupAreaExtras key="events" title={t("kreis.areaEvents")} icon={<CalendarDays size={13} aria-hidden="true" />}
-            rows={content.events.items.map((item) => <CircleEventRow key={item.key} item={item} tag={audienceTag(item.people)} onOpen={() => onOpenCalendar({ kind: "event", eventId: item.eventId, date: item.date }, chat.id)} />)}
-            moreCount={content.events.more} onOpenMore={() => onOpenCalendar(content.events.moreDate ? { kind: "day", date: content.events.moreDate } : undefined)}
-            addLabel={t("kreis.childAddEventShort")} addAria={t("kreis.groupAddEventAria", { name: chat.name })}
-            onAdd={ended ? undefined : () => setAssignTarget({ chat, kind: "event" })} onHide={() => setAreaPage({ groupId: chat.id, area: "events" })} groupName={chat.name} />,
+          <GroupEventsCard key="events" entries={groupEventEntries(chat.id)}
+            atOnce={taskPlaces.eventGroups[chat.id]?.atOnce ?? TASKS_AT_ONCE_DEFAULT}
+            groupName={chat.name}
+            onAdd={ended ? undefined : () => startGroupEvent(chat)}
+            onSettings={() => setAreaPage({ groupId: chat.id, area: "events" })}
+            newsMark={<AreaNewsMark />} />,
         );
       } else if (area === "tasks") {
         // 4698 (0.1.119): the group's own tasks (by their group id), the one
@@ -2336,6 +2406,22 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const areaLabelOf = (area: GroupAreaKey): string => t(AREA_LABEL_KEY[area]);
   const renderAreaPage = (chat: PersistedChat, area: GroupAreaKey): ReactNode => {
     const hide = () => { setGroupAreaHidden(chat.id, area, true); setAreaPage(null); };
+    if (area === "events") {
+      const place = taskPlaces.eventGroups[chat.id] ?? {};
+      const ended = endedGroupIds.has(chat.id) || !(kreisDeviceId(chat.id) ?? "");
+      return (
+        <GroupEventsPage
+          entries={groupEventEntries(chat.id)}
+          atOnce={place.atOnce ?? TASKS_AT_ONCE_DEFAULT}
+          stage={place.stage ?? "none"}
+          groupName={chat.name}
+          onAdd={ended ? undefined : () => startGroupEvent(chat)}
+          onAtOnce={(n) => setGroupEventPlace(chat.id, { atOnce: n })}
+          onStage={(stage) => setGroupEventPlace(chat.id, { stage })}
+          onHide={hide}
+        />
+      );
+    }
     if (area !== "tasks") return <AreaPage area={areaLabelOf(area)} onHide={hide} />;
     const place = taskPlaces.groups[chat.id] ?? {};
     const ended = endedGroupIds.has(chat.id) || !(kreisDeviceId(chat.id) ?? "");
@@ -5105,8 +5191,9 @@ function GroupCostSection({ groupId, myDeviceId, ownDeviceIds, canAdd, readOnly,
  * the group areas (4115t, Aras 4115m) go only to them. Only the first three
  * know „Ich selbst“ — for a moment or an entry I post, I am its author anyway.
  */
-type AssignKind = "event" | "task" | "list" | "moment" | "pinboard" | "poll" | "bring" | "food";
-const ASSIGN_KNOWS_SELF: ReadonlySet<AssignKind> = new Set(["event", "task", "list"]);
+// 4699: „Termin zuweisen" is gone — „+ Termin" opens „Neuer Termin" right away.
+type AssignKind = "task" | "list" | "moment" | "pinboard" | "poll" | "bring" | "food";
+const ASSIGN_KNOWS_SELF: ReadonlySet<AssignKind> = new Set(["task", "list"]);
 
 function AssignMembersSheet({ target, members, onClose, onConfirm }: {
   target: { chat: PersistedChat; kind: AssignKind } | null;
@@ -6216,12 +6303,26 @@ function AudienceChip({ tag }: { tag: AudienceTag }) {
 }
 
 /** Echter Kreis-Termin: Titel + nächstes Datum/Zeit, rechts die Zuordnung. */
-function CircleEventRow({ item, tag, onOpen }: { item: CircleEventItem; tag: AudienceTag; onOpen: () => void }) {
+function CircleEventRow({ item, tag, onOpen }: { item: CircleEventItem; tag: AudienceTag; onOpen?: () => void }) {
   const { t } = useTranslation();
   const when = `${formatWireDate(`${item.date}T00:00:00`, { weekday: "short", day: "numeric", month: "numeric" })} · ${item.startTime}`;
+  // 4699 (card 0.1.121): only its creator may open it („Termin bearbeiten");
+  // for everybody else the row is no button — nothing opens.
+  if (!onOpen) {
+    return (
+      <div data-task-card="" className="w-full flex items-center gap-3 py-2 min-h-[44px]">
+        <span className="flex-1 min-w-0">
+          <span className="block text-sm font-medium text-fg truncate">{item.title}</span>
+          <span className="block text-xs text-fg-muted">{when}</span>
+        </span>
+        <AudienceChip tag={tag} />
+      </div>
+    );
+  }
   return (
     <button
       type="button"
+      data-task-card=""
       onClick={onOpen}
       className="w-full flex items-center gap-3 py-2 min-h-[44px] text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       aria-label={t("kreis.openEventAria", { title: item.title })}

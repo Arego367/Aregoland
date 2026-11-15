@@ -1082,6 +1082,12 @@ export interface CalendarInviteMessage extends AckablePacket {
    */
   viewer?: boolean;
   /**
+   * 4699n: the Kreis group the entry was made in — kept by the receiver only
+   * where he and the sender are members of it (`receivedGroupId`). Never with
+   * `blocked`.
+   */
+  groupId?: string;
+  /**
    * 2944c #9: das Zeitfenster vollständig — Wiederholung, Spanne und
    * freie Dauer. Ohne sie sah der Eingeladene einer Serie nur den ersten Tag,
    * einer Spanne nur den ersten Tag und eine freie Dauer als 60 Minuten. Sie

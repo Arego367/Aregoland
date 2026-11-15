@@ -31,6 +31,12 @@
  * that row is the one way to it: its detail opens and edits. A normal own
  * appointment of the group goes on as before.
  *
+ * 4699 (card 0.1.121): a group shows only its own appointments (by their
+ * group id) — a received invitation carries none and stands in no group. Its
+ * creator taps a row and gets „Termin bearbeiten" at once; „+N weitere" is
+ * gone, the card scrolls. In Alltag a group's appointment stands only by the
+ * stage „Im Alltag anzeigen" (default „Keine").
+ *
  * Läuft als:  npx playwright test tests/kreis-eintrag-oeffnen.spec.ts
  */
 
@@ -95,17 +101,17 @@ async function seedGroup(page: Page): Promise<void> {
  * dem Befund. Zwei stehen in der Karte, der dritte fällt unter „+1 weiterer".
  */
 async function seedKindTermine(page: Page, tage: string[], attending: boolean[] = tage.map(() => false), titel = 'Zahnarzt Emi'): Promise<void> {
-  await page.evaluate(({ tage: t, kind, attending: a, titel: tl }) => {
+  await page.evaluate(({ tage: t, kind, attending: a, titel: tl, gid }) => {
     const me = JSON.parse(localStorage.getItem('aregoland_identity') || '{}');
     localStorage.setItem('aregoland_calendar_events', JSON.stringify(
       t.map((tag, i) => ({
         id: `ev-1329-${i}`, title: `${tl} ${i + 1}`, date: tag, startTime: '15:00',
         duration: '1h', reminder: 'none', color: 'blue',
         invitees: [{ deviceId: kind, displayName: 'Emi', status: 'pending' }],
-        organizerDeviceId: me.deviceId, organizerAttending: a[i],
+        organizerDeviceId: me.deviceId, organizerAttending: a[i], groupId: gid,
       })),
     ));
-  }, { tage, kind: KIND_ID, attending, titel });
+  }, { tage, kind: KIND_ID, attending, titel, gid: GROUP_ID });
 }
 
 /**
@@ -141,33 +147,22 @@ async function oeffneGruppenKarte(page: Page): Promise<void> {
   }).toPass({ timeout: 20_000 });
 }
 
-test('Termin nur fürs Kind: Zeile antippen öffnet den Termin und lässt ihn bearbeiten', async ({ page }) => {
+test('Termin nur fürs Kind: der Ersteller tippt die Zeile an und bearbeitet ihn sofort', async ({ page }) => {
   await bootApp(page);
   await seedGroup(page);
   const tage = [tagIn(2), tagIn(5), tagIn(9)];
   await seedKindTermine(page, tage);
   await oeffneGruppenKarte(page);
 
+  // 4699: no detail card in between — „Termin bearbeiten" at once.
   await page.locator('button[aria-label="Termin Zahnarzt Emi 1 öffnen"]').click();
-  await expect(page.getByRole('button', { name: 'Bearbeiten', exact: true })).toBeVisible();
-  await expect(page.locator('button', { hasText: 'Zahnarzt Emi 1' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Termin bearbeiten' })).toBeVisible();
+  // „Für wen" is the task's part; „Ich bin selbst dabei" is gone.
+  await expect(page.getByText('Ich bin selbst dabei')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Löschen' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Duplizieren' })).toBeVisible();
 
-  // 1) 3347t (3336f, 5.66): nur fürs Kind gestellt — er steht in KEINER eigenen
-  //    Ansicht, auch nicht in der Tages-Liste des Alltags.
-
-  // 2) Und das Detail steht offen — mit Bearbeiten UND Entfernen, den beiden
-  //    Wegen, die dem Nutzer gefehlt haben. Gemessen wird an den Knöpfen: das
-  //    Termin-Detail ist kein `AppDialog`, es hat keine Dialog-Rolle zum
-  //    Ansteuern (eigener Befund, eigenes Deckblatt). Beide Knöpfe gibt es
-  //    app-weit nur in diesem Detail.
-  const bearbeiten = page.getByRole('button', { name: 'Bearbeiten', exact: true });
-  await expect(bearbeiten).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Entfernen', exact: true })).toBeVisible();
-
-  // 3) Bearbeiten geht wirklich durch bis in den Speicher. „Ich kann die nicht
-  //    bearbeiten" ist erst dann beantwortet, wenn die Änderung liegen bleibt.
-  await bearbeiten.click();
-  // Seit 3693 trägt das Titel-Feld der Termin-Seite nur seine Beschriftung.
+  // Bearbeiten geht wirklich durch bis in den Speicher.
   const titel = page.getByRole('textbox', { name: 'Titel' }).first();
   await expect(titel).toBeVisible();
   await titel.fill('Zahnarzt Emi verschoben');
@@ -179,32 +174,31 @@ test('Termin nur fürs Kind: Zeile antippen öffnet den Termin und lässt ihn be
     expect(gespeichert.find((e: { id: string }) => e.id === 'ev-1329-0')?.title)
       .toBe('Zahnarzt Emi verschoben');
   }).toPass({ timeout: 10_000 });
+  // Saving returns to the group.
+  await expect(page.locator('button[aria-label="Termin Zahnarzt Emi verschoben öffnen"]')).toBeVisible();
 });
 
-test('„+1 weiterer Eintrag" springt auf den Tag des ersten verdeckten Termins', async ({ page }) => {
+test('4699: die Karte hat kein „+N weitere" mehr — alle kommenden stehen, der Rest scrollt', async ({ page }) => {
   await bootApp(page);
   await seedGroup(page);
-  const tage = [tagIn(2), tagIn(5), tagIn(9)];
-  // Eigene Termine (ich bin dabei): nur die stehen auch im Kalender, nur sie
-  // fallen unter „+N weitere" (3347t, 3336f).
-  await seedKindTermine(page, tage, [true, true, true]);
+  await seedKindTermine(page, [tagIn(2), tagIn(5), tagIn(9), tagIn(12)], [true, true, true, false]);
   await oeffneGruppenKarte(page);
-
-  // Die Karte zeigt zwei Zeilen; der dritte Termin liegt unter dem Sammel-Link.
-  await expect(page.locator('button[aria-label="Termin Zahnarzt Emi 3 öffnen"]')).toHaveCount(0);
-  await page.getByRole('button', { name: /weiterer? Eintrag|weitere Einträge/ }).first().click();
-
-  // Ohne Ziel landete der Sammel-Link auf HEUTE — dort steht Termin 3 nicht.
-  await expect(page.locator('button', { hasText: 'Zahnarzt Emi 3' }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /weiterer? Eintrag|weitere Einträge/ })).toHaveCount(0);
+  await expect(page.locator('button[aria-label="Termin Zahnarzt Emi 4 öffnen"]')).toHaveCount(1);
 });
 
-test('Einladung eines Gruppen-Mitglieds: Zeile antippen öffnet den Termin', async ({ page }) => {
+test('4699: ein Termin ohne Gruppe und eine empfangene Einladung stehen in keiner Gruppe', async ({ page }) => {
   await bootApp(page);
   await seedGroup(page);
   const tag = tagIn(4);
   await page.evaluate(({ tag: t, kind }) => {
-    // Vom Kind gestellt, an mich eingeladen: liegt NICHT in den eigenen
-    // Terminen, sondern nur in den empfangenen Einladungen.
+    const me = JSON.parse(localStorage.getItem('aregoland_identity') || '{}');
+    // Ein eigener Termin, nur für mich, ohne Gruppe (Aras 4939b: „Kinoabend").
+    localStorage.setItem('aregoland_calendar_events', JSON.stringify([{
+      id: 'ev-4699-own', title: 'Kinoabend', date: t, startTime: '20:00',
+      duration: '2h', reminder: 'none', color: 'blue', organizerDeviceId: me.deviceId,
+    }]));
+    // Vom Kind gestellt, an mich eingeladen: trägt keine Gruppe.
     localStorage.setItem('aregoland_calendar_invitations', JSON.stringify([{
       eventId: 'inv-1329-a', title: 'Schulfest', date: t, startTime: '17:00',
       duration: '2h', organizerDeviceId: kind, organizerName: 'Emi',
@@ -212,60 +206,9 @@ test('Einladung eines Gruppen-Mitglieds: Zeile antippen öffnet den Termin', asy
     }]));
   }, { tag, kind: KIND_ID });
   await oeffneGruppenKarte(page);
-
-  await page.locator('button[aria-label="Termin Schulfest öffnen"]').click();
-
-  // Die RSVP-Knöpfe gibt es nur am Detail einer EMPFANGENEN Einladung — sie
-  // beweisen, dass genau dieser Eintrag aufgeschlagen wurde und nicht bloß
-  // irgendein Tag. Ohne die Auflösung über `invitations` bliebe die Zeile stumm.
-  await expect(page.getByText('Deine Antwort')).toBeVisible();
-  // 2842g: die Antwort ist eine Auswahl-Reihe (0.1.15). Vor der ersten Antwort
-  // leuchtet keine Pille, und die Zeile darunter sagt, was das heißt.
-  const reihe = page.getByRole('radiogroup', { name: 'Deine Antwort' });
-  for (const pille of ['Zusagen', 'Vielleicht', 'Absagen']) {
-    await expect(reihe.getByRole('radio', { name: pille, exact: true })).toHaveAttribute('aria-checked', 'false');
-  }
-  await expect(page.getByText('Noch nicht geantwortet')).toBeVisible();
-});
-
-test('Eigene Antwort: die gewählte Pille leuchtet, nochmal tippen schickt nichts', async ({ page }) => {
-  await bootApp(page);
-  await seedGroup(page);
-  const tag = tagIn(4);
-  await page.evaluate(({ tag: t, kind }) => {
-    localStorage.setItem('aregoland_calendar_invitations', JSON.stringify([{
-      eventId: 'inv-2842-a', title: 'Elternabend', date: t, startTime: '19:00',
-      duration: '1h', organizerDeviceId: kind, organizerName: 'Emi',
-      myStatus: 'pending', receivedAt: new Date().toISOString(),
-    }]));
-  }, { tag, kind: KIND_ID });
-  await oeffneGruppenKarte(page);
-  await page.locator('button[aria-label="Termin Elternabend öffnen"]').click();
-
-  const reihe = page.getByRole('radiogroup', { name: 'Deine Antwort' });
-  const zusagen = reihe.getByRole('radio', { name: 'Zusagen', exact: true });
-  await zusagen.click();
-  await expect(zusagen).toHaveAttribute('aria-checked', 'true');
-  await expect(reihe.getByRole('radio', { name: 'Absagen', exact: true })).toHaveAttribute('aria-checked', 'false');
-  // Nie beide Zeilen: mit der Antwort weicht „Noch nicht geantwortet" der Sende-Zeile.
-  await expect(page.getByText('Noch nicht geantwortet')).toHaveCount(0);
-  await expect(page.locator('[data-sending-state]')).toHaveCount(1);
-
-  const gespeichert = () => page.evaluate(() =>
-    JSON.parse(localStorage.getItem('aregoland_calendar_invitations') ?? '[]')
-      .find((i: { eventId: string }) => i.eventId === 'inv-2842-a'));
-  const vorher = await gespeichert();
-  expect(vorher.myStatus).toBe('accepted');
-  // Die schon gewählte Pille noch einmal: eine Pille wählt, sie wiederholt
-  // nicht — keine zweite Antwort, kein neuer Zeitstempel.
-  await page.waitForTimeout(20);
-  await zusagen.click();
-  expect((await gespeichert()).updatedAt).toBe(vorher.updatedAt);
-
-  // Eine andere Pille antwortet neu.
-  await reihe.getByRole('radio', { name: 'Vielleicht', exact: true }).click();
-  await expect(reihe.getByRole('radio', { name: 'Vielleicht', exact: true })).toHaveAttribute('aria-checked', 'true');
-  expect((await gespeichert()).myStatus).toBe('maybe');
+  await expect(page.getByText('Keine kommenden Termine')).toBeVisible();
+  await expect(page.locator('button[aria-label="Termin Kinoabend öffnen"]')).toHaveCount(0);
+  await expect(page.locator('button[aria-label="Termin Schulfest öffnen"]')).toHaveCount(0);
 });
 
 test('Aufgaben-Karte öffnet dem Ersteller den Aufgaben-Editor', async ({ page }) => {
@@ -290,20 +233,18 @@ test('Listen-Zeile öffnet den Listen-Editor', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Liste bearbeiten' })).toBeVisible();
 });
 
-test('3347t: ein nur fürs Kind gestellter Termin bleibt als eigene Zeile, statt unter „+N weitere" zu verschwinden', async ({ page }) => {
+test('3347t: ein nur fürs Kind gestellter Termin bleibt als eigene Zeile und öffnet zum Bearbeiten', async ({ page }) => {
   await bootApp(page);
   await seedGroup(page);
   // Zwei eigene Termine vorne, der nur-fürs-Kind-Termin als dritter.
   await seedKindTermine(page, [tagIn(2), tagIn(5), tagIn(9)], [true, true, false]);
   await oeffneGruppenKarte(page);
   await expect(page.locator('button[aria-label="Termin Zahnarzt Emi 3 öffnen"]')).toBeVisible();
-  await expect(page.getByRole('button', { name: /weiterer? Eintrag|weitere Einträge/ })).toHaveCount(0);
-  // Und die Zeile führt zu ihm: das Detail mit Bearbeiten.
   await page.locator('button[aria-label="Termin Zahnarzt Emi 3 öffnen"]').click();
-  await expect(page.getByRole('button', { name: 'Bearbeiten', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Termin bearbeiten' })).toBeVisible();
 });
 
-test('3347t: die Monats-Ansicht zeigt den eigenen Termin, den nur fürs Kind gestellten nicht', async ({ page }) => {
+test('4699: im Monat steht ein Gruppen-Termin nur über „Im Alltag anzeigen", „Nur meine" ohne den nur fürs Kind gestellten', async ({ page }) => {
   await bootApp(page);
   await seedGroup(page);
   // Beide HEUTE, damit sie im sichtbaren Monat stehen.
@@ -311,6 +252,13 @@ test('3347t: die Monats-Ansicht zeigt den eigenen Termin, den nur fürs Kind ges
   await page.goto('/');
   await page.getByTestId('dashboard-tile-calendar').click();
   await page.getByRole('tab', { name: 'Monat', exact: true }).click();
+  // Voreingestellt „Keine": kein Gruppen-Termin im Alltag.
+  await expect(page.getByRole('tab', { name: 'Monat', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText('Monatstermin 1')).toHaveCount(0);
+  await page.evaluate(async (gid) => {
+    const { setGroupEventPlace } = await import('/src/app/lib/task-places.ts');
+    setGroupEventPlace(gid, { stage: 'mine' });
+  }, GROUP_ID);
   await expect(page.getByText('Monatstermin 1').first()).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText('Monatstermin 2')).toHaveCount(0);
 });

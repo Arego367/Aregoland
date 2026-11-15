@@ -940,7 +940,6 @@
     "assignSelf": "Ich selbst",
     "assignNoMembers": "Diese Gruppe hat noch keine anderen Mitglieder.",
     "assignConfirm": "Anlegen",
-    "assignKind_event": "Termin",
     "assignKind_task": "Aufgabe",
     "assignKind_list": "Liste",
     "groupAddTaskAria": "Aufgabe in {{name}} anlegen",
@@ -1287,7 +1286,13 @@
     "stageAll": "Alle",
     "areaHideCard": "Ausblenden",
     "areaHideHint": "Nimmt die Karte aus dieser Gruppe, nur bei dir. Wieder einblenden: „Gruppe verwalten“.",
-    "areaHideButton": "{{area}} ausblenden"
+    "areaHideButton": "{{area}} ausblenden",
+    "areaGroupEvents": "Gruppen-Termine",
+    "eventsPageComing": "Kommend",
+    "eventsPagePast": "Vergangen",
+    "eventsVisibleInGroup": "Sichtbare Termine in der Gruppe",
+    "eventsNoneComing": "Keine kommenden Termine",
+    "eventsNonePast": "Keine vergangenen Termine"
   },
   "diary": {
     "title": "Tagebuch",
@@ -4536,8 +4541,6 @@
     "withdrawnPillInDelivery": "{{title}}, Absage in Zustellung",
     "withdrawnPillNotDelivered": "{{title}}, Absage nicht zugestellt",
     "resend": "Erneut senden",
-    "inviteeRemove": "{{name}} aus den Eingeladenen entfernen",
-    "includeSelf": "Ich bin selbst dabei",
     "eventAssignedByMe": "Von dir gestellt",
     "yourResponse": "Deine Antwort",
     "eventRevokedDeletedTitle": "Vom Ersteller gelöscht",
@@ -4775,7 +4778,6 @@
       "cardVisibility": "Sichtbarkeit",
       "helpMore": "Mehr zu Terminen",
       "groupWhen": "Wann",
-      "groupWhoWhere": "Wer & Wo",
       "more": "Weitere Angaben",
       "repeat": "Wiederholen",
       "every": "Alle",
@@ -4786,10 +4788,9 @@
       "untitled": "Termin",
       "dateMissing": "Bitte ein Datum wählen.",
       "timeMissing": "Bitte eine Uhrzeit wählen.",
-      "viewersTitle": "Wer darf den Termin außerdem sehen?",
-      "viewersNone": "Nur die Eingeladenen sehen ihn.",
-      "visibilityInviteesOnly": "Nur Eingeladene",
-      "visibilityPlus": "Eingeladene + {{names}}"
+      "groupWhereWhat": "Wo & Was",
+      "visibleOn": "Alle in {{name}} sehen den Termin, auch wer nicht eingeladen ist.",
+      "visibleOff": "Nur wer eingeladen ist, sieht ihn."
     }
   },
   "hausSettings": {
@@ -9070,7 +9071,8 @@
     "reminderCount": "{{count}} Erinnerungen",
     "blockerSearch": "Suchen …",
     "blockerSearchNone": "Nichts passt zu „{{query}}“.",
-    "taskVisibleHouse": "Für alle im Haus sichtbar"
+    "taskVisibleHouse": "Für alle im Haus sichtbar",
+    "ownEventsHeading": "Eigene Termine"
   },
   "version": {
     "updateApplying": "Wird aktualisiert …",

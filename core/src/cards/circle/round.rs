@@ -11,6 +11,10 @@
 //! `family.group-round` asks without waiting for the cards module, and the
 //! group window builds its rows synchronously.
 //!
+//! 4699 (card 0.1.121): whether an appointment stands in Alltag by the stage
+//! „Im Alltag anzeigen" of its group, and (4699n) whether a received item
+//! keeps the group it names.
+//!
 //! What stays on the web: which entries belong to a group by their mark
 //! (`groupId`), the dates, the sorting, the rows themselves (the core answers
 //! positions, the web keeps its items).
@@ -33,6 +37,13 @@ pub enum RoundQuery {
     /// TS `circleTaskDone(task)`: `status` the task's own, `members` each
     /// invited person's status (null when none is set).
     TaskDone { status: Option<String>, members: Vec<Option<String>> },
+    /// TS `eventShownInAlltag(ev, places)`: `grouped` the appointment names a
+    /// group, `stage` the person's stage for it (absent = „none"), `attending`
+    /// (`organizerAttending !== false`), `viewOnly` a received one only to look at.
+    AlltagShown { grouped: bool, stage: Option<String>, attending: bool, view_only: bool },
+    /// TS `receivedGroupId`: the group stands here (`known`), my membership
+    /// ended (`ended`), its sender is one of its members (`member`).
+    KeepGroup { known: bool, ended: bool, member: bool },
 }
 
 impl RoundQuery {
@@ -64,6 +75,13 @@ impl RoundQuery {
                 }
                 RoundQuery::TaskDone { status, members }
             }
+            "alltagShown" => RoundQuery::AlltagShown {
+                grouped: m.bool("grouped")?,
+                stage: m.opt_string("stage")?,
+                attending: m.bool("attending")?,
+                view_only: m.bool("viewOnly")?,
+            },
+            "keepGroup" => RoundQuery::KeepGroup { known: m.bool("known")?, ended: m.bool("ended")?, member: m.bool("member")? },
             other => return Err(format!("round question: unknown variant `{other}`")),
         };
         m.done()?;
@@ -103,10 +121,32 @@ pub fn task_done(status: Option<&str>, members: &[Option<String>]) -> bool {
     members.iter().all(|m| m.as_deref() == Some("done"))
 }
 
+/// 4699: without a group as `inMyCalendar` (I attend it); with one by the
+/// stage — „none" never, „mine" when I attend it and am not only a viewer
+/// (4699n), „all" every one. An unknown stage reads as „none".
+pub fn alltag_shown(grouped: bool, stage: Option<&str>, attending: bool, view_only: bool) -> bool {
+    if !grouped {
+        return attending;
+    }
+    match stage {
+        Some("mine") => attending && !view_only,
+        Some("all") => true,
+        _ => false,
+    }
+}
+
+/// 4699n: a received item keeps its group only where the group stands here,
+/// I am still in it, and its sender is one of its members.
+pub fn keep_group(known: bool, ended: bool, member: bool) -> bool {
+    known && !ended && member
+}
+
 pub fn query(_cx: &Context, q: RoundQuery) -> Result<Value, CoreError> {
     Ok(match q {
         RoundQuery::InRound { ids, round, mine } => json!(in_round(&ids, &round, &mine)),
         RoundQuery::Split { only_here } => split(&only_here),
         RoundQuery::TaskDone { status, members } => json!(task_done(status.as_deref(), &members)),
+        RoundQuery::AlltagShown { grouped, stage, attending, view_only } => json!(alltag_shown(grouped, stage.as_deref(), attending, view_only)),
+        RoundQuery::KeepGroup { known, ended, member } => json!(keep_group(known, ended, member)),
     })
 }

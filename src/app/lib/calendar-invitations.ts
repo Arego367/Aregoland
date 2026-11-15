@@ -113,6 +113,8 @@ export interface ReceivedInvitation {
    * group it was made in). No answer is asked — the detail shows no buttons.
    */
   viewer?: boolean;
+  /** 4699n: the Kreis group it was made in — only where I am its member (`receivedGroupId`). */
+  groupId?: string;
   /** 2944c #9: das Zeitfenster vollständig (siehe `CalendarInviteMessage`). */
   rrule?: string;
   exdates?: string[];

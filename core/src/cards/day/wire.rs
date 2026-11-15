@@ -333,6 +333,11 @@ pub fn invite(raw: Option<&Jv>) -> Option<Jv> {
     if is_wire_id(g("splitFrom")) {
         out.set("splitFrom", copy(o, "splitFrom"));
     }
+    // 4699n: the group it was made in — only with the whole entry; a field
+    // that is no id is dropped, not the invitation (older and odd senders).
+    if !blocked && is_wire_id(g("groupId")) {
+        out.set("groupId", copy(o, "groupId"));
+    }
     Some(Jv::Obj(out))
 }
 

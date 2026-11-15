@@ -439,6 +439,11 @@ pub fn to_events(a: &Jv) -> R<Jv> {
             if matches!(g("viewer")?, Some(Jv::Bool(true))) {
                 e.set("viewOnly", Jv::Bool(true));
             }
+            // 4699n: kept on receipt only by a member of that group — the
+            // group shows it, Alltag by the person's stage for it.
+            if truthy(g("groupId")?.as_ref()) {
+                e.set("groupId", g("groupId")?.unwrap());
+            }
         }
         out.push(Jv::Obj(e));
     }
@@ -979,6 +984,12 @@ pub fn message(a: &Jv) -> R<Jv> {
         // Never together with `blocked` — a viewer sees the whole entry.
         if viewer {
             m.set("viewer", Jv::Bool(true));
+        }
+        // 4699n: the Kreis group it was made in — the receiver keeps it only
+        // where he is a member of that group (his app's check), so the group
+        // shows it there by its group id. Not in the busy-only variant.
+        if truthy(g("groupId")?.as_ref()) {
+            m.set("groupId", g("groupId")?.unwrap());
         }
     }
     Ok(Jv::Obj(m))

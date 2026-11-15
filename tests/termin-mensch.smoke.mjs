@@ -183,7 +183,7 @@ half = "A";
   ok(!!form.node, "precondition: the event form is found in the source");
   const React = { Fragment: "Fragment", createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) };
   const scope = {
-    ...(await importsFor(SCREEN, ["contactPersonRows", "onePerPerson", "togglePerson", "loadContacts"])),
+    ...(await importsFor(SCREEN, ["contactPersonRows", "onePerPerson", "togglePerson", "loadContacts", "SELF_ROW"])),
     React,
     useTranslation: () => ({ t: (k) => k, i18n: { language: "en" } }),
     useState: (v) => [typeof v === "function" ? v() : v, () => {}],
@@ -197,20 +197,21 @@ half = "A";
       return drive(form.text, scope, { name: SCREEN }).value({ initial: null, defaultDate: "2026-10-01", onSave() {}, onClose() {}, ...props });
     } catch (e) { return { error: e }; }
   };
-  // 3693: the picker is the list form of the multi-select (0.1.38) standing
-  // open in the card „Eingeladene" — its options are the ids it offers, its
-  // value the rows shown as picked.
+  // 4699 (card 0.1.121): the picker is the task's „Für wen" part
+  // (`PeoplePart`) — its rows are the ids it offers (my own row first, left
+  // out here), its `picked` the rows shown as picked.
+  const SELF_ROW = "\u0001self";
   const pickerRows = (tree) => {
     const section = [];
     const walk = (n) => {
       if (!n || typeof n !== "object") return;
       if (Array.isArray(n)) { n.forEach(walk); return; }
-      if (n.props?.ariaLabel === "calendar.invitees" && n.props?.form === "list") section.push(n);
+      if (Array.isArray(n.props?.rows) && Array.isArray(n.props?.picked)) section.push(n);
       (n.children ?? []).forEach(walk);
     };
     walk(tree);
     const rows = section.length === 1
-      ? (section[0].props.options ?? []).map((o) => ({ id: o.value, pressed: (section[0].props.value ?? []).includes(o.value) }))
+      ? section[0].props.rows.filter((r) => r.value !== SELF_ROW).map((r) => ({ id: r.value, pressed: section[0].props.picked.includes(r.value) }))
       : [];
     return { found: section.length === 1, rows };
   };

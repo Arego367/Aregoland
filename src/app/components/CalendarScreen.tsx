@@ -63,6 +63,7 @@ import { loadLabels, saveLabels } from "@/app/lib/calendar-labels";
 import { formatClockStamp, formatDate } from "@/app/lib/clock-format";
 import SectionTile from "./SectionTile";
 import SettingRow from "./SettingRow";
+import PeoplePart, { SELF_ROW, type PersonRow } from "./PeoplePart";
 import HelpLink from "./HelpLink";
 import AddEntryButton from "./AddEntryButton";
 import NoticeBox from "./NoticeBox";
@@ -146,7 +147,7 @@ import { isShoppingListShown, setShoppingListShown } from "@/app/lib/shopping-li
 import { reminderUnitKey, toCustomReminderMinutes, fromCustomReminderMinutes, type ReminderUnit } from "@/app/lib/reminder-units";
 import { TimeBlockEditor, effectiveBlockType, tbColor } from "./TimeBlockEditor";
 import { contactPersonRows, onePerPerson, togglePerson } from "@/app/lib/person-picker";
-import { resolvePeerName, resolvePeerLabel, ownShareableName, ownShareableNameAs } from "@/app/lib/app-helpers";
+import { resolvePeerName, resolvePeerLabel, ownShareableName, ownShareableNameAs, ownDisplayName } from "@/app/lib/app-helpers";
 import { loadIdentity, getVerwalter } from "@/app/auth/identity";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { loadPersistedChats } from "@/app/lib/chats";
@@ -200,7 +201,9 @@ import {
   type CalendarProposal,
 } from "@/app/lib/calendar-proposals";
 import { writeLocal, localKey, readLocal } from "@/app/lib/local-store";
-import { CALENDAR_EVENTS_KEY as STORAGE_KEY, loadCalendarEvents, inMyCalendar } from "@/app/lib/calendar-events-store";
+import { CALENDAR_EVENTS_KEY as STORAGE_KEY, loadCalendarEvents } from "@/app/lib/calendar-events-store";
+import { eventShownInAlltag, loadTaskPlaces, TASK_PLACES_EVENT } from "@/app/lib/task-places";
+import { currentGroupId } from "@/app/lib/group-move";
 import { calendarShownText, logShownOnce } from "@/app/lib/day-shown-diag";
 import { occurrenceStartOf, seriesHasOccurrences, shiftRRuleAnchors, splitSeriesAt, truncateSeriesBefore } from "@/app/lib/rrule-split";
 import { generateId as generateRandomId } from "@/app/lib/random-id";
@@ -1301,7 +1304,8 @@ interface CalendarScreenProps {
    * nachdem was sich lokal auflösen ließ. App.tsx setzt das Ziel und schaltet
    * auf den Alltag-Screen.
    */
-  notificationDeepLink?: { date?: string; eventId?: string; circle?: true } | null;
+  /** `edit` (4699): open „Termin bearbeiten" at once instead of the detail card. */
+  notificationDeepLink?: { date?: string; eventId?: string; circle?: true; edit?: true } | null;
   onNotificationDeepLinkConsumed?: () => void;
   /**
    * Kreis → Tap auf eine Aufgaben-/Listen-Zeile einer Gruppen-Karte: den
@@ -1764,6 +1768,14 @@ export default function CalendarScreen({
   );
   const keepDeclinedKey = declinedOnTheirWay.eventIds.join(",");
 
+  // 4699 (card 0.1.121 „Not mixed"): a group's appointments stand in Alltag
+  // only by the person's stage for that group („Im Alltag anzeigen").
+  const [eventPlaces, setEventPlaces] = useState(loadTaskPlaces);
+  useEffect(() => {
+    const reload = () => setEventPlaces(loadTaskPlaces());
+    window.addEventListener(TASK_PLACES_EVENT, reload);
+    return () => window.removeEventListener(TASK_PLACES_EVENT, reload);
+  }, []);
   const eventsMap = useMemo(() => {
     const keepDeclined = new Set(keepDeclinedKey ? keepDeclinedKey.split(",") : []);
     const m = new Map<string, DisplayEvent[]>();
@@ -1773,7 +1785,7 @@ export default function CalendarScreen({
     // die `id` bleibt die des echten Termins, Antippen trifft die ganze Spanne.
     for (const ev of events) {
       // Nur für andere gestellt (5.66, 3336): steht nur in der Gruppe.
-      if (!inMyCalendar(ev)) continue;
+      if (!eventShownInAlltag(ev, eventPlaces, currentGroupId)) continue;
       const segs = expandEventSegments(ev, expansionRange.start, expansionRange.end);
       if (segs.length === 0) {
         // Nichts im sichtbaren Bereich. Einmal-Termine liegen trotzdem an ihrem
@@ -1858,7 +1870,7 @@ export default function CalendarScreen({
     return m;
     // tasksVersion zieht das Memo bei Aufgaben-Änderungen nach (Bridge liest localStorage).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [events, expansionRange, shownLayers, spaceEvents, invitations, roomTaskEvents, childRoomTaskEvents, tasksVersion, keepDeclinedKey, echoes]);
+  }, [events, expansionRange, shownLayers, spaceEvents, invitations, roomTaskEvents, childRoomTaskEvents, tasksVersion, keepDeclinedKey, echoes, eventPlaces]);
 
   // 3382as: house layers for the Alltag day — the same builder as eventsMap,
   // so the day lists what „Monat" and „Woche" show.
@@ -1997,7 +2009,7 @@ export default function CalendarScreen({
     };
     const out: { ev: CalendarEvent; date: string }[] = [];
     for (const ev of events) {
-      if (!inMyCalendar(ev)) continue;
+      if (!eventShownInAlltag(ev, eventPlaces, currentGroupId)) continue;
       if (q) {
         const matches =
           ev.title.toLowerCase().includes(q) || (ev.note ?? "").toLowerCase().includes(q)
@@ -2016,7 +2028,7 @@ export default function CalendarScreen({
       if (date) out.push({ ev, date });
     }
     return out.sort((a, b) => a.date.localeCompare(b.date));
-  }, [events, calSearchQuery, searchDateFrom, searchDateTo, searchLabels, searchInvitees, searchPeople, searchLabelsList, hasActiveSearchFilters]);
+  }, [events, calSearchQuery, searchDateFrom, searchDateTo, searchLabels, searchInvitees, searchPeople, searchLabelsList, hasActiveSearchFilters, eventPlaces]);
 
   const todayStr = toDateStr(new Date());
 
@@ -2086,7 +2098,16 @@ export default function CalendarScreen({
       setSelectedDate(parseDate(day));
       setView("day");
     }
-    if (master) {
+    if (master && notificationDeepLink.edit && isDraggableOwnEvent(master.id)) {
+      // 4699 (card 0.1.121): the creator tapped it in its group — the edit page
+      // at once; saving or back returns to the group.
+      setEditingEvent(master);
+      setDuplicating(false);
+      setEditingInstanceDate(master.rrule && day ? occurrenceStartOf(master, day) : null);
+      setFormDefaultStartTime(undefined);
+      setShowForm(true);
+      if (notificationDeepLink.circle) circleEdit.current = { kind: "event", opened: false };
+    } else if (master) {
       setDetailEvent(master);
       setDetailInstanceDate(day ?? master.date);
       // 4220r: tapped in a group — its closing (or its edit form's) goes back there.
@@ -2141,6 +2162,8 @@ export default function CalendarScreen({
     setFormDefaultGroupId(presetGroupId);
     setShowForm(true);
   };
+
+  const closeEventForm = () => { setShowForm(false); setFormDefaultTitle(undefined); setEditingEvent(null); setEditingInstanceDate(null); setFormDefaultStartTime(undefined); setFormDefaultDate(undefined); setFormDefaultInvitees(undefined); setFormDefaultGroupId(undefined); setFormDefaultIncludeSelf(undefined); setDuplicating(false); };
 
   // Der Alltag ist auf dem Kreis-Weg nur die Durchreise: er hält die Maske, die
   // im Kreis angestoßen wurde. Hier steht, welche das war und ob sie schon
@@ -3739,8 +3762,33 @@ export default function CalendarScreen({
       {/* Event form — a page of its own over the screen (3693, 0.1.113) */}
       {showForm && (
           <EventFormModal
+            // 4699: „Duplizieren" swaps in a copy with a fresh id — a new page.
+            key={editingEvent?.id ?? "new"}
             initial={editingEvent}
             isDuplicate={duplicating}
+            onDelete={editingEvent && !duplicating && isDraggableOwnEvent(editingEvent.id)
+              ? (scope) => {
+                  const target = editingEvent;
+                  closeEventForm();
+                  deleteEvent(target.id, scope ? { scope, instanceDate: editingInstanceDate ?? undefined } : undefined);
+                }
+              : undefined}
+            onDuplicate={editingEvent && !duplicating && isDraggableOwnEvent(editingEvent.id)
+              ? () => {
+                  // A copy as a new appointment, as from the detail card: a
+                  // fresh id, the invitees asked anew.
+                  const me = loadIdentity()?.deviceId;
+                  setEditingEvent({
+                    ...editingEvent,
+                    id: generateId(),
+                    title: `${editingEvent.title} ${t('calendar.copySuffix')}`,
+                    organizerDeviceId: me || editingEvent.organizerDeviceId,
+                    invitees: editingEvent.invitees?.map((inv) => ({ ...inv, status: "pending" as InviteStatus })),
+                  });
+                  setDuplicating(true);
+                  setEditingInstanceDate(null);
+                }
+              : undefined}
             instanceDate={editingInstanceDate}
             defaultDate={formDefaultDate ?? toDateStr(selectedDate)}
             defaultStartTime={formDefaultStartTime}
@@ -3752,7 +3800,7 @@ export default function CalendarScreen({
               addOrUpdateEvent(ev, opts);
               if (!editingEvent && circleReturn.current?.kind === "event") onCircleEventSaved?.(ev);
             }}
-            onClose={() => { setShowForm(false); setFormDefaultTitle(undefined); setEditingEvent(null); setEditingInstanceDate(null); setFormDefaultStartTime(undefined); setFormDefaultDate(undefined); setFormDefaultInvitees(undefined); setFormDefaultGroupId(undefined); setFormDefaultIncludeSelf(undefined); setDuplicating(false); }}
+            onClose={closeEventForm}
             timeBlocks={timeBlocks}
             onUpdateTimeBlocks={(blocks) => persistTimeBlocks(blocks)}
             onOpenProfile={onOpenProfile}
@@ -4818,6 +4866,7 @@ function ChildAvatarPill({ name }: { name: string }) {
 // man nur am gerenderten Formular, nicht am Code.
 export function EventFormModal({
   initial, instanceDate, defaultDate, defaultStartTime, defaultInviteeIds, defaultGroupId, defaultIncludeSelf, defaultTitle, onSave, onClose, timeBlocks, onUpdateTimeBlocks, isDuplicate,
+  onDelete, onDuplicate,
   onOpenProfile = noop, onOpenQRCode = noop, onOpenSettings = noop, onOpenHelp,
 }: {
   initial: CalendarEvent | null;
@@ -4846,6 +4895,17 @@ export function EventFormModal({
   /** Termin duplizieren: `initial` ist vorausgefüllte Vorlage, gespeichert wird
    *  ein NEUER Termin (frische ID). Header/Button zeigen „Erstellen", nicht „Bearbeiten". */
   isDuplicate?: boolean;
+  /**
+   * 4699 (card 0.1.121): „Löschen" at the bottom of „Termin bearbeiten", as
+   * the task's — asks twice; a series instance hands the scope chosen above.
+   * Without it there is no „Löschen".
+   */
+  onDelete?: (scope?: RecurrenceScope) => void;
+  /**
+   * 4699: „Duplizieren" — the caller opens „Neuer Termin" filled with this
+   * entry, title + „ (Kopie)". Without it there is no „Duplizieren".
+   */
+  onDuplicate?: () => void;
   /** The one app header's account menu (0.1.1) — the form is a page of its own (3693, 0.1.113). */
   onOpenProfile?: () => void;
   onOpenQRCode?: () => void;
@@ -4990,7 +5050,6 @@ export function EventFormModal({
   const [selectedInvitees, setSelectedInvitees] = useState<string[]>(
     initial?.invitees?.map((i) => i.deviceId) ?? defaultInviteeIds ?? []
   );
-  const inviteePersons = onePerPerson(selectedInvitees, people.samePerson);
   // „Ich bin selbst dabei" (5.66): beim Bearbeiten aus dem Bestand (Feld fehlt =
   // dabei wie bisher), beim Neu-Anlegen greift die Vorbelegung aus der Kreis-
   // Zuweisung, sonst Default an.
@@ -4998,27 +5057,41 @@ export function EventFormModal({
     initial ? initial.organizerAttending !== false : defaultIncludeSelf !== false,
   );
 
-  // ── Sichtbarkeit in a group (4115r, Aras 4115m) ──
-  // Invitees always see the whole entry. Of the group's other members only
-  // those ticked here see it (view only); the rest get nothing. The section
-  // stands only with a group and while somebody of it is not invited.
+  // ── „Für wen" (4699, card 0.1.121): the task's people part ──
+  // In a group its members (one row per person, without me), otherwise the
+  // contacts; me first as „<Name> (du)".
   const groupId = initial?.groupId ?? defaultGroupId;
-  const [viewers, setViewers] = useState<string[]>(() => initial?.viewers ?? []);
-  const viewerCandidates = useMemo(() => {
-    if (!groupId) return [];
+  const groupMembers = useMemo(() => {
+    if (!groupId) return null;
     const me = loadIdentity()?.deviceId;
     const own = new Set(getAccountRoster().map((d) => d.deviceId));
     if (me) own.add(me);
-    const members = loadGroupMembers(groupId)
-      .map((m) => m.deviceId)
-      .filter((id) => !!id && !own.has(id));
-    return onePerPerson(members, people.samePerson)
+    const members = loadGroupMembers(groupId).filter((m) => !!m.deviceId && !own.has(m.deviceId));
+    return onePerPerson(members.map((m) => m.deviceId), people.samePerson)
+      .map((id) => members.find((m) => m.deviceId === id)!)
+      .map((m) => ({ deviceId: m.deviceId, displayName: m.displayName }));
+  }, [groupId, people]);
+  const candidateRows: { deviceId: string; displayName?: string }[] = groupMembers ?? people.rows;
+  const groupName = useMemo(
+    () => (groupId ? loadPersistedChats().find((c) => c.id === groupId)?.name : undefined),
+    [groupId],
+  );
+
+  // ── „Für alle in der Gruppe sichtbar" (4699, replaces the viewer list of 4115r) ──
+  // On: every member of the group who is not invited sees the entry, view
+  // only (the viewers of 4115r); off: only who is invited. Default on.
+  const viewerCandidates = useMemo(() => {
+    if (!groupMembers) return [];
+    return groupMembers.map((m) => m.deviceId)
       .filter((id) => !selectedInvitees.some((inv) => people.samePerson(inv, id)));
-  }, [groupId, selectedInvitees, people]);
-  // The ticked ones as rows of the list — a stored id of a sibling device
-  // marks its person's row.
-  const pickedViewers = viewerCandidates.filter((c) => viewers.some((v) => people.samePerson(v, c)));
-  const viewerName = (id: string) => pickerLabel(id, contacts.find((c) => c.deviceId === id)?.displayName);
+  }, [groupMembers, selectedInvitees, people]);
+  const [visibleToAll, setVisibleToAll] = useState<boolean>(() =>
+    // a saved entry: on when it had viewers, or nobody was left to view it
+    initial && initial.groupId ? (initial.viewers?.length ?? 0) > 0 || viewerCandidates.length === 0 : true,
+  );
+  const pickedViewers = groupId && visibleToAll ? viewerCandidates : [];
+  // 4699: Löschen asks twice (0.1.8), as the task's.
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   // „Weitere Angaben“ — the one card, closed when the page opens (4115).
   const [moreOpen, setMoreOpen] = useState(false);
@@ -5293,7 +5366,7 @@ export function EventFormModal({
           const contact = contacts.find((c) => c.deviceId === id);
           return {
             deviceId: id,
-            displayName: pickerName(id, existing?.displayName ?? contact?.displayName),
+            displayName: pickerName(id, existing?.displayName ?? contact?.displayName ?? groupMembers?.find((m) => people.samePerson(m.deviceId, id))?.displayName),
             status: existing?.status ?? ("pending" as InviteStatus),
           };
         })
@@ -5351,7 +5424,7 @@ export function EventFormModal({
       // 4115r: the group it was made in, and who of it sees it besides the
       // invitees — only members still not invited (an invitee sees it anyway).
       groupId,
-      viewers: viewerCandidates.length > 0 && pickedViewers.length > 0 ? pickedViewers : undefined,
+      viewers: pickedViewers.length > 0 ? pickedViewers : undefined,
       priority: finalPriority,
     }, isSeriesInstance ? {
       scope: effectiveScope,
@@ -5396,29 +5469,55 @@ export function EventFormModal({
 
   const endTimeShown = customEndTimeInput || dayWindowEndTime(startTime, durationMinutes(duration, customDurationMinutes));
   // ── What the collapsed card says: the values, not a sentence (0.1.113) ──
-  const inviteeNames = inviteePersons.map((id) => pickerLabel(id, contacts.find((c) => c.deviceId === id)?.displayName));
   const autoFixed = !priorityTouched && blockingBlocks.some(({ block }) => blockTypeLocksPriority(effectiveBlockType(block)));
   const effectivePriority: 'fixed' | 'flexible' = autoFixed ? 'fixed' : priority;
   // The picker rows that stand for a picked person — a stored legacy id of a
   // sibling device marks its person's row (1645k).
-  const pickedRows = people.rows
+  const pickedRows = candidateRows
     .filter((c) => selectedInvitees.some((id) => people.samePerson(id, c.deviceId)))
     .map((c) => c.deviceId);
   /** The one id a multi-select change added or removed. */
   const changedId = (before: string[], after: string[]) =>
     after.find((id) => !before.includes(id)) ?? before.find((id) => !after.includes(id));
+  // ── „Für wen" (4699): me as the first row, ticked like anybody else ──
+  const peopleRows: PersonRow[] = [
+    { value: SELF_ROW, label: t('day.peopleSelfRow', { name: ownDisplayName() }), short: t('day.peopleYou') },
+    ...candidateRows.map((c) => {
+      const label = pickerLabel(c.deviceId, c.displayName ?? contacts.find((ct) => ct.deviceId === c.deviceId)?.displayName);
+      return { value: c.deviceId, label, short: label };
+    }),
+  ];
+  const peoplePicked = [...(includeSelf || selectedInvitees.length === 0 ? [SELF_ROW] : []), ...pickedRows];
+  const changePeople = (next: string[]) => {
+    // No appointment for nobody: the list keeps one tick (`requireOne`); me
+    // alone is an own appointment.
+    setIncludeSelf(next.includes(SELF_ROW));
+    const nextRows = next.filter((id) => id !== SELF_ROW);
+    // „Alle auswählen" changes many rows at once, one tap one row.
+    const added = nextRows.filter((id) => !pickedRows.includes(id));
+    const removed = pickedRows.filter((id) => !nextRows.includes(id));
+    if (added.length + removed.length === 0) return;
+    if (added.length + removed.length === 1) {
+      const id = changedId(pickedRows, nextRows);
+      if (id) toggleInvitee(id);
+      return;
+    }
+    setSelectedInvitees((prev) => {
+      let out = prev.filter((x) => !removed.some((r) => people.samePerson(r, x)));
+      for (const id of added) out = togglePerson(out, id, people.samePerson);
+      return out;
+    });
+  };
+  const peopleHint = groupId
+    ? t('day.peopleFromGroup', { name: groupName ?? t('kreis.areaGroupEvents') })
+    : t('day.peopleFromContacts');
+  const editing = !!initial && !isDuplicate;
   const moreSummary = [
     multiReminderSummary(eventReminders, t),
     colorLabelSummary(color, labelText.trim() || undefined, t),
     autoFixed
       ? t('calendar.form.priorityAuto')
       : effectivePriority === 'fixed' ? t('calendar.priorityFixed') : t('calendar.priorityFlexible'),
-    // 4115r: who sees it besides the invitees — only while the section stands.
-    ...(viewerCandidates.length > 0
-      ? [pickedViewers.length > 0
-          ? t('calendar.form.visibilityPlus', { names: pickedViewers.map(viewerName).join(", ") })
-          : t('calendar.form.visibilityInviteesOnly')]
-      : []),
   ].join(" · ");
   const formBody = (
     <>
@@ -5574,61 +5673,35 @@ export function EventFormModal({
           </NoticeBox>
         ))}
 
-        {/* ── Wer & Wo: invitees (only with contacts), address, note ── */}
-        <FormGroup title={t('calendar.form.groupWhoWhere')}>
-          {people.rows.length > 0 && (
-            <>
-              {inviteePersons.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {/* Schildchen mit Entfernen-Kreuz (0.1.39) — der Name nennt den Menschen. */}
-                  {inviteePersons.map((id, i) => (
-                    <Badge
-                      key={id}
-                      tone="accent"
-                      onRemove={() => toggleInvitee(id)}
-                      removeLabel={t('calendar.inviteeRemove', { name: inviteeNames[i] })}
-                    >
-                      {inviteeNames[i]}
-                    </Badge>
-                  ))}
-                </div>
-              )}
-              {/* Eine Zeile je MENSCH (1645k), mit „Alle auswählen“ darüber (0.1.38). */}
-              <MultiSelect<string>
-                form="list"
-                selectAll
-                ariaLabel={t('calendar.invitees')}
-                options={people.rows.map((c) => ({ value: c.deviceId, label: pickerLabel(c.deviceId, c.displayName) }))}
-                value={pickedRows}
-                onChange={(next) => {
-                  // „Alle auswählen“ changes many rows at once, one tap one row.
-                  const added = next.filter((id) => !pickedRows.includes(id));
-                  const removed = pickedRows.filter((id) => !next.includes(id));
-                  if (added.length + removed.length === 1) {
-                    const id = changedId(pickedRows, next);
-                    if (id) toggleInvitee(id);
-                    return;
-                  }
-                  setSelectedInvitees((prev) => {
-                    let out = prev.filter((x) => !removed.some((r) => people.samePerson(r, x)));
-                    for (const id of added) out = togglePerson(out, id, people.samePerson);
-                    return out;
-                  });
-                }}
-                summary={t('calendar.form.countOf', { count: pickedRows.length, total: people.rows.length })}
+        {/* ── Für wen (4699, card 0.1.121): the task's part — one row that
+            opens, me first, in a group the visibility switch ── */}
+        {candidateRows.length > 0 && (
+          <FormGroup title={t('day.taskGroupFor')}>
+            <p className="text-xs text-fg-muted">{peopleHint}</p>
+            <PeoplePart
+              rows={peopleRows}
+              picked={peoplePicked}
+              onChange={changePeople}
+              placeName={groupId ? groupName : undefined}
+              readOnly={false}
+            />
+            {/* „Für alle in der Gruppe sichtbar" (4699) — not in Alltag. */}
+            {groupId && (
+              <SettingRow
+                title={t('day.taskVisibleGroup')}
+                description={visibleToAll
+                  ? t('calendar.form.visibleOn', { name: groupName ?? t('kreis.areaGroupEvents') })
+                  : t('calendar.form.visibleOff')}
+                checked={visibleToAll}
+                onChange={setVisibleToAll}
               />
-              {/* „Ich bin selbst dabei" (5.66) — nur bei geteilten Terminen. Was
-                  „aus" heißt, sagt die Anleitung („Mehr zu Terminen"). */}
-              {selectedInvitees.length > 0 && (
-                <SettingRow
-                  title={t('calendar.includeSelf')}
-                  checked={includeSelf}
-                  onChange={setIncludeSelf}
-                />
-              )}
-            </>
-          )}
-          <FormPart first={people.rows.length === 0}>
+            )}
+          </FormGroup>
+        )}
+
+        {/* ── Wo & Was: address, note ── */}
+        <FormGroup title={t('calendar.form.groupWhereWhat')}>
+          <FormPart first>
             <TextField
               label={t('calendar.addressOptional')}
               value={address}
@@ -5764,24 +5837,6 @@ export function EventFormModal({
               />
             </FormPart>
 
-            {/* Sichtbarkeit (4115r) — only in a group, only its members who
-                are not invited. Ticked ones see the entry, nobody else. */}
-            {viewerCandidates.length > 0 && (
-              <FormPart>
-                <p className="text-xs font-bold text-fg-muted mb-2">{t('calendar.form.cardVisibility')}</p>
-                <p className="text-sm font-medium text-fg">{t('calendar.form.viewersTitle')}</p>
-                <MultiSelect<string>
-                  form="list"
-                  ariaLabel={t('calendar.form.viewersTitle')}
-                  options={viewerCandidates.map((id) => ({ value: id, label: viewerName(id) }))}
-                  value={pickedViewers}
-                  onChange={(next) => setViewers(next)}
-                  summary={pickedViewers.length === 0
-                    ? t('calendar.form.viewersNone')
-                    : t('calendar.form.countOf', { count: pickedViewers.length, total: viewerCandidates.length })}
-                />
-              </FormPart>
-            )}
           </div>
         </CollapsibleSection>
 
@@ -5829,14 +5884,52 @@ export function EventFormModal({
           {formBody}
         </div>
       </div>
-      {/* The main action stays in sight, outside the scrolling list (0.1.113, Aras 3693d). */}
+      {/* The main action stays in sight, outside the scrolling list (0.1.113, Aras 3693d).
+          4699 (card 0.1.121): „Termin bearbeiten" as the task's — Löschen ·
+          Duplizieren in one row, „Speichern" with its tick full width under it. */}
       <div className={`shrink-0 border-t border-line bg-background ${SCREEN_EDGE} py-3`}>
-        <div className="max-w-lg mx-auto">
+        <div className="max-w-lg mx-auto flex flex-col gap-2">
+          {editing && (onDelete || onDuplicate) && (
+            <div className="flex items-center gap-2">
+              {onDelete && (
+                <Button
+                  variant="secondary"
+                  onClick={() => setConfirmDelete(true)}
+                  className="flex-1 text-danger hover:bg-danger-soft"
+                >
+                  <Trash2 size={16} aria-hidden="true" /> {t('day.editorDelete')}
+                </Button>
+              )}
+              {onDuplicate && (
+                <Button variant="secondary" onClick={onDuplicate} className="flex-1">
+                  <Copy size={16} aria-hidden="true" /> {t('calendar.duplicate')}
+                </Button>
+              )}
+            </div>
+          )}
           <Button onClick={handleSave} block className="font-bold">
-            {initial && !isDuplicate ? t('common.save') : t('calendar.createEvent')}
+            {editing ? (
+              <><Check size={16} aria-hidden="true" /> {t('common.save')}</>
+            ) : t('calendar.createEvent')}
           </Button>
         </div>
       </div>
+      {/* 3276: Löschen fragt zweimal (0.1.8). */}
+      {editing && initial && onDelete && (
+        <ConfirmDialog
+          open={confirmDelete}
+          onOpenChange={setConfirmDelete}
+          layer="stacked"
+          title={t('calendar.deleteTitle', { title: initial.title })}
+          confirmLabel={t('day.editorDelete')}
+          cancelLabel={t('common.cancel')}
+          variant="delete"
+          finalDescription={!isSeriesInstance || recurrenceScope === 'one' ? t('calendar.deleteFinalOne')
+            : recurrenceScope === 'future' ? t('calendar.deleteFinalFuture')
+            : t('calendar.deleteFinalAll')}
+          onConfirm={() => onDelete(isSeriesInstance ? (recurrenceScope ?? 'one') : undefined)}
+        />
+      )}
       {scopeSheet}
     </div>
   );

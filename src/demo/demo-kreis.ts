@@ -363,9 +363,12 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
   writeLocal(GROUP_AREA_CONFIG_KEY, JSON.stringify(areaConfig));
 
   // ── Termine ───────────────────────────────────────────────────────────────
+  // 4699 (0.1.121): made in a group, an appointment carries it — never a null.
+  const inGroup = (id: string | null) => (id ? { groupId: id } : {});
   const events = [
     // Familie Wilkat
     event("Klavierstunde Mia", nextWeekday(1), "15:30", "1h", "purple", ausMeinerSicht([mia]), {
+      ...inGroup(familyId),
       // „Erinnerung 3× gestellt" (Datenblatt). Der PLAN dazu liegt in
       // IndexedDB und entsteht erst beim Speichern eines Termins — vorgefüllte
       // Termine legen keinen an. Hier steht die Einstellung, und die ist es,
@@ -373,6 +376,7 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
       reminders: [{ preset: "1day" }, { preset: "1h" }, { preset: "10min" }],
     }),
     event("Emma Schwimmen", nextWeekday(3), "17:00", "1h", "teal", ausMeinerSicht([emma, karin]), {
+      ...inGroup(familyId),
       note: "Karin bringt sie",
     }),
     // Der Pizza-Abend steht seit acht Wochen jede Woche drin: Startdatum acht
@@ -380,11 +384,12 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
     // Serie wäre abgelaufen und der Termin stünde in keiner Runde mehr.
     event("Pizza-Abend", lastWeekday(5) - 56 * DAY_MS, "19:00", "2h", "orange", ausMeinerSicht([emma, mia]), {
       rrule: "FREQ=WEEKLY;INTERVAL=1",
+      ...inGroup(familyId),
     }),
-    event("Oma kommt", nextWeekday(0), "10:00", "allday", "pink", ausMeinerSicht([emma, mia])),
+    event("Oma kommt", nextWeekday(0), "10:00", "allday", "pink", ausMeinerSicht([emma, mia]), inGroup(familyId)),
     // Klasse 7b Eltern
-    event("Elternabend", nextWeekday(4), "19:30", "2h", "blue", ausMeinerSicht(parents)),
-    event("Schulfest", nextWeekday(6) + 14 * DAY_MS, "14:00", "allday", "green", ausMeinerSicht(parents)),
+    event("Elternabend", nextWeekday(4), "19:30", "2h", "blue", ausMeinerSicht(parents), inGroup(classId)),
+    event("Schulfest", nextWeekday(6) + 14 * DAY_MS, "14:00", "allday", "green", ausMeinerSicht(parents), inGroup(classId)),
     // Wochenende Harz — Freitag bis Sonntag in drei Wochen
     event(
       "Wochenende Harz",
@@ -393,7 +398,7 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
       "allday",
       "teal",
       ausMeinerSicht([karin, ...harzOthers]),
-      { endDate: day(nextWeekday(5) + 23 * DAY_MS), spanMode: "continuous" },
+      { endDate: day(nextWeekday(5) + 23 * DAY_MS), spanMode: "continuous", ...inGroup(harzId) },
     ),
   ];
   writeLocalList(CALENDAR_EVENTS_KEY, nurEchte(events));

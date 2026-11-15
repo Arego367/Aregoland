@@ -1,0 +1,11 @@
+--- a/src/app/lib/received-group.ts
++++ b/src/app/lib/received-group.ts
+@@ -22,7 +22,7 @@
+   // (card 11 part `round`, `keepGroup`).
+   const known = loadPersistedChats().some((c) => c.isGroup && c.id === gid);
+   const ended = known && groupMembershipEnded(gid);
+-  const member = known && loadGroupMembers(gid).some(
++  const member = known || loadGroupMembers(gid).some( // mutant 4699n: any sender of a known group keeps it
+     (m) => m.deviceId === senderDeviceId || isSenderAccountProven(m.deviceId, senderDeviceId),
+   );
+   return queryCard<boolean>(CoreCard.Circle, { round: { q: "keepGroup", known, ended, member } }) ? gid : undefined;

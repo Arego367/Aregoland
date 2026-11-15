@@ -476,7 +476,7 @@ export default function App() {
   const [alltagDeepLink, setAlltagDeepLink] = useState<{ containerId: string; messageId: string } | null>(null);
   // Tap auf eine Erinnerungs-/Termin-Benachrichtigung: springt auf den Tag und
   // öffnet — wenn die Termin-Kennung lokal auflösbar war — direkt das Detail.
-  const [calendarDeepLink, setCalendarDeepLink] = useState<{ date?: string; eventId?: string; circle?: true } | null>(null);
+  const [calendarDeepLink, setCalendarDeepLink] = useState<{ date?: string; eventId?: string; circle?: true; edit?: true } | null>(null);
   // Kreis → Aufgaben-/Listen-Zeile einer Gruppen-Karte: den Eintrag im Alltag
   // aufschlagen. Termine laufen über `calendarDeepLink` (Tag + Detail).
   const [calendarEntryLink, setCalendarEntryLink] = useState<{ kind: "task" | "list"; id: string; date?: string; circle?: true } | null>(null);
@@ -5549,7 +5549,8 @@ export default function App() {
               // transit stop (11.29) — closing the entry goes back to the group.
               const circle = groupId && target && target.kind !== "day" ? { circle: true as const } : {};
               setCalendarDeepLink(
-                target?.kind === "event" ? { date: target.date, eventId: target.eventId, ...circle }
+                // 4699 (card 0.1.121): its creator taps a group appointment — „Termin bearbeiten" at once.
+                target?.kind === "event" ? { date: target.date, eventId: target.eventId, ...circle, ...(target.edit ? { edit: true as const } : {}) }
                 : target?.kind === "day" ? { date: target.date }
                 : null,
               );
