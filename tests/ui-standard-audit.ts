@@ -439,6 +439,9 @@ export function auditIn(layers: Element[]): AuditResult {
       // Eltern-Ebene gemeldet, mit der Farbe der falschen Ebene.
       if (!text || el.children.length > 0) continue;
       if (isHidden(el) || isDisabled(el) || isDecorative(el)) continue;
+      // 4936u: `sr-only` text is never drawn — it has no contrast to measure
+      // (the toggle buttons carry their name so, check-android-names / 0.3).
+      if (isScreenReaderOnly(el)) continue;
       const cs = getComputedStyle(el);
       const bg = backgroundOf(el, toRgb);
       // Deckkraft der ganzen Kette (opacity-80 usw.) auf die Schrift anrechnen.

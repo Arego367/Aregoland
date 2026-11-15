@@ -390,9 +390,11 @@ export default function AppHeader({
               size="icon"
               onClick={peopleTools.onSearch}
               aria-pressed={peopleTools.searchOpen}
-              aria-label={t("common.search")}
               className="shrink-0"
             >
+              {/* Name as content, not aria-label: Android drops an aria-label
+                  on a toggle button (0.3, check-android-names). */}
+              <span className="sr-only">{t("common.search")}</span>
               <Search size={20} aria-hidden="true" />
             </Button>
             <Button
