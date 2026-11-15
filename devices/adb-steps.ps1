@@ -301,6 +301,8 @@ function Ui-Nodes {
 	}
 	if ($raw -match '\s(text|content-desc)="[^"]+"') { $script:dumpTextless = $false }
 	# Not said from here: what a function writes is returned with its nodes.
+	# 3501ae: the last dump's raw tree, for `Dump-Is-Shade`
+	$script:lastRaw = $raw
 	if (-not $raw.Contains('<node')) { $script:dumpError = $msg; return @() }
 	$script:dumpError = $null
 	# Parsed as a TREE: a label is often a zero-size, screen-reader-only text
@@ -721,7 +723,19 @@ function Picker-Front {
 # navigation) on its launcher right after `unlock` - the notice step then
 # searched the launcher's tree. Not open after the command: a swipe down from
 # the top edge, as a finger does it, up to two times. $false = still closed.
-function Shade-Open { return [bool]((Adb shell dumpsys window) -match 'mCurrentFocus=\S*\s*\S*\s*NotificationShade') }
+# 3501ae: the window focus alone said "open" on the Galaxy while the dump
+# right after was the launcher (gesture rounds 15.11, 07:10/07:11) - the shade
+# had closed again, or never stood. Open = the focus says so AND the dump is
+# the shade's tree (systemui, no launcher in it).
+function Dump-Is-Shade {
+	$r = "$($script:lastRaw)"
+	return (($r -match 'package="com\.android\.systemui"') -and ($r -notmatch 'package="[^"]*launcher[^"]*"'))
+}
+function Shade-Open {
+	if (-not ((Adb shell dumpsys window) -match 'mCurrentFocus=\S*\s*\S*\s*NotificationShade')) { return $false }
+	[void](Ui-Nodes)
+	return (Dump-Is-Shade)
+}
 function Open-Shade {
 	Adb shell cmd statusbar expand-notifications | Out-Null
 	Start-Sleep -Seconds 2
@@ -1549,11 +1563,21 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			$shade = Open-Shade
 			if (-not $shade) { Say "  the shade did not open (neither the statusbar command nor a swipe from the top)" }
 			$node = $null
-			$until = (Get-Date).AddSeconds(8)
+			$until = (Get-Date).AddSeconds(12)
+			$reopen = 0
 			while (-not $node -and (Get-Date) -lt $until) {
 				if ($n.text) { $node = Find-Node $n.text $true $true }
 				if (-not $node) { $node = Find-Node $n.title $false $true }
-				if (-not $node) { Start-Sleep -Milliseconds 700 }
+				if (-not $node) {
+					# 3501ae: the shade closed again under us (the Galaxy) - the dump
+					# is the launcher, not the shade: pull it down once more.
+					if (-not (Dump-Is-Shade) -and $reopen -lt 2) {
+						$reopen++
+						Say "  the shade stood closed in the dump - pulling it down again ($reopen)"
+						$shade = Open-Shade
+						$until = (Get-Date).AddSeconds(8)
+					} else { Start-Sleep -Milliseconds 700 }
+				}
 			}
 			# 3522bf: the system bundles an app's notices and shows only the newest
 			# ('Neue Nachricht (3)' over a 'Neue Datei'). Open the bundle by its

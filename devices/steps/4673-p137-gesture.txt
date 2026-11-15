@@ -45,8 +45,9 @@ gone Zurück|Back 3
 gone Kontakt-Details öffnen|Open contact details 3
 shot gesture-back2
 logcat-dump
-# the loop runs again
+# the loop runs again - after a restart the Testlauf page may stand already
+# („Menschen" stands on it, so reach stays; no banner button then, 3501ae)
 reach Menschen|People
-tap Testlauf ansehen
+tap? Testlauf ansehen
 tap Weiter
 leave-testlauf
