@@ -38,8 +38,19 @@ if ($Mode -eq 'cold' -or $Mode -eq 'weak' -or $Mode -eq 'strong') {
 	$avd = ((AdbTimed @('-s', $Serial, 'emu', 'avd', 'name')) -split "`r?`n")[0].Trim()
 	if (-not $avd) { "emulator-reboot: no avd name for $Serial"; exit 1 }
 	$proc = Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'emulator.exe' -and $_.CommandLine -match "-avd\s+$([regex]::Escape($avd))(\s|$)" } | Select-Object -First 1
-	if (-not $proc) { "emulator-reboot: no emulator.exe runs avd $avd"; exit 1 }
-	$cmd = $proc.CommandLine
+	$cmd = $null
+	if ($proc) {
+		$cmd = $proc.CommandLine
+	} else {
+		# 4942: the launcher emulator.exe may be gone and only its qemu-system
+		# child runs the avd (emulator-5554 on 15.11). End that one and start
+		# emulator.exe again with qemu's own arguments.
+		$proc = Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'qemu-system*' -and $_.CommandLine -match "-avd\s+$([regex]::Escape($avd))(\s|$)" } | Select-Object -First 1
+		if (-not $proc) { "emulator-reboot: neither emulator.exe nor qemu-system runs avd $avd"; exit 1 }
+		$exe = Join-Path (Split-Path (Split-Path (Split-Path $proc.ExecutablePath))) 'emulator.exe'
+		if (-not (Test-Path $exe)) { "emulator-reboot: no emulator.exe at $exe"; exit 1 }
+		$cmd = '"' + $exe + '"' + ($proc.CommandLine -replace '^\s*("[^"]*"|\S+)', '')
+	}
 	if ($Mode -ne 'cold') {
 		$cmd = ($cmd -replace '\s-memory\s+\d+', '' -replace '\s-cores\s+\d+', '').TrimEnd()
 		if ($Mode -eq 'weak') { $cmd = "$cmd -memory 2048 -cores 2" }
