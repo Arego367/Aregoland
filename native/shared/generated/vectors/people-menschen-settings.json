@@ -1,5 +1,5 @@
 {
-  "about": "People: the per-group and per-house list settings, the stranger rule (3882x)",
+  "about": "People: the per-group and per-house list settings, the stranger rules for messages and calls (3882x, 4936o)",
   "scenarios": [
     {
       "name": "groups",
@@ -8,9 +8,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -24,9 +26,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "{\"group-abc\":{\"hideCallButtons\":true}}",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -41,9 +45,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "{\"group-abc\":{\"hideCallButtons\":true}}",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -57,9 +63,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "{\"group-abc\":{\"hideCallButtons\":true}}",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -74,9 +82,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "{\"group-abc\":{\"hideCallButtons\":true},\"fg-def\":{\"hideCallButtons\":false}}",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -91,9 +101,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "{\"fg-def\":{\"hideCallButtons\":false},\"group-new\":{\"hideCallButtons\":true}}",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -108,9 +120,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "{\"fg-def\":{\"hideCallButtons\":false},\"group-new\":{\"hideCallButtons\":true}}",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -125,9 +139,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "{\"fg-def\":{\"hideCallButtons\":false},\"group-new\":{\"hideCallButtons\":true}}",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -142,9 +158,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "{\"fg-def\":{\"hideCallButtons\":false},\"group-new\":{\"hideCallButtons\":true}}",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -159,9 +177,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "{\"fg-def\":{\"hideCallButtons\":false}}",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -175,9 +195,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "{\"fg-def\":{\"hideCallButtons\":false}}",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -191,9 +213,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "{\"fg-def\":{\"hideCallButtons\":false}}",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -207,9 +231,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "{\"fg-def\":{\"hideCallButtons\":false}}",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -223,9 +249,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "{\"group-abc\":{\"hideCallButtons\":\"ja\"},\"fg-def\":null}",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -240,9 +268,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "{\"group-abc\":{\"hideCallButtons\":\"ja\"},\"fg-def\":null}",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -256,9 +286,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "{\"group-abc\":{\"hideCallButtons\":\"ja\"},\"fg-def\":null}",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -272,9 +304,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "{\"group-abc\":{\"hideCallButtons\":\"ja\"},\"fg-def\":{\"hideCallButtons\":false}}",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -289,9 +323,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "{\"group-abc\":{\"hideCallButtons\":\"ja\"},\"fg-def\":{\"hideCallButtons\":false}}",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -307,9 +343,11 @@
               "aregoland_group_settings": "{\"group-abc\":{\"hideCallButtons\":false},\"fg-def\":{\"hideCallButtons\":false}}"
             },
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "{\"group-abc\":{\"hideCallButtons\":\"ja\"},\"fg-def\":{\"hideCallButtons\":false}}",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -326,9 +364,11 @@
               "aregoland_group_settings": "{\"group-abc\":{\"hideCallButtons\":false},\"fg-def\":{\"hideCallButtons\":false}}"
             },
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "{\"group-abc\":{\"hideCallButtons\":\"ja\"},\"fg-def\":{\"hideCallButtons\":false}}",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -347,9 +387,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "kaputt",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -364,9 +406,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "kaputt",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -380,9 +424,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "{\"group-abc\":{\"hideCallButtons\":true}}",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -397,9 +443,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "kaputt",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -414,9 +462,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "kaputt",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -431,9 +481,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "kaputt",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -447,9 +499,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -464,9 +518,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -480,9 +536,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "{\"group-abc\":{\"hideCallButtons\":true}}",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -497,9 +555,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -514,9 +574,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -531,9 +593,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -547,9 +611,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "null",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -564,9 +630,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "null",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -582,9 +650,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "null",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -601,9 +671,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "null",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -618,9 +690,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "null",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -637,9 +711,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "null",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -655,9 +731,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "5",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -672,9 +750,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "5",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -688,9 +768,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "5",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -707,9 +789,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "5",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -724,9 +808,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "5",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -743,9 +829,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "5",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -761,9 +849,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "\"text\"",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -778,9 +868,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "\"text\"",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -794,9 +886,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "\"text\"",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -813,9 +907,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "\"text\"",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -830,9 +926,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "\"text\"",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -849,9 +947,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "\"text\"",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -867,9 +967,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "[1,2]",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -884,9 +986,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "[1,2]",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -900,9 +1004,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "[1,2]",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -917,9 +1023,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "[1,2]",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -934,9 +1042,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "[1,2]",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -951,9 +1061,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": "[null,2]",
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -972,9 +1084,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -988,9 +1102,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "{\"space-1\":{\"showInMenschen\":true,\"notifications\":\"mentions\",\"hideCallButtons\":false,\"modeChosen\":false}}",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1005,9 +1121,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "{\"space-1\":{\"showInMenschen\":true,\"notifications\":\"mentions\",\"hideCallButtons\":false,\"modeChosen\":false}}",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1021,9 +1139,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "{\"space-1\":{\"showInMenschen\":true,\"notifications\":\"all\",\"hideCallButtons\":false,\"modeChosen\":true}}",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1038,9 +1158,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "{\"space-1\":{\"showInMenschen\":true,\"notifications\":\"all\",\"hideCallButtons\":false,\"modeChosen\":true}}",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1054,9 +1176,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "{\"space-1\":{\"showInMenschen\":true,\"notifications\":\"all\",\"hideCallButtons\":true,\"modeChosen\":true}}",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1071,9 +1195,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "{\"space-1\":{\"showInMenschen\":true,\"notifications\":\"all\",\"hideCallButtons\":true,\"modeChosen\":true}}",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1087,9 +1213,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "{\"space-1\":{\"showInMenschen\":true,\"notifications\":\"all\"},\"space-2\":{\"notifications\":\"bogus\",\"hideCallButtons\":1}}",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1104,9 +1232,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "{\"space-1\":{\"showInMenschen\":true,\"notifications\":\"all\"},\"space-2\":{\"notifications\":\"bogus\",\"hideCallButtons\":1}}",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1120,9 +1250,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "{\"space-1\":{\"showInMenschen\":true,\"notifications\":\"all\"},\"space-2\":{\"notifications\":\"bogus\",\"hideCallButtons\":1}}",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1136,9 +1268,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "{\"space-1\":{\"showInMenschen\":true,\"notifications\":\"mentions\",\"hideCallButtons\":false,\"modeChosen\":false},\"space-2\":{\"notifications\":\"bogus\",\"hideCallButtons\":1}}",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1153,9 +1287,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "{\"space-1\":{\"showInMenschen\":true,\"notifications\":\"mentions\",\"hideCallButtons\":false,\"modeChosen\":false},\"space-2\":{\"showInMenschen\":false,\"notifications\":\"mentions\",\"hideCallButtons\":true,\"modeChosen\":true}}",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1170,9 +1306,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "{\"space-1\":{\"notifications\":\"muted\"}}",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1187,9 +1325,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "{\"space-1\":{\"notifications\":\"muted\"}}",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1203,9 +1343,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "{\"space-1\":{\"showInMenschen\":false,\"notifications\":\"muted\",\"hideCallButtons\":false,\"modeChosen\":false}}",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1220,9 +1362,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "{\"space-1\":{\"showInMenschen\":false,\"notifications\":\"muted\",\"hideCallButtons\":false,\"modeChosen\":false}}",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1236,9 +1380,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "kaputt",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1253,9 +1399,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "kaputt",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1269,9 +1417,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "{\"space-1\":{\"showInMenschen\":true,\"notifications\":\"mentions\",\"hideCallButtons\":false,\"modeChosen\":false}}",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1286,9 +1436,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "null",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1303,9 +1455,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "null",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1319,9 +1473,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "{\"space-1\":{\"showInMenschen\":true,\"notifications\":\"mentions\",\"hideCallButtons\":false,\"modeChosen\":false}}",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1336,9 +1492,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "5",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1353,9 +1511,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "5",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1369,9 +1529,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "5",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1388,9 +1550,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "\"text\"",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1405,9 +1569,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "\"text\"",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1421,9 +1587,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "\"text\"",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1440,9 +1608,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "[1]",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1457,9 +1627,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "[1]",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1473,9 +1645,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "[1]",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1490,9 +1664,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "[1]",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1506,9 +1682,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "[1]",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1523,9 +1701,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": "[1]",
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1544,9 +1724,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1562,9 +1744,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1577,9 +1761,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": "allow"
             }
           },
@@ -1595,9 +1781,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": "allow"
             }
           },
@@ -1613,9 +1801,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": "block"
             }
           },
@@ -1631,9 +1821,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": "block"
             }
           },
@@ -1646,9 +1838,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": "BLOCK"
             }
           },
@@ -1663,9 +1857,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": "BLOCK"
             }
           },
@@ -1678,9 +1874,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": "BLOCK"
             }
           },
@@ -1696,9 +1894,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": "block"
             }
           },
@@ -1713,9 +1913,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": "block"
             }
           },
@@ -1729,9 +1931,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": null
             }
           },
@@ -1746,9 +1950,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": "allow"
             }
           },
@@ -1764,9 +1970,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": "allow"
             }
           },
@@ -1781,9 +1989,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": null,
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": "block"
             }
           },
@@ -1799,9 +2009,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": "2026-10-20T12:00:00.000Z",
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": "block"
             }
           },
@@ -1816,9 +2028,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": "2026-10-20T12:00:00.000Z",
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": "block"
             }
           },
@@ -1833,9 +2047,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": "2026-10-20T12:00:00.000Z",
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": "allow"
             }
           },
@@ -1851,9 +2067,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": "2026-10-20T12:00:00.000Z",
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": "allow"
             }
           },
@@ -1867,9 +2085,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": "2026-10-20T12:00:00.000Z",
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": "allow"
             }
           },
@@ -1883,9 +2103,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": "2026-10-20T12:00:00.000Z",
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": "allow"
             }
           },
@@ -1899,9 +2121,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": "2026-10-20T12:00:00.000Z",
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": "allow"
             }
           },
@@ -1915,9 +2139,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": "",
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": "allow"
             }
           },
@@ -1932,9 +2158,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": "",
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": "block"
             }
           },
@@ -1950,9 +2178,11 @@
           "after": {
             "shelf": {},
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": "",
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": "block"
             }
           },
@@ -1968,9 +2198,11 @@
               "aregoland_unknown_policy": "allow"
             },
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": "",
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": "block"
             }
           },
@@ -1988,15 +2220,577 @@
               "aregoland_unknown_policy": "allow"
             },
             "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
               "aregoland_app_setting_at_unknown_policy": "",
               "aregoland_group_settings": null,
               "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
               "aregoland_unknown_policy": "block"
             }
           },
           "events": [],
           "now": 1792585560000,
           "op": "uRead",
+          "ret": "\"allow\""
+        }
+      ]
+    },
+    {
+      "name": "stranger calls rule",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
+              "aregoland_unknown_policy": null
+            }
+          },
+          "events": [],
+          "in": {
+            "self": false
+          },
+          "now": 1792584000000,
+          "op": "cLoad",
+          "ret": "\"allow\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
+              "aregoland_unknown_policy": null
+            }
+          },
+          "events": [],
+          "now": 1792584060000,
+          "op": "cRead",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
+              "aregoland_unknown_policy": "allow"
+            }
+          },
+          "events": [
+            "aregoland-unknown-policy-changed"
+          ],
+          "now": 1792584120000,
+          "op": "uSet",
+          "ret": null,
+          "value": "allow"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
+              "aregoland_unknown_policy": "allow"
+            }
+          },
+          "events": [],
+          "in": {
+            "self": false
+          },
+          "now": 1792584180000,
+          "op": "cLoad",
+          "ret": "\"allow\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
+              "aregoland_unknown_policy": "allow"
+            }
+          },
+          "events": [],
+          "now": 1792584240000,
+          "op": "cRead",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": "block",
+              "aregoland_unknown_policy": "allow"
+            }
+          },
+          "events": [
+            "aregoland-unknown-policy-changed"
+          ],
+          "now": 1792584300000,
+          "op": "cSet",
+          "ret": null,
+          "value": "block"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": "block",
+              "aregoland_unknown_policy": "allow"
+            }
+          },
+          "events": [],
+          "in": {
+            "self": false
+          },
+          "now": 1792584360000,
+          "op": "cLoad",
+          "ret": "\"block\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": "block",
+              "aregoland_unknown_policy": "allow"
+            }
+          },
+          "events": [],
+          "in": {
+            "self": false
+          },
+          "now": 1792584420000,
+          "op": "uLoad",
+          "ret": "\"allow\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": "block",
+              "aregoland_unknown_policy": "allow"
+            }
+          },
+          "events": [],
+          "now": 1792584480000,
+          "op": "cRead",
+          "ret": "\"block\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": "block",
+              "aregoland_unknown_policy": "block"
+            }
+          },
+          "events": [
+            "aregoland-unknown-policy-changed"
+          ],
+          "now": 1792584540000,
+          "op": "uSet",
+          "ret": null,
+          "value": "block"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": "allow",
+              "aregoland_unknown_policy": "block"
+            }
+          },
+          "events": [
+            "aregoland-unknown-policy-changed"
+          ],
+          "now": 1792584600000,
+          "op": "cSet",
+          "ret": null,
+          "value": "allow"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": "allow",
+              "aregoland_unknown_policy": "block"
+            }
+          },
+          "events": [],
+          "in": {
+            "self": false
+          },
+          "now": 1792584660000,
+          "op": "cLoad",
+          "ret": "\"allow\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": "allow",
+              "aregoland_unknown_policy": "block"
+            }
+          },
+          "events": [],
+          "in": {
+            "self": false
+          },
+          "now": 1792584720000,
+          "op": "uLoad",
+          "ret": "\"block\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": "ALLOW",
+              "aregoland_unknown_policy": "block"
+            }
+          },
+          "events": [],
+          "key": "aregoland_unknown_call_policy",
+          "now": 1792584780000,
+          "op": "raw",
+          "ret": null,
+          "value": "ALLOW"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": "ALLOW",
+              "aregoland_unknown_policy": "block"
+            }
+          },
+          "events": [],
+          "now": 1792584840000,
+          "op": "cRead",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": "ALLOW",
+              "aregoland_unknown_policy": "block"
+            }
+          },
+          "events": [],
+          "in": {
+            "self": false
+          },
+          "now": 1792584900000,
+          "op": "cLoad",
+          "ret": "\"block\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
+              "aregoland_unknown_policy": "block"
+            }
+          },
+          "events": [],
+          "key": "aregoland_unknown_call_policy",
+          "now": 1792584960000,
+          "op": "raw",
+          "ret": null,
+          "value": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
+              "aregoland_unknown_policy": "block"
+            }
+          },
+          "events": [],
+          "key": "aregoland_unknown_policy",
+          "now": 1792585020000,
+          "op": "raw",
+          "ret": null,
+          "value": "block"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
+              "aregoland_unknown_policy": "block"
+            }
+          },
+          "events": [],
+          "now": 1792585080000,
+          "op": "cApply",
+          "ret": null,
+          "value": "allow"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": null,
+              "aregoland_unknown_policy": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_unknown_policy",
+          "now": 1792585140000,
+          "op": "raw",
+          "ret": null,
+          "value": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": "allow",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "events": [
+            "aregoland-unknown-policy-changed"
+          ],
+          "now": 1792585200000,
+          "op": "cApply",
+          "ret": null,
+          "value": "allow"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": null,
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": "block",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "events": [
+            "aregoland-unknown-policy-changed"
+          ],
+          "now": 1792585260000,
+          "op": "cApply",
+          "ret": null,
+          "value": "block"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": "2026-11-15T12:00:00.000Z",
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": "block",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_app_setting_at_unknown_call_policy",
+          "now": 1792585320000,
+          "op": "raw",
+          "ret": null,
+          "value": "2026-11-15T12:00:00.000Z"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": "2026-11-15T12:00:00.000Z",
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": "allow",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "events": [
+            "aregoland-unknown-policy-changed"
+          ],
+          "now": 1792585380000,
+          "op": "cApply",
+          "ret": null,
+          "value": "allow"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": "2026-11-15T12:00:00.000Z",
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": "allow",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "events": [],
+          "now": 1792585440000,
+          "op": "cApply",
+          "ret": null,
+          "value": "allow"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": "2026-11-15T12:00:00.000Z",
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": "allow",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "events": [],
+          "now": 1792585500000,
+          "op": "cApply",
+          "ret": null,
+          "value": "nonsense"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": "2026-11-15T12:00:00.000Z",
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": "allow",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "events": [],
+          "now": 1792585560000,
+          "op": "cApply",
+          "ret": null,
+          "value": null
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": "2026-11-15T12:00:00.000Z",
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": "allow",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "events": [],
+          "in": {
+            "self": false
+          },
+          "now": 1792585620000,
+          "op": "cLoad",
+          "ret": "\"allow\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_app_setting_at_unknown_call_policy": "2026-11-15T12:00:00.000Z",
+              "aregoland_app_setting_at_unknown_policy": null,
+              "aregoland_group_settings": null,
+              "aregoland_room_floating": null,
+              "aregoland_unknown_call_policy": "allow",
+              "aregoland_unknown_policy": null
+            }
+          },
+          "events": [],
+          "in": {
+            "self": false
+          },
+          "now": 1792585680000,
+          "op": "uLoad",
           "ret": "\"allow\""
         }
       ]

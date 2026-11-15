@@ -26039,6 +26039,12 @@
             "t": 900
           },
           {
+            "id": "connection.stranger-rules",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.guardian-targets",
             "s": "4.*",
             "st": "vorn",
@@ -26677,6 +26683,12 @@
             "t": 900
           },
           {
+            "id": "connection.stranger-rules",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.guardian-targets",
             "s": "4.*",
             "st": "vorn",
@@ -27302,6 +27314,12 @@
           },
           {
             "id": "connection.request-switch",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.stranger-rules",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -27924,6 +27942,12 @@
             "t": 900
           },
           {
+            "id": "connection.stranger-rules",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.contacts",
             "s": "4.*",
             "st": "vorn",
@@ -28548,6 +28572,12 @@
             "t": 900
           },
           {
+            "id": "connection.stranger-rules",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.contacts",
             "s": "4.*",
             "st": "vorn",
@@ -29139,6 +29169,7 @@
           "connection.seal-key-open",
           "connection.no-directory",
           "connection.request-switch",
+          "connection.stranger-rules",
           "connection.young-join",
           "connection.eudi-sandbox",
           "connection.guardian-targets",
@@ -29265,6 +29296,7 @@
           "connection.seal-key-open",
           "connection.no-directory",
           "connection.request-switch",
+          "connection.stranger-rules",
           "connection.young-join",
           "connection.eudi-sandbox",
           "connection.guardian-targets",
@@ -29391,6 +29423,7 @@
           "connection.seal-key-open",
           "connection.no-directory",
           "connection.request-switch",
+          "connection.stranger-rules",
           "connection.child-anchor-gate",
           "connection.young-join",
           "connection.eudi-sandbox",
@@ -29528,6 +29561,7 @@
           "connection.seal-key-open",
           "connection.no-directory",
           "connection.request-switch",
+          "connection.stranger-rules",
           "connection.child-anchor-gate",
           "connection.young-join",
           "connection.eudi-sandbox",
@@ -29676,6 +29710,7 @@
           "connection.seal-key-open",
           "connection.no-directory",
           "connection.request-switch",
+          "connection.stranger-rules",
           "connection.child-anchor-gate",
           "connection.young-join",
           "connection.eudi-sandbox",
@@ -32086,6 +32121,19 @@
       "steps": [
         "read",
         "gate"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.stranger-rules",
+      "needs": [],
+      "sections": [
+        "4.12"
+      ],
+      "steps": [
+        "carry",
+        "messages",
+        "calls"
       ]
     },
     {
