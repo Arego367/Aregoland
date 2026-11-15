@@ -10148,6 +10148,14 @@
             "page": "Seite liest Kasten und Zeilen",
             "paste": "Einfügen aus einer Webseite"
           }
+        },
+        "leave": {
+          "title": "Haus verlassen: Austritt für den Nest",
+          "steps": {
+            "sign": "Austritt ohne Berührung unterschreiben",
+            "check": "Gründer nimmt ihn nur von diesem Gerät und unverändert an",
+            "key": "Schlüssel des Gründers aus der Mitgliederliste"
+          }
         }
       },
       "calls": {

@@ -26435,6 +26435,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.leave",
+            "st": "reihe"
+          },
+          {
             "id": "calls.notif-permission",
             "st": "reihe"
           },
@@ -27054,6 +27058,10 @@
           },
           {
             "id": "house.booking",
+            "st": "reihe"
+          },
+          {
+            "id": "house.leave",
             "st": "reihe"
           },
           {
@@ -27716,6 +27724,10 @@
           },
           {
             "id": "house.booking",
+            "st": "reihe"
+          },
+          {
+            "id": "house.leave",
             "st": "reihe"
           },
           {
@@ -28342,6 +28354,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.leave",
+            "st": "reihe"
+          },
+          {
             "id": "calls.notif-permission",
             "st": "reihe"
           },
@@ -28950,6 +28966,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.leave",
+            "st": "reihe"
+          },
+          {
             "id": "calls.notif-permission",
             "st": "reihe"
           },
@@ -29105,6 +29125,7 @@
           "house.mls-remove",
           "house.line",
           "house.booking",
+          "house.leave",
           "calls.notif-permission",
           "calls.audio-route",
           "calls.camera-switch",
@@ -29228,6 +29249,7 @@
           "house.mls-remove",
           "house.line",
           "house.booking",
+          "house.leave",
           "calls.notif-permission",
           "calls.audio-route",
           "calls.camera-switch",
@@ -29358,6 +29380,7 @@
           "house.mls-remove",
           "house.line",
           "house.booking",
+          "house.leave",
           "calls.notif-permission",
           "calls.audio-route",
           "calls.camera-switch",
@@ -29493,6 +29516,7 @@
           "house.mls-remove",
           "house.line",
           "house.booking",
+          "house.leave",
           "calls.notif-permission",
           "calls.audio-route",
           "calls.camera-switch",
@@ -29637,6 +29661,7 @@
           "house.mls-remove",
           "house.line",
           "house.booking",
+          "house.leave",
           "calls.notif-permission",
           "calls.audio-route",
           "calls.camera-switch",
@@ -32303,6 +32328,19 @@
         "cancel",
         "counter",
         "join"
+      ]
+    },
+    {
+      "category": "house",
+      "id": "house.leave",
+      "needs": [],
+      "sections": [
+        "6.99"
+      ],
+      "steps": [
+        "sign",
+        "check",
+        "key"
       ]
     },
     {

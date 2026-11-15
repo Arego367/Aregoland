@@ -207,7 +207,7 @@ import {
   type OnlineWorld, type VirtualServer, type HouseSigner, type CodedHouse,
 } from '@/app/lib/testmode/virtual-accounts';
 import { closeHouse, issueHouseInvite, newHouseRecord, tryOwnerAuth } from '@/app/lib/house-actions';
-import { filterChannelsForRecipient, getTemplate, loadSpaces, mergeSpaceChannels, mergeSpaceRoster, saveSpaces, spaceSyncSenderAuthority, spaceSyncSenderMay, type Space, type SpaceChannel } from '@/app/lib/spaces-domain';
+import { filterChannelsForRecipient, getTemplate, loadSpaces, mergeSpaceChannels, mergeSpaceRoster, saveSpaces, spaceSyncSenderAuthority, spaceSyncSenderMay, type Space, type SpaceChannel, type SpaceMember } from '@/app/lib/spaces-domain';
 import { selectSpaceWakeTargets } from '@/app/lib/space-wake';
 import { admitSpaceSync } from '@/app/lib/space-sync-admission';
 import { syncLeavesGatedFieldsOpen } from '@/app/lib/space-sync-gated-hold';
@@ -6164,6 +6164,56 @@ const houseLine = scenarioOf({
 });
 
 /**
+ * 4895 (card 6.99): the Haus leave on this device's core — a made-up house
+ * and a throwaway founder key; nothing is stored, nothing leaves the device.
+ * The leave is signed as this device without a touch (what my Nest carries
+ * is signed before it is parked), the applier's check takes it only from a
+ * device of the leaving row and only unchanged, and the founder's key for
+ * the sealed copy my Nest carries is taken from the house roster — the key
+ * that fits the founder's id, never another one. An identity that signs only
+ * with a touch has nothing for the Nest: the steps are skipped with the reason.
+ */
+const houseLeave = scenarioOf({
+  id: 'house.leave',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    const { createSpaceLeave, verifySpaceLeave } = await import('@/app/lib/space-leave');
+    const { rosterDeviceKey } = await import('@/app/lib/space-leave-sync');
+    const me = loadIdentity();
+    if (!me?.deviceId) throw new Error('dieses Gerät hat keine Identität');
+    const founder = await throwawayNodeKey();
+    const other = await throwawayNodeKey();
+    const spaceId = `testlauf-haus-austritt-${newNonce()}`;
+    const joinedAt = new Date(Date.now() - 60 * 60_000).toISOString();
+    const row = { deviceId: me.deviceId, displayName: 'Ich', role: 'guest', roles: ['guest'], joinedAt } as unknown as SpaceMember;
+    if (requiresTouchToSign(me)) {
+      for (const name of ['sign', 'check']) ctx.skip(name, 'diese Identität unterschreibt nur mit Berührung — der Nest trägt nichts von ihr');
+    } else {
+      const leave = await ctx.step('sign', async () => {
+        const l = await createSpaceLeave({ spaceId, memberId: me.deviceId, founderId: founder.deviceId, allowTouch: false });
+        if (!l) throw new Error('der Austritt ließ sich ohne Berührung nicht unterschreiben');
+        if (l.device_id !== me.deviceId || l.member_id !== me.deviceId) throw new Error('der Austritt nennt nicht dieses Gerät');
+        return l;
+      });
+      await ctx.step('check', async () => {
+        const expected = { spaceId, founderId: founder.deviceId, row };
+        if (!(await verifySpaceLeave(leave, { ...expected, senderDeviceId: me.deviceId }))) throw new Error('der Gründer nimmt den echten Austritt nicht an');
+        if (await verifySpaceLeave(leave, { ...expected, senderDeviceId: other.deviceId })) throw new Error('der Austritt gilt auch von einem fremden Gerät');
+        if (await verifySpaceLeave({ ...leave, left_at: leave.left_at + 1 }, { ...expected, senderDeviceId: me.deviceId })) throw new Error('ein geänderter Austritt gilt noch');
+      });
+    }
+    await ctx.step('key', async () => {
+      const founderRow = { deviceId: founder.deviceId, role: 'founder', signalBundle: { publicKeyJwk: founder.jwk, bundle: {} } };
+      const house = { members: [founderRow, row] } as unknown as Pick<Space, 'members'>;
+      const jwk = await rosterDeviceKey(house, founder.deviceId);
+      if (!jwk || jwk.x !== founder.jwk.x || jwk.y !== founder.jwk.y) throw new Error('der Schlüssel des Gründers kommt nicht aus der Mitgliederliste');
+      const wrong = { members: [{ ...founderRow, signalBundle: { publicKeyJwk: other.jwk, bundle: {} } }] } as unknown as Pick<Space, 'members'>;
+      if (await rosterDeviceKey(wrong, founder.deviceId)) throw new Error('ein Schlüssel, der nicht zur Kennung des Gründers passt, wurde genommen');
+    });
+  },
+});
+
+/**
  * 4882f (card 6.12): Buchungs-Slots on this device's core — a made-up
  * Vorlage in a Haus that does not exist (nothing is distributed, nothing
  * leaves the device), removed again at the end. The date reads like the
@@ -7792,6 +7842,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseMlsRemove,
   houseLine,
   houseBooking,
+  houseLeave,
   chatText,
   readMark,
   backgroundFetch,
