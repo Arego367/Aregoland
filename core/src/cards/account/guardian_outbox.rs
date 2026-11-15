@@ -71,6 +71,24 @@ pub enum Query {
     Retired { kind: String },
     NeedsSignature { message: Value },
     Resealed { key: String },
+    /// 4456an — the pure rules the web kept: a package's pot id (`""` for an entry that is none).
+    PotId { item: Value },
+    /// A pot id `child/key/createdAt` read back, or `null`.
+    PotParse { id: String },
+    /// The held packages that travel to the own devices, as JSON text.
+    Travelling,
+    /// The pot's stamp of an entry: the later of built and refused, ISO, or `""`.
+    UpdatedAt { item: Value },
+    /// TS `isTrying`: a refused package waits for a person.
+    Trying { item: Value },
+    /// TS `withVia`: a package another device of mine signed goes out with `via`.
+    Via { message: String, me: String },
+    /// TS `stampDelivery`: the queue's stamped form, else `delivery_at` from the build time.
+    Stamp { item: String },
+    /// TS `deliverySignedData`: what the guardian signed for this kind, or `null`.
+    Signed { child: String, message: String },
+    /// The delivery key formats both sides compute (`settingDeliveryKey` …).
+    Key { kind: String, id: String },
 }
 
 #[derive(Debug, Clone)]
@@ -117,6 +135,16 @@ impl Query {
             "retired" => Query::Retired { kind: m.string("kind")? },
             "needsSignature" => Query::NeedsSignature { message: m.required("message")? },
             "resealed" => Query::Resealed { key: m.string("key")? },
+            "potId" => Query::PotId { item: m.opt_value("item")?.unwrap_or(Value::Null) },
+            "potParse" => Query::PotParse { id: m.string("id")? },
+            "travelling" => Query::Travelling,
+            "updatedAt" => Query::UpdatedAt { item: m.opt_value("item")?.unwrap_or(Value::Null) },
+            "trying" => Query::Trying { item: m.opt_value("item")?.unwrap_or(Value::Null) },
+            // As JSON text: an object's members keep their order (serde's map does not).
+            "via" => Query::Via { message: m.string("message")?, me: m.string("me")? },
+            "stamp" => Query::Stamp { item: m.string("item")? },
+            "signed" => Query::Signed { child: m.string("child")?, message: m.string("message")? },
+            "key" => Query::Key { kind: m.string("kind")?, id: m.string("id")? },
             other => return Err(format!("guardian outbox question: unknown variant `{other}`")),
         };
         m.done()?;
@@ -288,6 +316,66 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
     let now = cx.clock.now() as f64;
     Ok(match q {
         Query::Items => json!(Jv::Arr(list).text()),
+        Query::PotId { item } => json!(pot_id_of(&Jv::from_value(&item))),
+        // As text: the web's object holds its members in this order.
+        Query::PotParse { id } => pot_parse(&id).map_or(Value::Null, |(child, key, at)| {
+            let mut o = Jv::obj();
+            o.set("child", Jv::s(&child));
+            o.set("key", Jv::s(&key));
+            o.set("createdAt", Jv::Num(at));
+            json!(Jv::Obj(o).text())
+        }),
+        Query::Travelling => json!(Jv::Arr(list.into_iter().filter(|i| matches!(i.get("createdAt"), Some(Jv::Num(n)) if n.is_finite())).collect()).text()),
+        Query::UpdatedAt { item } => {
+            let i = Jv::from_value(&item);
+            let n = |k: &str| { let v = super::parent_inbox::js_number(i.get(k)); if v.is_nan() { 0.0 } else { v } };
+            let at = n("createdAt").max(n("refusedAt"));
+            json!(if at > 0.0 && at <= 8.64e15 { crate::transport::sync::json::iso(at.trunc() as i64) } else { String::new() })
+        }
+        Query::Trying { item } => json!(!Jv::from_value(&item).get("refusedAt").is_some_and(Jv::truthy)),
+        Query::Via { message, me } => {
+            let m = Jv::parse(&message).ok_or_else(|| CoreError::Format("guardian outbox: the message is no JSON".into()))?;
+            let text_of = |k: &str| m.get(k).and_then(Jv::as_str).map(lossy).unwrap_or_default();
+            let signer = ["parent_id", "guardian_id", "from"].iter().map(|k| text_of(k)).find(|s| !s.is_empty()).unwrap_or_default();
+            if me.is_empty() || signer.is_empty() || signer == me {
+                json!(m.text())
+            } else {
+                let mut o = m.spread();
+                o.set("via", Jv::s(&me));
+                json!(Jv::Obj(o).text())
+            }
+        }
+        Query::Stamp { item } => {
+            let i = Jv::parse(&item).ok_or_else(|| CoreError::Format("guardian outbox: the package is no JSON".into()))?;
+            let s = |k: &str| js_string(&i.get(k).map_or(Value::Null, Jv::to_value));
+            let (child, key) = (if i.get("childId").is_some() { s("childId") } else { "undefined".into() }, if i.get("key").is_some() { s("key") } else { "undefined".into() });
+            match list.iter().find(|h| mine(h, &child, &key)) {
+                Some(h) => json!(stamped(h).text()),
+                None => {
+                    let mut o = i.get("message").map(Jv::spread).unwrap_or_default();
+                    o.set("delivery_at", Jv::s(&match i.get("createdAt") { None => "undefined".into(), Some(v) => js_string(&v.to_value()) }));
+                    json!(Jv::Obj(o).text())
+                }
+            }
+        }
+        Query::Signed { child, message } => {
+            let m = Jv::parse(&message).ok_or_else(|| CoreError::Format("guardian outbox: the message is no JSON".into()))?;
+            signed_data(cx, &child, &m)?.map_or(Value::Null, |t| json!(t))
+        }
+        Query::Key { kind, id } => {
+            let tag = match kind.as_str() {
+                "setting" => "setting",
+                "contact" => "contact",
+                "spaceJoin" => "spacejoin",
+                "groupJoin" => "groupjoin",
+                "calendarInvite" => "calinvite",
+                "groupCreate" => "groupcreate",
+                "childProfile" => "childprofile",
+                "childProfileReport" => "childprofilereport",
+                other => return Err(CoreError::Format(format!("guardian outbox: no delivery key `{other}`"))),
+            };
+            json!(format!("{tag}:{id}"))
+        }
         Query::PackageSigned { message } => json!(package_signed(&Jv::from_value(&message))),
         Query::Waiting { devices, prefix, keys_only, now: at } => {
             let now = at.unwrap_or(now);
@@ -646,4 +734,56 @@ fn refusal(cx: &Context, m: &Value, now: i64, notices: &mut u32) -> Value {
     };
     let marked = mark_refused(cx, &child, &key, created, now, notices);
     out(format!("refused · {reason}"), marked)
+}
+
+// ── 4456an: the pure rules the web kept ─────────────────────────────────────
+
+/// TS `guardianDeliveryPotId` behind the pot's `idOf`: `child/key/createdAt`
+/// for a held package (text child and key, a finite number stamp), else `""`.
+fn pot_id_of(i: &Jv) -> String {
+    let (Some(Jv::Str(c)), Some(Jv::Str(k)), Some(Jv::Num(at))) = (i.get("childId"), i.get("key"), i.get("createdAt")) else { return String::new() };
+    if !at.is_finite() {
+        return String::new();
+    }
+    format!("{}/{}/{}", lossy(c), lossy(k), js_string(&crate::jsv::jv::num_value(*at)))
+}
+
+/// `/^([^/]*)\/(.*)\/(\d+)$/`: the child up to the first slash, the key up
+/// to the last, the stamp's digits after it.
+fn pot_parse(id: &str) -> Option<(String, String, f64)> {
+    let first = id.find('/')?;
+    let last = id.rfind('/')?;
+    if first == last {
+        return None;
+    }
+    let at = &id[last + 1..];
+    if at.is_empty() || !at.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    Some((id[..first].to_string(), id[first + 1..last].to_string(), at.parse::<f64>().ok()?))
+}
+
+/// TS `deliverySignedData`: the string the guardian signed for each kind of
+/// package, built where the receiver builds it (card 2's `guardianNotes` and
+/// `guardianAdmission`); `None` for a kind that carries no signature.
+fn signed_data(cx: &Context, child: &str, msg: &Jv) -> Result<Option<String>, CoreError> {
+    let s = |k: &str| msg.get(k).and_then(Jv::as_str).map(lossy).unwrap_or_default();
+    let notes = |kind: &str, rest: &[&str]| -> Result<Option<String>, CoreError> {
+        let mut args = vec![child.to_string()];
+        args.extend(rest.iter().map(|k| s(k)));
+        let v = super::guardian_notes::query(cx, super::guardian_notes::Query::Signed { kind: kind.to_string(), args })?;
+        Ok(v.as_str().map(String::from))
+    };
+    match s("type").as_str() {
+        "child_contact_approved" => notes("contactApproval", &["contact_device_id", "timestamp", "display_name_encrypted"]),
+        "child_group_create_approved" => notes("groupCreateApproval", &["request_id", "content_digest", "timestamp"]),
+        "child_calendar_invite_approved" => notes("calendarInviteApproval", &["event_id", "invite_digest", "timestamp"]),
+        "child_group_join_approved" => notes("groupJoinApproval", &["group_id", "roster_digest", "timestamp"]),
+        "child_space_join_approved" => notes("spaceJoinApproval", &["space_id", "gruender_id", "timestamp", "sealed", "space_name_encrypted"]),
+        "child_settings_update" => {
+            let fsk = super::guardian_admission::fsk_field(msg.get("fsk_level").map(Jv::to_value).as_ref());
+            Ok(Some(super::guardian_admission::setting_signed_data(child, &s("kategorie"), &s("timestamp"), &fsk, &s("payload_encrypted"))))
+        }
+        _ => Ok(None),
+    }
 }

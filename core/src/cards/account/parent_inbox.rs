@@ -1205,7 +1205,7 @@ fn opt_text(v: Option<&Jv>, max: usize) -> Option<Jv> {
 }
 
 /// `Number(v)` for the values a message carries.
-fn js_number(v: Option<&Jv>) -> f64 {
+pub(crate) fn js_number(v: Option<&Jv>) -> f64 {
     match v {
         None => f64::NAN,
         Some(Jv::Null) => 0.0,

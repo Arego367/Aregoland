@@ -45,15 +45,6 @@ import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sy
 import { deliveryKind, logGuardianAnswerOut } from "@/app/lib/guardian-bridge-diag";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import type { ExpiryRule } from "@/app/lib/delivery-pipeline";
-import {
-  contactApprovalSignedData,
-  spaceJoinApprovalSignedData,
-  groupJoinApprovalSignedData,
-  calendarInviteApprovalSignedData,
-  groupCreateApprovalSignedData,
-  guardianSettingSignedData,
-  guardianSettingFskField,
-} from "@/app/lib/guardian-grant-signing";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 
 // 3900q: the held packages, the waiting questions, the pull resend and the
@@ -102,12 +93,13 @@ let adoptingDelivery = false;
 
 /** The pot id of one held package. */
 export function guardianDeliveryPotId(item: Pick<GuardianDeliveryItem, "childId" | "key" | "createdAt">): string {
-  return `${item.childId}/${item.key}/${item.createdAt}`;
+  return outboxAsk<string>({ q: "potId", item: item ?? null });
 }
 
-function travellingDeliveries(): GuardianDeliveryItem[] {
+/** The held packages that may travel to the own devices (4351b; exported for the vectors, 4456an). */
+export function travellingDeliveries(): GuardianDeliveryItem[] {
   try {
-    return loadGuardianDeliveries().filter((i) => !!i && typeof i.childId === "string" && typeof i.key === "string" && Number.isFinite(i.createdAt));
+    return JSON.parse(outboxAsk<string>({ q: "travelling" })) as GuardianDeliveryItem[];
   } catch {
     return [];
   }
@@ -143,17 +135,33 @@ export function adoptSiblingGuardianDelivery(item: GuardianDeliveryItem): boolea
 
 /** 4351b: a sister device ended this package (pot id `child/key/createdAt`). */
 export function forgetSiblingGuardianDelivery(potId: string): boolean {
-  const m = /^([^/]*)\/(.*)\/(\d+)$/.exec(String(potId ?? ""));
-  if (!m) return false;
-  const [, child, key, at] = m;
+  const parsed = parseGuardianDeliveryPotId(potId);
+  if (!parsed) return false;
+  const { child, key, createdAt } = parsed;
   adoptingDelivery = true;
   try {
-    return outboxAct<{ taken?: boolean }>({ op: "forget", child, key, createdAt: Number(at) }).taken === true;
+    return outboxAct<{ taken?: boolean }>({ op: "forget", child, key, createdAt }).taken === true;
   } catch {
     return false;
   } finally {
     adoptingDelivery = false;
   }
+}
+
+/** 4351b: a pot id `child/key/createdAt` read back; `null` when it is none. */
+export function parseGuardianDeliveryPotId(potId: unknown): { child: string; key: string; createdAt: number } | null {
+  const out = outboxAsk<string | null>({ q: "potParse", id: String(potId ?? "") });
+  return out === null ? null : (JSON.parse(out) as { child: string; key: string; createdAt: number });
+}
+
+/** 4351b: the pot's id of an entry, `""` for one that is no held package. */
+export function guardianDeliveryPotIdOf(i: GuardianDeliveryItem): string {
+  return outboxAsk<string>({ q: "potId", item: i ?? null });
+}
+
+/** 4351b: the pot's stamp of an entry — the later of built and refused. */
+export function guardianDeliveryUpdatedAt(i: GuardianDeliveryItem): string {
+  return outboxAsk<string>({ q: "updatedAt", item: i ?? null });
 }
 
 /** 4351b: the outbox's pot at the device sync. Idempotent; called once at app start. */
@@ -163,11 +171,8 @@ export function initGuardianDeliverySync(): void {
   for (const i of travellingDeliveries()) mirroredDeliveries.set(guardianDeliveryPotId(i), JSON.stringify(i));
   registerSyncPot<GuardianDeliveryItem>({
     pot: POT_DELIVERY,
-    idOf: (i) => (i && typeof i.childId === "string" && typeof i.key === "string" && Number.isFinite(i.createdAt) ? guardianDeliveryPotId(i) : ""),
-    updatedAtOf: (i) => {
-      const at = Math.max(Number(i?.createdAt) || 0, Number(i?.refusedAt) || 0);
-      return at > 0 ? new Date(at).toISOString() : "";
-    },
+    idOf: guardianDeliveryPotIdOf,
+    updatedAtOf: guardianDeliveryUpdatedAt,
     readState: () => travellingDeliveries(),
     applyUpsert: (i) => adoptSiblingGuardianDelivery(i),
     applyRemove: (id) => forgetSiblingGuardianDelivery(id),
@@ -247,8 +252,8 @@ export interface GuardianDeliveryItem {
 }
 
 /** 3356b: Is the outbox still trying this one? A refused package waits for a person, not for the child. */
-function isTrying(item: GuardianDeliveryItem): boolean {
-  return !item.refusedAt;
+export function isTrying(item: GuardianDeliveryItem): boolean {
+  return outboxAsk<boolean>({ q: "trying", item: item ?? null });
 }
 
 export function loadGuardianDeliveries(): GuardianDeliveryItem[] {
@@ -440,12 +445,8 @@ function relayDelivery(item: GuardianDeliveryItem): void {
  * delivered it too ({@link sendGuardianDeliveryAck}). A package I signed myself
  * goes out as before.
  */
-function withVia(message: Record<string, unknown>): Record<string, unknown> {
-  const me = loadIdentity()?.deviceId ?? "";
-  const str = (k: string): string => (typeof message[k] === "string" ? (message[k] as string) : "");
-  const signer = str("parent_id") || str("guardian_id") || str("from");
-  if (!me || !signer || signer === me) return message;
-  return { ...message, via: me };
+export function withVia(message: Record<string, unknown>): Record<string, unknown> {
+  return JSON.parse(outboxAsk<string>({ q: "via", message: JSON.stringify(message ?? null), me: String(loadIdentity()?.deviceId ?? "") })) as Record<string, unknown>;
 }
 
 /**
@@ -554,9 +555,8 @@ export function sendGuardianDelivery(
  * older package of the same key no longer clears a newer one, and no clock of
  * the child is compared with a clock of the guardian.
  */
-function stampDelivery(item: GuardianDeliveryItem): Record<string, unknown> {
-  const stamped = outboxAsk<{ message: string } | null>({ q: "stamped", child: String(item.childId), key: String(item.key) });
-  return stamped ? JSON.parse(stamped.message) as Record<string, unknown> : { ...item.message, delivery_at: String(item.createdAt) };
+export function stampDelivery(item: GuardianDeliveryItem): Record<string, unknown> {
+  return JSON.parse(outboxAsk<string>({ q: "stamp", item: JSON.stringify(item ?? null) })) as Record<string, unknown>;
 }
 
 /**
@@ -570,46 +570,8 @@ function stampDelivery(item: GuardianDeliveryItem): Record<string, unknown> {
  * Kind-ID mitschickt; fiele sie je weg, würde der String abweichen und gültige
  * Pakete false-prunen.
  */
-function deliverySignedData(childId: string, msg: Record<string, unknown>): string | null {
-  const str = (k: string): string => (typeof msg[k] === "string" ? (msg[k] as string) : "");
-  const type = str("type");
-  if (type === "child_contact_approved") {
-    return contactApprovalSignedData(
-      childId,
-      str("contact_device_id"),
-      str("timestamp"),
-      str("display_name_encrypted"),
-    );
-  }
-  if (type === "child_group_create_approved") {
-    return groupCreateApprovalSignedData(childId, str("request_id"), str("content_digest"), str("timestamp"));
-  }
-  if (type === "child_calendar_invite_approved") {
-    return calendarInviteApprovalSignedData(childId, str("event_id"), str("invite_digest"), str("timestamp"));
-  }
-  if (type === "child_group_join_approved") {
-    return groupJoinApprovalSignedData(childId, str("group_id"), str("roster_digest"), str("timestamp"));
-  }
-  if (type === "child_space_join_approved") {
-    return spaceJoinApprovalSignedData(
-      childId,
-      str("space_id"),
-      str("gruender_id"),
-      str("timestamp"),
-      str("sealed"),
-      str("space_name_encrypted"),
-    );
-  }
-  if (type === "child_settings_update") {
-    return guardianSettingSignedData(
-      childId,
-      str("kategorie"),
-      str("timestamp"),
-      guardianSettingFskField(msg.fsk_level),
-      str("payload_encrypted"),
-    );
-  }
-  return null;
+export function deliverySignedData(childId: string, msg: Record<string, unknown>): string | null {
+  return outboxAsk<string | null>({ q: "signed", child: String(childId), message: JSON.stringify(msg ?? null) });
 }
 
 /**
@@ -1153,28 +1115,29 @@ async function resignedIfUnsigned(item: GuardianDeliveryItem): Promise<Record<st
 }
 
 // ── Schlüssel-Helfer (eine Stelle für Sender und Empfänger) ──────────────────
+// 4456an: the formats are the core's (`guardianOutbox`, q `key`), the same the receiver builds.
 
 export function settingDeliveryKey(kategorie: string): string {
-  return `setting:${kategorie}`;
+  return outboxAsk<string>({ q: "key", kind: "setting", id: String(kategorie) });
 }
 export function contactDeliveryKey(contactId: string): string {
-  return `contact:${contactId}`;
+  return outboxAsk<string>({ q: "key", kind: "contact", id: String(contactId) });
 }
 /** 1129a: Schlüssel der Haus-Beitritts-Zustimmung — eine je Haus. */
 export function spaceJoinDeliveryKey(spaceId: string): string {
-  return `spacejoin:${spaceId}`;
+  return outboxAsk<string>({ q: "key", kind: "spaceJoin", id: String(spaceId) });
 }
 /** 1730: key of the guardian's yes to a group invitation — one per group. */
 export function groupJoinDeliveryKey(groupId: string): string {
-  return `groupjoin:${groupId}`;
+  return outboxAsk<string>({ q: "key", kind: "groupJoin", id: String(groupId) });
 }
 /** 4175: key of the guardian's yes to an appointment invitation for a child under 12 — one per appointment. */
 export function calendarInviteDeliveryKey(eventId: string): string {
-  return `calinvite:${eventId}`;
+  return outboxAsk<string>({ q: "key", kind: "calendarInvite", id: String(eventId) });
 }
 /** 1730o: key of the guardian's yes to a group the child wants to create — one per wish. */
 export function groupCreateDeliveryKey(requestId: string): string {
-  return `groupcreate:${requestId}`;
+  return outboxAsk<string>({ q: "key", kind: "groupCreate", id: String(requestId) });
 }
 /**
  * 483l: Schlüssel für die Zustellung des vollen Kind-Profils (Name, Avatar,
@@ -1182,7 +1145,7 @@ export function groupCreateDeliveryKey(requestId: string): string {
  * den älteren (Dedupe). Das Kind berechnet denselben Schlüssel für die Quittung.
  */
 export function childProfileDeliveryKey(childId: string): string {
-  return `childprofile:${childId}`;
+  return outboxAsk<string>({ q: "key", kind: "childProfile", id: String(childId) });
 }
 /**
  * 1707: Das Bestands-Profil, das ein Verwalter-Gerät dem Kind einmal nachreicht,
@@ -1191,6 +1154,6 @@ export function childProfileDeliveryKey(childId: string): string {
  * wartende echte Profil-Zustellung weder ersetzen noch von ihr ersetzt werden.
  */
 export function childProfileReportDeliveryKey(childId: string): string {
-  return `childprofilereport:${childId}`;
+  return outboxAsk<string>({ q: "key", kind: "childProfileReport", id: String(childId) });
 }
 

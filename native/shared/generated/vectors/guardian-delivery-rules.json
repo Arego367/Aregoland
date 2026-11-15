@@ -1,0 +1,822 @@
+{
+  "about": "the pure rules of the guardian delivery queue (cover 4456, 4456an)",
+  "steps": [
+    {
+      "error": null,
+      "item": "{\"childId\":\"K1\",\"key\":\"setting:fsk\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":1794500000000}",
+      "label": "a package",
+      "op": "potIdOf",
+      "ret": "K1/setting:fsk/1794500000000"
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K1\",\"key\":\"setting:fsk\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":1794500000000}",
+      "label": "a package",
+      "op": "updatedAt",
+      "ret": "2026-11-12T16:13:20.000Z"
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K1\",\"key\":\"setting:fsk\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":1794500000000}",
+      "label": "a package",
+      "op": "trying",
+      "ret": true
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K1\",\"key\":\"contact:a/b\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":1794500000000}",
+      "label": "a key with slashes",
+      "op": "potIdOf",
+      "ret": "K1/contact:a/b/1794500000000"
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K1\",\"key\":\"contact:a/b\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":1794500000000}",
+      "label": "a key with slashes",
+      "op": "updatedAt",
+      "ret": "2026-11-12T16:13:20.000Z"
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K1\",\"key\":\"contact:a/b\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":1794500000000}",
+      "label": "a key with slashes",
+      "op": "trying",
+      "ret": true
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":7,\"key\":\"setting:fsk\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":1794500000000}",
+      "label": "a number for a child",
+      "op": "potIdOf",
+      "ret": ""
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":7,\"key\":\"setting:fsk\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":1794500000000}",
+      "label": "a number for a child",
+      "op": "updatedAt",
+      "ret": "2026-11-12T16:13:20.000Z"
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":7,\"key\":\"setting:fsk\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":1794500000000}",
+      "label": "a number for a child",
+      "op": "trying",
+      "ret": true
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K1\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":1794500000000}",
+      "label": "no key",
+      "op": "potIdOf",
+      "ret": ""
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K1\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":1794500000000}",
+      "label": "no key",
+      "op": "updatedAt",
+      "ret": "2026-11-12T16:13:20.000Z"
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K1\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":1794500000000}",
+      "label": "no key",
+      "op": "trying",
+      "ret": true
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K1\",\"key\":\"setting:fsk\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":\"5\"}",
+      "label": "a stamp as text",
+      "op": "potIdOf",
+      "ret": ""
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K1\",\"key\":\"setting:fsk\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":\"5\"}",
+      "label": "a stamp as text",
+      "op": "updatedAt",
+      "ret": "1970-01-01T00:00:00.005Z"
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K1\",\"key\":\"setting:fsk\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":\"5\"}",
+      "label": "a stamp as text",
+      "op": "trying",
+      "ret": true
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K1\",\"key\":\"setting:fsk\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":null}",
+      "label": "a stamp that is no number",
+      "op": "potIdOf",
+      "ret": ""
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K1\",\"key\":\"setting:fsk\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":null}",
+      "label": "a stamp that is no number",
+      "op": "updatedAt",
+      "ret": ""
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K1\",\"key\":\"setting:fsk\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":null}",
+      "label": "a stamp that is no number",
+      "op": "trying",
+      "ret": true
+    },
+    {
+      "error": null,
+      "item": "null",
+      "label": "nothing",
+      "op": "potIdOf",
+      "ret": ""
+    },
+    {
+      "error": null,
+      "item": "null",
+      "label": "nothing",
+      "op": "updatedAt",
+      "ret": ""
+    },
+    {
+      "error": null,
+      "item": "{}",
+      "label": "nothing",
+      "op": "trying",
+      "ret": true
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K1\",\"key\":\"setting:fsk\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":1794500000000,\"refusedAt\":1794600000000}",
+      "label": "a refused one",
+      "op": "potIdOf",
+      "ret": "K1/setting:fsk/1794500000000"
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K1\",\"key\":\"setting:fsk\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":1794500000000,\"refusedAt\":1794600000000}",
+      "label": "a refused one",
+      "op": "updatedAt",
+      "ret": "2026-11-13T20:00:00.000Z"
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K1\",\"key\":\"setting:fsk\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":1794500000000,\"refusedAt\":1794600000000}",
+      "label": "a refused one",
+      "op": "trying",
+      "ret": false
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K1\",\"key\":\"setting:fsk\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":1794500000000,\"refusedAt\":0}",
+      "label": "refused at 0",
+      "op": "updatedAt",
+      "ret": "2026-11-12T16:13:20.000Z"
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K1\",\"key\":\"setting:fsk\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":1794500000000,\"refusedAt\":0}",
+      "label": "refused at 0",
+      "op": "trying",
+      "ret": true
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K1\",\"key\":\"setting:fsk\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":1794500000000,\"refusedAt\":\"5\"}",
+      "label": "refused as text",
+      "op": "updatedAt",
+      "ret": "2026-11-12T16:13:20.000Z"
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K1\",\"key\":\"setting:fsk\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":1794500000000,\"refusedAt\":\"5\"}",
+      "label": "refused as text",
+      "op": "trying",
+      "ret": false
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K1\",\"key\":\"setting:fsk\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":5,\"refusedAt\":9}",
+      "label": "refused late, built early",
+      "op": "updatedAt",
+      "ret": "1970-01-01T00:00:00.009Z"
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K1\",\"key\":\"setting:fsk\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":5,\"refusedAt\":9}",
+      "label": "refused late, built early",
+      "op": "trying",
+      "ret": false
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K\",\"key\":\"k\"}",
+      "label": "nothing at all",
+      "op": "updatedAt",
+      "ret": ""
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K\",\"key\":\"k\"}",
+      "label": "nothing at all",
+      "op": "trying",
+      "ret": true
+    },
+    {
+      "error": null,
+      "id": "K1/setting:fsk/1794500000000",
+      "label": "K1/setting:fsk/1794500000000",
+      "op": "parse",
+      "ret": {
+        "child": "K1",
+        "createdAt": 1794500000000,
+        "key": "setting:fsk"
+      }
+    },
+    {
+      "error": null,
+      "id": "K1/contact:a/b/12",
+      "label": "K1/contact:a/b/12",
+      "op": "parse",
+      "ret": {
+        "child": "K1",
+        "createdAt": 12,
+        "key": "contact:a/b"
+      }
+    },
+    {
+      "error": null,
+      "id": "x",
+      "label": "x",
+      "op": "parse",
+      "ret": null
+    },
+    {
+      "error": null,
+      "id": "K1/k/12x",
+      "label": "K1/k/12x",
+      "op": "parse",
+      "ret": null
+    },
+    {
+      "error": null,
+      "id": "//5",
+      "label": "//5",
+      "op": "parse",
+      "ret": {
+        "child": "",
+        "createdAt": 5,
+        "key": ""
+      }
+    },
+    {
+      "error": null,
+      "id": "/k/5",
+      "label": "/k/5",
+      "op": "parse",
+      "ret": {
+        "child": "",
+        "createdAt": 5,
+        "key": "k"
+      }
+    },
+    {
+      "error": null,
+      "id": "K1//5",
+      "label": "K1//5",
+      "op": "parse",
+      "ret": {
+        "child": "K1",
+        "createdAt": 5,
+        "key": ""
+      }
+    },
+    {
+      "error": null,
+      "id": "",
+      "label": "",
+      "op": "parse",
+      "ret": null
+    },
+    {
+      "error": null,
+      "id": "K1/k/-5",
+      "label": "K1/k/-5",
+      "op": "parse",
+      "ret": null
+    },
+    {
+      "error": null,
+      "key": "aregoland_pending_guardian_deliveries",
+      "op": "raw",
+      "ret": null,
+      "value": "[{\"childId\":\"K1\",\"key\":\"setting:fsk\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":1794500000000},{\"childId\":\"K1\",\"key\":\"contact:B\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":\"7\"},{\"childId\":\"K1\",\"key\":\"contact:C\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":null},{\"childId\":\"K2\",\"key\":\"setting:fsk\",\"message\":null,\"createdAt\":1794500000000},{\"childId\":\"K3\",\"key\":\"spacejoin:H\",\"message\":{\"type\":\"x\"},\"createdAt\":3}]"
+    },
+    {
+      "error": null,
+      "label": "the held packages that travel",
+      "op": "travelling",
+      "ret": [
+        {
+          "childId": "K1",
+          "createdAt": 1794500000000,
+          "key": "setting:fsk",
+          "message": {
+            "kategorie": "fsk",
+            "type": "child_settings_update"
+          }
+        },
+        {
+          "childId": "K3",
+          "createdAt": 3,
+          "key": "spacejoin:H",
+          "message": {
+            "type": "x"
+          }
+        }
+      ]
+    },
+    {
+      "error": null,
+      "id": "ME",
+      "op": "me",
+      "ret": null
+    },
+    {
+      "error": null,
+      "label": "signed by me",
+      "message": "{\"type\":\"child_contact_approved\",\"parent_id\":\"ME\"}",
+      "op": "via",
+      "ret": {
+        "parent_id": "ME",
+        "type": "child_contact_approved"
+      }
+    },
+    {
+      "error": null,
+      "label": "signed by a sister",
+      "message": "{\"type\":\"child_contact_approved\",\"parent_id\":\"SIS\"}",
+      "op": "via",
+      "ret": {
+        "parent_id": "SIS",
+        "type": "child_contact_approved",
+        "via": "ME"
+      }
+    },
+    {
+      "error": null,
+      "label": "a guardian id",
+      "message": "{\"type\":\"child_contact_approved\",\"guardian_id\":\"SIS\"}",
+      "op": "via",
+      "ret": {
+        "guardian_id": "SIS",
+        "type": "child_contact_approved",
+        "via": "ME"
+      }
+    },
+    {
+      "error": null,
+      "label": "from",
+      "message": "{\"type\":\"child_contact_approved\",\"from\":\"SIS\"}",
+      "op": "via",
+      "ret": {
+        "from": "SIS",
+        "type": "child_contact_approved",
+        "via": "ME"
+      }
+    },
+    {
+      "error": null,
+      "label": "parent before guardian",
+      "message": "{\"type\":\"child_contact_approved\",\"parent_id\":\"ME\",\"guardian_id\":\"SIS\"}",
+      "op": "via",
+      "ret": {
+        "guardian_id": "SIS",
+        "parent_id": "ME",
+        "type": "child_contact_approved"
+      }
+    },
+    {
+      "error": null,
+      "label": "an empty parent",
+      "message": "{\"type\":\"child_contact_approved\",\"parent_id\":\"\",\"guardian_id\":\"SIS\"}",
+      "op": "via",
+      "ret": {
+        "guardian_id": "SIS",
+        "parent_id": "",
+        "type": "child_contact_approved",
+        "via": "ME"
+      }
+    },
+    {
+      "error": null,
+      "label": "a number",
+      "message": "{\"type\":\"child_contact_approved\",\"parent_id\":5,\"from\":\"SIS\"}",
+      "op": "via",
+      "ret": {
+        "from": "SIS",
+        "parent_id": 5,
+        "type": "child_contact_approved",
+        "via": "ME"
+      }
+    },
+    {
+      "error": null,
+      "label": "no signer",
+      "message": "{\"type\":\"child_contact_approved\"}",
+      "op": "via",
+      "ret": {
+        "type": "child_contact_approved"
+      }
+    },
+    {
+      "error": null,
+      "label": "already via",
+      "message": "{\"type\":\"child_contact_approved\",\"parent_id\":\"SIS\",\"via\":\"X\"}",
+      "op": "via",
+      "ret": {
+        "parent_id": "SIS",
+        "type": "child_contact_approved",
+        "via": "ME"
+      }
+    },
+    {
+      "error": null,
+      "id": null,
+      "op": "me",
+      "ret": null
+    },
+    {
+      "error": null,
+      "label": "no identity",
+      "message": "{\"type\":\"child_contact_approved\",\"parent_id\":\"SIS\"}",
+      "op": "via",
+      "ret": {
+        "parent_id": "SIS",
+        "type": "child_contact_approved"
+      }
+    },
+    {
+      "error": null,
+      "id": "ME",
+      "op": "me",
+      "ret": null
+    },
+    {
+      "error": null,
+      "key": "aregoland_pending_guardian_deliveries",
+      "op": "raw",
+      "ret": null,
+      "value": "[{\"childId\":\"K1\",\"key\":\"setting:fsk\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\",\"timestamp\":\"t\"},\"createdAt\":1794500000000},{\"childId\":\"K2\",\"key\":\"contact:B\",\"message\":{\"type\":\"child_contact_approved\",\"delivery_at\":\"old\"},\"createdAt\":42}]"
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K1\",\"key\":\"setting:fsk\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":1794500000000}",
+      "label": "a held package",
+      "op": "stamp",
+      "ret": {
+        "delivery_at": "1794500000000",
+        "kategorie": "fsk",
+        "timestamp": "t",
+        "type": "child_settings_update"
+      }
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K2\",\"key\":\"contact:B\",\"message\":{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\"},\"createdAt\":42}",
+      "label": "another held package",
+      "op": "stamp",
+      "ret": {
+        "delivery_at": "42",
+        "type": "child_contact_approved"
+      }
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K1\",\"key\":\"contact:Z\",\"message\":{\"type\":\"x\",\"a\":1},\"createdAt\":77}",
+      "label": "not held",
+      "op": "stamp",
+      "ret": {
+        "a": 1,
+        "delivery_at": "77",
+        "type": "x"
+      }
+    },
+    {
+      "error": null,
+      "item": "{\"childId\":\"K1\",\"key\":\"contact:Y\",\"message\":{\"delivery_at\":\"x\"},\"createdAt\":\"8\"}",
+      "label": "not held, a stamp as text",
+      "op": "stamp",
+      "ret": {
+        "delivery_at": "8"
+      }
+    },
+    {
+      "child": "K1",
+      "error": null,
+      "label": "child_contact_approved",
+      "message": "{\"type\":\"child_contact_approved\",\"contact_device_id\":\"C\",\"timestamp\":\"T\",\"display_name_encrypted\":\"D\",\"request_id\":\"R\",\"content_digest\":\"CD\",\"event_id\":\"E\",\"invite_digest\":\"ID\",\"group_id\":\"G\",\"roster_digest\":\"RD\",\"space_id\":\"S\",\"gruender_id\":\"GR\",\"sealed\":\"SE\",\"space_name_encrypted\":\"SN\",\"kategorie\":\"fsk\",\"fsk_level\":12,\"payload_encrypted\":\"P\"}",
+      "op": "signed",
+      "ret": "K1approve_contactCTD"
+    },
+    {
+      "child": "K1",
+      "error": null,
+      "label": "child_group_create_approved",
+      "message": "{\"type\":\"child_group_create_approved\",\"contact_device_id\":\"C\",\"timestamp\":\"T\",\"display_name_encrypted\":\"D\",\"request_id\":\"R\",\"content_digest\":\"CD\",\"event_id\":\"E\",\"invite_digest\":\"ID\",\"group_id\":\"G\",\"roster_digest\":\"RD\",\"space_id\":\"S\",\"gruender_id\":\"GR\",\"sealed\":\"SE\",\"space_name_encrypted\":\"SN\",\"kategorie\":\"fsk\",\"fsk_level\":12,\"payload_encrypted\":\"P\"}",
+      "op": "signed",
+      "ret": "K1approve_group_createRCDT"
+    },
+    {
+      "child": "K1",
+      "error": null,
+      "label": "child_calendar_invite_approved",
+      "message": "{\"type\":\"child_calendar_invite_approved\",\"contact_device_id\":\"C\",\"timestamp\":\"T\",\"display_name_encrypted\":\"D\",\"request_id\":\"R\",\"content_digest\":\"CD\",\"event_id\":\"E\",\"invite_digest\":\"ID\",\"group_id\":\"G\",\"roster_digest\":\"RD\",\"space_id\":\"S\",\"gruender_id\":\"GR\",\"sealed\":\"SE\",\"space_name_encrypted\":\"SN\",\"kategorie\":\"fsk\",\"fsk_level\":12,\"payload_encrypted\":\"P\"}",
+      "op": "signed",
+      "ret": "K1approve_calendar_inviteEIDT"
+    },
+    {
+      "child": "K1",
+      "error": null,
+      "label": "child_group_join_approved",
+      "message": "{\"type\":\"child_group_join_approved\",\"contact_device_id\":\"C\",\"timestamp\":\"T\",\"display_name_encrypted\":\"D\",\"request_id\":\"R\",\"content_digest\":\"CD\",\"event_id\":\"E\",\"invite_digest\":\"ID\",\"group_id\":\"G\",\"roster_digest\":\"RD\",\"space_id\":\"S\",\"gruender_id\":\"GR\",\"sealed\":\"SE\",\"space_name_encrypted\":\"SN\",\"kategorie\":\"fsk\",\"fsk_level\":12,\"payload_encrypted\":\"P\"}",
+      "op": "signed",
+      "ret": "K1approve_group_joinGRDT"
+    },
+    {
+      "child": "K1",
+      "error": null,
+      "label": "child_space_join_approved",
+      "message": "{\"type\":\"child_space_join_approved\",\"contact_device_id\":\"C\",\"timestamp\":\"T\",\"display_name_encrypted\":\"D\",\"request_id\":\"R\",\"content_digest\":\"CD\",\"event_id\":\"E\",\"invite_digest\":\"ID\",\"group_id\":\"G\",\"roster_digest\":\"RD\",\"space_id\":\"S\",\"gruender_id\":\"GR\",\"sealed\":\"SE\",\"space_name_encrypted\":\"SN\",\"kategorie\":\"fsk\",\"fsk_level\":12,\"payload_encrypted\":\"P\"}",
+      "op": "signed",
+      "ret": "K1approve_space_joinSGRTSESN"
+    },
+    {
+      "child": "K1",
+      "error": null,
+      "label": "child_settings_update",
+      "message": "{\"type\":\"child_settings_update\",\"contact_device_id\":\"C\",\"timestamp\":\"T\",\"display_name_encrypted\":\"D\",\"request_id\":\"R\",\"content_digest\":\"CD\",\"event_id\":\"E\",\"invite_digest\":\"ID\",\"group_id\":\"G\",\"roster_digest\":\"RD\",\"space_id\":\"S\",\"gruender_id\":\"GR\",\"sealed\":\"SE\",\"space_name_encrypted\":\"SN\",\"kategorie\":\"fsk\",\"fsk_level\":12,\"payload_encrypted\":\"P\"}",
+      "op": "signed",
+      "ret": "K1guardian_settingfsk|T|12|P"
+    },
+    {
+      "child": "K1",
+      "error": null,
+      "label": "child_profile_sync",
+      "message": "{\"type\":\"child_profile_sync\",\"contact_device_id\":\"C\",\"timestamp\":\"T\",\"display_name_encrypted\":\"D\",\"request_id\":\"R\",\"content_digest\":\"CD\",\"event_id\":\"E\",\"invite_digest\":\"ID\",\"group_id\":\"G\",\"roster_digest\":\"RD\",\"space_id\":\"S\",\"gruender_id\":\"GR\",\"sealed\":\"SE\",\"space_name_encrypted\":\"SN\",\"kategorie\":\"fsk\",\"fsk_level\":12,\"payload_encrypted\":\"P\"}",
+      "op": "signed",
+      "ret": null
+    },
+    {
+      "child": "K1",
+      "error": null,
+      "label": "unknown",
+      "message": "{\"type\":\"unknown\",\"contact_device_id\":\"C\",\"timestamp\":\"T\",\"display_name_encrypted\":\"D\",\"request_id\":\"R\",\"content_digest\":\"CD\",\"event_id\":\"E\",\"invite_digest\":\"ID\",\"group_id\":\"G\",\"roster_digest\":\"RD\",\"space_id\":\"S\",\"gruender_id\":\"GR\",\"sealed\":\"SE\",\"space_name_encrypted\":\"SN\",\"kategorie\":\"fsk\",\"fsk_level\":12,\"payload_encrypted\":\"P\"}",
+      "op": "signed",
+      "ret": null
+    },
+    {
+      "child": "K1",
+      "error": null,
+      "label": "",
+      "message": "{\"type\":\"\",\"contact_device_id\":\"C\",\"timestamp\":\"T\",\"display_name_encrypted\":\"D\",\"request_id\":\"R\",\"content_digest\":\"CD\",\"event_id\":\"E\",\"invite_digest\":\"ID\",\"group_id\":\"G\",\"roster_digest\":\"RD\",\"space_id\":\"S\",\"gruender_id\":\"GR\",\"sealed\":\"SE\",\"space_name_encrypted\":\"SN\",\"kategorie\":\"fsk\",\"fsk_level\":12,\"payload_encrypted\":\"P\"}",
+      "op": "signed",
+      "ret": null
+    },
+    {
+      "child": "K2",
+      "error": null,
+      "label": "fields missing",
+      "message": "{\"type\":\"child_contact_approved\"}",
+      "op": "signed",
+      "ret": "K2approve_contact"
+    },
+    {
+      "child": "K2",
+      "error": null,
+      "label": "fields that are no text",
+      "message": "{\"type\":\"child_space_join_approved\",\"space_id\":5,\"sealed\":null}",
+      "op": "signed",
+      "ret": "K2approve_space_join"
+    },
+    {
+      "child": "K2",
+      "error": null,
+      "label": "a level as text",
+      "message": "{\"type\":\"child_settings_update\",\"kategorie\":\"fsk\",\"fsk_level\":\"6\",\"timestamp\":\"T\",\"payload_encrypted\":\"\"}",
+      "op": "signed",
+      "ret": "K2guardian_settingfsk|T|6|"
+    },
+    {
+      "child": "K2",
+      "error": null,
+      "label": "no level",
+      "message": "{\"type\":\"child_settings_update\",\"kategorie\":\"x\",\"timestamp\":\"T\"}",
+      "op": "signed",
+      "ret": "K2guardian_settingx|T||"
+    },
+    {
+      "child": "K2",
+      "error": null,
+      "label": "a type that is no text",
+      "message": "{\"type\":5}",
+      "op": "signed",
+      "ret": null
+    },
+    {
+      "error": null,
+      "id": "abc",
+      "kind": "setting",
+      "label": "setting abc",
+      "op": "key",
+      "ret": "setting:abc"
+    },
+    {
+      "error": null,
+      "id": "",
+      "kind": "setting",
+      "label": "setting ",
+      "op": "key",
+      "ret": "setting:"
+    },
+    {
+      "error": null,
+      "id": "ä/b:c",
+      "kind": "setting",
+      "label": "setting ä/b:c",
+      "op": "key",
+      "ret": "setting:ä/b:c"
+    },
+    {
+      "error": null,
+      "id": "abc",
+      "kind": "contact",
+      "label": "contact abc",
+      "op": "key",
+      "ret": "contact:abc"
+    },
+    {
+      "error": null,
+      "id": "",
+      "kind": "contact",
+      "label": "contact ",
+      "op": "key",
+      "ret": "contact:"
+    },
+    {
+      "error": null,
+      "id": "ä/b:c",
+      "kind": "contact",
+      "label": "contact ä/b:c",
+      "op": "key",
+      "ret": "contact:ä/b:c"
+    },
+    {
+      "error": null,
+      "id": "abc",
+      "kind": "spaceJoin",
+      "label": "spaceJoin abc",
+      "op": "key",
+      "ret": "spacejoin:abc"
+    },
+    {
+      "error": null,
+      "id": "",
+      "kind": "spaceJoin",
+      "label": "spaceJoin ",
+      "op": "key",
+      "ret": "spacejoin:"
+    },
+    {
+      "error": null,
+      "id": "ä/b:c",
+      "kind": "spaceJoin",
+      "label": "spaceJoin ä/b:c",
+      "op": "key",
+      "ret": "spacejoin:ä/b:c"
+    },
+    {
+      "error": null,
+      "id": "abc",
+      "kind": "groupJoin",
+      "label": "groupJoin abc",
+      "op": "key",
+      "ret": "groupjoin:abc"
+    },
+    {
+      "error": null,
+      "id": "",
+      "kind": "groupJoin",
+      "label": "groupJoin ",
+      "op": "key",
+      "ret": "groupjoin:"
+    },
+    {
+      "error": null,
+      "id": "ä/b:c",
+      "kind": "groupJoin",
+      "label": "groupJoin ä/b:c",
+      "op": "key",
+      "ret": "groupjoin:ä/b:c"
+    },
+    {
+      "error": null,
+      "id": "abc",
+      "kind": "calendarInvite",
+      "label": "calendarInvite abc",
+      "op": "key",
+      "ret": "calinvite:abc"
+    },
+    {
+      "error": null,
+      "id": "",
+      "kind": "calendarInvite",
+      "label": "calendarInvite ",
+      "op": "key",
+      "ret": "calinvite:"
+    },
+    {
+      "error": null,
+      "id": "ä/b:c",
+      "kind": "calendarInvite",
+      "label": "calendarInvite ä/b:c",
+      "op": "key",
+      "ret": "calinvite:ä/b:c"
+    },
+    {
+      "error": null,
+      "id": "abc",
+      "kind": "groupCreate",
+      "label": "groupCreate abc",
+      "op": "key",
+      "ret": "groupcreate:abc"
+    },
+    {
+      "error": null,
+      "id": "",
+      "kind": "groupCreate",
+      "label": "groupCreate ",
+      "op": "key",
+      "ret": "groupcreate:"
+    },
+    {
+      "error": null,
+      "id": "ä/b:c",
+      "kind": "groupCreate",
+      "label": "groupCreate ä/b:c",
+      "op": "key",
+      "ret": "groupcreate:ä/b:c"
+    },
+    {
+      "error": null,
+      "id": "abc",
+      "kind": "childProfile",
+      "label": "childProfile abc",
+      "op": "key",
+      "ret": "childprofile:abc"
+    },
+    {
+      "error": null,
+      "id": "",
+      "kind": "childProfile",
+      "label": "childProfile ",
+      "op": "key",
+      "ret": "childprofile:"
+    },
+    {
+      "error": null,
+      "id": "ä/b:c",
+      "kind": "childProfile",
+      "label": "childProfile ä/b:c",
+      "op": "key",
+      "ret": "childprofile:ä/b:c"
+    },
+    {
+      "error": null,
+      "id": "abc",
+      "kind": "childProfileReport",
+      "label": "childProfileReport abc",
+      "op": "key",
+      "ret": "childprofilereport:abc"
+    },
+    {
+      "error": null,
+      "id": "",
+      "kind": "childProfileReport",
+      "label": "childProfileReport ",
+      "op": "key",
+      "ret": "childprofilereport:"
+    },
+    {
+      "error": null,
+      "id": "ä/b:c",
+      "kind": "childProfileReport",
+      "label": "childProfileReport ä/b:c",
+      "op": "key",
+      "ret": "childprofilereport:ä/b:c"
+    }
+  ]
+}

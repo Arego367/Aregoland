@@ -1,0 +1,11 @@
+--- a/core/src/cards/account/guardian_outbox.rs
++++ b/core/src/cards/account/guardian_outbox.rs
+@@ -329,7 +329,7 @@
+             let m = Jv::from_value(&message);
+             let text_of = |k: &str| m.get(k).and_then(Jv::as_str).map(lossy).unwrap_or_default();
+             let signer = ["parent_id", "guardian_id", "from"].iter().map(|k| text_of(k)).find(|s| !s.is_empty()).unwrap_or_default();
+-            if me.is_empty() || signer.is_empty() || signer == me {
++            if me.is_empty() || signer.is_empty() { // mutant 4456an: via on my own package too
+                 json!(m.text())
+             } else {
+                 let mut o = m.spread();

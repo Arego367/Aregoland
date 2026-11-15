@@ -1,0 +1,11 @@
+--- a/core/src/cards/account/guardian_outbox.rs
++++ b/core/src/cards/account/guardian_outbox.rs
+@@ -746,7 +746,7 @@
+         return None;
+     }
+     let at = &id[last + 1..];
+-    if at.is_empty() || !at.bytes().all(|b| b.is_ascii_digit()) {
++    if at.is_empty() { // mutant 4456an: any stamp after the last slash
+         return None;
+     }
+     Some((id[..first].to_string(), id[first + 1..last].to_string(), at.parse::<f64>().ok()?))
