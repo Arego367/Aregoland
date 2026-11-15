@@ -57,11 +57,13 @@ pub struct Delivery {
     pub resend: super::delivery_wake::ResendWakers,
     /// The tapped notifications' reservations (4454ay).
     pub taps: crate::transport::delivery::tap::Taps,
+    /// The chat history's stored yes, by token (4454bg).
+    pub stored_yes: crate::transport::delivery::receipt_verdict::StoredYes,
 }
 
 impl Default for Delivery {
     fn default() -> Delivery {
-        Delivery { spacing: ResendSpacing::default(), ledger: Ledger::with_write_behind(), queue: OrderQueue::new(""), rosters: RosterIntros::default(), doors: Default::default(), rooms: Default::default(), contact: Default::default(), wake: Default::default(), resend: Default::default(), taps: Default::default() }
+        Delivery { spacing: ResendSpacing::default(), ledger: Ledger::with_write_behind(), queue: OrderQueue::new(""), rosters: RosterIntros::default(), doors: Default::default(), rooms: Default::default(), contact: Default::default(), wake: Default::default(), resend: Default::default(), taps: Default::default(), stored_yes: Default::default() }
     }
 }
 
@@ -365,6 +367,15 @@ impl Delivery {
                 only(o, &["q"], "names")?;
                 format!("{{\"throttleMs\":{RESEND_THROTTLE_MS},\"spacingMaxMs\":{RESEND_SPACING_MAX_MS}}}")
             }
+            "rvDue" => {
+                only(o, &["q", "filed"], "rvDue")?;
+                crate::transport::delivery::receipt_verdict::due(&text(o, "filed")?).to_string()
+            }
+            "rvId" => {
+                only(o, &["q", "token"], "rvId")?;
+                let token = o.get("token").and_then(Value::as_u64).ok_or_else(|| bad("token"))?;
+                self.stored_yes.id_of(token).map_or("null".to_string(), crate::js::js_str)
+            }
             "srState" | "srFits" | "srBytesGone" | "srRows" => match super::delivery_sending::query(what.as_str(), o)? {
                 Some(t) => t,
                 None => return Err(bad("unknown question")),
@@ -534,6 +545,34 @@ impl Delivery {
                     Some(t) => t,
                     None => return Err(bad("unknown action")),
                 }
+            }
+            "rvIssue" => {
+                only(o, &["op", "room", "id"], "rvIssue")?;
+                self.stored_yes.issue(&text(o, "room")?, &text(o, "id")?).to_string()
+            }
+            "rvRedeem" => {
+                use crate::transport::delivery::receipt_verdict::Redeem;
+                only(o, &["op", "token", "expect"], "rvRedeem")?;
+                let token = match o.get("token") {
+                    None | Some(Value::Null) => None,
+                    Some(v) => Some(v.as_u64().ok_or_else(|| bad("token"))?),
+                };
+                let expect = match o.get("expect") {
+                    None | Some(Value::Null) => None,
+                    Some(Value::String(s)) => Some(s.clone()),
+                    _ => return Err(bad("expect")),
+                };
+                match self.stored_yes.redeem(token, expect.as_deref()) {
+                    Redeem::Unvouched => r#"{"is":"unvouched"}"#.to_string(),
+                    Redeem::Reused => r#"{"is":"reused"}"#.to_string(),
+                    Redeem::Misbound => r#"{"is":"misbound"}"#.to_string(),
+                    Redeem::Room(r) => format!("{{\"is\":\"room\",\"room\":{}}}", crate::js::js_str(&r)),
+                }
+            }
+            "rvForget" => {
+                only(o, &["op", "token"], "rvForget")?;
+                self.stored_yes.forget(o.get("token").and_then(Value::as_u64).ok_or_else(|| bad("token"))?);
+                "null".to_string()
             }
             "ntNote" | "ntNotHere" | "ntClaim" | "ntDrop" | "ntCircle" => match super::delivery_tap::act(&mut self.taps, op.as_str(), o)? {
                 Some(t) => t,

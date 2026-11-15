@@ -49,6 +49,9 @@
  */
 
 /** Was mit dem Paket geschehen ist — die Frage, die über die Quittung entscheidet. */
+
+import { deliveryAct, deliveryAsk } from "@/app/lib/core/delivery-core";
+
 export type ReceiptVerdict =
   /** Abgelegt. */
   | { filed: "yes" }
@@ -79,7 +82,8 @@ export function notYetFiled(why: string): NotFiledVerdict {
 
 /** Geht für dieses Paket eine Empfangs-Quittung hinaus? */
 export function receiptIsDue(verdict: ReceiptVerdict): boolean {
-  return verdict.filed !== "not-yet";
+  // 4454bg: the rule is the core's (card 0 part `delivery`, `transport::delivery::receipt_verdict`).
+  return deliveryAsk<boolean>({ q: "rvDue", filed: verdict.filed });
 }
 
 /**
@@ -132,8 +136,16 @@ export async function settleReceipt(
  * Den Aussteller gibt es genau einmal ({@link claimStoredYesIssuer}); der
  * Verlauf holt ihn beim Laden.
  */
-type StoredYesBinding = { readonly room: string; readonly id: string; used: boolean };
-const storedYesRegister = new WeakMap<object, StoredYesBinding>();
+/*
+ * 4454bg: what each yes was issued for, whether it was used and whether it
+ * binds is the core's (`rvIssue` / `rvRedeem` / `rvId`). The yes itself is an
+ * object only the issuer made — its identity cannot cross into the core, so
+ * here each one carries its token; once the object is gone, the core forgets it.
+ */
+const storedYesRegister = new WeakMap<object, number>();
+const storedYesGone = typeof FinalizationRegistry === "function"
+  ? new FinalizationRegistry<number>((token) => { try { deliveryAct({ op: "rvForget", token }); } catch { /* the core is gone with the page */ } })
+  : null;
 let storedYesClaimed = false;
 
 export interface StoredYesIssuer {
@@ -153,7 +165,9 @@ export function claimStoredYesIssuer(): StoredYesIssuer {
     yes(room, id) {
       if (!held) throw new Error("[receipt-verdict] Aussteller des Speicher-Ja ist zurückgegeben");
       const v = Object.freeze({ filed: "yes" as const });
-      storedYesRegister.set(v, { room, id, used: false });
+      const token = deliveryAct<number>({ op: "rvIssue", room, id });
+      storedYesRegister.set(v, token);
+      storedYesGone?.register(v, token);
       return v;
     },
     release() {
@@ -182,11 +196,13 @@ export async function settleStoredReceipt(
 ): Promise<ReceiptVerdict> {
   const verdict = await settleReceipt(result);
   if (verdict.filed !== "yes") return verdict;
-  const binding = storedYesRegister.get(verdict);
-  if (!binding) return notYetFiled(UNVOUCHED_YES_WHY);
-  if (binding.used) return notYetFiled(REUSED_YES_WHY);
-  binding.used = true;
-  if (!expect.id || binding.id !== expect.id || !expect.roomMatches(binding.room)) return notYetFiled(MISBOUND_YES_WHY);
+  const r = deliveryAct<{ is: "unvouched" | "reused" | "misbound" | "room"; room?: string }>({
+    op: "rvRedeem", token: storedYesRegister.get(verdict) ?? null, expect: expect.id ?? null,
+  });
+  if (r.is === "unvouched") return notYetFiled(UNVOUCHED_YES_WHY);
+  if (r.is === "reused") return notYetFiled(REUSED_YES_WHY);
+  // The id fits; whether the room does is the caller's question.
+  if (r.is === "misbound" || !expect.roomMatches(r.room ?? "")) return notYetFiled(MISBOUND_YES_WHY);
   return verdict;
 }
 
@@ -195,7 +211,9 @@ export async function settleStoredReceipt(
  * Die Quittungs-Tür (`ackWhenFiled`) quittiert damit nur diese Kennung.
  */
 export function vouchedIdOf(verdict: ReceiptVerdict): string | null {
-  return verdict.filed === "yes" ? storedYesRegister.get(verdict)?.id ?? null : null;
+  if (verdict.filed !== "yes") return null;
+  const token = storedYesRegister.get(verdict);
+  return token === undefined ? null : deliveryAsk<string | null>({ q: "rvId", token });
 }
 
 /** Ein Speicher-Ja, das die Quittungs-Tür für keine der Paket-Kennungen quittieren darf. */

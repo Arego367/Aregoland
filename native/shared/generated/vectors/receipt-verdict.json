@@ -1,0 +1,333 @@
+{
+  "about": "whether a received packet is filed (4454bg, card 0 part `delivery`)",
+  "steps": [
+    {
+      "args": null,
+      "do": "claim",
+      "ret": "claimed"
+    },
+    {
+      "args": null,
+      "do": "claim",
+      "ret": {
+        "threw": "[receipt-verdict] der Aussteller des Speicher-Ja ist schon vergeben — er gehört dem Chat-Verlauf (chats.ts)"
+      }
+    },
+    {
+      "args": {
+        "id": "m1",
+        "name": "y1",
+        "room": "r1"
+      },
+      "do": "yes",
+      "ret": {
+        "filed": "yes"
+      }
+    },
+    {
+      "args": {
+        "id": "m2",
+        "name": "y2",
+        "room": "r1"
+      },
+      "do": "yes",
+      "ret": {
+        "filed": "yes"
+      }
+    },
+    {
+      "args": {
+        "id": "m3",
+        "name": "y3",
+        "room": "r2"
+      },
+      "do": "yes",
+      "ret": {
+        "filed": "yes"
+      }
+    },
+    {
+      "args": {
+        "id": "m4",
+        "name": "y4",
+        "room": "r1"
+      },
+      "do": "yes",
+      "ret": {
+        "filed": "yes"
+      }
+    },
+    {
+      "args": {
+        "id": "m1",
+        "name": "y1",
+        "room": "r1"
+      },
+      "do": "redeem",
+      "ret": {
+        "asked": [
+          "r1"
+        ],
+        "verdict": {
+          "filed": "yes"
+        }
+      }
+    },
+    {
+      "args": {
+        "id": "m1",
+        "name": "y1",
+        "room": "r1"
+      },
+      "do": "redeem",
+      "ret": {
+        "asked": [],
+        "verdict": {
+          "filed": "not-yet",
+          "why": "Dieses Ja des Chat-Verlaufs ist schon einmal eingelöst worden. Ein Ja gilt für genau ein Paket — die Nachricht bleibt beim Absender liegen (**P16**)."
+        }
+      }
+    },
+    {
+      "args": {
+        "id": "m9",
+        "name": "y2",
+        "room": "r1"
+      },
+      "do": "redeem",
+      "ret": {
+        "asked": [],
+        "verdict": {
+          "filed": "not-yet",
+          "why": "Das Ja des Chat-Verlaufs ist für eine andere Nachricht oder einen anderen Verlauf ausgestellt als dieses Paket. Was nicht gespeichert ist, wird nicht quittiert (**P16**)."
+        }
+      }
+    },
+    {
+      "args": {
+        "id": "m3",
+        "name": "y3",
+        "room": "r9"
+      },
+      "do": "redeem",
+      "ret": {
+        "asked": [
+          "r2"
+        ],
+        "verdict": {
+          "filed": "not-yet",
+          "why": "Das Ja des Chat-Verlaufs ist für eine andere Nachricht oder einen anderen Verlauf ausgestellt als dieses Paket. Was nicht gespeichert ist, wird nicht quittiert (**P16**)."
+        }
+      }
+    },
+    {
+      "args": {
+        "id": null,
+        "name": "y4",
+        "room": "r1"
+      },
+      "do": "redeem",
+      "ret": {
+        "asked": [],
+        "verdict": {
+          "filed": "not-yet",
+          "why": "Das Ja des Chat-Verlaufs ist für eine andere Nachricht oder einen anderen Verlauf ausgestellt als dieses Paket. Was nicht gespeichert ist, wird nicht quittiert (**P16**)."
+        }
+      }
+    },
+    {
+      "args": {
+        "id": "m1",
+        "name": "forged",
+        "room": "r1"
+      },
+      "do": "redeem",
+      "ret": {
+        "asked": [],
+        "verdict": {
+          "filed": "not-yet",
+          "why": "Der Zweig sagt „abgelegt\", aber das Ja stammt nicht vom Chat-Verlauf (`receiptFromWrite`/`receiptFromHistory`). Ein Ja, das kein Speicher belegt, gilt als nicht geschehen (**P16**) — die Nachricht bleibt beim Absender liegen."
+        }
+      }
+    },
+    {
+      "args": {
+        "id": "m1",
+        "name": "FILED",
+        "room": "r1"
+      },
+      "do": "redeem",
+      "ret": {
+        "asked": [],
+        "verdict": {
+          "filed": "not-yet",
+          "why": "Der Zweig sagt „abgelegt\", aber das Ja stammt nicht vom Chat-Verlauf (`receiptFromWrite`/`receiptFromHistory`). Ein Ja, das kein Speicher belegt, gilt als nicht geschehen (**P16**) — die Nachricht bleibt beim Absender liegen."
+        }
+      }
+    },
+    {
+      "args": {
+        "id": "m1",
+        "name": "not-yet",
+        "room": "r1"
+      },
+      "do": "redeem",
+      "ret": {
+        "asked": [],
+        "verdict": {
+          "filed": "not-yet",
+          "why": "weil"
+        }
+      }
+    },
+    {
+      "args": {
+        "id": "m1",
+        "name": "never",
+        "room": "r1"
+      },
+      "do": "redeem",
+      "ret": {
+        "asked": [],
+        "verdict": {
+          "filed": "never",
+          "why": "nie"
+        }
+      }
+    },
+    {
+      "args": {
+        "name": "y1"
+      },
+      "do": "vouchedId",
+      "ret": "m1"
+    },
+    {
+      "args": {
+        "name": "y2"
+      },
+      "do": "vouchedId",
+      "ret": "m2"
+    },
+    {
+      "args": {
+        "name": "forged"
+      },
+      "do": "vouchedId",
+      "ret": null
+    },
+    {
+      "args": {
+        "name": "FILED"
+      },
+      "do": "vouchedId",
+      "ret": null
+    },
+    {
+      "args": {
+        "name": "not-yet"
+      },
+      "do": "vouchedId",
+      "ret": null
+    },
+    {
+      "args": {
+        "name": "yes"
+      },
+      "do": "due",
+      "ret": true
+    },
+    {
+      "args": {
+        "name": "never"
+      },
+      "do": "due",
+      "ret": true
+    },
+    {
+      "args": {
+        "name": "not-yet"
+      },
+      "do": "due",
+      "ret": false
+    },
+    {
+      "args": {
+        "result": "undefined"
+      },
+      "do": "settle",
+      "ret": {
+        "filed": "not-yet",
+        "why": "Für diesen Empfangs-Zweig ist gar kein Handler angemeldet — dieses Gerät hat das Paket nirgends hingelegt. Beim nächsten Start ist er da."
+      }
+    },
+    {
+      "args": {
+        "result": "throws"
+      },
+      "do": "settle",
+      "ret": {
+        "filed": "not-yet",
+        "why": "Der Empfangs-Handler ist geworfen (voller Speicher, kaputter Datensatz). Was nicht abgelegt wurde, gilt als nicht geschehen (**P16**); ein späterer Anlauf kann gelingen."
+      }
+    },
+    {
+      "args": {
+        "result": "never"
+      },
+      "do": "settle",
+      "ret": {
+        "filed": "never",
+        "why": "n"
+      }
+    },
+    {
+      "args": null,
+      "do": "release",
+      "ret": "released"
+    },
+    {
+      "args": {
+        "id": "m5",
+        "name": "after",
+        "room": "r1"
+      },
+      "do": "yes",
+      "ret": {
+        "threw": "[receipt-verdict] Aussteller des Speicher-Ja ist zurückgegeben"
+      }
+    },
+    {
+      "args": null,
+      "do": "claim",
+      "ret": "claimed"
+    },
+    {
+      "args": {
+        "id": "m5",
+        "name": "y5",
+        "room": "r5"
+      },
+      "do": "yes",
+      "ret": {
+        "filed": "yes"
+      }
+    },
+    {
+      "args": {
+        "id": "m5",
+        "name": "y5",
+        "room": "r5"
+      },
+      "do": "redeem",
+      "ret": {
+        "asked": [
+          "r5"
+        ],
+        "verdict": {
+          "filed": "yes"
+        }
+      }
+    }
+  ]
+}

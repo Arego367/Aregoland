@@ -1,0 +1,19 @@
+diff --git a/core/src/transport/delivery/receipt_verdict.rs b/core/src/transport/delivery/receipt_verdict.rs
+--- a/core/src/transport/delivery/receipt_verdict.rs
++++ b/core/src/transport/delivery/receipt_verdict.rs
+@@ -48,10 +48,12 @@
+         if slot.3 {
+             return Redeem::Reused;
+         }
+-        slot.3 = true;
+         match expect {
+-            Some(e) if !e.is_empty() && e == slot.2 => Redeem::Room(slot.1.clone()),
+-            _ => Redeem::Misbound,
++            Some(e) if !e.is_empty() && e == slot.2 => {
++                slot.3 = true;
++                Redeem::Room(slot.1.clone())
++            }
++            _ => Redeem::Misbound, // mutant 4454bg: a misbound try leaves the yes unspent
+         }
+     }
+ 

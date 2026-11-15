@@ -271,7 +271,6 @@ src/app/lib/qr-image.ts	GLUE	0	platform: PNG download
 src/app/lib/qr-picture.ts	GLUE	0	platform: QR from image
 src/app/lib/qr-scanner.ts	GLUE	0	platform: camera
 src/app/lib/random-id.ts	GLUE	0	platform: ids
-src/app/lib/receipt-verdict.ts	MIXED	50	to move: receipt due rules, stored-yes binding
 src/app/lib/recipe-from-text.ts	LOGIC	60	to move: recipe parsing from OCR text (class unsure)
 src/app/lib/recipe-import.ts	MIXED	120	to move: schema.org recipe extraction, ingredient parsing
 src/app/lib/reject-templates.ts	MIXED	25	to move: template store, max length
