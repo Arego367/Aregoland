@@ -10,6 +10,10 @@
 //     4913 it stayed „Angenommen" with the slot free again. Only the request
 //     whose slot it was; an old accepted request without a slot only when the
 //     member holds no booking in the template any more.
+//  3. Over the line the moderator refuses a Gast's book_slot and
+//     submit_request (and sends the empty view back); a member's go through.
+//  4. „1 freier Slot“: spaces.bookingFreeSlots carries _one/_other in all 27
+//     languages, and each says the number.
 //
 // Measured mutant (shipped: tests/mutants/tests/booking-guest-cancel.smoke.mjs.patch):
 // `forViewers` hands every member the core's view, Gast or not
@@ -112,6 +116,45 @@ const tmpl = JSON.parse(store.get("aregoland_booking_templates"))[0];
 const res = await sync.cancelSlotAsMember("h1", tmpl, "s3", MEM);
 ok(res.ok && status("r9") === "cancelled", "2: the member's own cancellation sets its request at once");
 ok(sent.some((d) => d?.message?.kind === "cancel_slot"), "2: and the cancellation goes to the moderator");
+
+// ── 3 ── the moderator over the line: a Gast neither books nor requests.
+// This device is the moderator (page identity = MOD, no Haus profile bound).
+const { exportKeyPairAsJWK } = await import("../src/app/auth/crypto.ts");
+const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+const jwk = await exportKeyPairAsJWK(pair);
+store.set("aregoland_identity", JSON.stringify({ deviceId: MOD, displayName: "Mod", publicKeyJwk: jwk.publicKeyJwk, privateKeyJwk: jwk.privateKeyJwk, keyType: "jwk", createdAt: "2026-11-14T00:00:00Z" }));
+const { hausIdentity } = await import("../src/app/lib/identities/haus-identity.ts");
+ok(hausIdentity("h1")?.deviceId === MOD, "3: this device answers in the Haus as the moderator");
+const slotOf = (id) => JSON.parse(store.get("aregoland_booking_templates"))[0].slots.find((s) => s.id === id);
+store.set("aregoland_booking_requests", "[]");
+sent.length = 0;
+await sync.handleBookingRelay({ kind: "book_slot", spaceId: "h1", templateId: "t1", slotId: "s1", memberId: GAST });
+ok(slotOf("s1").status === "free" && !slotOf("s1").bookedBy, "3: a Gast's book_slot books nothing");
+const toGast = sent.find((d) => d?.targetUserId === GAST);
+ok(toGast?.message?.kind === "sync" && toGast.message.templates.length === 0 && toGast.message.requests.length === 0, "3: the Gast gets the empty view back");
+ok(sent.find((d) => d?.targetUserId === MEM)?.message?.templates?.length === 1, "3: the member still gets the full view");
+ok(!sent.some((d) => d?.message?.kind === "sync" && d.message.templates.some((t) => t.slots.some((x) => x.bookedBy === GAST))), "3: no view carries a Gast booking");
+await sync.handleBookingRelay({ kind: "submit_request", spaceId: "h1", request: { id: "rg", templateId: "t1", requestedBy: GAST, status: "pending", createdAt: "x" } });
+ok(!loadRequests().some((r) => r.id === "rg"), "3: a Gast's submit_request stores no request");
+await sync.handleBookingRelay({ kind: "book_slot", spaceId: "h1", templateId: "t1", slotId: "s1", memberId: MEM });
+ok(slotOf("s1").bookedBy === MEM, "3: a member with a role books over the same line");
+await sync.handleBookingRelay({ kind: "submit_request", spaceId: "h1", request: { id: "rm", templateId: "t1", requestedBy: MEM, status: "pending", createdAt: "x" } });
+ok(loadRequests().some((r) => r.id === "rm"), "3: and her request is stored");
+
+// ── 4 ── the plural: „1 freier Slot", and two forms in every language.
+const { produktionsInstanz, roheSprachdatei } = await import("./i18n-production-bundle.mjs");
+const LANGS = ["ar", "bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "hr", "hu", "it", "lt", "lv", "mt", "nl", "no", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "uk"];
+const i18n = await produktionsInstanz(LANGS);
+ok(i18n.t("spaces.bookingFreeSlots", { count: 1, lng: "de" }) === "1 freier Slot", "4: de reads „1 freier Slot“");
+ok(i18n.t("spaces.bookingFreeSlots", { count: 3, lng: "de" }) === "3 freie Slots", "4: de reads „3 freie Slots“");
+ok(i18n.t("spaces.bookingFreeSlots", { count: 1, lng: "en" }) === "1 free slot", "4: en reads „1 free slot“");
+const noForms = LANGS.filter((l) => {
+  const sp = roheSprachdatei(l).spaces ?? {};
+  return typeof sp.bookingFreeSlots_one !== "string" || typeof sp.bookingFreeSlots_other !== "string" || "bookingFreeSlots" in sp;
+});
+ok(noForms.length === 0, `4: every language has _one and _other and no endingless text${noForms.length ? ` (missing: ${noForms.join(",")})` : ""}`);
+const raw = LANGS.filter((l) => [1, 2, 5, 21].some((n) => !String(i18n.t("spaces.bookingFreeSlots", { count: n, lng: l })).includes(String(n))));
+ok(raw.length === 0, `4: every language says the number for 1, 2, 5, 21${raw.length ? ` (not: ${raw.join(",")})` : ""}`);
 
 if (fails) { console.log(`\n${fails} check(s) failed`); process.exit(1); }
 console.log("\nall checks passed");
