@@ -166,6 +166,8 @@ import { chatReadTravels, readMarkOf } from '@/app/lib/chat-read-sync';
 import { housesNotMirrored, ownHouseTravels, scanOwnHouses } from '@/app/lib/own-house-mirror';
 import { deriveRoomId } from '@/app/auth/share';
 import { buildCarry } from '@/app/lib/nest/nest-carry-send';
+import { fetchTransitBytes, reconcileTransit, TRANSIT_FOLDER_ID, type TransitNest } from '@/app/lib/nest/nest-transit';
+import type { DeliveryOrder } from '@/app/lib/delivery-queue';
 import { nestCarrySignedData } from '@/app/lib/nest/nest-carry-receive';
 import { getOwnNestCard } from '@/app/lib/nest/nest-card';
 import { dropLocal, lastLocalWriteRejection, localKey, localKeyReach, measureLocalStore, readLocal, writeLocal } from '@/app/lib/local-store';
@@ -723,9 +725,54 @@ const fileOrders = scenarioOf({
  * `seal` — a packet for a made-up device (a fresh key, never stored) opens
  * only with that device's key, names that device and holds exactly the packet;
  * the signature over it is this device's; `tamper` — the same signature does
- * not hold for a changed packet or another target. Nothing is sent, nothing
- * is parked.
+ * not hold for a changed packet or another target. `transit` (4355w, 10.65,
+ * on every device): a made-up waiting file of this device goes up to an
+ * in-memory Nest once, named under its order's id in the hidden folder; it
+ * comes back for its hash and not for another; once its order is gone the
+ * entry goes and the Nest frees the bytes — what to put up and take out is
+ * this device's core (`transitPlan`). Nothing is sent, nothing is parked.
  */
+/** 4355w: one waiting file through a made-up Nest held in memory (the folder door's shape, 10.64/10.65). */
+async function transitRound(me: string): Promise<void> {
+  const objects = new Map<string, Blob>();
+  const folder = new Map<string, { path: string; hash: string; size: number; mtime: number }>();
+  const named = (h: string) => [...folder.values()].some((e) => e.hash === h);
+  const hex = async (b: Uint8Array<ArrayBuffer>) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', b)), (x) => x.toString(16).padStart(2, '0')).join('');
+  const t: TransitNest = {
+    getEndpoints: () => [{ url: 'http://testlauf.nest' }] as unknown as ReturnType<TransitNest['getEndpoints']>,
+    folderEntries: async (_u, id) => (id === TRANSIT_FOLDER_ID ? [...folder.values()].map((e) => ({ ...e })) : []) as never,
+    folderUpload: async (_u, job) => { objects.set(job.hash, job.blob); return true; },
+    folderChange: (async (_u: string, _id: string, patch: { put?: { path: string; hash: string; size: number; mtime: number }[]; remove?: string[] }) => {
+      let put = 0; let removed = 0;
+      for (const e of patch.put ?? []) if (objects.has(e.hash)) { folder.set(e.path, { ...e }); put++; }
+      for (const p of patch.remove ?? []) if (folder.delete(p)) removed++;
+      for (const h of [...objects.keys()]) if (!named(h)) objects.delete(h); // unnamed, unpinned → freed
+      return { put, removed, missing: [], refused: [] };
+    }) as unknown as TransitNest['folderChange'],
+    folderDownload: async (_u, hash) => {
+      const b = objects.get(hash);
+      return b && (await hex(new Uint8Array(await b.arrayBuffer()))) === hash ? b : null;
+    },
+  };
+  const bytes = new TextEncoder().encode(`testlauf 4355w ${Date.now()}`);
+  const hash = await hex(bytes);
+  const orderId = 'testlauf-b|testlauf-4355w';
+  const order = { id: orderId, createdBy: me, order: { mediaId: 'testlauf-medium', hash, size: bytes.length, fileMime: 'text/plain' } } as unknown as DeliveryOrder;
+  let gone = false;
+  const pot = { fileOrders: () => [order], me: () => me, gone: (id: string) => gone && id === orderId, bytes: async () => new Blob([bytes]) };
+  const first = await reconcileTransit(t, pot);
+  if (first.put !== 1 || !folder.has(orderId)) throw new Error(`die wartende Datei ging nicht genau einmal unter ihrem Auftrag hoch (put ${first.put})`);
+  const again = await reconcileTransit(t, pot);
+  const sizes = () => ({ entries: folder.size, held: objects.size });
+  if (again.put !== 0 || sizes().entries !== 1) throw new Error('eine zweite Runde legte die Datei noch einmal hoch');
+  const back = await fetchTransitBytes(t, hash);
+  if (!back || (await hex(new Uint8Array(await back.arrayBuffer()))) !== hash) throw new Error('die Bytes kamen für ihre Prüfsumme nicht zurück');
+  if (await fetchTransitBytes(t, '0'.repeat(64))) throw new Error('für eine fremde Prüfsumme kamen Bytes');
+  gone = true;
+  const out = await reconcileTransit(t, pot);
+  if (out.removed !== 1 || sizes().entries !== 0 || sizes().held !== 0) throw new Error('nach dem Empfang blieb der Eintrag oder die Datei im Nest');
+}
+
 const nestCarry = scenarioOf({
   id: 'connection.nest-carry',
   timeoutMs: 30_000,
@@ -739,6 +786,7 @@ const nestCarry = scenarioOf({
       const foreign = await buildCarry({ roomId: 'testlauf-a:testlauf-b', target: 'testlauf-b', tag: 'testlauf', payload: 'x', targetJwk: me.publicKeyJwk });
       if (foreign) throw new Error('ein Paket auf einer fremden Leitung wurde getragen');
     });
+    await ctx.step('transit', () => transitRound(me.deviceId));
     // 4355o: say why seal/tamper did not run — a green with only `none` is no proof of the carry.
     const notHere = !getOwnNestCard() ? 'no own Nest entered on this device' : requiresTouchToSign(me) ? 'the identity needs a touch to sign' : null;
     if (notHere) {

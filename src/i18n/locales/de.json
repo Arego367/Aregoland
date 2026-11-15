@@ -9517,6 +9517,15 @@
             "drop": "Test-Ordner aus dem Nest entfernen"
           }
         },
+        "nest-carry": {
+          "title": "Nest trägt wartende Sendungen",
+          "steps": {
+            "none": "Nichts an mich selbst oder auf fremder Leitung",
+            "seal": "Paket öffnet nur beim Ziel und ist unterschrieben",
+            "tamper": "Geändertes Paket fällt durch",
+            "transit": "Wartende Datei einmal ins Nest, nach Empfang wieder raus"
+          }
+        },
         "native-store": {
           "title": "Gerätespeicher der App",
           "steps": {
