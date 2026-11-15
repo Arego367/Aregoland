@@ -14,6 +14,9 @@
 # restart as a weak phone - 2 GB of memory and 2 cores (`-memory 2048 -cores
 # 2` on its command line), the weakest device the test apps run on; `strong`
 # takes the two flags off again. Every later `cold` keeps what it runs with.
+# 4956: every restart with the process (cold/weak/strong) also passes the
+# host's IPv4 DNS servers that answer as `-dns-server`, so a dead first
+# server on the laptop no longer takes the emulator's DNS with it.
 # Waits up to 15 minutes for Android's boot-completed, then a screenshot.
 param([string]$Serial = '', [string]$Mode = '')
 $ErrorActionPreference = 'Continue'
@@ -55,6 +58,26 @@ if ($Mode -eq 'cold' -or $Mode -eq 'weak' -or $Mode -eq 'strong') {
 		$cmd = ($cmd -replace '\s-memory\s+\d+', '' -replace '\s-cores\s+\d+', '').TrimEnd()
 		if ($Mode -eq 'weak') { $cmd = "$cmd -memory 2048 -cores 2" }
 	}
+	# 4956: the emulator resolves through the host's DNS servers, and on 15.11
+	# the laptop's first one (Ethernet, 192.168.178.53) did not answer at all
+	# while the router (192.168.178.1) answered in 4 ms. Windows itself falls
+	# back, so the browser roles stayed green; emulator-5554 lost DNS for hours
+	# and Google's push connection with it (wake-self red, wake-ups 7 minutes
+	# late) - and even with the router listed second, Android did not fall
+	# back. So every restart from here hands the emulator only the host's IPv4
+	# DNS servers that answer a lookup right now (all of them if none does).
+	$dnsAll = @(Get-DnsClientServerAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+		Where-Object { $_.ServerAddresses } | ForEach-Object { $_.ServerAddresses } |
+		Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+$' -and $_ -notmatch '^127\.' } | Select-Object -Unique)
+	$dns = @($dnsAll | Where-Object {
+		$ok = Resolve-DnsName 'dev.aregoland.eu' -Server $_ -Type A -DnsOnly -QuickTimeout -ErrorAction SilentlyContinue
+		"dns $_ answers: $([bool]$ok)" | Out-Host
+		[bool]$ok
+	} | Select-Object -First 4)
+	if ($dns.Count -eq 0) { $dns = @($dnsAll | Select-Object -First 4) }
+	if ($dns.Count -gt 0) {
+		$cmd = ($cmd -replace '\s-dns-server\s+\S+', '').TrimEnd() + ' -dns-server ' + ($dns -join ',')
+	}
 	"$Mode restart of $avd ($Serial): $cmd"
 	AdbTimed @('-s', $Serial, 'emu', 'kill') | Out-Null
 	$gone = (Get-Date).AddSeconds(60)
@@ -86,6 +109,13 @@ if (-not $booted) { "emulator-reboot: $Serial did not finish booting within 15 m
 Start-Sleep -Seconds 20
 AdbTimed @('-s', $Serial, 'shell', 'input', 'keyevent', '224') | Out-Null
 AdbTimed @('-s', $Serial, 'shell', 'wm', 'dismiss-keyguard') | Out-Null
+# 4956: the test app does not come back by itself after a boot, and its role
+# stayed silent (kind, 15.11 21:35Z). Bring it to the front if installed.
+if (AdbTimed @('-s', $Serial, 'shell', 'pm', 'path', 'eu.aregoland.app.test')) {
+	AdbTimed @('-s', $Serial, 'shell', 'monkey', '-p', 'eu.aregoland.app.test', '-c', 'android.intent.category.LAUNCHER', '1') | Out-Null
+	"test app started"
+	Start-Sleep -Seconds 15
+}
 Start-Sleep -Seconds 3
 $f = Join-Path $env:KZ_RESULT "after-reboot-$Serial.png"
 AdbTimed @('-s', $Serial, 'shell', 'screencap', '-p', '/sdcard/kz-screen.png') | Out-Null
