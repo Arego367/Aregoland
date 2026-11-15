@@ -2114,8 +2114,11 @@ const alltagBar = scenarioOf({
       want(week.first, '30.10.', 'Woche, erster Tag');
       want(barWeek('de', [a]).span, '30.10.', 'Woche mit einem Tag');
       // 4927: the steps the date grows through, longest first.
+      // Engines differ in the spaces of a date (Chromium's `formatRange` puts thin
+      // spaces around „–", Node plain ones): compare with every space as one.
+      const flat = (x: string) => x.replace(/\s+/gu, ' ');
       const same = (got: readonly string[], soll: readonly string[], was: string) => {
-        if (got.join(' | ') !== soll.join(' | ')) throw new Error(`${was}: „${got.join('" · „')}" statt „${soll.join('" · „')}"`);
+        if (got.map(flat).join(' | ') !== soll.map(flat).join(' | ')) throw new Error(`${was}: „${got.join('" · „')}" statt „${soll.join('" · „')}"`);
       };
       const at = { day: a, shown: [a, new Date(2026, 9, 31), b], month: a };
       same(barSteps('de', 'day', at), [
@@ -2123,13 +2126,13 @@ const alltagBar = scenarioOf({
       ], 'Tag');
       same(barSteps('de', 'month', at), ['Oktober 2026', 'Oktober 26', 'Okt. 26'], 'Monat');
       const ladder = barSteps('de', 'week', at);
-      if (ladder[0] !== 'Freitag, 30. Oktober – Sonntag, 1. November 2026') throw new Error(`Woche, längste Stufe: „${ladder[0]}"`);
+      if (flat(ladder[0]) !== 'Freitag, 30. Oktober – Sonntag, 1. November 2026') throw new Error(`Woche, längste Stufe: „${ladder[0]}"`);
       same(ladder.slice(-3), ['30.10.–01.11.', '30. Okt.', '30.10.'], 'Woche, letzte Stufen');
       same(barSteps('de', 'week', { ...at, shown: [a] }), barSteps('de', 'day', at), 'Woche mit einem Tag');
       for (const [was, steps] of [['Tag', barSteps('en', 'day', at)], ['Woche', ladder]] as const) {
         if (new Set(steps).size !== steps.length) throw new Error(`${was}: eine Stufe doppelt`);
       }
-      if (barSteps('en', 'day', at)[0] !== 'Friday, October 30, 2026') throw new Error(`English, Tag: „${barSteps('en', 'day', at)[0]}"`);
+      if (flat(barSteps('en', 'day', at)[0]) !== 'Friday, October 30, 2026') throw new Error(`English, Tag: „${barSteps('en', 'day', at)[0]}"`);
       if (PICKER_WEEK_ROWS !== 6) throw new Error(`Datum wählen hält ${PICKER_WEEK_ROWS} Wochen-Zeilen statt 6`);
       // 4927o: the ‹ › arrows are the first rungs — with every growth step —,
       // then the same dates without arrows down to the numeric form.
