@@ -1692,6 +1692,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [confirmDeleteRoleId, setConfirmDeleteRoleId] = useState<string | null>(null);
   // 2957am: deleting a chat takes its history from every member — asked first.
   const [confirmDeleteChannelId, setConfirmDeleteChannelId] = useState<string | null>(null);
+  const [confirmDeletePostId, setConfirmDeletePostId] = useState<string | null>(null);
   // Absage an EINER Kachel der Haus-Suche (Beitreten ohne Konto, Kalender-Abo
   // hat nicht geklappt). Sie steht an der Kachel, an der getippt wurde, und
   // bleibt dort — dasselbe Muster wie der Grund einer geschlossenen Anfrage.
@@ -4982,7 +4983,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         members: fresh.members.map(m => m.deviceId === changed.deviceId
           ? { ...m, role: changed.role, roles: changed.roles, roleGrant: changed.roleGrant, updatedAt: changed.updatedAt }
           : m),
-        ...(addPost ? { posts: [...(fresh.posts ?? []), addPost] } : {}),
+        // 4959b: newest on top, like every other new post.
+        ...(addPost ? { posts: [addPost, ...(fresh.posts ?? [])] } : {}),
       };
     }, { gossip: true });
     return after && box.before ? { before: box.before, after } : null;
@@ -11427,7 +11429,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // Handlern (canReactInSpace) sichert den P2P-Sync-Pfad zusätzlich ab.
               const canReact = !!identity && (!selectedSpace.restrictReactions || memberGrantsPerm(myMember, selectedSpace.customRoles, "reactNews"));
               // 1171a: Vorraum-Filter — Gäste sehen nur Posts mit `public: true`.
-              const allPosts = (selectedSpace.posts ?? []).filter(p => canSeeContent(myRoles, p));
+              // 4959b: newest on top by createdAt — the stored order differs by
+              // device (local writes vs. the house sync's union merge), so the
+              // feed never trusts it.
+              const postTime = (p: { createdAt: string }) => { const ms = Date.parse(p.createdAt); return Number.isFinite(ms) ? ms : 0; };
+              const allPosts = (selectedSpace.posts ?? []).filter(p => canSeeContent(myRoles, p)).sort((x, y) => postTime(y) - postTime(x));
               // 213e (Variante B): Der Typ-Filter wirkt auch auf angepinnte Beiträge.
               // Anpinnen ist eine Sortier-Eigenschaft (oben), keine Sichtbarkeits-Garantie
               // gegen einen aktiven Filter. Bei aktivem Filter werden Pins eines anderen Typs
@@ -11700,7 +11706,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           {canManagePost && (
                             <>
                               <Button onClick={() => handleTogglePin(post.id)} aria-pressed={post.pinned} variant={post.pinned ? "soft" : "ghost"} tone="accent" size="icon"><span className="sr-only">{post.pinned ? t('spaces.unpinAria') : t('spaces.pinAria')}</span><Pin size={14} aria-hidden="true" /></Button>
-                              <button onClick={() => handleDeletePost(post.id)} aria-label={t('common.delete')} className="text-xs text-fg-muted hover:text-danger ms-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"><Trash2 size={14} aria-hidden="true" /></button>
+                              <button onClick={() => setConfirmDeletePostId(post.id)} aria-label={t('common.delete')} className="text-xs text-fg-muted hover:text-danger ms-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"><Trash2 size={14} aria-hidden="true" /></button>
+                              {/* 4959b: a removed post goes for every member — asked first (0.1.8). */}
+                              <ConfirmDialog
+                                open={confirmDeletePostId === post.id}
+                                onOpenChange={(o) => { if (!o) setConfirmDeletePostId(null); }}
+                                title={t('spaces.postDeleteConfirmTitle')}
+                                description={t('spaces.postDeleteConfirmBody')}
+                                confirmLabel={t('common.delete')}
+                                cancelLabel={t('common.cancel')}
+                                variant="delete"
+                                onConfirm={() => {
+                                  setConfirmDeletePostId(null);
+                                  handleDeletePost(post.id);
+                                }}
+                              />
                             </>
                           )}
                         </div>

@@ -6975,6 +6975,8 @@
     "roleDeleteConfirmBody": "Wer diese Rolle hat, wird wieder Gast, und die Rolle verschwindet aus allen Kanälen. Das lässt sich nicht rückgängig machen.",
     "chatDeleteConfirmTitle": "Chat „{{name}}“ löschen?",
     "chatDeleteConfirmBody": "Der Chat verschwindet mit seinem Verlauf bei allen Mitgliedern. Das lässt sich nicht rückgängig machen.",
+    "postDeleteConfirmTitle": "Beitrag löschen?",
+    "postDeleteConfirmBody": "Der Beitrag verschwindet bei allen Mitgliedern.",
     "membersOfRoom": "Mitglieder von „{{name}}“",
     "membersShowAll": "Alle zeigen",
     "appearance": "Erscheinungsbild",
