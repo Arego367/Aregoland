@@ -111,6 +111,10 @@ pub const SCENARIOS: &[Row] = &[
     // 4234 (card 11 11.31): the times as a chain, a double lesson split on one
     // day, holidays computed on the device, sick days, links — local only.
     row("family.timetable-chain", "family", &[], &["11.31", "11.59"], &["chain", "split", "free", "sick", "links", "gone"], None),
+    // 4938 (card 11 11.31): „Duplizieren" — a copy into the same group is named
+    // „(Kopie)" and takes everything along, one into another group keeps its
+    // name — local only, the test plans dropped at the end.
+    row("family.timetable-copy", "family", &[], &["11.31"], &["same", "elsewhere", "gone"], None),
     // 4650 (card 6 6.11): „Krank" only with its consent per report, the board
     // names it only then — local only, a test house no device knows.
     row("house.absence-sick-consent", "house", &[], &["6.11"], &["refused", "consented", "unstated", "gone"], None),

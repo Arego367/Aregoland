@@ -964,6 +964,81 @@ export function createTimetablePlan(
   }));
 }
 
+/**
+ * 4938: „Duplizieren" — the draft „Stundenplan anlegen" opens with: name,
+ * source and alternating weeks of `source`, and what the copy takes along —
+ * subjects, the own times (chain head and rows), the own lessons, free days,
+ * holiday state with its „Doch Schule" days, and the links. Nothing taken from
+ * a house (`src: "space"`), no photo, no sick days: those belong to the plan
+ * they were set on. The draft is only a value; {@link createTimetableFromDraft}
+ * lays it down.
+ */
+export function timetableCopyDraft(source: TimetablePlan, targetGroupId: string, name: string, me: string): TimetablePlan {
+  const head = chainOf(source).head;
+  return {
+    id: "",
+    groupId: targetGroupId,
+    name,
+    nameUpdatedAt: "",
+    source: source.source,
+    alternating: source.alternating,
+    ...(source.weekAnchor ? { weekAnchor: source.weekAnchor } : {}),
+    settingsUpdatedAt: "",
+    slots: eigeneSlots(source).map(({ src: _src, ...x }) => ({ ...x, updatedAt: "" })),
+    lessons: source.lessons
+      .filter((l) => !l.removed && (l.src ?? "own") === "own")
+      .map(({ status: _s, substituteTeacher: _t, substituteRoom: _r, statusNote: _n, ...l }) => ({ ...l, updatedAt: "" })),
+    subjects: (source.subjects ?? []).filter((x) => !x.removed && x.name?.trim()).map((x) => ({ ...x, updatedAt: "" })),
+    freeDays: liveFreeDays(source).map((d) => ({ ...d, updatedAt: "" })),
+    schoolDays: (source.schoolDays ?? []).map((d) => ({ ...d, updatedAt: "" })),
+    links: liveLinks(source).map((l) => ({ ...l, updatedAt: "" })),
+    holidayState: source.holidayState ?? "",
+    chainStart: head.start,
+    lessonMinutes: head.lessonMinutes,
+    createdBy: me,
+    createdAt: "",
+  };
+}
+
+/**
+ * Lays a draft of „Stundenplan anlegen" down as a new plan (4234; 4938 also
+ * for a copy): first the plan with its times, then source, subjects, lessons,
+ * holidays, free days and links, each one write. `null` = the plan itself was
+ * not stored (1409g: nothing stored ⇒ nothing fanned out); a later piece that
+ * is refused leaves the plan with what came before it.
+ */
+export function createTimetableFromDraft(
+  draft: TimetablePlan,
+  name: string,
+  me: { deviceId: string },
+  weekAnchor?: TimetableWeekAnchor,
+): TimetablePlan | null {
+  let neu = createTimetablePlan(draft.groupId, name, me, {
+    alternating: draft.alternating,
+    weekAnchor,
+    slots: draft.slots,
+    chain: { start: draft.chainStart ?? "08:00", lessonMinutes: draft.lessonMinutes ?? DEFAULT_LESSON_MINUTES },
+  });
+  if (!neu) return null;
+  const id = neu.id;
+  const weiter = (x: TimetablePlan | null) => { if (x) neu = x; };
+  if (draft.source !== "own") weiter(setTimetableSettings(id, { source: draft.source }));
+  for (const s of draft.subjects ?? []) weiter(setTimetableSubject(id, { id: s.id, name: s.name, symbol: s.symbol, color: s.color, bring: s.bring, links: s.links }));
+  for (const l of draft.lessons) {
+    weiter(setTimetableLesson(id, {
+      weekday: l.weekday, slotId: l.slotId, subject: l.subject,
+      ...(l.week ? { week: l.week } : {}), ...(l.part ? { part: l.part } : {}),
+      ...(l.room ? { room: l.room } : {}), ...(l.teacher ? { teacher: l.teacher } : {}),
+      ...(l.bring?.length ? { bring: l.bring } : {}),
+    }));
+  }
+  if (draft.holidayState) weiter(setTimetableHolidays(id, draft.holidayState));
+  for (const d of draft.schoolDays ?? []) weiter(setTimetableSchoolDay(id, d.date, d.school));
+  for (const d of liveFreeDays(draft)) weiter(setTimetableFreeDay(id, { id: d.id, kind: d.kind, name: d.name, from: d.from, to: d.to }));
+  for (const l of liveLinks(draft)) weiter(setTimetableLink(id, { id: l.id, name: l.name, url: l.url }));
+  return neu;
+}
+
 /** Namen des Plans ändern. */
 export function renameTimetablePlan(planId: string, name: string): TimetablePlan | null {
   return written(circleAct<string | null>("groupTimetable", { op: "rename", planId, name }));

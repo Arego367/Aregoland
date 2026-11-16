@@ -214,6 +214,7 @@ import {
   loadTimetablePlans,
   schoolDayOf,
   showTimetablePlan,
+  timetableCopyDraft,
   timetablePlanCount,
   announceTimetablePlan,
   type TimetablePlan,
@@ -2111,7 +2112,15 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // von selbst und der Kreis steht wieder da.
   const openGroup = openGroupId ? allGroups.find((c) => c.id === openGroupId) ?? null : null;
   // 1490bc: a different group (or none) — the window „Alle Momente" belongs to the one it was opened in.
-  useEffect(() => { setMomentsWindowOpen(false); setTimetablePage(null); }, [openGroupId]);
+  // 4938: a copy created in another group opens that group's „Plan bearbeiten" —
+  // the page waits here across the switch of the open group.
+  const pendingTimetablePage = useRef<TimetablePageOpen | null>(null);
+  useEffect(() => {
+    setMomentsWindowOpen(false);
+    const next = pendingTimetablePage.current;
+    pendingTimetablePage.current = null;
+    setTimetablePage(next && next.groupId === openGroupId ? next : null);
+  }, [openGroupId]);
   // 1490bc: the open group's moments in the cold archive. Read when the group
   // opens and again, a moment later, when the feed changed — the drain moves
   // moments there on a write — or an archived moment changed here. Only while a
@@ -2375,25 +2384,60 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const renderTimetablePage = (chat: PersistedChat, open: TimetablePageOpen): ReactNode => {
     const gMyId = kreisDeviceId(chat.id) ?? "";
     const gOwn = ownDeviceIdsIn(chat.id);
-    const memberDevicesWithMe = Array.from(groupRecipientDevicesById[chat.id] ?? new Set<string>());
     const ended = endedGroupIds.has(chat.id) || !gMyId;
-    const plan = open.planId ? loadTimetablePlans(chat.id).find((p) => p.id === open.planId) ?? null : null;
+    const plans = loadTimetablePlans(chat.id);
+    const plan = open.planId ? plans.find((p) => p.id === open.planId) ?? null : null;
     const mine = !!plan && (plan.createdBy === gMyId || gOwn.has(plan.createdBy));
+    // 4938: where „Duplizieren" may go — every group in which this device may
+    // add (its keys are here and it has not ended), this one among them.
+    const copyTargets = allGroups
+      .filter((g) => !endedGroupIds.has(g.id) && !!kreisDeviceId(g.id))
+      .map((g) => ({ groupId: g.id, name: g.name }));
+    // „Anlegen" of a copy: the draft from the source plan, in the target group,
+    // under this device's id there. Same group → „{name} (Kopie)".
+    const copySource = open.copyFrom ? plans.find((p) => p.id === open.copyFrom!.planId) ?? null : null;
+    const copyGroupId = copySource ? open.copyFrom!.targetGroupId : chat.id;
+    const draft = copySource
+      ? timetableCopyDraft(
+        copySource,
+        copyGroupId,
+        copyGroupId === chat.id ? `${copySource.name} ${t("calendar.copySuffix")}` : copySource.name,
+        kreisDeviceId(copyGroupId) ?? "",
+      )
+      : undefined;
+    const announceIn = (p: TimetablePlan | null) =>
+      announceTimetablePlan(p, Array.from(groupRecipientDevicesById[p?.groupId ?? chat.id] ?? new Set<string>()));
     return (
       <GroupTimetablePage
-        key={`timetable-${chat.id}-${open.planId ?? "new"}`}
+        key={`timetable-${chat.id}-${open.planId ?? "new"}-${open.copyFrom ? `copy-${open.copyFrom.planId}-${open.copyFrom.targetGroupId}` : ""}`}
         open={open}
         plan={plan}
-        myDeviceId={gMyId}
+        draft={draft}
+        plans={plans}
+        myDeviceId={draft ? kreisDeviceId(copyGroupId) ?? "" : gMyId}
         canEdit={canContribute && !ended}
         canRemove={mine}
         today={schoolDayOf(heutigerTag())}
-        onAnnounce={(p) => announceTimetablePlan(p, memberDevicesWithMe)}
-        onClose={(createdId) => {
-          if (createdId) showTimetablePlan(chat.id, createdId);
-          setTimetablePage(null);
+        copyTargets={copyTargets}
+        onAnnounce={announceIn}
+        onClose={(created) => {
+          if (!created) { setTimetablePage(null); return; }
+          // 4938: after „Anlegen" the new plan's „Plan bearbeiten" opens — in
+          // the group it was created in (a copy may have gone to another).
+          showTimetablePlan(created.groupId, created.id);
+          const next: TimetablePageOpen = { groupId: created.groupId, planId: created.id, card: null };
+          if (created.groupId === chat.id) { setTimetablePage(next); return; }
+          pendingTimetablePage.current = next;
+          setOpenGroupId(created.groupId);
         }}
-        onNewPlan={() => setTimetablePage({ groupId: chat.id, planId: null, card: "plan" })}
+        onOpenPlan={(planId) => {
+          if (planId) showTimetablePlan(chat.id, planId);
+          setTimetablePage({ groupId: chat.id, planId, card: null });
+        }}
+        onCopy={(targetGroupId) => {
+          if (!plan) return;
+          setTimetablePage({ groupId: chat.id, planId: null, card: null, copyFrom: { planId: plan.id, targetGroupId } });
+        }}
       />
     );
   };

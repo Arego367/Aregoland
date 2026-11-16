@@ -105,6 +105,15 @@ export const FACH_BILDER: [string, string][] = [
   ["🌱", "Plant"], ["🏊", "Swim"], ["💬", "Speech"], ["🕊️", "Dove"], ["🌿", "Leaf"],
   ["🧲", "Magnet"], ["🧪", "Flask"], ["🏛️", "Columns"], ["🌍", "Globe"], ["⚖️", "Scales"],
   ["💻", "Computer"], ["🔨", "Hammer"], ["🎭", "Masks"], ["📘", "Notebook"], ["🧮", "Abacus"],
+  // 4938 (Aras Q812): forty more, after today's twenty.
+  ["✏️", "Pencil"], ["📐", "SetSquare"], ["📏", "Ruler"], ["🔬", "Microscope"], ["⚡", "Lightning"],
+  ["🗺️", "Map"], ["📜", "Scroll"], ["🔤", "Letters"], ["🗣️", "Talk"], ["🎹", "Piano"],
+  ["🎻", "Violin"], ["🖌️", "Brush"], ["🧵", "Yarn"], ["🍳", "Pan"], ["🤸", "Gymnastics"],
+  ["🏃", "Running"], ["🎓", "GradCap"], ["📚", "Books"], ["🧠", "Brain"], ["📈", "Chart"],
+  ["🩺", "Stethoscope"], ["⚙️", "Gear"], ["🏗️", "Crane"], ["🤖", "Robot"], ["🧬", "Dna"],
+  ["🔭", "Telescope"], ["🗳️", "BallotBox"], ["💶", "Banknote"], ["✍️", "Writing"], ["♟️", "Chess"],
+  ["🦠", "Microbe"], ["🌋", "Volcano"], ["🖥️", "Screen"], ["🎬", "Clapper"], ["📷", "Camera"],
+  ["📝", "Notepad"], ["🏫", "School"], ["🎸", "Guitar"], ["🥁", "Drum"], ["🏀", "Basketball"],
 ];
 
 /**

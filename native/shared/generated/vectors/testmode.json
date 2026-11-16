@@ -26473,6 +26473,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.timetable-copy",
+            "st": "reihe"
+          },
+          {
             "id": "family.guardian-delivery",
             "st": "reihe"
           },
@@ -27114,6 +27118,10 @@
           },
           {
             "id": "family.timetable-chain",
+            "st": "reihe"
+          },
+          {
+            "id": "family.timetable-copy",
             "st": "reihe"
           },
           {
@@ -27798,6 +27806,10 @@
           },
           {
             "id": "family.timetable-chain",
+            "st": "reihe"
+          },
+          {
+            "id": "family.timetable-copy",
             "st": "reihe"
           },
           {
@@ -28446,6 +28458,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.timetable-copy",
+            "st": "reihe"
+          },
+          {
             "id": "family.child-setup",
             "st": "reihe"
           },
@@ -29076,6 +29092,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.timetable-copy",
+            "st": "reihe"
+          },
+          {
             "id": "family.child-setup",
             "st": "reihe"
           },
@@ -29226,6 +29246,7 @@
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.timetable-chain",
+          "family.timetable-copy",
           "family.guardian-delivery",
           "family.child-calendar-invite",
           "family.group-timetable",
@@ -29354,6 +29375,7 @@
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.timetable-chain",
+          "family.timetable-copy",
           "family.guardian-delivery",
           "family.child-calendar-invite",
           "family.group-timetable",
@@ -29489,6 +29511,7 @@
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.timetable-chain",
+          "family.timetable-copy",
           "family.child-setup",
           "family.guardian-delivery",
           "family.child-calendar-invite",
@@ -29632,6 +29655,7 @@
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.timetable-chain",
+          "family.timetable-copy",
           "family.child-setup",
           "family.guardian-delivery",
           "family.child-calendar-invite",
@@ -29781,6 +29805,7 @@
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.timetable-chain",
+          "family.timetable-copy",
           "family.child-setup",
           "family.guardian-delivery",
           "family.child-calendar-invite",
@@ -31793,6 +31818,19 @@
         "free",
         "sick",
         "links",
+        "gone"
+      ]
+    },
+    {
+      "category": "family",
+      "id": "family.timetable-copy",
+      "needs": [],
+      "sections": [
+        "11.31"
+      ],
+      "steps": [
+        "same",
+        "elsewhere",
         "gone"
       ]
     },

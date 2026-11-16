@@ -25,6 +25,7 @@ import {
   showTimetablePlan,
   setTimetableLesson,
   setTimetableSubject,
+  timetableCopyDraft,
   timetableView,
   type TimetablePlan,
 } from '@/app/lib/group-timetable';
@@ -35,6 +36,8 @@ await import('@/styles/index.css');
 await document.fonts.ready;
 
 export const GROUP = 'testlauf-4123';
+/** 4938: the second group „Duplizieren" can go to. */
+export const OTHER_GROUP = 'testlauf-4123-b';
 const HOST = 'timetable-4123-host';
 let root: Root | null = null;
 
@@ -47,24 +50,35 @@ function Harness({ canEdit }: { canEdit: boolean }) {
   }, []);
   const [page, setPage] = React.useState<TimetablePageOpen | null>(null);
   if (page) {
-    const close = (createdId?: string) => {
-      if (createdId) showTimetablePlan(GROUP, createdId);
-      setPage(null);
+    const close = (created?: { id: string; groupId: string }) => {
       setPlans(loadTimetablePlans(GROUP));
+      // 4938: after „Anlegen" the new plan's „Plan bearbeiten" (the harness
+      // stays on its group; a copy elsewhere just closes the page).
+      if (created) showTimetablePlan(created.groupId, created.id);
+      setPage(created && created.groupId === GROUP ? { groupId: GROUP, planId: created.id, card: null } : null);
     };
+    const source = page.copyFrom ? plans.find((p) => p.id === page.copyFrom!.planId) ?? null : null;
+    const target = page.copyFrom?.targetGroupId ?? GROUP;
+    const draft = source ? timetableCopyDraft(source, target, target === GROUP ? `${source.name} (Kopie)` : source.name, 'testlauf-a') : undefined;
     return React.createElement('div', { className: 'flex flex-col h-full' },
       React.createElement('button', { type: 'button', onClick: () => close(), className: 'p-2 text-sm' }, 'Zurück'),
       React.createElement(GroupTimetablePage, {
-        key: page.planId ?? 'new',
+        key: `${page.planId ?? 'new'}-${page.copyFrom?.targetGroupId ?? ''}`,
         open: page,
         plan: page.planId ? plans.find((p) => p.id === page.planId) ?? null : null,
+        draft,
+        plans,
         myDeviceId: 'testlauf-a',
         canEdit,
         canRemove: true,
         today: schoolDayOf(heutigerTag()),
+        copyTargets: [{ groupId: OTHER_GROUP, name: 'Oma und Opa' }, { groupId: GROUP, name: 'Testfamilie' }],
         onAnnounce: () => {},
         onClose: close,
-        onNewPlan: () => setPage({ groupId: GROUP, planId: null, card: 'plan' }),
+        onOpenPlan: (planId: string | null) => setPage({ groupId: GROUP, planId, card: null }),
+        onCopy: (targetGroupId: string) => {
+          if (page.planId) setPage({ groupId: GROUP, planId: null, card: null, copyFrom: { planId: page.planId, targetGroupId } });
+        },
       }));
   }
   return React.createElement(GroupTimetableSection, {
@@ -147,4 +161,16 @@ export function viewOf(id: string): string {
 export function weekOn(id: string, day: string): string | null {
   const p = loadTimetablePlans(GROUP).find((x) => x.id === id);
   return p ? anchoredWeek(p, day) : null;
+}
+
+/** 4938: the plans of a group by name and what came along — for the copy. */
+export function plansIn(groupId: string): { name: string; lessons: string[]; subjects: string[]; slots: number; links: string[]; holidayState: string }[] {
+  return loadTimetablePlans(groupId).map((p) => ({
+    name: p.name,
+    lessons: p.lessons.filter((l) => !l.removed).map((l) => `${l.slotId}:${l.subject}`).sort(),
+    subjects: (p.subjects ?? []).filter((s) => !s.removed).map((s) => s.name).sort(),
+    slots: p.slots.filter((s) => !s.removed).length,
+    links: (p.links ?? []).filter((l) => !l.removed).map((l) => l.url),
+    holidayState: p.holidayState ?? '',
+  }));
 }

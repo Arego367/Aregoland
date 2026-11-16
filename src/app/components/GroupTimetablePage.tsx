@@ -20,11 +20,12 @@
  * Die Seite rendert der `KreisScreen` an Stelle des Gruppen-Fensters (sein
  * Kopf, 0.1.1); sie bringt nur den Inhalt.
  */
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import type { TFunction } from "@/i18n/lookup";
-import { BookOpen, CalendarDays, ChevronDown, ChevronRight, Clock, Eye, Home, Image as ImageIcon, Link as LinkIcon, Pencil, Plus, Trash2, X } from "lucide-react";
+import { BookOpen, CalendarDays, ChevronDown, ChevronRight, Clock, Copy, Eye, Home, Image as ImageIcon, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
-import { ConfirmDialog } from "@/app/components/ui/AppDialog";
+import { AdaptiveSheet, ConfirmDialog, DialogTitle } from "@/app/components/ui/AppDialog";
+import AddEntryButton from "@/app/components/AddEntryButton";
 import Button from "@/app/components/Button";
 import ChoicePills from "@/app/components/ChoicePills";
 import CollapsibleSection from "@/app/components/CollapsibleSection";
@@ -50,7 +51,7 @@ import {
   chainSuggestion,
   anchoredWeek,
   cellKey,
-  createTimetablePlan,
+  createTimetableFromDraft,
   isSchoolDay,
   layChain,
   liveFreeDays,
@@ -97,6 +98,8 @@ export interface TimetablePageOpen {
   newSubject?: boolean;
   /** „Fach ändern" aus dem Stunden-Blatt: die Karte Fächer mit diesem Fach offen. */
   subject?: string;
+  /** 4938: „Stundenplan anlegen" as a copy of this plan, into this group. */
+  copyFrom?: { planId: string; targetGroupId: string };
 }
 
 const PAUSEN = [5, 10, 15, 20, 30];
@@ -655,34 +658,103 @@ function wochentag(iso: string): number {
   return wd === 0 || wd === 6 ? -1 : wd - 1;
 }
 
-export default function GroupTimetablePage({ open, plan, myDeviceId, canEdit, canRemove, today, onAnnounce, onClose, onNewPlan }: {
+/** A group the copy can go to (4938): where the person may create a timetable. */
+export interface TimetableCopyTarget {
+  groupId: string;
+  name: string;
+}
+
+/**
+ * „Stundenplan kopieren" (4938): „Wohin?" — the groups as chips, this group
+ * first and chosen, then „Kopieren". It creates nothing: „Stundenplan anlegen"
+ * opens prefilled, and only its „Anlegen" lays the copy down.
+ */
+function KopierenBlatt({ groupId, targets, onClose, onCopy }: {
+  groupId: string;
+  targets: TimetableCopyTarget[];
+  onClose: () => void;
+  onCopy: (targetGroupId: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [ziel, setZiel] = useState(groupId);
+  const titel = t("kreis.timetableCopyTitle");
+  const reihe = [...targets.filter((g) => g.groupId === groupId), ...targets.filter((g) => g.groupId !== groupId)];
+  return (
+    <AdaptiveSheet open onClose={onClose} size="md" ariaLabel={titel} layer="stacked">
+      <div className="p-4 space-y-3">
+        <DialogTitle className="text-base font-bold text-fg">{titel}</DialogTitle>
+        <p className="text-sm font-medium text-fg" id="tt-copy-where">{t("kreis.timetableCopyWhere")}</p>
+        <div role="radiogroup" aria-labelledby="tt-copy-where" className="flex flex-wrap gap-1.5">
+          {reihe.map((g) => {
+            const an = g.groupId === ziel;
+            const hier = g.groupId === groupId;
+            return (
+              <button
+                key={g.groupId}
+                type="button"
+                role="radio"
+                aria-checked={an}
+                onClick={() => setZiel(g.groupId)}
+                className={`inline-flex items-center justify-center gap-1 min-h-[44px] px-3 rounded-lg border text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${an ? "bg-accent-soft text-accent border-accent ring-1 ring-accent" : "bg-surface-2 text-fg border-line-strong hover:border-fg-muted"}`}
+              >
+                {g.name}
+                {hier && <span className="text-fg-muted">· {t("kreis.timetableCopyThisGroup")}</span>}
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex gap-2">
+          <Button variant="secondary" onClick={onClose} className="flex-1">{t("common.cancel")}</Button>
+          <Button onClick={() => onCopy(ziel)} className="flex-1">{t("kreis.timetableCopy")}</Button>
+        </div>
+      </div>
+    </AdaptiveSheet>
+  );
+}
+
+/** The quiet uppercase head over a group of cards (as in the Menschen settings, 4936). */
+function GruppenKopf({ children }: { children: ReactNode }) {
+  return <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 pt-1">{children}</h3>;
+}
+
+export default function GroupTimetablePage({ open, plan, draft, plans, myDeviceId, canEdit, canRemove, today, copyTargets, onAnnounce, onClose, onOpenPlan, onCopy }: {
   open: TimetablePageOpen;
   /** Der Plan beim Bearbeiten; `null` = anlegen. */
   plan: TimetablePlan | null;
+  /** 4938: „Anlegen" of a copy — the prefilled draft (its `groupId` is the target group). */
+  draft?: TimetablePlan;
+  /** The plans of this group, for the pills at the top (4938). */
+  plans: TimetablePlan[];
+  /** The device id under which the plan is created — in the draft's group. */
   myDeviceId: string;
   canEdit: boolean;
   canRemove: boolean;
   /** Der Schultag des Geräts (`YYYY-MM-DD`) — für „Diese Woche ist" und die freien Tage. */
   today: string;
+  /** Where „Duplizieren" may go (4938); this group among them. */
+  copyTargets: TimetableCopyTarget[];
   onAnnounce: (p: TimetablePlan | null) => void;
-  /** Zurück; nach dem Anlegen mit der Kennung des neuen Plans. */
-  onClose: (createdId?: string) => void;
-  /** „Weiteren Stundenplan anlegen" (4316: moved here from under the plan). */
-  onNewPlan: () => void;
+  /** Zurück; nach dem Anlegen mit der Kennung des neuen Plans und seiner Gruppe. */
+  onClose: (created?: { id: string; groupId: string }) => void;
+  /** A pill (a plan of this group) or „+ Neu" (`null`, 4938). */
+  onOpenPlan: (planId: string | null) => void;
+  /** „Kopieren" in „Stundenplan kopieren" (4938). */
+  onCopy: (targetGroupId: string) => void;
 }) {
   const { t } = useTranslation();
   const creating = plan === null;
-  const [stand, setStand] = useState<TimetablePlan>(() => plan ?? entwurf(open.groupId, myDeviceId));
+  const [stand, setStand] = useState<TimetablePlan>(() => plan ?? draft ?? entwurf(open.groupId, myDeviceId));
   // Ein Plan, der von einem anderen Gerät her neu ankam, zeigt die Seite neu.
   useEffect(() => { if (plan) setStand(plan); }, [plan]);
-  const [karte, setKarte] = useState<TimetablePageCard | null>(open.card ?? (creating ? "plan" : null));
+  const [karte, setKarte] = useState<TimetablePageCard | null>(open.card ?? null);
   const [name, setName] = useState(stand.name);
-  const [woche, setWoche] = useState<TimetableWeek>(stand.weekAnchor?.week ?? "A");
+  const [woche, setWoche] = useState<TimetableWeek>(() => (draft ? anchoredWeek(draft, today) : null) ?? stand.weekAnchor?.week ?? "A");
   const [ansicht, setAnsicht] = useState<TimetableView>(() => (plan ? timetableView(plan.id) : "timeline"));
   const [fach, setFach] = useState<string | "neu" | null>(open.newSubject ? "neu" : open.subject ?? null);
   const [linkForm, setLinkForm] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const [rueckfrage, setRueckfrage] = useState(false);
+  const [kopieren, setKopieren] = useState(false);
   const fehlerId = useId();
   const kette = useMemo(() => chainOf(stand), [stand]);
   // 4316: the card „Stunden" — the week to tap, in a plan of its own (a plan
@@ -696,8 +768,8 @@ export default function GroupTimetablePage({ open, plan, myDeviceId, canEdit, ca
    * Eine Änderung: beim Bearbeiten sofort abgelegt und an die Gruppe gegeben
    * (erst abgelegt, dann gefächert, 1409g); beim Anlegen nur im Entwurf.
    */
-  const schreiben = (edit: () => TimetablePlan | null, draft: (p: TimetablePlan) => TimetablePlan): boolean => {
-    if (creating) { setStand((p) => draft(p)); return true; }
+  const schreiben = (edit: () => TimetablePlan | null, draftEdit: (p: TimetablePlan) => TimetablePlan): boolean => {
+    if (creating) { setStand((p) => draftEdit(p)); return true; }
     const neu = edit();
     if (!neu) { setFehler(t("kreis.timetablePlanRenameFailed")); return false; }
     setFehler(null);
@@ -743,25 +815,12 @@ export default function GroupTimetablePage({ open, plan, myDeviceId, canEdit, ca
     const n = name.trim();
     if (!n) return;
     const weekAnchor = stand.alternating ? { monday: mondayOf(today), week: woche } : undefined;
-    let neu = createTimetablePlan(stand.groupId, n, { deviceId: myDeviceId }, {
-      alternating: stand.alternating,
-      weekAnchor,
-      slots: stand.slots,
-      chain: { start: stand.chainStart ?? "08:00", lessonMinutes: stand.lessonMinutes ?? LESSON_DEFAULT },
-    });
+    const neu = createTimetableFromDraft(stand, n, { deviceId: myDeviceId }, weekAnchor);
     // 1409g: nichts abgelegt ⇒ nichts gefächert; die Speicher-Karte sagt warum (0.1.13).
     if (!neu) { setFehler(t("kreis.timetablePlanCreateFailed")); return; }
-    const id = neu.id;
-    const weiter = (x: TimetablePlan | null) => { if (x) neu = x; };
-    if (stand.source !== "own") weiter(setTimetableSettings(id, { source: stand.source }));
-    for (const s of stand.subjects ?? []) weiter(setTimetableSubject(id, { id: s.id, name: s.name, symbol: s.symbol, color: s.color, bring: s.bring, links: s.links }));
-    if (stand.holidayState) weiter(setTimetableHolidays(id, stand.holidayState));
-    for (const d of stand.schoolDays ?? []) weiter(setTimetableSchoolDay(id, d.date, d.school));
-    for (const d of liveFreeDays(stand)) weiter(setTimetableFreeDay(id, { id: d.id, kind: d.kind, name: d.name, from: d.from, to: d.to }));
-    for (const l of liveLinks(stand)) weiter(setTimetableLink(id, { id: l.id, name: l.name, url: l.url }));
-    setTimetableView(id, ansicht);
+    setTimetableView(neu.id, ansicht);
     onAnnounce(neu);
-    onClose(id);
+    onClose({ id: neu.id, groupId: neu.groupId });
   };
 
   const card = (k: TimetablePageCard) => ({ isOpen: karte === k, onToggle: () => setKarte(karte === k ? null : k) });
@@ -769,12 +828,97 @@ export default function GroupTimetablePage({ open, plan, myDeviceId, canEdit, ca
   const gewaehlt = fach && fach !== "neu" ? faecher.find((f) => f.name === fach) ?? null : null;
   const links = liveLinks(stand);
 
+  const nameFeld = (
+    <TextField
+      value={name}
+      onChange={(v) => { setName(v); setFehler(null); }}
+      onBlur={nameAblegen}
+      maxLength={40}
+      label={t("kreis.timetablePlanNameLabel")}
+      placeholder={t("kreis.timetablePlanNamePlaceholder")}
+      autoFocus={creating}
+    />
+  );
+
+  // 4938: „Stundenplan anlegen" asks only the card „Plan" — the rest is set
+  // on „Plan bearbeiten" of the new plan (Aras: create first, adjust after).
+  if (creating) {
+    return (
+      <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-3 ${SCREEN_BODY_TOP}`}>
+        <div className="max-w-2xl mx-auto space-y-3 pb-8">
+          <GruppenKopf>{t("kreis.timetableCardPlan")}</GruppenKopf>
+          <div className="bg-surface border border-line rounded-2xl p-3 space-y-3">
+            {nameFeld}
+            <div>
+              <span className="block mb-1.5 text-sm font-medium text-fg" aria-hidden="true">{t("kreis.timetableSourceQuestion")}</span>
+              <RadioCardGroup<TimetableSource>
+                ariaLabel={t("kreis.timetableSourceQuestion")}
+                value={stand.source}
+                onChange={(q) => einstellungen({ source: q })}
+                options={[
+                  { value: "own", label: t("kreis.timetableSourceOwnTitle"), description: t("kreis.timetableSourceOwnDesc"), icon: <Pencil size={20} aria-hidden="true" /> },
+                  { value: "image", label: t("kreis.timetableSourceImageTitle"), description: t("kreis.timetableSourceImageDesc"), icon: <ImageIcon size={20} aria-hidden="true" /> },
+                  { value: "space", label: t("kreis.timetableSourceSpaceTitle"), description: t("kreis.timetableSourceSpaceDesc"), icon: <Home size={20} aria-hidden="true" /> },
+                ]}
+              />
+            </div>
+            <SettingRow
+              title={t("kreis.timetableAlternating")}
+              description={t("kreis.timetableAlternatingDesc")}
+              checked={stand.alternating}
+              onChange={(on) => einstellungen({ alternating: on })}
+            />
+            {stand.alternating && (
+              <div>
+                <span className="block mb-1.5 text-sm font-medium text-fg" aria-hidden="true">{t("kreis.timetableWeekIs")}</span>
+                <ChoicePills<TimetableWeek>
+                  options={[
+                    { value: "A", label: t("kreis.timetableWeekLabel", { week: "A" }) },
+                    { value: "B", label: t("kreis.timetableWeekLabel", { week: "B" }) },
+                  ]}
+                  value={woche}
+                  onChange={(w) => einstellungen({ week: w })}
+                  ariaLabel={t("kreis.timetableWeekIs")}
+                  className="w-full *:flex-1"
+                />
+                <p className="mt-1.5 text-xs text-fg-muted">{t("kreis.timetableWeekAuto")}</p>
+              </div>
+            )}
+          </div>
+          <InlineError id={fehlerId}>{fehler}</InlineError>
+          <div className="flex gap-2">
+            <Button variant="secondary" onClick={() => onClose()} className="flex-1">{t("common.cancel")}</Button>
+            <Button onClick={anlegen} disabled={!name.trim()} aria-describedby={fehlerId} className="flex-1">{t("kreis.timetableCreate")}</Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const planReihe = plans.filter((p) => !p.deleted);
   return (
     <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-3 ${SCREEN_BODY_TOP}`}>
       <div className="max-w-2xl mx-auto space-y-3 pb-8">
+        {/* 4938: the plans of this group side by side, the open one chosen; „+ Neu" beside them. */}
+        <div className="flex flex-wrap items-center gap-2">
+          {planReihe.length > 0 && (
+            <ChoicePills<string>
+              options={planReihe.map((p) => ({ value: p.id, label: p.name }))}
+              value={stand.id}
+              onChange={(id) => { if (id !== stand.id) onOpenPlan(id); }}
+              ariaLabel={t("kreis.timetableWhosePlan")}
+              className="flex-wrap"
+            />
+          )}
+          {canEdit && (
+            <AddEntryButton size="sm" block={false} label={t("kreis.timetablePlanNew")} ariaLabel={t("kreis.timetableAddPlan")} onClick={() => onOpenPlan(null)} />
+          )}
+        </div>
+
         {stundenKarte && (
-          <CollapsibleSection variant="card" title={t("kreis.timetableCardHours")} leading={<SectionTile icon={CalendarDays} tone="cyan" />} {...card("hours")}>
-            <div className="p-3 space-y-2">
+          <>
+            <GruppenKopf>{t("kreis.timetableCardHours")}</GruppenKopf>
+            <div className="bg-surface border border-line rounded-2xl p-3 space-y-2">
               <p className="text-xs text-fg-muted">{t("kreis.timetableHoursHint")}</p>
               {stand.alternating && (
                 <ChoicePills<TimetableWeek>
@@ -795,64 +939,7 @@ export default function GroupTimetablePage({ open, plan, myDeviceId, canEdit, ca
                 selected={zelle}
               />
             </div>
-          </CollapsibleSection>
-        )}
-
-        {canEdit && (
-          <CollapsibleSection variant="card" title={t("kreis.timetableCardPlan")} leading={<SectionTile icon={Pencil} tone="blue" />} {...card("plan")}>
-            <div className="p-3 space-y-3">
-              <TextField
-                value={name}
-                onChange={(v) => { setName(v); setFehler(null); }}
-                onBlur={nameAblegen}
-                maxLength={40}
-                label={t("kreis.timetablePlanNameLabel")}
-                placeholder={t("kreis.timetablePlanNamePlaceholder")}
-                autoFocus={creating}
-              />
-              <div>
-                <span className="block mb-1.5 text-sm font-medium text-fg" aria-hidden="true">{t("kreis.timetableSourceQuestion")}</span>
-                <RadioCardGroup<TimetableSource>
-                  ariaLabel={t("kreis.timetableSourceQuestion")}
-                  value={stand.source}
-                  onChange={(q) => einstellungen({ source: q })}
-                  options={[
-                    { value: "own", label: t("kreis.timetableSourceOwnTitle"), description: t("kreis.timetableSourceOwnDesc"), icon: <Pencil size={20} aria-hidden="true" /> },
-                    { value: "image", label: t("kreis.timetableSourceImageTitle"), description: t("kreis.timetableSourceImageDesc"), icon: <ImageIcon size={20} aria-hidden="true" /> },
-                    { value: "space", label: t("kreis.timetableSourceSpaceTitle"), description: t("kreis.timetableSourceSpaceDesc"), icon: <Home size={20} aria-hidden="true" /> },
-                  ]}
-                />
-              </div>
-              <SettingRow
-                title={t("kreis.timetableAlternating")}
-                description={t("kreis.timetableAlternatingDesc")}
-                checked={stand.alternating}
-                onChange={(on) => einstellungen({ alternating: on })}
-              />
-              {stand.alternating && (
-                <div>
-                  <span className="block mb-1.5 text-sm font-medium text-fg" aria-hidden="true">{t("kreis.timetableWeekIs")}</span>
-                  <ChoicePills<TimetableWeek>
-                    options={[
-                      { value: "A", label: t("kreis.timetableWeekLabel", { week: "A" }) },
-                      { value: "B", label: t("kreis.timetableWeekLabel", { week: "B" }) },
-                    ]}
-                    value={woche}
-                    onChange={(w) => einstellungen({ week: w })}
-                    ariaLabel={t("kreis.timetableWeekIs")}
-                    className="w-full *:flex-1"
-                  />
-                  <p className="mt-1.5 text-xs text-fg-muted">{t("kreis.timetableWeekAuto")}</p>
-                </div>
-              )}
-            </div>
-          </CollapsibleSection>
-        )}
-
-        {canEdit && (
-          <CollapsibleSection variant="card" title={t("kreis.timetableSlotsTitle")} leading={<SectionTile icon={Clock} tone="indigo" />} {...card("times")}>
-            <ZeitenKarte head={kette.head} rows={kette.rows} onChange={zeiten} />
-          </CollapsibleSection>
+          </>
         )}
 
         {canEdit && (
@@ -902,65 +989,18 @@ export default function GroupTimetablePage({ open, plan, myDeviceId, canEdit, ca
         )}
 
         {canEdit && (
-          <CollapsibleSection variant="card" title={t("kreis.timetableCardFreeDays")} leading={<SectionTile icon={CalendarDays} tone="amber" />} {...card("free")}>
-            <FreieTageKarte
-              plan={stand}
-              today={today}
-              onState={(s) => schreiben(() => setTimetableHolidays(stand.id, s), (p) => ({ ...p, holidayState: s }))}
-              onSchool={(date, school) => schreiben(
-                () => setTimetableSchoolDay(stand.id, date, school),
-                (p) => ({ ...p, schoolDays: [...(p.schoolDays ?? []).filter((d) => d.date !== date), { date, school, updatedAt: "" }] }),
-              )}
-              onFreeDay={(day) => schreiben(
-                () => setTimetableFreeDay(stand.id, day),
-                (p) => ("removed" in day
-                  ? { ...p, freeDays: (p.freeDays ?? []).filter((d) => d.id !== day.id) }
-                  : { ...p, freeDays: upsert(p.freeDays, { ...day, updatedAt: "" }) }),
-              )}
-            />
-          </CollapsibleSection>
-        )}
-
-        {canEdit && (
-          <CollapsibleSection variant="card" title={t("kreis.timetableLinks")} leading={<SectionTile icon={LinkIcon} tone="teal" />} {...card("links")}>
-            <div className="p-3 space-y-3">
-              {links.length > 0 && (
-                <ul className="rounded-xl border border-line bg-surface-2 divide-y divide-line">
-                  {links.map((l) => (
-                    <LinkZeile
-                      key={l.id}
-                      link={l}
-                      onRemove={() => schreiben(() => setTimetableLink(stand.id, { id: l.id, removed: true }), (p) => ({ ...p, links: (p.links ?? []).filter((x) => x.id !== l.id) }))}
-                    />
-                  ))}
-                </ul>
-              )}
-              {linkForm ? (
-                <LinkFormular
-                  onAdd={(n, url) => {
-                    const link = { id: newTimetablePieceId("lk"), name: n, url };
-                    const ok = schreiben(() => setTimetableLink(stand.id, link), (p) => ({ ...p, links: upsert(p.links, { ...link, updatedAt: "" }) }));
-                    if (ok) setLinkForm(false);
-                    return ok;
-                  }}
-                />
-              ) : links.length < 20 && (
-                <Button variant="ghost" size="sm" onClick={() => setLinkForm(true)} className="text-accent">
-                  <Plus size={14} aria-hidden="true" /> {t("kreis.timetableLinkAddOpen")}
-                </Button>
-              )}
-              <p className="text-xs text-fg-muted">{t("kreis.timetableLinksHint")}</p>
-            </div>
+          <CollapsibleSection variant="card" title={t("kreis.timetableSlotsTitle")} leading={<SectionTile icon={Clock} tone="indigo" />} {...card("times")}>
+            <ZeitenKarte head={kette.head} rows={kette.rows} onChange={zeiten} />
           </CollapsibleSection>
         )}
 
         {/* Für jeden da, auch ohne Änder-Recht: die Ansicht stellt jeder bei sich ein. */}
-        <CollapsibleSection variant="card" title={t("kreis.timetableCardView")} leading={<SectionTile icon={Eye} tone="violet" />} {...card("view")}>
+        <CollapsibleSection variant="card" title={t("kreis.timetableCardViewTitle")} leading={<SectionTile icon={Eye} tone="violet" />} {...card("view")}>
           <div className="p-3 space-y-2">
             <RadioCardGroup<TimetableView>
-              ariaLabel={t("kreis.timetableViewQuestion")}
+              ariaLabel={t("kreis.timetableCardViewTitle")}
               value={ansicht}
-              onChange={(v) => { setAnsicht(v); if (!creating) setTimetableView(stand.id, v); }}
+              onChange={(v) => { setAnsicht(v); setTimetableView(stand.id, v); }}
               options={[
                 { value: "pictures", label: t("kreis.timetableViewPictures"), description: t("kreis.timetableViewPicturesDesc"), icon: <span className="text-xl leading-none" aria-hidden="true">🎨</span> },
                 { value: "timeline", label: t("kreis.timetableViewTimeline"), description: t("kreis.timetableViewTimelineDesc"), icon: <Clock size={20} aria-hidden="true" /> },
@@ -971,25 +1011,72 @@ export default function GroupTimetablePage({ open, plan, myDeviceId, canEdit, ca
           </div>
         </CollapsibleSection>
 
+        {canEdit && (
+          <>
+            <GruppenKopf>{t("kreis.timetableMoreDetails")}</GruppenKopf>
+            <div className="bg-surface border border-line rounded-2xl">
+              <div className="p-3">{nameFeld}</div>
+              <div className="border-t border-line">
+                <p className="px-3 pt-3 text-sm font-semibold text-fg">{t("kreis.timetableCardFreeDays")}</p>
+                <FreieTageKarte
+                  plan={stand}
+                  today={today}
+                  onState={(st) => schreiben(() => setTimetableHolidays(stand.id, st), (p) => ({ ...p, holidayState: st }))}
+                  onSchool={(date, school) => schreiben(
+                    () => setTimetableSchoolDay(stand.id, date, school),
+                    (p) => ({ ...p, schoolDays: [...(p.schoolDays ?? []).filter((d) => d.date !== date), { date, school, updatedAt: "" }] }),
+                  )}
+                  onFreeDay={(day) => schreiben(
+                    () => setTimetableFreeDay(stand.id, day),
+                    (p) => ("removed" in day
+                      ? { ...p, freeDays: (p.freeDays ?? []).filter((d) => d.id !== day.id) }
+                      : { ...p, freeDays: upsert(p.freeDays, { ...day, updatedAt: "" }) }),
+                  )}
+                />
+              </div>
+              <div className="border-t border-line p-3 space-y-3">
+                <p className="text-sm font-semibold text-fg">{t("kreis.timetableLinks")}</p>
+                {links.length > 0 && (
+                  <ul className="rounded-xl border border-line bg-surface-2 divide-y divide-line">
+                    {links.map((l) => (
+                      <LinkZeile
+                        key={l.id}
+                        link={l}
+                        onRemove={() => schreiben(() => setTimetableLink(stand.id, { id: l.id, removed: true }), (p) => ({ ...p, links: (p.links ?? []).filter((x) => x.id !== l.id) }))}
+                      />
+                    ))}
+                  </ul>
+                )}
+                {linkForm ? (
+                  <LinkFormular
+                    onAdd={(n, url) => {
+                      const link = { id: newTimetablePieceId("lk"), name: n, url };
+                      const ok = schreiben(() => setTimetableLink(stand.id, link), (p) => ({ ...p, links: upsert(p.links, { ...link, updatedAt: "" }) }));
+                      if (ok) setLinkForm(false);
+                      return ok;
+                    }}
+                  />
+                ) : links.length < 20 && (
+                  <Button variant="ghost" size="sm" onClick={() => setLinkForm(true)} className="text-accent">
+                    <Plus size={14} aria-hidden="true" /> {t("kreis.timetableLinkAddOpen")}
+                  </Button>
+                )}
+                <p className="text-xs text-fg-muted">{t("kreis.timetableLinksHint")}</p>
+              </div>
+            </div>
+          </>
+        )}
+
         <InlineError id={fehlerId}>{fehler}</InlineError>
 
-        {creating ? (
+        {canEdit && (
           <div className="flex gap-2">
-            <Button variant="secondary" onClick={() => onClose()} className="flex-1">{t("common.cancel")}</Button>
-            <Button onClick={anlegen} disabled={!name.trim()} aria-describedby={fehlerId} className="flex-1">{t("kreis.timetableCreate")}</Button>
-          </div>
-        ) : canEdit && (
-          <div className="space-y-1">
-            <button
-              type="button"
-              onClick={onNewPlan}
-              className="w-full min-h-[44px] flex items-center justify-center gap-1.5 rounded-lg text-xs font-medium text-fg-muted hover:text-accent hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            >
-              <Pencil size={14} aria-hidden="true" /> {t("kreis.timetableAddAnotherPlan")}
-            </button>
+            <Button variant="soft" tone="accent" onClick={() => setKopieren(true)} className="flex-1">
+              <Copy size={16} aria-hidden="true" /> {t("kreis.timetableDuplicate")}
+            </Button>
             {canRemove && (
-              <Button variant="ghost" block onClick={() => setRueckfrage(true)} aria-describedby={fehlerId} className="text-danger">
-                <Trash2 size={14} aria-hidden="true" /> {t("kreis.timetablePlanRemove")}
+              <Button variant="soft" tone="danger" onClick={() => setRueckfrage(true)} aria-describedby={fehlerId} className="flex-1">
+                <Trash2 size={16} aria-hidden="true" /> {t("kreis.timetableDelete")}
               </Button>
             )}
           </div>
@@ -1005,24 +1092,30 @@ export default function GroupTimetablePage({ open, plan, myDeviceId, canEdit, ca
           onPlace={setZelle}
         />
       )}
-      {!creating && (
-        <ConfirmDialog
-          open={rueckfrage}
-          onOpenChange={(o) => { if (!o) setRueckfrage(false); }}
-          title={t("kreis.timetablePlanRemoveConfirmTitle", { name: stand.name })}
-          description={t("kreis.timetablePlanRemoveConfirmBody")}
-          confirmLabel={t("kreis.timetablePlanRemove")}
-          cancelLabel={t("common.cancel")}
-          variant="delete"
-          onConfirm={() => {
-            setRueckfrage(false);
-            const weg = removeTimetablePlan(stand.id);
-            if (!weg) { setFehler(t("kreis.timetablePlanRemoveFailed")); return; }
-            onAnnounce(weg);
-            onClose();
-          }}
+      {kopieren && (
+        <KopierenBlatt
+          groupId={stand.groupId}
+          targets={copyTargets}
+          onClose={() => setKopieren(false)}
+          onCopy={(ziel) => { setKopieren(false); onCopy(ziel); }}
         />
       )}
+      <ConfirmDialog
+        open={rueckfrage}
+        onOpenChange={(o) => { if (!o) setRueckfrage(false); }}
+        title={t("kreis.timetablePlanRemoveConfirmTitle", { name: stand.name })}
+        description={t("kreis.timetablePlanRemoveConfirmBody")}
+        confirmLabel={t("kreis.timetablePlanRemove")}
+        cancelLabel={t("common.cancel")}
+        variant="delete"
+        onConfirm={() => {
+          setRueckfrage(false);
+          const weg = removeTimetablePlan(stand.id);
+          if (!weg) { setFehler(t("kreis.timetablePlanRemoveFailed")); return; }
+          onAnnounce(weg);
+          onClose();
+        }}
+      />
     </div>
   );
 }
