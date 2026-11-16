@@ -6517,7 +6517,10 @@ export class P2PManager {
       if (!c.pc) return;
       const hung = buildHangNote({ channelState: c.channel?.readyState, pcState: c.pc?.connectionState, step: c.buildStep });
       if (!hung) return;
-      logDiag('connection', 'build hung', `room=${diagShortId(c.roomId)} ${hung}`);
+      // 4965c: the ladder does not start against a room the peer has left —
+      // say so on the line itself; #253 read „build hung" and then nothing.
+      const gone = c.peersInRoom === 0 ? ' — other side left the room, its next join takes over' : '';
+      logDiag('connection', 'build hung', `room=${diagShortId(c.roomId)} ${hung}${gone}`);
       this.scheduleRenegotiate(c);
     }, RENEGOTIATE_BUILD_HANG_MS);
   }

@@ -31,6 +31,8 @@
 //     -> '6a the wake-back deliver goes out in a pause'
 //   `if (opts?.wakeHeld) s.catchUpFire?.();` removed
 //     -> '3e a sign of life without a line sends what was held, at once'
+//   delivery-diag.ts wakeSeriesText `s.sinceFirstMs < WAKE_FIRST_WINDOW_MS ?` → `true ?`
+//     -> '8d a series a day old is not "in the first five minutes"'
 //   the 3630d `else if` branch after `if (resp.status !== 429) unsend();` removed
 //     -> '7e … and comes back as the catch-up once the minute is free'
 //
@@ -321,6 +323,11 @@ async function dense(target, T0) {
   ok(/15 Weckrufe gesendet · 1 in Pausen zurückgehalten · .* · in Pause 1/.test(text), `8a the probe says where the series stands: "${text}"`);
   ok(!/device|ziel|\bh\b/i.test(text), "8b only counters and times — no identifier");
   ok(wakeResultText("pausiert").includes("Pause im Nachlassen"), "8c a held call reads as a pause, not as an error");
+  // 4965c: one call, then no occasion for a day — the series is past its first five minutes.
+  const late = wakeSeriesText({ sent: 1, held: 0, sinceFirstMs: 31 * 60 * MIN, pauseNo: 0, inPause: false });
+  ok(/nach den ersten fünf Minuten/.test(late) && !/in den ersten fünf Minuten/.test(late), `8d a series a day old is not "in the first five minutes": "${late}"`);
+  const early = wakeSeriesText({ sent: 1, held: 0, sinceFirstMs: 2 * MIN, pauseNo: 0, inPause: false });
+  ok(/in den ersten fünf Minuten/.test(early), `8e two minutes in still reads as the first five minutes: "${early}"`);
 }
 
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }

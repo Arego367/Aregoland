@@ -197,10 +197,13 @@ class AregolandFcmService : FirebaseMessagingService() {
                     // der Sperrbildschirm geht GAR NICHT an (Aras' Symptom). Ohne
                     // POST_NOTIFICATIONS erscheint überhaupt nichts. Beide Zustände
                     // stehen jetzt im Sperrbildschirm-Mitschnitt, statt geraten zu werden.
+                    // 4965c: und ob die Ruhezeit den Klingelton stumm schaltet
+                    // (IncomingCallNotifier nimmt dann den stillen Kanal) — #256
+                    // zeigte den Anruf, ob er klang, sagte keine Zeile.
                     CallDiagStore.log(
                         applicationContext,
                         "fcm:notif-show",
-                        "type=$callType room=${CallDiagStore.shortId(room)} fsi=${canUseFullScreenIntent(applicationContext)} notif=${NotificationManagerCompat.from(applicationContext).areNotificationsEnabled()}",
+                        "type=$callType room=${CallDiagStore.shortId(room)} fsi=${canUseFullScreenIntent(applicationContext)} notif=${NotificationManagerCompat.from(applicationContext).areNotificationsEnabled()} still=${QuietHoursStore.isQuietNow(applicationContext)}",
                     )
                     IncomingCallNotifier.show(applicationContext, room, callType)
                 } else {
