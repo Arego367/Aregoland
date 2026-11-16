@@ -907,6 +907,9 @@ async function applyVerifiedDeletion(
 ): Promise<boolean> {
   const target = await deletionTarget(proof, spaceId, now);
   if (!target) return false;
+  // 4896k: a folder deletion that would leave files of this device's index
+  // without their folder is not taken — the deleter did not see them yet.
+  if (await keepFolderHoldingFiles(target, spaceId, now)) return true;
   // Lazy geladen — `space-room-cloud` liest seinerseits aus DIESEM Modul.
   const { mayDeviceDeleteIndexRecord } = await import("@/app/lib/space-room-cloud");
   const allowed = mayDeviceDeleteIndexRecord({
@@ -923,6 +926,51 @@ async function applyVerifiedDeletion(
   });
   if (!allowed) return false;
   return applyAllowedDeletion(target, spaceId, now);
+}
+
+/**
+ * 4896k — a folder deletion from a device whose view was behind. Deleting a
+ * house folder takes the bytes of every file in it first (`deleteSpaceFolder`,
+ * 2912w); a device that holds no such file in ITS index (it has not synced the
+ * upload yet) removes the folder record alone. Taken here, the files on this
+ * device would hang below a folder that is gone and their bytes would stay at
+ * the house storage with nothing to delete them by.
+ *
+ * So the deletion is not taken while the folder's subtree holds a file record
+ * here, and the deleter is told: a device that may write there signs the
+ * folder anew (its `updatedAt` now, newer than the deleter's note — last write
+ * wins on every device) and hands the deleter its snapshot, so the folder and
+ * its files come back there. A device that may not write keeps the folder for
+ * itself. Only while the deletion would still win (the folder here is not
+ * newer than it) — a re-signed folder answers an old note in a later snapshot
+ * with nothing. `true` = kept.
+ */
+async function keepFolderHoldingFiles(target: DeletionTarget, spaceId: string, now: number): Promise<boolean> {
+  const { proof, at } = target;
+  if (proof.record_kind !== 'folder') return false;
+  const folder = readSpaceRecord<SpaceIndexFolderRecord>('folder', proof.record_id);
+  if (!folder || folder.spaceId !== spaceId || (Date.parse(folder.updatedAt ?? '') || 0) > Math.min(at, now)) return false;
+  const folders = readSpaceRecords<SpaceIndexFolderRecord>('folder', spaceId);
+  const subtree = new Set([folder.id]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const f of folders) if (f.parentFolderId && subtree.has(f.parentFolderId) && !subtree.has(f.id)) { subtree.add(f.id); grew = true; }
+  }
+  if (!readSpaceRecords<SpaceIndexFileRecord>('file', spaceId).some((f) => subtree.has(f.folderId))) return false;
+  const me = hausIdentity(spaceId)?.deviceId ?? '';
+  const { mayDeviceWriteIndexRecord } = await import("@/app/lib/space-room-cloud");
+  const renewed = stampUpdatedAt(folder);
+  if (me && mayDeviceWriteIndexRecord({ spaceId, kind: 'folder', record: renewed, signerDeviceId: me, at: Date.parse(renewed.updatedAt ?? '') || now, now }) === 'allow') {
+    if (saveAndBroadcastSpaceRecord('folder', renewed)) {
+      const deleter = proof.signer_id;
+      if (deleter && deleter !== me) {
+        // After the renewed record is signed and sent (proveAndBroadcast runs async).
+        setTimeout(() => { for (const snap of buildSpaceSnapshots(spaceId)) void sendSpaceSync(deleter, snap).catch(() => {}); }, 2_000);
+      }
+    }
+  }
+  console.info(`[space-cloud-index] Ordner ${proof.record_id} bleibt: er hält hier noch Dateien, die das löschende Gerät nicht kannte.`);
+  return true;
 }
 
 /** A deletion that holds and concerns this house — before its rights are asked. */

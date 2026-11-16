@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-cloud-index-sync.ts
++++ b/src/app/lib/space-cloud-index-sync.ts
+@@ -909,7 +909,7 @@
+   if (!target) return false;
+   // 4896k: a folder deletion that would leave files of this device's index
+   // without their folder is not taken — the deleter did not see them yet.
+-  if (await keepFolderHoldingFiles(target, spaceId, now)) return true;
++  // mutant 4896k: the keep rule is not asked
+   // Lazy geladen — `space-room-cloud` liest seinerseits aus DIESEM Modul.
+   const { mayDeviceDeleteIndexRecord } = await import("@/app/lib/space-room-cloud");
+   const allowed = mayDeviceDeleteIndexRecord({
