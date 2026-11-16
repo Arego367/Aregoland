@@ -11,6 +11,7 @@
 
 import { isTauri } from "@/app/lib/tauri-bridge";
 import { getShellInfo, invokeNativePlugin } from "@/app/lib/native/bridge";
+import { leaveForShellRestart } from "@/app/lib/native/shell-restart";
 
 /**
  * Downloader-Lauf anstoßen (Manifest → signiertes Bundle → Stage) und die
@@ -34,8 +35,9 @@ export async function otaCheckNow(): Promise<string | null> {
  * to the version it started with, so a reload serves the old bundle again and
  * the update screen comes straight back. Uses the process plugin the shell
  * already carries for the installer restart (`process:allow-restart`), so it
- * works on every shell already installed. `false` = no restart possible here
- * (browser, or the mobile shell without the process plugin).
+ * works on every shell already installed — asked from the restart page, after
+ * this page has ended (4980, `shell-restart.ts`). `false` = no restart possible
+ * here (browser, or the mobile shell without its restart command).
  */
 export async function otaRestartShell(): Promise<boolean> {
   if (!isTauri()) return false;
@@ -52,11 +54,11 @@ export async function otaRestartShell(): Promise<boolean> {
       return false;
     }
   }
-  try {
-    const proc = await import("@tauri-apps/plugin-process");
-    await proc.relaunch();
-    return true;
-  } catch {
-    return false;
-  }
+  // 4980: not the restart itself — the app's page ends first (navigation to
+  // the restart page, which asks the shell). A restart from here left this
+  // page running on in WebView2's browser process, holding the app lock, and
+  // the new window said „in einem anderen Fenster offen" for 12–15 s.
+  // Where the shell cannot restart, the restart page starts the app again.
+  leaveForShellRestart();
+  return true;
 }

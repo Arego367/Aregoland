@@ -16,6 +16,7 @@ import { markBoot } from "./app/lib/load-times";
 import { claimAppInstance } from "./app/lib/app-instance";
 import { mayReloadForMissingChunk } from "./app/lib/chunk-reload-guard";
 import { sayBootStuck } from "./app/lib/boot-stuck-notice";
+import { isShellRestartPage, restartShellFromHere } from "./app/lib/native/shell-restart";
 
 /**
  * Der Demo-Modus (Deckblatt 1703) hängt an derselben Stelle wie die Rückholung
@@ -42,6 +43,13 @@ const BOOT_DEADLINE_MS = 15_000;
 
 /** The start chain itself; the IIFE below catches whatever it throws. */
 async function runBoot(): Promise<void> {
+  // 4980: the page a restarting desktop shell left the app for. It runs no
+  // app and takes no lock — the old page is gone before the shell restarts,
+  // so the new window never waits for it (`shell-restart.ts`).
+  if (isShellRestartPage()) {
+    await restartShellFromHere();
+    return;
+  }
   if (demoRequested) {
     // 3642n: the demo shuts the network before the app loads (demo-isolation),
     // and the core's module is a fetch of the app's own bundle — so it is

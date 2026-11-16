@@ -52,6 +52,7 @@
 import { isTauri } from './tauri-bridge';
 import { isNativeShell } from './native/bridge';
 import { isAppleDesktopShell } from './native/apple-desktop';
+import { leaveForShellRestart } from './native/shell-restart';
 import { writeLocal, localKey } from "@/app/lib/local-store";
 
 const AUTO_CHECK_KEY = localKey("aregoland_desktop_auto_check", {
@@ -144,13 +145,14 @@ export async function checkForShellUpdate(): Promise<ShellUpdate | null> {
 
 /**
  * Update herunterladen, installieren und die App neu starten. Der Aufrufer
- * sollte vorher eine "wird installiert …"-Anzeige zeigen — nach `relaunch()`
- * startet der Prozess neu.
+ * sollte vorher eine "wird installiert …"-Anzeige zeigen — danach verlässt die
+ * Seite die App, und die Neustart-Seite startet den Prozess neu (4980).
  */
 export async function installShellUpdate(update: ShellUpdate): Promise<void> {
   await update.downloadAndInstall();
-  const proc = await import('@tauri-apps/plugin-process');
-  await proc.relaunch();
+  // 4980: the page ends first, then the restart page asks the shell — a
+  // restart from here left this page running on and holding the app lock.
+  leaveForShellRestart();
 }
 
 /**
