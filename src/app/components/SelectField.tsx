@@ -37,7 +37,25 @@ export interface SelectOption<V extends string | number> {
   disabled?: boolean;
   /** Gruppen-Überschrift (wie das frühere `<optgroup>`). Gleiche Nachbarn werden zusammengefasst. */
   group?: string;
+  /**
+   * 4937: second line under the label in the opened list (e.g. „Größe: 200 KB",
+   * „Auf diesem Gerät"). Only the list looks `rows` and `cards` show it; the
+   * closed field never does.
+   */
+  description?: string;
 }
+
+/**
+ * 4937 (card 0.1.32 „List looks"): how the opened list draws its rows.
+ * `menu` (default) — menu items (0.1.33) with a check mark.
+ * `rows` — the joined rows of `RadioCardGroup` (0.1.16): icon tile, label,
+ *   second line, round marker; the chosen row tinted.
+ * `cards` — separate cards like the former start-view list: blue icon tile,
+ *   label, the chosen card framed in accent with a check bubble.
+ * Only the drawing changes — keyboard, flip, capped height and the end before
+ * the system bars stay those of the menu surface.
+ */
+export type SelectListLook = "menu" | "rows" | "cards";
 
 interface SelectFieldProps<V extends string | number> {
   /** Aktuell gewählter Wert; `null` zeigt den Platzhalter. */
@@ -65,6 +83,8 @@ interface SelectFieldProps<V extends string | number> {
    * list; the list shortens while typing. `noMatch` says the empty result.
    */
   search?: { placeholder: string; noMatch: (query: string) => string };
+  /** 4937: how the opened list draws its rows (`SelectListLook`). */
+  look?: SelectListLook;
 }
 
 /** Das geschlossene Feld — Fläche, Rand, Rundung, Höhe und Fokus-Ring aus den Rollen. */
@@ -72,17 +92,103 @@ const TRIGGER_BASE =
   "inline-flex items-center gap-2 w-full min-h-[44px] px-3 rounded-xl bg-surface border border-line-strong text-fg text-start transition-colors hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 disabled:cursor-not-allowed data-[state=open]:border-accent";
 
 /** Eine Möglichkeit in der aufgeklappten Liste. */
+/**
+ * Row classes of the list looks. The focused row keeps its own picture and
+ * shows the focus as the accent ring every control carries — a full accent
+ * fill would wipe out the tile and the chosen tint the look is there for.
+ */
+const LOOK_ROW: Record<Exclude<SelectListLook, "menu">, string> = {
+  rows: "group flex items-start gap-3 w-full p-4 min-h-[44px] text-start outline-none cursor-pointer transition-colors [&+&]:border-t [&+&]:border-line data-[highlighted]:ring-2 data-[highlighted]:ring-inset data-[highlighted]:ring-accent",
+  cards: "group flex items-center gap-3 w-full px-4 py-3 min-h-[44px] rounded-2xl border text-start outline-none cursor-pointer transition-colors data-[highlighted]:ring-2 data-[highlighted]:ring-accent",
+};
+
+function LookItemBody<V extends string | number>({
+  option,
+  checked,
+  look,
+}: {
+  option: SelectOption<V>;
+  checked: boolean;
+  look: Exclude<SelectListLook, "menu">;
+}) {
+  const tile =
+    look === "rows"
+      ? cn("p-2 rounded-lg shrink-0 flex items-center", checked ? "bg-accent/20 text-accent" : "bg-surface-2 text-fg-muted")
+      : "bg-icon-blue-soft p-2 rounded-lg text-icon-blue shrink-0 flex items-center";
+  return (
+    <>
+      {option.icon && (
+        <span aria-hidden="true" className={tile}>
+          {option.icon}
+        </span>
+      )}
+      <span className="flex-1 min-w-0">
+        <span className={cn("block text-sm font-medium", checked ? "text-accent" : "text-fg")}>{option.label}</span>
+        {option.description && <span className="block text-xs text-fg-muted mt-0.5">{option.description}</span>}
+      </span>
+      {look === "rows" ? (
+        <span
+          aria-hidden="true"
+          className={cn(
+            "w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-0.5",
+            checked ? "bg-accent border-accent" : "border-fg-muted",
+          )}
+        >
+          {checked && <Check size={12} className="text-accent-fg" />}
+        </span>
+      ) : (
+        checked && (
+          <span aria-hidden="true" className="bg-accent rounded-full p-0.5 shrink-0">
+            <Check size={12} className="text-accent-fg" />
+          </span>
+        )
+      )}
+    </>
+  );
+}
+
 function SelectItem<V extends string | number>({
   option,
   checked,
   onPick,
+  look,
 }: {
   option: SelectOption<V>;
   checked: boolean;
   onPick: (value: V) => void;
+  look: SelectListLook;
 }) {
   const close = useMenuClose();
   const disabled = !!option.disabled;
+
+  if (look !== "menu") {
+    return (
+      <div
+        role="menuitemradio"
+        tabIndex={-1}
+        aria-checked={checked}
+        aria-disabled={disabled || undefined}
+        data-state={checked ? "checked" : "unchecked"}
+        data-disabled={disabled ? "" : undefined}
+        onClick={() => {
+          if (disabled) return;
+          onPick(option.value);
+          close();
+        }}
+        className={cn(
+          LOOK_ROW[look],
+          look === "rows" && (checked ? "bg-accent/10" : "hover:bg-surface-2 data-[highlighted]:bg-surface-2"),
+          look === "cards" &&
+            (checked
+              ? "bg-accent-soft border-accent"
+              : "bg-surface-2 border-line hover:brightness-110 data-[highlighted]:brightness-110"),
+          disabled && "opacity-50 cursor-not-allowed",
+        )}
+      >
+        <LookItemBody option={option} checked={checked} look={look} />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -134,6 +240,7 @@ export default function SelectField<V extends string | number>({
   className,
   align = "start",
   search,
+  look = "menu",
 }: SelectFieldProps<V>) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -228,7 +335,13 @@ export default function SelectField<V extends string | number>({
         // Die Variable setzt `useAnchoredPosition`; ausgeschrieben, weil Tailwind
         // seine Klassen aus dem Quelltext liest und ein zusammengesetzter Name
         // dort nicht vorkäme.
-        className={cn(menuContentClass(), "min-w-[var(--app-menu-anchor-width)]")}
+        // `rows` draws its joined rows edge to edge, so the surface drops its
+        // padding there; `cards` keeps it as the gap around the cards.
+        className={cn(
+          menuContentClass(),
+          "min-w-[var(--app-menu-anchor-width)]",
+          look === "rows" && "p-0",
+        )}
       >
         {search && (
           <div className="p-2 border-b border-line">
@@ -252,7 +365,7 @@ export default function SelectField<V extends string | number>({
         {search && shown.length === 0 && (
           <p className="px-3 py-2.5 text-sm text-fg-muted">{search.noMatch(query.trim())}</p>
         )}
-        <div role="group">
+        <div role="group" className={look === "cards" ? "space-y-2" : undefined}>
           {shown.map((opt) => {
             const groupHead: ReactNode =
               opt.group && opt.group !== lastGroup ? (
@@ -265,7 +378,7 @@ export default function SelectField<V extends string | number>({
             return (
               <Fragment key={String(opt.value)}>
                 {groupHead}
-                <SelectItem option={opt} checked={opt.value === value} onPick={pick} />
+                <SelectItem option={opt} checked={opt.value === value} onPick={pick} look={look} />
               </Fragment>
             );
           })}
