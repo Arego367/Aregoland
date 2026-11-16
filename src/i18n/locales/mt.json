@@ -376,7 +376,6 @@
     "assignHint": "Agħżel min jirċievi din l-entrata. Awtomatikament: il-membri kollha.",
     "assignNoMembers": "Dan il-grupp għadu m’għandux membri oħra.",
     "assignConfirm": "Oħloq",
-    "assignKind_event": "appuntament",
     "assignKind_task": "kompitu",
     "assignKind_list": "lista",
     "groupAddTaskAria": "Oħloq kompitu f’{{name}}",

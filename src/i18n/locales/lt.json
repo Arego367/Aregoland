@@ -375,7 +375,6 @@
     "assignHint": "Pasirinkite, kas gaus šį įrašą. Numatytasis nustatymas: visi nariai.",
     "assignNoMembers": "Ši grupė kol kas neturi kitų narių.",
     "assignConfirm": "Sukurti",
-    "assignKind_event": "Susitikimą",
     "assignKind_task": "Užduotį",
     "assignKind_list": "Sąrašą",
     "groupAddTaskAria": "Sukurti užduotį grupėje {{name}}",

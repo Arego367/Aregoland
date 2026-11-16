@@ -375,7 +375,6 @@
     "assignHint": "Vyber, kto dostane tento záznam. Predvolené: všetci členovia.",
     "assignNoMembers": "Táto skupina zatiaľ nemá iných členov.",
     "assignConfirm": "Vytvoriť",
-    "assignKind_event": "Termín",
     "assignKind_task": "Úloha",
     "assignKind_list": "Zoznam",
     "groupAddTaskAria": "Vytvoriť úlohu v {{name}}",

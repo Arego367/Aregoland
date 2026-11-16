@@ -376,7 +376,6 @@
     "assignHint": "Elige quién recibe esta entrada. Por defecto: todos los miembros.",
     "assignNoMembers": "Este grupo aún no tiene otros miembros.",
     "assignConfirm": "Crear",
-    "assignKind_event": "Cita",
     "assignKind_task": "Tarea",
     "assignKind_list": "Lista",
     "groupAddTaskAria": "Crear una tarea en {{name}}",

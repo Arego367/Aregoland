@@ -375,7 +375,6 @@
     "assignHint": "Выберите, кто получит эту запись. По умолчанию: все участники.",
     "assignNoMembers": "В этой группе пока нет других участников.",
     "assignConfirm": "Создать",
-    "assignKind_event": "Встреча",
     "assignKind_task": "Задача",
     "assignKind_list": "Список",
     "groupAddTaskAria": "Создать задачу в {{name}}",

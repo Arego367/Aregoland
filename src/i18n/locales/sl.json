@@ -375,7 +375,6 @@
     "assignHint": "Izberi, kdo prejme ta vnos. Privzeto: vsi člani.",
     "assignNoMembers": "Ta skupina še nima drugih članov.",
     "assignConfirm": "Ustvari",
-    "assignKind_event": "Termin",
     "assignKind_task": "Naloga",
     "assignKind_list": "Seznam",
     "groupAddTaskAria": "Ustvari nalogo v {{name}}",

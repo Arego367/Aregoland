@@ -376,7 +376,6 @@
     "assignHint": "Válaszd ki, ki kapja meg ezt a bejegyzést. Alapértelmezés: minden tag.",
     "assignNoMembers": "Ennek a csoportnak még nincsenek más tagjai.",
     "assignConfirm": "Létrehozás",
-    "assignKind_event": "Találkozó",
     "assignKind_task": "Feladat",
     "assignKind_list": "Lista",
     "groupAddTaskAria": "Feladat létrehozása a(z) {{name}} csoportban",

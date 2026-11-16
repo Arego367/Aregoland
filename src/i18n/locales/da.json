@@ -375,7 +375,6 @@
     "assignHint": "Vælg, hvem der skal have dette punkt. Standard: alle medlemmer.",
     "assignNoMembers": "Denne gruppe har endnu ingen andre medlemmer.",
     "assignConfirm": "Opret",
-    "assignKind_event": "Aftale",
     "assignKind_task": "Opgave",
     "assignKind_list": "Liste",
     "groupAddTaskAria": "Opret opgave i {{name}}",

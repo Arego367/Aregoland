@@ -1795,7 +1795,7 @@ const eventPlaces = scenarioOf({
         for (const key of ['kreis.areaGroupEvents', 'kreis.eventsPageComing', 'kreis.eventsPagePast', 'kreis.eventsVisibleInGroup', 'kreis.eventsNoneComing', 'kreis.eventsNonePast', 'calendar.form.groupWhereWhat', 'calendar.form.visibleOn', 'calendar.form.visibleOff', 'day.ownEventsHeading', 'day.taskGroupFor', 'day.taskVisibleGroup']) {
           if (!i18n.exists(key)) throw new Error(`text ${key} is missing`);
         }
-        for (const key of ['calendar.form.viewersTitle', 'calendar.form.groupWhoWhere', 'calendar.inviteeRemove']) {
+        for (const key of ['calendar.form.viewersTitle', 'calendar.form.groupWhoWhere', 'calendar.inviteeRemove', 'kreis.assignKind_event', 'calendar.includeSelf']) {
           if (i18n.exists(key)) throw new Error(`text ${key} is still there`);
         }
       });

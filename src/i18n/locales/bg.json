@@ -375,7 +375,6 @@
     "assignHint": "Избери кой получава този запис. По подразбиране: всички членове.",
     "assignNoMembers": "Тази група още няма други членове.",
     "assignConfirm": "Създаване",
-    "assignKind_event": "Среща",
     "assignKind_task": "Задача",
     "assignKind_list": "Списък",
     "groupAddTaskAria": "Създаване на задача в {{name}}",

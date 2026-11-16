@@ -376,7 +376,6 @@
     "assignHint": "Escolhe quem recebe esta entrada. Predefinição: todos os membros.",
     "assignNoMembers": "Este grupo ainda não tem outros membros.",
     "assignConfirm": "Criar",
-    "assignKind_event": "Compromisso",
     "assignKind_task": "Tarefa",
     "assignKind_list": "Lista",
     "groupAddTaskAria": "Criar tarefa em {{name}}",

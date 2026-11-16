@@ -384,7 +384,6 @@
     "assignHint": "Choose who gets this entry. Default: you and all members. Take yourself out if the thing is only for the others.",
     "assignNoMembers": "This group has no other members yet.",
     "assignConfirm": "Create",
-    "assignKind_event": "event",
     "assignKind_task": "task",
     "assignKind_list": "list",
     "groupAddTaskAria": "Create task in {{name}}",

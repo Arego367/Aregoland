@@ -375,7 +375,6 @@
     "assignHint": "Kies wie dit item krijgt. Standaard: alle leden.",
     "assignNoMembers": "Deze groep heeft nog geen andere leden.",
     "assignConfirm": "Aanmaken",
-    "assignKind_event": "Afspraak",
     "assignKind_task": "Taak",
     "assignKind_list": "Lijst",
     "groupAddTaskAria": "Taak in {{name}} maken",

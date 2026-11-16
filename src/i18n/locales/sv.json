@@ -375,7 +375,6 @@
     "assignHint": "Välj vem som får den här posten. Standard: alla medlemmar.",
     "assignNoMembers": "Den här gruppen har inga andra medlemmar än.",
     "assignConfirm": "Skapa",
-    "assignKind_event": "möte",
     "assignKind_task": "uppgift",
     "assignKind_list": "lista",
     "groupAddTaskAria": "Skapa uppgift i {{name}}",

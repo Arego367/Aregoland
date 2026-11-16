@@ -414,7 +414,6 @@
     "assignHint": "Alege cine primește această intrare. Implicit: toți membrii.",
     "assignNoMembers": "Acest grup nu are încă alți membri.",
     "assignConfirm": "Creează",
-    "assignKind_event": "Eveniment",
     "assignKind_task": "Sarcină",
     "assignKind_list": "Listă",
     "groupAddTaskAria": "Creează o sarcină în {{name}}",

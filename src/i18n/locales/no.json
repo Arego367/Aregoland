@@ -375,7 +375,6 @@
     "assignHint": "Velg hvem som får denne oppføringen. Standard: alle medlemmer.",
     "assignNoMembers": "Denne gruppen har ingen andre medlemmer ennå.",
     "assignConfirm": "Opprett",
-    "assignKind_event": "Avtale",
     "assignKind_task": "Oppgave",
     "assignKind_list": "Liste",
     "groupAddTaskAria": "Opprett oppgave i {{name}}",

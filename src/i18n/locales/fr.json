@@ -376,7 +376,6 @@
     "assignHint": "Choisis qui reçoit cette entrée. Par défaut : tous les membres.",
     "assignNoMembers": "Ce groupe n'a encore aucun autre membre.",
     "assignConfirm": "Créer",
-    "assignKind_event": "Rendez-vous",
     "assignKind_task": "Tâche",
     "assignKind_list": "Liste",
     "groupAddTaskAria": "Créer une tâche dans {{name}}",

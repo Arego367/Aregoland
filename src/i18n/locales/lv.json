@@ -375,7 +375,6 @@
     "assignHint": "Izvēlies, kurš saņems šo ierakstu. Pēc noklusējuma: visi dalībnieki.",
     "assignNoMembers": "Šai grupai vēl nav citu dalībnieku.",
     "assignConfirm": "Izveidot",
-    "assignKind_event": "Tikšanās",
     "assignKind_task": "Uzdevums",
     "assignKind_list": "Saraksts",
     "groupAddTaskAria": "Izveidot uzdevumu grupā {{name}}",

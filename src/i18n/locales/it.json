@@ -376,7 +376,6 @@
     "assignHint": "Scegli chi riceve questa voce. Predefinito: tutti i membri.",
     "assignNoMembers": "Questo gruppo non ha ancora altri membri.",
     "assignConfirm": "Crea",
-    "assignKind_event": "Appuntamento",
     "assignKind_task": "Attività",
     "assignKind_list": "Elenco",
     "groupAddTaskAria": "Crea un'attività in {{name}}",

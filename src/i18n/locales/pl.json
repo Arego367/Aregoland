@@ -375,7 +375,6 @@
     "assignHint": "Wybierz, kto otrzyma ten wpis. Domyślnie: wszyscy członkowie.",
     "assignNoMembers": "Ta grupa nie ma jeszcze innych członków.",
     "assignConfirm": "Utwórz",
-    "assignKind_event": "Termin",
     "assignKind_task": "Zadanie",
     "assignKind_list": "Lista",
     "groupAddTaskAria": "Utwórz zadanie w {{name}}",

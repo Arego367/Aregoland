@@ -376,7 +376,6 @@
     "assignHint": "اختر من يحصل على هذا المدخل. الافتراضي: جميع الأعضاء.",
     "assignNoMembers": "لا يوجد أعضاء آخرون في هذه المجموعة بعد.",
     "assignConfirm": "إنشاء",
-    "assignKind_event": "موعد",
     "assignKind_task": "مهمة",
     "assignKind_list": "قائمة",
     "groupAddTaskAria": "إنشاء مهمة في: {{name}}",

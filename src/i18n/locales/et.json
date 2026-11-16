@@ -376,7 +376,6 @@
     "assignHint": "Vali, kes selle kirje saab. Vaikimisi: kõik liikmed.",
     "assignNoMembers": "Sellel rühmal ei ole veel teisi liikmeid.",
     "assignConfirm": "Loo",
-    "assignKind_event": "Sündmus",
     "assignKind_task": "Ülesanne",
     "assignKind_list": "Loend",
     "groupAddTaskAria": "Loo ülesanne rühmas {{name}}",

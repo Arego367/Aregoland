@@ -376,7 +376,6 @@
     "assignHint": "Valitse, kuka saa tämän merkinnän. Oletus: kaikki jäsenet.",
     "assignNoMembers": "Tässä ryhmässä ei ole vielä muita jäseniä.",
     "assignConfirm": "Luo",
-    "assignKind_event": "Tapaaminen",
     "assignKind_task": "Tehtävä",
     "assignKind_list": "Lista",
     "groupAddTaskAria": "Luo tehtävä ryhmässä {{name}}",

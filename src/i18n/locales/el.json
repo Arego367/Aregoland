@@ -376,7 +376,6 @@
     "assignHint": "Επίλεξε ποιος θα λάβει αυτή την καταχώριση. Προεπιλογή: όλα τα μέλη.",
     "assignNoMembers": "Αυτή η ομάδα δεν έχει ακόμη άλλα μέλη.",
     "assignConfirm": "Δημιουργία",
-    "assignKind_event": "ραντεβού",
     "assignKind_task": "εργασία",
     "assignKind_list": "λίστα",
     "groupAddTaskAria": "Δημιουργία εργασίας στην ομάδα «{{name}}»",

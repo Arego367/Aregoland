@@ -375,7 +375,6 @@
     "assignHint": "Odaberi tko dobiva ovaj unos. Zadano: svi članovi.",
     "assignNoMembers": "Ova grupa još nema drugih članova.",
     "assignConfirm": "Stvori",
-    "assignKind_event": "Termin",
     "assignKind_task": "Zadatak",
     "assignKind_list": "Popis",
     "groupAddTaskAria": "Stvori zadatak u {{name}}",
