@@ -20,6 +20,7 @@
 //! | [`kreis_lines`] | `sending-read.ts` (4454bl) | the lines of the row above the group list: which Sendungen, whom (persons, first names, never an AL-ID), what (the title field, the 40-unit cut) |
 //! | [`receipt_verdict`] | `receipt-verdict.ts` (4454bg) | whether a receipt is due; the chat history's stored yes: issued per stored message, once, bound to its id and room |
 //! | [`inbox_proof`] | `inbox-sender-proof.ts` (4454bh) | the inbox bolt: which proof of its sender each received message type needs, and whether it has it |
+//! | [`send_again`] | `sending-resend.ts` (4454aa) | „Erneut senden" / „Nicht mehr senden": which orders, files, circle entries and members a tap reaches |
 //!
 //! **The life of one entry**, as the machine runs it:
 //!
@@ -61,6 +62,7 @@ pub mod undelivered;
 pub mod kreis_lines;
 pub mod receipt_verdict;
 pub mod inbox_proof;
+pub mod send_again;
 pub mod start_sweep;
 pub mod transit;
 pub mod state;

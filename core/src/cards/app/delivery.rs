@@ -396,7 +396,7 @@ impl Delivery {
                 let token = o.get("token").and_then(Value::as_u64).ok_or_else(|| bad("token"))?;
                 self.stored_yes.id_of(token).map_or("null".to_string(), crate::js::js_str)
             }
-            "srState" | "srFits" | "srBytesGone" | "srRows" => match super::delivery_sending::query(what.as_str(), o)? {
+            "srState" | "srFits" | "srBytesGone" | "srRows" | "sa" => match super::delivery_sending::query(what.as_str(), o)? {
                 Some(t) => t,
                 None => return Err(bad("unknown question")),
             },

@@ -1,0 +1,2800 @@
+{
+  "about": "„Erneut senden\" and „Nicht mehr senden\" (4454aa, card 0 part `delivery`)",
+  "ids": [
+    "A1",
+    "A2",
+    "B",
+    "C",
+    "ME"
+  ],
+  "steps": [
+    {
+      "args": {
+        "msg": "m1"
+      },
+      "do": "chat",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "files": [
+          {
+            "ended": false,
+            "group": null,
+            "msg": "f1",
+            "room": "room:A2"
+          }
+        ],
+        "found": null,
+        "orders": [
+          {
+            "ended": false,
+            "group": null,
+            "msg": "m1",
+            "room": "room:B",
+            "target": "B"
+          },
+          {
+            "ended": false,
+            "group": "g2",
+            "msg": "m2",
+            "room": "room:C",
+            "target": "C"
+          },
+          {
+            "ended": false,
+            "group": null,
+            "msg": "m3",
+            "room": "room:B",
+            "target": "B"
+          },
+          {
+            "ended": false,
+            "group": null,
+            "msg": "m4",
+            "room": "room:C",
+            "target": "C"
+          }
+        ],
+        "parkRooms": {
+          "A1": "room:A1",
+          "A2": "room:A2",
+          "B": "room:B",
+          "C": "room:C",
+          "ME": "69501091c9dc5ef77c5e7298:69501091c9dc5ef77c5e7298"
+        },
+        "record": null
+      },
+      "now": 0,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "msg": "m2"
+      },
+      "do": "chat",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "files": [
+          {
+            "ended": false,
+            "group": null,
+            "msg": "f1",
+            "room": "room:A2"
+          }
+        ],
+        "found": null,
+        "orders": [
+          {
+            "ended": false,
+            "group": null,
+            "msg": "m1",
+            "room": "room:B",
+            "target": "B"
+          },
+          {
+            "ended": false,
+            "group": "g2",
+            "msg": "m2",
+            "room": "room:C",
+            "target": "C"
+          },
+          {
+            "ended": false,
+            "group": null,
+            "msg": "m3",
+            "room": "room:B",
+            "target": "B"
+          },
+          {
+            "ended": false,
+            "group": null,
+            "msg": "m4",
+            "room": "room:C",
+            "target": "C"
+          }
+        ],
+        "parkRooms": {
+          "A1": "room:A1",
+          "A2": "room:A2",
+          "B": "room:B",
+          "C": "room:C",
+          "ME": "69501091c9dc5ef77c5e7298:69501091c9dc5ef77c5e7298"
+        },
+        "record": null
+      },
+      "now": 0,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "msg": "f1"
+      },
+      "do": "chat",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "files": [
+          {
+            "ended": false,
+            "group": null,
+            "msg": "f1",
+            "room": "room:A2"
+          }
+        ],
+        "found": null,
+        "orders": [
+          {
+            "ended": false,
+            "group": null,
+            "msg": "m1",
+            "room": "room:B",
+            "target": "B"
+          },
+          {
+            "ended": false,
+            "group": "g2",
+            "msg": "m2",
+            "room": "room:C",
+            "target": "C"
+          },
+          {
+            "ended": false,
+            "group": null,
+            "msg": "m3",
+            "room": "room:B",
+            "target": "B"
+          },
+          {
+            "ended": false,
+            "group": null,
+            "msg": "m4",
+            "room": "room:C",
+            "target": "C"
+          }
+        ],
+        "parkRooms": {
+          "A1": "room:A1",
+          "A2": "room:A2",
+          "B": "room:B",
+          "C": "room:C",
+          "ME": "69501091c9dc5ef77c5e7298:69501091c9dc5ef77c5e7298"
+        },
+        "record": null
+      },
+      "now": 0,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "msg": "m3"
+      },
+      "do": "chat",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "files": [
+          {
+            "ended": false,
+            "group": null,
+            "msg": "f1",
+            "room": "room:A2"
+          }
+        ],
+        "found": {
+          "group": null,
+          "mine": true,
+          "plainText": true
+        },
+        "orders": [
+          {
+            "ended": false,
+            "group": null,
+            "msg": "m1",
+            "room": "room:B",
+            "target": "B"
+          },
+          {
+            "ended": false,
+            "group": "g2",
+            "msg": "m2",
+            "room": "room:C",
+            "target": "C"
+          },
+          {
+            "ended": false,
+            "group": null,
+            "msg": "m3",
+            "room": "room:B",
+            "target": "B"
+          },
+          {
+            "ended": false,
+            "group": null,
+            "msg": "m4",
+            "room": "room:C",
+            "target": "C"
+          }
+        ],
+        "parkRooms": {
+          "A1": "room:A1",
+          "A2": "room:A2",
+          "B": "room:B",
+          "C": "room:C",
+          "ME": "69501091c9dc5ef77c5e7298:69501091c9dc5ef77c5e7298"
+        },
+        "record": {
+          "id": "chat:m3",
+          "parked": {
+            "B": "m3"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 0,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "msg": "m4"
+      },
+      "do": "chat",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "files": [
+          {
+            "ended": false,
+            "group": null,
+            "msg": "f1",
+            "room": "room:A2"
+          }
+        ],
+        "found": {
+          "group": null,
+          "mine": false,
+          "plainText": true
+        },
+        "orders": [
+          {
+            "ended": false,
+            "group": null,
+            "msg": "m1",
+            "room": "room:B",
+            "target": "B"
+          },
+          {
+            "ended": false,
+            "group": "g2",
+            "msg": "m2",
+            "room": "room:C",
+            "target": "C"
+          },
+          {
+            "ended": false,
+            "group": null,
+            "msg": "m3",
+            "room": "room:B",
+            "target": "B"
+          },
+          {
+            "ended": false,
+            "group": null,
+            "msg": "m4",
+            "room": "room:C",
+            "target": "C"
+          }
+        ],
+        "parkRooms": {
+          "A1": "room:A1",
+          "A2": "room:A2",
+          "B": "room:B",
+          "C": "room:C",
+          "ME": "69501091c9dc5ef77c5e7298:69501091c9dc5ef77c5e7298"
+        },
+        "record": {
+          "id": "chat:m4",
+          "parked": {
+            "C": "m4"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 0,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "msg": ""
+      },
+      "do": "chat",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "files": [
+          {
+            "ended": false,
+            "group": null,
+            "msg": "f1",
+            "room": "room:A2"
+          }
+        ],
+        "found": null,
+        "orders": [
+          {
+            "ended": false,
+            "group": null,
+            "msg": "m1",
+            "room": "room:B",
+            "target": "B"
+          },
+          {
+            "ended": false,
+            "group": "g2",
+            "msg": "m2",
+            "room": "room:C",
+            "target": "C"
+          },
+          {
+            "ended": false,
+            "group": null,
+            "msg": "m3",
+            "room": "room:B",
+            "target": "B"
+          },
+          {
+            "ended": false,
+            "group": null,
+            "msg": "m4",
+            "room": "room:C",
+            "target": "C"
+          }
+        ],
+        "parkRooms": {
+          "A1": "room:A1",
+          "A2": "room:A2",
+          "B": "room:B",
+          "C": "room:C",
+          "ME": "69501091c9dc5ef77c5e7298:69501091c9dc5ef77c5e7298"
+        },
+        "record": null
+      },
+      "now": 0,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "group": "g1",
+        "id": null,
+        "object": null
+      },
+      "do": "circle:group",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "entries": [
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:B"
+          },
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:A1"
+          },
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g2",
+            "key": "circle:pinboard:p2",
+            "room": "room:C"
+          },
+          {
+            "ended": false,
+            "evtAction": "group_announce",
+            "evtGroup": "g1",
+            "group": "g1",
+            "key": "timeline:announce:g1",
+            "room": "room:B"
+          }
+        ]
+      },
+      "now": 0,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "group": "g2",
+        "id": null,
+        "object": null
+      },
+      "do": "circle:group",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "entries": [
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:B"
+          },
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:A1"
+          },
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g2",
+            "key": "circle:pinboard:p2",
+            "room": "room:C"
+          },
+          {
+            "ended": false,
+            "evtAction": "group_announce",
+            "evtGroup": "g1",
+            "group": "g1",
+            "key": "timeline:announce:g1",
+            "room": "room:B"
+          }
+        ]
+      },
+      "now": 0,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "group": "",
+        "id": null,
+        "object": null
+      },
+      "do": "circle:group",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "entries": [
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:B"
+          },
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:A1"
+          },
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g2",
+            "key": "circle:pinboard:p2",
+            "room": "room:C"
+          },
+          {
+            "ended": false,
+            "evtAction": "group_announce",
+            "evtGroup": "g1",
+            "group": "g1",
+            "key": "timeline:announce:g1",
+            "room": "room:B"
+          }
+        ]
+      },
+      "now": 0,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "group": null,
+        "id": "p1",
+        "object": "pinboard"
+      },
+      "do": "circle:object",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "entries": [
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:B"
+          },
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:A1"
+          },
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g2",
+            "key": "circle:pinboard:p2",
+            "room": "room:C"
+          },
+          {
+            "ended": false,
+            "evtAction": "group_announce",
+            "evtGroup": "g1",
+            "group": "g1",
+            "key": "timeline:announce:g1",
+            "room": "room:B"
+          }
+        ]
+      },
+      "now": 0,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "group": null,
+        "id": "p2",
+        "object": "pinboard"
+      },
+      "do": "circle:object",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "entries": [
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:B"
+          },
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:A1"
+          },
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g2",
+            "key": "circle:pinboard:p2",
+            "room": "room:C"
+          },
+          {
+            "ended": false,
+            "evtAction": "group_announce",
+            "evtGroup": "g1",
+            "group": "g1",
+            "key": "timeline:announce:g1",
+            "room": "room:B"
+          }
+        ]
+      },
+      "now": 0,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "group": null,
+        "id": "",
+        "object": "pinboard"
+      },
+      "do": "circle:object",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "entries": [
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:B"
+          },
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:A1"
+          },
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g2",
+            "key": "circle:pinboard:p2",
+            "room": "room:C"
+          },
+          {
+            "ended": false,
+            "evtAction": "group_announce",
+            "evtGroup": "g1",
+            "group": "g1",
+            "key": "timeline:announce:g1",
+            "room": "room:B"
+          }
+        ]
+      },
+      "now": 0,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "2a5cc2d4-3332-4963-b2ff-7927e3274a3d",
+        "members": [
+          "ME",
+          "B",
+          "A1"
+        ],
+        "object": "task"
+      },
+      "do": "task",
+      "events": [],
+      "inputs": {
+        "orders": [
+          {
+            "ended": false,
+            "kind": "task_invite",
+            "listId": null,
+            "room": "room:B",
+            "target": "B",
+            "taskId": "2a5cc2d4-3332-4963-b2ff-7927e3274a3d"
+          },
+          {
+            "ended": false,
+            "kind": "task_invite",
+            "listId": null,
+            "room": "room:C",
+            "target": "C",
+            "taskId": "2a5cc2d4-3332-4963-b2ff-7927e3274a3d"
+          },
+          {
+            "ended": false,
+            "kind": "task_invite_revoke",
+            "listId": null,
+            "room": "room:C",
+            "target": "C",
+            "taskId": "2a5cc2d4-3332-4963-b2ff-7927e3274a3d"
+          },
+          {
+            "ended": false,
+            "kind": "task_status_update",
+            "listId": null,
+            "room": "room:A2",
+            "target": "A2",
+            "taskId": "other"
+          }
+        ],
+        "records": [
+          {
+            "id": "task-invite:2a5cc2d4-3332-4963-b2ff-7927e3274a3d",
+            "parked": {
+              "A1": "ti-a"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          null
+        ]
+      },
+      "now": 0,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "msg": "m1"
+      },
+      "do": "chat",
+      "events": [
+        {
+          "ev": "aregoland-sending-resend",
+          "msg": null,
+          "recipients": null,
+          "rooms": [
+            "room:B"
+          ]
+        }
+      ],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "files": [
+          {
+            "ended": true,
+            "group": null,
+            "msg": "f1",
+            "room": "room:A2"
+          }
+        ],
+        "found": null,
+        "orders": [
+          {
+            "ended": true,
+            "group": null,
+            "msg": "m1",
+            "room": "room:B",
+            "target": "B"
+          },
+          {
+            "ended": true,
+            "group": "g2",
+            "msg": "m2",
+            "room": "room:C",
+            "target": "C"
+          },
+          {
+            "ended": true,
+            "group": null,
+            "msg": "m3",
+            "room": "room:B",
+            "target": "B"
+          },
+          {
+            "ended": true,
+            "group": null,
+            "msg": "m4",
+            "room": "room:C",
+            "target": "C"
+          }
+        ],
+        "parkRooms": {
+          "A1": "room:A1",
+          "A2": "room:A2",
+          "B": "room:B",
+          "C": "room:C",
+          "ME": "69501091c9dc5ef77c5e7298:69501091c9dc5ef77c5e7298"
+        },
+        "record": null
+      },
+      "now": 691200000,
+      "ret": [
+        "room:B"
+      ],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "msg": "m2"
+      },
+      "do": "chat",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "files": [
+          {
+            "ended": true,
+            "group": null,
+            "msg": "f1",
+            "room": "room:A2"
+          }
+        ],
+        "found": null,
+        "orders": [
+          {
+            "ended": false,
+            "group": null,
+            "msg": "m1",
+            "room": "room:B",
+            "target": "B"
+          },
+          {
+            "ended": true,
+            "group": "g2",
+            "msg": "m2",
+            "room": "room:C",
+            "target": "C"
+          },
+          {
+            "ended": true,
+            "group": null,
+            "msg": "m3",
+            "room": "room:B",
+            "target": "B"
+          },
+          {
+            "ended": true,
+            "group": null,
+            "msg": "m4",
+            "room": "room:C",
+            "target": "C"
+          }
+        ],
+        "parkRooms": {
+          "A1": "room:A1",
+          "A2": "room:A2",
+          "B": "room:B",
+          "C": "room:C",
+          "ME": "69501091c9dc5ef77c5e7298:69501091c9dc5ef77c5e7298"
+        },
+        "record": null
+      },
+      "now": 691200000,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "msg": "f1"
+      },
+      "do": "chat",
+      "events": [
+        {
+          "ev": "aregoland-sending-resend",
+          "msg": null,
+          "recipients": null,
+          "rooms": [
+            "room:A2"
+          ]
+        }
+      ],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "files": [
+          {
+            "ended": true,
+            "group": null,
+            "msg": "f1",
+            "room": "room:A2"
+          }
+        ],
+        "found": null,
+        "orders": [
+          {
+            "ended": false,
+            "group": null,
+            "msg": "m1",
+            "room": "room:B",
+            "target": "B"
+          },
+          {
+            "ended": true,
+            "group": "g2",
+            "msg": "m2",
+            "room": "room:C",
+            "target": "C"
+          },
+          {
+            "ended": true,
+            "group": null,
+            "msg": "m3",
+            "room": "room:B",
+            "target": "B"
+          },
+          {
+            "ended": true,
+            "group": null,
+            "msg": "m4",
+            "room": "room:C",
+            "target": "C"
+          }
+        ],
+        "parkRooms": {
+          "A1": "room:A1",
+          "A2": "room:A2",
+          "B": "room:B",
+          "C": "room:C",
+          "ME": "69501091c9dc5ef77c5e7298:69501091c9dc5ef77c5e7298"
+        },
+        "record": null
+      },
+      "now": 691200000,
+      "ret": [
+        "room:A2"
+      ],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "msg": "m3"
+      },
+      "do": "chat",
+      "events": [
+        {
+          "ev": "aregoland-sending-resend",
+          "msg": null,
+          "recipients": null,
+          "rooms": [
+            "room:B"
+          ]
+        }
+      ],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "files": [
+          {
+            "ended": false,
+            "group": null,
+            "msg": "f1",
+            "room": "room:A2"
+          }
+        ],
+        "found": {
+          "group": null,
+          "mine": true,
+          "plainText": true
+        },
+        "orders": [
+          {
+            "ended": false,
+            "group": null,
+            "msg": "m1",
+            "room": "room:B",
+            "target": "B"
+          },
+          {
+            "ended": true,
+            "group": "g2",
+            "msg": "m2",
+            "room": "room:C",
+            "target": "C"
+          },
+          {
+            "ended": true,
+            "group": null,
+            "msg": "m3",
+            "room": "room:B",
+            "target": "B"
+          },
+          {
+            "ended": true,
+            "group": null,
+            "msg": "m4",
+            "room": "room:C",
+            "target": "C"
+          }
+        ],
+        "parkRooms": {
+          "A1": "room:A1",
+          "A2": "room:A2",
+          "B": "room:B",
+          "C": "room:C",
+          "ME": "69501091c9dc5ef77c5e7298:69501091c9dc5ef77c5e7298"
+        },
+        "record": {
+          "id": "chat:m3",
+          "parked": {
+            "B": "m3"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 691200000,
+      "ret": [
+        "room:B"
+      ],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "msg": "m4"
+      },
+      "do": "chat",
+      "events": [
+        {
+          "ev": "aregoland-sending-resend",
+          "msg": null,
+          "recipients": null,
+          "rooms": [
+            "room:C"
+          ]
+        }
+      ],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "files": [
+          {
+            "ended": false,
+            "group": null,
+            "msg": "f1",
+            "room": "room:A2"
+          }
+        ],
+        "found": {
+          "group": null,
+          "mine": false,
+          "plainText": true
+        },
+        "orders": [
+          {
+            "ended": false,
+            "group": null,
+            "msg": "m1",
+            "room": "room:B",
+            "target": "B"
+          },
+          {
+            "ended": true,
+            "group": "g2",
+            "msg": "m2",
+            "room": "room:C",
+            "target": "C"
+          },
+          {
+            "ended": false,
+            "group": null,
+            "msg": "m3",
+            "room": "room:B",
+            "target": "B"
+          },
+          {
+            "ended": true,
+            "group": null,
+            "msg": "m4",
+            "room": "room:C",
+            "target": "C"
+          }
+        ],
+        "parkRooms": {
+          "A1": "room:A1",
+          "A2": "room:A2",
+          "B": "room:B",
+          "C": "room:C",
+          "ME": "69501091c9dc5ef77c5e7298:69501091c9dc5ef77c5e7298"
+        },
+        "record": {
+          "id": "chat:m4",
+          "parked": {
+            "C": "m4"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-21T12:00:00.000Z"
+        }
+      },
+      "now": 691200000,
+      "ret": [
+        "room:C"
+      ],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "msg": ""
+      },
+      "do": "chat",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "files": [
+          {
+            "ended": false,
+            "group": null,
+            "msg": "f1",
+            "room": "room:A2"
+          }
+        ],
+        "found": null,
+        "orders": [
+          {
+            "ended": false,
+            "group": null,
+            "msg": "m1",
+            "room": "room:B",
+            "target": "B"
+          },
+          {
+            "ended": true,
+            "group": "g2",
+            "msg": "m2",
+            "room": "room:C",
+            "target": "C"
+          },
+          {
+            "ended": false,
+            "group": null,
+            "msg": "m3",
+            "room": "room:B",
+            "target": "B"
+          },
+          {
+            "ended": false,
+            "group": null,
+            "msg": "m4",
+            "room": "room:C",
+            "target": "C"
+          }
+        ],
+        "parkRooms": {
+          "A1": "room:A1",
+          "A2": "room:A2",
+          "B": "room:B",
+          "C": "room:C",
+          "ME": "69501091c9dc5ef77c5e7298:69501091c9dc5ef77c5e7298"
+        },
+        "record": null
+      },
+      "now": 691200000,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "group": "g1",
+        "id": null,
+        "object": null
+      },
+      "do": "circle:group",
+      "events": [
+        {
+          "ev": "aregoland-sending-resend",
+          "msg": null,
+          "recipients": null,
+          "rooms": [
+            "room:B",
+            "room:A1"
+          ]
+        }
+      ],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "entries": [
+          {
+            "ended": true,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:B"
+          },
+          {
+            "ended": true,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:A1"
+          },
+          {
+            "ended": true,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g2",
+            "key": "circle:pinboard:p2",
+            "room": "room:C"
+          },
+          {
+            "ended": true,
+            "evtAction": "group_announce",
+            "evtGroup": "g1",
+            "group": "g1",
+            "key": "timeline:announce:g1",
+            "room": "room:B"
+          }
+        ]
+      },
+      "now": 691200000,
+      "ret": [
+        "room:B",
+        "room:A1"
+      ],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "group": "g2",
+        "id": null,
+        "object": null
+      },
+      "do": "circle:group",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "entries": [
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:B"
+          },
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:A1"
+          },
+          {
+            "ended": true,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g2",
+            "key": "circle:pinboard:p2",
+            "room": "room:C"
+          },
+          {
+            "ended": false,
+            "evtAction": "group_announce",
+            "evtGroup": "g1",
+            "group": "g1",
+            "key": "timeline:announce:g1",
+            "room": "room:B"
+          }
+        ]
+      },
+      "now": 691200000,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "group": "",
+        "id": null,
+        "object": null
+      },
+      "do": "circle:group",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "entries": [
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:B"
+          },
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:A1"
+          },
+          {
+            "ended": true,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g2",
+            "key": "circle:pinboard:p2",
+            "room": "room:C"
+          },
+          {
+            "ended": false,
+            "evtAction": "group_announce",
+            "evtGroup": "g1",
+            "group": "g1",
+            "key": "timeline:announce:g1",
+            "room": "room:B"
+          }
+        ]
+      },
+      "now": 691200000,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "group": null,
+        "id": "p1",
+        "object": "pinboard"
+      },
+      "do": "circle:object",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "entries": [
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:B"
+          },
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:A1"
+          },
+          {
+            "ended": true,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g2",
+            "key": "circle:pinboard:p2",
+            "room": "room:C"
+          },
+          {
+            "ended": false,
+            "evtAction": "group_announce",
+            "evtGroup": "g1",
+            "group": "g1",
+            "key": "timeline:announce:g1",
+            "room": "room:B"
+          }
+        ]
+      },
+      "now": 691200000,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "group": null,
+        "id": "p2",
+        "object": "pinboard"
+      },
+      "do": "circle:object",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "entries": [
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:B"
+          },
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:A1"
+          },
+          {
+            "ended": true,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g2",
+            "key": "circle:pinboard:p2",
+            "room": "room:C"
+          },
+          {
+            "ended": false,
+            "evtAction": "group_announce",
+            "evtGroup": "g1",
+            "group": "g1",
+            "key": "timeline:announce:g1",
+            "room": "room:B"
+          }
+        ]
+      },
+      "now": 691200000,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "group": null,
+        "id": "",
+        "object": "pinboard"
+      },
+      "do": "circle:object",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "entries": [
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:B"
+          },
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:A1"
+          },
+          {
+            "ended": true,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g2",
+            "key": "circle:pinboard:p2",
+            "room": "room:C"
+          },
+          {
+            "ended": false,
+            "evtAction": "group_announce",
+            "evtGroup": "g1",
+            "group": "g1",
+            "key": "timeline:announce:g1",
+            "room": "room:B"
+          }
+        ]
+      },
+      "now": 691200000,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "2a5cc2d4-3332-4963-b2ff-7927e3274a3d",
+        "members": [
+          "ME",
+          "B",
+          "A1"
+        ],
+        "object": "task"
+      },
+      "do": "task",
+      "events": [
+        {
+          "ev": "aregoland-sending-resend",
+          "msg": null,
+          "recipients": null,
+          "rooms": [
+            "room:B",
+            "room:C"
+          ]
+        }
+      ],
+      "inputs": {
+        "orders": [
+          {
+            "ended": true,
+            "kind": "task_invite",
+            "listId": null,
+            "room": "room:B",
+            "target": "B",
+            "taskId": "2a5cc2d4-3332-4963-b2ff-7927e3274a3d"
+          },
+          {
+            "ended": true,
+            "kind": "task_invite",
+            "listId": null,
+            "room": "room:C",
+            "target": "C",
+            "taskId": "2a5cc2d4-3332-4963-b2ff-7927e3274a3d"
+          },
+          {
+            "ended": true,
+            "kind": "task_invite_revoke",
+            "listId": null,
+            "room": "room:C",
+            "target": "C",
+            "taskId": "2a5cc2d4-3332-4963-b2ff-7927e3274a3d"
+          },
+          {
+            "ended": true,
+            "kind": "task_status_update",
+            "listId": null,
+            "room": "room:A2",
+            "target": "A2",
+            "taskId": "other"
+          }
+        ],
+        "records": [
+          {
+            "id": "task-invite:2a5cc2d4-3332-4963-b2ff-7927e3274a3d",
+            "parked": {
+              "A1": "ti-a"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-21T12:00:00.000Z"
+          },
+          null
+        ]
+      },
+      "now": 691200000,
+      "ret": [
+        "room:B",
+        "room:C"
+      ],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "msg": "m1"
+      },
+      "do": "chat",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "files": [
+          {
+            "ended": false,
+            "group": null,
+            "msg": "f1",
+            "room": "room:A2"
+          }
+        ],
+        "found": null,
+        "orders": [
+          {
+            "ended": true,
+            "group": "g2",
+            "msg": "m2",
+            "room": "room:C",
+            "target": "C"
+          }
+        ],
+        "parkRooms": {
+          "A1": "room:A1",
+          "A2": "room:A2",
+          "B": "room:B",
+          "C": "room:C",
+          "ME": "69501091c9dc5ef77c5e7298:69501091c9dc5ef77c5e7298"
+        },
+        "record": null
+      },
+      "now": 691200000,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "msg": "m2"
+      },
+      "do": "chat",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "files": [
+          {
+            "ended": false,
+            "group": null,
+            "msg": "f1",
+            "room": "room:A2"
+          }
+        ],
+        "found": null,
+        "orders": [
+          {
+            "ended": true,
+            "group": "g2",
+            "msg": "m2",
+            "room": "room:C",
+            "target": "C"
+          }
+        ],
+        "parkRooms": {
+          "A1": "room:A1",
+          "A2": "room:A2",
+          "B": "room:B",
+          "C": "room:C",
+          "ME": "69501091c9dc5ef77c5e7298:69501091c9dc5ef77c5e7298"
+        },
+        "record": null
+      },
+      "now": 691200000,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "msg": "f1"
+      },
+      "do": "chat",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "files": [
+          {
+            "ended": false,
+            "group": null,
+            "msg": "f1",
+            "room": "room:A2"
+          }
+        ],
+        "found": null,
+        "orders": [
+          {
+            "ended": true,
+            "group": "g2",
+            "msg": "m2",
+            "room": "room:C",
+            "target": "C"
+          }
+        ],
+        "parkRooms": {
+          "A1": "room:A1",
+          "A2": "room:A2",
+          "B": "room:B",
+          "C": "room:C",
+          "ME": "69501091c9dc5ef77c5e7298:69501091c9dc5ef77c5e7298"
+        },
+        "record": null
+      },
+      "now": 691200000,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "msg": "m3"
+      },
+      "do": "chat",
+      "events": [
+        {
+          "ev": "aregoland-sending-resend",
+          "msg": null,
+          "recipients": null,
+          "rooms": [
+            "room:B"
+          ]
+        }
+      ],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "files": [
+          {
+            "ended": false,
+            "group": null,
+            "msg": "f1",
+            "room": "room:A2"
+          }
+        ],
+        "found": {
+          "group": null,
+          "mine": true,
+          "plainText": true
+        },
+        "orders": [
+          {
+            "ended": true,
+            "group": "g2",
+            "msg": "m2",
+            "room": "room:C",
+            "target": "C"
+          }
+        ],
+        "parkRooms": {
+          "A1": "room:A1",
+          "A2": "room:A2",
+          "B": "room:B",
+          "C": "room:C",
+          "ME": "69501091c9dc5ef77c5e7298:69501091c9dc5ef77c5e7298"
+        },
+        "record": {
+          "ended": {
+            "B": "m3"
+          },
+          "id": "chat:m3",
+          "parked": {
+            "B": "m3"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-29T12:00:00.000Z"
+        }
+      },
+      "now": 691200000,
+      "ret": [
+        "room:B"
+      ],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "msg": "m4"
+      },
+      "do": "chat",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "files": [
+          {
+            "ended": false,
+            "group": null,
+            "msg": "f1",
+            "room": "room:A2"
+          }
+        ],
+        "found": {
+          "group": null,
+          "mine": false,
+          "plainText": true
+        },
+        "orders": [
+          {
+            "ended": true,
+            "group": "g2",
+            "msg": "m2",
+            "room": "room:C",
+            "target": "C"
+          },
+          {
+            "ended": false,
+            "group": null,
+            "msg": "m3",
+            "room": "room:B",
+            "target": "B"
+          }
+        ],
+        "parkRooms": {
+          "A1": "room:A1",
+          "A2": "room:A2",
+          "B": "room:B",
+          "C": "room:C",
+          "ME": "69501091c9dc5ef77c5e7298:69501091c9dc5ef77c5e7298"
+        },
+        "record": {
+          "ended": {
+            "C": "m4"
+          },
+          "id": "chat:m4",
+          "parked": {
+            "C": "m4"
+          },
+          "reached": {},
+          "updatedAt": "2026-10-29T12:00:00.000Z"
+        }
+      },
+      "now": 691200000,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "msg": ""
+      },
+      "do": "chat",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "files": [
+          {
+            "ended": false,
+            "group": null,
+            "msg": "f1",
+            "room": "room:A2"
+          }
+        ],
+        "found": null,
+        "orders": [
+          {
+            "ended": true,
+            "group": "g2",
+            "msg": "m2",
+            "room": "room:C",
+            "target": "C"
+          },
+          {
+            "ended": false,
+            "group": null,
+            "msg": "m3",
+            "room": "room:B",
+            "target": "B"
+          }
+        ],
+        "parkRooms": {
+          "A1": "room:A1",
+          "A2": "room:A2",
+          "B": "room:B",
+          "C": "room:C",
+          "ME": "69501091c9dc5ef77c5e7298:69501091c9dc5ef77c5e7298"
+        },
+        "record": null
+      },
+      "now": 691200000,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "group": "g1",
+        "id": null,
+        "object": null
+      },
+      "do": "circle:group",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "entries": [
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:B"
+          },
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:A1"
+          },
+          {
+            "ended": true,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g2",
+            "key": "circle:pinboard:p2",
+            "room": "room:C"
+          },
+          {
+            "ended": false,
+            "evtAction": "group_announce",
+            "evtGroup": "g1",
+            "group": "g1",
+            "key": "timeline:announce:g1",
+            "room": "room:B"
+          }
+        ]
+      },
+      "now": 691200000,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "group": "g2",
+        "id": null,
+        "object": null
+      },
+      "do": "circle:group",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "entries": [
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:B"
+          },
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:A1"
+          },
+          {
+            "ended": true,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g2",
+            "key": "circle:pinboard:p2",
+            "room": "room:C"
+          },
+          {
+            "ended": false,
+            "evtAction": "group_announce",
+            "evtGroup": "g1",
+            "group": "g1",
+            "key": "timeline:announce:g1",
+            "room": "room:B"
+          }
+        ]
+      },
+      "now": 691200000,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "group": "",
+        "id": null,
+        "object": null
+      },
+      "do": "circle:group",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "entries": [
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:B"
+          },
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:A1"
+          },
+          {
+            "ended": true,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g2",
+            "key": "circle:pinboard:p2",
+            "room": "room:C"
+          },
+          {
+            "ended": false,
+            "evtAction": "group_announce",
+            "evtGroup": "g1",
+            "group": "g1",
+            "key": "timeline:announce:g1",
+            "room": "room:B"
+          }
+        ]
+      },
+      "now": 691200000,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "group": null,
+        "id": "p1",
+        "object": "pinboard"
+      },
+      "do": "circle:object",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "entries": [
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:B"
+          },
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:A1"
+          },
+          {
+            "ended": true,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g2",
+            "key": "circle:pinboard:p2",
+            "room": "room:C"
+          },
+          {
+            "ended": false,
+            "evtAction": "group_announce",
+            "evtGroup": "g1",
+            "group": "g1",
+            "key": "timeline:announce:g1",
+            "room": "room:B"
+          }
+        ]
+      },
+      "now": 691200000,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "group": null,
+        "id": "p2",
+        "object": "pinboard"
+      },
+      "do": "circle:object",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "entries": [
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:B"
+          },
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:A1"
+          },
+          {
+            "ended": true,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g2",
+            "key": "circle:pinboard:p2",
+            "room": "room:C"
+          },
+          {
+            "ended": false,
+            "evtAction": "group_announce",
+            "evtGroup": "g1",
+            "group": "g1",
+            "key": "timeline:announce:g1",
+            "room": "room:B"
+          }
+        ]
+      },
+      "now": 691200000,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "group": null,
+        "id": "",
+        "object": "pinboard"
+      },
+      "do": "circle:object",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "entries": [
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:B"
+          },
+          {
+            "ended": false,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:A1"
+          },
+          {
+            "ended": true,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g2",
+            "key": "circle:pinboard:p2",
+            "room": "room:C"
+          },
+          {
+            "ended": false,
+            "evtAction": "group_announce",
+            "evtGroup": "g1",
+            "group": "g1",
+            "key": "timeline:announce:g1",
+            "room": "room:B"
+          }
+        ]
+      },
+      "now": 691200000,
+      "ret": [],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "id": "2a5cc2d4-3332-4963-b2ff-7927e3274a3d",
+        "members": [
+          "ME",
+          "B",
+          "A1"
+        ],
+        "object": "task"
+      },
+      "do": "task",
+      "events": [
+        {
+          "ev": "aregoland-send-task-invite",
+          "msg": "task_invite",
+          "recipients": [
+            "A1"
+          ],
+          "rooms": []
+        },
+        {
+          "ev": "aregoland-sending-resend",
+          "msg": null,
+          "recipients": null,
+          "rooms": [
+            "room:A1"
+          ]
+        }
+      ],
+      "inputs": {
+        "orders": [
+          {
+            "ended": false,
+            "kind": "task_invite_revoke",
+            "listId": null,
+            "room": "room:C",
+            "target": "C",
+            "taskId": "2a5cc2d4-3332-4963-b2ff-7927e3274a3d"
+          },
+          {
+            "ended": true,
+            "kind": "task_status_update",
+            "listId": null,
+            "room": "room:A2",
+            "target": "A2",
+            "taskId": "other"
+          }
+        ],
+        "records": [
+          {
+            "ended": {
+              "A1": "ti-a"
+            },
+            "id": "task-invite:2a5cc2d4-3332-4963-b2ff-7927e3274a3d",
+            "parked": {
+              "A1": "ti-a"
+            },
+            "reached": {},
+            "updatedAt": "2026-10-29T12:00:00.000Z"
+          },
+          null
+        ]
+      },
+      "now": 691200000,
+      "ret": [
+        "room:A1"
+      ],
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "group": "g1"
+      },
+      "do": "circle:giveUpInvite",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "entries": [
+          {
+            "ended": true,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:B"
+          },
+          {
+            "ended": true,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:A1"
+          },
+          {
+            "ended": true,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g2",
+            "key": "circle:pinboard:p2",
+            "room": "room:C"
+          },
+          {
+            "ended": true,
+            "evtAction": "group_announce",
+            "evtGroup": "g1",
+            "group": "g1",
+            "key": "timeline:announce:g1",
+            "room": "room:B"
+          }
+        ]
+      },
+      "now": 1382400000,
+      "ret": 1,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "group": "g1"
+      },
+      "do": "circle:giveUpGroup",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "entries": [
+          {
+            "ended": true,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:B"
+          },
+          {
+            "ended": true,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g1",
+            "key": "circle:pinboard:p1",
+            "room": "room:A1"
+          },
+          {
+            "ended": true,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g2",
+            "key": "circle:pinboard:p2",
+            "room": "room:C"
+          }
+        ]
+      },
+      "now": 1382400000,
+      "ret": 2,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "group": "g2"
+      },
+      "do": "circle:giveUpGroup",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "entries": [
+          {
+            "ended": true,
+            "evtAction": null,
+            "evtGroup": null,
+            "group": "g2",
+            "key": "circle:pinboard:p2",
+            "room": "room:C"
+          }
+        ]
+      },
+      "now": 1382400000,
+      "ret": 1,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    },
+    {
+      "args": {
+        "group": ""
+      },
+      "do": "circle:giveUpGroup",
+      "events": [],
+      "inputs": {
+        "ended": [
+          "g2"
+        ],
+        "entries": []
+      },
+      "now": 1382400000,
+      "ret": 0,
+      "same": [
+        [
+          "A1",
+          "A2"
+        ],
+        [
+          "A2",
+          "A1"
+        ]
+      ]
+    }
+  ]
+}

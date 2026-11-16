@@ -1,0 +1,12 @@
+diff --git a/core/src/transport/delivery/send_again.rs b/core/src/transport/delivery/send_again.rs
+--- a/core/src/transport/delivery/send_again.rs
++++ b/core/src/transport/delivery/send_again.rs
+@@ -57,7 +57,7 @@
+ pub fn left_text(record: Option<&Record>, found: Option<&Found>, ended: &dyn Fn(&str) -> bool) -> Vec<String> {
+     let targets = ended_targets_of(record);
+     let Some(f) = found else { return vec![] };
+-    if targets.is_empty() || !f.mine || !f.plain_text || into_left_group(&f.group, ended) {
++    if targets.is_empty() || !f.plain_text || into_left_group(&f.group, ended) /* mutant 4454aa: their message is parked as mine */ {
+         return vec![];
+     }
+     targets

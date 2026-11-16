@@ -24,7 +24,7 @@ import { loadTaskLists, loadTasks } from "@/app/lib/tasks";
 import { itemSpeakerOf } from "@/app/lib/identities/item-identity";
 import { ownShareableNameAs } from "@/app/lib/app-helpers";
 import type { TaskInviteMessage, TaskListInviteMessage } from "@/app/lib/p2p-manager";
-import { taskOrderFitsMembers } from "@/app/lib/sending-read";
+import { deliveryAsk } from "@/app/lib/core/delivery-core";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { groupMembershipEnded } from "@/app/lib/group-membership-ended";
 
@@ -35,28 +35,45 @@ export interface SendingResendDetail {
   rooms: string[];
 }
 
+/*
+ * 4454aa: which waiting things a tap reaches is the core's (card 0 part
+ * `delivery`, `transport::delivery::send_again`): the chat sending's own
+ * orders and files (none into a group I left), whether a left text is parked
+ * anew, which circle entries a tap picks, which task orders still fit the
+ * members and who gets the task anew. Here the stores are read, the groups I
+ * left asked (card 11) and the reaching done: a new deadline, the parked text,
+ * the flush, the invitation.
+ */
+const textOf = (v: unknown): string | null => (typeof v === "string" ? v : null);
+const groupsLeft = (groups: Iterable<string | null | undefined>): string[] =>
+  [...new Set([...groups].filter((g): g is string => !!g))].filter((g) => groupMembershipEnded(g));
+
 /**
  * Send one chat sending again — text or file, 1:1 or circle. Returns the pair
  * rooms that got something to send; empty means there was nothing ended.
  */
 export async function resendChatSending(msgId: string, now: number = Date.now()): Promise<string[]> {
-  if (!msgId) return [];
+  const orders = loadOrdersOfFamily("text");
+  const files = await loadAllPendingFiles();
+  const ended = groupsLeft([...orders.map((o) => textOf((o.order as { groupId?: unknown } | undefined)?.groupId)), ...files.map(({ file }) => file.groupId)]);
+  const pick = deliveryAsk<{ orders: number[]; files: number[] }>({
+    q: "sa", part: "chat", msg: msgId ?? "",
+    orders: orders.map((o) => ({ msg: o.receipt, group: textOf((o.order as { groupId?: unknown } | undefined)?.groupId) })),
+    files: files.map(({ file }) => ({ msg: file.msgId, group: textOf(file.groupId) })),
+    ended,
+  });
   const rooms = new Set<string>();
-  for (const order of loadOrdersOfFamily("text")) {
-    if (order.receipt !== msgId) continue;
-    // 2786e: a circle text into a group I was taken out of stays „nicht zugestellt".
-    const groupId = (order.order as { groupId?: unknown } | undefined)?.groupId;
-    if (typeof groupId === "string" && groupId && groupMembershipEnded(groupId)) continue;
+  for (const i of pick.orders) {
+    const order = orders[i];
     if (!resendOrder(order.target, order.receipt, now)) continue;
     const room = roomOfTarget(order.target);
     if (room) rooms.add(room);
   }
-  for (const { roomId, file } of await loadAllPendingFiles()) {
-    if (file.msgId !== msgId) continue;
-    if (file.groupId && groupMembershipEnded(file.groupId)) continue;
+  for (const i of pick.files) {
+    const { roomId } = files[i];
     if (await resendPendingFile(roomId, msgId, now)) rooms.add(roomId);
   }
-  for (const room of reparkLeftText(msgId)) rooms.add(room);
+  if (msgId) for (const room of reparkLeftText(msgId)) rooms.add(room);
   const list = [...rooms];
   if (list.length > 0 && typeof window !== "undefined") {
     try {
@@ -74,22 +91,26 @@ export async function resendChatSending(msgId: string, now: number = Date.now())
  * that instead (`bytesGone`). The quote of a reply does not go along again.
  */
 function reparkLeftText(msgId: string): string[] {
-  const targets = endedTargetsOf(readSending(chatSending(msgId)));
-  if (targets.length === 0) return [];
-  let found: { text: string; at?: number; groupId?: string } | null = null;
-  for (const chat of loadPersistedChats()) {
-    const m = loadHistory(chat.roomId).find((x) => x.id === msgId);
-    if (!m) continue;
-    if (m.sender !== "me" || m.type !== "text" || m.mediaId || m.fileData) return [];
-    found = { text: m.text, at: m.at, groupId: chat.isGroup ? chat.id : undefined };
-    break;
+  const record = readSending(chatSending(msgId));
+  let found: { mine: boolean; plainText: boolean; group: string | null } | null = null;
+  let message: { text: string; at?: number; groupId?: string } | null = null;
+  if (record) {
+    for (const chat of loadPersistedChats()) {
+      const m = loadHistory(chat.roomId).find((x) => x.id === msgId);
+      if (!m) continue;
+      found = { mine: m.sender === "me", plainText: m.type === "text" && !m.mediaId && !m.fileData, group: chat.isGroup ? chat.id : null };
+      message = { text: m.text, at: m.at, groupId: chat.isGroup ? chat.id : undefined };
+      break;
+    }
   }
-  if (!found) return [];
-  if (found.groupId && groupMembershipEnded(found.groupId)) return [];
+  const targets = deliveryAsk<string[]>({
+    q: "sa", part: "leftText", record: record ? JSON.stringify(record) : null, found, ended: groupsLeft([found?.group]),
+  });
+  if (targets.length === 0 || !message) return [];
   const rooms: string[] = [];
   for (const target of targets) {
     const room = roomOfTarget(target);
-    if (room && savePendingMessage(room, msgId, found.text, found.groupId, undefined, found.at)) rooms.push(room);
+    if (room && savePendingMessage(room, msgId, message.text, message.groupId, undefined, message.at)) rooms.push(room);
   }
   return rooms;
 }
@@ -107,10 +128,28 @@ function askForFlush(rooms: string[]): void {
  * timeline, the areas, the moments. What still tries or already arrived is
  * left alone. Returns the pair rooms that got something.
  */
+type CircleTapPick = { how: "group" | "giveUpGroup" | "giveUpInvite"; group: string } | { how: "object"; object: string; id: string };
+
+/** Does this tap reach anything, and which entries does it pick (the core asks per entry)? */
+function circleTap(pick: CircleTapPick): ((groupId: string | null, key: string, item?: object) => boolean) | null {
+  const ended = (groups: Array<string | null>) => groupsLeft(groups);
+  const g0 = "group" in pick ? pick.group : null;
+  if (!deliveryAsk<boolean>({ q: "sa", part: "circleOpen", pick, ended: ended([g0]) })) return null;
+  return (groupId, key, item) => {
+    const evt = (item as { evt?: { action?: unknown; groupId?: unknown } } | undefined)?.evt;
+    return deliveryAsk<boolean>({
+      q: "sa", part: "circlePick", pick,
+      entry: { group: groupId, key, evtAction: textOf(evt?.action), evtGroup: textOf(evt?.groupId) },
+      ended: ended([groupId]),
+    });
+  };
+}
+
 export function resendCircleGroup(groupId: string, now: number = Date.now()): string[] {
-  // 2786e: taken out of the group (0.1.78) — nothing of mine goes into it again.
-  if (!groupId || groupMembershipEnded(groupId)) return [];
-  const rooms = reopenEndedCircleEntries((g) => g === groupId, now);
+  // 2786e: taken out of the group (0.1.78) — nothing of mine goes into it again (the core's).
+  const pick = circleTap({ how: "group", group: groupId ?? "" });
+  if (!pick) return [];
+  const rooms = reopenEndedCircleEntries(pick, now);
   askForFlush(rooms);
   return rooms;
 }
@@ -124,8 +163,9 @@ export function resendCircleGroup(groupId: string, now: number = Date.now()): st
  * the entry, the list stay on this device. Returns how many entries went.
  */
 export function giveUpCircleGroup(groupId: string, now: number = Date.now()): number {
-  if (!groupId) return 0;
-  const { dropped, sendings } = dropEndedCircleEntries((g) => g === groupId, now);
+  const pick = circleTap({ how: "giveUpGroup", group: groupId ?? "" });
+  if (!pick) return 0;
+  const { dropped, sendings } = dropEndedCircleEntries(pick, now);
   dropSendingRecords(sendings);
   return dropped;
 }
@@ -137,28 +177,21 @@ export function giveUpCircleGroup(groupId: string, now: number = Date.now()): nu
  * (`groupInviteStatus`), and the row goes.
  */
 export function giveUpGroupInvite(groupId: string, now: number = Date.now()): number {
-  if (!groupId) return 0;
-  const { dropped } = dropEndedCircleEntries((g, _key, item) => {
-    const evt = (item as { evt?: { groupId?: unknown; action?: unknown } }).evt;
-    return evt?.action === "group_announce" && evt.groupId === groupId && (g === groupId || g === null);
-  }, now);
+  const pick = circleTap({ how: "giveUpInvite", group: groupId ?? "" });
+  if (!pick) return 0;
+  const { dropped } = dropEndedCircleEntries(pick, now);
   return dropped;
 }
 
 /** 2754 (0.1.68): „Erneut senden" at a moment or an area object — exactly its own ended entries. */
 export function resendCircleObject(object: CircleObject, id: string, now: number = Date.now()): string[] {
-  if (!id) return [];
-  const sending = circleSending(object, id);
-  const rooms = reopenEndedCircleEntries((g, key) => key === sending && !(g && groupMembershipEnded(g)), now);
+  const pick = circleTap({ how: "object", object, id: id ?? "" });
+  if (!pick) return [];
+  const rooms = reopenEndedCircleEntries(pick, now);
   askForFlush(rooms);
   return rooms;
 }
 
-/** The order kinds a task's or a list's line folds (2755) — what its „Erneut senden" reopens. */
-const TASK_LINE_KINDS = {
-  task: { key: "taskId", kinds: ["task_invite", "task_status_update", "task_invite_revoke"] },
-  "task-list": { key: "listId", kinds: ["task_list_invite", "task_list_item_status", "task_list_invite_revoke"] },
-} as const;
 
 /**
  * 2755 (0.1.68): „Erneut senden" at the line above a task's or a list's member
@@ -173,19 +206,27 @@ const TASK_LINE_KINDS = {
 export function resendTaskSendings(
   object: "task" | "task-list", id: string, members: readonly string[], now: number = Date.now(),
 ): string[] {
-  if (!id) return [];
-  const spec = TASK_LINE_KINDS[object];
-  const rooms = new Set<string>();
+  const orders = loadOrdersOfFamily("task");
+  const devices = [...new Set([...members, ...orders.map((o) => o.target)].filter(Boolean))];
   let index: ReturnType<typeof buildDeliveryIndex> | null = null;
   const samePerson = (a: string, b: string) => (index ??= buildDeliveryIndex()).sameAccount(a, b);
-  for (const order of loadOrdersOfFamily("task")) {
-    const q = order.order as Record<string, unknown>;
-    if (q?.[spec.key] !== id || !(spec.kinds as readonly unknown[]).includes(q.kind)) continue;
-    if (!taskOrderFitsMembers(object, q.kind, order.target, members, samePerson)) continue;
+  const same: string[][] = [];
+  if (devices.length > 1) for (const a of devices) for (const b of devices) if (a !== b && samePerson(a, b)) same.push([a, b]);
+  const picked = deliveryAsk<number[]>({
+    q: "sa", part: "task", object, id: id ?? "", members: [...members], same,
+    orders: orders.map((o) => {
+      const q = (o.order ?? {}) as Record<string, unknown>;
+      return { target: o.target, kind: textOf(q.kind), taskId: textOf(q.taskId), listId: textOf(q.listId) };
+    }),
+  });
+  const rooms = new Set<string>();
+  for (const i of picked) {
+    const order = orders[i];
     if (!resendOrder(order.target, order.receipt, now)) continue;
     const room = roomOfTarget(order.target);
     if (room) rooms.add(room);
   }
+  if (!id) return [];
   for (const room of resendLeftTaskInvitation(object, id, members, samePerson)) rooms.add(room);
   const list = [...rooms];
   if (list.length > 0 && typeof window !== "undefined") {
@@ -210,11 +251,11 @@ function resendLeftTaskInvitation(
     readSending(taskInvitationSending(object, id)),
     ...(object === "task" ? [readSending(taskStatusSending(id))] : readSendingsWithPrefix(listItemStatusPrefix(id))),
   ];
-  const targets = new Set<string>();
-  for (const r of records) {
-    for (const t of endedTargetsOf(r)) if (members.some((m) => m === t || samePerson(m, t))) targets.add(t);
-  }
-  if (targets.size === 0 || typeof window === "undefined") return [];
+  const devices = [...new Set([...members, ...records.flatMap((r) => (r ? [...Object.keys(r.parked ?? {}), ...Object.keys(r.ended ?? {})] : []))].filter(Boolean))];
+  const same: string[][] = [];
+  for (const a of devices) for (const b of devices) if (a !== b && samePerson(a, b)) same.push([a, b]);
+  const targets = deliveryAsk<string[]>({ q: "sa", part: "taskLeft", records: records.map((r) => (r ? JSON.stringify(r) : null)), members: [...members], same });
+  if (targets.length === 0 || typeof window === "undefined") return [];
   const page = loadIdentity()?.deviceId;
   if (!page) return [];
   const recipientDeviceIds = [...targets];

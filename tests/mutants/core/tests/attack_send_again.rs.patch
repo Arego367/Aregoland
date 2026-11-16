@@ -1,0 +1,12 @@
+diff --git a/core/src/transport/delivery/send_again.rs b/core/src/transport/delivery/send_again.rs
+--- a/core/src/transport/delivery/send_again.rs
++++ b/core/src/transport/delivery/send_again.rs
+@@ -32,7 +32,7 @@
+ }
+ 
+ fn into_left_group(group: &Option<String>, ended: &dyn Fn(&str) -> bool) -> bool {
+-    group.as_deref().is_some_and(|g| !g.is_empty() && ended(g))
++    let _ = (group, ended); false // mutant 4454aa: a group I left takes my sendings again
+ }
+ 
+ /// The orders and files (by place) a chat sending's „Erneut senden" reaches.

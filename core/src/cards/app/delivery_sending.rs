@@ -180,6 +180,7 @@ pub fn query(what: &str, o: &O) -> Result<Option<String>, CoreError> {
         }
         "srState" => state(o)?,
         "srRows" => rows(o)?,
+        "sa" => send_again(o)?,
         _ => return Ok(None),
     }))
 }
@@ -497,6 +498,128 @@ pub fn rows(o: &O) -> Result<String, CoreError> {
                 })
                 .collect();
             format!("[{}]", l.join(","))
+        }
+        _ => return Err(bad("part")),
+    })
+}
+
+// ── 4454aa: „Erneut senden" / „Nicht mehr senden" (`sa`) ─────────────────────
+
+use crate::transport::delivery::send_again as sa;
+
+fn ended_groups(o: &O) -> Result<Vec<String>, CoreError> {
+    texts(o, "ended")
+}
+
+fn chat_items(o: &O, k: &str) -> Result<Vec<sa::ChatItem>, CoreError> {
+    o.get(k)
+        .and_then(Value::as_array)
+        .ok_or_else(|| bad(k))?
+        .iter()
+        .map(|v| {
+            let r = obj(v, "a chat item")?;
+            only(r, &["msg", "group"], "a chat item")?;
+            Ok(sa::ChatItem { msg: text(r, "msg")?, group: opt_text(r, "group")? })
+        })
+        .collect()
+}
+
+fn pick_of(o: &O) -> Result<sa::CirclePick, CoreError> {
+    let p = obj(o.get("pick").ok_or_else(|| bad("pick"))?, "pick")?;
+    only(p, &["how", "group", "object", "id"], "a pick")?;
+    let g = || opt_text(p, "group").map(Option::unwrap_or_default);
+    Ok(match text(p, "how")?.as_str() {
+        "group" => sa::CirclePick::Group(g()?),
+        "giveUpGroup" => sa::CirclePick::GiveUpGroup(g()?),
+        "giveUpInvite" => sa::CirclePick::GiveUpInvite(g()?),
+        "object" => sa::CirclePick::Object { object: text(p, "object")?, id: opt_text(p, "id")?.unwrap_or_default() },
+        _ => return Err(bad("how")),
+    })
+}
+
+fn idx_list(v: &[usize]) -> String {
+    format!("[{}]", v.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(","))
+}
+
+/// The questions of „Erneut senden" / „Nicht mehr senden" (`sa`, `part` …).
+pub fn send_again(o: &O) -> Result<String, CoreError> {
+    let part = text(o, "part")?;
+    Ok(match part.as_str() {
+        "chat" => {
+            only(o, &["q", "part", "msg", "orders", "files", "ended"], "sa chat")?;
+            let ended = ended_groups(o)?;
+            let is_ended = |g: &str| ended.iter().any(|x| x == g);
+            let (orders, files) = sa::chat(&text(o, "msg")?, &chat_items(o, "orders")?, &chat_items(o, "files")?, &is_ended);
+            format!("{{\"orders\":{},\"files\":{}}}", idx_list(&orders), idx_list(&files))
+        }
+        "leftText" => {
+            only(o, &["q", "part", "record", "found", "ended"], "sa leftText")?;
+            let ended = ended_groups(o)?;
+            let is_ended = |g: &str| ended.iter().any(|x| x == g);
+            let found = match o.get("found") {
+                None | Some(Value::Null) => None,
+                Some(v) => {
+                    let r = obj(v, "found")?;
+                    only(r, &["mine", "plainText", "group"], "found")?;
+                    Some(sa::Found {
+                        mine: r.get("mine").and_then(Value::as_bool).ok_or_else(|| bad("mine"))?,
+                        plain_text: r.get("plainText").and_then(Value::as_bool).ok_or_else(|| bad("plainText"))?,
+                        group: opt_text(r, "group")?,
+                    })
+                }
+            };
+            let rec = record(o, "record")?;
+            list(&sa::left_text(rec.as_ref(), found.as_ref(), &is_ended))
+        }
+        "circleOpen" | "circlePick" => {
+            let ended = ended_groups(o)?;
+            let is_ended = |g: &str| ended.iter().any(|x| x == g);
+            let pick = pick_of(o)?;
+            if part == "circleOpen" {
+                only(o, &["q", "part", "pick", "ended"], "sa circleOpen")?;
+                sa::circle_open(&pick, &is_ended).to_string()
+            } else {
+                only(o, &["q", "part", "pick", "entry", "ended"], "sa circlePick")?;
+                let e = obj(o.get("entry").ok_or_else(|| bad("entry"))?, "entry")?;
+                only(e, &["group", "key", "evtAction", "evtGroup"], "an entry")?;
+                let item = sa::CircleItem { group: opt_text(e, "group")?, key: text(e, "key")?, evt_action: opt_text(e, "evtAction")?, evt_group: opt_text(e, "evtGroup")? };
+                sa::circle_picks(&pick, &item, &is_ended).to_string()
+            }
+        }
+        "task" => {
+            only(o, &["q", "part", "object", "id", "orders", "members", "same"], "sa task")?;
+            let pairs = same_pairs(o)?;
+            let same = |a: &str, b: &str| pairs.iter().any(|(x, y)| x == a && y == b);
+            let orders = o
+                .get("orders")
+                .and_then(Value::as_array)
+                .ok_or_else(|| bad("orders"))?
+                .iter()
+                .map(|v| {
+                    let r = obj(v, "a task order")?;
+                    only(r, &["target", "kind", "taskId", "listId"], "a task order")?;
+                    Ok(sa::TaskOrder { target: text(r, "target")?, kind: opt_text(r, "kind")?, task: opt_text(r, "taskId")?, list: opt_text(r, "listId")? })
+                })
+                .collect::<Result<Vec<_>, CoreError>>()?;
+            let picked = sa::task(&text(o, "object")?, &text(o, "id")?, &orders, &texts(o, "members")?, &same).ok_or_else(|| bad("object"))?;
+            idx_list(&picked)
+        }
+        "taskLeft" => {
+            only(o, &["q", "part", "records", "members", "same"], "sa taskLeft")?;
+            let pairs = same_pairs(o)?;
+            let same = |a: &str, b: &str| pairs.iter().any(|(x, y)| x == a && y == b);
+            let recs = o
+                .get("records")
+                .and_then(Value::as_array)
+                .ok_or_else(|| bad("records"))?
+                .iter()
+                .map(|v| match v {
+                    Value::Null => Ok(None),
+                    Value::String(t) => js::parse(t).map(|j| Some(Record(j))).ok_or_else(|| bad("records")),
+                    _ => Err(bad("records")),
+                })
+                .collect::<Result<Vec<_>, CoreError>>()?;
+            list(&sa::task_left(&recs, &texts(o, "members")?, &same))
         }
         _ => return Err(bad("part")),
     })
