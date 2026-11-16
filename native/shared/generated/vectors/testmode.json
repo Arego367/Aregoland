@@ -26381,6 +26381,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.pills",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.wheel",
             "st": "reihe"
           },
@@ -27033,6 +27037,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.pills",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.wheel",
             "st": "reihe"
           },
@@ -27718,6 +27726,10 @@
           },
           {
             "id": "calendar.bar",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.pills",
             "st": "reihe"
           },
           {
@@ -28370,6 +28382,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.pills",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.wheel",
             "st": "reihe"
           },
@@ -29008,6 +29024,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.pills",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.wheel",
             "st": "reihe"
           },
@@ -29240,6 +29260,7 @@
           "calendar.colour-everywhere",
           "calendar.viewers",
           "calendar.bar",
+          "calendar.pills",
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
@@ -29369,6 +29390,7 @@
           "calendar.colour-everywhere",
           "calendar.viewers",
           "calendar.bar",
+          "calendar.pills",
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
@@ -29506,6 +29528,7 @@
           "calendar.colour-everywhere",
           "calendar.viewers",
           "calendar.bar",
+          "calendar.pills",
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
@@ -29646,6 +29669,7 @@
           "calendar.colour-everywhere",
           "calendar.viewers",
           "calendar.bar",
+          "calendar.pills",
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
@@ -29797,6 +29821,7 @@
           "calendar.colour-everywhere",
           "calendar.viewers",
           "calendar.bar",
+          "calendar.pills",
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
@@ -32987,6 +33012,19 @@
       "steps": [
         "tabs",
         "date"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.pills",
+      "needs": [],
+      "sections": [
+        "5.1",
+        "5.2"
+      ],
+      "steps": [
+        "month",
+        "week"
       ]
     },
     {

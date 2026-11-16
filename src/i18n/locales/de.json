@@ -10091,7 +10091,14 @@
           "title": "Alltag: Leiste in einer Zeile",
           "steps": {
             "tabs": "Reiter Monat, Woche, Tag als Symbole mit vorgelesenem Namen",
-            "date": "Kurzes Datum ohne Wochentag: 30.10., 30.10.–01.11., Okt. 26"
+            "date": "Datum wächst mit dem Platz, ‹ › wo sie passen, Monatswahl in „Monat“"
+          }
+        },
+        "pills": {
+          "title": "Alltag: Termine zeigen Uhrzeit, Ort und Namen",
+          "steps": {
+            "month": "Monat: Uhrzeit und umbrechender Name, solange die Zelle Platz hat",
+            "week": "Woche: Uhrzeit, 📍 Ort und ganzer Name, auch bei mehreren Tagen"
           }
         },
         "time-blocks": {

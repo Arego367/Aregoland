@@ -143,6 +143,7 @@ import { loadDaysConfig, DAYS_CONFIG_CHANGED_EVENT, type DaysConfig } from "@/ap
 import { loadTimeBlocks, persistTimeBlockList, TIME_BLOCKS_CHANGED_EVENT } from "@/app/lib/time-blocks-store";
 import { DatePickerSheet } from "./DateTimePickers";
 import { barLadder, type BarStep } from "@/app/lib/calendar-bar-date";
+import { planMonthCell, weekPillShape } from "@/app/lib/calendar-pill-layout";
 import { isShoppingListShown, setShoppingListShown } from "@/app/lib/shopping-list-place";
 import { reminderUnitKey, toCustomReminderMinutes, fromCustomReminderMinutes, type ReminderUnit } from "@/app/lib/reminder-units";
 import { TimeBlockEditor, effectiveBlockType, tbColor } from "./TimeBlockEditor";
@@ -719,13 +720,6 @@ interface DraggableEventPillProps {
   widthPx: number;
 }
 
-/** From this pill width the start time stands before the name (4927, sheet threshold). */
-const PILL_TIME_MIN_W = 72;
-/** From this pill height the place gets its own line (as the one-day mode before 4927). */
-const PILL_ADDR_MIN_H = 42;
-/** Line height of the place line (`text-[10px] leading-tight`). */
-const PILL_ADDR_LINE_H = 13;
-
 function DraggableEventPill({ event, dateStr, compact, onSelectEvent, topPx, heightPx, leftPct, widthPct, widthPx }: DraggableEventPillProps) {
   const { t } = useTranslation();
   // 159c: fremde/synthetische Termine bleiben klick-only (kein scheinbarer Drag).
@@ -742,18 +736,9 @@ function DraggableEventPill({ event, dateStr, compact, onSelectEvent, topPx, hei
   // 4927 (Q793): in every mode — the start time before the name when the pill
   // is wide enough, 📍 place as a second line when it is high enough, and the
   // name wrapping over the lines the height leaves.
-  const hasAddr = !!event.address?.trim();
-  const showTime = heightPx >= 26 && widthPx >= PILL_TIME_MIN_W;
-  const showAddr = hasAddr && heightPx >= PILL_ADDR_MIN_H;
-
-  // 485b: Titel-Schrift skaliert mit der Pillen-Höhe — kleine Blöcke bleiben
-  // kompakt, große Blöcke bekommen gut lesbaren Text. Gedeckelt, damit die
-  // Schrift bei sehr hohen Blöcken nicht übertrieben groß wird.
-  const baseFontPx = compact ? 11 : 12;
-  const maxFontPx = compact ? 15 : 18;
-  const titleFontPx = Math.round(Math.min(maxFontPx, Math.max(baseFontPx, heightPx * 0.16)));
-  // `leading-tight` = 1.25; py-0.5 = 2 px above and below.
-  const titleLines = Math.max(1, Math.floor((heightPx - 4 - (showAddr ? PILL_ADDR_LINE_H : 0)) / (titleFontPx * 1.25)));
+  const { showTime, showAddr, titleFontPx, titleLines } = weekPillShape({
+    heightPx, widthPx, hasAddr: !!event.address?.trim(), compact,
+  });
   // 2076 (0.1.68): a cancelled appointment on its way — neutral, sign, struck through.
   const withdrawal = (event as DisplayEvent).withdrawal;
 
@@ -4272,82 +4257,6 @@ const MONTH_EVENT_H = 18;
 const MONTH_OVERFLOW_H = 14;
 /** Cell vertical padding (px). */
 const MONTH_CELL_PAD = 4;
-
-/** One text line of a Monat pill (`text-[11px] leading-[12px]`), px. */
-const MONTH_LINE_H = 12;
-/** A Monat cell from which the start time stands before the name instead of above it (4927). */
-const MONTH_WIDE_CELL_W = 72;
-/** Most name lines a Monat pill wraps over (4927). */
-const MONTH_NAME_LINES_MAX = 3;
-
-let textCanvas: CanvasRenderingContext2D | null | undefined;
-/** Width of a text in a CSS font, px — a rough guess where no canvas measures. */
-function textWidthPx(text: string, font: string): number {
-  if (textCanvas === undefined) {
-    try { textCanvas = document.createElement("canvas").getContext("2d"); } catch { textCanvas = null; }
-  }
-  if (!textCanvas) return text.length * 6.5;
-  textCanvas.font = font;
-  return textCanvas.measureText(text).width;
-}
-
-/** Lines a text wraps over at a width (words first, a too-long word broken, like `break-words`). */
-function wrappedLines(text: string, width: number, font: string, indent = 0): number {
-  if (width <= 0) return Number.POSITIVE_INFINITY;
-  const space = textWidthPx(" ", font);
-  let lines = 1;
-  let cur = indent;
-  for (const word of text.split(/\s+/).filter(Boolean)) {
-    let w = textWidthPx(word, font);
-    if (cur > 0 && cur + space + w <= width) { cur += space + w; continue; }
-    if (cur > 0) lines++;
-    while (w > width) { lines++; w -= width; }
-    cur = w;
-  }
-  return lines;
-}
-
-/** How a Monat pill is drawn (4927): its lines, and whether and where the start time stands. */
-type MonthPillShape = { lines: number; time: "none" | "above" | "before" };
-
-/**
- * The fall-back ladder of one Monat cell (4927, Q792 „Name und Uhrzeit"):
- * names wrap (up to three lines) with the start time — on its own line above
- * the name in a narrow cell, before it in a wide one — while everything fits
- * the cell; then fewer lines; then, as before 4927, one line each without the
- * time and „+N weitere" for the rest. Birthdays, done tasks, withdrawn pills
- * and a child's task stay one line. `null` = the cell falls back to the old way.
- */
-function planMonthCell(
-  evs: readonly DisplayEvent[],
-  birthdays: number,
-  available: number,
-  textW: number,
-  font: string,
-): MonthPillShape[] | null {
-  if (available <= 0 || textW <= 0) return null;
-  const wide = textW >= MONTH_WIDE_CELL_W;
-  const timeW = textWidthPx("00:00 ", font);
-  const oneLine = (ev: DisplayEvent) =>
-    !!ev.withdrawal || isDoneTaskEventId(ev.id) || !!parseRoomTaskChildEventId(ev.id);
-  for (let max = MONTH_NAME_LINES_MAX; max >= 1; max--) {
-    const shapes = evs.map((ev): MonthPillShape => {
-      if (oneLine(ev)) return { lines: 1, time: "none" };
-      const icon = isRoomTaskEventId(ev.id) ? 14 : 0;
-      const timed = ev.duration !== "allday";
-      if (timed && wide) {
-        return { lines: Math.min(max, wrappedLines(ev.title, textW, font, timeW + icon)), time: "before" };
-      }
-      const name = Math.min(max, wrappedLines(ev.title, textW, font, icon));
-      return timed ? { lines: 1 + name, time: "above" } : { lines: name, time: "none" };
-    });
-    const height = birthdays * MONTH_EVENT_H
-      + shapes.reduce((sum, sh) => sum + sh.lines * MONTH_LINE_H + 4 + 2, 0);
-    const richer = shapes.some((sh) => sh.lines > 1 || sh.time !== "none");
-    if (height <= available && richer) return shapes;
-  }
-  return null;
-}
 
 function MonthView({
   date, todayStr, eventsMap, birthdaysMap, onSelectDate, onSelectBirthday,

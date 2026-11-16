@@ -32,6 +32,7 @@ src/app/lib/boot-stuck-notice.ts	VIEW	0	screens: boot stuck text
 src/app/lib/browser-back.ts	GLUE	0	platform: history/popstate
 src/app/lib/bundle-integrity.ts	GLUE	0	platform: fetch header
 src/app/lib/calendar-bar-date.ts	VIEW	0	screens: date labels
+src/app/lib/calendar-pill-layout.ts	VIEW	0	screens: pill layout from measured pixels (canvas text width)
 src/app/lib/calendar-feed-moved.ts	GLUE	0	platform: one-time notice flag
 src/app/lib/calendar-former-stores.ts	GLUE	0	platform: drop old keys
 src/app/lib/calendar-invite-gate.ts	LOGIC	25	to move: consent decision for incoming calendar invite
