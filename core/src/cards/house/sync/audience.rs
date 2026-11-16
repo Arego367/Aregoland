@@ -92,8 +92,23 @@ fn recipient_roles(members: Option<&Jv>, recipient: Option<&Jv>) -> Run<Jv> {
     })
 }
 
-/// `filterPostsForRecipient(posts, recipientId, members)` (237e).
+/// `filterPostsForRecipient(posts, recipientId, members)` (237e). 4699x: a
+/// house appointment with `visibleToAll: false` goes whole only to its author
+/// and its `people`; every other recipient gets its stub (`hide`) — the one
+/// use of which is that its device drops the copy it may hold (as a hidden
+/// RoomTask, 4894i). A stub itself is never passed on.
 pub fn posts(posts: Option<&Jv>, recipient: Option<&Jv>, members: Option<&Jv>) -> Run<Jv> {
+    posts_for(posts, recipient, members, true)
+}
+
+/// 4699x `keepPostsForMe(posts, me, members)`: what this device keeps after a
+/// sync's union merge — the same sight as the sender's filter, a stub and a
+/// hidden appointment not mine dropped.
+pub fn posts_kept(posts: Option<&Jv>, me: Option<&Jv>, members: Option<&Jv>) -> Run<Jv> {
+    posts_for(posts, me, members, false)
+}
+
+fn posts_for(posts: Option<&Jv>, recipient: Option<&Jv>, members: Option<&Jv>, stubs: bool) -> Run<Jv> {
     if empty(posts)? {
         return Ok(Jv::Arr(Vec::new()));
     }
@@ -103,11 +118,66 @@ pub fn posts(posts: Option<&Jv>, recipient: Option<&Jv>, members: Option<&Jv>) -
     let roles = recipient_roles(members, recipient)?;
     let mut out = Vec::new();
     for p in elements(posts)? {
+        // `p?.hide` — a post that is no object reads as before (237e).
+        if matches!(opt(Some(p), "hide")?, Some(Jv::Bool(true))) {
+            continue;
+        }
+        if hidden_event(p)? {
+            if holds_whole(p, recipient, members)? {
+                out.push(p.clone());
+            } else if stubs {
+                out.push(stub_of(p)?);
+            }
+            continue;
+        }
         if mb::can_see_content(Some(&roles), p)? {
             out.push(p.clone());
         }
     }
     Ok(Jv::Arr(out))
+}
+
+/// A Termin shut to its author and its people (`visibleToAll === false`).
+fn hidden_event(p: &Jv) -> Run<bool> {
+    Ok(opt(Some(p), "badge")?.is_some_and(|b| b.is_str("event"))
+        && matches!(opt(Some(p), "visibleToAll")?, Some(Jv::Bool(false))))
+}
+
+/// The recipient is the author or one of its people — the same person (a
+/// sibling device of the roster counts).
+fn holds_whole(p: &Jv, recipient: Option<&Jv>, members: Option<&Jv>) -> Run<bool> {
+    let is = |id: Option<&Jv>| -> Run<bool> {
+        if !truthy(id) {
+            return Ok(false);
+        }
+        if same(id, recipient) {
+            return Ok(true);
+        }
+        Ok(match mb::find(members, id)? {
+            Some(m) => mb::has_device(&m, recipient)?,
+            None => false,
+        })
+    };
+    if is(dot(Some(p), "authorId")?.as_ref())? {
+        return Ok(true);
+    }
+    if let Some(Jv::Arr(people)) = dot(Some(p), "people")? {
+        for id in &people {
+            if is(Some(id))? {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// `{id, badge: "event", hide: true}` — no title, no time, no people.
+fn stub_of(p: &Jv) -> Run<Jv> {
+    let mut o = crate::js::JsObject::new();
+    o.set("id", dot(Some(p), "id")?.unwrap_or(Jv::Null));
+    o.set("badge", Jv::s("event"));
+    o.set("hide", Jv::Bool(true));
+    Ok(Jv::Obj(o))
 }
 
 /// `filterChannelsForRecipient(channels, recipientId, members)` (237g).

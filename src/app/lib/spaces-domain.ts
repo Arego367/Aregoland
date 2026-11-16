@@ -611,6 +611,16 @@ export interface SpacePost {
   eventTime?: string;   // HH:mm
   eventLocation?: string;
   rsvp?: Record<string, "yes" | "no" | "maybe">; // deviceId → response
+  /** 4699x (card 0.1.121): a house appointment's people (device ids, one per person). */
+  people?: string[];
+  /**
+   * 4699x: „Für alle im Haus sichtbar". `false` = only its author and its
+   * people get it whole (`filterPostsForRecipient`); absent = visible, as
+   * every older post.
+   */
+  visibleToAll?: boolean;
+  /** 4699x: a stub — its one use is that the receiving device drops its copy. Never kept. */
+  hide?: boolean;
 }
 
 export interface SpaceChannel {
@@ -1598,6 +1608,19 @@ export function filterPostsForRecipient(
   members: Pick<SpaceMember, "deviceId" | "role" | "roles" | "memberDevices">[] | undefined,
 ): SpacePost[] {
   return houseSyncValue("filterPostsForRecipient", { posts: houseText(posts), recipientId: houseText(recipientId), members: houseText(members) });
+}
+
+/**
+ * 4699x: what this device keeps of the house's posts after a sync's union
+ * merge — the sender's sight (`filterPostsForRecipient`) for me, a stub and a
+ * hidden house appointment that is not mine dropped (core `keepPostsForMe`).
+ */
+export function keepPostsForMe(
+  posts: SpacePost[] | undefined,
+  myDeviceId: string | undefined,
+  members: Pick<SpaceMember, "deviceId" | "role" | "roles" | "memberDevices">[] | undefined,
+): SpacePost[] {
+  return houseSyncValue("keepPostsForMe", { posts: houseText(posts), me: houseText(myDeviceId), members: houseText(members) });
 }
 
 /**

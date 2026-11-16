@@ -148,12 +148,31 @@ export function filterChannelsForRecipient(channels, recipientId, members) {
   const roles = recipient ? memberRoleList(recipient) : ['guest'];
   return channels.filter((ch) => canSeeChannel(roles, ch));
 }
+// 4699x: a house appointment with `visibleToAll: false` goes whole only to its
+// author and its `people`; every other recipient gets its stub (`hide`), whose
+// one use is that its device drops the copy. A stub is never passed on.
+function hiddenEvent(p) {
+  return p?.badge === 'event' && p?.visibleToAll === false;
+}
+function holdsWhole(p, recipientId, members) {
+  const is = (id) => !!id && (id === recipientId || memberHasDevice(findSpaceMember(members, id), recipientId));
+  return is(p.authorId) || (Array.isArray(p.people) && p.people.some(is));
+}
 export function filterPostsForRecipient(posts, recipientId, members) {
   if (!posts || posts.length === 0) return [];
   if (!recipientId) return posts;
   const recipient = findSpaceMember(members, recipientId);
   const roles = recipient ? memberRoleList(recipient) : ['guest'];
-  return posts.filter((p) => canSeeContent(roles, p));
+  const out = [];
+  for (const p of posts) {
+    if (p?.hide === true) continue;
+    if (hiddenEvent(p)) {
+      out.push(holdsWhole(p, recipientId, members) ? p : { id: p.id ?? null, badge: 'event', hide: true });
+      continue;
+    }
+    if (canSeeContent(roles, p)) out.push(p);
+  }
+  return out;
 }
 export function filterRoomsForRecipient(rooms, recipientId, members, founderId) {
   if (!rooms || rooms.length === 0) return [];

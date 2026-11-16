@@ -142,3 +142,33 @@ fn over_long_ids_match_nothing() {
     let got = q("filterChildConfigsForRecipient", json!({ "configs": configs, "recipientId": long, "members": members(), "myDeviceId": FOUNDER }));
     assert_eq!(got, json!([]));
 }
+
+/// 4699x: a house appointment shut to its people (`visibleToAll: false`) goes
+/// whole only to its author and its people (a sibling device counts); every
+/// other recipient — the founder and admin too — gets a stub without title or
+/// people, a stub is never passed on, and the receiving device keeps neither.
+#[test]
+fn a_hidden_house_appointment_stays_with_its_people() {
+    let termin = json!({ "id": "t1", "badge": "event", "authorId": TEACHER, "title": "Elterngespräch", "eventDate": "2026-11-20",
+        "visibleToAll": false, "people": [CHILD] });
+    let open = json!({ "id": "t2", "badge": "event", "authorId": TEACHER, "title": "Sommerfest", "eventDate": "2026-11-21", "visibleToAll": true });
+    let posts = json!([termin, open, { "id": "s1", "badge": "event", "hide": true }]);
+    let got = |rec: &str| q("filterPostsForRecipient", json!({ "posts": posts, "recipientId": rec, "members": members() }));
+    for rec in [TEACHER, CHILD, CHILD2] {
+        let p = got(rec);
+        assert_eq!(p[0]["title"], json!("Elterngespräch"), "{rec} lost the whole appointment: {p}");
+        assert_eq!(ids(&p, "id"), vec!["t1", "t2"], "a stub was passed on to {rec}");
+    }
+    for rec in [FOUNDER, ADMIN, PARENT] {
+        let p = got(rec);
+        assert_eq!(p[0], json!({ "id": "t1", "badge": "event", "hide": true }), "{rec} got more than the stub: {p}");
+    }
+    assert_eq!(got(ADMIN)[1]["title"], json!("Sommerfest"));
+    // Kept after a merge: the stub and a hidden one not mine go, mine stays.
+    let kept = |me: &str| q("keepPostsForMe", json!({ "posts": posts, "me": me, "members": members() }));
+    assert_eq!(ids(&kept(ADMIN), "id"), vec!["t2"]);
+    assert_eq!(ids(&kept(CHILD2), "id"), vec!["t1", "t2"]);
+    // A post without the field stays as every older post.
+    let old = json!([{ "id": "o", "badge": "event", "authorId": TEACHER, "title": "Alt" }]);
+    assert_eq!(ids(&q("filterPostsForRecipient", json!({ "posts": old, "recipientId": TEACHER, "members": members() })), "id"), vec!["o"]);
+}

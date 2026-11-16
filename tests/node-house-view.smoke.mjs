@@ -111,6 +111,9 @@ const space = {
     { id: "p-pub", authorId: F.deviceId, text: "Für alle", public: true, createdAt: "2026-10-20T10:00:00.000Z" },
     { id: "p-wache", authorId: F.deviceId, text: "Nur Wache", readRoles: ["Wache"], createdAt: "2026-10-20T11:00:00.000Z" },
     { id: "p-members", authorId: F.deviceId, text: "Mitglieder", createdAt: "2026-10-20T12:00:00.000Z" },
+    // 4699x: a house appointment only for Wanda — the others get its stub.
+    { id: "p-termin", authorId: F.deviceId, badge: "event", title: "Nur Wanda", text: "", eventDate: "2026-11-20", eventTime: "10:00",
+      visibleToAll: false, people: [W.id], createdAt: "2026-10-20T13:00:00.000Z" },
   ],
   reports: [{ id: "rep-1", targetRoleId: "founder", reporterId: G, createdAt: "2026-10-21T10:00:00.000Z" }],
 };
@@ -141,6 +144,12 @@ const appGuest = buildSyncPayload(listed, X);
 const nodeGuest = memberViewOf(stListed, X);
 ok(appGuest && nodeGuest && fieldDiff(appGuest, nodeGuest).length === 0 && nodeGuest.members.length === 0 && !("roleDelegations" in nodeGuest),
   `a stranger of a listed house: the guest fields only, the same (${fieldDiff(appGuest, nodeGuest).join(", ") || "equal"})`);
+
+const terminIn = (id) => memberViewOf(st, id).posts.find((p) => p.id === "p-termin");
+ok(terminIn(W.id)?.title === "Nur Wanda" && terminIn(W2.id)?.title === "Nur Wanda" && terminIn(F.deviceId)?.title === "Nur Wanda",
+  "4699x: a hidden house appointment goes whole to its person (both devices) and its author");
+ok(terminIn(A)?.hide === true && !terminIn(A)?.title && terminIn(G)?.hide === true && !("people" in (terminIn(G) ?? {})),
+  "4699x: the admin and a guest get only its stub — no title, no people");
 
 console.log("2. a child's data: the child and the founder's devices only");
 const view = (id) => memberViewOf(st, id);

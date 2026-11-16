@@ -82,6 +82,7 @@ fn audience_op(ask: &mut Ask, op: &str, m: &mut Members) -> Option<Run<Value>> {
     match op {
         "filterReportsForRecipient" => go(&mut |m| Ok(text(audience::reports(arg(m, "reports")?.as_ref(), arg(m, "recipientId")?.as_ref(), arg(m, "members")?.as_ref())?))),
         "filterPostsForRecipient" => go(&mut |m| Ok(text(audience::posts(arg(m, "posts")?.as_ref(), arg(m, "recipientId")?.as_ref(), arg(m, "members")?.as_ref())?))),
+        "keepPostsForMe" => go(&mut |m| Ok(text(audience::posts_kept(arg(m, "posts")?.as_ref(), arg(m, "me")?.as_ref(), arg(m, "members")?.as_ref())?))),
         "filterChannelsForRecipient" => go(&mut |m| Ok(text(audience::channels(arg(m, "channels")?.as_ref(), arg(m, "recipientId")?.as_ref(), arg(m, "members")?.as_ref())?))),
         "filterMembersForRecipient" => go(&mut |m| Ok(text(audience::members(arg(m, "members")?.as_ref(), arg(m, "recipientId")?.as_ref())?))),
         "filterRoomsForRecipient" => go(&mut |m| {

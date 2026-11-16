@@ -128,7 +128,7 @@ import type { ChildScheduleConfig } from "@/app/types";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { resolveFamilyVerbuende } from "@/app/lib/signal/guardian-targets";
 import { postsDeletedBySender } from "@/app/lib/space-posts-deleted";
-import { mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberRoleList, mergeIncomingReports, filterChannelsForRecipient, filterRoomsForRecipient, filterChildConfigsForRecipient, mayReceiveChildData, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, channelsRemovedBySync, listDeletionGate, syncLeavesDeletionsOpen, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, loadSpaces, memberHasDevice, spaceAwaitsFounder, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
+import { mergeSpacePosts, keepPostsForMe, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberRoleList, mergeIncomingReports, filterChannelsForRecipient, filterRoomsForRecipient, filterChildConfigsForRecipient, mayReceiveChildData, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, channelsRemovedBySync, listDeletionGate, syncLeavesDeletionsOpen, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, loadSpaces, memberHasDevice, spaceAwaitsFounder, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
 import { DELETED_SPACES_KEY as DELETED_KEY } from "@/app/lib/space-purge";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 import { gainedIdsOf, showGainedList, showListToSender } from "@/app/lib/space-list-show";
@@ -3665,7 +3665,9 @@ export function useInboxListener(args: InboxListenerArgs) {
                 const merged = mergeSpacePosts(existing[idx]?.posts, withoutDeleted((msg as any).posts ?? [], deleted2957cx))
                   .filter((p) => !removedPosts4713.has(p.id));
                 const myMemberForPosts = identity?.deviceId ? mergedMembers.find(m => memberHasDevice(m, identity.deviceId)) : undefined;
-                return myMemberForPosts ? merged.filter(p => canSeeContent(memberRoleList(myMemberForPosts), p)) : merged;
+                // 4699x: the same sight as the sender's filter — a stub and a
+                // hidden house appointment not mine go (`keepPostsForMe`).
+                return myMemberForPosts ? keepPostsForMe(merged, identity?.deviceId, mergedMembers) : merged;
               })(),
               // 237g: Kanäle per Union mergen (statt voll ersetzen) — ein
               // lückenhafter Sync kann so nie fremde Kanäle löschen. Den
@@ -4029,7 +4031,10 @@ export function useInboxListener(args: InboxListenerArgs) {
                   && !oldPostIds.has(p.id)
                   && p.authorId !== identity.deviceId
                   && (!p.eventDate || p.eventDate >= todayIso)
-                  && canSeeContent(myRole, p));
+                  && canSeeContent(myRole, p)
+                  // 4699x: a stub or a hidden house appointment not mine was not kept — no notice.
+                  && p.hide !== true
+                  && (mergedSpace.posts ?? []).some((q: any) => q.id === p.id));
                 // 873i: News/Termin-Post ist „important" — kommt im Modus „Nur
                 // Erwähnungen" durch, nicht bei „Stumm"/aus.
                 const postD = spaceDecision(mergedSpace.id);
