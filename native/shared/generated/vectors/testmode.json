@@ -26457,6 +26457,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.task-own",
+            "st": "reihe"
+          },
+          {
             "id": "calls.notif-permission",
             "st": "reihe"
           },
@@ -27102,6 +27106,10 @@
           },
           {
             "id": "house.leave",
+            "st": "reihe"
+          },
+          {
+            "id": "house.task-own",
             "st": "reihe"
           },
           {
@@ -27790,6 +27798,10 @@
           },
           {
             "id": "house.leave",
+            "st": "reihe"
+          },
+          {
+            "id": "house.task-own",
             "st": "reihe"
           },
           {
@@ -28442,6 +28454,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.task-own",
+            "st": "reihe"
+          },
+          {
             "id": "calls.notif-permission",
             "st": "reihe"
           },
@@ -29076,6 +29092,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.task-own",
+            "st": "reihe"
+          },
+          {
             "id": "calls.notif-permission",
             "st": "reihe"
           },
@@ -29240,6 +29260,7 @@
           "house.line",
           "house.booking",
           "house.leave",
+          "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
           "calls.camera-switch",
@@ -29369,6 +29390,7 @@
           "house.line",
           "house.booking",
           "house.leave",
+          "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
           "calls.camera-switch",
@@ -29505,6 +29527,7 @@
           "house.line",
           "house.booking",
           "house.leave",
+          "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
           "calls.camera-switch",
@@ -29646,6 +29669,7 @@
           "house.line",
           "house.booking",
           "house.leave",
+          "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
           "calls.camera-switch",
@@ -29796,6 +29820,7 @@
           "house.line",
           "house.booking",
           "house.leave",
+          "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
           "calls.camera-switch",
@@ -32858,6 +32883,19 @@
         "group",
         "house",
         "alltag"
+      ]
+    },
+    {
+      "category": "house",
+      "id": "house.task-own",
+      "needs": [],
+      "sections": [
+        "0.1.119"
+      ],
+      "steps": [
+        "fields",
+        "own",
+        "other"
       ]
     },
     {

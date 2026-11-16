@@ -43,7 +43,8 @@ import RoomTaskTemplatesSection from "./RoomTaskTemplatesSection";
 import TaskEditorModal, { type TaskEditorPatch, type ContactPickerEntry } from "./TaskEditorModal";
 import { snoozeActions } from "./DayView";
 import { PersonDueLine, TaskPhotoStrip } from "./TaskCardParts";
-import { storeAndSendTaskPhotos, taskPhotoRefs } from "./task-photos";
+import { storeAndSendTaskPhotos } from "./task-photos";
+import { houseTaskFields, houseTaskOwn } from "./house-task-split";
 import { deleteAttachmentsForGroup } from "@/app/lib/group-attachments";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import { loadTimeBlocksRaw } from "@/app/lib/block-dnd";
@@ -246,12 +247,12 @@ export default function RoomTaskManagerSection({
           dueDate: patch.dueDate,
           recurrence: patch.recurrence,
           rewardPoints,
-          ...houseExtras(patch),
+          ...houseTaskFields(patch),
         });
         if (updated) {
           fanOutRoomTaskUpsert(spaceId, updated);
           sendHousePhotos(spaceId, updated, patch, myDeviceId);
-          setRoomTaskOwn(spaceId, updated.id, ownOf(patch));
+          setRoomTaskOwn(spaceId, updated.id, houseTaskOwn(patch));
         }
       } else {
         const input: RoomTaskInput = {
@@ -267,12 +268,12 @@ export default function RoomTaskManagerSection({
           createdBy: myDeviceId,
           recurrence: patch.recurrence,
           rewardPoints,
-          ...houseExtras(patch),
+          ...houseTaskFields(patch),
         };
         const created = addRoomTask(spaceId, input);
         fanOutRoomTaskUpsert(spaceId, created);
         sendHousePhotos(spaceId, created, patch, myDeviceId);
-        setRoomTaskOwn(spaceId, created.id, ownOf(patch));
+        setRoomTaskOwn(spaceId, created.id, houseTaskOwn(patch));
       }
       setEditor(null);
       refresh();
@@ -500,27 +501,6 @@ export default function RoomTaskManagerSection({
       <HouseAlltagCard spaceId={spaceId} />
     </div>
   );
-}
-
-/**
- * 4894 (card 0.1.119): what a house task holds besides the house's own fields
- * — the visibility switch, the reminder rows, the priority and the colour.
- * Each one written as it stands, so clearing one clears it on the task.
- */
-function houseExtras(patch: TaskEditorPatch) {
-  return {
-    visibleToAll: patch.visibleToAll !== false,
-    reminders: patch.reminders,
-    priority: patch.priority,
-    color: patch.color,
-    requiresApproval: patch.requiresApproval,
-    photos: taskPhotoRefs(patch.photos),
-  };
-}
-
-/** 4894u: this device's own choices on a house task — never on the RoomTask. */
-function ownOf(patch: TaskEditorPatch) {
-  return { listId: patch.listId, timeBlockId: patch.timeBlockId, dependsOn: patch.dependsOn ?? undefined };
 }
 
 /**

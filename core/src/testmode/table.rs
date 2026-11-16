@@ -234,6 +234,8 @@ pub const SCENARIOS: &[Row] = &[
     // 4390: „Neue Aufgabe“ repeats like an appointment (0.1.113 second round) — the rule both ways, the end, the preset weekday, the texts.
     row("calendar.task-form-repeat", "calendar", &[], &["5.39"], &["off", "weekdays", "end", "follow", "names"], None),
     row("calendar.task-places", "calendar", &[], &["0.1.119"], &["defaults", "group", "house", "alltag"], None),
+    // 4894u (P160): a house task's own list, time block and „Wartet auf …" stay on this device; the house task and another member's device get none.
+    row("house.task-own", "house", &[], &["0.1.119"], &["fields", "own", "other"], None),
     // 4894: the task window's reminder rows and its texts.
     row("calendar.task-window", "calendar", &[], &["0.1.119"], &["rows", "saved", "texts"], None),
     // 4699: group appointments in Alltag only by the stage, the card's number beside the tasks', a house appointment in the one window (4699y), a received one's group (4699n), the window's texts.
