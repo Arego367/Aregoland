@@ -110,6 +110,8 @@ export class CallManager {
   // Der Notweg-Relay puffert nichts: Joint der Angerufene den Signaling-Room erst
   // nach dem Kaltstart, sind früher relayte Kandidaten verpufft. Sie werden darum
   // mit dem Offer wiederholt (feste Nonces → Empfänger-Dedup verwirft Doppel).
+  // 4963: the caller keeps its later ones here too — after the answer the core
+  // has them sent again (`resendIce`) until the secured line stands.
   private ringingIce: CallSignal[] = [];
   // 4880 — the callee's answer and its own candidates, held for the answer
   // resend: an answer lost on the way (a sealed frame the caller could not
@@ -321,6 +323,7 @@ export class CallManager {
           this.enqueueSignal(this.answerSignal);
           break;
         case 'resendAnswer': this.resendAnswerNow(); break;
+        case 'resendIce': this.resendOwnIceNow(); break;
         case 'yieldGlare':
           console.log('[CallManager] Glare-Resolution: Wir sind Callee (hoehere ID), eigenen Call abbrechen');
           this.ringingIce = [];
@@ -882,6 +885,13 @@ export class CallManager {
     }
   }
 
+  /** 4963: the caller's own candidates once more (dedup via the queue and the nonces). */
+  private resendOwnIceNow(): void {
+    for (const ice of this.ringingIce) {
+      if (!this.outgoing.includes(ice)) this.enqueueSignal(ice);
+    }
+  }
+
   /**
    * 666 — Der Angerufene meldet per Server-Signal (callaccept, P2P-unabhängig):
    * „Ich habe ANGENOMMEN, meine Leitung steht gleich." Jedes Signal startet das
@@ -936,8 +946,10 @@ export class CallManager {
         // Anruf-Schnellstart: Kandidaten aus der Klingel-Phase fürs Offer-Resend
         // vormerken (nur der Anrufer klingelt — der Angerufene ist nie 'ringing').
         if (this.getState() === 'ringing') this.ringingIce.push(iceSignal);
+        // 4963: the caller's later ones go again too (resendIce).
+        else if (this.machine.read().isCaller) { if (this.ringingIce.length < 64) this.ringingIce.push(iceSignal); }
         // 4880: the callee's candidates go again with its answer.
-        else if (!this.machine.read().isCaller && this.answerIce.length < 64) this.answerIce.push(iceSignal);
+        else if (this.answerIce.length < 64) this.answerIce.push(iceSignal);
         this.enqueueSignal(iceSignal);
       }
     };

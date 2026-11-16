@@ -201,6 +201,11 @@
               "c": "arm",
               "ms": 30000,
               "timer": "connect"
+            },
+            {
+              "c": "arm",
+              "ms": 3000,
+              "timer": "resend"
             }
           ],
           "event": {
@@ -258,6 +263,10 @@
                 "action": "hangup",
                 "callType": "audio"
               }
+            },
+            {
+              "c": "clear",
+              "timer": "resend"
             },
             {
               "c": "peerRinging",
@@ -433,6 +442,11 @@
               "c": "arm",
               "ms": 30000,
               "timer": "connect"
+            },
+            {
+              "c": "arm",
+              "ms": 3000,
+              "timer": "resend"
             }
           ],
           "event": {
@@ -484,6 +498,10 @@
         },
         {
           "commands": [
+            {
+              "c": "clear",
+              "timer": "resend"
+            },
             {
               "c": "clear",
               "timer": "ringConfirm"
@@ -2760,6 +2778,11 @@
               "c": "arm",
               "ms": 30000,
               "timer": "connect"
+            },
+            {
+              "c": "arm",
+              "ms": 3000,
+              "timer": "resend"
             }
           ],
           "event": {
@@ -2958,6 +2981,10 @@
                 "action": "hangup",
                 "callType": "audio"
               }
+            },
+            {
+              "c": "clear",
+              "timer": "resend"
             },
             {
               "c": "peerRinging",
@@ -3194,6 +3221,11 @@
               "c": "arm",
               "ms": 30000,
               "timer": "connect"
+            },
+            {
+              "c": "arm",
+              "ms": 3000,
+              "timer": "resend"
             }
           ],
           "event": {
@@ -3278,6 +3310,10 @@
                 "action": "hangup",
                 "callType": "audio"
               }
+            },
+            {
+              "c": "clear",
+              "timer": "resend"
             },
             {
               "c": "peerRinging",
@@ -3516,6 +3552,11 @@
               "c": "arm",
               "ms": 30000,
               "timer": "connect"
+            },
+            {
+              "c": "arm",
+              "ms": 3000,
+              "timer": "resend"
             }
           ],
           "event": {
@@ -3619,6 +3660,10 @@
                 "action": "hangup",
                 "callType": "audio"
               }
+            },
+            {
+              "c": "clear",
+              "timer": "resend"
             },
             {
               "c": "peerRinging",
@@ -3794,6 +3839,11 @@
               "c": "arm",
               "ms": 30000,
               "timer": "connect"
+            },
+            {
+              "c": "arm",
+              "ms": 3000,
+              "timer": "resend"
             }
           ],
           "event": {
@@ -4025,6 +4075,11 @@
               "c": "arm",
               "ms": 30000,
               "timer": "connect"
+            },
+            {
+              "c": "arm",
+              "ms": 3000,
+              "timer": "resend"
             }
           ],
           "event": {
@@ -4052,6 +4107,10 @@
                 "action": "hangup",
                 "callType": "audio"
               }
+            },
+            {
+              "c": "clear",
+              "timer": "resend"
             },
             {
               "c": "clear",
@@ -4248,6 +4307,11 @@
               "c": "arm",
               "ms": 30000,
               "timer": "connect"
+            },
+            {
+              "c": "arm",
+              "ms": 3000,
+              "timer": "resend"
             }
           ],
           "event": {
@@ -4296,6 +4360,10 @@
                 "action": "hangup",
                 "callType": "audio"
               }
+            },
+            {
+              "c": "clear",
+              "timer": "resend"
             },
             {
               "c": "clear",
@@ -8356,6 +8424,11 @@
               "c": "arm",
               "ms": 30000,
               "timer": "connect"
+            },
+            {
+              "c": "arm",
+              "ms": 3000,
+              "timer": "resend"
             }
           ],
           "event": {
@@ -8407,6 +8480,10 @@
         },
         {
           "commands": [
+            {
+              "c": "clear",
+              "timer": "resend"
+            },
             {
               "c": "peerRinging",
               "reason": null,
@@ -8670,6 +8747,11 @@
               "c": "arm",
               "ms": 30000,
               "timer": "connect"
+            },
+            {
+              "c": "arm",
+              "ms": 3000,
+              "timer": "resend"
             }
           ],
           "event": {
@@ -8758,6 +8840,10 @@
             {
               "c": "clear",
               "timer": "reconnect"
+            },
+            {
+              "c": "clear",
+              "timer": "resend"
             },
             {
               "c": "peerRinging",
@@ -9613,6 +9699,558 @@
             "peerRinging": false,
             "remoteAccepted": false,
             "state": "idle"
+          }
+        }
+      ]
+    },
+    {
+      "label": "caller: its candidates go again until the secured line stands (4963)",
+      "steps": [
+        {
+          "commands": [
+            {
+              "c": "state",
+              "callType": "audio",
+              "state": "ringing"
+            },
+            {
+              "c": "prepareOutgoing",
+              "gen": 0
+            }
+          ],
+          "event": {
+            "callType": "audio",
+            "e": "start"
+          },
+          "view": {
+            "callType": "audio",
+            "gen": 0,
+            "incoming": null,
+            "isCaller": true,
+            "lastMediaLostAt": null,
+            "pc": false,
+            "peerRinging": false,
+            "remoteAccepted": false,
+            "state": "ringing"
+          }
+        },
+        {
+          "commands": [],
+          "event": {
+            "e": "outgoingPc",
+            "gen": 0
+          },
+          "view": {
+            "callType": "audio",
+            "gen": 0,
+            "incoming": null,
+            "isCaller": true,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": false,
+            "remoteAccepted": false,
+            "state": "ringing"
+          }
+        },
+        {
+          "commands": [
+            {
+              "c": "sendOffer",
+              "sdp": "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
+            },
+            {
+              "c": "arm",
+              "ms": 700,
+              "timer": "resend"
+            },
+            {
+              "c": "arm",
+              "ms": 4000,
+              "timer": "ringConfirm"
+            },
+            {
+              "c": "arm",
+              "ms": 30000,
+              "timer": "ring"
+            },
+            {
+              "c": "streams"
+            }
+          ],
+          "event": {
+            "e": "offerMade",
+            "gen": 0,
+            "sdp": "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
+          },
+          "view": {
+            "callType": "audio",
+            "gen": 0,
+            "incoming": null,
+            "isCaller": true,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": false,
+            "remoteAccepted": false,
+            "state": "ringing"
+          }
+        },
+        {
+          "commands": [
+            {
+              "c": "clear",
+              "timer": "ringConfirm"
+            },
+            {
+              "c": "peerRinging",
+              "reason": "peer",
+              "ringing": true
+            },
+            {
+              "c": "clear",
+              "timer": "resend"
+            }
+          ],
+          "event": {
+            "e": "signal",
+            "signal": {
+              "action": "ringing",
+              "callType": "audio"
+            }
+          },
+          "view": {
+            "callType": "audio",
+            "gen": 0,
+            "incoming": null,
+            "isCaller": true,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": true,
+            "remoteAccepted": false,
+            "state": "ringing"
+          }
+        },
+        {
+          "commands": [
+            {
+              "c": "clear",
+              "timer": "ring"
+            },
+            {
+              "c": "applyAnswer",
+              "initial": true,
+              "sdp": "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
+            }
+          ],
+          "event": {
+            "e": "signal",
+            "signal": {
+              "action": "answer",
+              "callType": "audio",
+              "sdp": "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
+            }
+          },
+          "view": {
+            "callType": "audio",
+            "gen": 0,
+            "incoming": null,
+            "isCaller": true,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": true,
+            "remoteAccepted": false,
+            "state": "ringing"
+          }
+        },
+        {
+          "commands": [
+            {
+              "c": "state",
+              "callType": "audio",
+              "state": "connecting"
+            },
+            {
+              "c": "arm",
+              "ms": 30000,
+              "timer": "connect"
+            },
+            {
+              "c": "arm",
+              "ms": 3000,
+              "timer": "resend"
+            }
+          ],
+          "event": {
+            "connected": false,
+            "e": "answerApplied",
+            "gen": 0
+          },
+          "view": {
+            "callType": "audio",
+            "gen": 0,
+            "incoming": null,
+            "isCaller": true,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": true,
+            "remoteAccepted": false,
+            "state": "connecting"
+          }
+        },
+        {
+          "commands": [
+            {
+              "c": "resendIce"
+            },
+            {
+              "c": "arm",
+              "ms": 3000,
+              "timer": "resend"
+            }
+          ],
+          "event": {
+            "connected": false,
+            "e": "timer",
+            "timer": "resend"
+          },
+          "view": {
+            "callType": "audio",
+            "gen": 0,
+            "incoming": null,
+            "isCaller": true,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": true,
+            "remoteAccepted": false,
+            "state": "connecting"
+          }
+        },
+        {
+          "commands": [
+            {
+              "c": "clear",
+              "timer": "connect"
+            },
+            {
+              "c": "state",
+              "callType": "audio",
+              "state": "active"
+            },
+            {
+              "c": "reportMediaPath"
+            }
+          ],
+          "event": {
+            "e": "mediaConnected"
+          },
+          "view": {
+            "callType": "audio",
+            "gen": 0,
+            "incoming": null,
+            "isCaller": true,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": true,
+            "remoteAccepted": false,
+            "state": "active"
+          }
+        },
+        {
+          "commands": [
+            {
+              "c": "resendIce"
+            },
+            {
+              "c": "arm",
+              "ms": 3000,
+              "timer": "resend"
+            }
+          ],
+          "event": {
+            "connected": false,
+            "e": "timer",
+            "timer": "resend"
+          },
+          "view": {
+            "callType": "audio",
+            "gen": 0,
+            "incoming": null,
+            "isCaller": true,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": true,
+            "remoteAccepted": false,
+            "state": "active"
+          }
+        },
+        {
+          "commands": [],
+          "event": {
+            "connected": true,
+            "e": "timer",
+            "timer": "resend"
+          },
+          "view": {
+            "callType": "audio",
+            "gen": 0,
+            "incoming": null,
+            "isCaller": true,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": true,
+            "remoteAccepted": false,
+            "state": "active"
+          }
+        },
+        {
+          "commands": [],
+          "event": {
+            "connected": false,
+            "e": "timer",
+            "timer": "resend"
+          },
+          "view": {
+            "callType": "audio",
+            "gen": 0,
+            "incoming": null,
+            "isCaller": true,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": true,
+            "remoteAccepted": false,
+            "state": "active"
+          }
+        },
+        {
+          "commands": [
+            {
+              "c": "send",
+              "signal": {
+                "action": "hangup",
+                "callType": "audio"
+              }
+            },
+            {
+              "c": "peerRinging",
+              "reason": null,
+              "ringing": false
+            },
+            {
+              "c": "teardown"
+            },
+            {
+              "c": "state",
+              "callType": "audio",
+              "state": "ended"
+            },
+            {
+              "c": "state",
+              "callType": "audio",
+              "state": "idle"
+            }
+          ],
+          "event": {
+            "e": "hangup"
+          },
+          "view": {
+            "callType": "audio",
+            "gen": 1,
+            "incoming": null,
+            "isCaller": false,
+            "lastMediaLostAt": null,
+            "pc": false,
+            "peerRinging": false,
+            "remoteAccepted": false,
+            "state": "idle"
+          }
+        }
+      ]
+    },
+    {
+      "label": "caller: the line was up with the answer — no candidate resend (4963)",
+      "steps": [
+        {
+          "commands": [
+            {
+              "c": "state",
+              "callType": "audio",
+              "state": "ringing"
+            },
+            {
+              "c": "prepareOutgoing",
+              "gen": 0
+            }
+          ],
+          "event": {
+            "callType": "audio",
+            "e": "start"
+          },
+          "view": {
+            "callType": "audio",
+            "gen": 0,
+            "incoming": null,
+            "isCaller": true,
+            "lastMediaLostAt": null,
+            "pc": false,
+            "peerRinging": false,
+            "remoteAccepted": false,
+            "state": "ringing"
+          }
+        },
+        {
+          "commands": [],
+          "event": {
+            "e": "outgoingPc",
+            "gen": 0
+          },
+          "view": {
+            "callType": "audio",
+            "gen": 0,
+            "incoming": null,
+            "isCaller": true,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": false,
+            "remoteAccepted": false,
+            "state": "ringing"
+          }
+        },
+        {
+          "commands": [
+            {
+              "c": "sendOffer",
+              "sdp": "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
+            },
+            {
+              "c": "arm",
+              "ms": 700,
+              "timer": "resend"
+            },
+            {
+              "c": "arm",
+              "ms": 4000,
+              "timer": "ringConfirm"
+            },
+            {
+              "c": "arm",
+              "ms": 30000,
+              "timer": "ring"
+            },
+            {
+              "c": "streams"
+            }
+          ],
+          "event": {
+            "e": "offerMade",
+            "gen": 0,
+            "sdp": "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
+          },
+          "view": {
+            "callType": "audio",
+            "gen": 0,
+            "incoming": null,
+            "isCaller": true,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": false,
+            "remoteAccepted": false,
+            "state": "ringing"
+          }
+        },
+        {
+          "commands": [
+            {
+              "c": "clear",
+              "timer": "ring"
+            },
+            {
+              "c": "clear",
+              "timer": "resend"
+            },
+            {
+              "c": "applyAnswer",
+              "initial": true,
+              "sdp": "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
+            }
+          ],
+          "event": {
+            "e": "signal",
+            "signal": {
+              "action": "answer",
+              "callType": "audio",
+              "sdp": "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
+            }
+          },
+          "view": {
+            "callType": "audio",
+            "gen": 0,
+            "incoming": null,
+            "isCaller": true,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": false,
+            "remoteAccepted": false,
+            "state": "ringing"
+          }
+        },
+        {
+          "commands": [
+            {
+              "c": "state",
+              "callType": "audio",
+              "state": "connecting"
+            },
+            {
+              "c": "arm",
+              "ms": 30000,
+              "timer": "connect"
+            },
+            {
+              "c": "clear",
+              "timer": "connect"
+            },
+            {
+              "c": "state",
+              "callType": "audio",
+              "state": "active"
+            },
+            {
+              "c": "reportMediaPath"
+            }
+          ],
+          "event": {
+            "connected": true,
+            "e": "answerApplied",
+            "gen": 0
+          },
+          "view": {
+            "callType": "audio",
+            "gen": 0,
+            "incoming": null,
+            "isCaller": true,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": false,
+            "remoteAccepted": false,
+            "state": "active"
+          }
+        },
+        {
+          "commands": [],
+          "event": {
+            "connected": false,
+            "e": "timer",
+            "timer": "resend"
+          },
+          "view": {
+            "callType": "audio",
+            "gen": 0,
+            "incoming": null,
+            "isCaller": true,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": false,
+            "remoteAccepted": false,
+            "state": "active"
           }
         }
       ]

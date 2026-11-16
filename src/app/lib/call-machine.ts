@@ -131,6 +131,8 @@ export type CallCommand =
   | { c: 'sendAnswer'; sdp: string }
   /** Callee: queue the held answer and its own candidates again (4880). */
   | { c: 'resendAnswer' }
+  /** Caller: queue its own candidates again once it holds the answer (4963). */
+  | { c: 'resendIce' }
   /** Glare lost: drop our own attempt quietly (media, connection, queue). */
   | { c: 'yieldGlare' }
   /** Callee: a new setup run begins — its ready promise first (an accept may wait on it). */

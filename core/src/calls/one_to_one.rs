@@ -34,6 +34,12 @@ pub const OFFER_RESEND_INTERVAL_MS: i64 = 2_000;
 /// never sent again, and the caller's offer doubles are dropped as doubles.
 /// 4909: until the secured line stands, not the ICE path alone (14.11.2026).
 pub const ANSWER_RESEND_MS: i64 = 3_000;
+/// 4963 — the caller's own candidates again once it holds the answer, until
+/// the secured line stands: they went while it rang and the offer resend
+/// stops when the callee rings (16.11.2026: safari-mac → kind twice, the
+/// callee had the offer and answered but none of the caller's candidates —
+/// „fern keine" — and nothing ever carried them again).
+pub const CALLER_ICE_RESEND_MS: i64 = 3_000;
 /// An older callee never says it rings; the gate opens by itself.
 pub const RING_CONFIRM_FALLBACK_MS: i64 = 4_000;
 
@@ -169,6 +175,8 @@ pub enum Command {
     SendAnswer { sdp: String },
     /// Callee: queue the held answer and its own candidates again.
     ResendAnswer,
+    /// Caller: queue its own candidates again (4963).
+    ResendIce,
     /// Glare lost: drop our own attempt quietly.
     YieldGlare,
     /// Callee: a new setup run begins — its ready promise first.
@@ -365,6 +373,9 @@ impl CallMachine {
                 // 3425bh: the media line came up during the two awaits.
                 if connected {
                     self.media_connected(&mut out);
+                } else {
+                    // 4963: our candidates may not have reached the callee.
+                    self.arm(CallTimer::Resend, CALLER_ICE_RESEND_MS, &mut out);
                 }
             }
             Event::Reject => {
@@ -633,6 +644,13 @@ impl CallMachine {
                 if matches!(self.state, CallState::Connecting | CallState::Active) && self.has_answer && !connected {
                     out.push(Command::ResendAnswer);
                     self.arm(CallTimer::Resend, ANSWER_RESEND_MS, out);
+                }
+            }
+            CallTimer::Resend if matches!(self.state, CallState::Connecting | CallState::Active) => {
+                // 4963: the caller holds the answer — its candidates again until the secured line stands.
+                if !connected {
+                    out.push(Command::ResendIce);
+                    self.arm(CallTimer::Resend, CALLER_ICE_RESEND_MS, out);
                 }
             }
             CallTimer::Resend => {
@@ -946,6 +964,7 @@ impl Command {
             Command::ResendOffer => "resendOffer",
             Command::SendAnswer { .. } => "sendAnswer",
             Command::ResendAnswer => "resendAnswer",
+            Command::ResendIce => "resendIce",
             Command::YieldGlare => "yieldGlare",
             Command::PcReady { .. } => "pcReady",
             Command::PrepareIncoming { .. } => "prepareIncoming",

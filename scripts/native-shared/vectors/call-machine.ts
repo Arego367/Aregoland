@@ -83,6 +83,9 @@ const SCENARIOS: Scenario[] = [
   // 4909: 'mediaConnected' (the ICE path alone may send it) does not stop it — only a tick on a secured line does.
   { label: 'callee: the answer goes again until the secured line stands (4880, 4909)', steps: [...rung('video'), { e: 'accept' }, gen((g) => ({ e: 'answerMade', gen: g, sdp: SDP2 })), { e: 'timer', timer: 'resend', connected: false }, { e: 'timer', timer: 'resend', connected: false }, { e: 'mediaConnected' }, { e: 'timer', timer: 'resend', connected: false }, sig('hangup')] },
   { label: 'callee: a resend tick on a line already up stops it (4880)', steps: [...rung(), { e: 'accept' }, gen((g) => ({ e: 'answerMade', gen: g, sdp: SDP2 })), { e: 'timer', timer: 'resend', connected: true }, { e: 'timer', timer: 'resend', connected: false }, { e: 'timer', timer: 'connect' }] },
+  // 4963: the caller's own candidates again once it holds the answer — on its beat until the secured line stands.
+  { label: 'caller: its candidates go again until the secured line stands (4963)', steps: [...dialled(), sig('ringing'), sig('answer', { sdp: SDP2 }), gen((g) => ({ e: 'answerApplied', gen: g, connected: false })), { e: 'timer', timer: 'resend', connected: false }, { e: 'mediaConnected' }, { e: 'timer', timer: 'resend', connected: false }, { e: 'timer', timer: 'resend', connected: true }, { e: 'timer', timer: 'resend', connected: false }, { e: 'hangup' }] },
+  { label: 'caller: the line was up with the answer — no candidate resend (4963)', steps: [...dialled(), sig('answer', { sdp: SDP2 }), gen((g) => ({ e: 'answerApplied', gen: g, connected: true })), { e: 'timer', timer: 'resend', connected: false }] },
 ];
 
 function run(s: Scenario) {
