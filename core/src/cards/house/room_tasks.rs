@@ -57,8 +57,9 @@ use crate::js::JsObject;
 use crate::jsv::jv::{u16s, Jv, U16};
 use crate::jsv::wire::Members;
 
-pub const OPS: [&str; 19] = [
+pub const OPS: [&str; 20] = [
     "loadRoomTasks", "getRoomTask", "roomTaskOccurrenceId", "isRoomTaskTombstoned", "loadRoomTaskComments", "roomTaskReminderItems",
+    "roomEventReminderItems",
     "createAllowed", "loadRoomMemberIds", "roomTaskFanOut",
     "saveRoomTasks", "saveRoomTaskComments", "addRoomTask", "completeRoomTaskOccurrence", "updateRoomTask",
     "removeRoomTask", "applyIncomingRoomTask", "applyIncomingRoomTaskRemove", "addRoomTaskComment", "applyIncomingRoomTaskComment",
@@ -1097,6 +1098,78 @@ fn reminder_items(r: &Run, space_id: Option<&Jv>, me: Option<&Jv>) -> S<Jv> {
     Ok(Jv::Arr(out))
 }
 
+/// `roomEventReminderItems(spaceId, me)` (4699z, card 0.1.121): the house
+/// appointments that remind `me` — I made it or am one of its `people`, and
+/// it holds reminder rows —, each as the appointment the reminder plan reads
+/// (`id` `space-<house>-<post>`, the house layer's id); and the ids whose
+/// plan entries go: every other appointment post of the house and every one
+/// the house names as deleted.
+fn event_reminder_items(r: &Run, space_id: Option<&Jv>, me: Option<&Jv>) -> S<Jv> {
+    let mut remind = Vec::new();
+    let mut cancel = Vec::new();
+    let done = |remind: Vec<Jv>, cancel: Vec<Jv>| {
+        let mut o = Lit::new();
+        o.set("remind", Some(Jv::Arr(remind))).set("cancel", Some(Jv::Arr(cancel)));
+        o.done()
+    };
+    let Some(space) = space(r, space_id)? else { return Ok(done(remind, cancel)) };
+    let text = |v: Option<&Jv>| match v {
+        Some(Jv::Str(t)) => String::from_utf16_lossy(t),
+        _ => String::new(),
+    };
+    let sp = text(space_id);
+    let id_of = |post: &str| Jv::Str(u16s(&format!("space-{sp}-{post}")));
+    let mine = standing(&space, me)?;
+    if let Some(Jv::Arr(posts)) = dot(Some(&space), "posts")? {
+        for p in &posts {
+            if !dot(Some(p), "badge")?.is_some_and(|b| b.is_str("event")) {
+                continue;
+            }
+            let post = text(dot(Some(p), "id")?.as_ref());
+            if post.is_empty() {
+                continue;
+            }
+            let rows = matches!(dot(Some(p), "reminders")?, Some(Jv::Arr(ref r)) if !r.is_empty());
+            let mut is_mine = truthy(me) && mine.owns(dot(Some(p), "authorId")?.as_ref())?;
+            if truthy(me) && !is_mine {
+                if let Some(Jv::Arr(people)) = dot(Some(p), "people")? {
+                    for id in &people {
+                        if mine.owns(Some(id))? {
+                            is_mine = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            let date = dot(Some(p), "eventDate")?;
+            if !(rows && is_mine && truthy(date.as_ref())) {
+                cancel.push(id_of(&post));
+                continue;
+            }
+            let timed = dot(Some(p), "eventTime")?.filter(|t| matches!(t, Jv::Str(s) if s.len() == 5));
+            let duration = dot(Some(p), "duration")?.unwrap_or_else(|| Jv::s(if timed.is_some() { "1h" } else { "allday" }));
+            let mut o = Lit::new();
+            o.set("id", Some(id_of(&post)))
+                .set("title", dot(Some(p), "title")?)
+                .set("date", date)
+                .set("startTime", Some(timed.unwrap_or_else(|| Jv::s("09:00"))))
+                .set("duration", Some(duration))
+                .set("customDurationMinutes", dot(Some(p), "customDurationMinutes")?)
+                .set("endDate", dot(Some(p), "endDate")?)
+                .set("rrule", dot(Some(p), "rrule")?)
+                .set("exdates", dot(Some(p), "exdates")?)
+                .set("reminder", Some(Jv::s("none")))
+                .set("reminders", dot(Some(p), "reminders")?)
+                .set("color", Some(dot(Some(p), "color")?.unwrap_or_else(|| Jv::s("purple"))));
+            remind.push(o.done());
+        }
+    }
+    for gone in super::lists::deleted_ids(dot(Some(&space), "listDeletedIds")?.as_ref()) {
+        cancel.push(id_of(&String::from_utf16_lossy(&gone)));
+    }
+    Ok(done(remind, cancel))
+}
+
 fn b(v: bool) -> Option<Jv> {
     Some(Jv::Bool(v))
 }
@@ -1118,6 +1191,10 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         "roomTaskReminderItems" => {
             let me = a("me")?;
             Ok(Some(reminder_items(r, sp, me.as_ref())?))
+        }
+        "roomEventReminderItems" => {
+            let me = a("me")?;
+            Ok(Some(event_reminder_items(r, sp, me.as_ref())?))
         }
         "createAllowed" => {
             let (user, child) = (a("userId")?, a("child")?);

@@ -396,3 +396,38 @@ fn photos_and_sub_tasks_are_checked() {
     forged["updatedAt"] = json!(iso(T0 + 60_000));
     assert!(!apply(&mut r, forged, K, T0 + 60_000), "an assignee moves a sub-task");
 }
+
+/// 4699z (card 0.1.121): the house appointments that remind me — I made it or
+/// am one of its people, with reminder rows —, each as the plan's appointment
+/// (`space-<house>-<post>`); every other appointment and every deleted one is
+/// named to cancel.
+#[test]
+fn the_event_reminders_are_the_ones_i_attend() {
+    let mut r = setup();
+    let rows = json!([{ "preset": "1h" }]);
+    let post = |id: &str, extra: Value| {
+        let mut p = json!({ "id": id, "badge": "event", "authorId": F, "title": id, "eventDate": "2026-12-24", "eventTime": "18:00" });
+        for (k, v) in extra.as_object().unwrap() {
+            p[k] = v.clone();
+        }
+        p
+    };
+    let h = json!([{ "id": S, "founderId": F, "members": [
+        { "deviceId": F, "role": "founder" }, { "deviceId": L, "role": "Lehrer" }, { "deviceId": K, "role": "guest" },
+    ], "posts": [
+        post("fest", json!({ "people": [F, L], "reminders": rows })),
+        post("ohne", json!({ "people": [F, L] })),
+        post("fremd", json!({ "people": [F], "reminders": rows })),
+        { "id": "news", "badge": "news", "title": "x" },
+    ], "listDeletedIds": ["weg"] }]);
+    r.raw("aregoland_spaces", &json!(h.to_string()));
+    let items = |r: &mut Rig, me: &str| call(&mut r.m, "roomEventReminderItems", json!({ "spaceId": S, "me": me }), T0, false).unwrap();
+    let l = items(&mut r, L);
+    let ids = |v: &Value, k: &str| v[k].as_array().unwrap().iter().map(|x| if x.is_string() { x.as_str().unwrap().to_string() } else { x["id"].as_str().unwrap().to_string() }).collect::<Vec<_>>();
+    assert_eq!(ids(&l, "remind"), vec!["space-space-a-fest"], "{l}");
+    assert_eq!((l["remind"][0]["startTime"].clone(), l["remind"][0]["duration"].clone()), (json!("18:00"), json!("1h")));
+    assert_eq!(ids(&l, "cancel"), vec!["space-space-a-ohne", "space-space-a-fremd", "space-space-a-weg"]);
+    // The author is reminded of his own; a guest who is nobody's person is not.
+    assert_eq!(ids(&items(&mut r, F), "remind"), vec!["space-space-a-fest", "space-space-a-fremd"]);
+    assert!(items(&mut r, K)["remind"].as_array().unwrap().is_empty());
+}

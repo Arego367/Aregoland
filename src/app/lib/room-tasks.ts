@@ -24,6 +24,7 @@
  */
 
 import type {
+  CalendarEvent,
   RoomTask,
   RoomTaskStatus,
   Task,
@@ -171,6 +172,22 @@ export interface RoomTaskInput {
  */
 export function houseReminderItems(spaceIds: readonly string[]): Task[] {
   return spaceIds.flatMap((spaceId) => read<Task[]>('roomTaskReminderItems', { spaceId, me: loadMyDeviceIdIn(spaceId) }));
+}
+
+/**
+ * 4699z (card 0.1.121): the house appointments that remind me — I made it or
+ * am one of its people, with reminder rows —, each as the appointment the
+ * plan reads (`space-<house>-<post>`), and the ids whose plan entries go (the
+ * core's `roomEventReminderItems`).
+ */
+export function houseEventReminderItems(spaceIds: readonly string[]): { remind: CalendarEvent[]; cancel: string[] } {
+  const out = { remind: [] as CalendarEvent[], cancel: [] as string[] };
+  for (const spaceId of spaceIds) {
+    const r = read<{ remind: CalendarEvent[]; cancel: string[] }>('roomEventReminderItems', { spaceId, me: loadMyDeviceIdIn(spaceId) });
+    out.remind.push(...r.remind);
+    out.cancel.push(...r.cancel);
+  }
+  return out;
 }
 
 /**

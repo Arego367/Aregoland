@@ -19,15 +19,17 @@
  */
 
 import i18n from "@/i18n/i18n";
-import type { Task } from "@/app/types";
+import type { CalendarEvent, Task } from "@/app/types";
 import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { replanBirthdayReminders } from "@/app/lib/calendar-birthday-sources";
 import { loadTimeBlocksRaw } from "@/app/lib/block-dnd";
 import { loadTasks } from "@/app/lib/tasks";
-import { houseReminderItems } from "@/app/lib/room-tasks";
+import { houseEventReminderItems, houseReminderItems } from "@/app/lib/room-tasks";
+import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import { loadSpaces } from "@/app/lib/spaces-domain";
 import {
   scheduleReminder,
+  cancelReminder,
   scheduleBlockReminder,
   rescheduleAllTaskNudges,
   rescheduleAllTaskReminders,
@@ -95,6 +97,23 @@ function withHouseTasks(tasks: Task[]): Task[] {
   return house.length ? [...tasks, ...house] : tasks;
 }
 
+/**
+ * 4699z (card 0.1.121): the house appointments that remind me are planned
+ * like my own (the house layer's ids), every other one of the houses — not
+ * mine, without rows, deleted — leaves the plan.
+ */
+export async function replanHouseEventReminders(tally?: ReminderTally): Promise<void> {
+  if (!cardsReady()) await whenCards();
+  let items: { remind: CalendarEvent[]; cancel: string[] } = { remind: [], cancel: [] };
+  try { items = houseEventReminderItems(loadSpaces().map((s) => s.id)); } catch { return; }
+  for (const id of items.cancel) {
+    try { await cancelReminder(id); } catch { /* nächster */ }
+  }
+  for (const ev of items.remind) {
+    try { await scheduleReminder(ev, tally); } catch { /* nächster */ }
+  }
+}
+
 /** 4894: a house task changed — its reminders follow (the task set only). */
 export async function replanTaskReminders(): Promise<void> {
   if (!cardsReady()) await whenCards();
@@ -117,6 +136,7 @@ export async function rescheduleAllReminders(): Promise<void> {
   for (const ev of events) {
     try { await scheduleReminder(ev, tally); } catch { /* nächster */ }
   }
+  try { await replanHouseEventReminders(tally); } catch { /* weiter */ }
   try { await replanBirthdayReminders(tally); } catch { /* weiter */ }
   const blocks = loadTimeBlocksRaw();
   for (const b of blocks) {
@@ -183,6 +203,13 @@ export function setupReminderReplan(ownerId: string): () => void {
     houseTimer = setTimeout(() => { houseTimer = null; if (!stopped && claimed) void replanTaskReminders().catch(() => {}); }, 500);
   };
 
+  // 4699z: a house appointment's reminders follow the house (made here or received).
+  let houseEventTimer: ReturnType<typeof setTimeout> | null = null;
+  const offSpaces = subscribeSpacesChanged(() => {
+    if (houseEventTimer) clearTimeout(houseEventTimer);
+    houseEventTimer = setTimeout(() => { houseEventTimer = null; if (!stopped && claimed) void replanHouseEventReminders().catch(() => {}); }, 500);
+  });
+
   check(true);
   const timer = setInterval(() => check(), CHECK_INTERVAL_MS);
   if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisible);
@@ -197,6 +224,8 @@ export function setupReminderReplan(ownerId: string): () => void {
     if (typeof window !== "undefined") window.removeEventListener("focus", onFocus);
     if (typeof window !== "undefined") window.removeEventListener("aregoland:room-tasks-changed", onHouseTasks);
     if (houseTimer) clearTimeout(houseTimer);
+    if (houseEventTimer) clearTimeout(houseEventTimer);
+    offSpaces();
     i18n.off("languageChanged", onLanguage);
   };
 }
