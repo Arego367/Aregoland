@@ -31,7 +31,13 @@ export interface PrivacyVisibility {
 const FIELDS = ["personal", "address", "contact", "social"] as const;
 type Field = (typeof FIELDS)[number];
 
-const DEFAULTS: PrivacyVisibility = { personal: "all", address: "custom", contact: "custom", social: "all", addressCats: ["family"], contactCats: ["family"] };
+// 4936q (Aras 4936e „Profil Sichtbarkeit mach es als Standard eingeschaltet
+// alle auf Kontakte"): every field defaults to „Alle Kontakte". Until then
+// address and contact stood on „Nur Listen" with „Familie". It also reaches
+// everyone who never chose — and opens nothing that leaves the device: the
+// shared profile carries only the „personal" group (`buildMyProfileShare`);
+// address, contact details and social links are sent to no contact at all.
+const DEFAULTS: PrivacyVisibility = { personal: "all", address: "all", contact: "all", social: "all" };
 
 export function loadPrivacyVisibility(): PrivacyVisibility {
   try { return { ...DEFAULTS, ...JSON.parse(readLocal(PRIVACY_VISIBILITY_KEY) ?? "{}") }; }
