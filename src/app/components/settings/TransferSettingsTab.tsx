@@ -160,7 +160,14 @@ export function TransferPrioritySection({
 }
 
 /** 4225y: the Vorrang content alone (the Geräte page's card „Übertragung"). */
-export function TransferPriorityBody({ kinds, hint }: { kinds: readonly TransferKind[]; hint?: string }) {
+export function TransferPriorityBody({ kinds, hint, intro = true, labelFor }: {
+  kinds: readonly TransferKind[];
+  hint?: string;
+  /** 4936p: false = without the intro sentence (Einstellungen › Menschen has no explanation sentences). */
+  intro?: boolean;
+  /** 4936p: the row label of a kind where the page names it its own way („Fotos und Dateien"). */
+  labelFor?: (kind: TransferKind) => string;
+}) {
   const { t } = useTranslation();
   const [, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
@@ -174,11 +181,13 @@ export function TransferPriorityBody({ kinds, hint }: { kinds: readonly Transfer
 
   return (
       <div className="space-y-3">
-        <p className="text-xs text-fg-muted leading-relaxed">
-          {t("settings.transfer.priorityIntro")}
-        </p>
+        {intro && (
+          <p className="text-xs text-fg-muted leading-relaxed">
+            {t("settings.transfer.priorityIntro")}
+          </p>
+        )}
         {kinds.map((kind) => {
-          const name = t(`settings.transfer.kind.${kind}`);
+          const name = labelFor ? labelFor(kind) : t(`settings.transfer.kind.${kind}`);
           return (
             <div key={kind} className="space-y-1">
               <p className="text-sm font-medium text-fg">{name}</p>

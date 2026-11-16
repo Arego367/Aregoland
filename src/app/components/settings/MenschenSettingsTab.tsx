@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
-import { Shield, Check, Ban, Users, MapPin, Phone, Link as LinkIcon, UserPlus, UserX, X, DoorOpen, MessageSquareOff, MessageSquare, Plus, Trash2, List, ArrowDownAZ, Lock, Pencil, AlertTriangle } from "lucide-react";
+import { Ban, Check, UserPlus, MessageSquare, Plus, Trash2, Lock, AlertTriangle } from "lucide-react";
 import { loadIdentity } from "@/app/auth/identity";
-import { isChildAccount as readIsChildAccount, isChildLocked } from "@/app/lib/child-lock";
+import { canSelfUnlockReachability, isChildAccount as readIsChildAccount, isChildLocked } from "@/app/lib/child-lock";
 import { AddContactScreen } from "../AddContactScreen";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 import ChildSafeDefaultsSection from "./ChildSafeDefaultsSection";
@@ -9,24 +9,21 @@ import InlineError from "../InlineError";
 import NoticeBox from "../NoticeBox";
 import { loadBlocked, loadBlockedLabel, unblockContact, loadContacts } from "@/app/auth/contacts";
 import { resolvePeerLabel, resolveContactAlId } from "@/app/lib/app-helpers";
-import { loadUnknownPolicy, setUnknownPolicy, type UnknownPolicy } from "@/app/lib/menschen-unknown";
-import CollapsibleSection from "../CollapsibleSection";
+import { loadUnknownCallPolicy, loadUnknownPolicy, setUnknownCallPolicy, setUnknownPolicy, UNKNOWN_POLICY_CHANGED_EVENT, type UnknownPolicy } from "@/app/lib/menschen-unknown";
 import {
   loadContactRequestPolicy,
   setContactRequestPolicy,
   fetchContactRequestPolicy,
   type ContactRequestPolicy,
 } from "@/app/lib/contact-request-policy";
-import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Toggle from "../Toggle";
 import SettingsCard from "../SettingsCard";
 import Badge from "../Badge";
 import Button from "../Button";
 import TextField from "../TextField";
-import SectionTile from "../SectionTile";
-import { TransferPrioritySection } from "./TransferSettingsTab";
-import RadioCardGroup from "../RadioCardGroup";
+import { TransferPriorityBody } from "./TransferSettingsTab";
+import MultiSelect from "../MultiSelect";
 import ChoicePills from "../ChoicePills";
 import ActionRow from "../ActionRow";
 import {
@@ -43,8 +40,8 @@ import {
   saveTabs as saveMenschenTabs,
   loadActiveTabId,
   saveActiveTabId,
+  newUserTab,
 } from "@/app/lib/menschen-tabs";
-import { MenschenTabEditor } from "../MenschenTabEditor";
 import { knownContactCategoryIds } from "@/app/lib/contact-categories";
 import {
   loadPrivacyVisibility,
@@ -82,53 +79,78 @@ function loadCategoryChoices(
   return knownContactCategoryIds(selected).map((id) => ({ id, label: t(`menschen.categories.${id}`, { defaultValue: id }) }));
 }
 
-// 434d: Die frühere lokale SectionTile (Gradient) ist durch den kanonischen
-// SectionTile-Baustein (Icon-Palette, Auto-Kontrast) ersetzt — pro Sektion EIN
-// Palette-Ton, Glyph bleibt fest.
+// 4936p (sheet Menschen-Einstellungen-Fassung6-4936 #bauvorlage, Aras Q825):
+// five groups, each a group head (the MenuGroup pattern, 0.1) and ONE card
+// whose rows are split by divide-y — no accordion, no section tiles, no
+// explanation sentences anywhere on the page.
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{title}</h3>
+      <SettingsCard padding="none" className="divide-y divide-line">{children}</SettingsCard>
+    </section>
+  );
+}
 
-// 430: Akkordeon-Schlüssel — nur eine Sektion gleichzeitig offen.
-// 469: „Online-Status" (Schalter) entfernt — die Funktion gibt es nicht mehr.
-// 470: „contactRequest" als eigene Sektion entfernt — der Schalter sitzt in der
-// „contactRequests"-Box (bis zum Wegfall des öffentlichen Verzeichnisses zusammen
-// mit „In der Suche auffindbar").
-type SectionKey = "transferPriority" | "menschenTabs" | "menschenSort" | "childSafeReset" | "contactRequests" | "unknownPolicy" | "profileVisibility" | "blockedUsers" | "rejectTemplates";
+/** A row with its label on top and the choice below. */
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="p-3 space-y-2">
+      <p className="text-sm font-medium text-fg">{label}</p>
+      {children}
+    </div>
+  );
+}
+
+/** A row with its label and a switch on the right; the label names the switch. */
+function SwitchRow({ label, checked, onChange, disabled, children }: { label: string; checked: boolean; onChange: (next: boolean) => void; disabled?: boolean; children?: React.ReactNode }) {
+  return (
+    <div className="p-3 space-y-2">
+      <div className={`flex items-center justify-between gap-4 ${disabled ? "opacity-60" : ""}`}>
+        <p className="text-sm font-medium text-fg">{label}</p>
+        <Toggle checked={checked} onChange={onChange} disabled={disabled} aria-label={label} />
+      </div>
+      {children}
+    </div>
+  );
+}
 
 // 367a: Hierher (Einstellungen → Menschen) kamen Kontakt-Anfragen von Unbekannten
 // und Profil-Sichtbarkeit — beide aus dem PrivacyTab, weil sie thematisch zu
 // Menschen gehören.
-export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch, onScanQRCode, onContactAdded }: MenschenSettingsTabProps) {
+export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onScanQRCode, onContactAdded }: MenschenSettingsTabProps) {
   const identity = useMemo(() => loadIdentity(), []);
-  // 4936n: „Kontakt hinzufügen" left the Menschen profile menu and lives here
-  // (sheet Menschen-Einstellungen-Fassung6-4936 #bauvorlage). Child accounts
-  // get it disabled, as the menu entry was (4.9; the page checks again).
+  // 4936n: „Kontakt hinzufügen" left the Menschen profile menu and lives here.
+  // Child accounts get it disabled, as the menu entry was (4.9; the page checks again).
   const [addContactOpen, setAddContactOpen] = useState(false);
   const childLocked = useMemo(() => isChildLocked(), []);
   // 2943: the stricter of storage and the last server answer (child-lock.ts) —
   // a raw read of the stored identity could be edited open on the device.
   const isChildAccount = useMemo(() => readIsChildAccount(), []);
-  // 2952jn (Aras 2952je): „Anfragen erlauben" hängt NICHT am Live-Gang-Riegel
-  // der Selbst-Freischaltung (`canSelfUnlockReachability`). Es ist der Schalter
-  // für Anfragen von Nicht-Kontakten (z. B. über eine Empfehlung) und gehört
-  // jedem, der seine Kontakte selbst bestimmt — ab 12 (`contact:accept-unknown`,
-  // dieselbe Stufe wie am Server), ohne EUDI. Unter 12 gehen die Anfragen eines
-  // Kind-Kontos an den Verwalter; dort bleibt der Schalter ausgeblendet.
+  // 2952jn (Aras 2952je): the request switch belongs to everyone who decides
+  // their own contacts — from 12 (`contact:accept-unknown`, the server's level),
+  // without EUDI. Below 12 a child account's requests go to the guardian; the
+  // stranger switches are not shown there.
   const requestSwitchAvailable = useMemo(() => hasFskFor("contact:accept-unknown"), []);
+  const strangerSwitchesShown = !isChildAccount || requestSwitchAvailable;
+  // 4936aj (Aras Q836 „Zeile verschwindet"): „Anrufe von Unbekannten" stands
+  // only while it can act — the self-unlock (EUDI-verified 16+ and the launch
+  // lever, 550q). Otherwise the row is not rendered; the stored value stays
+  // and keeps travelling (4.12).
+  const callsSwitchShown = useMemo(() => canSelfUnlockReachability(), []);
   // 367a: Schutzschalter „Kontakt-Anfragen von Unbekannten" (server-seitig, 343c).
   const [contactRequestPolicy, setContactRequestPolicyState] = useState<ContactRequestPolicy>(() => loadContactRequestPolicy());
   const [privacyVis, setPrivacyVis] = useState<PrivacyVisibility>(loadPrivacyVisibility);
-  const [catPickerKey, setCatPickerKey] = useState<keyof PrivacyVisibility | null>(null);
-  // Beim Öffnen des Pickers neu lesen, nicht bei jedem Haken: eine Wahl, die
-  // im offenen Picker abgewählt wird, darf nicht unter dem Finger verschwinden.
+  // Read when the page opens, not on every tap: a list ticked off must not
+  // vanish under the finger (2995: the lists there are, the chosen ones kept).
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const availableTabs = useMemo(() => loadCategoryChoices(t, privacyVis), [t, catPickerKey]);
-  // 430: aus „Datenschutz & Sicherheit" (PrivacyTab) hierher gewandert —
-  // „Nachrichten und Anrufe von Unbekannten" + die Blockier-Liste.
+  const categoryChoices = useMemo(() => loadCategoryChoices(t, privacyVis), [t]);
+  // 4936o: messages and calls from strangers, two rules (4.12).
   const [unknownPolicy, setUnknownPolicyState] = useState<UnknownPolicy>(() => loadUnknownPolicy());
+  const [unknownCallPolicy, setUnknownCallPolicyState] = useState<UnknownPolicy>(() => loadUnknownCallPolicy());
   const [blockedList, setBlockedList] = useState<string[]>(() => loadBlocked());
-  // 430: Akkordeon — nur eine Sektion gleichzeitig offen. Klick auf eine offene
-  // Sektion klappt sie wieder zu; Klick auf eine andere schließt die vorige.
-  const [openSection, setOpenSection] = useState<SectionKey | null>(null);
-  const toggleSection = (key: SectionKey) => setOpenSection((cur) => (cur === key ? null : key));
+  // 576a: the reset of a child account keeps its own card (not on the sheet, 4936p).
+  const [childResetOpen, setChildResetOpen] = useState(false);
 
   // 448t: „Ablehnen mit Nachricht"-Vorlagen (Default + selbst angelegte).
   const [rejectTemplates, setRejectTemplates] = useState<RejectTemplate[]>(() => loadRejectTemplates());
@@ -147,22 +169,22 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
     setRejectTemplates(loadRejectTemplates());
   };
 
-  // 471: Menschen-Reiter + Sortierung sind aus dem Drei-Punkte-Menü der
-  // Menschen-Liste hierher gewandert. Aktiver Reiter und sein Sortier-Modus
-  // leben weiter in localStorage (aregoland_menschen_tabs / _active_tab) —
-  // MenschenScreen liest sie beim Öffnen frisch, also wirkt eine Änderung hier
-  // beim nächsten Aufruf der Liste.
+  // 471: Menschen-Reiter + Sortierung. Aktiver Reiter und sein Sortier-Modus
+  // leben in localStorage (aregoland_menschen_tabs / _active_tab) — MenschenScreen
+  // liest sie beim Öffnen frisch.
   const [menschenTabs, setMenschenTabs] = useState<MenschenTab[]>(() => loadMenschenTabs());
   const [activeMenschenTabId, setActiveMenschenTabId] = useState<string>(() => loadActiveTabId());
-  const [tabEditorOpen, setTabEditorOpen] = useState(false);
-  const [tabEditorEditing, setTabEditorEditing] = useState<MenschenTab | null>(null);
+  // 4936p: „Neuer Reiter" turns into an inline field — name only (the tab
+  // window went, Aras 4936k). A new tab has no filter and shows everyone, as
+  // „Aktivität"; tabs that carry a filter from before keep it, unchanged.
+  const [newTabOpen, setNewTabOpen] = useState(false);
+  const [newTabName, setNewTabName] = useState("");
   const activeMenschenTab = menschenTabs.find((tb) => tb.id === activeMenschenTabId) ?? menschenTabs[0];
   const menschenTabLabel = (tab: MenschenTab) =>
     tab.id === DEFAULT_TAB_ID ? t('menschen.tabs.activity') : (tab.label.trim() || t('menschen.tabs.unnamed'));
 
   // 2943 (K LOW 10): the tabs are the person's own creation — a write the
-  // storage refused is said where the tabs are (0.1.56), not dropped. Held for
-  // this session by the catch-up shelf, gone after a restart.
+  // storage refused is said where the tabs are (0.1.56), not dropped.
   const [tabsNotSaved, setTabsNotSaved] = useState(false);
   useEffect(() => { setTabsNotSaved(!saveMenschenTabs(menschenTabs)); }, [menschenTabs]);
   useEffect(() => { saveActiveTabId(activeMenschenTabId); }, [activeMenschenTabId]);
@@ -170,56 +192,52 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
     if (!menschenTabs.some((tb) => tb.id === activeMenschenTabId)) setActiveMenschenTabId(DEFAULT_TAB_ID);
   }, [menschenTabs, activeMenschenTabId]);
 
-  const handleSaveMenschenTab = (tab: MenschenTab) => {
-    // 2943: only a NEW tab becomes the active one — editing another tab must
-    // not switch the People list away from the tab the person chose.
-    const isNew = !menschenTabs.some((tb) => tb.id === tab.id);
-    setMenschenTabs((prev) => {
-      const idx = prev.findIndex((tb) => tb.id === tab.id);
-      if (idx >= 0) { const copy = prev.slice(); copy[idx] = tab; return copy; }
-      return [...prev, tab];
-    });
-    if (isNew) setActiveMenschenTabId(tab.id);
+  const handleSaveNewTab = () => {
+    const name = newTabName.trim();
+    if (!name) return;
+    const tab = newUserTab(name);
+    setMenschenTabs((prev) => [...prev, tab]);
+    setActiveMenschenTabId(tab.id);
+    setNewTabName("");
+    setNewTabOpen(false);
   };
+  // No confirm, as „Reiter löschen" in the former window; the open tab falls back to „Aktivität".
   const handleDeleteMenschenTab = (tabId: string) => {
     if (tabId === DEFAULT_TAB_ID) return;
     setMenschenTabs((prev) => prev.filter((tb) => tb.id !== tabId));
     setActiveMenschenTabId((prev) => (prev === tabId ? DEFAULT_TAB_ID : prev));
   };
   const handleMenschenSortMode = (mode: MenschenSortMode) => {
-    setMenschenTabs((prev) => prev.map((tb) => (tb.id === activeMenschenTabId ? { ...tb, sortMode: mode } : tb)));
+    setMenschenTabs((prev) => prev.map((tb) => (tb.id === activeMenschenTab?.id ? { ...tb, sortMode: mode } : tb)));
   };
-  const openTabEditor = (tab: MenschenTab | null) => { setTabEditorEditing(tab); setTabEditorOpen(true); };
 
   useEffect(() => {
     // 1685: Die Schutz-Schalter reisen zwischen den eigenen Geräten — kommt
-    // eine Änderung von dort herein, muss die Seite HIER mitgehen, sonst zeigte
-    // sie einen Stand, den es nicht mehr gibt.
+    // eine Änderung von dort herein, muss die Seite HIER mitgehen.
     const refresh = () => {
       setContactRequestPolicyState(loadContactRequestPolicy());
       setUnknownPolicyState(loadUnknownPolicy());
+      setUnknownCallPolicyState(loadUnknownCallPolicy());
       setBlockedList(loadBlocked());
       setPrivacyVis(loadPrivacyVisibility());
     };
     window.addEventListener("aregoland-contact-request-policy-changed", refresh);
-    window.addEventListener("aregoland-unknown-policy-changed", refresh);
+    window.addEventListener(UNKNOWN_POLICY_CHANGED_EVENT, refresh);
     window.addEventListener(PRIVACY_VISIBILITY_CHANGED_EVENT, refresh);
     window.addEventListener("aregoland-contacts-changed", refresh);
     window.addEventListener("storage", refresh);
     return () => {
       window.removeEventListener("aregoland-contact-request-policy-changed", refresh);
-      window.removeEventListener("aregoland-unknown-policy-changed", refresh);
+      window.removeEventListener(UNKNOWN_POLICY_CHANGED_EVENT, refresh);
       window.removeEventListener(PRIVACY_VISIBILITY_CHANGED_EVENT, refresh);
       window.removeEventListener("aregoland-contacts-changed", refresh);
       window.removeEventListener("storage", refresh);
     };
   }, []);
 
-  const updateUnknownPolicy = (policy: UnknownPolicy) => {
-    setUnknownPolicy(policy);
-    // Kein Erfolgs-Toast: die gewählte Regel steht sichtbar in der Auswahl.
-    setUnknownPolicyState(policy);
-  };
+  // Kein Erfolgs-Toast: der Schalter zeigt den neuen Stand.
+  const updateUnknownPolicy = (policy: UnknownPolicy) => { setUnknownPolicy(policy); setUnknownPolicyState(policy); };
+  const updateUnknownCallPolicy = (policy: UnknownPolicy) => { setUnknownCallPolicy(policy); setUnknownCallPolicyState(policy); };
 
   const handleUnblock = (id: string) => {
     unblockContact(id);
@@ -230,18 +248,16 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
   // 343c: Beim Öffnen den server-seitigen Stand holen (Quelle der Wahrheit),
   // damit der Schalter auch auf einem frischen Gerät den echten Wert zeigt.
   useEffect(() => {
-    if (isChildAccount && !requestSwitchAvailable) return;
+    if (!strangerSwitchesShown) return;
     let cancelled = false;
     fetchContactRequestPolicy(identity).then((p) => {
       if (p && !cancelled) setContactRequestPolicyState(p);
     });
     return () => { cancelled = true; };
-  }, [isChildAccount, requestSwitchAvailable, identity]);
+  }, [strangerSwitchesShown, identity]);
 
   // Absagen dieser Seite. Jede steht an ihrer Stelle und bleibt dort, bis der
-  // nächste Versuch läuft (`0 App Module.md` 0.1.56) — der frühere `showToast`-
-  // Helfer machte aus jeder Rückmeldung eine Einblendung, auch aus dem reinen
-  // „gespeichert", das der umgelegte Schalter ohnehin zeigt.
+  // nächste Versuch läuft (`0 App Module.md` 0.1.56).
   const [policyError, setPolicyError] = useState<string | null>(null);
   const [kindResetError, setKindResetError] = useState<string | null>(null);
 
@@ -253,7 +269,6 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
     setContactRequestPolicyState(policy);
     const ok = await setContactRequestPolicy(policy, identity);
     if (ok) {
-      // Kein Erfolgs-Toast: der Schalter zeigt den neuen Stand.
       setPolicyError(null);
     } else {
       setPolicyError(t('settings.contactRequestPolicySyncFailed'));
@@ -262,31 +277,28 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
     }
   };
 
-  const visCategories: { key: keyof PrivacyVisibility; label: string; desc: string; icon: typeof Users }[] = [
-    { key: "personal", label: t('settings.visibilityPersonal'), desc: t('settings.visibilityPersonalDesc'), icon: Users },
-    { key: "address", label: t('settings.visibilityAddress'), desc: t('settings.visibilityAddressDesc'), icon: MapPin },
-    { key: "contact", label: t('settings.visibilityContact'), desc: t('settings.visibilityContactDesc'), icon: Phone },
-    { key: "social", label: t('settings.visibilitySocial'), desc: t('settings.visibilitySocialDesc'), icon: LinkIcon },
+  const visRows: { key: "personal" | "address" | "contact" | "social"; label: string }[] = [
+    { key: "personal", label: t('settings.menschenPage.visPersonal') },
+    { key: "address", label: t('settings.menschenPage.visAddress') },
+    { key: "contact", label: t('settings.menschenPage.visContact') },
+    { key: "social", label: t('settings.menschenPage.visSocial') },
   ];
   const visOptions: { value: VisLevel; label: string }[] = [
     { value: "all", label: t('settings.visAllContacts') },
-    { value: "custom", label: t('settings.visCustomList') },
+    { value: "custom", label: t('settings.menschenPage.visLists') },
     { value: "none", label: t('settings.visNone') },
   ];
+  const catsKeyFor = (key: keyof PrivacyVisibility) => `${key}Cats` as keyof PrivacyVisibility;
+  const getSelectedCats = (key: keyof PrivacyVisibility): string[] => (privacyVis[catsKeyFor(key)] as string[] | undefined) ?? [];
   const updatePrivacyVis = (key: keyof PrivacyVisibility, value: VisLevel) => {
     const next = { ...privacyVis, [key]: value };
     setPrivacyVis(next);
     savePrivacyVisibility(next);
-    if (value === "custom") setCatPickerKey(key);
   };
-  const catsKeyFor = (key: keyof PrivacyVisibility) => `${key}Cats` as keyof PrivacyVisibility;
-  const getSelectedCats = (key: keyof PrivacyVisibility): string[] => (privacyVis[catsKeyFor(key)] as string[] | undefined) ?? [];
-  const toggleCat = (key: keyof PrivacyVisibility, catId: string) => {
-    const cats = getSelectedCats(key);
-    const next = cats.includes(catId) ? cats.filter(c => c !== catId) : [...cats, catId];
-    const updated = { ...privacyVis, [catsKeyFor(key)]: next };
-    setPrivacyVis(updated);
-    savePrivacyVisibility(updated);
+  const setCats = (key: keyof PrivacyVisibility, cats: string[]) => {
+    const next = { ...privacyVis, [catsKeyFor(key)]: cats };
+    setPrivacyVis(next);
+    savePrivacyVisibility(next);
   };
 
   return (
@@ -310,284 +322,50 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="space-y-4 max-w-lg mx-auto">
 
-          <Button
-            variant="secondary"
-            block
-            onClick={() => setAddContactOpen(true)}
-            disabled={childLocked}
-            data-add-contact
-          >
-            <UserPlus size={18} aria-hidden="true" />
-            {childLocked ? t("menschen.addContactDisabled") : t("menschen.addContactBtn")}
-          </Button>
-
-          {/* 471: „Reiter" + „Sortieren" sind aus dem Drei-Punkte-Menü der
-                Menschen-Liste hierher gewandert. Oben platziert, weil sie die
-                Listen-Ansicht steuern (welcher Reiter filtert, wie sortiert wird). */}
-          <CollapsibleSection
-            variant="card"
-            title={t('settings.menschenTabs')}
-            leading={<SectionTile icon={List} tone="blue" />}
-            isOpen={openSection === "menschenTabs"}
-            onToggle={() => toggleSection("menschenTabs")}
-          >
-            <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted">{t('settings.menschenTabsDesc')}</p>
-              {tabsNotSaved && (
-                <NoticeBox tone="warning" icon={<AlertTriangle size={13} aria-hidden="true" />}>
-                  {t('settings.menschenTabsNotSaved')}
-                </NoticeBox>
-              )}
-              <div role="radiogroup" aria-label={t('settings.menschenTabsActiveLabel')}>
-                <SettingsCard padding="none" className="divide-y divide-line">
-                  {menschenTabs.map((tab) => {
-                    const isActive = tab.id === activeMenschenTab?.id;
-                    const isDefault = tab.id === DEFAULT_TAB_ID;
-                    const label = menschenTabLabel(tab);
-                    return (
-                      <div key={tab.id} className="flex items-center gap-2 p-3">
-                        <button
-                          type="button"
-                          role="radio"
-                          aria-checked={isActive}
-                          onClick={() => setActiveMenschenTabId(tab.id)}
-                          aria-label={t('settings.menschenTabActivate', { name: label })}
-                          className="flex items-center gap-2.5 flex-1 min-w-0 min-h-[44px] text-start rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                        >
-                          <span className={`shrink-0 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${isActive ? "bg-accent border-accent" : "border-fg-muted"}`}>
-                            {isActive && <Check size={12} className="text-accent-fg" aria-hidden="true" />}
-                          </span>
-                          {isDefault && <Lock size={13} className="shrink-0 text-fg-muted" aria-hidden="true" />}
-                          <span className="text-sm font-medium text-fg truncate">{label}</span>
-                        </button>
-                        {!isDefault && (
-                          <button
-                            type="button"
-                            onClick={() => openTabEditor(tab)}
-                            aria-label={t('menschen.menu.editTab', { name: label })}
-                            className="shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center text-fg-muted hover:text-fg rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                          >
-                            <Pencil size={16} aria-hidden="true" />
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </SettingsCard>
-              </div>
-              <Button variant="secondary" block onClick={() => openTabEditor(null)}>
-                <Plus size={18} aria-hidden="true" />
-                {t('menschen.menu.newTab')}
+          <Group title={t('settings.menschenPage.groupContacts')}>
+            <div className="p-3">
+              <Button
+                variant="secondary"
+                block
+                onClick={() => setAddContactOpen(true)}
+                disabled={childLocked}
+                data-add-contact
+              >
+                <UserPlus size={18} aria-hidden="true" />
+                {childLocked ? t("menschen.addContactDisabled") : t("menschen.addContactBtn")}
               </Button>
             </div>
-          </CollapsibleSection>
-
-          {/* 471: Sortier-Modus des aktiven Reiters. */}
-          <CollapsibleSection
-            variant="card"
-            title={t('settings.menschenSort')}
-            leading={<SectionTile icon={ArrowDownAZ} tone="teal" />}
-            isOpen={openSection === "menschenSort"}
-            onToggle={() => toggleSection("menschenSort")}
-          >
-            <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted">
-                {t('settings.menschenSortDesc', { name: activeMenschenTab ? menschenTabLabel(activeMenschenTab) : t('menschen.tabs.activity') })}
-              </p>
-              <ChoicePills<MenschenSortMode>
-                ariaLabel={t('settings.menschenSort')}
-                value={activeMenschenTab?.sortMode ?? "activity"}
-                onChange={handleMenschenSortMode}
-                options={[
-                  { value: "activity", label: t('menschen.sort.activity') },
-                  { value: "calls", label: t('menschen.sort.calls') },
-                  { value: "az", label: t('menschen.sort.az') },
-                  { value: "za", label: t('menschen.sort.za') },
-                ]}
+            {strangerSwitchesShown && (
+              <SwitchRow
+                label={t('settings.menschenPage.requestsSwitch')}
+                checked={requestsAllowed}
+                onChange={() => updateContactRequestPolicy(requestsAllowed ? "block" : "allow")}
+                disabled={!requestSwitchAvailable}
+              >
+                {/* Kam der Schalter nicht bis zum Server, steht der Grund hier (0.1.56);
+                    immer da, nur der Satz ist bedingt (0.1.64). */}
+                <InlineError>{policyError}</InlineError>
+              </SwitchRow>
+            )}
+            {strangerSwitchesShown && (
+              <SwitchRow
+                label={t('settings.menschenPage.messagesSwitch')}
+                checked={unknownPolicy === "allow"}
+                onChange={(on) => updateUnknownPolicy(on ? "allow" : "block")}
               />
-            </div>
-          </CollapsibleSection>
-
-          {/* 576a (DSA 6.3.1.18): „Auf sichere Einstellungen zurücksetzen" aus dem
-                aufgelösten Eintrag „Datenschutz & Sicherheit" hierher gezogen — die
-                Werte, die es zurücksetzt (nicht auffindbar, keine Anfragen/Nachrichten
-                von Unbekannten), leben in diesem Tab. Nur für Kind-Konten sichtbar. */}
-          {isChildAccount && (
-            <ChildSafeDefaultsSection
-              t={t}
-              isOpen={openSection === "childSafeReset"}
-              onToggle={() => toggleSection("childSafeReset")}
-              onResult={(msg, isError) => setKindResetError(isError ? msg : null)}
-            />
-          )}
-          {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
-          <InlineError>{kindResetError}</InlineError>
-
-          {/* 894 (0.36) — Vorrang der Chat-Medien in der Übertragungs-Schleuse.
-              Steht hier, weil Menschen seine Einstellungen hier hat; Tempo für
-              alles zusammen liegt in den App-Einstellungen. */}
-          <TransferPrioritySection
-            kinds={["menschen"]}
-            openSection={openSection}
-            onToggle={(key) => toggleSection(key as SectionKey)}
-          />
-
-          {/* 430: Jede Sektion ist eine aufklappbare Karte (Akkordeon) — nur eine
-                gleichzeitig offen. Inhalte unverändert, nur die frühere h3-Überschrift
-                ist jetzt der Karten-Titel und die Beschreibung wandert in den Body. */}
-
-          {/* 469: Die Sektion „Online-Status" ist entfernt — die Funktion gibt es
-                nicht mehr (kein Schalter, kein grüner Punkt im Chat). */}
-
-          {/* 470/343c: „Kontakt-Anfragen" — der Schalter „Anfragen erlauben" (ob
-                Menschen, die nicht in deinen Kontakten sind, dich anfragen dürfen;
-                server-seitig). Bis zum Wegfall des öffentlichen Verzeichnisses stand
-                hier zusätzlich „In der Suche auffindbar". Auf Kind-Konten unter 12
-                ausgeblendet (4.9-Hardlock / 343d: dort entscheidet der Verwalter) —
-                ohne den Schalter bliebe die Karte leer. 2952jn: ab 12 bedienbar und
-                zeigt den echten Stand. */}
-          {(!isChildAccount || requestSwitchAvailable) && (
-          <CollapsibleSection
-            variant="card"
-            title={t('settings.contactRequestsTitle')}
-            leading={<SectionTile icon={UserPlus} tone="green" />}
-            isOpen={openSection === "contactRequests"}
-            onToggle={() => toggleSection("contactRequests")}
-          >
-            <div className="p-3">
-            <SettingsCard className="space-y-3">
-              <p className="text-xs text-fg-muted">{t('settings.contactRequestsDesc')}</p>
-
-              <div className={`flex items-center justify-between gap-4 ${!requestSwitchAvailable ? "opacity-60" : ""}`}>
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className={`p-2 rounded-lg shrink-0 ${requestsAllowed ? "bg-accent-soft text-accent" : "bg-surface-2 text-fg-muted"}`}>
-                    {requestsAllowed ? <UserPlus size={18} aria-hidden="true" /> : <UserX size={18} aria-hidden="true" />}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="font-medium text-sm text-fg">{t('settings.contactRequestPolicyAllow')}</div>
-                    <div className="text-[11px] text-fg-muted mt-0.5">{t('settings.allowRequestsShort')}</div>
-                  </div>
-                </div>
-                <Toggle
-                  checked={requestsAllowed}
-                  onChange={() => updateContactRequestPolicy(requestsAllowed ? "block" : "allow")}
-                  disabled={!requestSwitchAvailable}
-                  aria-label={t('settings.contactRequestPolicyAllow')}
-                />
-              </div>
-              {/* Kam der Schalter nicht bis zum Server, steht der Grund hier —
-                  unter dem Schalter, der zurückgesprungen ist (0.1.56). */}
-              {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
-              <InlineError>{policyError}</InlineError>
-            </SettingsCard>
-            </div>
-          </CollapsibleSection>
-          )}
-
-          {/* 430: „Nachrichten und Anrufe von Unbekannten" — aus „Datenschutz &
-                Sicherheit" (PrivacyTab) hierher gewandert. Blockieren/Erlauben,
-                Default Blockieren ab 12 (2943bv). Auf Kind-Konten unter 12
-                ausgeblendet (4.9-Hardlock: der Fremde geht an den Verwalter);
-                ab 12 entscheidet das Kind selbst — dieselbe Grenze wie beim
-                Schalter „Anfragen erlauben" darüber. */}
-          {(!isChildAccount || requestSwitchAvailable) && (
-            <CollapsibleSection
-              variant="card"
-              title={t('settings.unknownPolicy')}
-              leading={<SectionTile icon={MessageSquareOff} tone="amber" />}
-              isOpen={openSection === "unknownPolicy"}
-              onToggle={() => toggleSection("unknownPolicy")}
-            >
-              <div className="p-3 space-y-3">
-                <p className="text-xs text-fg-muted">{t('settings.unknownPolicyDesc')}</p>
-                <RadioCardGroup<UnknownPolicy>
-                  ariaLabel={t('settings.unknownPolicy')}
-                  value={unknownPolicy}
-                  onChange={updateUnknownPolicy}
-                  options={[
-                    { value: "block", label: t('settings.unknownPolicyBlock'), description: t('settings.unknownPolicyBlockDesc'), icon: <Ban size={18} aria-hidden="true" /> },
-                    { value: "allow", label: t('settings.unknownPolicyAllow'), description: t('settings.unknownPolicyAllowDesc'), icon: <DoorOpen size={18} aria-hidden="true" /> },
-                  ]}
-                />
-              </div>
-            </CollapsibleSection>
-          )}
-
-          {/* 470: „Kontakt-Anfragen von Unbekannten" ist nicht mehr eine eigene
-                Box — der Schalter „Anfragen erlauben" sitzt oben in der Box
-                „Kontakt-Anfragen". */}
-
-          {/* 367a: Profil-Sichtbarkeit — aus PrivacyTab hierher gewandert. */}
-          <CollapsibleSection
-            variant="card"
-            title={t('settings.profileVisibility')}
-            leading={<SectionTile icon={Shield} tone="indigo" />}
-            isOpen={openSection === "profileVisibility"}
-            onToggle={() => toggleSection("profileVisibility")}
-          >
-            <div className="p-3 space-y-3">
-            <p className="text-xs text-fg-muted">{t('settings.profileVisibilityDesc')}</p>
-            <SettingsCard padding="none">
-              {visCategories.map(({ key, label, desc, icon: Icon }) => {
-                const selectedCats = getSelectedCats(key);
-                return (
-                  <div key={key} className="p-4 border-b border-line last:border-0">
-                    <div className="flex items-center gap-3 mb-3">
-                      <div className="p-1.5 rounded-lg bg-surface-2 text-fg-muted"><Icon size={16} aria-hidden="true" /></div>
-                      <div>
-                        <div className="text-sm font-medium text-fg">{label}</div>
-                        <div className="text-xs text-fg-muted">{desc}</div>
-                      </div>
-                    </div>
-                    {/* 434d: „Alle / Eigene Liste / Niemand" über die kanonischen
-                        Auswahl-Pillen — ausgewählt trägt jetzt überall die EINE
-                        Akzent-Rolle (kein Sonder-Rot mehr für „Niemand"). */}
-                    <ChoicePills<VisLevel>
-                      ariaLabel={label}
-                      value={privacyVis[key] as VisLevel}
-                      onChange={(v) => updatePrivacyVis(key, v)}
-                      options={visOptions}
-                    />
-                    {privacyVis[key] === "custom" && (
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                        {selectedCats.length === 0 ? (
-                          <Button variant="soft" tone="warning" size="sm" onClick={() => setCatPickerKey(key)} className="text-xs">{t('settings.visSelectCategories')}</Button>
-                        ) : (
-                          <>
-                            {selectedCats.map(catId => {
-                              const tab = availableTabs.find(t => t.id === catId);
-                              return tab ? (
-                                <span key={catId} className="text-xs bg-accent-soft text-accent px-2 py-0.5 rounded-md">{tab.label}</span>
-                              ) : null;
-                            })}
-                            <Button variant="ghost" size="sm" onClick={() => setCatPickerKey(key)} className="ms-1">{t('common.edit')}</Button>
-                          </>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </SettingsCard>
-            </div>
-          </CollapsibleSection>
-
-          {/* 430: „Blockierte Nutzer" — aus „Datenschutz & Sicherheit" (PrivacyTab)
-                hierher gewandert. Entsperren pro Eintrag. */}
-          <CollapsibleSection
-            variant="card"
-            title={t('settings.blockedUsers')}
-            leading={<SectionTile icon={Ban} tone="pink" />}
-            isOpen={openSection === "blockedUsers"}
-            onToggle={() => toggleSection("blockedUsers")}
-          >
-            <div className="p-3">
+            )}
+            {strangerSwitchesShown && callsSwitchShown && (
+              <SwitchRow
+                label={t('settings.menschenPage.callsSwitch')}
+                checked={unknownCallPolicy === "allow"}
+                onChange={(on) => updateUnknownCallPolicy(on ? "allow" : "block")}
+              />
+            )}
+            <Row label={t('settings.menschenPage.blocked')}>
               {blockedList.length === 0 ? (
-                <SettingsCard className="text-center">
-                  <p className="text-sm text-fg-muted">{t('settings.noBlockedUsers')}</p>
-                </SettingsCard>
+                <p className="text-sm text-fg-muted">{t('settings.menschenPage.blockedNone')}</p>
               ) : (
-                <SettingsCard padding="none" className="divide-y divide-line">
+                <div className="divide-y divide-line -mx-3">
                   {blockedList.map((id) => {
                     const contact = loadContacts().find(c => c.deviceId === id);
                     // A blocked stranger is in no other store — the name and
@@ -598,38 +376,46 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                         key={id}
                         icon={<Ban size={16} aria-hidden="true" />}
                         iconTone="danger"
-                        // 732 (Forgejo #70): eigener lokaler Spitzname vor dem
-                        // gespeicherten Kontakt-Namen. 1187: als letzte Stufe
-                        // stand hier die rohe Geräte-Kennung als Name eines
-                        // Menschen — jetzt die Kaskade bis AL-ID/Platzhalter.
                         title={resolvePeerLabel(id, contact?.displayName ?? label?.displayName)}
-                        // 1101a: sichtbar ist allein die AL-ID; kennt sie hier
-                        // niemand (gesperrter Fremder), entfällt die Zeile.
                         subtitle={resolveContactAlId(id) ?? label?.alId ?? undefined}
                         actionLabel={t('settings.unblock')}
                         onAction={() => handleUnblock(id)}
                       />
                     );
                   })}
-                </SettingsCard>
+                </div>
               )}
-            </div>
-          </CollapsibleSection>
+            </Row>
+          </Group>
 
-          {/* 448t: „Ablehnen mit Nachricht" — Vorlagen verwalten. Beim eingehenden
-                Anruf bietet das Banner einen dritten Knopf, der ablehnt UND eine
-                dieser Vorlagen als Chat-Nachricht an den Anrufer sendet. Eine feste
-                Default-Vorlage plus selbst angelegte. */}
-          <CollapsibleSection
-            variant="card"
-            title={t('settings.rejectTemplates')}
-            leading={<SectionTile icon={MessageSquare} tone="violet" />}
-            isOpen={openSection === "rejectTemplates"}
-            onToggle={() => toggleSection("rejectTemplates")}
-          >
-            <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted">{t('settings.rejectTemplatesDesc')}</p>
-              <SettingsCard padding="none" className="divide-y divide-line">
+          <Group title={t('settings.profileVisibility')}>
+            {visRows.map(({ key, label }) => (
+              <Row key={key} label={label}>
+                <ChoicePills<VisLevel>
+                  ariaLabel={label}
+                  value={privacyVis[key] as VisLevel}
+                  onChange={(v) => updatePrivacyVis(key, v)}
+                  options={visOptions}
+                />
+                {/* With „Nur Listen" the lists stand right here to tap on and off —
+                    the picker sheet and „Bearbeiten" went (4936p). */}
+                {privacyVis[key] === "custom" && categoryChoices.length > 0 && (
+                  <MultiSelect<string>
+                    ariaLabel={t('settings.menschenPage.listsAria', { name: label })}
+                    options={categoryChoices.map((c) => ({ value: c.id, label: c.label }))}
+                    value={getSelectedCats(key)}
+                    onChange={(next) => setCats(key, next)}
+                  />
+                )}
+              </Row>
+            ))}
+          </Group>
+
+          <Group title={t('settings.menschenPage.groupCalls')}>
+            {/* 448t: „Ablehnen mit Nachricht" — the incoming-call banner offers a
+                button that declines AND sends one of these as a chat message. */}
+            <Row label={t('settings.menschenPage.rejectRow')}>
+              <div className="bg-surface-2 rounded-2xl border border-line overflow-hidden divide-y divide-line">
                 {rejectTemplates.map((tpl) => (
                   <div key={tpl.id} className="flex items-center gap-3 p-3">
                     <MessageSquare size={16} aria-hidden="true" className="shrink-0 text-fg-muted" />
@@ -647,14 +433,14 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                     )}
                   </div>
                 ))}
-              </SettingsCard>
+              </div>
               <div className="flex items-center gap-2">
                 <TextField
                   value={newTemplate}
                   onChange={setNewTemplate}
                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleAddTemplate(); } }}
                   maxLength={200}
-                  placeholder={t('settings.rejectTemplatePlaceholder')}
+                  placeholder={t('settings.menschenPage.rejectPlaceholder')}
                   ariaLabel={t('settings.rejectTemplateAdd')}
                   className="flex-1 min-w-0"
                 />
@@ -667,50 +453,116 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                   <Plus size={20} aria-hidden="true" />
                 </Button>
               </div>
-            </div>
-          </CollapsibleSection>
+            </Row>
+          </Group>
 
-          {/* Category Picker Modal — Welle 4b (1358) auf BottomSheet umgezogen. */}
-          <BottomSheet open={catPickerKey != null} onClose={() => setCatPickerKey(null)} className="max-w-lg mx-auto">
-            <div className="px-5 pt-2 pb-8">
-              <div className="flex items-center justify-between mb-4">
-                <DialogTitle className="font-bold text-lg">{t('settings.visSelectCategories')}</DialogTitle>
-                <button
-                  onClick={() => setCatPickerKey(null)}
-                  className="min-h-[44px] min-w-[44px] p-1 text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-full"
-                  aria-label={t('common.close')}
-                >
-                  <X size={20} aria-hidden="true" />
-                </button>
-              </div>
-              <div className="space-y-2">
-                {catPickerKey && availableTabs.map((tab) => {
-                  const checked = getSelectedCats(catPickerKey).includes(tab.id);
+          {/* 894 (0.36) — Vorrang der Chat-Medien in der Übertragungs-Schleuse;
+              the shared body without its intro and with this one label (4936p). */}
+          <Group title={t('settings.menschenPage.groupTransfer')}>
+            <div className="p-3">
+              <TransferPriorityBody kinds={["menschen"]} intro={false} labelFor={() => t('settings.menschenPage.transferRow')} />
+            </div>
+          </Group>
+
+          <Group title={t('settings.menschenPage.groupList')}>
+            <Row label={t('settings.menschenPage.tabsRow')}>
+              {tabsNotSaved && (
+                <NoticeBox tone="warning" icon={<AlertTriangle size={13} aria-hidden="true" />}>
+                  {t('settings.menschenTabsNotSaved')}
+                </NoticeBox>
+              )}
+              <div role="radiogroup" aria-label={t('settings.menschenPage.tabsRow')} className="bg-surface-2 rounded-2xl border border-line overflow-hidden divide-y divide-line">
+                {menschenTabs.map((tab) => {
+                  const isActive = tab.id === activeMenschenTab?.id;
+                  const isDefault = tab.id === DEFAULT_TAB_ID;
+                  const label = menschenTabLabel(tab);
                   return (
-                    <button
-                      key={tab.id}
-                      onClick={() => toggleCat(catPickerKey, tab.id)}
-                      className={`w-full min-h-[44px] flex items-center justify-between p-3 rounded-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${checked ? "bg-accent-soft border border-accent/30" : "bg-surface-2 border border-line hover:brightness-110"}`}
-                    >
-                      <span className={`text-sm font-medium ${checked ? "text-accent" : "text-fg"}`}>{tab.label}</span>
-                      <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all ${checked ? "bg-accent border-accent" : "border-fg-muted"}`}>
-                        {checked && <Check size={12} className="text-accent-fg" aria-hidden="true" />}
-                      </div>
-                    </button>
+                    <div key={tab.id} className="flex items-center gap-2 p-3">
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={isActive}
+                        onClick={() => setActiveMenschenTabId(tab.id)}
+                        aria-label={t('settings.menschenTabActivate', { name: label })}
+                        className="flex items-center gap-2.5 flex-1 min-w-0 min-h-[44px] text-start rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      >
+                        <span className={`shrink-0 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${isActive ? "bg-accent border-accent" : "border-line-strong"}`}>
+                          {isActive && <Check size={14} className="text-accent-fg" aria-hidden="true" />}
+                        </span>
+                        {isDefault && <Lock size={13} className="shrink-0 text-fg-muted" aria-hidden="true" />}
+                        <span className="text-sm font-medium text-fg truncate">{label}</span>
+                      </button>
+                      {!isDefault && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => handleDeleteMenschenTab(tab.id)}
+                          aria-label={t('settings.menschenPage.deleteTab', { name: label })}
+                          className="text-danger hover:bg-danger-soft"
+                        >
+                          <Trash2 size={18} aria-hidden="true" />
+                        </Button>
+                      )}
+                    </div>
                   );
                 })}
               </div>
-            </div>
-          </BottomSheet>
+              {newTabOpen ? (
+                <div className="flex items-center gap-2">
+                  <TextField
+                    autoFocus
+                    value={newTabName}
+                    onChange={setNewTabName}
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleSaveNewTab(); } }}
+                    maxLength={40}
+                    placeholder={t('settings.menschenPage.newTabName')}
+                    ariaLabel={t('settings.menschenPage.newTabName')}
+                    className="flex-1 min-w-0"
+                  />
+                  <Button
+                    onClick={handleSaveNewTab}
+                    disabled={!newTabName.trim()}
+                    size="icon"
+                    aria-label={t('settings.menschenPage.newTabSave')}
+                    className="rounded-full"
+                  >
+                    <Check size={20} aria-hidden="true" />
+                  </Button>
+                </div>
+              ) : (
+                <Button variant="secondary" block onClick={() => setNewTabOpen(true)}>
+                  <Plus size={18} aria-hidden="true" />
+                  {t('menschen.menu.newTab')}
+                </Button>
+              )}
+            </Row>
+            <Row label={t('settings.menschenPage.sortOf', { name: activeMenschenTab ? menschenTabLabel(activeMenschenTab) : t('menschen.tabs.activity') })}>
+              <ChoicePills<MenschenSortMode>
+                ariaLabel={t('settings.menschenPage.sortOf', { name: activeMenschenTab ? menschenTabLabel(activeMenschenTab) : t('menschen.tabs.activity') })}
+                value={activeMenschenTab?.sortMode ?? "activity"}
+                onChange={handleMenschenSortMode}
+                options={[
+                  { value: "activity", label: t('menschen.sort.activity') },
+                  { value: "calls", label: t('menschen.sort.calls') },
+                  { value: "az", label: t('menschen.sort.az') },
+                  { value: "za", label: t('menschen.sort.za') },
+                ]}
+              />
+            </Row>
+          </Group>
 
-          {/* 471: Reiter-Editor — Anlegen + Bearbeiten der Menschen-Reiter. */}
-          <MenschenTabEditor
-            open={tabEditorOpen}
-            editing={tabEditorEditing}
-            onClose={() => setTabEditorOpen(false)}
-            onSave={handleSaveMenschenTab}
-            onDelete={handleDeleteMenschenTab}
-          />
+          {/* 576a (DSA 6.3.1.18): „Auf sichere Einstellungen zurücksetzen" — only
+              on child accounts; not part of the sheet's five groups (4936p). */}
+          {isChildAccount && (
+            <ChildSafeDefaultsSection
+              t={t}
+              isOpen={childResetOpen}
+              onToggle={() => setChildResetOpen((o) => !o)}
+              onResult={(msg, isError) => setKindResetError(isError ? msg : null)}
+            />
+          )}
+          {/* Immer da, nur der Satz ist bedingt (0.1.64). */}
+          <InlineError>{kindResetError}</InlineError>
 
         </div>
       </div>

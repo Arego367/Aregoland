@@ -19,7 +19,6 @@ import { ContactDetailModal } from '@/app/components/ContactDetailModal';
 import { ContactRequestDialog } from '@/app/components/ContactRequestDialog';
 import { ContactShareDialog } from '@/app/components/ContactShareDialog';
 import { ContactLinkDialog } from '@/app/components/ContactLinkDialog';
-import { MenschenTabEditor } from '@/app/components/MenschenTabEditor';
 import NewGroupModal from '@/app/components/NewGroupModal';
 import MenschenSettingsTab from '@/app/components/settings/MenschenSettingsTab';
 import MenschenScreen from '@/app/components/MenschenScreen';
@@ -148,8 +147,8 @@ export const CASES: AuditCases = {
       } as never),
   },
   /**
-   * Die Einstellungs-Seite des Moduls, zugeklappt wie beim Aufschlagen — eine
-   * Karten-Liste nach Struktur A (0.1.5).
+   * Die Einstellungs-Seite des Moduls — seit 4936p fünf Gruppen mit Zeilen,
+   * nichts zum Aufklappen.
    */
   'menschen/einstellungen': {
     deck: '913',
@@ -157,13 +156,12 @@ export const CASES: AuditCases = {
     render: menschenEinstellungen,
   },
   /**
-   * Dieselbe Seite mit aufgeklappter Reiter-Karte: die Liste der eigenen
-   * Reiter samt Ziehgriffen und Randknoepfen. Zugeklappt steht davon nichts da.
+   * Dieselbe Seite mit eigenen Reitern: ihre Zeilen samt rotem Papierkorb
+   * (4936p — die Liste steht offen, nichts wird aufgeklappt).
    */
   'menschen/einstellungen-reiter': {
     deck: '913',
     modus: 'ansicht',
-    open: ['button:has-text("Reiter")'],
     render: menschenEinstellungen,
     seed: () => {
       localStorage.setItem('aregoland_menschen_tabs', JSON.stringify(MENSCHEN_TABS));
@@ -255,26 +253,6 @@ export const CASES: AuditCases = {
         onAdded: NOOP,
       } as never),
   },
-  'menschen/reiter-editor': {
-    deck: '913',
-    render: () =>
-      React.createElement(MenschenTabEditor, {
-        open: true,
-        editing: {
-          id: 'tab-friends',
-          label: 'Freunde',
-          isDefault: false,
-          // 'person', nicht 'contact': den Typ gibt es in `MenschenTabFilter`
-          // gar nicht, damit stand der Fall mit einer Wahl da, die keine Pille
-          // traf — gemessen wurde also eine Reihe ohne aktiven Eintrag.
-          filter: { kinds: ['person'], categories: ['friends'], roomIds: ['space-1'] },
-          sortMode: 'activity',
-        },
-        onClose: NOOP,
-        onSave: NOOP,
-        onDelete: NOOP,
-      } as never),
-  },
   'menschen/gruppe-anlegen': {
     deck: '913',
     render: () =>
@@ -282,8 +260,9 @@ export const CASES: AuditCases = {
   },
   'menschen/reiter-einstellungen': {
     deck: '913',
-    // Erst die Karte „Reiter" aufklappen, dann den Knopf darin.
-    open: ['button:has-text("Reiter")', 'button:has-text("Neuer Reiter")'],
+    modus: 'ansicht',
+    // 4936p: „Neuer Reiter" wird zum Feld mit rundem Haken.
+    open: ['button:has-text("Neuer Reiter")'],
     render: () =>
       React.createElement(MenschenSettingsTab, {
         onBack: NOOP,

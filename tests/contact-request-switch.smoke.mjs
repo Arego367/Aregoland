@@ -179,8 +179,14 @@ const selbst = (level) => ({ level, verified: level > 0, verifiedAt: null, metho
   ok(loadContactRequestPolicy() === 'allow', 'E9 eine Wahl auf dem Weg zum Server (push pending) bleibt');
 
   const tab = stripText(read('src/app/components/settings/MenschenSettingsTab.tsx'));
-  warnPoint(/\(!isChildAccount \|\| requestSwitchAvailable\) && \(\s*<CollapsibleSection[^>]*title=\{t\('settings\.unknownPolicy'\)\}/.test(tab),
+  // 4936p: the page is groups of rows now; the messages switch stands under the same condition.
+  warnPoint(/strangerSwitchesShown\s*=\s*!isChildAccount \|\| requestSwitchAvailable/.test(tab)
+    && /strangerSwitchesShown && \(\s*<SwitchRow\s+label=\{t\('settings\.menschenPage\.messagesSwitch'\)\}/.test(tab),
     'E10 „Nachrichten von Unbekannten" ab 12 auch für Kind-Konten sichtbar, darunter nicht');
+  // 4936aj: „Anrufe von Unbekannten" only while it can act (self-unlock).
+  warnPoint(/strangerSwitchesShown && callsSwitchShown && \(\s*<SwitchRow\s+label=\{t\('settings\.menschenPage\.callsSwitch'\)\}/.test(tab)
+    && /callsSwitchShown\s*=\s*useMemo\(\(\)\s*=>\s*canSelfUnlockReachability\(\)/.test(tab),
+    'E11 „Anrufe von Unbekannten" steht nur, solange er wirken kann');
 }
 
 if (failed) {

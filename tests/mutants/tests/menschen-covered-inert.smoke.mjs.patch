@@ -1,6 +1,6 @@
 --- a/src/app/components/settings/MenschenSettingsTab.tsx
 +++ b/src/app/components/settings/MenschenSettingsTab.tsx
-@@ -297,7 +297,6 @@
+@@ -309,7 +309,6 @@
        <div
          style={{ display: "contents" }}
          aria-hidden={addContactOpen || undefined}
