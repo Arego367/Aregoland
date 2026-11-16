@@ -158,6 +158,11 @@ import { enabledTestKinds, onTestNotificationArrived, sendTestNotification } fro
 import { CALL_PUSH_FETCH_TIMEOUT_MS, CALL_PUSH_NETWORK_ERROR, CALL_PUSH_NO_ANSWER, PUSH_SIG_V2, TEST_WAKEUP_FETCH_TIMEOUT_MS, WAKEUP_SENT_EVENT, pushSignedStringV2 } from '@/app/lib/signal/push-wakeup';
 import { signalingBaseUrl } from '@/app/lib/signal/base-url';
 import { loadFskLevel } from '@/app/lib/child-lock';
+import { isChildLocked, isInPersonContactOnly } from '@/app/lib/child-lock';
+import { loadMenschenEntries } from '@/app/lib/menschen';
+import { DEFAULT_TAB_ID, emptyFilter, entryMatchesFilter, loadActiveTabId, loadTabs, sortByMode } from '@/app/lib/menschen-tabs';
+import { searchMenschen } from '@/app/lib/menschen-search';
+import { NEW_CONTACT_CATEGORIES, PROFILE_VIS_FIELDS, isFieldVisibleTo, loadPrivacyVisibility } from '@/app/lib/privacy-visibility';
 import { setOwnFskLevel } from '@/app/lib/fsk-actions';
 import { chatPeerId, clearChatUnread, getGroupUnread, loadPersistedChats, loadHistory } from '@/app/lib/chats';
 import { bootTimes, nextScreenTime } from '@/app/lib/load-times';
@@ -4006,6 +4011,72 @@ const strangerRules = scenarioOf({
       if (allowed !== want) throw new Error(`calls rule ${calls} (self-unlock ${canSelfUnlockReachability() ? 'on' : 'off'}), stranger calls ${allowed ? 'allowed' : 'refused'}; messages rule ${messages}`);
       const dropped = shouldDropIncomingFrom(stranger);
       if (dropped !== !want) throw new Error(`a stranger's call ${dropped ? 'dropped' : 'let through'} while stranger calls are ${want ? 'allowed' : 'refused'}`);
+    });
+  },
+});
+
+/**
+ * 4936af (cards 4.3, 4.4, 4.5, 4.16, 2.4): the Menschen list and its settings
+ * on this device's own data — the tabs read back with „Aktivität" first and
+ * the open tab among them; the fixed tab shows every row and the sort modes
+ * keep every row in the right order; the search finds a person by name and
+ * nothing for a word nobody has; the add-contact rules follow the age level
+ * (short code only from 16, a locked child account adds nobody itself); each
+ * profile field's visibility answers as its level says. Read only: nothing is
+ * set, nothing leaves the device.
+ */
+const peopleList = scenarioOf({
+  id: 'connection.people-list',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    await whenCards();
+    const entries = loadMenschenEntries();
+    await ctx.step('tabs', async () => {
+      const tabs = loadTabs();
+      if (tabs[0]?.id !== DEFAULT_TAB_ID || !tabs[0].isDefault) throw new Error(`the first tab is ${tabs[0]?.id ?? 'missing'}, not „Aktivität"`);
+      const ids = tabs.map((t) => t.id);
+      if (new Set(ids).size !== ids.length) throw new Error(`two tabs share an id (${ids.join(',')})`);
+      const active = loadActiveTabId();
+      if (active !== DEFAULT_TAB_ID && !ids.includes(active)) throw new Error(`the open tab ${active} is none of ${ids.join(',')}`);
+    });
+    await ctx.step('sort', async () => {
+      const all = entries.filter((e) => entryMatchesFilter(e, emptyFilter()));
+      if (all.length !== entries.length) throw new Error(`„Aktivität" shows ${all.length} of ${entries.length} rows`);
+      for (const mode of ['activity', 'calls', 'az', 'za'] as const) {
+        const sorted = sortByMode(entries, mode);
+        if (sorted.length !== entries.length) throw new Error(`sorting „${mode}" kept ${sorted.length} of ${entries.length} rows`);
+      }
+      const az = sortByMode(entries, 'az').map((e) => e.name);
+      for (let i = 1; i < az.length; i++) {
+        if (az[i - 1].localeCompare(az[i]) > 0) throw new Error(`A–Z puts „${az[i - 1]}" before „${az[i]}"`);
+      }
+    });
+    await ctx.step('search', async () => {
+      const person = entries.find((e) => e.kind === 'person' && e.name.trim().length >= 2);
+      if (person) {
+        const hits = searchMenschen(person.name, entries);
+        if (!hits.people.some((p) => p.id === person.id)) throw new Error(`searching „${person.name}" does not find that person`);
+      }
+      const nobody = `zq${Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(36)).join('')}`;
+      const none = searchMenschen(nobody, entries);
+      const n = none.people.length + none.rooms.length + none.messages.length + none.calls.length;
+      if (n > 0) throw new Error(`a word nobody wrote („${nobody}") found ${n} hits`);
+    });
+    await ctx.step('add', async () => {
+      const level = loadFskLevel();
+      if (isInPersonContactOnly() !== level < 16) throw new Error(`at level ${level} the short code is ${isInPersonContactOnly() ? 'off' : 'on'}`);
+      if (isChildLocked() && level !== 0 && level !== 6) throw new Error(`adding a contact is locked at level ${level}`);
+    });
+    await ctx.step('visibility', async () => {
+      const vis = loadPrivacyVisibility();
+      for (const field of PROFILE_VIS_FIELDS) {
+        const level = vis[field];
+        if (level !== 'all' && level !== 'custom' && level !== 'none') throw new Error(`${field} reads level ${String(level)}`);
+        const seen = isFieldVisibleTo(field, NEW_CONTACT_CATEGORIES, vis);
+        const cats = (vis[`${field}Cats` as const] ?? []) as string[];
+        const want = level === 'all' || (level === 'custom' && NEW_CONTACT_CATEGORIES.some((c) => cats.includes(c)));
+        if (seen !== want) throw new Error(`${field} at „${level}" is ${seen ? 'shown' : 'hidden'} to a new contact`);
+      }
     });
   },
 });
@@ -8360,6 +8431,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   noDirectory,
   requestSwitch,
   strangerRules,
+  peopleList,
   childAnchorGate,
   youngJoin,
   eudiSandbox,

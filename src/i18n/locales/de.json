@@ -9913,6 +9913,24 @@
             "offer": "„Eigener PC“ nur in der Desktop-App",
             "root": "Ordner gelesen ohne Nachfrage"
           }
+        },
+        "stranger-rules": {
+          "title": "Menschen: Nachrichten und Anrufe von Unbekannten",
+          "steps": {
+            "carry": "Anruf-Regel übernimmt die alte Wahl",
+            "messages": "Nachricht eines Fremden folgt der Nachrichten-Regel",
+            "calls": "Anruf eines Fremden folgt der Anruf-Regel"
+          }
+        },
+        "people-list": {
+          "title": "Menschen: Liste und Einstellungen",
+          "steps": {
+            "tabs": "Reiter, „Aktivität“ vorn",
+            "sort": "Sortierung behält alle Einträge",
+            "search": "Suche findet eine Person, sonst nichts",
+            "add": "Kontakt hinzufügen folgt der Altersstufe",
+            "visibility": "Profil-Sichtbarkeit folgt der Stufe"
+          }
         }
       },
       "chat": {

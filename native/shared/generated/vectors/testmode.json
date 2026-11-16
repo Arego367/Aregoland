@@ -26045,6 +26045,12 @@
             "t": 900
           },
           {
+            "id": "connection.people-list",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.guardian-targets",
             "s": "4.*",
             "st": "vorn",
@@ -26701,6 +26707,12 @@
             "t": 900
           },
           {
+            "id": "connection.people-list",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.guardian-targets",
             "s": "4.*",
             "st": "vorn",
@@ -27344,6 +27356,12 @@
           },
           {
             "id": "connection.stranger-rules",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.people-list",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -27984,6 +28002,12 @@
             "t": 900
           },
           {
+            "id": "connection.people-list",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.contacts",
             "s": "4.*",
             "st": "vorn",
@@ -28626,6 +28650,12 @@
             "t": 900
           },
           {
+            "id": "connection.people-list",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.contacts",
             "s": "4.*",
             "st": "vorn",
@@ -29230,6 +29260,7 @@
           "connection.no-directory",
           "connection.request-switch",
           "connection.stranger-rules",
+          "connection.people-list",
           "connection.young-join",
           "connection.eudi-sandbox",
           "connection.guardian-targets",
@@ -29360,6 +29391,7 @@
           "connection.no-directory",
           "connection.request-switch",
           "connection.stranger-rules",
+          "connection.people-list",
           "connection.young-join",
           "connection.eudi-sandbox",
           "connection.guardian-targets",
@@ -29490,6 +29522,7 @@
           "connection.no-directory",
           "connection.request-switch",
           "connection.stranger-rules",
+          "connection.people-list",
           "connection.child-anchor-gate",
           "connection.young-join",
           "connection.eudi-sandbox",
@@ -29631,6 +29664,7 @@
           "connection.no-directory",
           "connection.request-switch",
           "connection.stranger-rules",
+          "connection.people-list",
           "connection.child-anchor-gate",
           "connection.young-join",
           "connection.eudi-sandbox",
@@ -29783,6 +29817,7 @@
           "connection.no-directory",
           "connection.request-switch",
           "connection.stranger-rules",
+          "connection.people-list",
           "connection.child-anchor-gate",
           "connection.young-join",
           "connection.eudi-sandbox",
@@ -32222,6 +32257,25 @@
         "carry",
         "messages",
         "calls"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.people-list",
+      "needs": [],
+      "sections": [
+        "4.3",
+        "4.4",
+        "4.5",
+        "4.16",
+        "2.4"
+      ],
+      "steps": [
+        "tabs",
+        "sort",
+        "search",
+        "add",
+        "visibility"
       ]
     },
     {
