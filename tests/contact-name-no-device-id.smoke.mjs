@@ -227,5 +227,26 @@ console.log("\n── 7) Gruppen-Mitglied ohne Kontakt (2837e): der Listen-Name 
   ok(resolvePeerName(CO) === UNKNOWN, "die teilbare Fassung bleibt unberührt (nur die Anzeige liest die Liste)");
 }
 
+console.log("\n── 8) Seine geteilte Einladung in Menschen (4938n, P87): die Zeile wie das Blatt ──");
+{
+  // Ein Mit-Mitglied ohne Kontakt teilt einen Termin; die Abfrage nennt ihn
+  // (`pendingShareText` → `resolvePeerLabel`). Die Zeile „Geteilt" in Menschen
+  // stand dagegen auf „Unbekannt" — sie nimmt jetzt denselben Listen-Namen.
+  const CO = "c0c0c0c0c0c0c0c0c0c0c0c0";
+  const { PENDING_SHARES_KEY } = await import("../src/app/lib/share-consent.ts");
+  localStorage.setItem(PENDING_SHARES_KEY, JSON.stringify([
+    { id: "event:ev-4938", kind: "event", objectId: "ev-4938", fromDeviceId: CO, fromName: "", title: "Prüf-Gruppe", receivedAt: Date.now(), payload: {} },
+  ]));
+  const { buildMenschenEntries } = await import("../src/app/lib/menschen.ts");
+  const row = buildMenschenEntries().find((e) => e.id === CO);
+  ok(row?.pendingShare === true, "die Abfrage steht als Zeile „Geteilt“ in Menschen");
+  ok(row?.name === "Prüf-B", `die Zeile trägt den Namen aus der Mitglieder-Liste (ist: ${row?.name})`);
+  localStorage.setItem(PENDING_SHARES_KEY, JSON.stringify([
+    { id: "event:ev-4938b", kind: "event", objectId: "ev-4938b", fromDeviceId: NAMELESS, fromName: "", title: "Prüf-Nein", receivedAt: Date.now(), payload: {} },
+  ]));
+  const fremd = buildMenschenEntries().find((e) => e.id === NAMELESS);
+  ok(fremd?.name === UNKNOWN, "wer in keiner Liste steht, bleibt „Unbekannt“");
+}
+
 console.log(failed === 0 ? "\nAlles grün." : `\n${failed} fehlgeschlagen`);
 process.exit(failed === 0 ? 0 : 1);

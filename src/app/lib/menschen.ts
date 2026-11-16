@@ -93,10 +93,23 @@ export function guardianBitteEntry(b: { deviceId: string; displayName: string; a
   };
 }
 
+/**
+ * The name of a row the core could not name itself (445). 4938n (P87): a group
+ * member who is no contact and shares an appointment stood here as
+ * „Unbekannt" while the share sheet named them — the sheet goes through
+ * `resolvePeerLabel`, which knows the shared group's member list (2837e). The
+ * row now takes that list's name too, only where it would otherwise read
+ * „Unbekannt"; every other name stays as before.
+ */
+function menschenRowName(id: string): string {
+  const named = resolveSenderDisplayName(id);
+  return named === i18n.t("menschen.unknownLabel") ? resolvePeerLabel(id) : named;
+}
+
 /** Baut die unsortierte Liste aller bekannten Menschen-Einträge. */
 export function buildMenschenEntries(): MenschenEntry[] {
   const entries = buildMenschenFrom(gatherMenschen(), {
-    name: resolveSenderDisplayName,
+    name: menschenRowName,
     requestName: resolveContactRequestName,
     sharePreview: (name) => i18n.t("menschen.contactSharePreview", { name }),
     hidden: (id) => isHiddenConversation({ id }),
