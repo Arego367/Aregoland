@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "@/i18n/react";
-import { RefreshCw, Download, Info, Globe, PanelBottom, WifiOff } from "lucide-react";
+import { RefreshCw, Download, WifiOff } from "lucide-react";
 import { LANGUAGES } from "@/app/lib/languages";
 import i18n, { setLanguage, localeSize, rememberPendingLanguage, LANGUAGE_KEY } from "@/i18n/i18n";
 import { reloadWithTransition } from "@/app/lib/boot-splash";
@@ -8,19 +8,14 @@ import { readLocal } from "@/app/lib/local-store";
 import { formatBytes } from "@/app/lib/storage-limit";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
-import CollapsibleSection from "../CollapsibleSection";
-import SectionTile from "../SectionTile";
-import SettingRow from "../SettingRow";
 import NoticeBox from "../NoticeBox";
 import LiveRegion from "../LiveRegion";
 import GuardianLockNotice from "../GuardianLockNotice";
-import RadioCardGroup from "../RadioCardGroup";
+import SelectField from "../SelectField";
+import { Group, Row, SwitchRow } from "./SettingsGroup";
 import ProgressBar from "../ProgressBar";
 import { useGuardianLock } from "@/app/hooks/use-guardian-lock";
 import { StartScreenSettingsSections } from "./StartScreenSettingsTab";
-import { StorageLimitSettingsSections } from "./StorageLimitTab";
-import { AutoFetchLimitSettingsSections } from "./AutoFetchLimitTab";
-import { TransferSpeedSection, TransferPrioritySection } from "./TransferSettingsTab";
 import {
   isDesktopShell,
   getShellVersion,
@@ -39,23 +34,14 @@ import {
   type DesktopBehavior,
 } from "@/app/lib/desktop-background";
 
-// Struktur A (0 App Module.md 0.1.5, Aufgabe 510e): EINE Liste aus
-// `CollapsibleSection variant="card"` — Sprache (teal), Startseite,
-// Speicher-Limit und, nur in der Desktop-Hülle, Update (blau). Referenz ist die
-// Menschen-Einstellungsseite.
+// Struktur A (0 App Module.md 0.1.5). 4937l (sheet App-Einstellungen-Fassung4-4937,
+// Aras Q832): three open groups — ALLGEMEIN (Sprache, App öffnet mit), KACHELN,
+// WETTER — and, only in the desktop shell, DESKTOP; no accordion, no section
+// tiles, no explanation sentences. Speicher, Große Dateien and the speed cap
+// moved to Einstellungen › Wolke, the Kreis transfer priority to › Kreis.
 //
-// Erscheinungsbild (643a): NICHT mehr hier. Alles zum Aussehen liegt jetzt auf
-// einer eigenen Top-Level-Seite (`AppearanceTab`), erreichbar über den Eintrag
-// „Erscheinungsbild" in der Gruppe „App" (SettingsScreen).
-//
-// App-Sperre (1011b): NICHT mehr hier. Biometrie, PIN und die Sperre bei
-// Untätigkeit liegen im Sicherheits-Bereich (Konto → Sicherheit), zusammen mit
-// den Verbindungs-Sperren und der Selbst-Sperre — ein Thema, ein Ort.
-//
-// Diese Seite trägt nur die App-weiten Einstellungen: Sprache, Startseite,
-// Speicher-Limit, Desktop-Update/Hintergrundbetrieb. Der Akkordeon-Zustand ist
-// seitenweit geteilt (`openSection`); Schlüssel sind app-weit eindeutige Strings.
-type SectionKey = string | null;
+// Erscheinungsbild (643a) and App-Sperre (1011b) are NOT here: they have their
+// own page and the security area.
 
 /**
  * Aufgabe 493 — Selbst-Updater der Desktop-Hülle. Rendert NUR in der
@@ -80,7 +66,7 @@ function isOffline(): boolean {
   return typeof navigator !== "undefined" && navigator.onLine === false;
 }
 
-function DesktopUpdateSection({ isOpen, onToggle }: { isOpen: boolean; onToggle: () => void }) {
+function DesktopUpdateRows() {
   const { t } = useTranslation();
   const [version, setVersion] = useState<string | null>(null);
   const [state, setState] = useState<CheckState>({ kind: "idle" });
@@ -117,16 +103,8 @@ function DesktopUpdateSection({ isOpen, onToggle }: { isOpen: boolean; onToggle:
   const busy = state.kind === "checking" || state.kind === "installing";
 
   return (
-    <CollapsibleSection
-      variant="card"
-      title={t("settings.desktopUpdate.title")}
-      leading={<SectionTile icon={Download} tone="blue" />}
-      isOpen={isOpen}
-      onToggle={onToggle}
-    >
+    <>
       <div className="p-3 space-y-3">
-        <p className="text-xs text-fg-muted">{t("settings.desktopUpdate.intro")}</p>
-
         <div className="flex items-center justify-between gap-3">
           <span className="text-sm text-fg-muted">{t("settings.desktopUpdate.versionLabel")}</span>
           <span className="text-sm font-semibold text-fg">
@@ -179,25 +157,20 @@ function DesktopUpdateSection({ isOpen, onToggle }: { isOpen: boolean; onToggle:
           )}
         </div>
 
-        <SettingRow
-          title={t("settings.desktopUpdate.autoCheck")}
-          description={t("settings.desktopUpdate.autoCheckDesc")}
-          checked={autoCheck}
-          onChange={next => { setAutoCheck(next); setAutoCheckEnabled(next); }}
-        />
-
-        <SettingRow
-          title={t("settings.desktopUpdate.autoInstall")}
-          description={t("settings.desktopUpdate.autoInstallDesc")}
-          checked={autoInstall}
-          onChange={next => { setAutoInstall(next); setAutoInstallEnabled(next); }}
-        />
-
-        <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
-          {t("settings.desktopUpdate.uacHint")}
-        </NoticeBox>
       </div>
-    </CollapsibleSection>
+
+      <SwitchRow
+        label={t("settings.desktopUpdate.autoCheck")}
+        checked={autoCheck}
+        onChange={next => { setAutoCheck(next); setAutoCheckEnabled(next); }}
+      />
+
+      <SwitchRow
+        label={t("settings.desktopUpdate.autoInstall")}
+        checked={autoInstall}
+        onChange={next => { setAutoInstall(next); setAutoInstallEnabled(next); }}
+      />
+    </>
   );
 }
 
@@ -210,7 +183,7 @@ function DesktopUpdateSection({ isOpen, onToggle }: { isOpen: boolean; onToggle:
  * ihre Erinnerungen auch ohne Netz — beendet der Nutzer sie wirklich, kommt
  * nichts, und das ist so gewollt.
  */
-export function DesktopBackgroundSection({ isOpen, onToggle }: { isOpen: boolean; onToggle: () => void }) {
+function DesktopBackgroundRows() {
   const { t } = useTranslation();
   const [behavior, setBehavior] = useState<DesktopBehavior>(DESKTOP_BEHAVIOR_DEFAULTS);
   const [failed, setFailed] = useState(false);
@@ -233,41 +206,25 @@ export function DesktopBackgroundSection({ isOpen, onToggle }: { isOpen: boolean
   }, [behavior]);
 
   return (
-    <CollapsibleSection
-      variant="card"
-      title={t("settings.desktopBackground.title")}
-      leading={<SectionTile icon={PanelBottom} tone="blue" />}
-      isOpen={isOpen}
-      onToggle={onToggle}
-    >
-      <div className="p-3 space-y-3">
-        <p className="text-xs text-fg-muted">{t("settings.desktopBackground.intro")}</p>
+    <>
+      <SwitchRow
+        label={t("settings.desktopBackground.startWithSystem")}
+        checked={behavior.startWithSystem}
+        onChange={next => { void apply({ ...behavior, startWithSystem: next }); }}
+      />
 
-        <SettingRow
-          title={t("settings.desktopBackground.startWithSystem")}
-          description={t("settings.desktopBackground.startWithSystemDesc")}
-          checked={behavior.startWithSystem}
-          onChange={next => { void apply({ ...behavior, startWithSystem: next }); }}
-        />
-
-        <SettingRow
-          title={t("settings.desktopBackground.closeToTray")}
-          description={t("settings.desktopBackground.closeToTrayDesc")}
-          checked={behavior.closeToTray}
-          onChange={next => { void apply({ ...behavior, closeToTray: next }); }}
-        />
-
-        <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
-          {t("settings.desktopBackground.hint")}
-        </NoticeBox>
-
+      <SwitchRow
+        label={t("settings.desktopBackground.closeToTray")}
+        checked={behavior.closeToTray}
+        onChange={next => { void apply({ ...behavior, closeToTray: next }); }}
+      >
         <div role="status" aria-live="polite">
           {failed && (
             <p className="text-sm text-warning">{t("settings.desktopBackground.failed")}</p>
           )}
         </div>
-      </div>
-    </CollapsibleSection>
+      </SwitchRow>
+    </>
   );
 }
 
@@ -282,11 +239,6 @@ interface AppSettingsTabProps {
 
 export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: AppSettingsTabProps) {
   const { t } = useTranslation();
-  // Struktur A: Akkordeon — nur eine Karte gleichzeitig offen (wie Menschen).
-  const [openSection, setOpenSection] = useState<SectionKey>(null);
-  const toggleSection = (key: Exclude<SectionKey, null>) =>
-    setOpenSection(prev => (prev === key ? null : key));
-
   // 2079: read through the storage door, not off the raw store — otherwise this
   // screen shows „Deutsch" while a choice that the full key store put on the
   // catch-up shelf (1445t) is not seen at all. This very display stood there
@@ -360,111 +312,60 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="space-y-4 max-w-lg mx-auto">
 
-          {/* Sprache — kanonische Auswahl-Karten (RadioCardGroup) mit Flagge je
-              Eintrag. Bei 27 Sprachen scrollt die Liste innerhalb der Karte. */}
-          <CollapsibleSection
-            variant="card"
-            title={t('settings.language')}
-            leading={<SectionTile icon={Globe} tone="teal" />}
-            isOpen={openSection === 'lang'}
-            onToggle={() => toggleSection('lang')}
-          >
-            <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted">{t('settings.languageDesc')}</p>
-              <div className="max-h-80 overflow-y-auto">
-                {/* 989: Hat der Verwalter die Sprache fürs Kind gesetzt, bleibt
-                    die Liste sichtbar (die gewählte Sprache behält ihre
-                    Hervorhebung), ist aber gesperrt — Hinweis darunter. */}
-                <RadioCardGroup
-                  ariaLabel={t('settings.language')}
+          {/* 4937l ALLGEMEIN: Sprache here, „App öffnet mit" from the start
+              screen part; then KACHELN and WETTER. */}
+          <StartScreenSettingsSections
+            generalRows={
+              <Row label={t('settings.language')} labelId="app-language-label">
+                {/* 4937k: the opened list draws the languages like the former
+                    open list — flag, name, size or „Auf diesem Gerät". 989: set
+                    by the guardian → the field stays visible but locked. The
+                    list stays pickable while a language loads (3205d). */}
+                <SelectField<string>
+                  id="app-language-field"
+                  ariaLabelledBy="app-language-label"
+                  look="rows"
                   value={selectedLang}
                   onChange={applyLanguage}
                   options={languageOptions}
                   disabled={languageLocked}
                 />
-              </div>
-              {langBusy && <ProgressBar form="indeterminate" label={t('settings.languageLoading')} />}
-              {/* Ansage-Bereich steht vorher schon da (0.1.64): die Sprache ließ sich nicht
-                  laden — kommt nach dem Tippen, sonst bliebe es beim Erscheinen stumm. */}
-              <LiveRegion tone="assertive">
-                {langFailed && (
-                  <NoticeBox tone="warning" icon={<WifiOff size={14} aria-hidden="true" />}>
-                    <div className="space-y-2">
-                      <p>{t('settings.languageOffline')}</p>
-                      {/* Der zweite Anlauf braucht einen frischen Start: der Browser
-                          merkt sich den gescheiterten Ladeversuch und liefert in
-                          dieser Sitzung immer denselben Fehler — auch mit Netz
-                          (Card 0.31). Der Wunsch reist mit und wird beim Start
-                          eingelöst. */}
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => { rememberPendingLanguage(langFailed); reloadWithTransition(); }}
-                      >
-                        {t('settings.languageRetry')}
-                      </Button>
-                    </div>
-                  </NoticeBox>
-                )}
-              </LiveRegion>
-              <GuardianLockNotice kategorie="language" />
-            </div>
-          </CollapsibleSection>
-
-          {/* Startseite (516c) — Startseiten-Wahl, Dashboard-Kacheln, Wetter-
-              Anzeige. War eine eigene Top-Level-Seite (StartScreenSettingsTab)
-              und ist nun hier einsortiert: die Startseite ist die Einstiegs-
-              Oberfläche der App, kein Inhalts-Modul; teilt sich den Akkordeon-
-              Zustand der Seite. */}
-          <StartScreenSettingsSections openSection={openSection} onToggle={toggleSection} />
-
-          {/* App-Sperre (Biometrie/PIN/Untätigkeit) stand hier bis 1011b und
-              liegt jetzt im Sicherheits-Bereich (Konto → Sicherheit) — alle
-              Schlösser an einem Ort. Kein Verweis-Stub hier: wer eine Sperre
-              sucht, findet sie dort komplett. */}
-
-          {/* Speicher-Limit (851) — geräte-lokale Obergrenze für den belegten
-              Platz + Warnung/Nicht-doppeln; teilt sich den Akkordeon-Zustand. */}
-          <StorageLimitSettingsSections openSection={openSection} onToggle={toggleSection} />
-
-          {/* 870i: Große Dateien laden — ab wann fragt dieses Gerät nach, bevor
-              es Bytes von selbst holt („nie fragen" eingeschlossen, Aras 870h).
-              Steht direkt neben dem Speicher-Limit: beide beantworten dieselbe
-              Frage, wie viel sich DIESES Gerät zieht. */}
-          <AutoFetchLimitSettingsSections openSection={openSection} onToggle={toggleSection} />
-
-          {/* 894 (0.36) — Tempo für ALLE Übertragungen: „nie schneller als X",
-              einmal gesetzt statt bei jeder Datei neu. Steht neben „Große
-              Dateien laden" und dem Speicher-Limit: alle drei beantworten, wie
-              viel dieses Gerät sich zumutet. */}
-          <TransferSpeedSection openSection={openSection} onToggle={toggleSection} />
-
-          {/* Der Vorrang steht bei der Sache selbst (Menschen, Haus, Wolke in
-              ihrer Modul-Einstellung; Sicherung und Nest bei den Geräten). Nur
-              der Kreis hat keine eigene Einstellungs-Seite — sein Vorrang steht
-              darum hier beim Tempo-Regler, damit er überhaupt einen Ort hat. */}
-          <TransferPrioritySection
-            kinds={["kreis"]}
-            openSection={openSection}
-            onToggle={toggleSection}
-            hint={t("settings.transfer.priorityElsewhere")}
+                {langBusy && <ProgressBar form="indeterminate" label={t('settings.languageLoading')} />}
+                {/* Ansage-Bereich steht vorher schon da (0.1.64): die Sprache ließ sich nicht
+                    laden — kommt nach dem Tippen, sonst bliebe es beim Erscheinen stumm. */}
+                <LiveRegion tone="assertive">
+                  {langFailed && (
+                    <NoticeBox tone="warning" icon={<WifiOff size={14} aria-hidden="true" />}>
+                      <div className="space-y-2">
+                        <p>{t('settings.languageOffline')}</p>
+                        {/* Der zweite Anlauf braucht einen frischen Start: der Browser
+                            merkt sich den gescheiterten Ladeversuch und liefert in
+                            dieser Sitzung immer denselben Fehler — auch mit Netz
+                            (Card 0.31). Der Wunsch reist mit und wird beim Start
+                            eingelöst. */}
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => { rememberPendingLanguage(langFailed); reloadWithTransition(); }}
+                        >
+                          {t('settings.languageRetry')}
+                        </Button>
+                      </div>
+                    </NoticeBox>
+                  )}
+                </LiveRegion>
+                <GuardianLockNotice kategorie="language" />
+              </Row>
+            }
           />
 
-          {/* Aufgabe 493: Selbst-Updater nur in der Desktop-Hülle (Tauri). */}
+          {/* Aufgabe 493 + 907f: Selbst-Updater und Hintergrund-Betrieb nur in
+              der Desktop-Hülle (Tauri) — one more group, built the same way. */}
           {isDesktopShell() && (
-            <DesktopUpdateSection
-              isOpen={openSection === 'desktop'}
-              onToggle={() => toggleSection('desktop')}
-            />
-          )}
-
-          {/* Aufgabe 907f: Hintergrund-Betrieb — ebenfalls nur in der
-              Desktop-Hülle. Startet Aregoland mit dem PC, und was macht das X? */}
-          {isDesktopShell() && (
-            <DesktopBackgroundSection
-              isOpen={openSection === 'desktopBackground'}
-              onToggle={() => toggleSection('desktopBackground')}
-            />
+            <Group title={t('settings.appPage.groupDesktop')}>
+              <DesktopUpdateRows />
+              <DesktopBackgroundRows />
+            </Group>
           )}
 
         </div>

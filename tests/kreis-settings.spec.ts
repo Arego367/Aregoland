@@ -23,7 +23,7 @@ test('Einstellungen › Kreis: Originale and Teilen', async ({ page }) => {
   await expect(host.getByText('Klein und Original')).toBeVisible();
 
   await host.getByRole('button', { name: /Originale/ }).click();
-  await expect(host.getByText('Ab welcher Größe gefragt wird, stellst du unter Einstellungen › App › Große Dateien laden ein.')).toBeVisible();
+  await expect(host.getByText('Ab welcher Größe gefragt wird, stellst du unter Einstellungen › Wolke › Speicher ein.')).toBeVisible();
   await host.getByRole('switch', { name: 'Original immer holen' }).click();
   await expect(host.getByRole('switch', { name: 'Original immer holen' })).toHaveAttribute('aria-checked', 'true');
   expect(await page.evaluate(() => localStorage.getItem('aregoland_moments_original_always'))).toBe('1');

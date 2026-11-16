@@ -164,23 +164,17 @@ test.describe('Verwalter-Sperre — Startseite', () => {
     expect(text).toContain('Dein Verwalter hat deinen Start-Bildschirm eingestellt.');
     expect(text).toContain(`Eingestellt von ${GUARDIAN_NAME}.`);
 
-    const group = page.locator(`${HOST} [role="radiogroup"]`).first();
-    await expect(group).toHaveAttribute('aria-disabled', 'true');
-
-    const options = group.locator('[role="radio"]');
-    const total = await options.count();
-    expect(total).toBeGreaterThan(1);
-    for (let i = 0; i < total; i++) await expect(options.nth(i)).toBeDisabled();
-
-    // Der vom Verwalter gesetzte Eintrag („Alltag" = calendar) bleibt markiert —
+    // 4937l: „App öffnet mit" is a selection field — locked = the field itself
+    // is disabled, and it still shows the guardian's choice („Alltag" = calendar):
     // gesperrt heißt nicht, dass die Seite ihren Stand vergisst.
-    const checked = group.locator('[role="radio"][aria-checked="true"]');
-    await expect(checked).toHaveCount(1);
+    const field = page.locator(`${HOST} #start-screen-field`);
+    await expect(field).toBeDisabled();
+    await expect(field).toContainText('Alltag');
 
-    // Ein Tipp auf einen anderen Eintrag verschiebt die Wahl nicht.
-    await options.nth(0).click({ force: true });
-    await expect(group.locator('[role="radio"][aria-checked="true"]')).toHaveCount(1);
-    await expect(checked).toBeVisible();
+    // Ein Tipp öffnet keine Liste und verschiebt die Wahl nicht.
+    await field.click({ force: true });
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(field).toContainText('Alltag');
   });
 
   test('nicht gesetzt: Auswahl bedienbar, kein Hinweis', async ({ page }) => {
@@ -188,9 +182,10 @@ test.describe('Verwalter-Sperre — Startseite', () => {
 
     const text = await shownText(page);
     expect(text).not.toContain('Eingestellt von');
-    const group = page.locator(`${HOST} [role="radiogroup"]`).first();
-    await expect(group).not.toHaveAttribute('aria-disabled', 'true');
-    await expect(group.locator('[role="radio"]').nth(0)).toBeEnabled();
+    const field = page.locator(`${HOST} #start-screen-field`);
+    await expect(field).toBeEnabled();
+    await field.click();
+    await expect(page.getByRole('menu').getByRole('menuitemradio').first()).toBeVisible();
   });
 });
 

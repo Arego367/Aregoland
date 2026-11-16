@@ -1014,8 +1014,6 @@
     "appSettings": "Nastavení aplikace",
     "appearanceSection": "Vzhled",
     "desktopUpdate": {
-      "title": "Aktualizace aplikace",
-      "intro": "Udržuje desktopovou aplikaci aktuální. Aktualizace jsou podepsané — padělané verze budou odmítnuty.",
       "versionLabel": "Nainstalovaná verze",
       "versionUnknown": "neznámá",
       "check": "Vyhledat aktualizace",
@@ -1026,10 +1024,7 @@
       "installing": "Instaluje se …",
       "checkError": "Právě teď se nepodařilo vyhledat aktualizace. Zkontroluj své internetové připojení.",
       "autoCheck": "Automaticky vyhledávat aktualizace",
-      "autoCheckDesc": "Při spuštění zkontrolovat na pozadí a upozornit, jakmile je připravená nová verze.",
-      "autoInstall": "Instalovat aktualizace zcela automaticky",
-      "autoInstallDesc": "Nalezené aktualizace stáhnout a nainstalovat bez dotazu a aplikaci restartovat.",
-      "uacHint": "Při instalaci se Windows jednou zeptá «Chcete povolit, aby tato aplikace prováděla změny?» — to je normální."
+      "autoInstall": "Instalovat aktualizace zcela automaticky"
     },
     "callDiagnostics": {
       "title": "Diagnostika hovorů",
@@ -1174,7 +1169,6 @@
     "deleteProfileBtn": "Smazat",
     "localDeleteBtn": "Vymazat",
     "startScreen": "Úvodní obrazovka",
-    "startScreenDesc": "Určuje, které zobrazení se ukáže jako první při spuštění aplikace.",
     "dashboardDefault": "Dashboard (výchozí)",
     "appearance": "Vzhled",
     "appearanceSystem": "Podle zařízení",
@@ -1303,7 +1297,6 @@
     "themeColorGreen": "Zelená",
     "themeColorWarm": "Teplá",
     "language": "Jazyk",
-    "languageDesc": "V jakém jazyce se aplikace zobrazuje. Platí pro toto zařízení.",
     "contactRequestPolicySyncFailed": "Nepodařilo se uložit — zkus to prosím znovu za chvíli",
     "rejectTemplateDefaultBadge": "Výchozí",
     "rejectTemplateAdd": "Přidat šablonu",
@@ -1363,19 +1356,12 @@
     "lastName": "Last name",
     "nickname": "Nickname",
     "storageLimit": {
-      "title": "Limit úložiště",
-      "intro": "Zadej, kolik místa smí Aregoland na tomto zařízení nejvýše zabírat. Když začne docházet, aplikace tě upozorní a nové velké soubory (fotky, videa) už na toto zařízení neuloží duplicitně.",
       "unlimited": "Neomezeno",
       "unit": "GB",
       "fieldAria": "Nejvyšší místo v gigabajtech",
-      "fieldHint": "Nech prázdné = Neomezeno (výchozí).",
-      "usageOfLimit": "Obsazeno {{used}} z {{limit}}",
-      "usageUnlimited": "Obsazeno {{used}}",
       "usageUnknown": "Zjišťuje se obsazení …",
-      "quotaNote": "Tvé zařízení dává Aregolandu nejvýše {{quota}}.",
       "warnBox": "Tvůj limit úložiště je téměř vyčerpaný. Nové velké soubory se na tomto zařízení už neukládají duplicitně — zůstávají zálohované ve tvém cloudu a načtou se podle potřeby.",
-      "warnToast": "Limit úložiště téměř vyčerpán — nové velké soubory se už místně neukládají duplicitně.",
-      "note": "Nic se nemaže. Týká se to jen dodatečných místních kopií souborů, které stejně leží ve tvém cloudu."
+      "warnToast": "Limit úložiště téměř vyčerpán — nové velké soubory se už místně neukládají duplicitně."
     },
     "storageChats": "Chaty a zprávy",
     "storageProfile": "Profilové údaje",
@@ -1738,14 +1724,9 @@
     "nestManualFailed_other": "Soubory se nepodařilo vložit do Nestu ({{count}}: {{names}}) — na tomto zařízení nebylo místo nebo je nešlo přečíst. Zkus to znovu."
   },
   "startScreen": {
-    "tilesTitle": "Dlaždice nástěnky",
-    "tilesDesc": "Nastav, které dlaždice se zobrazí na nástěnce a v jakém pořadí. Přepínač nastaví viditelnost, úchyt pro tažení mění pořadí.",
     "tilesReset": "Obnovit výchozí nastavení",
-    "weatherTitle": "Zobrazení počasí",
-    "weatherDesc": "Nastav, které hodnoty počasí chceš vidět a v jakém pořadí. Přepínač nastaví viditelnost, úchyt pro tažení mění pořadí.",
     "weatherReset": "Obnovit výchozí nastavení",
     "weatherHeaderHoursTitle": "Náhled v záhlaví",
-    "weatherHeaderHoursDesc": "Vedle zobrazení počasí nahoře na úvodní obrazovce může být malý náhled na následující hodiny. Tady vybereš, kolik hodin – nebo «Vypnuto», pokud žádné nechceš.",
     "weatherHeaderHoursOff": "Vypnuto",
     "weatherHeaderHoursValue_one": "{{count}} hodina",
     "weatherHeaderHoursValue_other": "{{count}} hodin",

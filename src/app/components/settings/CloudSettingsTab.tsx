@@ -34,7 +34,8 @@ import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
-import { TransferPrioritySection } from "./TransferSettingsTab";
+import { TransferPrioritySection, TransferSpeedGroup } from "./TransferSettingsTab";
+import { StorageSettingsGroup } from "./StorageLimitTab";
 import RadioCardGroup from "../RadioCardGroup";
 import NoticeBox from "../NoticeBox";
 import LiveRegion from "../LiveRegion";
@@ -158,6 +159,12 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
 
           <StorageBreakdownSection t={t} />
 
+          {/* 4937l (sheet App-Einstellungen-Fassung4-4937): SPEICHER and
+              ÜBERTRAGEN moved here from the App settings, directly under
+              „Wo liegen deine Daten?". */}
+          <StorageSettingsGroup />
+          <TransferSpeedGroup />
+
           {/* Eigene Cloud (Wolke) (578: aus der Nest-Seite hierher verschoben) —
               Auslagern/Zurückholen aus dem eigenen Speicher. */}
           <CloudOffloadEntryCard
@@ -178,7 +185,7 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
 
           {/* 894 (0.36) — Vorrang der Wolke in der Übertragungs-Schleuse. Ab
               Werk hinten: die Wolke lädt von selbst und darf einem Chat-Foto
-              weichen. Tempo für alles zusammen liegt in den App-Einstellungen. */}
+              weichen. Tempo für alles zusammen steht oben in „Übertragen". */}
           <TransferPrioritySection
             kinds={["cloud"]}
             openSection={openSection}

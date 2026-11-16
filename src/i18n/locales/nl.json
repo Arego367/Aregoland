@@ -1014,8 +1014,6 @@
     "appSettings": "App-instellingen",
     "appearanceSection": "Uiterlijk",
     "desktopUpdate": {
-      "title": "App-update",
-      "intro": "Houdt de desktop-app up-to-date. Updates zijn ondertekend — nagemaakte versies worden geweigerd.",
       "versionLabel": "Geïnstalleerde versie",
       "versionUnknown": "onbekend",
       "check": "Naar updates zoeken",
@@ -1026,10 +1024,7 @@
       "installing": "Wordt geïnstalleerd …",
       "checkError": "Kon net niet naar updates zoeken. Controleer je internetverbinding.",
       "autoCheck": "Automatisch naar updates zoeken",
-      "autoCheckDesc": "Controleert bij het opstarten op de achtergrond en meldt het als er een nieuwe versie klaarstaat.",
-      "autoInstall": "Updates volautomatisch installeren",
-      "autoInstallDesc": "Gevonden updates zonder te vragen downloaden, installeren en de app opnieuw starten.",
-      "uacHint": "Bij het installeren vraagt Windows één keer «Wil je toestaan dat deze app wijzigingen aanbrengt?» — dat is normaal."
+      "autoInstall": "Updates volautomatisch installeren"
     },
     "callDiagnostics": {
       "title": "Oproep-diagnose",
@@ -1174,7 +1169,6 @@
     "deleteProfileBtn": "Verwijderen",
     "localDeleteBtn": "Legen",
     "startScreen": "Startscherm",
-    "startScreenDesc": "Bepaalt welke weergave als eerste wordt getoond bij het opstarten van de app.",
     "dashboardDefault": "Dashboard (standaard)",
     "appearance": "Weergave",
     "appearanceSystem": "Zoals het apparaat",
@@ -1303,7 +1297,6 @@
     "themeColorGreen": "Groen",
     "themeColorWarm": "Warm",
     "language": "Taal",
-    "languageDesc": "In welke taal de app wordt getoond. Geldt voor dit apparaat.",
     "contactRequestPolicySyncFailed": "Kon niet worden opgeslagen — probeer het zo meteen nog eens",
     "rejectTemplateDefaultBadge": "Standaard",
     "rejectTemplateAdd": "Sjabloon toevoegen",
@@ -1363,19 +1356,12 @@
     "lastName": "Last name",
     "nickname": "Nickname",
     "storageLimit": {
-      "title": "Opslaglimiet",
-      "intro": "Stel in hoeveel ruimte Aregoland op dit apparaat hoogstens mag innemen. Wordt het krap, dan waarschuwt de app en slaat nieuwe grote media (foto's, video's) niet meer dubbel op dit apparaat op.",
       "unlimited": "Onbeperkt",
       "unit": "GB",
       "fieldAria": "Maximale ruimte in gigabytes",
-      "fieldHint": "Leeg laten = Onbeperkt (standaard).",
-      "usageOfLimit": "{{used}} van {{limit}} in gebruik",
-      "usageUnlimited": "{{used}} in gebruik",
       "usageUnknown": "Gebruik wordt bepaald …",
-      "quotaNote": "Je apparaat geeft Aregoland hoogstens {{quota}}.",
       "warnBox": "Je opslaglimiet is bijna bereikt. Nieuwe grote media worden niet meer dubbel op dit apparaat opgeslagen — ze blijven veiliggesteld in je cloud en worden indien nodig geladen.",
-      "warnToast": "Opslaglimiet bijna bereikt — nieuwe grote media worden niet meer dubbel lokaal opgeslagen.",
-      "note": "Er wordt niets verwijderd. Het gaat alleen om extra lokale kopieën van bestanden die toch al in je cloud staan."
+      "warnToast": "Opslaglimiet bijna bereikt — nieuwe grote media worden niet meer dubbel lokaal opgeslagen."
     },
     "storageChats": "Chats & berichten",
     "storageProfile": "Profielgegevens",
@@ -1738,14 +1724,9 @@
     "nestManualFailed_other": "{{count}} bestanden konden niet in het Nest worden gelegd ({{names}}) — er was geen ruimte op dit apparaat, of ze konden niet worden gelezen. Probeer het opnieuw."
   },
   "startScreen": {
-    "tilesTitle": "Dashboard-tegels",
-    "tilesDesc": "Bepaal welke tegels op het dashboard worden weergegeven en in welke volgorde. Schakelaar zet zichtbaar/verborgen, greep om te slepen wijzigt de volgorde.",
     "tilesReset": "Terugzetten naar standaard",
-    "weatherTitle": "Weer-weergave",
-    "weatherDesc": "Bepaal welke weerwaarden je wilt zien en in welke volgorde. Schakelaar zet zichtbaar/verborgen, greep om te slepen wijzigt de volgorde.",
     "weatherReset": "Terugzetten naar standaard",
     "weatherHeaderHoursTitle": "Voorvertoning bovenaan",
-    "weatherHeaderHoursDesc": "Naast de weer-weergave bovenaan de startpagina kan een kleine voorvertoning van de komende uren staan. Hier kies je hoeveel uur – of «Uit», als je er geen wilt.",
     "weatherHeaderHoursOff": "Uit",
     "weatherHeaderHoursValue_one": "{{count}} uur",
     "weatherHeaderHoursValue_other": "{{count}} uur",

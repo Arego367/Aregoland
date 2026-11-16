@@ -1,10 +1,9 @@
 import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Boxes, HardDrive, TriangleAlert } from "lucide-react";
-import CollapsibleSection from "../CollapsibleSection";
-import SectionTile from "../SectionTile";
+import { TriangleAlert } from "lucide-react";
 import NumberField from "../NumberField";
-import StatusCard from "../StatusCard";
+import { Group, Row } from "./SettingsGroup";
+import { AutoFetchRows } from "./AutoFetchLimitTab";
 import NoticeBox from "../NoticeBox";
 import StorageFailureNotice from "../StorageFailureNotice";
 import {
@@ -20,30 +19,23 @@ import { subscribeLocalStore, subscribeLocalWrite } from "@/app/lib/local-store"
 import { refreshStorageEstimate } from "@/app/lib/storage-persist";
 
 /**
- * Speicher-Limit-Karte (Aufgabe 851, Stufe 1) — Struktur A, eingebettet in die
- * App-Einstellungen (teilt deren Akkordeon-Zustand, wie Startseite/App-Sperre).
- * Der Nutzer wählt eine Obergrenze für den lokalen Platz dieses Geräts; die
- * Belegung kommt aus derselben Schätzung wie die Technischen Infos. Nähert sich
- * die Belegung dem Limit, warnt die Karte — und die App legt neue große Medien
- * nicht mehr doppelt lokal ab (Politik in `storage-limit.ts`/`cloud-file-cache.ts`).
+ * 4937l — the SPEICHER group of Einstellungen › Wolke (sheet
+ * App-Einstellungen-Fassung4-4937; was the „Speicher-Limit" card of the App
+ * settings, Aufgabe 851). „Belegt" (Dateien und Medien, Kleindaten, the
+ * breakdown), „Platz höchstens" and the rows of „Große Dateien" (870i,
+ * `AutoFetchRows`). Approaching the cap, the group warns — and the app no
+ * longer keeps new large media twice (policy in `storage-limit.ts` /
+ * `cloud-file-cache.ts`). No explanation sentences (Aras' settings principle).
  */
 const BYTES_PER_GB = 1024 * 1024 * 1024;
 
-export function StorageLimitSettingsSections({
-  openSection,
-  onToggle,
-}: {
-  openSection: string | null;
-  onToggle: (key: string) => void;
-}) {
+export function StorageSettingsGroup() {
   const { t } = useTranslation();
-  const isOpen = openSection === "storageLimit";
 
   const [limit, setLimit] = useState<StorageLimit>(() => loadStorageLimit());
   const [pressure, setPressure] = useState(() => computeStoragePressure());
   // 1445r: Der Schlüssel-Speicher wird ABGEZÄHLT, nicht geschätzt — `estimate()`
-  // sieht ihn gar nicht. Nur zählen, wenn die Karte offen ist: es läuft über
-  // alle Schlüssel, und niemand braucht das im Hintergrund.
+  // sieht ihn gar nicht. Gezählt wird, solange die Gruppe auf dem Schirm steht.
   const [keyStore, setKeyStore] = useState<ReturnType<typeof measureKeyStore> | null>(null);
 
   const recompute = useCallback(() => {
@@ -54,12 +46,10 @@ export function StorageLimitSettingsSections({
   // Auf Limit-Änderungen (auch aus einem anderen Screen) hören.
   useEffect(() => subscribeStorageLimit(recompute), [recompute]);
 
-  // Beim Öffnen die Belegung frisch ziehen, dann neu rechnen — und erneut, wenn
-  // sich der Schlüssel-Speicher ändert. Der Umzug (1461) räumt genau dort aus
-  // und legt die Bytes in den Medien-Speicher: BEIDE Zahlen dieser Karte
-  // bewegen sich dabei, und die obere sähe sonst zu, wie die untere schrumpft.
+  // Die Belegung frisch ziehen, dann neu rechnen — und erneut, wenn sich der
+  // Schlüssel-Speicher ändert. Der Umzug (1461) räumt genau dort aus und legt
+  // die Bytes in den Medien-Speicher: BEIDE Zahlen bewegen sich dabei.
   useEffect(() => {
-    if (!isOpen) return;
     let cancelled = false;
     const pull = () => {
       void refreshStorageEstimate().then(() => {
@@ -72,20 +62,13 @@ export function StorageLimitSettingsSections({
       cancelled = true;
       off();
     };
-  }, [isOpen]);
+  }, []);
 
-  // Den Schlüssel-Speicher abzählen, solange die Karte offen ist — und erneut,
-  // sobald sich dort etwas ändert. Sonst stünde hier eine Zahl von vorhin,
-  // während der Mensch nebenan aufräumt.
-  //
-  // ZWEI Ereignisse, weil diese Karte zwei Dinge zeigt (1483): WIE VIEL dort
-  // liegt (ändert sich bei jeder Ablage — `subscribeLocalStore`) und OB es
-  // gerade voll ist (`keyStore.full`; ändert sich, ohne dass der Inhalt wächst
-  // — `subscribeLocalWrite`). Bis 1483 hing hier nur das zweite, und darum
-  // stand nach dem Momente-Umzug weiter „4.9 MB" da, obwohl nur noch 22.2 KB
-  // lagen: abgelehnt worden war ja nichts (**A17**).
+  // Den Schlüssel-Speicher abzählen — und erneut, sobald sich dort etwas
+  // ändert. ZWEI Ereignisse (1483): WIE VIEL dort liegt (`subscribeLocalStore`)
+  // und OB es gerade voll ist (`subscribeLocalWrite`) — bis 1483 hing nur das
+  // zweite, und nach dem Momente-Umzug stand weiter „4.9 MB" da (**A17**).
   useEffect(() => {
-    if (!isOpen) { setKeyStore(null); return; }
     const read = () => setKeyStore(measureKeyStore());
     read();
     const offWrite = subscribeLocalWrite(read);
@@ -94,102 +77,65 @@ export function StorageLimitSettingsSections({
       offWrite();
       offStore();
     };
-  }, [isOpen]);
+  }, []);
 
   const handleLimitChange = useCallback((gb: number | null) => {
     // Leeres Feld ODER 0/negativ = Unbegrenzt (Aras: „leer = unbegrenzt").
     const next: StorageLimit = gb === null || gb <= 0 ? null : Math.round(gb * BYTES_PER_GB);
-    // 1409h: Nichts abgelegt ⇒ das Feld zeigt weiter den alten Wert. Ein
-    // Speicher-Melder, der ausgerechnet am vollen Speicher stumm scheitert,
-    // versagt in dem Fall, für den es ihn gibt. Warum es nicht ging, steht als
-    // Speicher-Karte auf derselben Seite (`StorageFailureNotice`, 0.1.13) —
-    // `writeLocal` setzt ihren Merker im selben Zug.
+    // 1409h: Nichts abgelegt ⇒ das Feld zeigt weiter den alten Wert. Warum es
+    // nicht ging, steht als Speicher-Karte in derselben Gruppe
+    // (`StorageFailureNotice`, 0.1.13) — `writeLocal` setzt ihren Merker.
     if (!saveStorageLimit(next)) return;
     setLimit(next);
     setPressure(computeStoragePressure());
   }, []);
 
-  // Feld-Wert in GB (leer/Unbegrenzt = null); auf 2 Stellen gerundet für die
-  // Lesbarkeit — ganze/halbe GB gehen sauber hin und zurück.
+  // Feld-Wert in GB (leer/Unbegrenzt = null); auf 2 Stellen gerundet.
   const limitGb = limit === null ? null : Math.round((limit / BYTES_PER_GB) * 100) / 100;
 
-  const usageText =
+  const filesText =
     pressure.usageBytes === null
       ? t("settings.storageLimit.usageUnknown")
       : limit === null
-        ? t("settings.storageLimit.usageUnlimited", { used: formatBytes(pressure.usageBytes) })
-        : t("settings.storageLimit.usageOfLimit", {
-            used: formatBytes(pressure.usageBytes),
-            limit: formatBytes(limit),
-          });
-
-  const tone = pressure.over ? "danger" : pressure.near ? "warning" : "neutral";
+        ? formatBytes(pressure.usageBytes)
+        : t("settings.storageLimit.usedOfLimit", { used: formatBytes(pressure.usageBytes), limit: formatBytes(limit) });
+  const filesTone = pressure.over ? "text-danger" : pressure.near ? "text-warning" : "text-fg";
 
   return (
-    <CollapsibleSection
-      variant="card"
-      title={t("settings.storageLimit.title")}
-      leading={<SectionTile icon={HardDrive} tone="cyan" />}
-      isOpen={isOpen}
-      onToggle={() => onToggle("storageLimit")}
-    >
-      <div className="p-3 space-y-3">
-        <p className="text-xs text-fg-muted">{t("settings.storageLimit.intro")}</p>
-
-        {/* 1445: GANZ oben, und ohne Schlüssel-Filter — hier zählt jeder
-            abgelehnte Schreibvorgang der App. Diese Seite ist die eine, die
-            bisher aktiv falsch informierte: die Zahl darunter kommt aus
-            `navigator.storage.estimate()`, und die zählt den Schlüssel-Speicher
-            GAR NICHT mit (gemessen in 1445b: „0 B belegt von 480 MB", während
-            nichts mehr hineinging). Der Hinweis sagt genau das — sonst
-            widerspräche er der Zahl unter ihm, ohne den Widerspruch aufzulösen
-            (**P14**). Kein Knopf: der führte hierher zurück. */}
+    <Group title={t("settings.storageLimit.groupTitle")}>
+      <Row label={t("settings.storageLimit.used")}>
+        {/* 1445: ohne Schlüssel-Filter — hier zählt jeder abgelehnte
+            Schreibvorgang der App; die Zahl darunter sieht den
+            Schlüssel-Speicher nicht (1445b). Kein Knopf: der führte hierher. */}
         <StorageFailureNotice
           keys={[]}
           hideAction
           title={t("settings.storageLimit.writeFullTitle")}
           fullBody={t("settings.storageLimit.writeFullBody")}
         />
-
-        <StatusCard
-          tone={tone}
-          icon={<HardDrive size={18} aria-hidden="true" />}
-          title={usageText}
-          description={
-            pressure.quotaBytes !== null
-              ? t("settings.storageLimit.quotaNote", { quota: formatBytes(pressure.quotaBytes) })
-              : undefined
-          }
-        />
-
-        {/* 1445r: Der Schlüssel-Speicher als EIGENE Zeile — er hat seinen eigenen
-            Deckel, und die Zahl darüber sieht ihn nicht. Ohne diese Karte sagte
-            die Seite „0 B belegt von 480 MB", während nichts mehr hineinging
-            (gemessen 1445b, in 1445n im echten Browser bestätigt): 243.568 Bytes
-            gemeldet bei 5,2 Mio. Zeichen im Speicher.
-            KEINE Prozentzahl und KEIN Deckel: wie viel hineinpasst, sagt kein
-            Browser an, und es ist je Browser verschieden — das wäre geraten
-            (**A17**). Gezeigt wird, was WIRKLICH liegt, und ob es gerade voll
-            ist; „voll" steht nur da, wenn ein Schreibvorgang wirklich abgelehnt
-            wurde. */}
-        {keyStore && (
-          <StatusCard
-            tone={keyStore.full ? "danger" : "neutral"}
-            icon={<Boxes size={18} aria-hidden="true" />}
-            title={
-              keyStore.full
-                ? t("settings.storageLimit.keyStoreFull", { used: formatBytes(keyStore.chars) })
-                : t("settings.storageLimit.keyStoreUsage", { used: formatBytes(keyStore.chars) })
-            }
-            description={t("settings.storageLimit.keyStoreNote")}
-          />
-        )}
-
-        {/* Wofür der Platz draufgeht — gezählt, nicht behauptet. Wer aufräumen
-            soll, muss wissen, wo es bei IHM klemmt. Als Liste, damit eine
-            Sprachausgabe sie als Liste ansagt. */}
+        <ul className="space-y-1">
+          <li className="flex items-baseline justify-between gap-3 text-sm">
+            <span className="text-fg">{t("settings.storageLimit.filesMedia")}</span>
+            <span className={`tabular-nums ${filesTone}`}>{filesText}</span>
+          </li>
+          {/* 1445r: Kleindaten als EIGENE Zeile — eigener Deckel, den die Zahl
+              darüber nicht sieht. Keine Prozentzahl: wie viel hineinpasst, sagt
+              kein Browser an (**A17**); „voll" nur nach einer echten Ablehnung. */}
+          {keyStore && (
+            <li className="flex items-baseline justify-between gap-3 text-sm">
+              <span className="text-fg">{t("settings.storageLimit.smallData")}</span>
+              <span className={`tabular-nums ${keyStore.full ? "text-danger" : "text-fg"}`}>
+                {keyStore.full
+                  ? t("settings.storageLimit.smallDataFull", { used: formatBytes(keyStore.chars) })
+                  : formatBytes(keyStore.chars)}
+              </span>
+            </li>
+          )}
+        </ul>
+        {/* Wofür der Platz draufgeht — gezählt, nicht behauptet. Als Liste,
+            damit eine Sprachausgabe sie als Liste ansagt. */}
         {keyStore && keyStore.groups.length > 0 && (
-          <ul className="space-y-1" aria-label={t("settings.storageLimit.keyStoreBreakdown")}>
+          <ul className="space-y-1 ps-3" aria-label={t("settings.storageLimit.keyStoreBreakdown")}>
             {keyStore.groups.map((g) => (
               <li key={g.labelKey} className="flex items-baseline justify-between gap-3 text-xs">
                 <span className="text-fg-muted">{t(g.labelKey)}</span>
@@ -198,7 +144,9 @@ export function StorageLimitSettingsSections({
             ))}
           </ul>
         )}
+      </Row>
 
+      <Row label={t("settings.storageLimit.maxSpace")}>
         <NumberField
           value={limitGb}
           onChange={handleLimitChange}
@@ -208,16 +156,14 @@ export function StorageLimitSettingsSections({
           min={0}
           decimal
         />
-        <p className="text-[11px] text-fg-muted">{t("settings.storageLimit.fieldHint")}</p>
-
         {(pressure.near || pressure.over) && (
           <NoticeBox tone="warning" icon={<TriangleAlert size={14} aria-hidden="true" />}>
             {t("settings.storageLimit.warnBox")}
           </NoticeBox>
         )}
+      </Row>
 
-        <p className="text-[11px] text-fg-muted leading-relaxed">{t("settings.storageLimit.note")}</p>
-      </div>
-    </CollapsibleSection>
+      <AutoFetchRows />
+    </Group>
   );
 }

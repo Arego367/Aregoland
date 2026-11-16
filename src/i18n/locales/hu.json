@@ -1015,8 +1015,6 @@
     "appSettings": "Alkalmazás beállítások",
     "appearanceSection": "Megjelenés",
     "desktopUpdate": {
-      "title": "Alkalmazás frissítése",
-      "intro": "Naprakészen tartja az asztali alkalmazást. A frissítések alá vannak írva — a hamisított verziókat az alkalmazás elutasítja.",
       "versionLabel": "Telepített verzió",
       "versionUnknown": "ismeretlen",
       "check": "Frissítések keresése",
@@ -1027,10 +1025,7 @@
       "installing": "Telepítés folyamatban …",
       "checkError": "Most nem sikerült frissítést keresni. Ellenőrizd az internetkapcsolatodat.",
       "autoCheck": "Frissítések automatikus keresése",
-      "autoCheckDesc": "Indításkor a háttérben ellenőriz, és szól, ha új verzió áll készen.",
-      "autoInstall": "Frissítések teljesen automatikus telepítése",
-      "autoInstallDesc": "A megtalált frissítéseket rákérdezés nélkül letölti, telepíti, majd újraindítja az alkalmazást.",
-      "uacHint": "Telepítéskor a Windows egyszer rákérdez: „Engedélyezed, hogy ez az alkalmazás módosításokat hajtson végre az eszközön?” — ez normális."
+      "autoInstall": "Frissítések teljesen automatikus telepítése"
     },
     "callDiagnostics": {
       "title": "Hívásdiagnosztika",
@@ -1175,7 +1170,6 @@
     "deleteProfileBtn": "Törlés",
     "localDeleteBtn": "Ürítés",
     "startScreen": "Kezdőképernyő",
-    "startScreenDesc": "Beállítja, melyik nézet jelenik meg először az alkalmazás indításakor.",
     "dashboardDefault": "Áttekintés",
     "appearance": "Megjelenés",
     "appearanceSystem": "Mint az eszköz",
@@ -1304,7 +1298,6 @@
     "themeColorGreen": "Zöld",
     "themeColorWarm": "Meleg",
     "language": "Nyelv",
-    "languageDesc": "Milyen nyelven jelenjen meg az alkalmazás. Erre az eszközre érvényes.",
     "contactRequestPolicySyncFailed": "Nem sikerült menteni — próbáld meg mindjárt újra",
     "rejectTemplateDefaultBadge": "Alapértelmezett",
     "rejectTemplateAdd": "Sablon hozzáadása",
@@ -1364,19 +1357,12 @@
     "lastName": "Vezetéknév",
     "nickname": "Becenév",
     "storageLimit": {
-      "title": "Tárhelykorlát",
-      "intro": "Írd be, legfeljebb mennyi helyet foglalhat el az Aregoland ezen az eszközön. Ha szűkös lesz, az alkalmazás figyelmeztet, és az új nagy médiafájlokat (fotók, videók) többé nem tárolja duplán ezen az eszközön.",
       "unlimited": "Korlátlan",
       "unit": "GB",
       "fieldAria": "Legnagyobb hely gigabájtban",
-      "fieldHint": "Üresen hagyva = Korlátlan (alapértelmezett).",
-      "usageOfLimit": "{{used}} / {{limit}} felhasználva",
-      "usageUnlimited": "{{used}} felhasználva",
       "usageUnknown": "A foglaltság meghatározása folyamatban …",
-      "quotaNote": "Az eszközöd legfeljebb ennyit ad az Aregolandnak: {{quota}}.",
       "warnBox": "Majdnem eléred a tárhelykorlátodat. Az új nagy médiafájlok többé nem tárolódnak duplán ezen az eszközön — a felhődben biztonságban maradnak, és szükség esetén betöltődnek.",
-      "warnToast": "Majdnem elérted a tárhelykorlátot — az új nagy médiafájlok többé nem kerülnek duplán a helyi tárolóba.",
-      "note": "Semmi nem törlődik. Csak azoknak a fájloknak a további helyi másolatai érintettek, amelyek amúgy is ott vannak a felhődben."
+      "warnToast": "Majdnem elérted a tárhelykorlátot — az új nagy médiafájlok többé nem kerülnek duplán a helyi tárolóba."
     },
     "storageChats": "Csevegések és üzenetek",
     "storageProfile": "Profiladatok",
@@ -1741,14 +1727,9 @@
     "nestManualFailed_other": "{{count}} fájl nem került a Nestbe ({{names}}) — ezen az eszközön nem volt hely, vagy nem lehetett beolvasni őket. Próbáld újra."
   },
   "startScreen": {
-    "tilesTitle": "Irányítópult-csempék",
-    "tilesDesc": "Állítsd be, mely csempék jelenjenek meg az irányítópulton, és milyen sorrendben. A kapcsoló láthatóra vagy rejtettre állítja őket, a húzófogantyúval pedig a sorrendet módosítod.",
     "tilesReset": "Visszaállítás alapértelmezettre",
-    "weatherTitle": "Időjárás-kijelző",
-    "weatherDesc": "Állítsd be, mely időjárási adatokat szeretnéd látni, és milyen sorrendben. A kapcsoló láthatóra vagy rejtettre állítja őket, a húzófogantyúval pedig a sorrendet módosítod.",
     "weatherReset": "Visszaállítás alapértelmezettre",
     "weatherHeaderHoursTitle": "Előnézet a fejlécben",
-    "weatherHeaderHoursDesc": "A kezdőképernyő tetején, az időjárás-kijelző mellett megjelenhet a következő órák kis előnézete. Itt választod ki, hány óra legyen – vagy a „Ki” lehetőséget, ha nem kérsz belőle.",
     "weatherHeaderHoursOff": "Ki",
     "weatherHeaderHoursValue_one": "{{count}} óra",
     "weatherHeaderHoursValue_other": "{{count}} óra",

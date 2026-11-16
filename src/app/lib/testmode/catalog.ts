@@ -615,7 +615,7 @@ const momentVideoCellular = scenarioOf({
       if (typeof loadVideoOnCellular() !== 'boolean') throw new Error('the stored switch does not read');
     });
     await ctx.step('words', async () => {
-      for (const key of ['settings.autoFetch.videoCellular', 'settings.autoFetch.videoCellularHint', 'kreis.momentMediaAskedBar']) {
+      for (const key of ['settings.autoFetch.videoCellular', 'kreis.momentMediaAskedBar']) {
         const text = i18n.t(key);
         if (!text || text === key) throw new Error(`no text for ${key}`);
       }

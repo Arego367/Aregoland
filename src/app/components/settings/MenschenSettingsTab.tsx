@@ -17,12 +17,11 @@ import {
   type ContactRequestPolicy,
 } from "@/app/lib/contact-request-policy";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
-import Toggle from "../Toggle";
-import SettingsCard from "../SettingsCard";
 import Badge from "../Badge";
 import Button from "../Button";
 import TextField from "../TextField";
 import { TransferPriorityBody } from "./TransferSettingsTab";
+import { Group, Row, SwitchRow } from "./SettingsGroup";
 import MultiSelect from "../MultiSelect";
 import ChoicePills from "../ChoicePills";
 import ActionRow from "../ActionRow";
@@ -80,40 +79,7 @@ function loadCategoryChoices(
 }
 
 // 4936p (sheet Menschen-Einstellungen-Fassung6-4936 #bauvorlage, Aras Q825):
-// five groups, each a group head (the MenuGroup pattern, 0.1) and ONE card
-// whose rows are split by divide-y — no accordion, no section tiles, no
-// explanation sentences anywhere on the page.
-function Group({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section>
-      <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{title}</h3>
-      <SettingsCard padding="none" className="divide-y divide-line">{children}</SettingsCard>
-    </section>
-  );
-}
-
-/** A row with its label on top and the choice below. */
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="p-3 space-y-2">
-      <p className="text-sm font-medium text-fg">{label}</p>
-      {children}
-    </div>
-  );
-}
-
-/** A row with its label and a switch on the right; the label names the switch. */
-function SwitchRow({ label, checked, onChange, disabled, children }: { label: string; checked: boolean; onChange: (next: boolean) => void; disabled?: boolean; children?: React.ReactNode }) {
-  return (
-    <div className="p-3 space-y-2">
-      <div className={`flex items-center justify-between gap-4 ${disabled ? "opacity-60" : ""}`}>
-        <p className="text-sm font-medium text-fg">{label}</p>
-        <Toggle checked={checked} onChange={onChange} disabled={disabled} aria-label={label} />
-      </div>
-      {children}
-    </div>
-  );
-}
+// five groups built from the shared settings group (`SettingsGroup.tsx`).
 
 // 367a: Hierher (Einstellungen → Menschen) kamen Kontakt-Anfragen von Unbekannten
 // und Profil-Sichtbarkeit — beide aus dem PrivacyTab, weil sie thematisch zu

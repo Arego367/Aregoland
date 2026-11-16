@@ -1014,8 +1014,6 @@
     "appSettings": "Nastavenia aplikácie",
     "appearanceSection": "Vzhľad",
     "desktopUpdate": {
-      "title": "Aktualizácia aplikácie",
-      "intro": "Udržiava desktopovú aplikáciu aktuálnu. Aktualizácie sú podpísané — falošné verzie sú odmietnuté.",
       "versionLabel": "Nainštalovaná verzia",
       "versionUnknown": "neznáma",
       "check": "Vyhľadať aktualizácie",
@@ -1026,10 +1024,7 @@
       "installing": "Inštaluje sa …",
       "checkError": "Práve sa nepodarilo vyhľadať aktualizácie. Skontroluj svoje internetové pripojenie.",
       "autoCheck": "Automaticky vyhľadávať aktualizácie",
-      "autoCheckDesc": "Pri spustení na pozadí skontrolovať a upozorniť, keď je pripravená nová verzia.",
-      "autoInstall": "Inštalovať aktualizácie plne automaticky",
-      "autoInstallDesc": "Nájdené aktualizácie bez pýtania stiahnuť, nainštalovať a reštartovať aplikáciu.",
-      "uacHint": "Pri inštalácii sa Windows raz opýta «Chcete povoliť, aby táto aplikácia vykonala zmeny?» — to je normálne."
+      "autoInstall": "Inštalovať aktualizácie plne automaticky"
     },
     "callDiagnostics": {
       "title": "Diagnostika hovorov",
@@ -1174,7 +1169,6 @@
     "deleteProfileBtn": "Odstrániť",
     "localDeleteBtn": "Vymazať",
     "startScreen": "Úvodná obrazovka",
-    "startScreenDesc": "Určuje, ktoré zobrazenie sa ukáže ako prvé pri spustení aplikácie.",
     "dashboardDefault": "Dashboard (predvolené)",
     "appearance": "Vzhľad",
     "appearanceSystem": "Podľa zariadenia",
@@ -1303,7 +1297,6 @@
     "themeColorGreen": "Zelená",
     "themeColorWarm": "Teplá",
     "language": "Jazyk",
-    "languageDesc": "V akom jazyku sa aplikácia zobrazuje. Platí pre toto zariadenie.",
     "contactRequestPolicySyncFailed": "Nepodarilo sa uložiť — skús to prosím znova",
     "rejectTemplateDefaultBadge": "Predvolené",
     "rejectTemplateAdd": "Pridať predlohu",
@@ -1363,19 +1356,12 @@
     "lastName": "Last name",
     "nickname": "Nickname",
     "storageLimit": {
-      "title": "Limit úložiska",
-      "intro": "Zadaj, koľko miesta smie Aregoland na tomto zariadení najviac zaberať. Keď začne byť tesno, aplikácia upozorní a nové veľké médiá (fotky, videá) už na tomto zariadení neukladá duplicitne.",
       "unlimited": "Neobmedzené",
       "unit": "GB",
       "fieldAria": "Najviac miesta v gigabajtoch",
-      "fieldHint": "Nechaj prázdne = Neobmedzené (predvolené).",
-      "usageOfLimit": "{{used}} z {{limit}} obsadené",
-      "usageUnlimited": "{{used}} obsadené",
       "usageUnknown": "Zisťuje sa obsadenosť …",
-      "quotaNote": "Tvoje zariadenie dáva Aregoland najviac {{quota}}.",
       "warnBox": "Tvoj limit úložiska je takmer dosiahnutý. Nové veľké médiá sa už na tomto zariadení neukladajú duplicitne — zostávajú zálohované v tvojom cloude a načítajú sa podľa potreby.",
-      "warnToast": "Limit úložiska takmer dosiahnutý — nové veľké médiá sa už lokálne neukladajú duplicitne.",
-      "note": "Nič sa nemaže. Týka sa to len ďalších lokálnych kópií súborov, ktoré aj tak sú v tvojom cloude."
+      "warnToast": "Limit úložiska takmer dosiahnutý — nové veľké médiá sa už lokálne neukladajú duplicitne."
     },
     "storageChats": "Chaty a správy",
     "storageProfile": "Údaje profilu",
@@ -1738,14 +1724,9 @@
     "nestManualFailed_other": "Súbory sa nepodarilo vložiť do Nestu ({{count}}: {{names}}) — na tomto zariadení nebolo miesto alebo sa nedali prečítať. Skús to znova."
   },
   "startScreen": {
-    "tilesTitle": "Dlaždice nástenky",
-    "tilesDesc": "Nastav, ktoré dlaždice sa zobrazujú na nástenke a v akom poradí. Prepínač určuje viditeľné/skryté, úchyt na ťahanie mení poradie.",
     "tilesReset": "Obnoviť predvolené",
-    "weatherTitle": "Zobrazenie počasia",
-    "weatherDesc": "Nastav, ktoré hodnoty počasia chceš vidieť a v akom poradí. Prepínač určuje viditeľné/skryté, úchyt na ťahanie mení poradie.",
     "weatherReset": "Obnoviť predvolené",
     "weatherHeaderHoursTitle": "Náhľad v hlavičke",
-    "weatherHeaderHoursDesc": "Vedľa zobrazenia počasia hore na domovskej stránke môže byť malý náhľad nasledujúcich hodín. Tu vyberieš, koľko hodín — alebo «Vypnuté», ak žiadne nechceš.",
     "weatherHeaderHoursOff": "Vypnuté",
     "weatherHeaderHoursValue_one": "{{count}} hodina",
     "weatherHeaderHoursValue_other": "{{count}} hodín",

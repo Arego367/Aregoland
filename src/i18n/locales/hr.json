@@ -1014,8 +1014,6 @@
     "appSettings": "Postavke aplikacije",
     "appearanceSection": "Izgled",
     "desktopUpdate": {
-      "title": "Ažuriranje aplikacije",
-      "intro": "Održava Desktop aplikaciju ažurnom. Ažuriranja su potpisana — lažne verzije se odbijaju.",
       "versionLabel": "Instalirana verzija",
       "versionUnknown": "nepoznato",
       "check": "Provjeri ažuriranja",
@@ -1026,10 +1024,7 @@
       "installing": "Instalira se …",
       "checkError": "Trenutačno nije bilo moguće provjeriti ažuriranja. Provjeri internetsku vezu.",
       "autoCheck": "Automatski provjeravaj ažuriranja",
-      "autoCheckDesc": "Pri pokretanju provjeri u pozadini i javi kad je dostupna nova verzija.",
-      "autoInstall": "Automatski instaliraj ažuriranja",
-      "autoInstallDesc": "Preuzmi pronađena ažuriranja bez pitanja, instaliraj ih i ponovno pokreni aplikaciju.",
-      "uacHint": "Pri instalaciji Windows jednom pita «Želite li dopustiti ovoj aplikaciji da izvrši promjene?» — to je normalno."
+      "autoInstall": "Automatski instaliraj ažuriranja"
     },
     "callDiagnostics": {
       "title": "Dijagnostika poziva",
@@ -1174,7 +1169,6 @@
     "deleteProfileBtn": "Izbriši",
     "localDeleteBtn": "Isprazni",
     "startScreen": "Početni zaslon",
-    "startScreenDesc": "Određuje koji se prikaz prikazuje prvi pri pokretanju aplikacije.",
     "dashboardDefault": "Nadzorna ploča (zadano)",
     "appearance": "Izgled",
     "appearanceSystem": "Kao uređaj",
@@ -1303,7 +1297,6 @@
     "themeColorGreen": "Zelena",
     "themeColorWarm": "Toplo",
     "language": "Jezik",
-    "languageDesc": "Na kojem se jeziku prikazuje aplikacija. Vrijedi za ovaj uređaj.",
     "contactRequestPolicySyncFailed": "Nije bilo moguće spremiti — pokušaj ponovno za trenutak",
     "rejectTemplateDefaultBadge": "Standardno",
     "rejectTemplateAdd": "Dodaj predložak",
@@ -1363,19 +1356,12 @@
     "lastName": "Last name",
     "nickname": "Nickname",
     "storageLimit": {
-      "title": "Ograničenje pohrane",
-      "intro": "Unesi koliko prostora Aregoland smije najviše zauzeti na ovom uređaju. Kad postane tijesno, aplikacija upozorava i nove velike medije (fotografije, videozapise) više ne pohranjuje dvostruko na ovom uređaju.",
       "unlimited": "Neograničeno",
       "unit": "GB",
       "fieldAria": "Najveći prostor u gigabajtima",
-      "fieldHint": "Ostavi prazno = Neograničeno (zadano).",
-      "usageOfLimit": "Zauzeto {{used}} od {{limit}}",
-      "usageUnlimited": "Zauzeto {{used}}",
       "usageUnknown": "Zauzeće se utvrđuje …",
-      "quotaNote": "Tvoj uređaj daje Aregolandu najviše {{quota}}.",
       "warnBox": "Tvoje ograničenje pohrane gotovo je dosegnuto. Novi veliki mediji više se ne spremaju dvostruko na ovom uređaju — ostaju sigurno pohranjeni u tvom oblaku i učitavaju se po potrebi.",
-      "warnToast": "Ograničenje pohrane gotovo dosegnuto — novi veliki mediji više se ne pohranjuju dvostruko lokalno.",
-      "note": "Ništa se ne briše. Pogođene su samo dodatne lokalne kopije datoteka koje se ionako nalaze u tvom oblaku."
+      "warnToast": "Ograničenje pohrane gotovo dosegnuto — novi veliki mediji više se ne pohranjuju dvostruko lokalno."
     },
     "storageChats": "Razgovori i poruke",
     "storageProfile": "Podaci profila",
@@ -1738,14 +1724,9 @@
     "nestManualFailed_other": "Datoteke se nisu mogle staviti u Nest ({{count}}: {{names}}) — na ovom uređaju nije bilo mjesta ili se nisu mogle pročitati. Pokušaj ponovno."
   },
   "startScreen": {
-    "tilesTitle": "Pločice nadzorne ploče",
-    "tilesDesc": "Odredi koje se pločice prikazuju na nadzornoj ploči i kojim redoslijedom. Prekidač postavlja vidljivo/skriveno, ručka za povlačenje mijenja redoslijed.",
     "tilesReset": "Vrati na zadano",
-    "weatherTitle": "Prikaz vremena",
-    "weatherDesc": "Odredi koje vrijednosti vremena želiš vidjeti i kojim redoslijedom. Prekidač postavlja vidljivo/skriveno, ručka za povlačenje mijenja redoslijed.",
     "weatherReset": "Vrati na zadano",
     "weatherHeaderHoursTitle": "Pregled u zaglavlju",
-    "weatherHeaderHoursDesc": "Uz prikaz vremena na vrhu početne stranice može stajati mali pregled sljedećih sati. Ovdje biraš koliko sati – ili «Isključeno», ako ih ne želiš.",
     "weatherHeaderHoursOff": "Isključeno",
     "weatherHeaderHoursValue_one": "{{count}} sat",
     "weatherHeaderHoursValue_other": "{{count}} sati",

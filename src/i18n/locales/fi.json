@@ -1015,8 +1015,6 @@
     "appSettings": "Sovellusasetukset",
     "appearanceSection": "Ulkoasu",
     "desktopUpdate": {
-      "title": "Sovelluksen päivitys",
-      "intro": "Pitää työpöytäsovelluksen ajan tasalla. Päivitykset on allekirjoitettu — väärennetyt versiot hylätään.",
       "versionLabel": "Asennettu versio",
       "versionUnknown": "tuntematon",
       "check": "Etsi päivityksiä",
@@ -1027,10 +1025,7 @@
       "installing": "Asennetaan …",
       "checkError": "Päivityksiä ei juuri nyt voitu hakea. Tarkista internetyhteytesi.",
       "autoCheck": "Etsi päivityksiä automaattisesti",
-      "autoCheckDesc": "Tarkistaa taustalla käynnistyksen yhteydessä ja ilmoittaa, kun uusi versio on saatavilla.",
-      "autoInstall": "Asenna päivitykset täysin automaattisesti",
-      "autoInstallDesc": "Lataa ja asentaa löytyneet päivitykset kysymättä sekä käynnistää sovelluksen uudelleen.",
-      "uacHint": "Asennuksen aikana Windows kysyy kerran ”Haluatko sallia, että tämä sovellus tekee muutoksia laitteeseesi?” — se on normaalia."
+      "autoInstall": "Asenna päivitykset täysin automaattisesti"
     },
     "callDiagnostics": {
       "title": "Puhelun diagnostiikka",
@@ -1175,7 +1170,6 @@
     "deleteProfileBtn": "Poista",
     "localDeleteBtn": "Tyhjennä",
     "startScreen": "Aloitusnäyttö",
-    "startScreenDesc": "Määrittää, mikä näkymä näytetään ensimmäisenä sovellusta avattaessa.",
     "dashboardDefault": "Yleiskatsaus",
     "appearance": "Ulkoasu",
     "appearanceSystem": "Kuten laite",
@@ -1304,7 +1298,6 @@
     "themeColorGreen": "Vihreä",
     "themeColorWarm": "Lämmin",
     "language": "Kieli",
-    "languageDesc": "Millä kielellä sovellus näytetään. Koskee tätä laitetta.",
     "contactRequestPolicySyncFailed": "Tallennus epäonnistui — yritä kohta uudelleen",
     "rejectTemplateDefaultBadge": "Oletus",
     "rejectTemplateAdd": "Lisää pohja",
@@ -1364,19 +1357,12 @@
     "lastName": "Sukunimi",
     "nickname": "Lempinimi",
     "storageLimit": {
-      "title": "Tallennustilan raja",
-      "intro": "Kirjoita, kuinka paljon tilaa Aregoland saa enintään käyttää tällä laitteella. Kun tila alkaa loppua, sovellus varoittaa eikä enää tallenna uusia suuria medioita (kuvia, videoita) kahteen kertaan tälle laitteelle.",
       "unlimited": "Rajoittamaton",
       "unit": "GB",
       "fieldAria": "Enimmäistila gigatavuina",
-      "fieldHint": "Jätä tyhjäksi = Rajoittamaton (oletus).",
-      "usageOfLimit": "{{used}} / {{limit}} käytetty",
-      "usageUnlimited": "{{used}} käytetty",
       "usageUnknown": "Käyttöä selvitetään …",
-      "quotaNote": "Laitteesi antaa Aregolandille enintään {{quota}}.",
       "warnBox": "Tallennustilan rajasi on melkein täynnä. Uusia suuria medioita ei enää tallenneta kahteen kertaan tälle laitteelle — ne pysyvät varmuuskopioituina pilvessäsi ja ladataan tarvittaessa.",
-      "warnToast": "Tallennustilan raja melkein täynnä — uusia suuria medioita ei enää tallenneta kahteen kertaan paikallisesti.",
-      "note": "Mitään ei poisteta. Kyse on vain ylimääräisistä paikallisista kopioista tiedostoista, jotka ovat joka tapauksessa pilvessäsi."
+      "warnToast": "Tallennustilan raja melkein täynnä — uusia suuria medioita ei enää tallenneta kahteen kertaan paikallisesti."
     },
     "storageChats": "Keskustelut ja viestit",
     "storageProfile": "Profiilitiedot",
@@ -1741,14 +1727,9 @@
     "nestManualFailed_other": "{{count}} tiedostoa ei voitu lisätä Nestiin ({{names}}) — tällä laitteella ei ollut tilaa tai niitä ei voitu lukea. Yritä uudelleen."
   },
   "startScreen": {
-    "tilesTitle": "Kojelaudan laatat",
-    "tilesDesc": "Määritä, mitkä laatat näkyvät kojelaudalla ja missä järjestyksessä. Kytkin asettaa näkyväksi/piilotetuksi, kahvasta vetämällä muutat järjestystä.",
     "tilesReset": "Palauta oletukset",
-    "weatherTitle": "Säänäyttö",
-    "weatherDesc": "Määritä, mitkä sääarvot haluat nähdä ja missä järjestyksessä. Kytkin asettaa näkyväksi/piilotetuksi, kahvasta vetämällä muutat järjestystä.",
     "weatherReset": "Palauta oletukset",
     "weatherHeaderHoursTitle": "Esikatselu yläosassa",
-    "weatherHeaderHoursDesc": "Säänäytön vieressä aloitussivun yläosassa voi näkyä pieni esikatselu seuraavista tunneista. Täällä valitset, kuinka monta tuntia — tai ”Pois”, jos et halua yhtään.",
     "weatherHeaderHoursOff": "Pois",
     "weatherHeaderHoursValue_one": "{{count}} tunti",
     "weatherHeaderHoursValue_other": "{{count}} tuntia",

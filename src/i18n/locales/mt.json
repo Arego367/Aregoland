@@ -1015,8 +1015,6 @@
     "appSettings": "Settings tal-App",
     "appearanceSection": "Dehra",
     "desktopUpdate": {
-      "title": "Aġġornament tal-app",
-      "intro": "Iżomm l-app tal-kompjuter aġġornata. L-aġġornamenti huma ffirmati — verżjonijiet foloz jiġu miċħuda.",
       "versionLabel": "Verżjoni installata",
       "versionUnknown": "mhux magħruf",
       "check": "Fittex aġġornamenti",
@@ -1027,10 +1025,7 @@
       "installing": "Qed jiġi installat …",
       "checkError": "Bħalissa ma stajniex infittxu aġġornamenti. Iċċekkja l-konnessjoni tal-internet tiegħek.",
       "autoCheck": "Fittex aġġornamenti awtomatikament",
-      "autoCheckDesc": "Jiċċekkja fl-isfond mal-bidu u jgħidlek meta tkun lesta verżjoni ġdida.",
-      "autoInstall": "Installa l-aġġornamenti kompletament awtomatikament",
-      "autoInstallDesc": "Iniżżel u jinstalla l-aġġornamenti misjuba mingħajr ma jistaqsi, u mbagħad jerġa’ jibda l-app.",
-      "uacHint": "Waqt l-installazzjoni, Windows jistaqsi darba “Trid tħalli lil din l-app tagħmel tibdiliet?” — dan huwa normali."
+      "autoInstall": "Installa l-aġġornamenti kompletament awtomatikament"
     },
     "callDiagnostics": {
       "title": "Dijanjożi tas-sejħiet",
@@ -1175,7 +1170,6 @@
     "deleteProfileBtn": "Ħassar",
     "localDeleteBtn": "Battal",
     "startScreen": "Skrin tal-bidu",
-    "startScreenDesc": "Jiddetermina liema vista tintwera l-ewwel meta tiftaħ l-app.",
     "dashboardDefault": "Ħarsa ġenerali",
     "appearance": "Dehra",
     "appearanceSystem": "Bħall-apparat",
@@ -1304,7 +1298,6 @@
     "themeColorGreen": "Aħdar",
     "themeColorWarm": "Sħun",
     "language": "Lingwa",
-    "languageDesc": "B’liema lingwa tintwera l-app. Japplika għal dan l-apparat.",
     "contactRequestPolicySyncFailed": "Ma setax jiġi ssejvjat — jekk jogħġbok erġa’ pprova mill-ewwel",
     "rejectTemplateDefaultBadge": "Standard",
     "rejectTemplateAdd": "Żid mudell",
@@ -1364,19 +1357,12 @@
     "lastName": "Kunjom",
     "nickname": "Laqam",
     "storageLimit": {
-      "title": "Limitu tal-ħażna",
-      "intro": "Daħħal kemm l-aktar spazju jista’ juża Aregoland fuq dan l-apparat. Jekk il-post jibda jidjieq, l-app twissik u ma tibqax taħżen kopja doppja ta’ midja ġdida kbira (ritratti, vidjos) fuq dan l-apparat.",
       "unlimited": "Bla limitu",
       "unit": "GB",
       "fieldAria": "L-akbar spazju f’gigabytes",
-      "fieldHint": "Ħallih vojt = bla limitu (standard).",
-      "usageOfLimit": "{{used}} minn {{limit}} użati",
-      "usageUnlimited": "{{used}} użati",
       "usageUnknown": "L-użu qed jiġi kkalkulat …",
-      "quotaNote": "L-apparat tiegħek jagħti lil Aregoland mhux aktar minn {{quota}}.",
       "warnBox": "Il-limitu tal-ħażna tiegħek kważi ntlaħaq. Midja ġdida kbira ma tibqax tinħażen darbtejn fuq dan l-apparat — tibqa’ salva fis-sħaba tiegħek u titniżżel meta jkun hemm bżonn.",
-      "warnToast": "Il-limitu tal-ħażna kważi ntlaħaq — midja ġdida kbira ma tibqax tinħażen darbtejn lokalment.",
-      "note": "Xejn ma jitħassar. Jintlaqtu biss il-kopji lokali żejda ta’ fajls li diġà jinsabu fis-sħaba tiegħek."
+      "warnToast": "Il-limitu tal-ħażna kważi ntlaħaq — midja ġdida kbira ma tibqax tinħażen darbtejn lokalment."
     },
     "storageChats": "Chats u Messaġġi",
     "storageProfile": "Data tal-profil",
@@ -1741,14 +1727,9 @@
     "nestManualFailed_other": "Il-fajls ma setgħux jitqiegħdu fin-Nest ({{count}}: {{names}}) — ma kienx hemm spazju fuq dan it-tagħmir, jew ma setgħux jinqraw. Erġa’ pprova."
   },
   "startScreen": {
-    "tilesTitle": "Madum tad-dashboard",
-    "tilesDesc": "Iddeċiedi liema madum jidher fid-dashboard u f’liema ordni. Is-swiċċ jissettja viżibbli/moħbi, u l-manku tal-ġbid ibiddel l-ordni.",
     "tilesReset": "Irrisettja għall-istandard",
-    "weatherTitle": "Wirja tat-temp",
-    "weatherDesc": "Iddeċiedi liema valuri tat-temp trid tara u f’liema ordni. Is-swiċċ jissettja viżibbli/moħbi, u l-manku tal-ġbid ibiddel l-ordni.",
     "weatherReset": "Irrisettja għall-istandard",
     "weatherHeaderHoursTitle": "Wirja minn qabel fl-intestatura",
-    "weatherHeaderHoursDesc": "Ħdejn il-wirja tat-temp fuq nett tal-iskrin tal-bidu tista’ tidher wirja żgħira minn qabel tas-sigħat li ġejjin. Hawn tagħżel kemm-il siegħa – jew “Mitfi”, jekk ma tridx.",
     "weatherHeaderHoursOff": "Mitfi",
     "weatherHeaderHoursValue_one": "{{count}} siegħa",
     "weatherHeaderHoursValue_other": "{{count}} sigħat",

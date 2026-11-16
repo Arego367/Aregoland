@@ -48,7 +48,7 @@ interface SettingsScreenProps {
    * Tap eindeutig, damit ein zweiter Sprung auch dann greift, wenn die Seite
    * schon offen war.
    */
-  notificationDeepLink?: { submenu: "notifications" | "security" | "app" | "cloud-backup" | "kreis-keep" | "discover-categories" | "menschen"; nonce: number } | null;
+  notificationDeepLink?: { submenu: "notifications" | "security" | "app" | "cloud" | "cloud-backup" | "kreis-keep" | "discover-categories" | "menschen"; nonce: number } | null;
   onNotificationDeepLinkConsumed?: () => void;
   /** 4936n: „QR-Code scannen" on the add-contact page opened from Einstellungen › Menschen. */
   onScanQRCode?: () => void;
@@ -61,7 +61,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
   const [moduleSubmenuId, setModuleSubmenuId] = useState<ModuleSettingsId | null>(null);
   // Tief-Einstieg in eine Unterseite der Wolke-Einstellung; `nonce` als Schlüssel,
   // damit ein zweiter Sprung die Seite auch dann öffnet, wenn sie schon offen war.
-  const [cloudInitialView, setCloudInitialView] = useState<{ view: "cloud-scope"; nonce: number } | null>(null);
+  const [cloudInitialView, setCloudInitialView] = useState<{ view: "main" | "cloud-scope"; nonce: number } | null>(null);
   // 1490bq: Kreis opened from the gear in „Alle Momente" — „Momente aufbewahren" open; `nonce` as key like above.
   const [kreisInitial, setKreisInitial] = useState<{ section: "keep"; nonce: number } | null>(null);
   // 385j: Entdecken opened from its own gear — „Kategorien" open, and back
@@ -87,6 +87,11 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
       setActiveSubmenu("module");
       setModuleSubmenuId("cloud");
       setCloudInitialView({ view: "cloud-scope", nonce: notificationDeepLink.nonce });
+    } else if (notificationDeepLink.submenu === "cloud") {
+      // 4937l: Speicher and Übertragen live in Einstellungen › Wolke now.
+      setActiveSubmenu("module");
+      setModuleSubmenuId("cloud");
+      setCloudInitialView({ view: "main", nonce: notificationDeepLink.nonce });
     } else if (notificationDeepLink.submenu === "kreis-keep") {
       setActiveSubmenu("module");
       setModuleSubmenuId("kreis");

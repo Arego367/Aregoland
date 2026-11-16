@@ -1014,8 +1014,6 @@
     "appSettings": "Programos nustatymai",
     "appearanceSection": "Išvaizda",
     "desktopUpdate": {
-      "title": "Programėlės atnaujinimas",
-      "intro": "Palaiko darbalaukio programėlę naujausios versijos. Atnaujinimai yra pasirašyti — suklastotos versijos atmetamos.",
       "versionLabel": "Įdiegta versija",
       "versionUnknown": "nežinoma",
       "check": "Ieškoti atnaujinimų",
@@ -1026,10 +1024,7 @@
       "installing": "Diegiama…",
       "checkError": "Šiuo metu nepavyko ieškoti atnaujinimų. Patikrinkite interneto ryšį.",
       "autoCheck": "Automatiškai ieškoti atnaujinimų",
-      "autoCheckDesc": "Paleidus programėlę fone patikrinama ir pranešama, kai paruošta nauja versija.",
-      "autoInstall": "Atnaujinimus įdiegti visiškai automatiškai",
-      "autoInstallDesc": "Rasti atnaujinimai atsisiunčiami, įdiegiami ir programėlė paleidžiama iš naujo be papildomo klausimo.",
-      "uacHint": "Diegimo metu sistema „Windows“ vieną kartą paklaus: „Ar leisite šiai programėlei atlikti pakeitimus?“ — tai normalu."
+      "autoInstall": "Atnaujinimus įdiegti visiškai automatiškai"
     },
     "callDiagnostics": {
       "title": "Skambučio diagnostika",
@@ -1174,7 +1169,6 @@
     "deleteProfileBtn": "Pašalinti",
     "localDeleteBtn": "Išvalyti",
     "startScreen": "Pradinis ekranas",
-    "startScreenDesc": "Nustato, kuris rodinys rodomas paleidus programą.",
     "dashboardDefault": "Pagrindinis (numatytasis)",
     "appearance": "Išvaizda",
     "appearanceSystem": "Kaip įrenginyje",
@@ -1303,7 +1297,6 @@
     "themeColorGreen": "Žalia",
     "themeColorWarm": "Šilta",
     "language": "Kalba",
-    "languageDesc": "Kuria kalba rodoma programėlė. Galioja šiam įrenginiui.",
     "contactRequestPolicySyncFailed": "Nepavyko išsaugoti — pabandykite dar kartą po akimirkos",
     "rejectTemplateDefaultBadge": "Numatytasis",
     "rejectTemplateAdd": "Pridėti šabloną",
@@ -1363,19 +1356,12 @@
     "lastName": "Pavardė",
     "nickname": "Slapyvardis",
     "storageLimit": {
-      "title": "Saugyklos riba",
-      "intro": "Įveskite, kiek daugiausia vietos Aregoland gali užimti šiame įrenginyje. Kai vietos pritrūksta, programėlė įspėja ir nebededa naujos didelės medijos (nuotraukų, vaizdo įrašų) dublikato šiame įrenginyje.",
       "unlimited": "Neribota",
       "unit": "GB",
       "fieldAria": "Didžiausia vieta gigabaitais",
-      "fieldHint": "Palikite tuščią = Neribota (numatytoji).",
-      "usageOfLimit": "{{used}} iš {{limit}} užimta",
-      "usageUnlimited": "{{used}} užimta",
       "usageUnknown": "Nustatomas užimtumas…",
-      "quotaNote": "Jūsų įrenginys skiria Aregoland daugiausia {{quota}}.",
       "warnBox": "Jūsų saugyklos riba beveik pasiekta. Nauja didelė medija nebedubliuojama šiame įrenginyje — ji lieka saugoma jūsų debesyje ir įkeliama prireikus.",
-      "warnToast": "Saugyklos riba beveik pasiekta — nauja didelė medija nebedubliuojama vietoje.",
-      "note": "Niekas neištrinama. Paveikiamos tik papildomos vietinės failų, kurie ir taip yra jūsų debesyje, kopijos."
+      "warnToast": "Saugyklos riba beveik pasiekta — nauja didelė medija nebedubliuojama vietoje."
     },
     "storageChats": "Pokalbiai ir žinutės",
     "storageProfile": "Profilio duomenys",
@@ -1740,14 +1726,9 @@
     "nestManualFailed_other": "Failų nepavyko įdėti į Nest ({{count}}: {{names}}) — šiame įrenginyje nebuvo vietos arba jų nepavyko perskaityti. Bandyk dar kartą."
   },
   "startScreen": {
-    "tilesTitle": "Pradžios ekrano plytelės",
-    "tilesDesc": "Nustatykite, kurios plytelės rodomos pradžios ekrane ir kokia tvarka. Jungiklis nustato matoma/paslėpta, o rankenėlė vilkimui keičia tvarką.",
     "tilesReset": "Atstatyti į numatytuosius",
-    "weatherTitle": "Orų rodinys",
-    "weatherDesc": "Nustatykite, kuriuos orų duomenis norite matyti ir kokia tvarka. Jungiklis nustato matoma/paslėpta, o rankenėlė vilkimui keičia tvarką.",
     "weatherReset": "Atstatyti į numatytuosius",
     "weatherHeaderHoursTitle": "Peržiūra antraštėje",
-    "weatherHeaderHoursDesc": "Šalia orų rodinio pradžios puslapio viršuje gali būti rodoma trumpa artimiausių valandų peržiūra. Čia pasirenkate, kiek valandų — arba „Išjungta“, jei jos nenorite.",
     "weatherHeaderHoursOff": "Išjungta",
     "weatherHeaderHoursValue_one": "{{count}} valanda",
     "weatherHeaderHoursValue_other": "{{count}} valandų",

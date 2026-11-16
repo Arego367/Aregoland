@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "@/i18n/react";
-import { ArrowDownUp, Gauge } from "lucide-react";
+import { ArrowDownUp } from "lucide-react";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import ChoicePills from "../ChoicePills";
 import Slider from "../Slider";
+import { Group } from "./SettingsGroup";
 import {
   getTransferPriority,
   getTransferRateLimit,
@@ -21,9 +22,9 @@ import {
  *
  * WO WAS SITZT: Der Vorrang einer Art steht dort, wo ihre Sache ihre
  * Einstellungen ohnehin hat — Menschen, Haus und Wolke in ihrer Modul-
- * Einstellung, Sicherung und Nest bei den Geräten. Nur der Kreis hat keine
- * eigene Einstellungs-Seite; sein Vorrang steht darum beim Tempo-Regler in den
- * App-Einstellungen. Jede Art ist damit an GENAU EINER Stelle einstellbar.
+ * Einstellung (4937l: der Kreis jetzt auch, in Einstellungen › Kreis),
+ * Sicherung und Nest bei den Geräten. Der Tempo-Deckel steht in Einstellungen ›
+ * Wolke. Jede Art ist damit an GENAU EINER Stelle einstellbar.
  *
  * KEINE KLASSE „ANRUF": Anrufe laufen nicht durch die Schleuse — Ton und Bild
  * sind ein Live-Strom ohne Stücke, an denen sich fragen ließe (0.36). Was es
@@ -69,15 +70,10 @@ function rateForIndex(index: number): number | null {
 
 /**
  * Der app-weite Tempo-Deckel — „nie schneller als X", einmal gesetzt statt bei
- * jeder Datei neu. Struktur-A-Karte in den App-Einstellungen.
+ * jeder Datei neu. 4937l: the ÜBERTRAGEN group of Einstellungen › Wolke (was a
+ * card of the App settings), without the explanation sentence.
  */
-export function TransferSpeedSection({
-  openSection,
-  onToggle,
-}: {
-  openSection: string | null;
-  onToggle: (key: string) => void;
-}) {
+export function TransferSpeedGroup() {
   const { t, i18n } = useTranslation();
   const [index, setIndex] = useState(() => indexForRate(getTransferRateLimit()));
 
@@ -94,14 +90,8 @@ export function TransferSpeedSection({
         });
 
   return (
-    <CollapsibleSection
-      variant="card"
-      title={t("settings.transfer.speedTitle")}
-      leading={<SectionTile icon={Gauge} tone="cyan" />}
-      isOpen={openSection === "transferSpeed"}
-      onToggle={() => onToggle("transferSpeed")}
-    >
-      <div className="p-3 space-y-3">
+    <Group title={t("settings.transfer.groupTitle")}>
+      <div className="p-3">
         <Slider
           label={t("settings.transfer.speedLabel")}
           value={index}
@@ -116,11 +106,8 @@ export function TransferSpeedSection({
           onChange={setIndex}
           onCommit={(next) => setTransferRateLimit(rateForIndex(next))}
         />
-        <p className="text-xs text-fg-muted leading-relaxed">
-          {t("settings.transfer.speedHint")}
-        </p>
       </div>
-    </CollapsibleSection>
+    </Group>
   );
 }
 

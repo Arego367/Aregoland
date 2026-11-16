@@ -13,6 +13,7 @@ import SelectField from "../SelectField";
 import InlineError from "../InlineError";
 import Button from "../Button";
 import TextField from "../TextField";
+import { TransferPrioritySection } from "./TransferSettingsTab";
 import { loadPersistedChats } from "@/app/lib/chats";
 import {
   hideMomentPeriod,
@@ -69,7 +70,7 @@ interface KreisSettingsTabProps {
 }
 
 // Struktur A (0 App Module.md 0.1.5, 0.1.61): eine Sektion offen, jede mit ihrer Zusammenfassung.
-export type SectionKey = "keep" | "originals" | "tags" | "sharing" | "onThisDay" | "hidden";
+export type SectionKey = "keep" | "originals" | "tags" | "sharing" | "onThisDay" | "hidden" | "transferPriority";
 
 const AGE_LABEL: Record<MomentKeepAge, string> = {
   "3m": "kreis.settings.keepAge3m",
@@ -419,6 +420,14 @@ export default function KreisSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
               <InlineError>{hiddenError}</InlineError>
             </div>
           </CollapsibleSection>
+          {/* 894 (0.36) — Vorrang des Kreises in der Übertragungs-Schleuse.
+              4937l: moved here unchanged from the App settings; its own round
+              follows at 4949. */}
+          <TransferPrioritySection
+            kinds={["kreis"]}
+            openSection={openSection}
+            onToggle={(key) => toggleSection(key as SectionKey)}
+          />
         </div>
       </div>
     </div>

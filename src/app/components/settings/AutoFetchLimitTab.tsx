@@ -1,10 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Download } from "lucide-react";
-import CollapsibleSection from "../CollapsibleSection";
-import SectionTile from "../SectionTile";
 import NumberField from "../NumberField";
-import RadioCardGroup from "../RadioCardGroup";
+import ChoicePills from "../ChoicePills";
+import { Row, SwitchRow } from "./SettingsGroup";
 import {
   loadAutoFetchLimit,
   saveAutoFetchLimit,
@@ -14,15 +12,13 @@ import {
   AUTO_FETCH_NONE,
   type AutoFetchLimit,
 } from "@/app/lib/auto-fetch-limit";
-import { formatBytes } from "@/app/lib/storage-limit";
 import { loadVideoOnCellular, saveVideoOnCellular } from "@/app/lib/moment-media-receive";
-import SettingRow from "../SettingRow";
 
 /**
- * 870i — „Große Dateien laden": ab wann fragt dieses Gerät nach, bevor es eine
- * Datei von selbst holt? Struktur-A-Karte in den App-Einstellungen, direkt
- * neben dem Speicher-Limit (2.4.26) — beide beantworten dieselbe Frage: wie
- * viel zieht sich DIESES Gerät.
+ * 870i — „Vor großen Dateien fragen": ab wann fragt dieses Gerät nach, bevor es
+ * eine Datei von selbst holt? 4937l: rows of the SPEICHER group in
+ * Einstellungen › Wolke (`StorageSettingsGroup`), as pills Nie · Ab Größe ·
+ * Immer — no explanation sentences.
  *
  * Aras (870h): „Das sollte der Nutzer selber entscheiden ab wann er gefragt
  * werden will. Vielleicht auch niemals, so wie bei mir."
@@ -37,15 +33,8 @@ function modeOf(limit: AutoFetchLimit): Mode {
   return "limit";
 }
 
-export function AutoFetchLimitSettingsSections({
-  openSection,
-  onToggle,
-}: {
-  openSection: string | null;
-  onToggle: (key: string) => void;
-}) {
+export function AutoFetchRows() {
   const { t } = useTranslation();
-  const isOpen = openSection === "autoFetchLimit";
 
   const [limit, setLimit] = useState<AutoFetchLimit>(() => loadAutoFetchLimit());
   // Die zuletzt eingetippte Schwelle überlebt einen Ausflug zu „nie"/„immer" —
@@ -63,8 +52,7 @@ export function AutoFetchLimitSettingsSections({
 
   const apply = useCallback((next: AutoFetchLimit) => {
     saveAutoFetchLimit(next);
-    // 2941f: zeigen, was jetzt GILT, nicht was gewollt war — kam der Wert
-    // nirgends an, steht hier der alte, statt eines gespeichert aussehenden.
+    // 2941f: zeigen, was jetzt GILT, nicht was gewollt war.
     setLimit(loadAutoFetchLimit());
   }, []);
 
@@ -88,68 +76,40 @@ export function AutoFetchLimitSettingsSections({
     : Math.round((lastBytes / BYTES_PER_MB) * 10) / 10;
 
   return (
-    <CollapsibleSection
-      variant="card"
-      title={t("settings.autoFetch.title")}
-      leading={<SectionTile icon={Download} tone="indigo" />}
-      isOpen={isOpen}
-      onToggle={() => onToggle("autoFetchLimit")}
-    >
-      <div className="p-3 space-y-3">
-        <p className="text-xs text-fg-muted">{t("settings.autoFetch.intro")}</p>
-
-        <RadioCardGroup<Mode>
-          ariaLabel={t("settings.autoFetch.title")}
+    <>
+      <Row label={t("settings.autoFetch.askTitle")}>
+        <ChoicePills<Mode>
+          ariaLabel={t("settings.autoFetch.askTitle")}
           value={mode}
           onChange={handleMode}
           options={[
-            {
-              value: "never",
-              label: t("settings.autoFetch.modeNever"),
-              description: t("settings.autoFetch.modeNeverDesc"),
-            },
-            {
-              value: "limit",
-              label: t("settings.autoFetch.modeLimit"),
-              description: t("settings.autoFetch.modeLimitDesc", {
-                size: formatBytes(AUTO_FETCH_DEFAULT_BYTES),
-              }),
-            },
-            {
-              value: "always",
-              label: t("settings.autoFetch.modeAlways"),
-              description: t("settings.autoFetch.modeAlwaysDesc"),
-            },
+            { value: "never", label: t("settings.autoFetch.askNever") },
+            { value: "limit", label: t("settings.autoFetch.askFromSize") },
+            { value: "always", label: t("settings.autoFetch.askAlways") },
           ]}
         />
-
         {mode === "limit" && (
-          <>
-            <NumberField
-              value={limitMb}
-              onChange={handleBytes}
-              ariaLabel={t("settings.autoFetch.fieldAria")}
-              unit={t("settings.autoFetch.unit")}
-              min={1}
-              decimal
-            />
-            <p className="text-[11px] text-fg-muted">{t("settings.autoFetch.fieldHint")}</p>
-          </>
-        )}
-
-        {/* 3613: the mobile-data rule of moment videos — it only decides below a size;
-            „Nie fragen" loads everything and „Immer fragen" nothing by itself. */}
-        {mode === "limit" && (
-          <SettingRow
-            title={t("settings.autoFetch.videoCellular")}
-            hint={t("settings.autoFetch.videoCellularHint")}
-            checked={videoOnCellular}
-            onChange={(next) => { saveVideoOnCellular(next); setVideoOnCellular(loadVideoOnCellular()); }}
+          <NumberField
+            value={limitMb}
+            onChange={handleBytes}
+            ariaLabel={t("settings.autoFetch.fieldAria")}
+            unit={t("settings.autoFetch.unit")}
+            min={1}
+            decimal
           />
         )}
+      </Row>
 
-        <p className="text-[11px] text-fg-muted leading-relaxed">{t("settings.autoFetch.note")}</p>
-      </div>
-    </CollapsibleSection>
+      {/* 3613: the mobile-data rule of moment videos — it only decides below a size;
+          „Nie" loads everything and „Immer" nothing by itself, so the switch
+          stands only with „Ab Größe". */}
+      {mode === "limit" && (
+        <SwitchRow
+          label={t("settings.autoFetch.videoCellular")}
+          checked={videoOnCellular}
+          onChange={(next) => { saveVideoOnCellular(next); setVideoOnCellular(loadVideoOnCellular()); }}
+        />
+      )}
+    </>
   );
 }

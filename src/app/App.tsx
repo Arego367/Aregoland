@@ -484,7 +484,7 @@ export default function App() {
   // Einstellungen, von wo aus der Test gestartet wurde. Zähler statt Wahr/Falsch,
   // damit ein zweiter Tap denselben Sprung erneut auslöst, auch wenn die Seite
   // schon offen war.
-  const [settingsDeepLink, setSettingsDeepLink] = useState<{ submenu: "notifications" | "security" | "app" | "cloud-backup" | "kreis-keep" | "discover-categories" | "menschen"; nonce: number } | null>(null);
+  const [settingsDeepLink, setSettingsDeepLink] = useState<{ submenu: "notifications" | "security" | "app" | "cloud" | "cloud-backup" | "kreis-keep" | "discover-categories" | "menschen"; nonce: number } | null>(null);
   // Absage am eingehenden Anruf (Annehmen ging nicht) — sie steht im Banner
   // unter dessen Knöpfen und hält es offen (`0 App Module.md` 0.1.56).
   const [incomingCallError, setIncomingCallError] = useState<string | null>(null);
@@ -1808,12 +1808,13 @@ export default function App() {
     return () => window.removeEventListener("aregoland-open-security", handler);
   }, []);
 
-  // Und für den Speicher-Hinweis: er führt in die App-Einstellungen, wo Stand,
-  // Grenze und der Ausweg dauerhaft stehen (`0 App Module.md` 0.1.20 — ein Toast
-  // darf melden, was im Hintergrund schiefging, wenn er dorthin führt).
+  // Und für den Speicher-Hinweis: er führt in die Wolke-Einstellungen (4937l:
+  // group „Speicher"), wo Stand, Grenze und der Ausweg dauerhaft stehen
+  // (`0 App Module.md` 0.1.20 — ein Toast darf melden, was im Hintergrund
+  // schiefging, wenn er dorthin führt).
   useEffect(() => {
     const handler = () => {
-      setSettingsDeepLink({ submenu: "app", nonce: Date.now() });
+      setSettingsDeepLink({ submenu: "cloud", nonce: Date.now() });
       setCurrentScreen("settings");
     };
     window.addEventListener("aregoland-open-storage", handler);

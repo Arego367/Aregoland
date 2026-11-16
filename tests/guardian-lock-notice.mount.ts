@@ -12,7 +12,7 @@
  * und die Startseiten-Wahl (gesperrte Auswahl-Liste). Beide gehen durch
  * denselben Hook — was hier hält, hält auf allen neun Flächen.
  */
-import React, { useState } from 'react';
+import React from 'react';
 import { createRoot } from 'react-dom/client';
 import NotificationsTab from '@/app/components/settings/NotificationsTab';
 import { StartScreenSettingsSections } from '@/app/components/settings/StartScreenSettingsTab';
@@ -110,13 +110,9 @@ function seed(opts: MountOptions): void {
   }
 }
 
-/** Hält den Akkordeon-Zustand wie `AppSettingsTab` — nur eine Karte offen. */
+/** 4937l: the start-screen part is open groups now — nothing to hold open. */
 function StartScreenHarness() {
-  const [openSection, setOpenSection] = useState<string | null>('startScreen');
-  return React.createElement(StartScreenSettingsSections, {
-    openSection,
-    onToggle: (key: string) => setOpenSection((prev) => (prev === key ? null : key)),
-  });
+  return React.createElement(StartScreenSettingsSections);
 }
 
 const noop = () => {};

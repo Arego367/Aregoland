@@ -1067,8 +1067,6 @@
     "appSettings": "App Settings",
     "appearanceSection": "Appearance",
     "desktopUpdate": {
-      "title": "App update",
-      "intro": "Keeps the desktop app up to date. Updates are signed — fake versions are rejected.",
       "versionLabel": "Installed version",
       "versionUnknown": "unknown",
       "check": "Check for updates",
@@ -1079,10 +1077,7 @@
       "installing": "Installing …",
       "checkError": "The update check didn't answer. Try again later.",
       "autoCheck": "Check for updates automatically",
-      "autoCheckDesc": "Check in the background at startup and let you know when a new version is ready.",
       "autoInstall": "Install updates fully automatically",
-      "autoInstallDesc": "Download and install any updates found without asking, then restart the app.",
-      "uacHint": "When installing, Windows asks once „Do you want to allow this app to make changes?“ — that's normal.",
       "checkErrorOffline": "You are offline right now. The app needs the internet to look for updates."
     },
     "callDiagnostics": {
@@ -1226,7 +1221,6 @@
     "deleteProfileBtn": "Delete",
     "localDeleteBtn": "Clear",
     "startScreen": "Start Screen",
-    "startScreenDesc": "Sets which view is displayed first when starting the app.",
     "dashboardDefault": "Dashboard (Default)",
     "appearance": "Appearance",
     "appearanceLight": "Light",
@@ -1354,7 +1348,6 @@
     "themeColorGreen": "Green",
     "themeColorWarm": "Warm",
     "language": "Language",
-    "languageDesc": "Which language the app is shown in. Applies to this device.",
     "contactRequestPolicySyncFailed": "Couldn't be saved — please try again in a moment",
     "rejectTemplateDefaultBadge": "Default",
     "rejectTemplateAdd": "Add template",
@@ -1414,19 +1407,12 @@
     "lastName": "Last name",
     "nickname": "Nickname",
     "storageLimit": {
-      "title": "Storage limit",
-      "intro": "Type how much space Aregoland may use on this device at most. When it gets tight, the app warns you and stops keeping a second local copy of new large media (photos, videos).",
       "unlimited": "Unlimited",
       "unit": "GB",
       "fieldAria": "Maximum space in gigabytes",
-      "fieldHint": "Leave empty = Unlimited (default).",
-      "usageOfLimit": "{{used}} of {{limit}} used",
-      "usageUnlimited": "{{used}} used",
       "usageUnknown": "Measuring usage …",
-      "quotaNote": "Your device grants Aregoland up to {{quota}}.",
       "warnBox": "Your storage limit is almost reached. New large media is no longer stored twice on this device — it stays safe in your cloud and loads on demand.",
-      "warnToast": "Storage limit almost reached — new large media is no longer kept as a second local copy.",
-      "note": "Nothing is deleted. Only extra local copies of files that are already in your cloud are affected."
+      "warnToast": "Storage limit almost reached — new large media is no longer kept as a second local copy."
     },
     "storageChats": "Chats & messages",
     "storageProfile": "Profile data",
@@ -1808,13 +1794,8 @@
     "cloudScopeVoiceHint": "Recorded voice messages from this tile.",
     "desktopBackground": {
       "closeToTray": "Keep running in the background when closed",
-      "closeToTrayDesc": "The X only closes the window. Aregoland keeps running and sits as a small icon down by the clock. If this is off, the X really quits the app.",
       "failed": "That did not work — the setting is unchanged.",
-      "hint": "If you quit Aregoland completely (icon by the clock → Quit), no more reminders come — just like with a phone that is switched off. You can bring the window back any time through the icon by the clock.",
-      "intro": "Aregoland can keep running after you close it — then your reminders come even when no window is open. You decide whether it may.",
-      "startWithSystem": "Start with the PC",
-      "startWithSystemDesc": "Aregoland starts automatically when you switch on the PC.",
-      "title": "Run in the background"
+      "startWithSystem": "Start with the PC"
     },
     "languageLoading": "Loading language …",
     "languageOffline": "This language is not on the device yet. You need the internet once to load it — after that it is there offline too.",
@@ -1822,18 +1803,15 @@
     "languageRetry": "Try again (the app restarts)",
     "languageSize": "Size: {{size}}",
     "transfer": {
-      "priorityElsewhere": "You set People, House and Cloud in the settings of each area, Backup and Nest under Devices.",
       "priorityAria": "Priority for {{name}}",
       "priorityHintergrund": "In the background",
       "priorityIntro": "What goes first when several things are on their way at once? What runs in the background steps back while something more important is transferring — it does not stop, it just takes longer.",
       "priorityNormal": "Normal",
       "prioritySofort": "Right away",
       "priorityTitle": "Priority when transferring",
-      "speedHint": "Applies to everything you send and to what the app fetches itself — Cloud, Backup, House attachments. What somebody sends you directly comes as fast as their device sends. The slider never slows down calls.",
       "speedLabel": "Never faster than",
       "speedMax": "unlimited",
       "speedMin": "slow",
-      "speedTitle": "Speed for all transfers",
       "speedUnlimited": "Unlimited",
       "speedValue": "{{speed}} MB per second"
     },
@@ -1867,14 +1845,9 @@
     "nestManualFailed_other": "{{count}} files couldn’t be put into the Nest ({{names}}) — there was no space on this device, or they couldn’t be read. Try again."
   },
   "startScreen": {
-    "tilesTitle": "Dashboard tiles",
-    "tilesDesc": "Choose which tiles are shown on the dashboard and in what order. The switch sets visible/hidden, and the drag handle changes the order.",
     "tilesReset": "Reset to default",
-    "weatherTitle": "Weather display",
-    "weatherDesc": "Choose which weather details you want to see and in what order. The switch sets visible/hidden, and the drag handle changes the order.",
     "weatherReset": "Reset to default",
     "weatherHeaderHoursTitle": "Preview in the header",
-    "weatherHeaderHoursDesc": "Next to the weather display at the top of the home screen, a small preview of the coming hours can be shown. Here you choose how many hours — or \"Off\" if you'd rather have none.",
     "weatherHeaderHoursOff": "Off",
     "weatherHeaderHoursValue_one": "{{count}} hour",
     "weatherHeaderHoursValue_other": "{{count}} hours",

@@ -210,11 +210,12 @@ test.describe('Sicherheits-Bereich — zusammengelegt', () => {
 test.describe('App-Einstellungen — Schlösser sind weg', () => {
   test('trägt keine der drei App-Sperre-Karten mehr', async ({ page }) => {
     await mount(page, 'appSettings', { language: 'de', pin: true, biometric: true });
-    const titles = await cardTitles(page);
+    // 4937l: the page has no folding cards any more, only open groups — their
+    // heads (h3) are the titles here.
+    const titles = (await page.locator(`${HOST} section > div > h3`).allTextContents()).map((x) => x.trim());
 
     // Untergrenze: ohne sie wäre „keine Sperr-Karte da" auf einer kaputten,
-    // leeren Seite trivial erfüllt. Sprache + Startseite + Speicher-Limit
-    // stehen weiter dort.
+    // leeren Seite trivial erfüllt. Allgemein + Kacheln + Wetter stehen dort.
     expect(titles.length).toBeGreaterThanOrEqual(3);
     for (const gone of MOVED_AWAY) {
       expect(titles, `Sperr-Karte „${gone}" steht noch in den App-Einstellungen`).not.toContain(gone);

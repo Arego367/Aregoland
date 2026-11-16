@@ -50,10 +50,9 @@ export async function mountStartScreenSettings(fskLevel: number): Promise<void> 
   host.id = 'start-screen-host';
   document.body.appendChild(host);
 
-  // Die Kachel-Karte muss AUFGEKLAPPT sein, sonst steht die Liste gar nicht im
-  // DOM und der Test wäre grün, ohne sie je gesehen zu haben.
-  createRoot(host).render(
-    React.createElement(StartScreenSettingsSections, { openSection: 'startTiles', onToggle: () => {} }),
-  );
+  // 4937l: the KACHELN group is always open — the list stands in the DOM
+  // right away. The start-view choice is a selection field whose list opens
+  // on a tap (the spec opens it).
+  createRoot(host).render(React.createElement(StartScreenSettingsSections));
   await new Promise((r) => setTimeout(r, 150));
 }

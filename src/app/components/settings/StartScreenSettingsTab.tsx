@@ -25,8 +25,7 @@ import { SortableList, useSortableItem, moveItem } from "@/app/components/ui/Dra
 import Toggle from "../Toggle";
 import TextField from "../TextField";
 import SelectField from "../SelectField";
-import CollapsibleSection from "../CollapsibleSection";
-import SectionTile from "../SectionTile";
+import { Group, Row } from "./SettingsGroup";
 import Button from "../Button";
 import GuardianLockNotice from "../GuardianLockNotice";
 import { useGuardianLock } from "@/app/hooks/use-guardian-lock";
@@ -77,25 +76,22 @@ import { forgetSpot } from "@/app/lib/ui-restore";
 type IconType = ComponentType<{ size?: number | string }>;
 
 /**
- * Startseiten-Konfiguration als Kartenliste (Struktur A) — wird in die
- * App-Einstellungsseite (`AppSettingsTab`) eingehängt, nicht mehr als eigene
- * Top-Level-Seite (Aufgabe 516c). Die Startseite ist die Einstiegs-Oberfläche
- * der App, kein Inhalts-Modul — ihre Konfiguration gehört unter App-weite
- * Einstellungen. Header + Scroll-Container stellt der Aufrufer; den
- * Akkordeon-Zustand reicht er als `openSection`/`onToggle` herein, damit
- * app-weit nur eine Karte gleichzeitig offen ist (Schlüssel app-weit eindeutig).
+ * Startseiten-Konfiguration — wird in die App-Einstellungsseite
+ * (`AppSettingsTab`) eingehängt (Aufgabe 516c). 4937l: three open groups
+ * (`SettingsGroup`): ALLGEMEIN (the caller's rows + „App öffnet mit"),
+ * KACHELN, WETTER — no accordion, no explanation sentences. Header + scroll
+ * container come from the caller.
  */
 interface StartScreenSettingsSectionsProps {
-  openSection: string | null;
-  onToggle: (key: string) => void;
+  /** 4937l: rows the caller puts at the top of the ALLGEMEIN group (Sprache). */
+  generalRows?: React.ReactNode;
 }
 
 type DropdownOption = {
   id: string;
   label: string;
-  leading: React.ReactNode;
-  disabled?: boolean;
-  disabledHint?: string;
+  /** 4937k: the bare symbol — the selection field's `cards` look sets it in its tile. */
+  icon: React.ReactNode;
 };
 
 const TILE_META: Record<DashboardTileId, { icon: IconType; labelKey: string }> = {
@@ -112,15 +108,8 @@ const TILE_META: Record<DashboardTileId, { icon: IconType; labelKey: string }> =
   cooking: { icon: CookingPot, labelKey: "dashboard.cooking" },
 };
 
-function iconBadgeBlue(Icon: IconType) {
-  return (
-    <div className="bg-icon-blue-soft p-2 rounded-lg text-icon-blue">
-      <Icon size={18} aria-hidden="true" />
-    </div>
-  );
-}
 
-export function StartScreenSettingsSections({ openSection, onToggle }: StartScreenSettingsSectionsProps) {
+export function StartScreenSettingsSections({ generalRows }: StartScreenSettingsSectionsProps) {
   const { t } = useTranslation();
   const [startScreen, setStartScreen] = useState("dashboard");
   const [tilePrefs, setTilePrefs] = useState<DashboardTilePref[]>(() => loadDashboardTilePrefs());
@@ -128,7 +117,6 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
   const [weatherView, setWeatherView] = useState<WeatherViewItem[]>(() => loadWeatherView(deviceId));
   const [headerHours, setHeaderHours] = useState<number>(() => loadWeatherHeaderHours(deviceId));
 
-  const toggleSectionOpen = onToggle;
   // 989: Start-Bildschirm vom Verwalter gesetzt → Auswahl sichtbar, aber gesperrt.
   const { locked: startScreenLocked } = useGuardianLock("start_screen");
 
@@ -286,13 +274,13 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
   // world with the guardian's lever off is no choice either. Renders on every
   // gate change through `tileGateTick` above.
   const startScreenOptions: DropdownOption[] = [
-    { id: "dashboard", label: t("settings.dashboardDefault"), leading: iconBadgeBlue(LayoutGrid) },
-    { id: "menschen", label: t("dashboard.menschen"), leading: iconBadgeBlue(Users) },
-    { id: "calendar", label: t("dashboard.calendar"), leading: iconBadgeBlue(Calendar) },
-    { id: "spaces", label: t("dashboard.spacesLabel"), leading: iconBadgeBlue(LayoutGrid) },
-    { id: "discover", label: t("dashboard.discover"), leading: iconBadgeBlue(HeartHandshake) },
-    { id: "cloud", label: t("dashboard.cloud"), leading: iconBadgeBlue(Cloud) },
-    { id: "world", label: t("dashboard.world"), leading: iconBadgeBlue(Globe) },
+    { id: "dashboard", label: t("settings.dashboardDefault"), icon: <LayoutGrid size={18} /> },
+    { id: "menschen", label: t("dashboard.menschen"), icon: <Users size={18} /> },
+    { id: "calendar", label: t("dashboard.calendar"), icon: <Calendar size={18} /> },
+    { id: "spaces", label: t("dashboard.spacesLabel"), icon: <LayoutGrid size={18} /> },
+    { id: "discover", label: t("dashboard.discover"), icon: <HeartHandshake size={18} /> },
+    { id: "cloud", label: t("dashboard.cloud"), icon: <Cloud size={18} /> },
+    { id: "world", label: t("dashboard.world"), icon: <Globe size={18} /> },
   ].filter((opt) => isTileReachable(opt.id));
 
   const isDefaultTilePrefs =
@@ -308,6 +296,16 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
   const isDefaultWeatherView =
     weatherView.every((v, i) => v.visible && v.id === WEATHER_VALUE_DEFAULTS[i]);
 
+  const resetButton = (onClick: () => void, label: string) => (
+    <button
+      type="button"
+      onClick={onClick}
+      className="shrink-0 text-xs text-fg-muted hover:text-fg px-2 rounded-lg hover:bg-surface-2 transition-colors focus-visible:ring-2 focus-visible:ring-accent min-h-[44px] -my-3"
+    >
+      {label}
+    </button>
+  );
+
   return (
     <>
       {/* 1445s: Startseiten-Raster, Kacheln und die Wetter-Auswahl sind
@@ -320,178 +318,86 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
         fullBody={t("settings.startScreenStorageFullBody")}
       />
 
-      <CollapsibleSection
-        variant="card"
-        title={t("settings.startScreen")}
-        leading={<SectionTile icon={LayoutGrid} tone="blue" />}
-        isOpen={openSection === "startScreen"}
-        onToggle={() => toggleSectionOpen("startScreen")}
+      {/* 4937l ALLGEMEIN: the caller's rows (Sprache) and „App öffnet mit". */}
+      <Group title={t("settings.appPage.groupGeneral")}>
+        {generalRows}
+        <Row label={t("settings.appPage.opensWith")} labelId="start-screen-label">
+          {/* 989: Hat der Verwalter den Start-Bildschirm fürs Kind gesetzt,
+              bleibt die Wahl sichtbar, ist aber gesperrt — Hinweis darunter.
+              4937k: the opened list draws the views as cards with their symbol. */}
+          <SelectField<string>
+            id="start-screen-field"
+            ariaLabelledBy="start-screen-label"
+            look="cards"
+            value={startScreen}
+            onChange={handleStartScreenChange}
+            disabled={startScreenLocked}
+            options={startScreenOptions.map((opt) => ({ value: opt.id, label: opt.label, icon: opt.icon }))}
+          />
+          <GuardianLockNotice kategorie="start_screen" />
+        </Row>
+      </Group>
+
+      <Group
+        title={t("settings.appPage.groupTiles")}
+        aside={!isDefaultTilePrefs ? resetButton(handleTileReset, t("startScreen.tilesReset")) : undefined}
       >
-            <div className="p-4 space-y-2">
-              <p className="text-xs text-fg-muted leading-relaxed">{t("settings.startScreenDesc")}</p>
-              {/* 989: Hat der Verwalter den Start-Bildschirm fürs Kind gesetzt,
-                  bleibt die Liste sichtbar (die gewählte Seite behält ihre
-                  Hervorhebung), ist aber gesperrt — Hinweis darunter. Gesperrt
-                  wird am Element, nicht im Klick-Handler: sonst wäre der Zustand
-                  für Sprachausgabe und Tastatur gar nicht da. */}
-              <div
-                role="radiogroup"
-                aria-label={t("settings.startScreen")}
-                aria-disabled={startScreenLocked || undefined}
-                className="space-y-2"
-              >
-                {startScreenOptions.map((opt) => {
-                  const selected = opt.id === startScreen;
-                  const disabled = opt.disabled || startScreenLocked;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      onClick={() => {
-                        if (disabled) return;
-                        handleStartScreenChange(opt.id);
-                      }}
-                      disabled={disabled}
-                      className={`w-full flex items-center justify-between px-4 py-3 rounded-2xl border transition-colors min-h-[44px] focus-visible:ring-2 focus-visible:ring-accent ${
-                        disabled && !selected
-                          ? "border-line opacity-40 cursor-not-allowed"
-                          : selected
-                            ? `bg-accent-soft border-accent${disabled ? " cursor-not-allowed" : ""}`
-                            : "bg-surface-2 border-line hover:brightness-110"
-                      }`}
-                    >
-                      <div className="flex items-center gap-3">
-                        {opt.leading}
-                        <span className={`text-sm font-medium ${selected ? "text-accent" : "text-fg"}`}>
-                          {opt.label}
-                        </span>
-                        {opt.disabledHint && (
-                          <span className="text-[10px] text-fg-muted ms-1">{opt.disabledHint}</span>
-                        )}
-                      </div>
-                      {selected && (
-                        <div className="bg-accent rounded-full p-0.5">
-                          <Check size={12} className="text-accent-fg" aria-hidden="true" />
-                        </div>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-              <GuardianLockNotice kategorie="start_screen" />
-            </div>
-          </CollapsibleSection>
+        <SortableList
+          items={shownTilePrefs.map((p) => p.id)}
+          onReorder={handleTileReorder}
+          activation={dragActivation}
+          touchActivation={dragTouchActivation}
+        >
+          <ul aria-label={t("settings.appPage.groupTiles")} className="divide-y divide-line">
+            {shownTilePrefs.map((pref) => (
+              <TileRow
+                key={pref.id}
+                pref={pref}
+                onToggle={() => toggleTile(pref.id)}
+                onPersonalize={() => setPersonalizeId(pref.id)}
+              />
+            ))}
+          </ul>
+        </SortableList>
+      </Group>
 
-          <CollapsibleSection
-            variant="card"
-            title={t("startScreen.tilesTitle")}
-            leading={<SectionTile icon={LayoutGrid} tone="teal" />}
-            isOpen={openSection === "startTiles"}
-            onToggle={() => toggleSectionOpen("startTiles")}
+      <Group title={t("settings.appPage.groupWeather")}>
+        {/* 438: Anzahl der Stunden-Vorschau im Dashboard-Kopf (0 = aus) —
+            genau EINE aus sieben → Auswahl-Feld (0.1.32). */}
+        <Row label={t("startScreen.weatherHeaderHoursTitle")} labelId="start-weather-header-hours-label">
+          <SelectField<number>
+            id="start-weather-header-hours"
+            ariaLabelledBy="start-weather-header-hours-label"
+            value={headerHours}
+            onChange={changeHeaderHours}
+            options={headerHoursOptions.map((n) => ({
+              value: n,
+              label:
+                n === 0
+                  ? t("startScreen.weatherHeaderHoursOff")
+                  : t("startScreen.weatherHeaderHoursValue", { count: n }),
+            }))}
+          />
+        </Row>
+        <div className="p-3 space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-sm font-medium text-fg">{t("settings.appPage.weatherValues")}</p>
+            {!isDefaultWeatherView && resetButton(handleWeatherReset, t("startScreen.weatherReset"))}
+          </div>
+          <SortableList
+            items={weatherView.map((v) => v.id)}
+            onReorder={handleWeatherReorder}
+            activation={dragActivation}
+            touchActivation={dragTouchActivation}
           >
-            <div className="p-4 space-y-3">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-xs text-fg-muted leading-relaxed flex-1">{t("startScreen.tilesDesc")}</p>
-                {!isDefaultTilePrefs && (
-                  <button
-                    type="button"
-                    onClick={handleTileReset}
-                    className="shrink-0 text-xs text-fg-muted hover:text-fg px-2 py-1 rounded-lg hover:bg-surface-2 transition-colors focus-visible:ring-2 focus-visible:ring-accent min-h-[44px]"
-                  >
-                    {t("startScreen.tilesReset")}
-                  </button>
-                )}
-              </div>
-              <SortableList
-                items={shownTilePrefs.map((p) => p.id)}
-                onReorder={handleTileReorder}
-                activation={dragActivation}
-                touchActivation={dragTouchActivation}
-              >
-                <ul className="space-y-2">
-                  {shownTilePrefs.map((pref) => (
-                    <TileRow
-                      key={pref.id}
-                      pref={pref}
-                      onToggle={() => toggleTile(pref.id)}
-                      onPersonalize={() => setPersonalizeId(pref.id)}
-                    />
-                  ))}
-                </ul>
-              </SortableList>
-            </div>
-          </CollapsibleSection>
-
-          <CollapsibleSection
-            variant="card"
-            title={t("startScreen.weatherTitle")}
-            leading={<SectionTile icon={CloudSun} tone="cyan" />}
-            isOpen={openSection === "startWeather"}
-            onToggle={() => toggleSectionOpen("startWeather")}
-          >
-            <div className="p-4 space-y-3">
-              {/* 438: Anzahl der Stunden-Vorschau im Dashboard-Kopf (0 = aus). */}
-              <div className="space-y-2 pb-1">
-                <label
-                  id="start-weather-header-hours-label"
-                  htmlFor="start-weather-header-hours"
-                  className="block text-sm font-medium text-fg"
-                >
-                  {t("startScreen.weatherHeaderHoursTitle")}
-                </label>
-                <p className="text-xs text-fg-muted leading-relaxed">{t("startScreen.weatherHeaderHoursDesc")}</p>
-                {/* Genau EINE aus sieben → Auswahl-Feld (0.1.32). Von Hand trug die
-                    gewählte Stunde die VOLLE Akzent-Fläche — die gehört der EINEN
-                    Haupt-Aktion und ist kein Auswahl-Zustand (0.1.7). Die
-                    Pillen-Reihe (0.1.15) scheidet aus, und das `flex-wrap` an der
-                    Eigenbau-Reihe war schon ihr Erkennungszeichen: die Reihe bricht
-                    nicht um, gemessen braucht sie hier 377 px (nur Ziffern) bzw.
-                    650 px (mit „Stunden"), der Behälter ist auf einem 375-px-Handy
-                    309 px breit. Im Feld steht zugleich das ganze Wort statt der
-                    nackten Ziffer, die vorher nur im Screenreader-Namen stand. */}
-                <SelectField<number>
-                  id="start-weather-header-hours"
-                  ariaLabelledBy="start-weather-header-hours-label"
-                  value={headerHours}
-                  onChange={changeHeaderHours}
-                  options={headerHoursOptions.map((n) => ({
-                    value: n,
-                    label:
-                      n === 0
-                        ? t("startScreen.weatherHeaderHoursOff")
-                        : t("startScreen.weatherHeaderHoursValue", { count: n }),
-                  }))}
-                />
-              </div>
-              <div className="h-px bg-line" />
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-xs text-fg-muted leading-relaxed flex-1">{t("startScreen.weatherDesc")}</p>
-                {!isDefaultWeatherView && (
-                  <button
-                    type="button"
-                    onClick={handleWeatherReset}
-                    className="shrink-0 text-xs text-fg-muted hover:text-fg px-2 py-1 rounded-lg hover:bg-surface-2 transition-colors focus-visible:ring-2 focus-visible:ring-accent min-h-[44px]"
-                  >
-                    {t("startScreen.weatherReset")}
-                  </button>
-                )}
-              </div>
-              <SortableList
-                items={weatherView.map((v) => v.id)}
-                onReorder={handleWeatherReorder}
-                activation={dragActivation}
-                touchActivation={dragTouchActivation}
-              >
-                <ul className="space-y-2">
-                  {weatherView.map((item) => (
-                    <WeatherValueRow key={item.id} item={item} onToggle={() => toggleWeatherValue(item.id)} />
-                  ))}
-                </ul>
-              </SortableList>
-            </div>
-          </CollapsibleSection>
+            <ul aria-label={t("settings.appPage.weatherValues")} className="divide-y divide-line">
+              {weatherView.map((item) => (
+                <WeatherValueRow key={item.id} item={item} onToggle={() => toggleWeatherValue(item.id)} />
+              ))}
+            </ul>
+          </SortableList>
+        </div>
+      </Group>
 
           {/* 725: Personalisierungs-Dialog der gerade gewählten Kachel. */}
           {personalizeId && (
@@ -543,9 +449,8 @@ function TileRow({ pref, onToggle, onPersonalize }: TileRowProps) {
     <li
       ref={setNodeRef}
       style={style}
-      className={`flex items-center gap-2 px-2 py-2 rounded-xl border border-line min-h-[56px] ${
-        isDragging ? "bg-surface-2" : "bg-surface"
-      }`}
+      // 4937l: a row of the KACHELN card — no border of its own, the card's divider splits.
+      className={`flex items-center gap-2 px-3 py-1 min-h-[56px] ${isDragging ? "bg-surface-2" : "bg-surface"}`}
     >
       <button
         type="button"
@@ -767,9 +672,8 @@ function WeatherValueRow({ item, onToggle }: WeatherValueRowProps) {
     <li
       ref={setNodeRef}
       style={style}
-      className={`flex items-center gap-2 px-2 py-2 rounded-xl border border-line min-h-[56px] ${
-        isDragging ? "bg-surface-2" : "bg-surface"
-      }`}
+      // 4937l: a row of „Angezeigte Werte" — no border of its own, the list's divider splits.
+      className={`flex items-center gap-2 py-1 min-h-[56px] ${isDragging ? "bg-surface-2" : "bg-surface"}`}
     >
       <button
         type="button"

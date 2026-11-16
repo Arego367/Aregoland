@@ -199,6 +199,13 @@ test.describe('FSK-Stufen an den Kacheln (1057d)', () => {
     expect(text, 'Geld liegt bei 0 und gehört in die Liste').toContain('geld');
     // … nur der 18er nicht.
     expect(text, 'Entdecken darf unter der Stufe nicht in der Liste stehen').not.toContain('entdecken');
+
+    // 4937l: the start-view choice („App öffnet mit") is a selection field;
+    // its opened list must not offer Entdecken either.
+    await host.locator('#start-screen-field').click();
+    const menu = page.getByRole('menu');
+    await expect(menu).toBeVisible();
+    expect((await menu.innerText()).toLowerCase(), 'Entdecken steht nicht zur Wahl als Start').not.toContain('entdecken');
   });
 
   test('FSK 18: die Startseiten-Einstellung zeigt alle elf', async ({ page }) => {

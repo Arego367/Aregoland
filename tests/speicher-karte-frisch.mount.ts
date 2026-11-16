@@ -20,7 +20,7 @@
 import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
-import { StorageLimitSettingsSections } from '@/app/components/settings/StorageLimitTab';
+import { StorageSettingsGroup } from '@/app/components/settings/StorageLimitTab';
 import { dropLocal, localWriteFailure, resetLocalWriteState, writeLocal } from '@/app/lib/local-store';
 import { formatBytes, measureKeyStore } from '@/app/lib/storage-limit';
 
@@ -88,18 +88,21 @@ function host(): HTMLElement {
 /**
  * Der Kleindaten-Teil der Karte als Text.
  *
- * Gefunden über die Aufschlüsselungs-Liste: sie ist das einzige Element der
- * Karte mit einer eigenen Beschriftung, und die Kleindaten-Statuskarte steht
- * unmittelbar davor (so steht es in `StorageLimitTab.tsx`). Damit misst der
- * Lauf NUR die Zahl aus `measureKeyStore()` — nicht die Zeile darüber, die aus
- * der Browser-Schätzung kommt und eine ganz andere Grösse zeigt.
+ * 4937l: „Belegt" is a list of two rows — „Dateien und Medien" (the browser
+ * estimate) and „Kleindaten" (`measureKeyStore()`), each label and value in its
+ * own span — with the breakdown list (the one with its own `aria-label`) right
+ * after it (so steht es in `StorageLimitTab.tsx`). Gemessen wird NUR der Wert
+ * der Kleindaten-Zeile — nicht die Zeile darüber, die aus der
+ * Browser-Schätzung kommt und eine ganz andere Grösse zeigt.
  */
 function kleindatenText(): string | null {
   const liste = host().querySelector('ul[aria-label]');
-  if (!liste) return null;
-  const karte = liste.previousElementSibling;
-  if (!karte) return null;
-  return `${karte.textContent ?? ''}\n${liste.textContent ?? ''}`;
+  const zeilen = liste?.previousElementSibling;
+  if (!zeilen || zeilen.tagName !== 'UL') return null;
+  const items = zeilen.querySelectorAll('li');
+  if (items.length < 2) return null;
+  const wert = items[items.length - 1].lastElementChild;
+  return wert?.textContent ?? null;
 }
 
 /** Was WIRKLICH im Schlüssel-Speicher liegt, in derselben Schreibweise wie die Karte. */
@@ -188,12 +191,10 @@ export async function messen(): Promise<Befund> {
 
   root = createRoot(host());
   root.render(
-    React.createElement(StorageLimitSettingsSections, {
-      openSection: 'storageLimit',
-      // Aufgeklappt und aufgeklappt bleibend: ein Zuklappen wäre der zweite,
-      // ohnehin heile Weg zur richtigen Zahl.
-      onToggle: () => { /* absichtlich nichts */ },
-    }),
+    // 4937l: the SPEICHER group of Einstellungen › Wolke is always open —
+    // there is no folding at all any more, so the run cannot take the second,
+    // always-healthy way to the right number.
+    React.createElement(StorageSettingsGroup),
   );
   const anfang = await warteBisStill();
   const textAmAnfang = anfang.text ?? '';

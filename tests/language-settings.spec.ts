@@ -29,25 +29,33 @@ async function mount(page: Page, language: string): Promise<void> {
   await page.waitForSelector(`${HOST} button`, { state: 'visible' });
 }
 
-/** Die Sprach-Karte aufklappen (Akkordeon, startet zu). */
-async function openLanguageCard(page: Page): Promise<void> {
-  await page.locator(HOST).getByRole('button', { name: 'Sprache', exact: true }).click();
-  await page.locator(HOST).getByRole('radiogroup', { name: 'Sprache' }).waitFor();
+/**
+ * 4937l: „Sprache" is a selection field (0.1.32, list look `rows`) — a tap
+ * opens the list (role menu, one menuitemradio per language with its size or
+ * „Auf diesem Gerät" as second line). A pick closes the list again.
+ */
+const feld = (page: Page) => page.locator(`${HOST} #app-language-field`);
+const liste = (page: Page) => page.getByRole('menu');
+const eintrag = (page: Page, name: string) => liste(page).getByRole('menuitemradio').filter({ hasText: name });
+
+async function openLanguageList(page: Page): Promise<void> {
+  await feld(page).click();
+  await liste(page).waitFor();
 }
 
 const gewaehlteSprache = (page: Page) => page.evaluate(() => localStorage.getItem('aregoland_language'));
 
 test('Jede Sprache zeigt ihre echte Größe — die eigene liegt schon da', async ({ page }) => {
   await mount(page, 'de');
-  await openLanguageCard(page);
+  await openLanguageList(page);
 
-  const gruppe = page.locator(HOST).getByRole('radiogroup', { name: 'Sprache' });
-  const deutsch = gruppe.getByRole('radio').filter({ hasText: 'Deutsch' });
-  const italienisch = gruppe.getByRole('radio').filter({ hasText: 'Italiano' });
+  const deutsch = eintrag(page, 'Deutsch');
+  const italienisch = eintrag(page, 'Italiano');
 
   // Die aktive Sprache ist schon da — eine Download-Größe wäre dort eine
   // Falschaussage.
   await expect(deutsch).toContainText('Auf diesem Gerät');
+  await expect(deutsch).toHaveAttribute('aria-checked', 'true');
 
   // Die anderen tragen die ECHTE Größe aus der Bau-Liste (nicht eingetippt).
   const erwartet = await page.evaluate(async () => {
@@ -62,15 +70,13 @@ test('Jede Sprache zeigt ihre echte Größe — die eigene liegt schon da', asyn
 test('Ohne Netz: Hinweis statt stiller Rückkehr — und ein Weg zurück', async ({ page }) => {
   await mount(page, 'de');
   await page.route('**/locales/it.json*', (route) => route.abort('failed'));
-  await openLanguageCard(page);
+  await openLanguageList(page);
+  await eintrag(page, 'Italiano').click();
 
-  const gruppe = page.locator(HOST).getByRole('radiogroup', { name: 'Sprache' });
-  await gruppe.getByRole('radio').filter({ hasText: 'Italiano' }).click();
-
-  // Sichtbar erklärt, die Auswahl steht wieder auf der alten Sprache, und die
+  // Sichtbar erklärt, das Feld steht wieder auf der alten Sprache, und die
   // Wahl wurde nicht gemerkt.
   await expect(page.locator(HOST).getByText('Zum Laden brauchst du einmal Internet')).toBeVisible();
-  await expect(page.locator(HOST).getByRole('radio', { checked: true })).toContainText('Deutsch');
+  await expect(feld(page)).toContainText('Deutsch');
   expect(await gewaehlteSprache(page)).toBe('de');
 
   // Der zweite Anlauf braucht einen frischen Start (der Browser hält den
@@ -80,17 +86,16 @@ test('Ohne Netz: Hinweis statt stiller Rückkehr — und ein Weg zurück', async
 
 test('Mit Netz wechselt die Seite die Sprache — samt Rückstand aus der Quelle', async ({ page }) => {
   await mount(page, 'de');
-  await openLanguageCard(page);
-
-  const gruppe = page.locator(HOST).getByRole('radiogroup', { name: 'Sprache' });
-  await gruppe.getByRole('radio').filter({ hasText: 'Italiano' }).click();
+  await openLanguageList(page);
+  await eintrag(page, 'Italiano').click();
 
   await expect.poll(() => gewaehlteSprache(page)).toBe('it');
-  // Die Seite steht jetzt in der neuen Sprache: die Karte heißt italienisch.
-  await expect(page.locator(HOST).getByRole('button', { name: 'Lingua', exact: true })).toBeVisible();
+  // Die Seite steht jetzt in der neuen Sprache: die Zeile heißt italienisch.
+  await expect(page.locator(HOST).getByText('Lingua', { exact: true })).toBeVisible();
   // Und der Übersetzungs-Rückstand kommt als deutscher Wortlaut aus dem EIGENEN
   // Bündel (Card 0.30, beim Bauen eingesetzt) — nicht als roher Schlüssel.
-  await expect(page.locator(HOST).getByRole('radio', { checked: true })).toContainText('Auf diesem Gerät');
+  await openLanguageList(page);
+  await expect(liste(page).locator('[role="menuitemradio"][aria-checked="true"]')).toContainText('Auf diesem Gerät');
 });
 
 test('Zwei schnelle Wahlen: die spätere gilt — die Liste bleibt beim Laden wählbar', async ({ page }) => {
@@ -101,17 +106,17 @@ test('Zwei schnelle Wahlen: die spätere gilt — die Liste bleibt beim Laden w�
   let freigeben: () => void = () => {};
   const gehalten = new Promise<void>((resolve) => { freigeben = resolve; });
   await page.route('**/locales/fr.json*', async (route) => { await gehalten; await route.continue(); });
-  await openLanguageCard(page);
+  await openLanguageList(page);
 
-  const gruppe = page.locator(HOST).getByRole('radiogroup', { name: 'Sprache' });
-  await gruppe.getByRole('radio').filter({ hasText: 'Français' }).click();
+  await eintrag(page, 'Français').click();
   await expect(page.locator(HOST).getByRole('progressbar')).toBeVisible();
-  // Kein `force`: die Wahl muss wirklich bedienbar sein.
-  await gruppe.getByRole('radio').filter({ hasText: 'Deutsch' }).click({ timeout: 2000 });
+  // Kein `force`: das Feld muss beim Laden wirklich bedienbar sein.
+  await openLanguageList(page);
+  await eintrag(page, 'Deutsch').click({ timeout: 2000 });
   freigeben();
   await page.waitForTimeout(1500);
 
-  await expect(page.locator(HOST).getByRole('radio', { checked: true })).toContainText('Deutsch');
+  await expect(feld(page)).toContainText('Deutsch');
   expect(await page.evaluate(() => document.documentElement.lang)).toBe('de');
   expect(await gewaehlteSprache(page)).toBe('de');
   await expect(page.locator(HOST).getByRole('progressbar')).toHaveCount(0);

@@ -4,15 +4,15 @@
  * sich die nackten Import-Namen (react, @/…) wie im echten App-Code auf.
  * Vorbild: `small-parts.mount.ts`.
  *
- * Gemountet werden die beiden Karten zur Übertragungs-Schleuse (894, 0.36):
- * der app-weite Tempo-Regler und der Vorrang je Art. Beide hängen in echten
+ * Gemountet werden die beiden Teile zur Übertragungs-Schleuse (894, 0.36):
+ * der app-weite Tempo-Regler (4937l: offene Gruppe „Übertragen“) und der Vorrang je Art. Beide hängen in echten
  * Einstellungs-Seiten; hier stehen sie für sich, damit der Test das Verhalten
  * prüft und nicht den Weg dorthin.
  */
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  TransferSpeedSection,
+  TransferSpeedGroup,
   TransferPrioritySection,
 } from '@/app/components/settings/TransferSettingsTab';
 import i18n from '@/i18n/i18n';
@@ -32,10 +32,8 @@ function Harness() {
   return h(
     'div',
     { style: { width: 420 } },
-    h(TransferSpeedSection, {
-      openSection: zu.transferSpeed ? null : 'transferSpeed',
-      onToggle: toggle,
-    }),
+    // 4937l: the speed cap is the open ÜBERTRAGEN group now — nothing to open.
+    h(TransferSpeedGroup),
     h(TransferPrioritySection, {
       kinds: ['menschen', 'sicherung'],
       openSection: zu.transferPriority ? null : 'transferPriority',

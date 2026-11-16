@@ -81,16 +81,6 @@ test.describe('Übertragungs-Einstellungen (894)', () => {
     expect((await stored(page)).rate).toBeNull();
   });
 
-  test('die Erklärzeile nennt die Grenzen, statt mehr zu versprechen', async ({ page }) => {
-    await mount(page);
-    const karte = page.locator(HOST);
-    // Was er bremst …
-    await expect(karte).toContainText('Gilt für alles, was du verschickst');
-    // … und was nicht (894f): fremdes Senden und Anrufe.
-    await expect(karte).toContainText('kommt so schnell, wie sein Gerät sendet');
-    await expect(karte).toContainText('Anrufe bremst der Regler nie');
-  });
-
   test('Vorrang: Vorgaben stimmen und eine Änderung landet in der Ablage', async ({ page }) => {
     await mount(page);
     const chat = page.locator(HOST).getByRole('radiogroup', { name: /Vorrang für Menschen/ });

@@ -1014,8 +1014,6 @@
     "appSettings": "Appinställningar",
     "appearanceSection": "Utseende",
     "desktopUpdate": {
-      "title": "Appuppdatering",
-      "intro": "Håller skrivbordsappen uppdaterad. Uppdateringar är signerade — förfalskade versioner avvisas.",
       "versionLabel": "Installerad version",
       "versionUnknown": "okänd",
       "check": "Sök efter uppdateringar",
@@ -1026,10 +1024,7 @@
       "installing": "Installerar …",
       "checkError": "Kunde inte söka efter uppdateringar just nu. Kontrollera din internetanslutning.",
       "autoCheck": "Sök automatiskt efter uppdateringar",
-      "autoCheckDesc": "Kontrollerar i bakgrunden vid start och meddelar när en ny version finns tillgänglig.",
-      "autoInstall": "Installera uppdateringar helt automatiskt",
-      "autoInstallDesc": "Laddar ner och installerar hittade uppdateringar utan att fråga, och startar om appen.",
-      "uacHint": "Vid installationen frågar Windows en gång «Vill du tillåta att den här appen gör ändringar?» — det är normalt."
+      "autoInstall": "Installera uppdateringar helt automatiskt"
     },
     "callDiagnostics": {
       "title": "Samtalsdiagnostik",
@@ -1174,7 +1169,6 @@
     "deleteProfileBtn": "Ta bort",
     "localDeleteBtn": "Töm",
     "startScreen": "Startskärm",
-    "startScreenDesc": "Bestämmer vilken vy som visas först när appen startas.",
     "dashboardDefault": "Instrumentpanel (standard)",
     "appearance": "Utseende",
     "appearanceSystem": "Som enheten",
@@ -1303,7 +1297,6 @@
     "themeColorGreen": "Grön",
     "themeColorWarm": "Varm",
     "language": "Språk",
-    "languageDesc": "På vilket språk appen visas. Gäller för den här enheten.",
     "contactRequestPolicySyncFailed": "Kunde inte sparas — försök igen om en liten stund",
     "rejectTemplateDefaultBadge": "Standard",
     "rejectTemplateAdd": "Lägg till mall",
@@ -1363,19 +1356,12 @@
     "lastName": "Last name",
     "nickname": "Nickname",
     "storageLimit": {
-      "title": "Lagringsgräns",
-      "intro": "Skriv in hur mycket utrymme Aregoland högst får använda på den här enheten. Om det blir ont om plats varnar appen och lagrar inte längre nya stora mediefiler (foton, videor) dubbelt på den här enheten.",
       "unlimited": "Obegränsat",
       "unit": "GB",
       "fieldAria": "Maximalt utrymme i gigabyte",
-      "fieldHint": "Lämna tomt = Obegränsat (standard).",
-      "usageOfLimit": "{{used}} av {{limit}} använt",
-      "usageUnlimited": "{{used}} använt",
       "usageUnknown": "Användning beräknas …",
-      "quotaNote": "Din enhet ger Aregoland högst {{quota}}.",
       "warnBox": "Din lagringsgräns är nästan nådd. Nya stora mediefiler sparas inte längre dubbelt på den här enheten — de förblir säkerhetskopierade i ditt moln och laddas vid behov.",
-      "warnToast": "Lagringsgräns nästan nådd — nya stora mediefiler sparas inte längre dubbelt lokalt.",
-      "note": "Inget raderas. Det som berörs är bara extra lokala kopior av filer som ändå finns i ditt moln."
+      "warnToast": "Lagringsgräns nästan nådd — nya stora mediefiler sparas inte längre dubbelt lokalt."
     },
     "storageChats": "Chattar & meddelanden",
     "storageProfile": "Profildata",
@@ -1738,14 +1724,9 @@
     "nestManualFailed_other": "{{count}} filer kunde inte läggas i Nestet ({{names}}) — det fanns inget utrymme på den här enheten, eller så gick de inte att läsa. Försök igen."
   },
   "startScreen": {
-    "tilesTitle": "Dashboard-rutor",
-    "tilesDesc": "Bestäm vilka rutor som visas på Dashboard och i vilken ordning. Reglaget styr synlig/dold, greppet för att dra ändrar ordningen.",
     "tilesReset": "Återställ till standard",
-    "weatherTitle": "Vädervisning",
-    "weatherDesc": "Bestäm vilka vädervärden du vill se och i vilken ordning. Reglaget styr synlig/dold, greppet för att dra ändrar ordningen.",
     "weatherReset": "Återställ till standard",
     "weatherHeaderHoursTitle": "Förhandsvisning i sidhuvudet",
-    "weatherHeaderHoursDesc": "Bredvid vädervisningen högst upp på startsidan kan en liten förhandsvisning av de kommande timmarna visas. Här väljer du hur många timmar – eller «Av», om du inte vill ha någon.",
     "weatherHeaderHoursOff": "Av",
     "weatherHeaderHoursValue_one": "{{count}} timme",
     "weatherHeaderHoursValue_other": "{{count}} timmar",
