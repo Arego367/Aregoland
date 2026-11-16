@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Bell, BellRing, ListChecks, Moon, MessageSquare, ShieldAlert, PhoneCall, Send, CheckCircle2, BatteryWarning, AlertTriangle, Hourglass } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { BellRing, Moon, ShieldAlert, PhoneCall, Send, CheckCircle2, BatteryWarning, AlertTriangle, Hourglass } from "lucide-react";
 import { isChildAccount } from "@/app/lib/child-lock";
 import {
   hasTauriAndroidShell,
@@ -13,14 +13,12 @@ import { notifCapability, refreshShellNotifPermission } from "@/app/lib/notif-ca
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
-import CollapsibleSection from "../CollapsibleSection";
-import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
 import ActionRow from "../ActionRow";
 import StatusCard from "../StatusCard";
 import NoticeBox from "../NoticeBox";
 import GuardianLockNotice from "../GuardianLockNotice";
-import RadioCardGroup, { type RadioCardOption } from "../RadioCardGroup";
+import SelectField, { type SelectOption } from "../SelectField";
 import { useGuardianLock } from "@/app/hooks/use-guardian-lock";
 import { ConfirmDialog } from "@/app/components/ui/AppDialog";
 import {
@@ -156,13 +154,6 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
-  // 510l: Struktur A — aufklappbare Karten, nur eine gleichzeitig offen.
-  const [openSection, setOpenSection] = useState<
-    "basics" | "test" | "types" | "triggers" | "content" | "quiet" | null
-  >(null);
-  const toggleSection = (key: "basics" | "test" | "types" | "triggers" | "content" | "quiet") =>
-    setOpenSection((cur) => (cur === key ? null : key));
-
   // ── Test-Benachrichtigung ─────────────────────────────────────────────────
   // Schickt eine ECHTE Meldung an das eigene Gerät (Weckruf über den Server und
   // zurück). Der Server wartet ein paar Sekunden, damit der Nutzer die App
@@ -299,43 +290,49 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
     setPendingConfirm(null);
   };
 
-  const toggleItems: { key: keyof NotifSettings; label: string; desc: string }[] = [
-    { key: "push", label: t("settings.notifPush"), desc: t("settings.notifPushDesc") },
-    { key: "messages", label: t("settings.notifMessages"), desc: t("settings.notifMessagesDesc") },
-    { key: "calls", label: t("settings.notifCalls"), desc: t("settings.notifCallsDesc") },
-    { key: "sounds", label: t("settings.notifSounds"), desc: t("settings.notifSoundsDesc") },
+  // 4943g: Grundeinstellungen keeps push + sounds; messages + calls head the
+  // „Benachrichtigen bei" card. All four stay guardian-lockable (989) and the
+  // two moved ones are NOT dimmed by the master (behaviour as before).
+  const basicItems: { key: keyof NotifSettings; label: string }[] = [
+    { key: "push", label: t("settings.notifPush") },
+    { key: "sounds", label: t("settings.notifSounds") },
+  ];
+  const channelItems: { key: keyof NotifSettings; label: string }[] = [
+    { key: "messages", label: t("settings.notifMessages") },
+    { key: "calls", label: t("settings.notifCalls") },
   ];
 
   // 746 (B5): Per-Typ-Schalter für die Hintergrund-Anzeige der neuen Weck-Typen.
-  const typeItems: { key: keyof NotifSettings; label: string; desc: string }[] = [
-    { key: "contact", label: t("settings.notifTypeContact"), desc: t("settings.notifTypeContactDesc") },
-    { key: "calendar", label: t("settings.notifTypeCalendar"), desc: t("settings.notifTypeCalendarDesc") },
-    { key: "task", label: t("settings.notifTypeTask"), desc: t("settings.notifTypeTaskDesc") },
-    { key: "list", label: t("settings.notifTypeList"), desc: t("settings.notifTypeListDesc") },
+  const typeItems: { key: keyof NotifSettings; label: string }[] = [
+    { key: "contact", label: t("settings.notifTypeContact") },
+    { key: "calendar", label: t("settings.notifTypeCalendar") },
+    { key: "task", label: t("settings.notifTypeTask") },
+    { key: "list", label: t("settings.notifTypeList") },
     // 873f: neue Kategorien — Datei, Kreis-Moment, Familie, Haus/Raum, Erinnerung.
-    { key: "files", label: t("settings.notifTypeFiles"), desc: t("settings.notifTypeFilesDesc") },
+    { key: "files", label: t("settings.notifTypeFiles") },
     // 3313: the `moments` switch covers everything new in the circle, the
     // `family` switch the reports of a child one manages (same keys as before).
-    { key: "moments", label: t("settings.notifTypeCircle"), desc: t("settings.notifTypeCircleDesc") },
-    { key: "family", label: t("settings.notifTypeChild"), desc: t("settings.notifTypeChildDesc") },
-    { key: "spaces", label: t("settings.notifTypeSpaces"), desc: t("settings.notifTypeSpacesDesc") },
-    { key: "reminders", label: t("settings.notifTypeReminders"), desc: t("settings.notifTypeRemindersDesc") },
+    { key: "moments", label: t("settings.notifTypeCircle") },
+    { key: "family", label: t("settings.notifTypeChild") },
+    { key: "spaces", label: t("settings.notifTypeSpaces") },
+    { key: "reminders", label: t("settings.notifTypeReminders") },
   ];
 
-  const triggerItems: { key: PushTriggerKey; label: string; desc: string }[] = [
-    { key: "task_member_done", label: t("settings.notifTaskMemberDone"), desc: t("settings.notifTaskMemberDoneDesc") },
-    { key: "task_member_snoozed", label: t("settings.notifTaskMemberSnoozed"), desc: t("settings.notifTaskMemberSnoozedDesc") },
-    { key: "list_item_member_done", label: t("settings.notifListItemMemberDone"), desc: t("settings.notifListItemMemberDoneDesc") },
-    { key: "task_threshold_reached", label: t("settings.notifTaskThresholdReached"), desc: t("settings.notifTaskThresholdReachedDesc") },
-    { key: "task_parent_auto_done", label: t("settings.notifTaskParentAutoDone"), desc: t("settings.notifTaskParentAutoDoneDesc") },
-    { key: "task_member_reported", label: t("settings.notifTaskMemberReported"), desc: t("settings.notifTaskMemberReportedDesc") },
-    { key: "task_approval_decided", label: t("settings.notifTaskApprovalDecided"), desc: t("settings.notifTaskApprovalDecidedDesc") },
+  const triggerItems: { key: PushTriggerKey; label: string }[] = [
+    { key: "task_member_done", label: t("settings.notifTaskMemberDone") },
+    { key: "task_member_snoozed", label: t("settings.notifTaskMemberPostponed") },
+    { key: "list_item_member_done", label: t("settings.notifListItemMemberDone") },
+    { key: "task_threshold_reached", label: t("settings.notifTaskThresholdDue") },
+    { key: "task_parent_auto_done", label: t("settings.notifTaskParentDoneBySubtasks") },
+    { key: "task_member_reported", label: t("settings.notifTaskAwaitsReview") },
+    { key: "task_approval_decided", label: t("settings.notifTaskReviewDecided") },
   ];
 
-  const chatPreviewOptions: RadioCardOption<ChatPreviewLevel>[] = [
-    { value: "none", label: t("settings.notifChatPreviewNone"), description: t("settings.notifChatPreviewNoneDesc") },
-    { value: "sender", label: t("settings.notifChatPreviewSender"), description: t("settings.notifChatPreviewSenderDesc") },
-    { value: "full", label: t("settings.notifChatPreviewFull"), description: t("settings.notifChatPreviewFullDesc") },
+  // 4943g: SelectField (0.1.32) instead of the RadioCardGroup, today's labels.
+  const chatPreviewOptions: SelectOption<ChatPreviewLevel>[] = [
+    { value: "none", label: t("settings.notifChatPreviewNone") },
+    { value: "sender", label: t("settings.notifChatPreviewSender") },
+    { value: "full", label: t("settings.notifChatPreviewFull") },
   ];
 
   const visibleTriggerItems = child
@@ -411,7 +408,7 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
         onOpenHelp={onOpenHelp}
       />
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
-        <div className="space-y-4 max-w-lg mx-auto">
+        <div className="space-y-6 max-w-lg mx-auto">
 
           {/* 3642bt (card 0.134.4): a change the full store refused still takes
               effect (it lies on the catch shelf) — this says it is not stored. */}
@@ -465,37 +462,29 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
             </NoticeBox>
           )}
 
-          {/* 510l: Grundeinstellungen — Master-Schalter + die drei Kanäle. */}
-          <CollapsibleSection
-            variant="card"
-            title={t("settings.notifBasicsTitle")}
-            leading={<SectionTile icon={Bell} tone="violet" />}
-            isOpen={openSection === "basics"}
-            onToggle={() => toggleSection("basics")}
-          >
-            <div className="p-3 space-y-3">
-              {/* 989: Genau diese vier Schalter setzt der Verwalter beim Kind
-                  (guardian-settings 'notifications'). Hat er sie gesetzt, stehen
-                  sie sichtbar da, sind aber gesperrt — mit Hinweis darunter. */}
-              {toggleItems.map(({ key, label, desc }) => (
+          {/* 4943g: no collapsible cards, no explanation sentences — each group
+              is a head + ONE card, rows separated by divide-y (MenuGroup
+              pattern, same as 4936p/4937l). */}
+          <NotifGroup title={t("settings.notifBasicsTitle")}>
+            {/* 989: Push and sounds (with messages and calls below) are the four
+                switches the guardian sets for a child (guardian-settings
+                'notifications'): visible but locked, notice under them. */}
+            {basicItems.map(({ key, label }) => (
+              <div key={key} className="p-3">
                 <SettingRow
-                  key={key}
                   title={label}
-                  description={desc}
                   checked={effectiveChecked(key)}
                   onChange={() => toggleNotif(key)}
                   disabled={notifLocked}
                 />
-              ))}
-              <GuardianLockNotice kategorie="notifications" />
-              {/* 1336: Der frühere rote Hinweis „im Browser blockiert" stand
-                  genau hier — in einer Karte, die beim Öffnen zu ist. Er sagt
-                  jetzt dasselbe ganz oben auf der Seite und offen; ihn hier
-                  stehen zu lassen hieße, dieselbe Ansage zweimal zu machen. */}
-              {/* 650a: Anruf am gesperrten Bildschirm braucht die Vollbild-
-                  Sonderberechtigung (Android 14+). Fehlt sie, erklären und den
-                  Nutzer direkt auf die System-Sonderseite schicken. */}
-              {masterOn && notif.calls && fsiMissing && (
+              </div>
+            ))}
+            <GuardianLockNotice kategorie="notifications" className="p-3" />
+            {/* 650a: Anruf am gesperrten Bildschirm braucht die Vollbild-
+                Sonderberechtigung (Android 14+). Fehlt sie, erklären und den
+                Nutzer direkt auf die System-Sonderseite schicken. */}
+            {masterOn && notif.calls && fsiMissing && (
+              <div className="p-3">
                 <NoticeBox tone="warning" icon={<PhoneCall size={16} aria-hidden="true" />}>
                   <div className="space-y-2">
                     <p>{t("settings.notifCallFullScreenHint")}</p>
@@ -508,12 +497,14 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
                     </Button>
                   </div>
                 </NoticeBox>
-              )}
-              {/* 956: Akku-Ausnahme. Ohne sie legt Android die App schlafen und
-                  eine wartende Nachricht geht erst beim nächsten Öffnen raus.
-                  Hängt bewusst NICHT am Benachrichtigungs-Schalter: Es geht um
-                  die Zustellung selbst, nicht um Meldungen. */}
-              {batteryUnrestricted === false && (
+              </div>
+            )}
+            {/* 956: Akku-Ausnahme. Ohne sie legt Android die App schlafen und
+                eine wartende Nachricht geht erst beim nächsten Öffnen raus.
+                Hängt bewusst NICHT am Benachrichtigungs-Schalter: Es geht um
+                die Zustellung selbst, nicht um Meldungen. */}
+            {batteryUnrestricted === false && (
+              <div className="p-3">
                 <NoticeBox tone="warning" icon={<BatteryWarning size={16} aria-hidden="true" />}>
                   <div className="space-y-2">
                     <p>{t("settings.notifBatteryHint")}</p>
@@ -526,107 +517,91 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
                     </Button>
                   </div>
                 </NoticeBox>
-              )}
-              {/* Bewusst der neutrale Ton: „ist erledigt" ist eine Information,
-                  keine Warnung — und NoticeBox kennt (0 App Module.md 0.1) nur
-                  info/accent/warning/danger. Keine neue Variante im Screen. */}
-              {batteryUnrestricted === true && (
+              </div>
+            )}
+            {/* Bewusst der neutrale Ton: „ist erledigt" ist eine Information,
+                keine Warnung — NoticeBox kennt (0.1) nur info/accent/warning/danger. */}
+            {batteryUnrestricted === true && (
+              <div className="p-3">
                 <NoticeBox tone="info" icon={<CheckCircle2 size={16} aria-hidden="true" />}>
                   {t("settings.notifBatteryDone")}
                 </NoticeBox>
-              )}
-            </div>
-          </CollapsibleSection>
+              </div>
+            )}
+          </NotifGroup>
 
           {/* Test-Benachrichtigung: schickt eine ECHTE Meldung an das eigene
-                Gerät — denselben Weg wie eine normale (Weckruf über den Server
-                und zurück). Mit Vorlauf, damit der Nutzer das Handy sperren und
-                den Sperrbildschirm prüfen kann. */}
-          <CollapsibleSection
-            variant="card"
-            title={t("settings.notifTestTitle")}
-            leading={<SectionTile icon={Send} tone="green" />}
-            isOpen={openSection === "test"}
-            onToggle={() => toggleSection("test")}
-          >
+              Gerät — denselben Weg wie eine normale (Weckruf über den Server
+              und zurück). Mit Vorlauf, damit der Nutzer das Handy sperren und
+              den Sperrbildschirm prüfen kann. 4943g: no description, no
+              subtitle under the row. */}
+          <NotifGroup title={t("settings.notifTestTitle")}>
+            <ActionRow
+              icon={<Send size={18} aria-hidden="true" />}
+              iconTone="accent"
+              title={t("settings.notifTestRowTitle")}
+              actionLabel={testRunning ? t("settings.notifTestActionRunning") : t("settings.notifTestAction")}
+              actionAriaLabel={t("settings.notifTestActionAria")}
+              actionVariant="primary"
+              onAction={() => { void runTest(); }}
+              disabled={!masterOn || testableKinds.length === 0 || testRunning}
+              // 4943g: no line under the row — the notice below says why it is off.
+            />
+
+            {/* Stand des Tests. `aria-live`, damit Screenreader den Wechsel
+                (Countdown → raus → angekommen) vorlesen, ohne dass der Nutzer
+                suchen muss. */}
+            <div aria-live="polite" className="p-3 empty:sr-only">
+              {test.phase === "armed" && (
+                <StatusCard
+                  tone="accent"
+                  icon={<Hourglass size={18} aria-hidden="true" />}
+                  title={t("settings.notifTestArmedTitle")}
+                  description={t("settings.notifTestArmedDesc", {
+                    seconds: test.secondsLeft,
+                    type: testKindLabel(test.kind),
+                  })}
+                />
+              )}
+              {test.phase === "sent" && (
+                <StatusCard
+                  tone="accent"
+                  icon={<BellRing size={18} aria-hidden="true" />}
+                  title={t("settings.notifTestSentTitle")}
+                  description={t("settings.notifTestSentDesc", { type: testKindLabel(test.kind) })}
+                />
+              )}
+              {test.phase === "arrived" && (
+                <StatusCard
+                  tone="accent"
+                  icon={<CheckCircle2 size={18} aria-hidden="true" />}
+                  title={t("settings.notifTestArrivedTitle")}
+                  description={
+                    test.appVisible
+                      ? t("settings.notifTestArrivedDesc", { type: testKindLabel(test.kind) })
+                      : t("settings.notifTestArrivedClosedDesc", { type: testKindLabel(test.kind) })
+                  }
+                />
+              )}
+              {test.phase === "error" && (
+                <StatusCard
+                  tone="danger"
+                  icon={<AlertTriangle size={18} aria-hidden="true" />}
+                  title={t("settings.notifTestErrorTitle")}
+                  description={testErrorText(test.reason)}
+                />
+              )}
+            </div>
+
+            {/* Die drei Fälle, in denen ein Test NICHTS zeigen würde — vorher
+                sagen, statt den Nutzer raten zu lassen, ob etwas kaputt ist. */}
+            {(!masterOn || testableKinds.length === 0 || quietNow) && (
             <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted">
-                {t("settings.notifTestDesc", { seconds: Math.round(TEST_NOTIFICATION_DELAY_MS / 1000) })}
-              </p>
-
-              <ActionRow
-                icon={<Send size={18} aria-hidden="true" />}
-                iconTone="accent"
-                title={t("settings.notifTestRowTitle")}
-                subtitle={t("settings.notifTestRowSubtitle", {
-                  seconds: Math.round(TEST_NOTIFICATION_DELAY_MS / 1000),
-                })}
-                actionLabel={testRunning ? t("settings.notifTestActionRunning") : t("settings.notifTestAction")}
-                actionAriaLabel={t("settings.notifTestActionAria")}
-                actionVariant="primary"
-                onAction={() => { void runTest(); }}
-                disabled={!masterOn || testableKinds.length === 0 || testRunning}
-                disabledHint={
-                  !masterOn
-                    ? t("settings.notifTestPushOff")
-                    : testableKinds.length === 0
-                      ? t("settings.notifTestAllOff")
-                      : undefined
-                }
-              />
-
-              {/* Stand des Tests. `aria-live`, damit Screenreader den Wechsel
-                  (Countdown → raus → angekommen) vorlesen, ohne dass der Nutzer
-                  suchen muss. */}
-              <div aria-live="polite">
-                {test.phase === "armed" && (
-                  <StatusCard
-                    tone="accent"
-                    icon={<Hourglass size={18} aria-hidden="true" />}
-                    title={t("settings.notifTestArmedTitle")}
-                    description={t("settings.notifTestArmedDesc", {
-                      seconds: test.secondsLeft,
-                      type: testKindLabel(test.kind),
-                    })}
-                  />
-                )}
-                {test.phase === "sent" && (
-                  <StatusCard
-                    tone="accent"
-                    icon={<BellRing size={18} aria-hidden="true" />}
-                    title={t("settings.notifTestSentTitle")}
-                    description={t("settings.notifTestSentDesc", { type: testKindLabel(test.kind) })}
-                  />
-                )}
-                {test.phase === "arrived" && (
-                  <StatusCard
-                    tone="accent"
-                    icon={<CheckCircle2 size={18} aria-hidden="true" />}
-                    title={t("settings.notifTestArrivedTitle")}
-                    description={
-                      test.appVisible
-                        ? t("settings.notifTestArrivedDesc", { type: testKindLabel(test.kind) })
-                        : t("settings.notifTestArrivedClosedDesc", { type: testKindLabel(test.kind) })
-                    }
-                  />
-                )}
-                {test.phase === "error" && (
-                  <StatusCard
-                    tone="danger"
-                    icon={<AlertTriangle size={18} aria-hidden="true" />}
-                    title={t("settings.notifTestErrorTitle")}
-                    description={testErrorText(test.reason)}
-                  />
-                )}
-              </div>
-
-              {/* Die drei Fälle, in denen ein Test NICHTS zeigen würde — vorher
-                  sagen, statt den Nutzer raten zu lassen, ob etwas kaputt ist. */}
               {!masterOn && (
                 <NoticeBox tone="warning">{t("settings.notifTestPushOff")}</NoticeBox>
               )}
               {masterOn && testableKinds.length === 0 && (
-                <NoticeBox tone="warning">{t("settings.notifTestAllOff")}</NoticeBox>
+                <NoticeBox tone="warning">{t("settings.notifTestAllOffNotifyOn")}</NoticeBox>
               )}
               {masterOn && quietNow && (
                 <NoticeBox tone="info" icon={<Moon size={16} aria-hidden="true" />}>
@@ -634,180 +609,150 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
                 </NoticeBox>
               )}
             </div>
-          </CollapsibleSection>
+            )}
+          </NotifGroup>
 
-          {/* 746 (B5): Per-Typ-Schalter — steuert, ob bei geschlossener App eine
-                Benachrichtigung für Kontakt-Anfragen / Termine / Aufgaben / Listen
-                erscheint. Gesperrt, wenn der Master-Schalter aus ist. */}
-          <CollapsibleSection
-            variant="card"
-            title={t("settings.notifTypesTitle")}
-            leading={<SectionTile icon={BellRing} tone="teal" />}
-            isOpen={openSection === "types"}
-            onToggle={() => toggleSection("types")}
-          >
-            <div className={`p-3 space-y-3 ${masterOn ? "" : "opacity-60"}`}>
-              <p className="text-xs text-fg-muted">{t("settings.notifTypesDesc")}</p>
-              {typeItems.map(({ key, label, desc }) => (
+          {/* 4943g: „Benachrichtigen bei" — messages and calls (moved down from
+              Grundeinstellungen, guardian-lockable, not dimmed by the master),
+              then the per-type switches (746 B5: whether a notification
+              appears while the app is closed; locked while the master is off). */}
+          <NotifGroup title={t("settings.notifNotifyOnTitle")}>
+            {channelItems.map(({ key, label }) => (
+              <div key={key} className="p-3">
                 <SettingRow
-                  key={key}
                   title={label}
-                  description={desc}
+                  checked={effectiveChecked(key)}
+                  onChange={() => toggleNotif(key)}
+                  disabled={notifLocked}
+                />
+              </div>
+            ))}
+            <GuardianLockNotice kategorie="notifications" className="p-3" />
+            {typeItems.map(({ key, label }) => (
+              <div key={key} className={`p-3 ${masterOn ? "" : "opacity-60"}`}>
+                <SettingRow
+                  title={label}
                   checked={notif[key]}
                   onChange={() => toggleNotif(key)}
                   disabled={!masterOn}
                 />
-              ))}
-              {/* 3328k: answer a contact request in its notice — default off (Aras 3328j). */}
+              </div>
+            ))}
+            {/* 3328k: answer a contact request in its notice — default off (Aras 3328j). */}
+            <div className={`p-3 ${masterOn ? "" : "opacity-60"}`}>
               <SettingRow
                 title={t("settings.notifRequestActions")}
-                description={t("settings.notifRequestActionsDesc")}
                 checked={notif.requestActions}
                 onChange={() => toggleNotif("requestActions")}
                 disabled={!masterOn || !notif.contact}
               />
             </div>
-          </CollapsibleSection>
+          </NotifGroup>
 
           {/* 510l: Aufgaben-Benachrichtigungen — die Auslöser, gesperrt wenn der
-                Master-Schalter aus ist. */}
-          <CollapsibleSection
-            variant="card"
-            title={t("settings.notifTaskTriggersTitle")}
-            leading={<SectionTile icon={ListChecks} tone="blue" />}
-            isOpen={openSection === "triggers"}
-            onToggle={() => toggleSection("triggers")}
-          >
-            <div className={`p-3 space-y-3 ${masterOn ? "" : "opacity-60"}`}>
-              <p className="text-xs text-fg-muted">{t("settings.notifTaskTriggersDesc")}</p>
-              {visibleTriggerItems.map(({ key, label, desc }) => (
+              Master-Schalter aus ist. Children see the reduced list (FSK hard
+              lock) without a hint line (4943g). */}
+          <NotifGroup title={t("settings.notifTaskTriggersTitle")}>
+            {visibleTriggerItems.map(({ key, label }) => (
+              <div key={key} className={`p-3 ${masterOn ? "" : "opacity-60"}`}>
                 <SettingRow
-                  key={key}
                   title={label}
-                  description={desc}
                   checked={triggers[key]}
                   onChange={() => toggleTrigger(key)}
                   disabled={!masterOn}
                 />
-              ))}
-              {/* Support #101: Der tägliche Anstupser (11 Uhr, einer je offener
-                  Aufgabe) wurde ungefragt geplant — es gab keinen Schalter, mit
-                  dem man ihn hätte einschalten ODER abstellen können. Jetzt
-                  liegt er hier, Default aus. */}
+              </div>
+            ))}
+            {/* Support #101: Der tägliche Anstupser (11 Uhr, einer je offener
+                Aufgabe) — Default aus. */}
+            <div className={`p-3 ${masterOn ? "" : "opacity-60"}`}>
               <SettingRow
-                title={t("settings.notifTaskNudges")}
-                description={t("settings.notifTaskNudgesDesc")}
+                title={t("settings.notifTaskNudgesDaily")}
                 checked={notif.taskNudges}
                 onChange={toggleTaskNudges}
                 disabled={!masterOn}
               />
-              {child && (
-                <p className="text-xs text-fg-muted">{t("settings.notifTaskTriggersChildHint")}</p>
-              )}
             </div>
-          </CollapsibleSection>
+          </NotifGroup>
 
-          {/* 510l: Inhalts-Einstellungen — Anruf-Name + (nur FSK-18) Chat-Vorschau. */}
-          <CollapsibleSection
-            variant="card"
-            title={t("settings.notifContentTitle")}
-            leading={<SectionTile icon={MessageSquare} tone="amber" />}
-            isOpen={openSection === "content"}
-            onToggle={() => toggleSection("content")}
-          >
-            <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted">{t("settings.notifContentDesc")}</p>
-
-              {/* Anruf-Name bleibt EIN Schalter (an/aus). */}
+          {/* 510l: Inhalts-Einstellungen — Anruf-Name, Termin-Name, Widget,
+              (nur FSK-18) Chat-Vorschau. */}
+          <NotifGroup title={t("settings.notifContentTitle")}>
+            {/* Anruf-Name bleibt EIN Schalter (an/aus). */}
+            <div className="p-3">
               <SettingRow
-                title={t("settings.notifContentCallerName")}
-                description={t("settings.notifContentCallerNameDesc")}
+                title={t("settings.notifContentCallerNameShow")}
                 checked={content.caller_name}
                 onChange={toggleCallerName}
               />
+            </div>
 
-              {/* Termin-Name in der Erinnerung. Eigener Schalter, NICHT an die
-                  Chat-Vorschau gekoppelt: Der Termin ist eigener Inhalt und
-                  liegt schon auf dem Gerät — es läuft nichts über Google, darum
-                  auch keine FSK-Schranke. Default aus (Aras-Entscheidung). */}
+            {/* Termin-Name in der Erinnerung. Eigener Schalter, NICHT an die
+                Chat-Vorschau gekoppelt: Der Termin ist eigener Inhalt und
+                liegt schon auf dem Gerät — es läuft nichts über Google, darum
+                auch keine FSK-Schranke. Default aus (Aras-Entscheidung). */}
+            <div className="p-3">
               <SettingRow
                 title={t("settings.notifContentReminderTitle")}
-                description={t("settings.notifContentReminderTitleDesc")}
                 checked={notif.reminderTitle}
                 onChange={() => toggleNotif("reminderTitle")}
               />
+            </div>
 
-              {/* 2944d #13: Namen im Alltag-Widget (nur Android-Hülle, nur dort
-                  gibt es das Widget). Default aus (Aras-Entscheidung). Beim Kind
-                  mit vom Verwalter festgelegten Benachrichtigungen gesperrt. */}
-              {hasTauriAndroidShell() && (
+            {/* 2944d #13: Namen im Alltag-Widget (nur Android-Hülle, nur dort
+                gibt es das Widget). Default aus (Aras-Entscheidung). Beim Kind
+                mit vom Verwalter festgelegten Benachrichtigungen gesperrt. */}
+            {hasTauriAndroidShell() && (
+              <div className="p-3">
                 <SettingRow
                   title={t("settings.notifContentWidgetTitles")}
-                  description={t("settings.notifContentWidgetTitlesDesc")}
                   checked={notif.widgetTitles && !(child && notifLocked)}
                   onChange={() => toggleNotif("widgetTitles")}
                   disabled={child && notifLocked}
                 />
-              )}
+              </div>
+            )}
 
-              {/* 459h: Chat-Vorschau-Auswahl (sender/full → über Google) NUR für
-                  FSK-18-Konten. Alle anderen sehen sie gar nicht und bleiben auf
-                  der zuverlässig-anonymen „Neue Nachricht". */}
-              {canRevealChat && (
-                <div className="space-y-2 pt-1 border-t border-line">
-                  <div>
-                    <div className="text-sm font-medium text-fg">{t("settings.notifChatPreviewTitle")}</div>
-                    <p className="text-xs text-fg-muted mt-0.5">{t("settings.notifChatPreviewDesc")}</p>
-                  </div>
-                  <RadioCardGroup
-                    options={chatPreviewOptions}
-                    value={content.chat_preview}
-                    onChange={chooseChatPreview}
-                    ariaLabel={t("settings.notifChatPreviewTitle")}
-                  />
-                  <NoticeBox tone="warning" icon={<ShieldAlert size={16} aria-hidden="true" />}>
-                    {t("settings.notifContentForensicHint")}
-                  </NoticeBox>
-                </div>
-              )}
-            </div>
-          </CollapsibleSection>
+            {/* 459h: Chat-Vorschau-Auswahl (sender/full → über Google) NUR für
+                FSK-18-Konten. Alle anderen sehen sie gar nicht und bleiben auf
+                der zuverlässig-anonymen „Neue Nachricht". */}
+            {canRevealChat && (
+              <div className="p-3 space-y-2">
+                <SelectField
+                  label={t("settings.notifChatPreviewShows")}
+                  options={chatPreviewOptions}
+                  value={content.chat_preview}
+                  onChange={chooseChatPreview}
+                />
+                <NoticeBox tone="warning" icon={<ShieldAlert size={16} aria-hidden="true" />}>
+                  {t("settings.notifContentForensicHint")}
+                </NoticeBox>
+              </div>
+            )}
+          </NotifGroup>
 
-          {/* 510l: Ruhezeiten — der bestehende Editor sitzt im Karten-Inhalt
-                (kein kanonischer Ersatz für den Zeitfenster-Editor). */}
-          <CollapsibleSection
-            variant="card"
-            title={t("settings.quietHoursTitle")}
-            leading={<SectionTile icon={Moon} tone="indigo" />}
-            isOpen={openSection === "quiet"}
-            onToggle={() => toggleSection("quiet")}
-          >
-            <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted">{t("settings.quietHoursDesc")}</p>
-              <QuietHoursEditor
-                value={quiet}
-                onChange={(next) => { setQuiet(next); saveQuietHours(next); }}
-                t={t}
-              />
-              {/* 989: Hinweis kommt aus dem gemeinsamen Baustein (mit Namen des
-                  Verwalters); die Fenster darunter bleiben schreibgeschützt. */}
-              <GuardianLockNotice kategorie="quiet_hours" />
-              {guardianQuiet && guardianQuiet.enabled && guardianQuiet.windows.length > 0 && (
-                <>
-                  <SettingsCard padding="md">
-                    <ul className="space-y-1.5">
-                      {guardianQuiet.windows.map((w) => (
-                        <li key={w.id} className="text-sm text-fg">
-                          <span className="font-medium">{w.label || t("settings.quietHoursUnnamed")}</span>
-                          <span className="text-fg-muted"> · {w.start}–{w.end} · {w.days.map((d) => t("settings.quietDaysShort").split(",")[d]).join(" ")}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </SettingsCard>
-                </>
-              )}
-            </div>
-          </CollapsibleSection>
+          {/* 510l/4943g: Ruhezeiten — the editor brings its own rows (switch,
+              one section per window, the add row) into this one card. */}
+          <NotifGroup title={t("settings.quietHoursTitle")}>
+            <QuietHoursEditor
+              value={quiet}
+              onChange={(next) => { setQuiet(next); saveQuietHours(next); }}
+              t={t}
+            />
+            {/* 989: Hinweis kommt aus dem gemeinsamen Baustein (mit Namen des
+                Verwalters); die Fenster darunter bleiben schreibgeschützt. */}
+            <GuardianLockNotice kategorie="quiet_hours" className="p-3" />
+            {guardianQuiet && guardianQuiet.enabled && guardianQuiet.windows.length > 0 && (
+              <ul className="p-3 space-y-1.5">
+                {guardianQuiet.windows.map((w) => (
+                  <li key={w.id} className="text-sm text-fg">
+                    <span className="font-medium">{w.label || t("settings.quietHoursUnnamed")}</span>
+                    <span className="text-fg-muted"> · {w.start}–{w.end} · {w.days.map((d) => t("settings.quietDaysShort").split(",")[d]).join(" ")}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </NotifGroup>
 
         </div>
       </div>
@@ -821,5 +766,15 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
         onConfirm={applyConfirm}
       />
     </div>
+  );
+}
+
+/** 4943g: group head (h3, MenuGroup pattern) + ONE card, rows divided. */
+function NotifGroup({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section>
+      <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{title}</h3>
+      <SettingsCard padding="none" className="divide-y divide-line/60">{children}</SettingsCard>
+    </section>
   );
 }

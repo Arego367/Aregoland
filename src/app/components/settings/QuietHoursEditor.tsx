@@ -1,5 +1,6 @@
-import { Plus, Trash2, Moon } from "lucide-react";
-import Toggle from "../Toggle";
+import { useState } from "react";
+import { Check, Plus, Trash2 } from "lucide-react";
+import SettingRow from "../SettingRow";
 import Button from "../Button";
 import type { QuietHoursSettings, QuietWindow } from "@/app/lib/quiet-hours";
 import TextField from "../TextField";
@@ -10,6 +11,12 @@ import MultiSelect from "../MultiSelect";
  * eigenen Benachrichtigungs-Einstellungen (NotificationsTab) und beim Verwalter,
  * der die Ruhezeiten fürs Kind setzt (FamilyTab). Reine kontrollierte
  * Komponente — der Aufrufer hält den Zustand und speichert/sendet bei onChange.
+ *
+ * 4943g: The editor renders ROWS of a card (switch row, one section per time
+ * window, the add row) separated by `divide-y` — the caller supplies the card.
+ * No moon tile, no explanation sentences, no empty-state sentence. „Zeitfenster
+ * hinzufügen" opens a name field with a tick; only the tick (or Enter) creates
+ * the window, with the defaults 22:00–07:00, every day.
  */
 
 function newId(): string {
@@ -40,37 +47,34 @@ export default function QuietHoursEditor({ value, onChange, disabled, t }: Quiet
   const removeWindow = (id: string) =>
     onChange({ ...value, windows: value.windows.filter((w) => w.id !== id) });
 
-  const addWindow = () =>
+  // 4943g: the name comes first; only the tick creates the window.
+  const [adding, setAdding] = useState(false);
+  const [draftName, setDraftName] = useState("");
+  const addWindow = () => {
     onChange({
       ...value,
       windows: [
         ...value.windows,
-        { id: newId(), label: "", start: "22:00", end: "07:00", days: [0, 1, 2, 3, 4, 5, 6] },
+        { id: newId(), label: draftName.trim(), start: "22:00", end: "07:00", days: [0, 1, 2, 3, 4, 5, 6] },
       ],
     });
+    setAdding(false);
+    setDraftName("");
+  };
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className={`p-2 rounded-lg ${value.enabled ? "bg-icon-indigo-soft text-icon-indigo" : "bg-surface-2 text-fg-muted"}`}>
-            <Moon size={18} aria-hidden="true" />
-          </div>
-          <div>
-            <div className="font-medium text-sm text-fg">{t("settings.quietHoursEnable")}</div>
-            <div className="text-xs text-fg-muted">{t("settings.quietHoursEnableDesc")}</div>
-          </div>
-        </div>
-        <Toggle checked={value.enabled} onChange={() => setEnabled(!value.enabled)} disabled={disabled} aria-label={t("settings.quietHoursEnable")} />
+    <div className="divide-y divide-line/60">
+      <div className="p-3">
+        <SettingRow
+          title={t("settings.quietHoursEnable")}
+          checked={value.enabled}
+          onChange={() => setEnabled(!value.enabled)}
+          disabled={disabled}
+        />
       </div>
 
-      {value.enabled && (
-        <div className={`space-y-3 ${disabled ? "opacity-50" : ""}`}>
-          {value.windows.length === 0 && (
-            <p className="text-xs text-fg-muted px-1">{t("settings.quietHoursEmpty")}</p>
-          )}
-          {value.windows.map((w) => (
-            <div key={w.id} className="rounded-xl border border-line bg-surface-2 p-3 space-y-3">
+      {value.enabled && value.windows.map((w) => (
+            <div key={w.id} className={`p-3 space-y-3 ${disabled ? "opacity-50" : ""}`}>
               <div className="flex items-center gap-2">
                 <TextField
                   value={w.label}
@@ -135,12 +139,39 @@ export default function QuietHoursEditor({ value, onChange, disabled, t }: Quiet
                 summary={t("settings.quietHoursDaysSummary", { count: w.days.length, total: dayShort.length })}
               />
             </div>
-          ))}
+      ))}
 
-          <Button variant="secondary" size="sm" onClick={addWindow} disabled={disabled}>
-            <Plus size={16} aria-hidden="true" />
-            {t("settings.quietHoursAdd")}
-          </Button>
+      {value.enabled && (
+        <div className={`p-3 ${disabled ? "opacity-50" : ""}`}>
+          {adding ? (
+            <div className="flex items-center gap-2">
+              <TextField
+                value={draftName}
+                disabled={disabled}
+                onChange={setDraftName}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addWindow(); } }}
+                placeholder={t("settings.quietHoursLabelPlaceholder")}
+                ariaLabel={t("settings.quietHoursLabelAria")}
+                size="sm"
+                className="flex-1 min-w-0"
+                autoFocus
+              />
+              <Button
+                variant="primary"
+                size="icon"
+                onClick={addWindow}
+                disabled={disabled}
+                aria-label={t("settings.quietHoursSave")}
+              >
+                <Check size={18} aria-hidden="true" />
+              </Button>
+            </div>
+          ) : (
+            <Button variant="secondary" size="sm" onClick={() => setAdding(true)} disabled={disabled}>
+              <Plus size={16} aria-hidden="true" />
+              {t("settings.quietHoursAdd")}
+            </Button>
+          )}
         </div>
       )}
     </div>

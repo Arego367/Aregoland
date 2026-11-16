@@ -64,7 +64,18 @@ async function openCard(page: Page, title: string): Promise<void> {
   await expect(header).toHaveAttribute('aria-expanded', 'true');
 }
 
-/** Die vier Grund-Schalter der Benachrichtigungen (role=switch). */
+/**
+ * 4943g: Benachrichtigungen has no collapsible cards any more — every group
+ * stands open under its head (h3). This only checks the head is there.
+ */
+async function seeGroup(page: Page, title: string): Promise<void> {
+  await expect(page.locator(`${HOST} h3`, { hasText: title }).first()).toBeVisible();
+}
+
+/**
+ * Die vier Grund-Schalter der Benachrichtigungen (role=switch). 4943g: in page
+ * order push, sounds (Grundeinstellungen), messages, calls (Benachrichtigen bei).
+ */
 function switches(page: Page) {
   return page.locator(`${HOST} [role="switch"]`);
 }
@@ -72,7 +83,7 @@ function switches(page: Page) {
 test.describe('Verwalter-Sperre — Benachrichtigungen', () => {
   test('gesetzt: sichtbar, gesperrt, mit Namen des Verwalters', async ({ page }) => {
     await mount(page, { screen: 'notifications', child: true, locked: true });
-    await openCard(page, 'Grundeinstellungen');
+    await seeGroup(page, 'Grundeinstellungen');
 
     const text = await shownText(page);
     // Der Hinweis steht da — mit dem Namen aus dem lokalen Kontakt-Eintrag.
@@ -96,11 +107,12 @@ test.describe('Verwalter-Sperre — Benachrichtigungen', () => {
 
     // Ein Tipp auf den gesperrten Schalter ändert nichts (kein still
     // verschluckter Klick, der den Wert doch umlegt).
-    await basics.nth(1).click({ force: true });
-    await expect(basics.nth(1)).toHaveAttribute('aria-checked', 'true');
+    // 4943g: nth(2) is „Nachrichten" (set to true by the guardian).
+    await basics.nth(2).click({ force: true });
+    await expect(basics.nth(2)).toHaveAttribute('aria-checked', 'true');
 
     // Ruhezeiten: eigener Hinweis in seiner eigenen Karte, ebenfalls mit Namen.
-    await openCard(page, 'Ruhezeiten');
+    await seeGroup(page, 'Ruhezeiten');
     const quietText = await shownText(page);
     expect(quietText).toContain('Dein Verwalter hat Ruhezeiten für dich festgelegt.');
     expect(quietText).toContain(`Eingestellt von ${GUARDIAN_NAME}.`);
@@ -108,7 +120,7 @@ test.describe('Verwalter-Sperre — Benachrichtigungen', () => {
 
   test('nicht gesetzt: Seite wie bisher — kein Hinweis, nichts gesperrt', async ({ page }) => {
     await mount(page, { screen: 'notifications', child: true, locked: false });
-    await openCard(page, 'Grundeinstellungen');
+    await seeGroup(page, 'Grundeinstellungen');
 
     const text = await shownText(page);
     expect(text).not.toContain('Eingestellt von');
@@ -118,7 +130,7 @@ test.describe('Verwalter-Sperre — Benachrichtigungen', () => {
 
   test('Erwachsener: nie eine Verwalter-Sperre', async ({ page }) => {
     await mount(page, { screen: 'notifications', child: false, locked: true });
-    await openCard(page, 'Grundeinstellungen');
+    await seeGroup(page, 'Grundeinstellungen');
 
     const text = await shownText(page);
     expect(text).not.toContain('Eingestellt von');
@@ -127,7 +139,7 @@ test.describe('Verwalter-Sperre — Benachrichtigungen', () => {
 
   test('ab FSK 12 fällt die Sperre (987)', async ({ page }) => {
     await mount(page, { screen: 'notifications', child: true, locked: true, fsk: 12 });
-    await openCard(page, 'Grundeinstellungen');
+    await seeGroup(page, 'Grundeinstellungen');
 
     const text = await shownText(page);
     expect(text).not.toContain('Eingestellt von');
@@ -136,7 +148,7 @@ test.describe('Verwalter-Sperre — Benachrichtigungen', () => {
 
   test('unbekannter Verwalter: „dein Verwalter" statt einer Kennung', async ({ page }) => {
     await mount(page, { screen: 'notifications', child: true, locked: true, guardianKnown: false });
-    await openCard(page, 'Grundeinstellungen');
+    await seeGroup(page, 'Grundeinstellungen');
 
     const text = await shownText(page);
     expect(text).toContain('Eingestellt von deinem Verwalter.');
@@ -236,7 +248,7 @@ test.describe('Verwalter-Sperre — Flächen ohne bisherigen Schalter', () => {
 test.describe('Barrierefreiheit an den gesperrten Flächen (R5)', () => {
   test('jedes Bedien-Element hat einen Namen, Tap-Ziele ≥ 44 px', async ({ page }) => {
     await mount(page, { screen: 'notifications', child: true, locked: true });
-    await openCard(page, 'Grundeinstellungen');
+    await seeGroup(page, 'Grundeinstellungen');
 
     const problems = await page.evaluate((sel) => {
       const root = document.querySelector(sel);

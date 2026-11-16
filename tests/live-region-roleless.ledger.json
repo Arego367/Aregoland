@@ -388,26 +388,26 @@
     },
     {
       "file": "src/app/components/settings/NotificationsTab.tsx",
-      "key": "a301d67bf4bc",
+      "key": "533fbd7eeae6",
       "snippet": "deadText && ( <NoticeBox tone={deadReason === \"no-wake-channel\" ? \"warning\" : \"danger\"} icon={<BellRing size={16} aria-hidden=\"true\" />} > …",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
       "file": "src/app/components/settings/NotificationsTab.tsx",
-      "key": "182de33eb223",
-      "snippet": "masterOn && notif.calls && fsiMissing && ( <NoticeBox tone=\"warning\" icon={<PhoneCall size={16} aria-hidden=\"true\" />}> <div className=\"spa…",
+      "key": "15bc6a918bc6",
+      "snippet": "masterOn && notif.calls && fsiMissing && ( <div className=\"p-3\"> <NoticeBox tone=\"warning\" icon={<PhoneCall size={16} aria-hidden=\"true\" />…",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
       "file": "src/app/components/settings/NotificationsTab.tsx",
-      "key": "c84856f19579",
-      "snippet": "batteryUnrestricted === false && ( <NoticeBox tone=\"warning\" icon={<BatteryWarning size={16} aria-hidden=\"true\" />}> <div className=\"space-…",
+      "key": "8308da002164",
+      "snippet": "batteryUnrestricted === false && ( <div className=\"p-3\"> <NoticeBox tone=\"warning\" icon={<BatteryWarning size={16} aria-hidden=\"true\" />}> …",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
       "file": "src/app/components/settings/NotificationsTab.tsx",
-      "key": "4c8076d03ec2",
-      "snippet": "batteryUnrestricted === true && ( <NoticeBox tone=\"info\" icon={<CheckCircle2 size={16} aria-hidden=\"true\" />}> {t(\"settings.notifBatteryDon…",
+      "key": "baf28bdd6a37",
+      "snippet": "batteryUnrestricted === true && ( <div className=\"p-3\"> <NoticeBox tone=\"info\" icon={<CheckCircle2 size={16} aria-hidden=\"true\" />}> {t(\"se…",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
@@ -418,8 +418,8 @@
     },
     {
       "file": "src/app/components/settings/NotificationsTab.tsx",
-      "key": "f59322fc6fcb",
-      "snippet": "masterOn && testableKinds.length === 0 && ( <NoticeBox tone=\"warning\">{t(\"settings.notifTestAllOff\")}</NoticeBox> )",
+      "key": "dc9a90835e06",
+      "snippet": "masterOn && testableKinds.length === 0 && ( <NoticeBox tone=\"warning\">{t(\"settings.notifTestAllOffNotifyOn\")}</NoticeBox> )",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
