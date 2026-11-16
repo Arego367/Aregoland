@@ -1728,7 +1728,7 @@ function ReminderRowsField({ rows, onChange, readOnly, wantsDue }: {
               value={minutesToHHMM(r.minutes)}
               onChange={(next) => patch(r.key, { minutes: hhmmToMinutes(next) })}
               disabled={readOnly}
-              className="w-24 shrink-0"
+              className="w-28 shrink-0"
             />
             {!readOnly && (
               <Button

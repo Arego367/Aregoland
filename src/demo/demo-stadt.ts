@@ -359,12 +359,20 @@ export interface StadtAufgabe {
   erledigt?: boolean;
   vorTagen: number;
   notiz?: string;
+  /**
+   * 4699al (card 0.1.119): the group it was made in — a group task carries
+   * its group and its maker, so a member sees tasks of others in the group
+   * (P138, P145) beside his own.
+   */
+  kreis?: string;
 }
 
 export const STADT_AUFGABEN: StadtAufgabe[] = [
-  { titel: "Zimmer aufräumen", von: "leonie", mit: ["leonie", "paul"], vorTagen: 3 },
-  { titel: "Hausaufgaben Mathe", von: "jonas", mit: ["jonas", "paul"], erledigt: true, vorTagen: 1 },
-  { titel: "Turnbeutel packen", von: "leonie", mit: ["leonie", "ella"], vorTagen: 1 },
+  { titel: "Zimmer aufräumen", von: "leonie", mit: ["leonie", "paul"], vorTagen: 3, kreis: "brandt" },
+  { titel: "Hausaufgaben Mathe", von: "jonas", mit: ["jonas", "paul"], erledigt: true, vorTagen: 1, kreis: "brandt" },
+  { titel: "Turnbeutel packen", von: "leonie", mit: ["leonie", "ella"], vorTagen: 1, kreis: "brandt" },
+  { titel: "Müll rausbringen", von: "jonas", mit: ["jonas", "paul"], vorTagen: 2, kreis: "brandt" },
+  { titel: "Fahrradhelm suchen", von: "leonie", mit: ["leonie", "jonas", "ella"], erledigt: true, vorTagen: 2, kreis: "brandt" },
   { titel: "Kuchenrezept an Sabrina schicken", von: "leonie", mit: ["leonie", "sabrina"], vorTagen: 5 },
   { titel: "Theorieprüfung anmelden", von: "kerem", mit: ["kerem", "defne"], erledigt: true, vorTagen: 9 },
   { titel: "Fahrrad zur Werkstatt", von: "elif", mit: ["elif", "kerem"], vorTagen: 4 },

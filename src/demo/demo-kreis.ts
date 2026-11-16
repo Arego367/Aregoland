@@ -241,6 +241,8 @@ export function task(
     description?: string;
     /** 4698 (0.1.119): the group it belongs to — a group task carries it, never derived from its people. */
     groupId?: string | null;
+    /** 4699al: who made it, when that is not me — then it is somebody else's task here. */
+    invitedBy?: string;
   } = {},
 ): Record<string, unknown> | null {
   if (!members) return null;
@@ -256,6 +258,7 @@ export function task(
     ...(opts.listId ? { listId: opts.listId } : {}),
     ...(opts.description ? { description: opts.description } : {}),
     ...(opts.groupId ? { groupId: opts.groupId } : {}),
+    ...(opts.invitedBy ? { invitedBy: opts.invitedBy } : {}),
     ...(members.length
       ? {
           invitedMembers: members.map((m) => ({

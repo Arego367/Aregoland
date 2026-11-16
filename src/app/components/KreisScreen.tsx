@@ -552,6 +552,9 @@ function dayOfMonthLabel(day: string): string {
 const EMPTY_CIRCLE_GROUP_STATES: CircleGroupStates = { states: new Map(), nextChangeAt: null };
 const EMPTY_CIRCLE_GROUP_LINES: { lines: Map<string, CircleSendingLine[]>; nextChangeAt: number | null } = { lines: new Map(), nextChangeAt: null };
 
+/** 4699aj: the area page open when Kreis was left for Alltag (one per app run). */
+let rememberedAreaPage: { groupId: string; area: GroupAreaKey } | null = null;
+
 export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onRetryInvite, onOpenGroupProfile, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onOpenFamily, onLinkGuardian, onStartGroupCall, onRemoveGroup, onGroupMetaUpdated, initialOpenGroupId = null, onInitialOpenGroupConsumed, initialOpenKids = false, onInitialOpenKidsConsumed, initialFoodOffer = null, onInitialFoodOfferConsumed, initialRecipeShare = null, onInitialRecipeShareConsumed, initialBringList = null, onInitialBringListConsumed, onOpenGroupChange }: KreisScreenProps) {
   const { t } = useTranslation();
   // 3110: „Kinder" / „Deine Familie" öffnet als eigenes Fenster.
@@ -1605,7 +1608,14 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // stands in place of the group window, under the same head.
   const [timetablePage, setTimetablePage] = useState<TimetablePageOpen | null>(null);
   // 4698 (0.1.119): the page behind an area card's gear.
-  const [areaPage, setAreaPage] = useState<{ groupId: string; area: GroupAreaKey } | null>(null);
+  // 4699aj: an entry opened from an area page goes through Alltag and back —
+  // the way home lands on that page again, not on the group card.
+  const [areaPage, setAreaPageState] = useState<{ groupId: string; area: GroupAreaKey } | null>(() =>
+    initialOpenGroupId && rememberedAreaPage?.groupId === initialOpenGroupId ? rememberedAreaPage : null);
+  const setAreaPage = (next: { groupId: string; area: GroupAreaKey } | null) => {
+    rememberedAreaPage = next;
+    setAreaPageState(next);
+  };
   const [taskPlaces, setTaskPlaces] = useState(loadTaskPlaces);
   useEffect(() => {
     const reload = () => setTaskPlaces(loadTaskPlaces());

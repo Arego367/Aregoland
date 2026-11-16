@@ -109,6 +109,9 @@ export async function seedStadt(id: string): Promise<void> {
     aufgaben.push(task(a.titel, await ausMeinerSicht(a.mit), {
       done: a.erledigt, createdDaysAgo: a.vorTagen, completedDaysAgo: a.erledigt ? Math.max(0, a.vorTagen - 1) : undefined,
       description: a.notiz,
+      // 4699al: a group task carries its group and, when not mine, its maker.
+      ...(a.kreis && gruppe[a.kreis] ? { groupId: gruppe[a.kreis] } : {}),
+      ...(a.von !== id ? { invitedBy: (await mitglied(a.von)).deviceId } : {}),
     }));
   }
   const listen: Record<string, unknown>[] = [];

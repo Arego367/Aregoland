@@ -197,6 +197,9 @@ import {
   newAttachmentId,
 } from "@/app/lib/group-attachments";
 import { loadHistory, saveHistory, loadPersistedChats, type StoredMessage } from "@/app/lib/chats";
+import { loadGroupMembers } from "@/app/lib/menschen-group-members";
+import { getAccountRoster } from "@/app/lib/account-devices";
+import { onePerPerson } from "@/app/lib/person-picker";
 import { currentGroupId } from "@/app/lib/group-move";
 import { loadSpaces } from "@/app/lib/spaces-domain";
 import { eventShownInAlltag, loadTaskPlaces, TASK_PLACES_EVENT, TASKS_AT_ONCE_DEFAULT } from "@/app/lib/task-places";
@@ -561,6 +564,26 @@ export default function DayView({
       label: resolvePeerLabel(c.deviceId, c.displayName),
     }));
   }, [contactPeople]);
+  /**
+   * 4699aj (card 0.1.119): a saved group task opens with ITS group's members
+   * (one row per person, my own devices out) and the group's line, as „Neue
+   * Aufgabe" from the group — before it offered every contact („3 von 10").
+   */
+  const groupPicker = (groupId: string | undefined): { contacts: ContactPickerEntry[]; hint: string } | null => {
+    if (!groupId) return null;
+    const own = new Set(getAccountRoster().map((d) => d.deviceId));
+    if (myDeviceId) own.add(myDeviceId);
+    const members = loadGroupMembers(groupId).filter((m) => !!m.deviceId && !own.has(m.deviceId));
+    const ids = onePerPerson(members.map((m) => m.deviceId), contactPeople.samePerson);
+    const name = loadPersistedChats().find((c) => c.id === groupId)?.name;
+    return {
+      contacts: ids.map((id) => {
+        const m = members.find((x) => x.deviceId === id)!;
+        return { deviceId: id, displayName: resolvePeerName(id, m.displayName), label: resolvePeerLabel(id, m.displayName) };
+      }),
+      hint: t("day.peopleFromGroup", { name: name ?? t("kreis.areaGroupTasks") }),
+    };
+  };
 
   // Editor-State (1108b) — Bearbeiten via Tap im DayView; Neu-Anlegen öffnet
   // der CalendarScreen als direkte Erstellungs-Maske (Forgejo #53).
@@ -1809,7 +1832,8 @@ export default function DayView({
             lists={taskLists}
             timeBlocks={timeBlocks}
             myDeviceId={myDeviceId}
-            contacts={contactPicker}
+            contacts={groupPicker(editingTask.groupId)?.contacts ?? contactPicker}
+            peopleHint={groupPicker(editingTask.groupId)?.hint ?? t("day.peopleFromContacts")}
             samePerson={contactPeople.samePerson}
             allTasks={tasks}
             calendarEvents={events}
