@@ -18,8 +18,10 @@ import { smokePort } from '../signaling-server/test-port.mjs';
  * co-members had an exception). Lena got „Abwesenheit wurde gemeldet", Jonas'
  * Status-Board stayed at „Keine Abwesenheiten".
  *
- * 6.10 — A adds two Termine in Haus › Termine (for guests too: B has no role
- * here), B holds both; A deletes one with the delete question. SEE: B drops
+ * 6.10 — A holds two Termine for guests too (B has no role here; since 4699y
+ * a new house appointment is for members only, so they are laid as older
+ * guest-visible posts, which stay as they are — Q803), B holds both; A opens
+ * one in the appointment window and deletes it („Löschen", both stages). SEE: B drops
  * it and keeps the other, also after a reload. WHAT WAS BROKEN: the posts
  * merge as a union by id, a deletion never travelled — B kept 3 where A
  * showed 2. B reopens the app every 20 s (`memberTermine`): in this harness
@@ -333,22 +335,29 @@ test('6.10 — a Termin the founder deletes leaves the member', async ({ browser
   test.setTimeout(900_000);
   const { A, B, logs, spaceId } = await setup(browser);
   try {
+    // Two older guest-visible Termine in A's house (written before 4699y).
+    await A.page.evaluate(async ({ id }) => {
+      const all = JSON.parse(localStorage.getItem('aregoland_spaces') || '[]');
+      const sp = all.find((x: { id: string }) => x.id === id);
+      const me = JSON.parse(localStorage.getItem('aregoland_identity') || '{}').deviceId;
+      const now = new Date().toISOString();
+      sp.posts = ['Prüf-Bleibt', 'Prüf-Weg'].map((title, i) => ({
+        id: `post-6-10-${i}`, authorId: me, authorName: 'A', authorRole: 'founder', title, text: '', badge: 'event',
+        pinned: false, public: true, upvotes: [], comments: [], createdAt: now, eventDate: '2026-12-24', eventTime: '', rsvp: {},
+      }));
+      localStorage.setItem('aregoland_spaces', JSON.stringify(all));
+      // As the app's own write (`updateSpace`): the house's version goes up, so B asks for it.
+      const { SpaceVersionStore } = await import('/src/app/lib/gossip.ts');
+      SpaceVersionStore.increment(id, me, 'founder');
+    }, { id: spaceId });
     for (const d of [A, B]) { await d.page.reload(); await openHouse(d.page); }
     await A.page.getByText('Termine', { exact: true }).first().click({ timeout: 15_000 });
-    for (const title of ['Prüf-Bleibt', 'Prüf-Weg']) {
-      await A.page.getByRole('button', { name: 'Termin hinzufügen' }).first().click({ timeout: 15_000 });
-      await A.page.getByLabel('Titel', { exact: true }).last().fill(title);
-      await A.page.getByLabel('Datum', { exact: true }).last().fill('2026-12-24');
-      // The member in this run is still a guest (no role yet): the Termin for guests too.
-      await A.page.getByText('Auch Gäste', { exact: true }).last().click({ timeout: 15_000 });
-      await A.page.getByRole('button', { name: 'Speichern', exact: true }).last().click({ timeout: 15_000 });
-      await expect.poll(() => termine(A.page, spaceId), { timeout: 15_000 }).toContain(title);
-    }
+    await expect.poll(() => termine(A.page, spaceId), { timeout: 15_000 }).toEqual(['Prüf-Bleibt', 'Prüf-Weg']);
     await memberTermine(B, spaceId, ['Prüf-Bleibt', 'Prüf-Weg'], 'the member holds both Termine');
-    // The founder deletes one (the delete question, as in the app).
-    const row = A.page.locator('div', { has: A.page.getByText('Prüf-Weg', { exact: true }) })
-      .filter({ has: A.page.getByRole('button', { name: 'Entfernen', exact: true }) }).last();
-    await row.getByRole('button', { name: 'Entfernen', exact: true }).first().click({ timeout: 15_000 });
+    // The founder opens one in the appointment window and deletes it (4699y).
+    await A.page.getByRole('button', { name: 'Termin Prüf-Weg öffnen' }).first().click({ timeout: 15_000 });
+    await expect(A.page.getByRole('heading', { name: 'Termin bearbeiten' })).toBeVisible({ timeout: 15_000 });
+    await A.page.getByRole('button', { name: 'Löschen', exact: true }).last().click({ timeout: 15_000 });
     for (let i = 0; i < 4 && (await termine(A.page, spaceId)).includes('Prüf-Weg'); i++) {
       const dialog = A.page.getByRole('alertdialog').last();
       const yes = dialog.getByRole('button', { name: /^(Ja, |Löschen$|Entfernen$)/ }).last();

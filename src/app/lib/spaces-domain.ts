@@ -24,7 +24,7 @@ import { loadIdentity } from "@/app/auth/identity";
 import { resolveKnownMemberName, localContactNickname } from "@/app/lib/app-helpers";
 import { fskLevelsFromFloor, normalizeFskLevels, type FskLevel } from "@/app/auth/fsk";
 import type { FounderGoneAction } from "@/app/lib/space-founder-gone";
-import type { RoomTaskAward, ChildScheduleConfig } from "@/app/types";
+import type { RoomTaskAward, ChildScheduleConfig, CalendarEvent, EventReminder } from "@/app/types";
 import { localGuardiansOfChild } from "@/app/lib/space-child-guardians";
 import type { AccountKeySuccession } from "@/app/lib/account-key-lineage";
 import type { SpaceMemberBundle } from "@/app/lib/space-member-bundles";
@@ -611,6 +611,20 @@ export interface SpacePost {
   eventTime?: string;   // HH:mm
   eventLocation?: string;
   rsvp?: Record<string, "yes" | "no" | "maybe">; // deviceId → response
+  /**
+   * 4699y (card 0.1.121, designer 4699v): a house appointment holds what a
+   * group appointment holds — its time window, repetition, reminders, colour,
+   * label (the shapes of `CalendarEvent`). Absent = as every older post: a
+   * start time is one hour, none is all day.
+   */
+  duration?: CalendarEvent["duration"];
+  customDurationMinutes?: number;
+  endDate?: string;
+  rrule?: string;
+  exdates?: string[];
+  reminders?: EventReminder[];
+  color?: string;
+  label?: string;
   /** 4699x (card 0.1.121): a house appointment's people (device ids, one per person). */
   people?: string[];
   /**

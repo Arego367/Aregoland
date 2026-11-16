@@ -176,6 +176,7 @@ import { nestCarrySignedData } from '@/app/lib/nest/nest-carry-receive';
 import { getOwnNestCard } from '@/app/lib/nest/nest-card';
 import { dropLocal, lastLocalWriteRejection, localKey, localKeyReach, measureLocalStore, readLocal, writeLocal } from '@/app/lib/local-store';
 import { receivedGroupId } from '@/app/lib/received-group';
+import { calendarEventToHouseInput, houseEventToCalendarEvent } from '@/app/components/house-event-post';
 import { alltagTasksAtOnce, eventShownInAlltag, groupEventPlace, groupTaskPlace, houseTaskStage, loadTaskPlaces, setAlltagTasksAtOnce, setGroupEventPlace, setGroupTaskPlace, setHouseTaskStage, TASK_PLACES_EVENT, TASK_PLACES_KEY } from '@/app/lib/task-places';
 import { rawStoreSize } from '@/app/lib/vault/local-vault';
 import { ACCENT_L, FREE_ACCENT_L, accentPaint, accentPatch, loadTheme, saveTheme, themesEqual } from '@/app/lib/theme';
@@ -1785,6 +1786,21 @@ const eventPlaces = scenarioOf({
       });
       // 4699n: a received item keeps its group only where it means something
       // here; one I only look at is not „Nur meine".
+      // 4699y: a house appointment in the one window and back — an older post
+      // without a duration (time = one hour, none = all day), its people with
+      // me = I attend, every field a group appointment holds kept.
+      await ctx.step('house', async () => {
+        const me = new Set(['tm-house-ich']);
+        const name = () => undefined;
+        const timed = houseEventToCalendarEvent({ id: 'p1', authorId: 'tm-house-ich', authorName: 'Ich', authorRole: 'founder', title: 'Fest', text: '', badge: 'event', pinned: false, upvotes: [], comments: [], createdAt: '', eventDate: '2026-12-24', eventTime: '18:00' }, me, name);
+        if (timed.duration !== '1h' || timed.startTime !== '18:00' || timed.organizerAttending === false) throw new Error(`an older timed post read as ${JSON.stringify(timed)}`);
+        const allday = houseEventToCalendarEvent({ id: 'p2', authorId: 'x', authorName: 'X', authorRole: 'admin', title: 'Tag', text: '', badge: 'event', pinned: false, upvotes: [], comments: [], createdAt: '', eventDate: '2026-12-25', people: ['tm-house-du'] }, me, name);
+        if (allday.duration !== 'allday' || allday.organizerAttending !== false || allday.invitees?.[0]?.deviceId !== 'tm-house-du') throw new Error(`an all-day post for somebody else read as ${JSON.stringify(allday)}`);
+        const back = calendarEventToHouseInput({ ...timed, duration: 'custom', customDurationMinutes: 90, endDate: '2026-12-26', rrule: 'FREQ=WEEKLY', color: 'teal', invitees: [{ deviceId: 'tm-house-du', displayName: allday.invitees![0].displayName, status: 'accepted' }] }, 'tm-house-ich', false);
+        if (back.eventTime !== '18:00' || back.customDurationMinutes !== 90 || back.endDate !== '2026-12-26' || back.rrule !== 'FREQ=WEEKLY' || back.color !== 'teal') throw new Error(`fields lost on the way back: ${JSON.stringify(back)}`);
+        if (back.people.join() !== 'tm-house-ich,tm-house-du' || back.visibleToAll !== false) throw new Error(`people or the switch lost: ${JSON.stringify(back)}`);
+        if (calendarEventToHouseInput({ ...allday }, 'tm-house-ich', true).people.includes('tm-house-ich')) throw new Error('one I do not attend named me');
+      });
       await ctx.step('received', async () => {
         if (receivedGroupId(G, 'tm-event-places-fremd') !== undefined) throw new Error('a group not on this device was kept');
         if (receivedGroupId(42, 'tm-event-places-fremd') !== undefined) throw new Error('a group id that is none was kept');

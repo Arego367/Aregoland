@@ -1121,6 +1121,12 @@ interface SpaceEventData {
   date: string;
   time?: string;
   location?: string;
+  /** 4699y: what a house appointment holds since the one window (absent on older posts). */
+  duration?: CalendarEvent["duration"];
+  customDurationMinutes?: number;
+  endDate?: string;
+  rrule?: string;
+  exdates?: string[];
 }
 
 function loadSpaceEvents(): SpaceEventData[] {
@@ -1141,6 +1147,11 @@ function loadSpaceEvents(): SpaceEventData[] {
             // Ohne Uhrzeit ist der Haus-Termin ganztägig (wie im Feed, 2944c #10).
             time: post.eventTime || undefined,
             location: post.eventLocation,
+            ...(post.duration ? { duration: post.duration } : {}),
+            ...(post.customDurationMinutes ? { customDurationMinutes: post.customDurationMinutes } : {}),
+            ...(post.endDate ? { endDate: post.endDate } : {}),
+            ...(post.rrule ? { rrule: post.rrule } : {}),
+            ...(post.exdates ? { exdates: post.exdates } : {}),
           });
         }
       }
@@ -1201,7 +1212,14 @@ function buildSpaceEvents(
       id: `space-${se.spaceId}-${se.postId}`,
       title: `[${se.spaceName}] ${se.title}`,
       date: se.date,
-      ...houseEventTiming(se.time, null),
+      // 4699y: a house appointment of the one window carries its own window;
+      // an older one is read the feed's way.
+      ...(se.duration
+        ? { startTime: se.duration === "allday" ? "00:00" : (se.time ?? "09:00"), duration: se.duration, ...(se.customDurationMinutes ? { customDurationMinutes: se.customDurationMinutes } : {}) }
+        : houseEventTiming(se.time, null)),
+      ...(se.endDate ? { endDate: se.endDate } : {}),
+      ...(se.rrule ? { rrule: se.rrule } : {}),
+      ...(se.exdates ? { exdates: se.exdates } : {}),
       reminder: "none",
       color: mapSpaceColor(layer.colorOverride ?? layer.color),
       address: se.location,
@@ -4866,7 +4884,7 @@ function ChildAvatarPill({ name }: { name: string }) {
 // man nur am gerenderten Formular, nicht am Code.
 export function EventFormModal({
   initial, instanceDate, defaultDate, defaultStartTime, defaultInviteeIds, defaultGroupId, defaultIncludeSelf, defaultTitle, onSave, onClose, timeBlocks, onUpdateTimeBlocks, isDuplicate,
-  onDelete, onDuplicate,
+  onDelete, onDuplicate, house,
   onOpenProfile = noop, onOpenQRCode = noop, onOpenSettings = noop, onOpenHelp,
 }: {
   initial: CalendarEvent | null;
@@ -4888,7 +4906,14 @@ export function EventFormModal({
    * person saw exactly that in the preview. Both stay changeable in the form.
    */
   defaultTitle?: string;
-  onSave: (ev: CalendarEvent, opts?: { scope?: RecurrenceScope; instanceDate?: string; originalMasterId?: string }) => void;
+  /** `houseVisibleToAll` (4699y): a house appointment's „Für alle im Haus sichtbar". */
+  onSave: (ev: CalendarEvent, opts?: { scope?: RecurrenceScope; instanceDate?: string; originalMasterId?: string; houseVisibleToAll?: boolean }) => void;
+  /**
+   * 4699y (card 0.1.121 „House"): the window for a house appointment — its
+   * people are the house's members (one row per person, without me), the
+   * switch is „Für alle im Haus sichtbar"; `visibleToAll` of a saved one.
+   */
+  house?: { name: string; members: { deviceId: string; displayName?: string }[]; visibleToAll?: boolean };
   onClose: () => void;
   timeBlocks?: TimeBlock[];
   onUpdateTimeBlocks?: (blocks: TimeBlock[]) => void;
@@ -5071,7 +5096,17 @@ export function EventFormModal({
       .map((id) => members.find((m) => m.deviceId === id)!)
       .map((m) => ({ deviceId: m.deviceId, displayName: m.displayName }));
   }, [groupId, people]);
-  const candidateRows: { deviceId: string; displayName?: string }[] = groupMembers ?? people.rows;
+  // 4699y: a house's members, one row per person, without my own devices.
+  const houseMembers = useMemo(() => {
+    if (!house) return null;
+    const me = loadIdentity()?.deviceId;
+    const own = new Set(getAccountRoster().map((d) => d.deviceId));
+    if (me) own.add(me);
+    const members = house.members.filter((m) => !!m.deviceId && !own.has(m.deviceId));
+    return onePerPerson(members.map((m) => m.deviceId), people.samePerson)
+      .map((id) => members.find((m) => m.deviceId === id)!);
+  }, [house, people]);
+  const candidateRows: { deviceId: string; displayName?: string }[] = houseMembers ?? groupMembers ?? people.rows;
   const groupName = useMemo(
     () => (groupId ? loadPersistedChats().find((c) => c.id === groupId)?.name : undefined),
     [groupId],
@@ -5086,8 +5121,10 @@ export function EventFormModal({
       .filter((id) => !selectedInvitees.some((inv) => people.samePerson(inv, id)));
   }, [groupMembers, selectedInvitees, people]);
   const [visibleToAll, setVisibleToAll] = useState<boolean>(() =>
-    // a saved entry: on when it had viewers, or nobody was left to view it
-    initial && initial.groupId ? (initial.viewers?.length ?? 0) > 0 || viewerCandidates.length === 0 : true,
+    // a house appointment carries its switch; a saved group entry: on when it
+    // had viewers, or nobody was left to view it
+    house ? house.visibleToAll !== false
+      : initial && initial.groupId ? (initial.viewers?.length ?? 0) > 0 || viewerCandidates.length === 0 : true,
   );
   const pickedViewers = groupId && visibleToAll ? viewerCandidates : [];
   // 4699: Löschen asks twice (0.1.8), as the task's.
@@ -5426,7 +5463,7 @@ export function EventFormModal({
       groupId,
       viewers: pickedViewers.length > 0 ? pickedViewers : undefined,
       priority: finalPriority,
-    }, isSeriesInstance ? {
+    }, house ? { houseVisibleToAll: visibleToAll } : isSeriesInstance ? {
       scope: effectiveScope,
       instanceDate: instanceDate ?? undefined,
       originalMasterId: initial?.id,
@@ -5508,8 +5545,9 @@ export function EventFormModal({
       return out;
     });
   };
-  const peopleHint = groupId
-    ? t('day.peopleFromGroup', { name: groupName ?? t('kreis.areaGroupEvents') })
+  const placeName = house ? house.name : groupId ? groupName : undefined;
+  const peopleHint = house || groupId
+    ? t('day.peopleFromGroup', { name: placeName ?? t('kreis.areaGroupEvents') })
     : t('day.peopleFromContacts');
   const editing = !!initial && !isDuplicate;
   const moreSummary = [
@@ -5682,15 +5720,15 @@ export function EventFormModal({
               rows={peopleRows}
               picked={peoplePicked}
               onChange={changePeople}
-              placeName={groupId ? groupName : undefined}
+              placeName={placeName}
               readOnly={false}
             />
-            {/* „Für alle in der Gruppe sichtbar" (4699) — not in Alltag. */}
-            {groupId && (
+            {/* „Für alle in der Gruppe sichtbar" / „… im Haus …" (4699) — not in Alltag. */}
+            {(groupId || house) && (
               <SettingRow
-                title={t('day.taskVisibleGroup')}
+                title={t(house ? 'day.taskVisibleHouse' : 'day.taskVisibleGroup')}
                 description={visibleToAll
-                  ? t('calendar.form.visibleOn', { name: groupName ?? t('kreis.areaGroupEvents') })
+                  ? t('calendar.form.visibleOn', { name: placeName ?? t('kreis.areaGroupEvents') })
                   : t('calendar.form.visibleOff')}
                 checked={visibleToAll}
                 onChange={setVisibleToAll}

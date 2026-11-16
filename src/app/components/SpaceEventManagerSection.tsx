@@ -2,14 +2,14 @@ import { useCallback, useMemo, useState } from "react";
 import { todayLocal } from "@/app/lib/calendar-grid";
 import { useTranslation } from "@/i18n/react";
 import { Calendar as CalendarIcon, Globe } from "lucide-react";
-import Button from "./Button";
 import AddEntryButton from "./AddEntryButton";
 import ChoicePills from "./ChoicePills";
-import TextField from "./TextField";
 import Badge from "./Badge";
-import EventVisibilityChoice from "./EventVisibilityChoice";
-import { eventVisibilityFlags, eventVisibilityOf } from "@/app/lib/event-visibility";
 import { EntityManagerRow } from "./EntityManagerSheet";
+import { EventFormModal } from "./CalendarScreen";
+import { generateId } from "@/app/lib/random-id";
+import type { CalendarEvent, EventReminder } from "@/app/types";
+import { calendarEventToHouseInput, houseEventToCalendarEvent } from "./house-event-post";
 
 // ── SpaceEventManagerSection ────────────────────────────────────────────────
 //
@@ -22,6 +22,13 @@ import { EntityManagerRow } from "./EntityManagerSheet";
 // Datenmodell: arbeitet auf den vorhandenen `SpacePost`-Einträgen mit
 // `badge === "event"`. Kein neues Datenmodell — Storage und Layer-Bridge
 // laufen weiter über `aregoland_spaces` und das Layer-System aus 5.8.
+//
+// 4699y (card 0.1.121 „House"): „Termin hinzufügen" and a tap on an
+// appointment one may manage open the ONE appointment window
+// (`EventFormModal` with `house`) — members only, all ticked, „Für alle im
+// Haus sichtbar". The house's own form and „Wer sieht den Termin?" (guests,
+// the web, 3399) are gone; an old post keeps `public`/`webPublic`, they are
+// never written or shown again.
 
 export type SpaceEventBadge = "announcement" | "news" | "event";
 export type SpaceRoleLite = "founder" | "admin" | "guest" | string;
@@ -46,62 +53,136 @@ export interface SpaceEventLite {
   eventTime?: string;
   eventLocation?: string;
   rsvp?: Record<string, "yes" | "no" | "maybe">;
+  // 4699y: what a group appointment holds.
+  duration?: CalendarEvent["duration"];
+  customDurationMinutes?: number;
+  endDate?: string;
+  rrule?: string;
+  exdates?: string[];
+  reminders?: EventReminder[];
+  color?: string;
+  label?: string;
+  people?: string[];
+  visibleToAll?: boolean;
 }
 
+/** What the window hands to the house — the post's fields (4699y). */
 export interface SpaceEventInput {
   title: string;
   description: string;
   eventDate: string;
   eventTime: string;
   eventLocation: string;
-  // 1171a: Vorraum-Flag aus dem Formular durchreichen.
-  public?: boolean;
-  // 3399: web flag, only together with `public`.
-  webPublic?: boolean;
+  duration: CalendarEvent["duration"];
+  customDurationMinutes?: number;
+  endDate?: string;
+  rrule?: string;
+  exdates?: string[];
+  reminders?: EventReminder[];
+  color?: string;
+  label?: string;
+  people: string[];
+  visibleToAll: boolean;
+}
+
+export interface HouseMemberLite {
+  deviceId: string;
+  displayName?: string;
 }
 
 export interface SpaceEventManagerSectionProps {
   events: SpaceEventLite[];
   canCreate: boolean;
-  // 3399: the „Öffentlich im Internet" card only in a public house.
+  // 3399: an old post put on the web keeps its badge in a public house.
   houseIsPublic: boolean;
   // 229b: Pro-Termin-Entscheidung, ob der aktuelle Nutzer ihn bearbeiten/löschen
   // darf (founder/admin/createEvents oder Ersteller). Bestimmt, ob die Zeile das
-  // Edit-Formular + den Papierkorb zeigt oder eine Read-only-Ansicht.
+  // Fenster öffnet + den Papierkorb zeigt oder eine Read-only-Ansicht.
   canManageEvent: (event: SpaceEventLite) => boolean;
+  /** 4699y: the house's name and members (the window's „Für wen"), my id in it. */
+  spaceName: string;
+  members: HouseMemberLite[];
+  myDeviceId: string;
+  /** My own devices in this house — they are „me" in a post's people. */
+  myIds: ReadonlySet<string>;
   onAddEvent: (input: SpaceEventInput) => void;
   onUpdateEvent: (postId: string, input: SpaceEventInput) => void;
   onDeleteEvent: (postId: string) => void;
-}
-
-interface FormState {
-  title: string;
-  description: string;
-  eventDate: string;
-  eventTime: string;
-  eventLocation: string;
-  // 1171a: Vorraum-Flag im lokalen Form-State.
-  public: boolean;
-  // 3399: web flag; true only together with `public`.
-  webPublic: boolean;
-}
-
-const EMPTY_FORM: FormState = {
-  title: "",
-  description: "",
-  eventDate: "",
-  eventTime: "",
-  eventLocation: "",
-  public: false,
-  webPublic: false,
-};
-
-function todayStr(): string {
-  return todayLocal();
+  onOpenProfile?: () => void;
+  onOpenQRCode?: () => void;
+  onOpenSettings?: () => void;
+  onOpenHelp?: () => void;
 }
 
 function eventSortKey(ev: SpaceEventLite): string {
   return `${ev.eventDate ?? ""}T${ev.eventTime ?? "00:00"}`;
+}
+
+/** The window open on the house tab: a new one, a saved one, or its copy. */
+type WindowState =
+  | { kind: "new"; defaults?: { title?: string } }
+  | { kind: "edit"; post: SpaceEventLite }
+  | { kind: "copy"; event: CalendarEvent; visibleToAll: boolean };
+
+/**
+ * 4699y: the one appointment window for a house — „Neuer Termin" with every
+ * member ticked, „Termin bearbeiten" with Löschen · Duplizieren. Also used by
+ * the news composer's „Termin" (SpacesScreen).
+ */
+
+export function HouseEventWindow({ state, spaceName, members, myDeviceId, myIds, onAddEvent, onUpdateEvent, onDeleteEvent, onClose, onDuplicate, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: {
+  state: WindowState;
+  spaceName: string;
+  members: HouseMemberLite[];
+  myDeviceId: string;
+  myIds: ReadonlySet<string>;
+  onAddEvent: (input: SpaceEventInput) => void;
+  onUpdateEvent?: (postId: string, input: SpaceEventInput) => void;
+  onDeleteEvent?: (postId: string) => void;
+  onClose: () => void;
+  onDuplicate?: (event: CalendarEvent, visibleToAll: boolean) => void;
+  onOpenProfile?: () => void;
+  onOpenQRCode?: () => void;
+  onOpenSettings?: () => void;
+  onOpenHelp?: () => void;
+}) {
+  const { t } = useTranslation();
+  const nameOf = (id: string) => members.find((m) => m.deviceId === id)?.displayName;
+  const initial = state.kind === "edit" ? houseEventToCalendarEvent(state.post, myIds, nameOf)
+    : state.kind === "copy" ? state.event
+    : null;
+  const visibleToAll = state.kind === "edit" ? state.post.visibleToAll !== false
+    : state.kind === "copy" ? state.visibleToAll
+    : true;
+  // „Neuer Termin": every member ticked (card 0.1.121).
+  const everyone = members.map((m) => m.deviceId).filter((id) => !!id && !myIds.has(id));
+  return (
+    <EventFormModal
+      key={state.kind === "edit" ? state.post.id : state.kind === "copy" ? state.event.id : "new"}
+      initial={initial}
+      isDuplicate={state.kind === "copy"}
+      defaultDate={todayLocal()}
+      defaultInviteeIds={state.kind === "new" ? everyone : undefined}
+      defaultTitle={state.kind === "new" ? state.defaults?.title || undefined : undefined}
+      house={{ name: spaceName, members, visibleToAll }}
+      onSave={(ev, opts) => {
+        const input = calendarEventToHouseInput(ev, myDeviceId, opts?.houseVisibleToAll !== false);
+        if (state.kind === "edit" && onUpdateEvent) onUpdateEvent(state.post.id, input);
+        else onAddEvent(input);
+        onClose();
+      }}
+      onDelete={state.kind === "edit" && onDeleteEvent ? () => { onDeleteEvent(state.post.id); onClose(); } : undefined}
+      onDuplicate={state.kind === "edit" && onDuplicate ? () => {
+        const ev = houseEventToCalendarEvent(state.post, myIds, nameOf);
+        onDuplicate({ ...ev, id: generateId(), title: `${ev.title} ${t("calendar.copySuffix")}` }, state.post.visibleToAll !== false);
+      } : undefined}
+      onClose={onClose}
+      onOpenProfile={onOpenProfile}
+      onOpenQRCode={onOpenQRCode}
+      onOpenSettings={onOpenSettings}
+      onOpenHelp={onOpenHelp}
+    />
+  );
 }
 
 export default function SpaceEventManagerSection({
@@ -109,28 +190,35 @@ export default function SpaceEventManagerSection({
   canCreate,
   houseIsPublic,
   canManageEvent,
+  spaceName,
+  members,
+  myDeviceId,
+  myIds,
   onAddEvent,
   onUpdateEvent,
   onDeleteEvent,
+  onOpenProfile,
+  onOpenQRCode,
+  onOpenSettings,
+  onOpenHelp,
 }: SpaceEventManagerSectionProps) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language || "de";
 
   const [filter, setFilter] = useState<"upcoming" | "all">("upcoming");
-  const [showAddForm, setShowAddForm] = useState(false);
-  const [addForm, setAddForm] = useState<FormState>(EMPTY_FORM);
+  const [open, setOpen] = useState<WindowState | null>(null);
 
-  const today = todayStr();
+  const today = todayLocal();
 
   const visibleEvents = useMemo(() => {
     const list = filter === "all"
       ? events
-      : events.filter((ev) => (ev.eventDate ?? "") >= today);
+      : events.filter((ev) => (ev.endDate ?? ev.eventDate ?? "") >= today || !!ev.rrule);
     return [...list].sort((a, b) => eventSortKey(a).localeCompare(eventSortKey(b)));
   }, [events, filter, today]);
 
   const upcomingCount = useMemo(
-    () => events.filter((ev) => (ev.eventDate ?? "") >= today).length,
+    () => events.filter((ev) => (ev.endDate ?? ev.eventDate ?? "") >= today || !!ev.rrule).length,
     [events, today],
   );
 
@@ -165,9 +253,7 @@ export default function SpaceEventManagerSection({
         {t("spaces.events.layerHint")}
       </div>
 
-      {/* Genau eine aus wenigen → Auswahl-Pillen (0.1.15). Vorher eine eigene
-          Reihe, deren gewählte Pille die volle Akzent-Fläche trug: „ausgewählt"
-          ist die weiche Tönung, und die kommt aus dem Baustein (0.1.7). */}
+      {/* Genau eine aus wenigen → Auswahl-Pillen (0.1.15). */}
       <ChoicePills<"upcoming" | "all">
         options={[
           { value: "upcoming", label: t("spaces.events.filterUpcoming") },
@@ -192,60 +278,33 @@ export default function SpaceEventManagerSection({
             canManage={canManageEvent(ev)}
             houseIsPublic={houseIsPublic}
             formatDate={formatDate}
-            onSave={(input) => onUpdateEvent(ev.id, input)}
-            onDelete={() => onDeleteEvent(ev.id)}
+            onOpen={() => setOpen({ kind: "edit", post: ev })}
           />
         ))}
       </div>
 
-      {/* + Termin (nur für Berechtigte) */}
-      {canCreate && !showAddForm && (
-        <AddEntryButton
-          label={t("spaces.events.add")}
-          onClick={() => {
-            setAddForm({ ...EMPTY_FORM, eventDate: today });
-            setShowAddForm(true);
-          }}
-        />
+      {/* + Termin (nur für Berechtigte) — opens the one window (4699y). */}
+      {canCreate && (
+        <AddEntryButton label={t("spaces.events.add")} onClick={() => setOpen({ kind: "new" })} />
       )}
-      {canCreate && showAddForm && (
-        <div className="rounded-2xl border border-line bg-surface p-4 space-y-3">
-          <SpaceEventFormFields form={addForm} onChange={setAddForm} houseIsPublic={houseIsPublic} />
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              onClick={() => {
-                if (!addForm.title.trim() || !addForm.eventDate) return;
-                onAddEvent({
-                  title: addForm.title.trim(),
-                  description: addForm.description.trim(),
-                  eventDate: addForm.eventDate,
-                  eventTime: addForm.eventTime,
-                  eventLocation: addForm.eventLocation.trim(),
-                  public: addForm.public,
-                  webPublic: addForm.webPublic,
-                });
-                setAddForm(EMPTY_FORM);
-                setShowAddForm(false);
-              }}
-              disabled={!addForm.title.trim() || !addForm.eventDate}
-              className="flex-1"
-            >
-              {t("spaces.events.save")}
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                setAddForm(EMPTY_FORM);
-                setShowAddForm(false);
-              }}
-              className="bg-surface-2 hover:bg-surface-2 text-fg-muted"
-            >
-              {t("common.cancel")}
-            </Button>
-          </div>
-        </div>
+
+      {open && (
+        <HouseEventWindow
+          state={open}
+          spaceName={spaceName}
+          members={members}
+          myDeviceId={myDeviceId}
+          myIds={myIds}
+          onAddEvent={onAddEvent}
+          onUpdateEvent={onUpdateEvent}
+          onDeleteEvent={onDeleteEvent}
+          onDuplicate={(event, visibleToAll) => setOpen({ kind: "copy", event, visibleToAll })}
+          onClose={() => setOpen(null)}
+          onOpenProfile={onOpenProfile}
+          onOpenQRCode={onOpenQRCode}
+          onOpenSettings={onOpenSettings}
+          onOpenHelp={onOpenHelp}
+        />
       )}
     </div>
   );
@@ -255,56 +314,18 @@ export default function SpaceEventManagerSection({
 
 interface SpaceEventRowProps {
   event: SpaceEventLite;
-  // 229b: true → Edit-Formular + Papierkorb; false → Read-only-Ansicht.
+  // 229b: true → the window + Papierkorb; false → Read-only-Ansicht.
   canManage: boolean;
   houseIsPublic: boolean;
   formatDate: (iso: string | undefined) => string;
-  onSave: (input: SpaceEventInput) => void;
-  onDelete: () => void;
+  onOpen: () => void;
 }
 
-function SpaceEventRow({ event, canManage, houseIsPublic, formatDate, onSave, onDelete }: SpaceEventRowProps) {
+function SpaceEventRow({ event, canManage, houseIsPublic, formatDate, onOpen }: SpaceEventRowProps) {
   const { t } = useTranslation();
 
-  const [form, setForm] = useState<FormState>({
-    title: event.title,
-    description: event.text ?? "",
-    eventDate: event.eventDate ?? "",
-    eventTime: event.eventTime ?? "",
-    eventLocation: event.eventLocation ?? "",
-    public: event.public ?? false,
-    webPublic: event.public === true && event.webPublic === true,
-  });
-
-  // Sync down when external changes arrive (z.B. via P2P-Sync der Spaces).
-  // Wir lassen das eingebettete Form vom übergebenen `event` getrieben werden,
-  // bauen aber lokalen State für laufende Edits.
-  // Beim Tausch der `event`-Prop wird ein Reset durchgeführt:
-  const eventKey = `${event.id}|${event.title}|${event.eventDate}|${event.eventTime}|${event.eventLocation}|${event.text}|${event.public ? 1 : 0}|${event.webPublic ? 1 : 0}`;
-  const [seenKey, setSeenKey] = useState(eventKey);
-  if (seenKey !== eventKey) {
-    setSeenKey(eventKey);
-    setForm({
-      title: event.title,
-      description: event.text ?? "",
-      eventDate: event.eventDate ?? "",
-      eventTime: event.eventTime ?? "",
-      eventLocation: event.eventLocation ?? "",
-      public: event.public ?? false,
-      webPublic: event.public === true && event.webPublic === true,
-    });
-  }
-
-  const dirty =
-    form.title !== event.title ||
-    (form.description ?? "") !== (event.text ?? "") ||
-    (form.eventDate ?? "") !== (event.eventDate ?? "") ||
-    (form.eventTime ?? "") !== (event.eventTime ?? "") ||
-    (form.eventLocation ?? "") !== (event.eventLocation ?? "") ||
-    (form.public ?? false) !== (event.public ?? false) ||
-    form.webPublic !== (event.public === true && event.webPublic === true);
-
   const dateLabel = formatDate(event.eventDate);
+  const endLabel = event.endDate && event.endDate > (event.eventDate ?? "") ? ` – ${formatDate(event.endDate)}` : "";
   const timeLabel = event.eventTime ? ` · ${event.eventTime}` : "";
 
   const preview = (
@@ -315,10 +336,11 @@ function SpaceEventRow({ event, canManage, houseIsPublic, formatDate, onSave, on
       </div>
       <div className="text-xs text-fg-muted truncate tabular-nums">
         {dateLabel}
+        {endLabel}
         {timeLabel}
         {event.eventLocation ? ` · ${event.eventLocation}` : ""}
       </div>
-      {/* 3399: its own line — next to the title it cut the title short. */}
+      {/* 3399: an old post on the web keeps its own line. */}
       {houseIsPublic && event.public === true && event.webPublic === true && (
         <div className="mt-1">
           <Badge tone="accent" icon={Globe}>{t("spaces.events.onTheWeb")}</Badge>
@@ -327,40 +349,28 @@ function SpaceEventRow({ event, canManage, houseIsPublic, formatDate, onSave, on
     </div>
   );
 
-  const expanded = canManage ? (
-    <div className="space-y-3">
-      <SpaceEventFormFields form={form} onChange={setForm} houseIsPublic={houseIsPublic} />
-      <Button
-        size="sm"
-        onClick={() => {
-          if (!form.title.trim() || !form.eventDate) return;
-          onSave({
-            title: form.title.trim(),
-            description: form.description.trim(),
-            eventDate: form.eventDate,
-            eventTime: form.eventTime,
-            eventLocation: form.eventLocation.trim(),
-            public: form.public,
-            webPublic: form.webPublic,
-          });
-        }}
-        disabled={!form.title.trim() || !form.eventDate || !dirty}
-        block
-      >
-        {t("spaces.events.save")}
-      </Button>
-    </div>
-  ) : (
-    <SpaceEventReadOnly event={event} formatDate={formatDate} />
-  );
+  // 4699y: who may manage it opens the window; everybody else reads it.
+  if (canManage) {
+    return (
+      <div className="rounded-2xl border border-line bg-surface">
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={t("kreis.openEventAria", { title: event.title })}
+          className="w-full text-start p-3 min-h-[44px] rounded-2xl hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          {preview}
+        </button>
+      </div>
+    );
+  }
 
   return (
-    // 229b: Papierkorb nur für Berechtigte — sonst kein onDelete, keine Trash-Aktion.
     <EntityManagerRow
       entryId={`haus-termin:${event.id}`}
       preview={preview}
-      expandedContent={expanded}
-      onDelete={canManage ? onDelete : undefined}
+      expandedContent={<SpaceEventReadOnly event={event} formatDate={formatDate} />}
+      onDelete={undefined}
       deleteTitle={t("spaces.spaceEventDeleteTitle", { title: event.title })}
       deleteFinal={t("spaces.spaceEventDeleteFinal", { title: event.title })}
     />
@@ -400,67 +410,6 @@ function SpaceEventReadOnly({ event, formatDate }: SpaceEventReadOnlyProps) {
         )}
       </dl>
       <p className="text-[11px] text-fg-muted">{t("spaces.events.readOnlyHint")}</p>
-    </div>
-  );
-}
-
-// ── SpaceEventFormFields ────────────────────────────────────────────────────
-
-interface SpaceEventFormFieldsProps {
-  form: FormState;
-  onChange: (form: FormState) => void;
-  houseIsPublic: boolean;
-}
-
-function SpaceEventFormFields({ form, onChange, houseIsPublic }: SpaceEventFormFieldsProps) {
-  const { t } = useTranslation();
-  return (
-    <div className="space-y-2">
-      <TextField
-        value={form.title}
-        onChange={(v) => onChange({ ...form, title: v })}
-        label={t("spaces.events.fieldTitle")}
-        placeholder={t("spaces.events.fieldTitlePlaceholder")}
-        size="sm"
-      />
-      <div className="grid grid-cols-2 gap-2">
-        <TextField
-          form="date"
-          value={form.eventDate}
-          onChange={(v) => onChange({ ...form, eventDate: v })}
-          label={t("spaces.events.fieldDate")}
-          size="sm"
-        />
-        <TextField
-          form="time"
-          value={form.eventTime}
-          onChange={(v) => onChange({ ...form, eventTime: v })}
-          label={t("spaces.events.fieldTime")}
-          size="sm"
-        />
-      </div>
-      <TextField
-        value={form.eventLocation}
-        onChange={(v) => onChange({ ...form, eventLocation: v })}
-        label={t("spaces.events.fieldLocation")}
-        placeholder={t("spaces.events.fieldLocationPlaceholder")}
-        size="sm"
-      />
-      <TextField
-        form="multiline"
-        value={form.description}
-        onChange={(v) => onChange({ ...form, description: v })}
-        label={t("spaces.events.fieldDescription")}
-        placeholder={t("spaces.events.fieldDescriptionPlaceholder")}
-        rows={2}
-        size="sm"
-      />
-      {/* 3399: who sees the event (variant C) — replaces the guest switch. */}
-      <EventVisibilityChoice
-        value={eventVisibilityOf(form)}
-        onChange={(v) => onChange({ ...form, ...eventVisibilityFlags(v) })}
-        houseIsPublic={houseIsPublic}
-      />
     </div>
   );
 }

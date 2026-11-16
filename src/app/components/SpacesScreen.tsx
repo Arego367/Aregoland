@@ -66,9 +66,7 @@ import { reportAbsence, withdrawAbsence, requestAbsenceSyncFrom, subscribeAbsenc
 import { getEntriesBySpace, addTimetableEntry, updateTimetableEntry, deleteTimetableEntry } from "@/app/lib/timetable";
 import { loadRoomTasks, createAllowed } from "@/app/lib/room-tasks";
 import RoomTaskManagerSection from "./RoomTaskManagerSection";
-import SpaceEventManagerSection from "./SpaceEventManagerSection";
-import EventVisibilityChoice from "./EventVisibilityChoice";
-import { eventVisibilityFlags, eventVisibilityOf } from "@/app/lib/event-visibility";
+import SpaceEventManagerSection, { HouseEventWindow, type SpaceEventInput } from "./SpaceEventManagerSection";
 import { getConfigByChild, addScheduleConfig, updateScheduleConfig, buildDayPlan, getScheduleSummary, getHolidayForDate, getHolidaysBySpace, addHoliday, updateHoliday, deleteHoliday } from "@/app/lib/school-schedule";
 import type { TimetableEntry, TimetableEntryStatus, DayPlanEntryType } from "@/app/types";
 import { addTemplate, generateSlots, getTemplatesBySpace, filterSlotsForMember, addRequest, getRequestsByTemplate, loadRequests, updateRequestStatus, updateSlotStatus, updateTemplate, removeTemplate, purgeExpiredTemplates } from "@/app/lib/booking";
@@ -1781,11 +1779,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [postPinned, setPostPinned] = useState(false);
   // 1171a: Vorraum-Flag — Posts mit `public === true` sehen auch Gäste.
   const [postPublic, setPostPublic] = useState(false);
-  // 3399: web flag of a new event in the composer (EventVisibilityChoice).
-  const [postWebPublic, setPostWebPublic] = useState(false);
-  const [postEventDate, setPostEventDate] = useState("");
-  const [postEventTime, setPostEventTime] = useState("");
-  const [postEventLocation, setPostEventLocation] = useState("");
+  // 4699y (card 0.1.121 „House"): „Termin" in the composer opens the one
+  // appointment window — the composer's own date/time/place fields and
+  // „Wer sieht den Termin?" are gone.
+  const [composerEvent, setComposerEvent] = useState(false);
   const [newsFilter, setNewsFilter] = useState<"all" | "announcement" | "news" | "event">("all");
   const [expandedComments, setExpandedComments] = useState<Set<string>>(new Set());
   const [commentText, setCommentText] = useState<Record<string, string>>({});
@@ -5966,7 +5963,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const handleCreatePost = () => {
     if (!selectedSpace || !identity || !postTitle.trim()) return;
-    if (postBadge === "event" && !postEventDate) return;
+    // 4699y: an appointment is made in the appointment window.
+    if (postBadge === "event") return;
     const myRole = selectedSpace.members.find(m => memberHasDevice(m, identity.deviceId))?.role ?? "guest";
     const post: SpacePost = {
       id: createSpaceItemId("post"),
@@ -5978,43 +5976,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       badge: postBadge,
       pinned: postPinned,
       public: postPublic,
-      ...(postBadge === "event" ? { webPublic: postPublic && postWebPublic && selectedSpace.visibility === "public" } : {}),
       upvotes: [],
       comments: [],
       createdAt: new Date().toISOString(),
-      ...(postBadge === "event" ? {
-        eventDate: postEventDate,
-        eventTime: postEventTime,
-        eventLocation: postEventLocation.trim() || undefined,
-        rsvp: {},
-      } : {}),
     };
     const updated = { ...selectedSpace, posts: [post, ...(selectedSpace.posts ?? [])] };
     updateSpace(updated);
-    // Push notification for events — 873i: folgt jetzt Master + Kategorie
-    // „Haus & Räume" + pro-Haus-Modus (vorher nur die Browser-Erlaubnis).
-    if (postBadge === "event" && spaceEventAllowed(selectedSpace.id, 'important')) {
-      const postD = decideNotif('spaces', { chatId: selectedSpace.id });
-      if (postD.show) {
-        postAppNotification(selectedSpace.name, {
-          body: `${t('spaces.newEvent')}: ${postTitle.trim()}`,
-          icon: "/favicon.ico",
-          tag: `aregoland-event-${post.id}`,
-          silent: !postD.sound,
-        }, targetForSpace(selectedSpace.id));
-      }
-    }
     // 873i: News/Ankündigung/Termin gezielt an die Mitglieder wecken — das ist
     // das Wichtige aus einem Haus (selten, darum kein Sturm). Nur an die, die den
     // Beitrag sehen dürfen. Der Deckel hält das Server-Limit ein; der Rest erfährt
     // es beim nächsten Öffnen des Hauses.
     wakeSpaceMembers(identity, updated, { important: postWakeTargets(updated, post) });
-    // Aufgabe 1082: Calendar-Snapshot an alle Subscriber dieses öffentlichen Raums pushen.
-    if (postBadge === "event" && updated.visibility === "public") {
-      maybeBroadcastSpaceCalendar(updated);
-    }
-    clearPostTitleDraft(); clearPostTextDraft(); setPostBadge("news"); setPostPinned(false); setPostPublic(false); setPostWebPublic(false);
-    setPostEventDate(""); setPostEventTime(""); setPostEventLocation("");
+    clearPostTitleDraft(); clearPostTextDraft(); setPostBadge("news"); setPostPinned(false); setPostPublic(false);
     setShowCreatePost(false);
   };
 
@@ -6155,27 +6128,42 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   // 1159b — Termine-Tab im Raum (Manager-Pattern). Schreibt in dieselbe
   // SpacePost-Liste wie der News-Tab, damit die 5.8-Layer-Mechanik
-  // (Raum-Termine als Kalender-Layer) unverändert greift.
-  const handleAddSpaceEvent = (input: { title: string; description: string; eventDate: string; eventTime: string; eventLocation: string; public?: boolean; webPublic?: boolean }, myRole: SpaceRole) => {
+  // (Raum-Termine als Kalender-Layer) unverändert greift. 4699y (card 0.1.121
+  // „House"): the one appointment window hands every field a group
+  // appointment holds; a new one is for members only — `public`/`webPublic`
+  // are never written again (Q803), an old post keeps its own.
+  const houseEventFields = (input: SpaceEventInput) => ({
+    title: input.title.trim(),
+    text: input.description.trim(),
+    eventDate: input.eventDate,
+    eventTime: input.eventTime,
+    eventLocation: input.eventLocation.trim() || undefined,
+    duration: input.duration,
+    customDurationMinutes: input.customDurationMinutes,
+    endDate: input.endDate,
+    rrule: input.rrule,
+    exdates: input.exdates,
+    reminders: input.reminders,
+    color: input.color,
+    label: input.label,
+    people: input.people,
+    visibleToAll: input.visibleToAll,
+  });
+  const handleAddSpaceEvent = (input: SpaceEventInput, myRole: SpaceRole) => {
     if (!selectedSpace || !identity) return;
-    if (!input.title.trim() || !input.eventDate) return;
+    if (!input.eventDate) return;
     const post: SpacePost = {
       id: createSpaceItemId("post"),
       authorId: identity.deviceId,
       authorName: ownHausName(),
       authorRole: myRole,
-      title: input.title.trim(),
-      text: input.description.trim(),
+      ...houseEventFields(input),
+      title: input.title.trim() || t('calendar.form.untitled'),
       badge: "event",
       pinned: false,
-      public: input.public ?? false,
-      webPublic: input.public === true && input.webPublic === true && selectedSpace.visibility === "public",
       upvotes: [],
       comments: [],
       createdAt: new Date().toISOString(),
-      eventDate: input.eventDate,
-      eventTime: input.eventTime,
-      eventLocation: input.eventLocation.trim() || undefined,
       rsvp: {},
     };
     const updated = { ...selectedSpace, posts: [post, ...(selectedSpace.posts ?? [])] };
@@ -6199,35 +6187,37 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
   };
 
-  const handleUpdateSpaceEvent = (postId: string, input: { title: string; description: string; eventDate: string; eventTime: string; eventLocation: string; public?: boolean; webPublic?: boolean }) => {
+  const handleUpdateSpaceEvent = (postId: string, input: SpaceEventInput) => {
     if (!selectedSpace) return;
-    if (!input.title.trim() || !input.eventDate) return;
+    if (!input.eventDate) return;
     // 229b: Berechtigung durchsetzen — nur founder/admin/createEvents oder Ersteller.
     const target = selectedSpace.posts.find(p => p.id === postId && p.badge === "event");
     if (!target || !canManageSpaceEvent(target)) return;
     const updated = {
       ...selectedSpace,
       posts: selectedSpace.posts.map(p => p.id === postId && p.badge === "event"
-        ? {
-            ...p,
-            title: input.title.trim(),
-            text: input.description.trim(),
-            eventDate: input.eventDate,
-            eventTime: input.eventTime,
-            eventLocation: input.eventLocation.trim() || undefined,
-            ...(input.public !== undefined ? { public: input.public } : {}),
-            // 3399: in a house that is not public the web card is not shown —
-            // an event that was on the web keeps its flag until it is changed.
-            ...(input.webPublic !== undefined && (selectedSpace.visibility === "public" || input.public !== true)
-              ? { webPublic: input.public === true && input.webPublic }
-              : {}),
-          }
+        ? { ...p, ...houseEventFields(input), title: input.title.trim() || t('calendar.form.untitled') }
         : p),
     };
     updateSpace(updated);
     if (updated.visibility === "public") {
       maybeBroadcastSpaceCalendar(updated);
     }
+  };
+
+  /**
+   * 4699y: the house's members as the window's „Für wen" rows — a house
+   * appointment is for members only (Q803), so a guest of the anteroom (only
+   * the role `guest`) is no row.
+   */
+  const houseEventMembers = (space: Space) =>
+    space.members
+      .filter((m) => memberRoleList(m).some((r) => r !== "guest"))
+      .map((m) => ({ deviceId: m.deviceId, displayName: m.displayName }));
+  /** My own devices in this house — „me" in a house appointment's people. */
+  const houseMyIds = (space: Space, me: string): ReadonlySet<string> => {
+    const mine = space.members.find((m) => memberHasDevice(m, me));
+    return new Set([me, ...(mine ? [mine.deviceId, ...(mine.memberDevices?.devices ?? []).map((d) => d.deviceId)] : [])].filter(Boolean));
   };
 
   /**
@@ -11536,59 +11526,47 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <Pin size={16} aria-hidden="true" />
                             </Button>
                           </div>
-                          {/* Event-specific fields */}
-                          {postBadge === "event" && (
-                            <div className="space-y-2 bg-icon-violet-soft border border-icon-violet/30 rounded-xl p-3">
-                              <div className="flex gap-2">
-                                <TextField
-                                  form="date"
-                                  value={postEventDate}
-                                  onChange={setPostEventDate}
-                                  label={t('spaces.eventDate')}
-                                  size="sm"
-                                  className="flex-1"
-                                />
-                                <TextField
-                                  form="time"
-                                  value={postEventTime}
-                                  onChange={setPostEventTime}
-                                  label={t('spaces.eventTime')}
-                                  size="sm"
-                                  className="flex-1"
-                                />
-                              </div>
-                              <TextField
-                                value={postEventLocation}
-                                onChange={setPostEventLocation}
-                                label={t('spaces.eventLocation')}
-                                placeholder={t('spaces.eventLocationPlaceholder')}
-                                size="sm"
-                              />
-                            </div>
-                          )}
-                          {/* 3399: an event asks „Wer sieht den Termin?" (variant C);
+                          {/* 4699y: an appointment opens the one appointment window;
                               news and announcements keep the guest switch. */}
                           {postBadge === "event" ? (
-                            <EventVisibilityChoice
-                              value={eventVisibilityOf({ public: postPublic, webPublic: postWebPublic })}
-                              onChange={(v) => { const f = eventVisibilityFlags(v); setPostPublic(f.public); setPostWebPublic(f.webPublic); }}
-                              houseIsPublic={selectedSpace.visibility === "public"}
-                            />
+                            <AddEntryButton label={t('spaces.events.add')} onClick={() => setComposerEvent(true)} />
                           ) : (
-                            <button
-                              type="button"
-                              role="switch"
-                              aria-checked={postPublic}
-                              onClick={() => setPostPublic(p => !p)}
-                              className={`w-full min-h-[44px] flex items-center justify-between p-2.5 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${postPublic ? "bg-accent-soft text-accent ring-1 ring-accent/50" : "bg-background text-fg-muted hover:bg-surface"}`}
-                            >
-                              <span className="text-xs font-medium">{t('spaces.publicToggle')}</span>
-                              <ToggleTrack checked={postPublic} />
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={postPublic}
+                                onClick={() => setPostPublic(p => !p)}
+                                className={`w-full min-h-[44px] flex items-center justify-between p-2.5 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${postPublic ? "bg-accent-soft text-accent ring-1 ring-accent/50" : "bg-background text-fg-muted hover:bg-surface"}`}
+                              >
+                                <span className="text-xs font-medium">{t('spaces.publicToggle')}</span>
+                                <ToggleTrack checked={postPublic} />
+                              </button>
+                              <Button onClick={handleCreatePost} disabled={!postTitle.trim()} block>
+                                {t('spaces.publishPost')}
+                              </Button>
+                            </>
                           )}
-                          <Button onClick={handleCreatePost} disabled={!postTitle.trim() || (postBadge === "event" && !postEventDate)} block>
-                            {t('spaces.publishPost')}
-                          </Button>
+                          {composerEvent && identity && (
+                            <HouseEventWindow
+                              state={{ kind: "new", defaults: { title: postTitle.trim() } }}
+                              spaceName={selectedSpace.name}
+                              members={houseEventMembers(selectedSpace)}
+                              myDeviceId={identity.deviceId}
+                              myIds={houseMyIds(selectedSpace, identity.deviceId)}
+                              onAddEvent={(input) => {
+                                const myRole = selectedSpace.members.find(m => memberHasDevice(m, identity.deviceId))?.role ?? "guest";
+                                handleAddSpaceEvent(input, myRole);
+                                clearPostTitleDraft(); clearPostTextDraft(); setPostBadge("news"); setPostPinned(false);
+                                setShowCreatePost(false);
+                              }}
+                              onClose={() => setComposerEvent(false)}
+                              onOpenProfile={onOpenProfile}
+                              onOpenQRCode={onOpenQRCode}
+                              onOpenSettings={onOpenSettings}
+                              onOpenHelp={onOpenHelp}
+                            />
+                          )}
                         </div>
                       </motion.div>
                     )}
@@ -12861,9 +12839,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   canCreate={canCreateEvents}
                   houseIsPublic={selectedSpace.visibility === "public"}
                   canManageEvent={canManageSpaceEvent}
+                  spaceName={selectedSpace.name}
+                  members={houseEventMembers(selectedSpace)}
+                  myDeviceId={identity.deviceId}
+                  myIds={houseMyIds(selectedSpace, identity.deviceId)}
                   onAddEvent={(input) => handleAddSpaceEvent(input, myRole)}
                   onUpdateEvent={handleUpdateSpaceEvent}
                   onDeleteEvent={handleDeleteSpaceEvent}
+                  onOpenProfile={onOpenProfile}
+                  onOpenQRCode={onOpenQRCode}
+                  onOpenSettings={onOpenSettings}
+                  onOpenHelp={onOpenHelp}
                 />
               );
             })()}
