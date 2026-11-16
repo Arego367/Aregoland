@@ -367,6 +367,26 @@ impl Delivery {
                 only(o, &["q"], "names")?;
                 format!("{{\"throttleMs\":{RESEND_THROTTLE_MS},\"spacingMaxMs\":{RESEND_SPACING_MAX_MS}}}")
             }
+            "ipTable" => {
+                only(o, &["q"], "ipTable")?;
+                let rows: Vec<String> = crate::transport::delivery::inbox_proof::TABLE.iter().map(|(t, k)| format!("[{},\"{}\"]", crate::js::js_str(t), k.as_str())).collect();
+                format!("[{}]", rows.join(","))
+            }
+            "ipAdmit" => {
+                use crate::transport::delivery::inbox_proof::{admit, kind_of, Kind};
+                only(o, &["q", "type", "kind", "sender", "serverFrame"], "ipAdmit")?;
+                let kind = match (o.get("type"), o.get("kind")) {
+                    (Some(Value::String(t)), None) => kind_of(t),
+                    (Some(_), None) => None, // not a text: no message type
+                    (None, Some(Value::String(k))) => Some(Kind::parse(k).ok_or_else(|| bad("kind"))?),
+                    (None, Some(Value::Null)) => None,
+                    _ => return Err(bad("type or kind")),
+                };
+                let sender = o.get("sender").and_then(Value::as_str);
+                let server_frame = o.get("serverFrame") == Some(&Value::Bool(true));
+                let (pass, reason) = admit(kind, sender, server_frame);
+                format!("{{\"pass\":{pass},\"reason\":\"{reason}\"}}")
+            }
             "rvDue" => {
                 only(o, &["q", "filed"], "rvDue")?;
                 crate::transport::delivery::receipt_verdict::due(&text(o, "filed")?).to_string()

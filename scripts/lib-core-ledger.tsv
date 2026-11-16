@@ -143,7 +143,6 @@ src/app/lib/identities/registry.ts	MIXED	120	to move: identity record/binding va
 src/app/lib/identities/resolver.ts	LOGIC	20	to move: which identity for a place
 src/app/lib/identities/unused-profile.ts	LOGIC	30	to move: ask after 6 months unused; last-use rule
 src/app/lib/inbox-relay.ts	GLUE	0	platform: relay send
-src/app/lib/inbox-sender-proof.ts	LOGIC	250	to move: per-type sender-proof policy table, admission
 src/app/lib/incoming-transfers.ts	MIXED	25	to move: transfer stall rule, kind, progress
 src/app/lib/initials.ts	VIEW	0	screens: initials
 src/app/lib/internal-control-types.ts	LOGIC	20	to move: internal packet types never shown as chat

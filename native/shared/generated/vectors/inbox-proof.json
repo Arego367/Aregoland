@@ -1,0 +1,4870 @@
+{
+  "about": "the inbox bolt (4454bh, card 0 part `delivery`)",
+  "admits": [
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_sync"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_sync"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_sync"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_sync"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_sync"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_sync"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_sync"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_sync_enc"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_sync_enc"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_sync_enc"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_sync_enc"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_sync_enc"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_sync_enc"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_sync_enc"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "join_response"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "join_response"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "join_response"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "join_response"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "join_response"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "join_response"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "join_response"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "auth_ok"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "auth_ok"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "auth_ok"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "auth_ok"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "auth_ok"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "auth_ok"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "auth_ok"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "auth_identity_ok"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "auth_identity_ok"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "auth_identity_ok"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "auth_identity_ok"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "auth_identity_ok"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "auth_identity_ok"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "auth_identity_ok"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "auth_identity_error"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "auth_identity_error"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "auth_identity_error"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "auth_identity_error"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "auth_identity_error"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "auth_identity_error"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "auth_identity_error"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "auth_error"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "auth_error"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "auth_error"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "auth_error"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "auth_error"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "auth_error"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "auth_error"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "account_deleted"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "account_deleted"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "account_deleted"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "account_deleted"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "account_deleted"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "account_deleted"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "account_deleted"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "account_fsk_synced"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "account_fsk_synced"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "account_fsk_synced"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "account_fsk_synced"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "account_fsk_synced"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "account_fsk_synced"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "account_fsk_synced"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_detached"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_detached"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_detached"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_detached"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_detached"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_detached"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_detached"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_grace_expired"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_grace_expired"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_grace_expired"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_grace_expired"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_grace_expired"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_grace_expired"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_grace_expired"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_founder_gone"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_founder_gone"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_founder_gone"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_founder_gone"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_founder_gone"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_founder_gone"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_founder_gone"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_founder_transfer"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_founder_transfer"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_founder_transfer"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_founder_transfer"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_founder_transfer"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_founder_transfer"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_founder_transfer"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "sym_pairing"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "sym_pairing"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "sym_pairing"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "sym_pairing"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "sym_pairing"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "sym_pairing"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "sym_pairing"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "contact_reverse"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "contact_reverse"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "contact_reverse"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "contact_reverse"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "contact_reverse"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "contact_reverse"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "contact_reverse"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "presence_update"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "presence_update"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "presence_update"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "presence_update"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "presence_update"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "presence_update"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "presence_update"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "child_profile_sync"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "child_profile_sync"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "child_profile_sync"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "child_profile_sync"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_profile_sync"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "child_profile_sync"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_profile_sync"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "child_profile_self_edit"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "child_profile_self_edit"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "child_profile_self_edit"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "child_profile_self_edit"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_profile_self_edit"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "child_profile_self_edit"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_profile_self_edit"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_settings_update"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_settings_update"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_settings_update"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_settings_update"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_settings_update"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_settings_update"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_settings_update"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "al_id_changed"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "al_id_changed"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "al_id_changed"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "al_id_changed"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "al_id_changed"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "al_id_changed"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "al_id_changed"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "pair_knock"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "pair_knock"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "pair_knock"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "pair_knock"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "pair_knock"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "pair_knock"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "pair_knock"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "support_reply"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "support_reply"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "support_reply"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "support_reply"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "support_reply"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "support_reply"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "support_reply"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "cloud_device_mode_changed"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "cloud_device_mode_changed"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "cloud_device_mode_changed"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "cloud_device_mode_changed"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "cloud_device_mode_changed"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "cloud_device_mode_changed"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "cloud_device_mode_changed"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_add_anchor_ack"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_add_anchor_ack"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_add_anchor_ack"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_add_anchor_ack"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_add_anchor_ack"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_add_anchor_ack"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_add_anchor_ack"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "nest_pair_anchor_ack"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "nest_pair_anchor_ack"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "nest_pair_anchor_ack"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "nest_pair_anchor_ack"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "nest_pair_anchor_ack"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "nest_pair_anchor_ack"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "nest_pair_anchor_ack"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_fsk_upgraded"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_fsk_upgraded"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_fsk_upgraded"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_fsk_upgraded"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_fsk_upgraded"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_fsk_upgraded"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_fsk_upgraded"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "child_unlinked"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "child_unlinked"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "child_unlinked"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "child_unlinked"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_unlinked"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "child_unlinked"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_unlinked"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_linked"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_linked"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_linked"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_linked"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_linked"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_linked"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_linked"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "contact_share"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "contact_share"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "contact_share"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "contact_share"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "contact_share"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "contact_share"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "contact_share"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "join_request"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "join_request"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "join_request"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "join_request"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "join_request"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "join_request"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "join_request"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_node_registered"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_node_registered"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_node_registered"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_node_registered"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_node_registered"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_node_registered"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_node_registered"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_node_revoked"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_node_revoked"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_node_revoked"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_node_revoked"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_node_revoked"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_node_revoked"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_node_revoked"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "node_report"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "node_report"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "node_report"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "node_report"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "node_report"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "node_report"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "node_report"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "node_olm_from"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "node_olm_from"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "node_olm_from"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "node_olm_from"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "node_olm_from"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "node_olm_from"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "node_olm_from"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "node_wishes"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "node_wishes"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "node_wishes"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "node_wishes"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "node_wishes"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "node_wishes"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "node_wishes"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_revoked"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_revoked"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_revoked"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_revoked"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_revoked"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_revoked"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_revoked"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_suspended"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_suspended"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_suspended"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_suspended"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_suspended"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_suspended"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_suspended"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_hold_notice"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_hold_notice"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_hold_notice"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_hold_notice"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_hold_notice"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_hold_notice"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_hold_notice"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_hold_changed"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_hold_changed"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_hold_changed"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_hold_changed"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_hold_changed"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_hold_changed"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_hold_changed"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_device_hold_changed"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_device_hold_changed"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_device_hold_changed"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_device_hold_changed"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_device_hold_changed"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_device_hold_changed"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_device_hold_changed"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_add_anchor"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_add_anchor"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_add_anchor"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_add_anchor"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_add_anchor"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_add_anchor"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "device_add_anchor"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_sender_key_share"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_sender_key_share"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_sender_key_share"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_sender_key_share"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_sender_key_share"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_sender_key_share"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_sender_key_share"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_sync_request"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_sync_request"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_sync_request"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_sync_request"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_sync_request"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_sync_request"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "space_sync_request"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_request"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_request"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_request"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_request"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_request"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_request"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_request"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_declined"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_declined"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_declined"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_declined"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_declined"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_declined"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_declined"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_consent_request"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_consent_request"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_consent_request"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_consent_request"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_consent_request"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_consent_request"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_consent_request"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_consent"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_consent"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_consent"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_consent"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_consent"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_consent"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_consent"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_consent_declined"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_consent_declined"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_consent_declined"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_consent_declined"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_consent_declined"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_consent_declined"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_link_consent_declined"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_contact_approved"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_contact_approved"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_contact_approved"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_contact_approved"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_contact_approved"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_contact_approved"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_contact_approved"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_contact_revoked"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_contact_revoked"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_contact_revoked"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_contact_revoked"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_contact_revoked"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_contact_revoked"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_contact_revoked"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_contact_revoked_ack"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_contact_revoked_ack"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_contact_revoked_ack"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_contact_revoked_ack"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_contact_revoked_ack"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_contact_revoked_ack"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_contact_revoked_ack"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_pull_contact_revokes"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_pull_contact_revokes"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_pull_contact_revokes"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_pull_contact_revokes"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_pull_contact_revokes"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_pull_contact_revokes"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_pull_contact_revokes"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_pull_guardian_settings"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_pull_guardian_settings"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_pull_guardian_settings"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_pull_guardian_settings"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_pull_guardian_settings"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_pull_guardian_settings"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_pull_guardian_settings"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_delivery_ack"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_delivery_ack"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_delivery_ack"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_delivery_ack"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_delivery_ack"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_delivery_ack"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_delivery_ack"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_delivery_refused"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_delivery_refused"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_delivery_refused"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_delivery_refused"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_delivery_refused"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_delivery_refused"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_delivery_refused"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_calendar_sub_approved"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_calendar_sub_approved"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_calendar_sub_approved"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_calendar_sub_approved"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_calendar_sub_approved"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_calendar_sub_approved"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_calendar_sub_approved"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_calendar_sub_revoked"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_calendar_sub_revoked"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_calendar_sub_revoked"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_calendar_sub_revoked"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_calendar_sub_revoked"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_calendar_sub_revoked"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_calendar_sub_revoked"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_space_join_approved"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_space_join_approved"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_space_join_approved"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_space_join_approved"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_space_join_approved"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_space_join_approved"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_space_join_approved"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_group_create_approved"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_group_create_approved"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_group_create_approved"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_group_create_approved"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_group_create_approved"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_group_create_approved"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_group_create_approved"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_calendar_invite_approved"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_calendar_invite_approved"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_calendar_invite_approved"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_calendar_invite_approved"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_calendar_invite_approved"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_calendar_invite_approved"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_calendar_invite_approved"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_group_join_approved"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_group_join_approved"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_group_join_approved"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_group_join_approved"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_group_join_approved"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_group_join_approved"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_group_join_approved"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_guardian_state"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_guardian_state"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_guardian_state"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_guardian_state"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_guardian_state"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_guardian_state"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_guardian_state"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_pull_child_state"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_pull_child_state"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_pull_child_state"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_pull_child_state"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_pull_child_state"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_pull_child_state"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_pull_child_state"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "child_guardian_relay"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "child_guardian_relay"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "child_guardian_relay"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "child_guardian_relay"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_guardian_relay"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "child_guardian_relay"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "child_guardian_relay"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_relay_ack"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_relay_ack"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_relay_ack"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_relay_ack"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_relay_ack"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_relay_ack"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_relay_ack"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_audit_note"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_audit_note"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_audit_note"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_audit_note"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_audit_note"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_audit_note"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_audit_note"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_audit_rebind"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_audit_rebind"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_audit_rebind"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_audit_rebind"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_audit_rebind"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_audit_rebind"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "guardian_audit_rebind"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "contact_request"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "contact_request"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "contact_request"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "contact_request"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "contact_request"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      },
+      "type": "contact_request"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "contact_request"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      },
+      "type": "irgendein_neuer_zweig_1301"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      },
+      "type": "irgendein_neuer_zweig_1301"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      },
+      "type": "irgendein_neuer_zweig_1301"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      },
+      "type": "irgendein_neuer_zweig_1301"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      },
+      "type": "irgendein_neuer_zweig_1301"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      },
+      "type": "irgendein_neuer_zweig_1301"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      },
+      "type": "irgendein_neuer_zweig_1301"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      },
+      "type": 42
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      },
+      "type": 42
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      },
+      "type": 42
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      },
+      "type": 42
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      },
+      "type": 42
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      },
+      "type": 42
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      },
+      "type": 42
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      },
+      "type": null
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      },
+      "type": null
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      },
+      "type": null
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      },
+      "type": null
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      },
+      "type": null
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      },
+      "type": null
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      },
+      "type": null
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      },
+      "type": "(undefined)"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      },
+      "type": "(undefined)"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      },
+      "type": "(undefined)"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      },
+      "type": "(undefined)"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      },
+      "type": "(undefined)"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      },
+      "type": "(undefined)"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      },
+      "type": "(undefined)"
+    }
+  ],
+  "byKind": [
+    {
+      "ctx": "none",
+      "kind": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "empty",
+      "kind": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "sender",
+      "kind": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "empty sender",
+      "kind": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "server frame",
+      "kind": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "server frame as text",
+      "kind": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "both",
+      "kind": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "none",
+      "kind": "branch-verifies",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "empty",
+      "kind": "branch-verifies",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "sender",
+      "kind": "branch-verifies",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "empty sender",
+      "kind": "branch-verifies",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "server frame",
+      "kind": "branch-verifies",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "server frame as text",
+      "kind": "branch-verifies",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "both",
+      "kind": "branch-verifies",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "none",
+      "kind": "local-anchor",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "empty",
+      "kind": "local-anchor",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "sender",
+      "kind": "local-anchor",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "empty sender",
+      "kind": "local-anchor",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "server frame",
+      "kind": "local-anchor",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "server frame as text",
+      "kind": "local-anchor",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "both",
+      "kind": "local-anchor",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "none",
+      "kind": "attested",
+      "ret": {
+        "pass": false,
+        "reason": "no-attested-sender"
+      }
+    },
+    {
+      "ctx": "empty",
+      "kind": "attested",
+      "ret": {
+        "pass": false,
+        "reason": "no-attested-sender"
+      }
+    },
+    {
+      "ctx": "sender",
+      "kind": "attested",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "empty sender",
+      "kind": "attested",
+      "ret": {
+        "pass": false,
+        "reason": "no-attested-sender"
+      }
+    },
+    {
+      "ctx": "server frame",
+      "kind": "attested",
+      "ret": {
+        "pass": false,
+        "reason": "no-attested-sender"
+      }
+    },
+    {
+      "ctx": "server frame as text",
+      "kind": "attested",
+      "ret": {
+        "pass": false,
+        "reason": "no-attested-sender"
+      }
+    },
+    {
+      "ctx": "both",
+      "kind": "attested",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "none",
+      "kind": "server-attested",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      }
+    },
+    {
+      "ctx": "empty",
+      "kind": "server-attested",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      }
+    },
+    {
+      "ctx": "sender",
+      "kind": "server-attested",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      }
+    },
+    {
+      "ctx": "empty sender",
+      "kind": "server-attested",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      }
+    },
+    {
+      "ctx": "server frame",
+      "kind": "server-attested",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "server frame as text",
+      "kind": "server-attested",
+      "ret": {
+        "pass": false,
+        "reason": "not-a-server-frame"
+      }
+    },
+    {
+      "ctx": "both",
+      "kind": "server-attested",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "none",
+      "kind": "never",
+      "ret": {
+        "pass": false,
+        "reason": "never-from-wire"
+      }
+    },
+    {
+      "ctx": "empty",
+      "kind": "never",
+      "ret": {
+        "pass": false,
+        "reason": "never-from-wire"
+      }
+    },
+    {
+      "ctx": "sender",
+      "kind": "never",
+      "ret": {
+        "pass": false,
+        "reason": "never-from-wire"
+      }
+    },
+    {
+      "ctx": "empty sender",
+      "kind": "never",
+      "ret": {
+        "pass": false,
+        "reason": "never-from-wire"
+      }
+    },
+    {
+      "ctx": "server frame",
+      "kind": "never",
+      "ret": {
+        "pass": false,
+        "reason": "never-from-wire"
+      }
+    },
+    {
+      "ctx": "server frame as text",
+      "kind": "never",
+      "ret": {
+        "pass": false,
+        "reason": "never-from-wire"
+      }
+    },
+    {
+      "ctx": "both",
+      "kind": "never",
+      "ret": {
+        "pass": false,
+        "reason": "never-from-wire"
+      }
+    },
+    {
+      "ctx": "none",
+      "kind": "open",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "empty",
+      "kind": "open",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "sender",
+      "kind": "open",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "empty sender",
+      "kind": "open",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "server frame",
+      "kind": "open",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "server frame as text",
+      "kind": "open",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "both",
+      "kind": "open",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "ctx": "none",
+      "kind": null,
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      }
+    },
+    {
+      "ctx": "empty",
+      "kind": null,
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      }
+    },
+    {
+      "ctx": "sender",
+      "kind": null,
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      }
+    },
+    {
+      "ctx": "empty sender",
+      "kind": null,
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      }
+    },
+    {
+      "ctx": "server frame",
+      "kind": null,
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      }
+    },
+    {
+      "ctx": "server frame as text",
+      "kind": null,
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      }
+    },
+    {
+      "ctx": "both",
+      "kind": null,
+      "ret": {
+        "pass": false,
+        "reason": "no-entry"
+      }
+    }
+  ],
+  "contexts": [
+    [
+      "none",
+      "(undefined)"
+    ],
+    [
+      "empty",
+      {}
+    ],
+    [
+      "sender",
+      {
+        "senderDeviceId": "AC-XX-XX-XX-01"
+      }
+    ],
+    [
+      "empty sender",
+      {
+        "senderDeviceId": ""
+      }
+    ],
+    [
+      "server frame",
+      {
+        "serverFrame": true
+      }
+    ],
+    [
+      "server frame as text",
+      {
+        "serverFrame": "true"
+      }
+    ],
+    [
+      "both",
+      {
+        "senderDeviceId": "AC-XX-XX-XX-01",
+        "serverFrame": true
+      }
+    ]
+  ],
+  "rows": [
+    [
+      "space_sync",
+      "branch-verifies",
+      null
+    ],
+    [
+      "space_sync_enc",
+      "branch-verifies",
+      null
+    ],
+    [
+      "join_response",
+      "none",
+      null
+    ],
+    [
+      "auth_ok",
+      "branch-verifies",
+      null
+    ],
+    [
+      "auth_identity_ok",
+      "branch-verifies",
+      null
+    ],
+    [
+      "auth_identity_error",
+      "branch-verifies",
+      null
+    ],
+    [
+      "auth_error",
+      "branch-verifies",
+      null
+    ],
+    [
+      "account_deleted",
+      "branch-verifies",
+      null
+    ],
+    [
+      "account_fsk_synced",
+      "branch-verifies",
+      null
+    ],
+    [
+      "child_detached",
+      "branch-verifies",
+      null
+    ],
+    [
+      "space_grace_expired",
+      "branch-verifies",
+      null
+    ],
+    [
+      "space_founder_gone",
+      "branch-verifies",
+      null
+    ],
+    [
+      "space_founder_transfer",
+      "none",
+      null
+    ],
+    [
+      "sym_pairing",
+      "server-attested",
+      null
+    ],
+    [
+      "contact_reverse",
+      "server-attested",
+      null
+    ],
+    [
+      "presence_update",
+      "none",
+      null
+    ],
+    [
+      "child_profile_sync",
+      "server-attested",
+      null
+    ],
+    [
+      "child_profile_self_edit",
+      "server-attested",
+      null
+    ],
+    [
+      "child_settings_update",
+      "branch-verifies",
+      null
+    ],
+    [
+      "al_id_changed",
+      "branch-verifies",
+      null
+    ],
+    [
+      "pair_knock",
+      "server-attested",
+      null
+    ],
+    [
+      "support_reply",
+      "none",
+      null
+    ],
+    [
+      "cloud_device_mode_changed",
+      "none",
+      null
+    ],
+    [
+      "device_add_anchor_ack",
+      "branch-verifies",
+      null
+    ],
+    [
+      "nest_pair_anchor_ack",
+      "branch-verifies",
+      null
+    ],
+    [
+      "child_fsk_upgraded",
+      "local-anchor",
+      null
+    ],
+    [
+      "child_unlinked",
+      "server-attested",
+      null
+    ],
+    [
+      "child_linked",
+      "branch-verifies",
+      null
+    ],
+    [
+      "contact_share",
+      "server-attested",
+      null
+    ],
+    [
+      "join_request",
+      "server-attested",
+      null
+    ],
+    [
+      "space_node_registered",
+      "none",
+      null
+    ],
+    [
+      "space_node_revoked",
+      "none",
+      null
+    ],
+    [
+      "node_report",
+      "server-attested",
+      null
+    ],
+    [
+      "node_olm_from",
+      "server-attested",
+      null
+    ],
+    [
+      "node_wishes",
+      "server-attested",
+      null
+    ],
+    [
+      "device_revoked",
+      "none",
+      null
+    ],
+    [
+      "device_suspended",
+      "none",
+      null
+    ],
+    [
+      "device_hold_notice",
+      "branch-verifies",
+      null
+    ],
+    [
+      "device_hold_changed",
+      "none",
+      null
+    ],
+    [
+      "child_device_hold_changed",
+      "none",
+      null
+    ],
+    [
+      "device_add_anchor",
+      "branch-verifies",
+      null
+    ],
+    [
+      "space_sender_key_share",
+      "branch-verifies",
+      null
+    ],
+    [
+      "space_sync_request",
+      "branch-verifies",
+      null
+    ],
+    [
+      "child_link_request",
+      "branch-verifies",
+      null
+    ],
+    [
+      "child_link_declined",
+      "branch-verifies",
+      null
+    ],
+    [
+      "child_link_consent_request",
+      "branch-verifies",
+      null
+    ],
+    [
+      "child_link_consent",
+      "branch-verifies",
+      null
+    ],
+    [
+      "child_link_consent_declined",
+      "branch-verifies",
+      null
+    ],
+    [
+      "child_contact_approved",
+      "branch-verifies",
+      null
+    ],
+    [
+      "child_contact_revoked",
+      "branch-verifies",
+      null
+    ],
+    [
+      "child_contact_revoked_ack",
+      "branch-verifies",
+      null
+    ],
+    [
+      "child_pull_contact_revokes",
+      "none",
+      null
+    ],
+    [
+      "child_pull_guardian_settings",
+      "none",
+      null
+    ],
+    [
+      "guardian_delivery_ack",
+      "branch-verifies",
+      null
+    ],
+    [
+      "guardian_delivery_refused",
+      "branch-verifies",
+      null
+    ],
+    [
+      "child_calendar_sub_approved",
+      "local-anchor",
+      null
+    ],
+    [
+      "child_calendar_sub_revoked",
+      "local-anchor",
+      null
+    ],
+    [
+      "child_space_join_approved",
+      "branch-verifies",
+      null
+    ],
+    [
+      "child_group_create_approved",
+      "branch-verifies",
+      null
+    ],
+    [
+      "child_calendar_invite_approved",
+      "branch-verifies",
+      null
+    ],
+    [
+      "child_group_join_approved",
+      "branch-verifies",
+      null
+    ],
+    [
+      "child_guardian_state",
+      "branch-verifies",
+      null
+    ],
+    [
+      "guardian_pull_child_state",
+      "none",
+      null
+    ],
+    [
+      "child_guardian_relay",
+      "server-attested",
+      null
+    ],
+    [
+      "guardian_relay_ack",
+      "branch-verifies",
+      null
+    ],
+    [
+      "guardian_audit_note",
+      "branch-verifies",
+      null
+    ],
+    [
+      "guardian_audit_rebind",
+      "local-anchor",
+      null
+    ],
+    [
+      "contact_request",
+      "server-attested",
+      null
+    ]
+  ]
+}

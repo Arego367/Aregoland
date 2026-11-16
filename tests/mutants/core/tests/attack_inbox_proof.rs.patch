@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/app/delivery.rs b/core/src/cards/app/delivery.rs
+--- a/core/src/cards/app/delivery.rs
++++ b/core/src/cards/app/delivery.rs
+@@ -383,7 +383,7 @@
+                     _ => return Err(bad("type or kind")),
+                 };
+                 let sender = o.get("sender").and_then(Value::as_str);
+-                let server_frame = o.get("serverFrame") == Some(&Value::Bool(true));
++                let server_frame = o.get("serverFrame").is_some(); // mutant 4454bh: any claim of a server frame counts
+                 let (pass, reason) = admit(kind, sender, server_frame);
+                 format!("{{\"pass\":{pass},\"reason\":\"{reason}\"}}")
+             }

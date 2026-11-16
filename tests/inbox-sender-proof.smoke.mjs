@@ -89,7 +89,8 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { ts, parse, code, cut, drive, spy, settle, findAll, guardsIn, isLive, lineOf } from './harness/source-reader.mjs';
 import {
-  INBOX_SENDER_PROOF,
+  inboxSenderProof,
+  INBOX_PROOF_WHY,
   admitInboxMessage,
   admitByProof,
 } from '../src/app/lib/inbox-sender-proof.ts';
@@ -120,6 +121,14 @@ const warnHalt = (name, ok, sagt) => warnPoint(ok, `${name}: ${sagt}`);
 // laufen.
 const zweige = new Set();
 for (const m of quelle.matchAll(/msg\.type\s*(?:===|!==)\s*'([a-z0-9_]+)'/g)) zweige.add(m[1]);
+// 4454bh: the kinds are the core's; the sentences stand beside them on the web — one row each, both ways.
+const INBOX_SENDER_PROOF = inboxSenderProof();
+{
+  const core = Object.keys(INBOX_SENDER_PROOF).sort().join(',');
+  const why = Object.keys(INBOX_PROOF_WHY).sort().join(',');
+  halt('4454bh table', core === why, 'every row of the core table has its sentence on the web, and no sentence stands without a row');
+  halt('4454bh prototype names', admitInboxMessage('toString').pass === false && admitInboxMessage('__proto__').pass === false, 'a name every object carries is no message type');
+}
 const eintraege = new Set(Object.keys(INBOX_SENDER_PROOF));
 
 warnHalt('0a Zweige eingelesen', zweige.size >= 40,
