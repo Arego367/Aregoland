@@ -540,6 +540,7 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
               icon={<Send size={18} aria-hidden="true" />}
               iconTone="accent"
               title={t("settings.notifTestRowTitle")}
+              wrapTitle
               actionLabel={testRunning ? t("settings.notifTestActionRunning") : t("settings.notifTestAction")}
               actionAriaLabel={t("settings.notifTestActionAria")}
               actionVariant="primary"

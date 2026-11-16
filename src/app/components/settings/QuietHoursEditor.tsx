@@ -100,8 +100,10 @@ export default function QuietHoursEditor({ value, onChange, disabled, t }: Quiet
               {/* Uhrzeit-Form des Bausteins (0.1.37) statt des nativen
                   `type="time"` — der System-Auswaehler ignoriert das
                   Erscheinungsbild. Die Beschriftung steht jetzt ueber dem Feld
-                  (echte `label`-Verbindung) statt daneben. */}
-              <div className="flex items-start gap-2 flex-wrap">
+                  (echte `label`-Verbindung) statt daneben. 4943j: Von and Bis
+                  always side by side, never wrapping — both `flex-1 min-w-0`;
+                  the time value stays uncut down to 320 px. */}
+              <div className="flex items-start gap-2">
                 <TextField
                   form="time"
                   value={w.start}
@@ -109,7 +111,7 @@ export default function QuietHoursEditor({ value, onChange, disabled, t }: Quiet
                   onChange={(v) => updateWindow(w.id, { start: v })}
                   label={t("settings.quietHoursFrom")}
                   size="sm"
-                  className="flex-1 min-w-[9rem]"
+                  className="flex-1 min-w-0"
                 />
                 <TextField
                   form="time"
@@ -118,7 +120,7 @@ export default function QuietHoursEditor({ value, onChange, disabled, t }: Quiet
                   onChange={(v) => updateWindow(w.id, { end: v })}
                   label={t("settings.quietHoursTo")}
                   size="sm"
-                  className="flex-1 min-w-[9rem]"
+                  className="flex-1 min-w-0"
                 />
               </div>
 
