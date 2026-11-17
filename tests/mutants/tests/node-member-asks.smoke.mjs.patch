@@ -1,19 +1,19 @@
 --- a/src/app/lib/house-actions.ts
 +++ b/src/app/lib/house-actions.ts
-@@ -368,7 +368,7 @@
+@@ -280,7 +280,7 @@
+   // the mark this device took the node's grant from nobody, laid the house
    // without it, refused every house state of the node and never sent the node
    // its name. Not sent → the mark that stood before comes back.
-   const marksBefore = loadPendingRequests();
--  savePendingRequest({
-+  const putMark = () => savePendingRequest({
-     space_id: req.spaceId, space_name: req.spaceName, gruender_id: req.founderId, sent_at: new Date().toISOString(),
-     // 3510do: the name it sealed for the founder — sent to the house's node
-     // when the node carries the invite out (node-join.ts).
-@@ -383,6 +383,7 @@
+-  const before = houseServerSync<PendingJoinRequest | null>('houseJoinMark', { at: houseText(Date.now()), req: houseText(req) }, {}, true);
++  const putMark = () => houseServerSync<PendingJoinRequest | null>('houseJoinMark', { at: houseText(Date.now()), req: houseText(req) }, {}, true);
+   const versuch = await sendJoinRequest({
+     user_id: identity.deviceId,
+     user_name: req.user_name,
+@@ -290,6 +290,7 @@
      name_verification: 'self',
      ...(req.inviteCode ? { inviteCode: req.inviteCode } : {}),
    }, auth);
-+  putMark();
++  const before = putMark(); // mutant 3510gg: the mark goes down after the request
    if (!versuch.ok) {
-     const before = marksBefore.find((r) => r.space_id === req.spaceId);
-     if (before) savePendingRequest(before); else removePendingRequest(req.spaceId);
+     houseServerSync('houseJoinUndo', { at: houseText(Date.now()), spaceId: houseText(req.spaceId), before: houseText(before) }, {}, true);
+     return versuch;

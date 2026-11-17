@@ -1,15 +1,11 @@
 --- a/src/app/lib/house-actions.ts
 +++ b/src/app/lib/house-actions.ts
-@@ -368,12 +368,6 @@
+@@ -280,7 +280,7 @@
+   // the mark this device took the node's grant from nobody, laid the house
    // without it, refused every house state of the node and never sent the node
    // its name. Not sent → the mark that stood before comes back.
-   const marksBefore = loadPendingRequests();
--  savePendingRequest({
--    space_id: req.spaceId, space_name: req.spaceName, gruender_id: req.founderId, sent_at: new Date().toISOString(),
--    // 3510do: the name it sealed for the founder — sent to the house's node
--    // when the node carries the invite out (node-join.ts).
--    ...(req.name_kind !== 'none' && req.user_name ? { join_name: req.user_name } : {}),
--  });
+-  const before = houseServerSync<PendingJoinRequest | null>('houseJoinMark', { at: houseText(Date.now()), req: houseText(req) }, {}, true);
++  const before = null as PendingJoinRequest | null; // mutant 3510gg: no mark before the request
    const versuch = await sendJoinRequest({
      user_id: identity.deviceId,
      user_name: req.user_name,

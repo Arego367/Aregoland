@@ -1,11 +1,10 @@
 --- a/src/app/components/RoomTaskManagerSection.tsx
 +++ b/src/app/components/RoomTaskManagerSection.tsx
-@@ -406,7 +406,7 @@
+@@ -467,7 +467,6 @@
            initial={editor.initial}
            defaultInvitedMemberIds={otherMembers.map((m) => m.deviceId)}
            defaultIncludeSelf
 -          peopleHint={t("day.peopleFromGroup", { name: spaceName })}
-+
-           house={{ rewardActive, rewardPoints: editingTask?.rewardPoints ?? 0 }}
-           lists={[]}
+           house={{ rewardActive, rewardPoints: editingTask?.rewardPoints ?? 0, name: spaceName, visibleToAll: editingTask?.visibleToAll }}
            myDeviceId={myDeviceId}
+           contacts={contacts}
