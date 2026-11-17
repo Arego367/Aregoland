@@ -122,6 +122,8 @@ pub enum Query {
     Setter { kategorie: String, guardians: Vec<Value>, facts: Facts },
     SelfDetermined { kategorie: String, self_determined: bool },
     Notice { kategorie: String },
+    /// The categories with a hint box (4456bs: the web's copy is gone).
+    NoticeCategories,
     /// The lock facts derived from what the web read (4456at): `child`, and
     /// for a child `self`, `locked`, `quiet` (its settings), `hidden` (how
     /// many guardian spaces are hidden), `fskMethod`.
@@ -182,6 +184,7 @@ impl Query {
             },
             "selfDetermined" => Query::SelfDetermined { kategorie: m.string("kategorie")?, self_determined: m.bool("self")? },
             "notice" => Query::Notice { kategorie: m.string("kategorie")? },
+            "noticeCategories" => Query::NoticeCategories,
             "factsOf" => Query::FactsOf { raw: m.required("raw")? },
             "childAccount" => Query::ChildAccount { unsaved: m.bool("unsaved")?, local: m.bool("local")?, server: m.opt_value("server")? },
             "limit" => {
@@ -560,6 +563,7 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
         Query::Setter { kategorie, guardians, facts } => setter(&io, &kategorie, &guardians, &facts),
         Query::SelfDetermined { kategorie, self_determined } => json!(category_self_determined(&kategorie, self_determined)),
         Query::Notice { kategorie } => json!(NOTICE_CATEGORIES.contains(&kategorie.as_str())),
+        Query::NoticeCategories => json!(NOTICE_CATEGORIES),
         Query::FactsOf { raw } => facts_of(&raw)?,
         Query::ChildAccount { unsaved, local, server } => json!(unsaved || local || server == Some(Value::Bool(true))),
         Query::Limit { what, child, level, eudi } => json!(match what.as_str() {

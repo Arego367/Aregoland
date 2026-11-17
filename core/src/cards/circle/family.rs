@@ -59,6 +59,8 @@ pub enum RewardsQuery {
     Balance { today: String, aliases: Vec<String> },
     /// `deriveRewardStreak(days, today)`.
     Streak { days: Vec<String>, today: String },
+    /// The points one confirmed task is worth (4456bs: the web's copy is gone).
+    Points,
 }
 
 #[derive(Debug, Clone)]
@@ -138,6 +140,7 @@ impl RewardsQuery {
             "load" => RewardsQuery::Load {},
             "sanitize" => RewardsQuery::Sanitize { raw: m.string("raw")? },
             "balance" => RewardsQuery::Balance { today: m.string("today")?, aliases: strings(&mut m, "aliases")? },
+            "points" => RewardsQuery::Points,
             "streak" => RewardsQuery::Streak { days: strings(&mut m, "days")?, today: m.string("today")? },
             other => return Err(format!("rewards query: unknown q `{other}`")),
         };
@@ -444,6 +447,7 @@ pub fn query_rewards(cx: &Context, q: RewardsQuery) -> Result<Value, CoreError> 
         },
         RewardsQuery::Balance { today, aliases } => json!(balance(cx, &today, &aliases).text()),
         RewardsQuery::Streak { days, today } => json!(streak(&days, &today)),
+        RewardsQuery::Points => crate::jsv::jv::num_value(FAMILY_REWARD_POINTS),
     })
 }
 

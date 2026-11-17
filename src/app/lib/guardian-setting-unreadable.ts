@@ -14,7 +14,7 @@
  * (`handleChildSettingsUpdate`) and nothing is applied that was not checked
  * there. One entry per category and guardian; a newer one replaces an older one.
  *
- * DEADLINE (**R6**): {@link UNREADABLE_KEEP_MS} after the entry LAST arrived.
+ * DEADLINE (**R6**): `UNREADABLE_KEEP_MS` (the core's) after the entry LAST arrived.
  * The guardian's device resends a package until it is acknowledged, and this
  * app never acknowledges one it could not apply — so every resend renews the
  * entry, and the deadline only ends a copy nobody is sending any more (the
@@ -28,8 +28,7 @@ import { localKey } from "@/app/lib/local-store";
 import { isChildSelfDetermined } from "@/app/lib/child-lock";
 import { actCard, CoreCard } from "@/app/lib/core/app-core";
 
-/** Kept for 30 days after it last arrived — see the head of this file. */
-export const UNREADABLE_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+// 4456bs: how long an unreadable package is kept (30 days) is the core's (`guardian_lock.rs`).
 
 export const GUARDIAN_SETTING_UNREADABLE_KEY = localKey("aregoland_guardian_setting_unreadable", {
   travels: "guardian",

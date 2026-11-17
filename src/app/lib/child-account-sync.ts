@@ -38,10 +38,7 @@ import { askAccountTruth, askOwnGuardianSlots } from "@/app/lib/account-truth";
 import { localFskLevel, localIsChildAccount, noteServerAccountState, serverAccountState } from "@/app/lib/child-lock";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 
-/** Minimum gap between two foreground fetches. */
-export const ACCOUNT_SYNC_MIN_GAP_MS = 60_000;
-/** Minimum gap between two fetches forced by a looser local state. */
-export const ACCOUNT_RECHECK_MIN_GAP_MS = 5_000;
+// 4456bs: the sync gaps (60 s, 5 s when forced) are the core's (`child_account.rs`).
 
 // 3900af: the throttle (when the last check ran, both gaps) and whether the
 // local state is looser than the server's are the core's (card 2, `childAccount`).

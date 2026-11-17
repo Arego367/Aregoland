@@ -74,8 +74,11 @@ const { deriveDeviceId, exportKeyPairAsJWK, generateIdentityKeyPair } = await im
 const { sendGuardianSettingToChildDevices } = await import("../src/app/lib/guardian-settings-send.ts");
 const resend = await import("../src/app/lib/child-settings-resend.ts");
 const { flushChildSettingsResend, markChildDeviceForResend } = resend;
-const { loadGuardianDeliveries, removeGuardianDelivery, settingDeliveryKey, GUARDIAN_DELIVERY_WAIT_GRACE_MS } =
+const { loadGuardianDeliveries, removeGuardianDelivery, settingDeliveryKey } =
   await import("../src/app/lib/guardian-delivery-outbox.ts");
+const { queryCard: coreQuery, CoreCard: CoreCards } = await import("../src/app/lib/core/app-core.ts");
+// 4456bs: the grace is the core's value.
+const GUARDIAN_DELIVERY_WAIT_GRACE_MS = coreQuery(CoreCards.Account, { guardianOutbox: { q: "waitGrace" } });
 const { writeVisibleSpacesMirror, writeGuardianSettingsMirror } = await import("../src/app/lib/guardian-mirror.ts");
 const { decryptGuardianSettingPayload } = await import("../src/app/lib/guardian-settings-crypto.ts");
 

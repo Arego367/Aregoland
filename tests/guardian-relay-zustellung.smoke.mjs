@@ -161,6 +161,9 @@ const { WebSocket: WsClient } = await import("../signaling-server/websocket-clie
 const { signChildLink, signEudiRegister, signIdentityLink, online } = await import("../signaling-server/test-child-identity.mjs");
 const { deriveDeviceIdFromJwk } = await import("../src/app/auth/crypto.ts");
 const relay = await import("../src/app/lib/guardian-relay-outbox.ts");
+const { queryCard: coreQuery, CoreCard: CoreCards } = await import("../src/app/lib/core/app-core.ts");
+// 4456bs: the real receipt wait is the core's default.
+const ACK_WAIT_MS = coreQuery(CoreCards.Account, { guardianRelay: { q: "defaults" } }).ackWait;
 const { openGuardianRelay } = await import("../src/app/lib/guardian-relay-crypto.ts");
 const { requestSpaceJoinApproval, notifyGuardiansIfChildCloudService } = await import("../src/app/lib/parent-inbox.ts");
 const { getContactDevices } = await import("../src/app/lib/contact-device-rosters.ts");
@@ -511,7 +514,7 @@ try {
   // nichts raus, weil das Gerät weiter als bedient galt. Mit der kurzen Frist
   // liefe die Marke vorher von selbst ab, und der Fall bliebe auch ohne
   // Reparatur grün (gemessen).
-  relay.setGuardianRelayAckWaitForTests(relay.ACK_WAIT_MS);
+  relay.setGuardianRelayAckWaitForTests(ACK_WAIT_MS);
   {
     const [k] = await makeGuardian("L", 1);
     const child = new Child(await makeKeys());
@@ -561,7 +564,7 @@ try {
   }
 
   // ── Fall 1: ein Verwalter, zwei Geräte, B geht offline ───────────────────────
-  relay.setGuardianRelayAckWaitForTests(relay.ACK_WAIT_MS);
+  relay.setGuardianRelayAckWaitForTests(ACK_WAIT_MS);
   {
     const [a, b] = await makeGuardian("G", 2);
     const child = new Child(await makeKeys());
@@ -649,7 +652,7 @@ try {
   // Gemessen in 1824h: der Anmelde-Rahmen kommt über `relayToInbox` bis zu 4× in
   // 9 s an, und jede Wiederholung löste einen eigenen Lauf aus — ein Gerät, das
   // nicht quittiert, bekam dieselbe Meldung dreimal in 14 s.
-  relay.setGuardianRelayAckWaitForTests(relay.ACK_WAIT_MS);
+  relay.setGuardianRelayAckWaitForTests(ACK_WAIT_MS);
   {
     const [k] = await makeGuardian("U", 1);
     const child = new Child(await makeKeys());

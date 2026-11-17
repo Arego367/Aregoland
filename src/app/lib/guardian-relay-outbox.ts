@@ -110,7 +110,7 @@
  *
  * **No drumming, and that is measured (1824i).** A device that was just sent to
  * gets the same message from the SAME kind of occasion only again once its
- * receipt has been missing for {@link ACK_WAIT_MS} — then it is woken (up to FSK
+ * receipt has been missing for `ACK_WAIT_MS` (the core's) — then it is woken (up to FSK
  * 6), and the next occasion sends again. A retry timer that sends by itself does
  * not arise from this.
  *
@@ -280,13 +280,7 @@ export interface GuardianRelayItem {
  */
 // 3900z: the snapshot lives in the core's run memory (card 2, `guardianRelay`).
 
-/**
- * 1824: Wie lange nach einem Versand auf die Quittung eines Geräts gewartet wird,
- * bevor es geweckt wird und der nächste Anlass wieder an es senden darf. Die
- * Quittung geht beim Empfänger sofort raus (`relayToInbox` sendet beim Öffnen und
- * wiederholt bis 9 s) — was in dieser Zeit nicht zurück ist, gilt als nicht da.
- */
-export const ACK_WAIT_MS = 12_000;
+// 4456bs: the receipt wait (12 s) is the core's (`guardianRelay` q `ackWait`, its default in q `defaults`).
 
 /**
  * 1824: Geräte, an die ein Stand gerade geschickt wurde und deren Quittung noch
@@ -1227,7 +1221,7 @@ function markWoken(relayIds: string[], deviceId: string): void {
 
 /**
  * 1824: Diese Geräte haben den Stand gerade bekommen — sofern sie wirklich da
- * sind. Bleibt die Quittung {@link ACK_WAIT_MS} lang aus, gelten sie als nicht
+ * sind. Bleibt die Quittung `ACK_WAIT_MS` (the core's) lang aus, gelten sie als nicht
  * erreicht: sie werden geweckt (bis FSK 6) und dürfen beim nächsten Anlass wieder
  * bedient werden. Dieser Zeitgeber sendet selbst nichts.
  */
@@ -1512,7 +1506,7 @@ export function setGuardianBackGapForTests(ms: number): void {
   relayAct({ op: "setBackGap", ms });
 }
 
-/** Nur für Tests: die Wartezeit auf eine Quittung verkürzen ({@link ACK_WAIT_MS}). */
+/** Nur für Tests: die Wartezeit auf eine Quittung verkürzen (`ACK_WAIT_MS` (the core's)). */
 export function setGuardianRelayAckWaitForTests(ms: number): void {
   relayAct({ op: "setAckWait", ms });
 }

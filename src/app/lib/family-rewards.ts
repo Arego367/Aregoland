@@ -35,8 +35,7 @@ export const KEY = localKey("aregoland_family_rewards", { travels: "pot", pot: "
 export const FAMILY_REWARD_EVENT = "aregoland-family-rewards-changed";
 /** Sende-Event fürs Fanout an Kind + Mit-Verwalter (Outbox-Hook). */
 export const FAMILY_REWARD_SEND_EVENT = "aregoland-send-family-reward";
-/** Ein bestätigter Auftrag = 1 Familien-Punkt (fest, wie die Alltag-Mini-Punkte). */
-export const FAMILY_REWARD_POINTS = 1;
+// 4456bs: one confirmed task is one point — the core's (`rewards` q `points`).
 
 export interface FamilyRewardAward {
   /** Deterministisch = die Aufgaben-Id (einmalige Aufgabe → eindeutig, dedupliziert). */
@@ -97,7 +96,7 @@ function told(): void {
 /**
  * Empfangs-Härtung (wie `sanitizeRewardAwards` im Haus, 6.34f): nur wohlgeformte
  * Einträge dürfen in den Merge — defekte werden verworfen, nicht korrigiert. Die
- * Punktzahl kommt nie vom Draht (immer {@link FAMILY_REWARD_POINTS}), und die
+ * Punktzahl kommt nie vom Draht (immer `FAMILY_REWARD_POINTS` (the core's)), und die
  * Kennung muss an das Kind gebunden sein, dem sie gutschreibt (2943 D10).
  */
 export function sanitizeFamilyAward(a: unknown): FamilyRewardAward | null {

@@ -35,8 +35,10 @@ globalThis.CustomEvent = class CustomEvent extends Event {
 const {
   sanitizeFamilyAward, upsertFamilyAward, loadFamilyAwards,
   deriveRewardStreak, familyRewardBalance, mintFamilyRewardOnConfirm,
-  FAMILY_REWARD_POINTS,
 } = await import("../src/app/lib/family-rewards.ts");
+const { queryCard: coreQuery, CoreCard: CoreCards } = await import("../src/app/lib/core/app-core.ts");
+// 4456bs: the points of one confirmed task are the core's value.
+const FAMILY_REWARD_POINTS = coreQuery(CoreCards.Circle, { rewards: { q: "points" } });
 
 let failures = 0;
 function check(name, cond) {

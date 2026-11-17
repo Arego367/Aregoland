@@ -27,7 +27,7 @@
  * wieder unter 12, greift er erneut) — gleiches Muster wie beim gespeicherten
  * Verwalter-Wert selbst.
  *
- * Die eine Ausnahme ist `rewards` (Aras 2944z, {@link GUARDIAN_PAST_SELF_DETERMINATION}):
+ * Die eine Ausnahme ist `rewards` (Aras 2944z, `GUARDIAN_PAST_SELF_DETERMINATION` (the core's)):
  * die Wochen-Belohnung eines Kind-Kontos stellt immer der Verwalter ein, auch ab 12.
  */
 
@@ -111,38 +111,7 @@ export type GuardianLockCategory =
   | "strangers"
   | "rewards";
 
-/**
- * 1979f: The categories at whose screen a lock-hint box stands — the ten of
- * {@link GuardianLockCategory} that mount `GuardianLockNotice`, plus
- * `visible_spaces`, whose box is `GuardianHiddenSpacesNotice`.
- *
- * That is the ONE question 0.1.89 asks of a guardian package this app cannot
- * apply: is there a screen at which this state changes something? Stands here
- * and not beside the mounts, because the BANNER needs the complement — a
- * category with no box has no near place, so its sentence goes app-wide. Read
- * off the category, never off the reason for the refusal.
- *
- * `space_search` is deliberately absent: it has no box today, so today it takes
- * the banner. Add a box, add it here — section 6 of
- * `tests/guardian-delivery-marks.smoke.mjs` („The list matches the mounts in the
- * source") measures this list against the real `.tsx` files and goes red on
- * either half alone.
- */
-export const GUARDIAN_LOCK_NOTICE_CATEGORIES: readonly GuardianLockCategory[] = [
-  "language",
-  "start_screen",
-  "notifications",
-  "quiet_hours",
-  "visible_spaces",
-  "fsk",
-  "room_likes",
-  // 556: Einstellungen → Haus mounts the box once the guardian turned it off.
-  "call_votes",
-  "world",
-  "allow_links",
-  // 2944z: the reward section in Einstellungen → Alltag mounts the box.
-  "rewards",
-];
+// 4456bs: the categories with a hint box are the core's (`guardianLock` q `noticeCategories`).
 
 /** Does a lock-hint box stand at this category's screen? (See the list above.) */
 export function hasGuardianLockNotice(kategorie: string): boolean {
@@ -173,20 +142,12 @@ export function clearGuardianLocks(): void {
   notify(lockAct({ op: "clearLocks" }));
 }
 
-/**
- * Aras 2944z: the ONE exception to 987 („from 12 no guardian setting has any
- * effect"). The weekly reward of a child account is set by its parent only —
- * also from FSK 12 on, as long as the account has a guardian. Every other
- * category ends at 12 as before. Asked by every place that applies the 12
- * cut-off to a guardian setting (apply, lock, keeping an unreadable package);
- * the server mirrors it at `/child-settings/update`.
- */
-export const GUARDIAN_PAST_SELF_DETERMINATION: readonly GuardianLockCategory[] = ["rewards"];
+// 4456bs: the categories a guardian keeps past 12 are the core's (`PAST_SELF_DETERMINATION`).
 
 /**
  * Does the child decide this category itself (987) — so a guardian value of it
  * has no effect here? `true` from FSK 12 for every category except
- * {@link GUARDIAN_PAST_SELF_DETERMINATION}.
+ * `GUARDIAN_PAST_SELF_DETERMINATION` (the core's).
  */
 export function isGuardianCategorySelfDetermined(kategorie: string): boolean {
   return lockAsk<boolean>({ q: "selfDetermined", kategorie: String(kategorie), self: isChildSelfDetermined() });

@@ -80,6 +80,9 @@ const { saveFsk } = await import("../src/app/auth/fsk.ts");
 const { loadIdentity } = await import("../src/app/auth/identity.ts");
 const outbox = await import("../src/app/lib/guardian-relay-outbox.ts");
 const krypto = await import("../src/app/lib/guardian-relay-crypto.ts");
+const { queryCard: coreQuery, CoreCard: CoreCards } = await import("../src/app/lib/core/app-core.ts");
+// 4456bs: the envelope limit is the core's value.
+const GUARDIAN_RELAY_PAYLOAD_LIMIT = coreQuery(CoreCards.Account, { guardianRelay: { q: "defaults" } }).payloadLimit;
 const parentInbox = await import("../src/app/lib/parent-inbox.ts");
 const aufnahme = await import("../src/app/lib/group-guardian-admission.ts");
 const { parkGroupInvitation, drainHeldGroupInvitations } = await import("../src/app/lib/group-invitation-apply.ts");
@@ -236,7 +239,7 @@ ok(outbox.loadGuardianRelays().some((i) => i.key.startsWith("group_join_request:
 }
 
 // ── 2) The envelope limit is asked, not guessed ─────────────────────────────
-ok(typeof krypto.GUARDIAN_RELAY_PAYLOAD_LIMIT === "number" && krypto.GUARDIAN_RELAY_PAYLOAD_LIMIT === 2044,
+ok(typeof GUARDIAN_RELAY_PAYLOAD_LIMIT === "number" && GUARDIAN_RELAY_PAYLOAD_LIMIT === 2044,
   "2a the one real limit is exported and is the envelope's, not the server's 8192");
 ok(krypto.guardianRelayPayloadFits({ t: "x" }) === true, "2b a small payload fits");
 ok(krypto.guardianRelayPayloadFits({ t: "x", fuellung: "ü".repeat(1100) }) === false,

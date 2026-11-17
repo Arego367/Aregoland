@@ -61,6 +61,8 @@ pub struct Outbox {
 
 #[derive(Debug, Clone)]
 pub enum Query {
+    /// How long a package counts as „on its way", not „waiting" (4456bs: the web's copy is gone).
+    WaitGrace,
     Items,
     Waiting { devices: Vec<String>, prefix: String, keys_only: bool, now: Option<f64> },
     /// TS `heldPackageIsSigned`.
@@ -149,6 +151,7 @@ impl Query {
         let (q, mut m) = Members::tagged(v, "q", "guardian outbox question")?;
         let out = match q.as_str() {
             "items" => Query::Items,
+            "waitGrace" => Query::WaitGrace,
             "waiting" => Query::Waiting { devices: m.strings("devices")?, prefix: m.string("prefix")?, keys_only: m.bool("keysOnly")?, now: m.opt_number("now")? },
             "packageSigned" => Query::PackageSigned { message: m.required("message")? },
             "refused" => Query::Refused { devices: m.strings("devices")?, prefix: m.string("prefix")? },
@@ -361,6 +364,7 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
     let now = cx.clock.now() as f64;
     Ok(match q {
         Query::Items => json!(Jv::Arr(list).text()),
+        Query::WaitGrace => crate::jsv::jv::num_value(WAIT_GRACE_MS),
         Query::PotId { item } => json!(pot_id_of(&Jv::from_value(&item))),
         // As text: the web's object holds its members in this order.
         Query::PotParse { id } => pot_parse(&id).map_or(Value::Null, |(child, key, at)| {

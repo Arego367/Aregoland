@@ -285,18 +285,13 @@ function heldDeviceCount(key: string): number {
 /** 1707: Feuert, wenn sich die gehaltenen Zustellungen geändert haben. */
 export const GUARDIAN_DELIVERIES_CHANGED_EVENT = "aregoland-guardian-deliveries-changed";
 
-/**
- * 1707: Wie lange eine frisch eingereihte Zustellung als „unterwegs" gilt und
- * noch nicht als „wartet". Ist das Kind erreichbar, quittiert es in Sekunden;
- * ohne diese Spanne stünde nach jedem Speichern kurz ein Warte-Hinweis da, der
- * gleich wieder verschwindet (**P13**).
- */
-export const GUARDIAN_DELIVERY_WAIT_GRACE_MS = 15_000;
+// 4456bs: how long a package counts as „on its way" (15 s, 1707 P13) is the core's
+// (`guardianOutbox` q `waitGrace`); the web copy is gone.
 
 /**
  * 1707: Welche dieser Kind-Geräte eine Zustellung noch nicht quittiert haben —
  * je Sorte über den Vorsatz des Dedupe-Schlüssels (`childprofile:`, `setting:`,
- * `contact:`), und nur, wenn sie länger als {@link GUARDIAN_DELIVERY_WAIT_GRACE_MS}
+ * `contact:`), und nur, wenn sie länger als `GUARDIAN_DELIVERY_WAIT_GRACE_MS` (the core's)
  * liegt. Das ist der Zustand, den der Verwalter sehen muss: gespeichert, aber
  * beim Kind noch nicht angekommen (**P14**, **P16**). `nextChangeInMs` sagt,
  * wann eine noch junge Zustellung die Spanne überschreitet — dann ist neu zu
@@ -610,22 +605,7 @@ export function deliveryStaleness(item: GuardianDeliveryItem): "drop" | "resend"
  * gelöscht statt zugestellt — so hören die endlosen Weck-Rufe beim Kind beim
  * nächsten Takt von allein auf, ohne dass das Kind etwas melden muss.
  */
-/**
- * 3435b — THE TIMED RESEND ENDS WITH THE CHILD'S SILENCE. The backoff driver
- * (App.tsx) comes round every 17 minutes at its ceiling, and this queue has no
- * deadline (see {@link GUARDIAN_DELIVERY_EXPIRY}) — so a guardian whose child
- * device was off resent the same packages, each relay with its server wake-up,
- * every 17 minutes for as long as the app ran (#48: six hours, two child
- * devices, never an answer). After {@link TIMED_ROUNDS_WITHOUT_ANSWER} timed
- * rounds without a word from a child device, the driver leaves that device
- * out. Nothing is given up: the packages stay held, and the child's pull when
- * it comes online (`child_pull_guardian_settings`, to every guardian device
- * since 3329l) brings them, as the start of this app does. The count starts
- * over with every answer of that device (pull, ack), with every new package
- * for it, and with every start (memory only).
- */
-export const PULL_RESEND_FIRST_GAP_MS = 60_000;
-export const PULL_RESEND_MAX_GAP_MS = 15 * 60_000;
+// 4456bs: the pull resend's gaps (1 min, doubling to 15 min) are the core's; the web copies are gone.
 
 export function pullResendGapMs(n: number): number {
   return outboxAsk<number>({ q: "gap", n });

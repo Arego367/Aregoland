@@ -104,6 +104,9 @@ pub struct Roster {
 
 #[derive(Debug, Clone)]
 pub enum Query {
+    /// The receipt wait before any test shortened it, and the most JSON bytes
+    /// one envelope carries (4456bs: the web's copies are gone).
+    Defaults,
     Missing,
     Items,
     Key { payload: Value },
@@ -274,6 +277,7 @@ impl Query {
                 size_signature: m.opt_string("sizeSignature")?,
             },
             "ackWait" => Query::AckWait,
+            "defaults" => Query::Defaults,
             "recipients" => Query::Recipients { relay_id: m.string("relayId")?, live: m.strings("live")?, current: m.strings("current")?, guardians: rosters(&mut m)? },
             "sizeData" => Query::SizeData { guardian: m.string("guardian")?, child: m.string("child")?, relay_id: m.string("relayId")?, size: m.number("size")? },
             other => return Err(format!("guardian relay question: unknown variant `{other}`")),
@@ -554,6 +558,7 @@ pub fn query(mem: &Relay, cx: &Context, q: Query) -> Result<Value, CoreError> {
             json!({ "payload": text, "fits": fits(Some(&text)) })
         }
         Query::AckWait => crate::jsv::jv::num_value(mem.ack_wait.unwrap_or(ACK_WAIT_MS)),
+        Query::Defaults => json!({ "ackWait": crate::jsv::jv::num_value(ACK_WAIT_MS), "payloadLimit": crate::formats::guardian::PAYLOAD_LIMIT }),
         Query::Recipients { relay_id, live, current, guardians } => match load(cx)?.iter().find(|i| i.get("relayId").is_some_and(|r| r.is_str(&relay_id))) {
             Some(item) => {
                 let (ids, complete) = recipients_of(mem, cx, item, &live, &current, &guardians)?;

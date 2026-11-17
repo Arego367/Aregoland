@@ -39,7 +39,7 @@
  *
  * Fail-closed: ohne Schlüssel kein Umschlag, niemals Klartext.
  *
- * Feste Umschlag-Größe: Der Klartext wird auf {@link PADDED_LEN} aufgefüllt, bevor
+ * Feste Umschlag-Größe: Der Klartext wird auf 2048 Byte aufgefüllt (`formats::guardian::PADDED_LEN` im Kern), bevor
  * er verschlüsselt wird. AES-GCM verändert die Länge nicht — ohne Auffüllen
  * verriete die Umschlag-Größe, wie lang die Vorschau war und welche Felder gesetzt
  * sind. Damit sind alle Bridge-Nachrichten für den Server bis aufs Byte gleich.
@@ -60,31 +60,8 @@ function relayAsk<T>(question: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.Account, { guardianRelay: question });
 }
 
-/**
- * Feste Klartext-Größe jedes Umschlags in Byte (4 Byte Längen-Präfix + JSON +
- * Nullen). Großzügig über dem größten Nutzinhalt (Anzeigename 80 Zeichen +
- * Vorschau 80 Zeichen + Public-Key-JWK + IDs ≈ 1,1 kB im Worst Case), damit kein
- * Feld je über die Grenze läuft.
- */
-const PADDED_LEN = 2048;
-
-/**
- * How many bytes of JSON an envelope can carry — the only true limit of this
- * bridge, and the one every caller has to measure against BEFORE it queues
- * anything (**A22**).
- *
- * It exists because the envelope is refused by THROWING ({@link padPlaintext}),
- * and a throw here does not end one message: it ends the run that was sending
- * the queue. Measured at 2025, with a group invitation that carried sixteen
- * members: nothing at all went out from the child any more — not this request
- * and not the level request queued behind it. The child said „waiting for the
- * guardian", the guardian was never asked, and nobody could see it (**P16**).
- *
- * Two callers wrote their own guess instead of this number — „the server
- * refuses above 8192 characters" — and measured a payload against a limit four
- * times the real one. That is what a second place for the same statement costs.
- */
-export const GUARDIAN_RELAY_PAYLOAD_LIMIT = PADDED_LEN - 4;
+// 4456bs: the envelope's fixed plaintext size (2048 bytes: a 4-byte length, the JSON,
+// zeros) and the most JSON bytes it carries (2044) are the core's (`formats::guardian::PAYLOAD_LIMIT`, `guardianRelay` q `defaults`).
 
 /**
  * Two fields the SENDER does not carry and the outbox adds on the way out

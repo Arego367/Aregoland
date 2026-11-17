@@ -78,12 +78,16 @@ const { settingCategoriesWaiting, profileWaiting, markChildDeviceForResend } =
 const {
   sendGuardianDelivery, removeGuardianDelivery, settingDeliveryKey,
   spaceJoinDeliveryKey, groupJoinDeliveryKey, groupCreateDeliveryKey,
-  childProfileDeliveryKey, GUARDIAN_DELIVERY_WAIT_GRACE_MS,
+  childProfileDeliveryKey,
 } = await import("../src/app/lib/guardian-delivery-outbox.ts");
+const { queryCard: coreQuery, CoreCard: CoreCards } = await import("../src/app/lib/core/app-core.ts");
+// 4456bs: the grace and the hint-box categories are the core's values.
+const GUARDIAN_DELIVERY_WAIT_GRACE_MS = coreQuery(CoreCards.Account, { guardianOutbox: { q: "waitGrace" } });
 const { writeGuardianSettingsMirror } = await import("../src/app/lib/guardian-mirror.ts");
 const inbox = await import("../src/app/lib/parent-inbox.ts");
-const { GUARDIAN_LOCK_NOTICE_CATEGORIES, hasGuardianLockNotice } =
+const { hasGuardianLockNotice } =
   await import("../src/app/lib/guardian-locks.ts");
+const GUARDIAN_LOCK_NOTICE_CATEGORIES = coreQuery(CoreCards.Account, { guardianLock: { q: "noticeCategories" } });
 
 let failed = 0;
 function ok(cond, msg) {
