@@ -3,7 +3,7 @@ import { AreaSettingsButton, AreaPage, DoneTaskCard, GroupEventsCard, GroupEvent
 import { TaskCard, useTaskCardActions, useOwnIds, isFinishedForCard } from "./DayView";
 import { loadTaskPlaces, setGroupEventPlace, setGroupTaskPlace, TASK_PLACES_EVENT, TASKS_AT_ONCE_DEFAULT } from "@/app/lib/task-places";
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
-import { isValidElement, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { isValidElement, lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "@/i18n/react";
 import {
   Archive,
@@ -290,7 +290,7 @@ import { getIdentity } from "@/app/lib/identities/registry";
 import { isDeviceId } from "@/app/auth/crypto";
 import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { loadInvitations } from "@/app/lib/calendar-invitations";
-import { eventDatesInRange } from "@/app/lib/event-span";
+import { durationMinutesOf, eventDatesInRange, fromMinutes, toMinutes } from "@/app/lib/event-span";
 import { loadTasks, loadTaskLists, expandTaskOccurrences, keepRevokedTask, deleteRevokedTask, isContentLockedFor, removeTask } from "@/app/lib/tasks";
 import type { CalendarEvent, Task, TaskList, TimeBlock } from "@/app/types";
 import {
@@ -367,6 +367,10 @@ interface CircleEventItem {
   /** Nächstes Vorkommen (Serien expandiert), YYYY-MM-DD. */
   date: string;
   startTime: string;
+  /** 5003 (0.1.121): until when, from the duration („15:00 – 16:00", as Alltag's Tag list). */
+  endTime: string;
+  /** 5003: all-day — the row reads „Ganztägig" instead of a time. */
+  allDay: boolean;
   /**
    * 4220r: the people the entry names besides me (its owner, its invited and
    * its viewers) — the row's chip is built from them against the group
@@ -960,7 +964,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       // gestern begann und heute noch läuft, gehört weiter in die Liste.
       const next = eventDatesInRange(ev, today, horizon)[0] ?? null;
       if (!next) continue;
-      events.push({ key: `ev-${ev.id}`, eventId: ev.id, title: ev.title, date: next, startTime: ev.startTime, people: othersOf([...inviteeIds, ...(ev.viewers ?? [])]), onlyHere: ev.organizerAttending === false });
+      events.push({ key: `ev-${ev.id}`, eventId: ev.id, title: ev.title, date: next, startTime: ev.startTime, ...eventEnd(ev), people: othersOf([...inviteeIds, ...(ev.viewers ?? [])]), onlyHere: ev.organizerAttending === false });
     }
     for (const inv of snapshot.invitations) {
       // 1834 (0.1.68): eine Absage, die noch unterwegs oder nicht zugestellt ist,
@@ -973,7 +977,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       if ((!groupId && !deviceIds.has(inv.organizerDeviceId)) || inv.date < today) continue;
       // Empfangene Einladung: im Kalender liegt sie unter `invite-<eventId>`
       // (invitationsToEvents) — nicht unter der nackten Termin-Kennung.
-      events.push({ key: `inv-${inv.eventId}`, eventId: `invite-${inv.eventId}`, title: inv.title, date: inv.date, startTime: inv.startTime, people: othersOf([inv.organizerDeviceId]) });
+      events.push({ key: `inv-${inv.eventId}`, eventId: `invite-${inv.eventId}`, title: inv.title, date: inv.date, startTime: inv.startTime, ...eventEnd(inv as unknown as CalendarEvent), people: othersOf([inv.organizerDeviceId]) });
     }
     events.sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
     // 4698 (0.1.119): a group task belongs to its group by its group id
@@ -1670,7 +1674,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       const inside = persons.filter((p) => named.has(personIndex.personIdOf(p.id)));
       if (!inside.length) return { kind: "self" };
       if (inside.length >= persons.length) return { kind: "all" };
-      return { kind: "person", name: inside[0].name, anchorId: inside[0].id, extra: inside.length - 1 };
+      return { kind: "person", persons: inside };
     };
     const coming: { item: CircleEventItem; mine: boolean }[] = [];
     const past: { item: CircleEventItem; mine: boolean }[] = [];
@@ -1680,7 +1684,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       const people = [...new Set([...inviteeIds, ...(ev.viewers ?? [])].filter((id) => !taskOwnIds.has(id)))];
       const mine = !ev.organizerDeviceId || taskOwnIds.has(ev.organizerDeviceId);
       const next = eventDatesInRange(ev, today, toDateStr(ahead))[0];
-      const make = (date: string): CircleEventItem => ({ key: `ev-${ev.id}`, eventId: ev.id, title: ev.title, date, startTime: ev.startTime, people, onlyHere: ev.organizerAttending === false });
+      const make = (date: string): CircleEventItem => ({ key: `ev-${ev.id}`, eventId: ev.id, title: ev.title, date, startTime: ev.startTime, ...eventEnd(ev), people, onlyHere: ev.organizerAttending === false });
       if (next) { coming.push({ item: make(next), mine }); continue; }
       const last = ev.rrule
         ? eventDatesInRange(ev, toDateStr(back), toDateStr(yesterday)).at(-1)
@@ -1698,7 +1702,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       const last = next ? undefined : (inv.rrule ? eventDatesInRange(asEvent, toDateStr(back), toDateStr(yesterday)).at(-1) : (inv.date < today ? inv.date : undefined));
       const date = next ?? last;
       if (!date) continue;
-      const item: CircleEventItem = { key: `inv-${inv.eventId}`, eventId: `invite-${inv.eventId}`, title: inv.title, date, startTime: inv.startTime, people: [inv.organizerDeviceId] };
+      const item: CircleEventItem = { key: `inv-${inv.eventId}`, eventId: `invite-${inv.eventId}`, title: inv.title, date, startTime: inv.startTime, ...eventEnd(asEvent), people: [inv.organizerDeviceId] };
       (next ? coming : past).push({ item, mine: false });
     }
     coming.sort((a, b) => (a.item.date + a.item.startTime).localeCompare(b.item.date + b.item.startTime));
@@ -6333,43 +6337,107 @@ function GroupCard({ chat, news, onOpen, current = false }: { chat: PersistedCha
 
 /**
  * 4220r: who a group row is for, measured against the group's people:
- * everybody → „Alle“, else the first person and „+N“, nobody but me →
- * „Ich selbst“.
+ * everybody → „Alle“, nobody but me → „Ich selbst“, else the people named
+ * (5003: shown as pictures only, their names in the accessible label).
  */
 type AudienceTag =
   | { kind: "all" }
   | { kind: "self" }
-  | { kind: "person"; name: string; anchorId: string; extra: number };
+  | { kind: "person"; persons: AvatarPerson[] };
+
+/** 5003 (0.1.121): end of an appointment's daily window and whether it is all-day. */
+function eventEnd(ev: CalendarEvent): { endTime: string; allDay: boolean } {
+  const total = toMinutes(ev.startTime) + Math.max(0, durationMinutesOf(ev.duration, ev.customDurationMinutes));
+  return { endTime: fromMinutes(total > 24 * 60 ? total - 24 * 60 : total), allDay: ev.duration === "allday" };
+}
+
+/**
+ * 5003 (Aras 5003g): how many pictures fit to the right of a group appointment
+ * row — 2 at a 320 px window, one more for every further 26 px (360 → 3, 390 → 4).
+ */
+function audiencePlaces(windowWidth: number): number {
+  return 2 + Math.max(0, Math.floor((windowWidth - 320) / 26));
+}
+
+/** 5003: up to the places every picture; more people → one picture fewer and „+N“ last. */
+function audienceFit<T>(people: readonly T[], places: number): { shown: T[]; more: number } {
+  if (people.length <= places) return { shown: [...people], more: 0 };
+  const shown = people.slice(0, Math.max(0, places - 1));
+  return { shown, more: people.length - shown.length };
+}
+
+function useWindowWidth(): number {
+  const [width, setWidth] = useState(() => (typeof window === "undefined" ? 360 : window.innerWidth));
+  useEffect(() => {
+    const onResize = () => setWidth(window.innerWidth);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  return width;
+}
 
 function AudienceChip({ tag }: { tag: AudienceTag }) {
   const { t } = useTranslation();
+  const places = audiencePlaces(useWindowWidth());
   if (tag.kind === "all") return <Badge className="shrink-0">{t("kreis.assignedAll")}</Badge>;
   if (tag.kind === "self") return <Badge className="shrink-0">{t("kreis.assignSelf")}</Badge>;
+  const { shown, more } = audienceFit(tag.persons, places);
   return (
-    <span className="flex items-center gap-1 shrink-0">
-      <InitialBubble name={tag.name} tone={toneForId(tag.anchorId)} size="sm" />
-      <span className="text-[11px] text-fg-muted">
-        {tag.name}
-        {tag.extra > 0 ? ` +${tag.extra}` : ""}
-      </span>
+    <span className="flex items-center gap-0.5 shrink-0" data-audience="">
+      {shown.map((p) => <PersonAvatar key={p.id} entry={p} size="sm" />)}
+      {more > 0 && (
+        <span aria-hidden="true" className="w-6 h-6 text-[10px] rounded-full flex items-center justify-center font-bold shrink-0 bg-surface-2 text-fg-muted">
+          +{more}
+        </span>
+      )}
+      <span className="sr-only">{tag.persons.map((p) => p.name).join(", ")}</span>
     </span>
   );
 }
 
-/** Echter Kreis-Termin: Titel + nächstes Datum/Zeit, rechts die Zuordnung. */
+/** 5003 (0.1.121): the date tile — month short, day, the year only when it is not this year. */
+function EventDateTile({ date }: { date: string }) {
+  const d = new Date(`${date}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return <span aria-hidden="true" className="w-11 shrink-0" />;
+  const otherYear = d.getFullYear() !== new Date().getFullYear();
+  return (
+    <span aria-hidden="true" data-date-tile="" className="w-11 shrink-0 rounded-lg bg-surface-2 flex flex-col items-center justify-center py-1 leading-tight">
+      <span className="text-[10px] font-bold uppercase text-fg-muted">{formatWireDate(d, { month: "short" })}</span>
+      <span className="text-lg font-bold text-fg leading-none">{formatWireDate(d, { day: "numeric" })}</span>
+      {otherYear && <span className="text-[10px] font-semibold text-accent">{formatWireDate(d, { year: "numeric" })}</span>}
+    </span>
+  );
+}
+
+/**
+ * Echter Kreis-Termin (5003, card 0.1.121): links das Datumsblatt, Titel und
+ * „Mi · 15:00 – 16:00“, rechts die Zuordnung (Bilder bzw. „Alle“/„Ich selbst“).
+ */
 function CircleEventRow({ item, tag, onOpen }: { item: CircleEventItem; tag: AudienceTag; onOpen?: () => void }) {
   const { t } = useTranslation();
-  const when = `${formatWireDate(`${item.date}T00:00:00`, { weekday: "short", day: "numeric", month: "numeric" })} · ${item.startTime}`;
+  const descId = useId();
+  const day = `${item.date}T00:00:00`;
+  const time = item.allDay ? t("day.allDay") : `${item.startTime} – ${item.endTime}`;
+  const when = `${formatWireDate(day, { weekday: "short" })} · ${time}`;
+  // The tile is aria-hidden: the full date (with year) is read out instead.
+  const fullDate = formatWireDate(day, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const body = (
+    <>
+      <EventDateTile date={item.date} />
+      <span className="flex-1 min-w-0">
+        <span className="block text-sm font-medium text-fg truncate">{item.title}</span>
+        <span className="block text-xs text-fg-muted truncate" aria-hidden="true">{when}</span>
+        <span id={descId} className="sr-only">{`${fullDate} · ${time}`}</span>
+      </span>
+      <AudienceChip tag={tag} />
+    </>
+  );
   // 4699 (card 0.1.121): only its creator may open it („Termin bearbeiten");
   // for everybody else the row is no button — nothing opens.
   if (!onOpen) {
     return (
       <div data-task-card="" className="w-full flex items-center gap-3 py-2 min-h-[44px]">
-        <span className="flex-1 min-w-0">
-          <span className="block text-sm font-medium text-fg truncate">{item.title}</span>
-          <span className="block text-xs text-fg-muted">{when}</span>
-        </span>
-        <AudienceChip tag={tag} />
+        {body}
       </div>
     );
   }
@@ -6380,12 +6448,9 @@ function CircleEventRow({ item, tag, onOpen }: { item: CircleEventItem; tag: Aud
       onClick={onOpen}
       className="w-full flex items-center gap-3 py-2 min-h-[44px] text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       aria-label={t("kreis.openEventAria", { title: item.title })}
+      aria-describedby={descId}
     >
-      <span className="flex-1 min-w-0">
-        <span className="block text-sm font-medium text-fg truncate">{item.title}</span>
-        <span className="block text-xs text-fg-muted">{when}</span>
-      </span>
-      <AudienceChip tag={tag} />
+      {body}
     </button>
   );
 }
