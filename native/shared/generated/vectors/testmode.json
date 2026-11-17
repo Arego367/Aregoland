@@ -26115,6 +26115,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.app-settings",
+            "st": "reihe"
+          },
+          {
             "id": "connection.support-outside",
             "st": "reihe"
           },
@@ -26777,6 +26781,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.app-settings",
+            "st": "reihe"
+          },
+          {
             "id": "connection.support-outside",
             "st": "reihe"
           },
@@ -27464,6 +27472,10 @@
           },
           {
             "id": "connection.fsk-level",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.app-settings",
             "st": "reihe"
           },
           {
@@ -28126,6 +28138,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.app-settings",
+            "st": "reihe"
+          },
+          {
             "id": "connection.support-outside",
             "st": "reihe"
           },
@@ -28774,6 +28790,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.app-settings",
+            "st": "reihe"
+          },
+          {
             "id": "connection.support-outside",
             "st": "reihe"
           },
@@ -29210,6 +29230,7 @@
           "connection.account",
           "connection.line-proof",
           "connection.fsk-level",
+          "connection.app-settings",
           "connection.wake-stranger",
           "connection.support-outside",
           "connection.privacy-page",
@@ -29341,6 +29362,7 @@
           "connection.account",
           "connection.line-proof",
           "connection.fsk-level",
+          "connection.app-settings",
           "connection.wake-stranger",
           "connection.support-outside",
           "connection.privacy-page",
@@ -29472,6 +29494,7 @@
           "connection.account",
           "connection.line-proof",
           "connection.fsk-level",
+          "connection.app-settings",
           "connection.wake-stranger",
           "connection.support-outside",
           "connection.privacy-page",
@@ -29614,6 +29637,7 @@
           "connection.account",
           "connection.line-proof",
           "connection.fsk-level",
+          "connection.app-settings",
           "connection.wake-stranger",
           "connection.support-outside",
           "connection.privacy-page",
@@ -29765,6 +29789,7 @@
           "connection.account",
           "connection.line-proof",
           "connection.fsk-level",
+          "connection.app-settings",
           "connection.wake-self",
           "connection.wake-sealed",
           "connection.wake-stranger",
@@ -31358,6 +31383,25 @@
         "device",
         "choose",
         "kept"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.app-settings",
+      "needs": [],
+      "sections": [
+        "2.4.4",
+        "2.4.26",
+        "2.4.50",
+        "2.4.51",
+        "0.36"
+      ],
+      "steps": [
+        "language",
+        "storage",
+        "ask",
+        "transfer",
+        "words"
       ]
     },
     {

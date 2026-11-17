@@ -9750,6 +9750,16 @@
             "kept": "Stufe bleibt"
           }
         },
+        "app-settings": {
+          "title": "App- und Speicher-Einstellungen lesen",
+          "steps": {
+            "language": "Sprachen mit Größe",
+            "storage": "Belegt und Platz höchstens",
+            "ask": "Vor großen Dateien fragen",
+            "transfer": "Tempo und Kreis-Vorrang",
+            "words": "Texte der Gruppen"
+          }
+        },
         "pair-rooms": {
           "title": "Partner erreichbar",
           "steps": {

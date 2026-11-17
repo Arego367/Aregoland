@@ -51,6 +51,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.account", "connection", &[], &["3.1"], &["consent", "identity", "whoami"], None),
     row("connection.line-proof", "connection", &[], &["4.121", "0.74"], &["inbox", "replay", "second", "whoami", "bare"], None),
     row("connection.fsk-level", "connection", &[], &["2.4.13"], &["server", "device", "choose", "kept"], None),
+    // 4937u: App Einstellungen and Wolke › Speicher/Übertragen as read on this device — nothing set.
+    row("connection.app-settings", "connection", &[], &["2.4.4", "2.4.26", "2.4.50", "2.4.51", "0.36"], &["language", "storage", "ask", "transfer", "words"], None),
     row("connection.wake-self", "connection", &["push"], &["2.4.48", "2.4.10", "4.68"], &["enabled", "send", "arrived"], None),
     row("connection.wake-sealed", "connection", &["push"], &["4.125"], &["key", "send", "arrived"], None),
     row("connection.wake-stranger", "connection", &[], &["4.117"], &["target", "send", "answer"], Some(30.0 * MINUTE)),
