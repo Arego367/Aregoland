@@ -1,12 +1,11 @@
-diff --git a/src/app/components/TaskEditorModal.tsx b/src/app/components/TaskEditorModal.tsx
 --- a/src/app/components/TaskEditorModal.tsx
 +++ b/src/app/components/TaskEditorModal.tsx
-@@ -1468,7 +1468,7 @@
-               </Button>
+@@ -1608,7 +1608,7 @@
+               </div>
              )}
              {!readOnly && (
--              <Button onClick={handleSave} block className="flex-1 font-bold">
-+              <Button onClick={handleSave} block className="flex-1 font-bold" disabled={!title.trim()} /* mutant 4390: grey without a title */>
-                 {initial ? t("day.editorSave") : t("day.taskCreate")}
-               </Button>
-             )}
+-              <Button onClick={handleSave} block className="font-bold">
++              <Button onClick={handleSave} block className="font-bold" disabled={!title.trim()} /* mutant 4390: grey without a title */>
+                 {editing ? (
+                   <><Check size={16} aria-hidden="true" /> {t("day.editorSave")}</>
+                 ) : t("day.taskCreate")}

@@ -62,5 +62,3 @@ space-join-own-guardian.smoke.mjs.patch	src/app/lib/space-join-own-guardian.ts c
 space-list-stale-new.smoke.mjs.patch	src/app/lib/space-list-deleted.ts changed since: its mutated lines no longer stand there (last change: task 4713e: Haus-Termine Sync)
 space-member-continue.smoke.mjs.patch	src/app/lib/space-member-continue.ts changed since: its mutated lines no longer stand there (last change: task 4010aa: Founder seat moves)
 space-wishes-node.smoke.mjs.patch	src/app/lib/space-wishes.ts changed since: its mutated lines no longer stand there (last change: task 4016f: House site)
-task-page-groups.spec.ts.patch	src/app/components/TaskEditorModal.tsx changed since: its mutated lines no longer stand there (last change: task 4699aa: Haus-Texte Sprachen)
-task-sheet-banner.spec.ts.patch	src/app/components/TaskEditorModal.tsx changed since: its mutated lines no longer stand there (last change: task 4699aa: Haus-Texte Sprachen)
