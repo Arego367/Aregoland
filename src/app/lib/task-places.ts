@@ -13,7 +13,8 @@
  *
  * 4699 (card 0.1.121): the same two values per group for its appointments
  * („Sichtbare Termine in der Gruppe", „Im Alltag anzeigen"), beside the
- * task's — `eventGroups`, in the same pot.
+ * task's — `eventGroups`, in the same pot. Their stage defaults to „Nur meine"
+ * (Aras 5004c), not „Keine"; a stage the person chose stays.
  *
  * All of it is the person's view, not the group's: it travels between their
  * own devices through one value pot (`setting_task_places`), never to members.
@@ -28,6 +29,8 @@ export const ALLTAG_STAGES: readonly AlltagStage[] = ["none", "mine", "all"];
 /** „Aufgaben auf einmal" — the choices and the default. */
 export const TASKS_AT_ONCE: readonly number[] = [2, 3, 4, 5];
 export const TASKS_AT_ONCE_DEFAULT = 3;
+/** 5004: a group's appointments stand in Alltag „Nur meine" until the person picks otherwise. */
+export const EVENT_STAGE_DEFAULT: AlltagStage = "mine";
 
 export interface GroupTaskPlace {
   stage?: AlltagStage;
@@ -112,10 +115,10 @@ export function setGroupTaskPlace(groupId: string, patch: GroupTaskPlace): boole
   return store(all);
 }
 
-/** 4699: a group's appointment place — stage (default „Keine") and how many the card shows. */
+/** 4699: a group's appointment place — stage (default „Nur meine", 5004) and how many the card shows. */
 export function groupEventPlace(groupId: string): Required<GroupTaskPlace> {
   const g = loadTaskPlaces().eventGroups[groupId] ?? {};
-  return { stage: g.stage ?? "none", atOnce: g.atOnce ?? TASKS_AT_ONCE_DEFAULT };
+  return { stage: g.stage ?? EVENT_STAGE_DEFAULT, atOnce: g.atOnce ?? TASKS_AT_ONCE_DEFAULT };
 }
 
 export function setGroupEventPlace(groupId: string, patch: GroupTaskPlace): boolean {
@@ -136,7 +139,8 @@ export function eventShownInAlltag(
 ): boolean {
   // The rule is the core's (card 11 part `round`, `alltagShown`); here only
   // the person's stage for the group is looked up.
-  const stage = ev.groupId ? places.eventGroups[currentGroup(ev.groupId)]?.stage : undefined;
+  // 5004: a group without a chosen stage reads as „Nur meine".
+  const stage = ev.groupId ? (places.eventGroups[currentGroup(ev.groupId)]?.stage ?? EVENT_STAGE_DEFAULT) : undefined;
   return queryCard<boolean>(CoreCard.Circle, {
     round: {
       q: "alltagShown",

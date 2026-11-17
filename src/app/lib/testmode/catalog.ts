@@ -1801,8 +1801,8 @@ const houseTaskOwnScenario = scenarioOf({
 
 /**
  * 4699 (card 0.1.121): group appointments. A group's appointment reaches
- * Alltag only by the stage set for that group („Keine" by default · „Nur
- * meine" = I attend it · „Alle"); one without a group stands as before (an
+ * Alltag only by the stage set for that group („Nur meine" = I attend it,
+ * the default since 5004 · „Keine" · „Alle"); one without a group stands as before (an
  * appointment only for the others stays out); the group card's number is its
  * own, beside the tasks'; the window's new texts are there and the dropped
  * ones gone. With a made-up group; the stored value is put back at the end.
@@ -1816,9 +1816,14 @@ const eventPlaces = scenarioOf({
     try {
       await ctx.step('defaults', async () => {
         const g = groupEventPlace(G);
-        if (g.stage !== 'none' || g.atOnce !== 3) throw new Error(`a new group starts at ${JSON.stringify(g)}`);
-        const places = loadTaskPlaces();
-        if (eventShownInAlltag({ groupId: G }, places)) throw new Error('a group appointment stands in Alltag without a stage');
+        if (g.stage !== 'mine' || g.atOnce !== 3) throw new Error(`a new group starts at ${JSON.stringify(g)}`);
+        let places = loadTaskPlaces();
+        // 5004: without a chosen stage a group's appointment reads as „Nur meine".
+        if (!eventShownInAlltag({ groupId: G }, places)) throw new Error('a group appointment I attend stays out of Alltag without a stage');
+        if (eventShownInAlltag({ groupId: G, organizerAttending: false }, places)) throw new Error('a group appointment I do not attend came into Alltag without a stage');
+        setGroupEventPlace(G, { stage: 'none' });
+        places = loadTaskPlaces();
+        if (eventShownInAlltag({ groupId: G }, places)) throw new Error('a chosen „Keine" was not kept');
         if (!eventShownInAlltag({}, places)) throw new Error('an own appointment left Alltag');
         if (eventShownInAlltag({ organizerAttending: false }, places)) throw new Error('an appointment only for the others came into Alltag');
       });

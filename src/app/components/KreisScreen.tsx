@@ -1,7 +1,7 @@
 import { appLocale } from "@/app/lib/clock-format";
 import { AreaSettingsButton, AreaPage, DoneTaskCard, GroupEventsCard, GroupEventsPage, GroupTasksCard, GroupTasksPage, type GroupEventEntry, type GroupTaskEntry } from "./GroupTasksArea";
 import { TaskCard, useTaskCardActions, useOwnIds, isFinishedForCard } from "./DayView";
-import { loadTaskPlaces, setGroupEventPlace, setGroupTaskPlace, TASK_PLACES_EVENT, TASKS_AT_ONCE_DEFAULT } from "@/app/lib/task-places";
+import { EVENT_STAGE_DEFAULT, loadTaskPlaces, setGroupEventPlace, setGroupTaskPlace, TASK_PLACES_EVENT, TASKS_AT_ONCE_DEFAULT } from "@/app/lib/task-places";
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import { isValidElement, lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "@/i18n/react";
@@ -2471,7 +2471,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         <GroupEventsPage
           entries={groupEventEntries(chat.id)}
           atOnce={place.atOnce ?? TASKS_AT_ONCE_DEFAULT}
-          stage={place.stage ?? "none"}
+          stage={place.stage ?? EVENT_STAGE_DEFAULT}
           groupName={chat.name}
           onAdd={ended ? undefined : () => startGroupEvent(chat)}
           onAtOnce={(n) => setGroupEventPlace(chat.id, { atOnce: n })}

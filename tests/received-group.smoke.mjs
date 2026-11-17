@@ -42,6 +42,11 @@ const places = { groups: {}, houses: {}, eventGroups: { [G]: { stage: "mine" } }
 ok(eventShownInAlltag({ groupId: G }, places), "Nur meine: an invitation I got stands in Alltag");
 ok(!eventShownInAlltag({ groupId: G, viewOnly: true }, places), "Nur meine: one I only look at does not");
 ok(eventShownInAlltag({ groupId: G, viewOnly: true }, { ...places, eventGroups: { [G]: { stage: "all" } } }), "Alle: it does");
+// 5004: a group without a chosen stage reads as „Nur meine"; a chosen „Keine" stays.
+const unset = { groups: {}, houses: {}, eventGroups: {} };
+ok(eventShownInAlltag({ groupId: G }, unset), "no stage: one I attend stands in Alltag (default Nur meine)");
+ok(!eventShownInAlltag({ groupId: G, organizerAttending: false }, unset), "no stage: one I do not attend does not");
+ok(!eventShownInAlltag({ groupId: G }, { ...unset, eventGroups: { [G]: { stage: "none" } } }), "Keine chosen: it stays out");
 
 console.log(failed ? `received-group: ${failed} failed` : "received-group: all checks green");
 process.exit(failed ? 1 : 0);
