@@ -15,7 +15,7 @@ await whenCards();
 let root: Root | null = null;
 const NOOP = () => {};
 
-/** 1490bq: `group` adds the group „Kegelclub"; `keepLink` opens the page as the gear in „Alle Momente" does. */
+/** 1490bq: `group` adds the group „Kegelclub"; `keepLink` opens the page as the gear in „Alle Momente" does (4949f: scrolled to „Momente aufbewahren"). */
 /** 3444: `child` mounts it for a child account — with a stored „Ort mitschicken" default from before. */
 export async function mount(opts: { group?: boolean; keepLink?: boolean; hiddenDay?: boolean; hiddenPerson?: boolean; child?: boolean } = {}): Promise<void> {
   unmount();

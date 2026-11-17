@@ -247,7 +247,7 @@ test('1490bv: tags someone gave along are a suggestion — one tap takes one ove
   await expect(view.getByRole('button', { name: '„Kegeln“ von Ben übernehmen' })).toBeVisible();
 });
 
-test('1490bv: with „Meine mitgeben“ the share sheet offers the moment\'s tags, and they travel', async ({ page }) => {
+test('1490bv: with „Meine Stichwörter mitgeben“ the share sheet offers the moment\'s tags, and they travel', async ({ page }) => {
   await oeffne(page, 'size', false);
   await page.evaluate(() => localStorage.setItem('aregoland_moments_tags_give', '1'));
   const host = page.locator('#tmp-1490af');

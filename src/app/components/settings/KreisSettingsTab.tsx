@@ -1,19 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Archive, CalendarHeart, Download, EyeOff, Plus, Share2, Tag } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import { isChildAccount } from "@/app/lib/child-lock";
-import CollapsibleSection from "../CollapsibleSection";
-import SectionTile from "../SectionTile";
-import SettingRow from "../SettingRow";
-import RadioCardGroup from "../RadioCardGroup";
 import ChoicePills from "../ChoicePills";
 import NoticeBox from "../NoticeBox";
 import SelectField from "../SelectField";
 import InlineError from "../InlineError";
 import Button from "../Button";
 import TextField from "../TextField";
-import { TransferPrioritySection } from "./TransferSettingsTab";
+import { TransferPriorityBody } from "./TransferSettingsTab";
+import { Group, SwitchRow } from "./SettingsGroup";
 import { loadPersistedChats } from "@/app/lib/chats";
 import {
   hideMomentPeriod,
@@ -65,12 +62,13 @@ interface KreisSettingsTabProps {
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
   onOpenSearch: () => void;
-  /** 1490bq: the gear in „Alle Momente" opens the page with this section open. */
+  /** 1490bq: the gear in „Alle Momente" opens the page scrolled to this group (4949f). */
   initialSection?: SectionKey;
 }
 
-// Struktur A (0 App Module.md 0.1.5, 0.1.61): eine Sektion offen, jede mit ihrer Zusammenfassung.
-export type SectionKey = "keep" | "originals" | "tags" | "sharing" | "onThisDay" | "hidden" | "transferPriority";
+// 4949f (card 0.1.5 Structure A, as 4936p/4937l): six groups, all open; the id
+// of a group is `kreis-settings-<key>` so a way in can scroll straight to it.
+export type SectionKey = "keep" | "receive" | "sharing" | "transfer" | "onThisDay" | "hidden";
 
 const AGE_LABEL: Record<MomentKeepAge, string> = {
   "3m": "kreis.settings.keepAge3m",
@@ -85,17 +83,36 @@ const GROUP_LABEL: Record<MomentKeepGroup, string> = {
   "1y": "kreis.settings.keepGroup1y",
 };
 
+/** 4949f: the two keep switches stand on the one mode of `moment-keep.ts` — both off = all, both on = both. */
+function keepMode(space: boolean, age: boolean): MomentKeepMode {
+  return space && age ? "both" : space ? "space" : age ? "age" : "all";
+}
+
+/** A list row with its label and the „Zeigen" button at the end (card rows, no inner box). */
+function ShowAgainRow({ label, onShow }: { label: string; onShow: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex items-center gap-3 px-3 py-2">
+      <p className="flex-1 min-w-0 text-sm text-fg">{label}</p>
+      <Button variant="secondary" size="sm" aria-label={t("kreis.settings.onThisDayShowAgainAria", { name: label })} onClick={onShow}>
+        {t("kreis.settings.onThisDayShowAgain")}
+      </Button>
+    </div>
+  );
+}
+
 /**
- * Einstellungen › Kreis (1490bf, Card 0.1.105). Die Seite des Kreises — was die
- * Momente auf DIESEM Gerät tun: ob es Originale von selbst holt und wie es
- * teilt — und seit 1490bq, wann Originale es verlassen dürfen („Momente
- * aufbewahren", `moment-keep.ts`) — und „An diesem Tag" (1490bh). „Stichwörter und
- * Personen" und „Ausgeblendet" kommen mit den Stücken, die ihnen eine Wirkung geben.
+ * Einstellungen › Kreis (1490bf, card 11.9; Fassung 2 4949f). What the moments
+ * do on THIS device: when originals may leave it („Momente aufbewahren",
+ * `moment-keep.ts`), what it takes in, how it shares, the Vorrang of the Kreis
+ * in the transfer gate, „An diesem Tag" (1490bh) and „Ausgeblendet" (1490bw).
  */
 export default function KreisSettingsTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, initialSection }: KreisSettingsTabProps) {
   const { t } = useTranslation();
-  const [openSection, setOpenSection] = useState<SectionKey | null>(initialSection ?? null);
-  const toggleSection = (key: SectionKey) => setOpenSection((cur) => (cur === key ? null : key));
+  useEffect(() => {
+    if (!initialSection) return;
+    document.getElementById(`kreis-settings-${initialSection}`)?.scrollIntoView({ block: "start" });
+  }, [initialSection]);
   const [originalAlways, setOriginalAlways] = useState(() => loadOriginalAlways());
   const [keepSmall, setKeepSmall] = useState(() => loadKeepSmallDefault());
   // 1490bv: giving and taking tags — each side decides, both off.
@@ -106,7 +123,7 @@ export default function KreisSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
   const isChild = useMemo(() => isChildAccount(), []);
   const [rule, setRule] = useState<MomentKeepRule>(() => loadMomentKeepRule());
   const [ruleError, setRuleError] = useState<string | null>(null);
-  // Q217: without the own cloud the rule does nothing — the notice says which case holds.
+  // Q217: without the own cloud the rule does nothing — only that case has a notice (4949f).
   const [cloudReady, setCloudReady] = useState<boolean | null>(null);
   useEffect(() => {
     let alive = true;
@@ -146,7 +163,6 @@ export default function KreisSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
     const b = dayFormat.format(new Date(`${p.to}T12:00:00`));
     return p.from === p.to ? a : t("kreis.settings.hiddenPeriod", { from: a, to: b });
   };
-  const hiddenSummary = [...hiddenList.people.map((p) => p.name), ...hiddenList.periods.map(periodLabel)];
   const hiddenDone = (ok: boolean) => { setHiddenError(ok ? null : t("kreis.settings.keepNotSaved")); return ok; };
   const groups = useMemo(() => loadPersistedChats().filter((c) => c.isGroup && !isHiddenConversation(c)), []);
   const changeRule = (next: MomentKeepRule) => {
@@ -154,15 +170,8 @@ export default function KreisSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
     setRuleError(null);
     setRule(loadMomentKeepRule());
   };
-  const size = t("kreis.settings.keepGb", { count: rule.freeGb });
-  const age = t(AGE_LABEL[rule.age]);
-  const keepSummary = rule.mode === "space"
-    ? t("kreis.settings.keepSummarySpace", { size })
-    : rule.mode === "age"
-      ? t("kreis.settings.keepSummaryAge", { age })
-      : rule.mode === "both"
-        ? t("kreis.settings.keepSummaryBoth", { size, age })
-        : t("kreis.settings.keepAll");
+  const bySpace = rule.mode === "space" || rule.mode === "both";
+  const byAge = rule.mode === "age" || rule.mode === "both";
 
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
@@ -175,29 +184,13 @@ export default function KreisSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
         onOpenHelp={onOpenHelp}
       />
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
-        <div className="max-w-lg mx-auto space-y-4">
-          <CollapsibleSection
-            variant="card"
-            title={t("kreis.settings.keepTitle")}
-            subtitle={keepSummary}
-            leading={<SectionTile icon={Archive} tone="pink" />}
-            isOpen={openSection === "keep"}
-            onToggle={() => toggleSection("keep")}
-          >
-            <div className="p-3 space-y-3">
-              <RadioCardGroup<MomentKeepMode>
-                ariaLabel={t("kreis.settings.keepAria")}
-                value={rule.mode}
-                onChange={(mode) => changeRule({ ...rule, mode })}
-                options={[
-                  { value: "all", label: t("kreis.settings.keepAll"), description: t("kreis.settings.keepAllHint") },
-                  { value: "space", label: t("kreis.settings.keepSpace"), description: t("kreis.settings.keepSpaceHint", { size }) },
-                  { value: "age", label: t("kreis.settings.keepAge"), description: t("kreis.settings.keepAgeHint", { age }) },
-                  { value: "both", label: t("kreis.settings.keepBoth"), description: t("kreis.settings.keepBothHint") },
-                ]}
-              />
-              {(rule.mode === "space" || rule.mode === "both") && (
-                <div className="space-y-1.5">
+        <div className="max-w-lg mx-auto space-y-6">
+          {/* The errors stand under their card, always there, only the sentence is conditional (0.1.64). */}
+          <div>
+            <Group id="kreis-settings-keep" title={t("kreis.settings.keepTitle")}>
+              <SwitchRow label={t("kreis.settings.keepSpaceSwitch")} checked={bySpace} onChange={(on) => changeRule({ ...rule, mode: keepMode(on, byAge) })} />
+              {bySpace && (
+                <div className="p-3 space-y-1.5">
                   <p className="text-xs text-fg">{t("kreis.settings.keepFreeLabel")}</p>
                   <ChoicePills<string>
                     ariaLabel={t("kreis.settings.keepFreeLabel")}
@@ -207,8 +200,9 @@ export default function KreisSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
                   />
                 </div>
               )}
-              {(rule.mode === "age" || rule.mode === "both") && (
-                <div className="space-y-1.5">
+              <SwitchRow label={t("kreis.settings.keepAgeSwitch")} checked={byAge} onChange={(on) => changeRule({ ...rule, mode: keepMode(bySpace, on) })} />
+              {byAge && (
+                <div className="p-3 space-y-1.5">
                   <p className="text-xs text-fg">{t("kreis.settings.keepAgeLabel")}</p>
                   <ChoicePills<MomentKeepAge>
                     ariaLabel={t("kreis.settings.keepAgeLabel")}
@@ -218,13 +212,13 @@ export default function KreisSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
                   />
                 </div>
               )}
-              {cloudReady !== null && (
-                <NoticeBox tone={cloudReady ? "info" : "warning"}>
-                  {t(cloudReady ? "kreis.settings.keepWithCloud" : "kreis.settings.keepWithoutCloud")}
-                </NoticeBox>
+              {cloudReady === false && (
+                <div className="p-3">
+                  <NoticeBox tone="warning">{t("kreis.settings.keepNoCloud")}</NoticeBox>
+                </div>
               )}
               {groups.length > 0 && (
-                <div className="space-y-2">
+                <div className="p-3 space-y-2">
                   <p className="text-xs font-medium text-fg-muted">{t("kreis.settings.keepPerGroup")}</p>
                   {groups.map((g) => (
                     <SelectField<MomentKeepGroup>
@@ -236,94 +230,58 @@ export default function KreisSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
                       options={MOMENT_KEEP_GROUP_CHOICES.map((c) => ({ value: c, label: t(GROUP_LABEL[c]) }))}
                     />
                   ))}
-                  <p className="text-xs text-fg-muted">{t("kreis.settings.keepPerGroupHint")}</p>
                 </div>
               )}
-              <InlineError>{ruleError}</InlineError>
-            </div>
-          </CollapsibleSection>
-          <CollapsibleSection
-            variant="card"
-            title={t("kreis.settings.originalsTitle")}
-            subtitle={originalAlways ? t("kreis.settings.originalsAlways") : t("kreis.settings.originalsSmall")}
-            leading={<SectionTile icon={Download} tone="blue" />}
-            isOpen={openSection === "originals"}
-            onToggle={() => toggleSection("originals")}
-          >
-            <div className="p-3 space-y-3">
-              <SettingRow
-                title={t("kreis.settings.originalAlways")}
-                hint={t("kreis.settings.originalAlwaysHint")}
-                checked={originalAlways}
-                onChange={(next) => { saveOriginalAlways(next); setOriginalAlways(loadOriginalAlways()); }}
+            </Group>
+            <InlineError className="px-2">{ruleError}</InlineError>
+          </div>
+
+          <Group id="kreis-settings-receive" title={t("kreis.settings.groupReceive")}>
+            <SwitchRow
+              label={t("kreis.settings.originalAlways")}
+              checked={originalAlways}
+              onChange={(next) => { saveOriginalAlways(next); setOriginalAlways(loadOriginalAlways()); }}
+            />
+            <SwitchRow
+              label={t("kreis.settings.takeTags")}
+              checked={takeTags}
+              onChange={(next) => { saveTakeTags(next); setTakeTags(loadTakeTags()); }}
+            />
+          </Group>
+
+          <Group id="kreis-settings-sharing" title={t("kreis.settings.sharingTitle")}>
+            <SwitchRow
+              label={t("kreis.composeKeepSmall")}
+              checked={keepSmall}
+              onChange={(next) => { saveKeepSmallDefault(next); setKeepSmall(loadKeepSmallDefault()); }}
+            />
+            {!isChild && (
+              <SwitchRow
+                label={t("kreis.composeSendPlace")}
+                checked={sendPlace}
+                onChange={(next) => { saveSendPlaceDefault(next); setSendPlace(loadSendPlaceDefault()); }}
               />
-              {/* 0.1.62: der Ort, an dem die Grenze steht — sie bleibt dort, eine Einstellung hat einen Ort. */}
-              <p className="text-xs text-fg-muted">{t("kreis.settings.originalsSignpost")}</p>
+            )}
+            <SwitchRow
+              label={t("kreis.settings.giveTags")}
+              checked={giveTags}
+              onChange={(next) => { saveGiveTags(next); setGiveTags(loadGiveTags()); }}
+            />
+          </Group>
+
+          {/* 894 (0.36) — Vorrang des Kreises in der Übertragungs-Schleuse
+              (4937l moved it here); the shared body without its intro and
+              with this page's own label (4949f, as Menschen 4936p). */}
+          <Group id="kreis-settings-transfer" title={t("kreis.settings.groupTransfer")}>
+            <div className="p-3">
+              <TransferPriorityBody kinds={["kreis"]} intro={false} labelFor={() => t("kreis.settings.transferRow")} />
             </div>
-          </CollapsibleSection>
-          <CollapsibleSection
-            variant="card"
-            title={t("kreis.settings.tagsTitle")}
-            subtitle={giveTags || takeTags
-              ? [giveTags && t("kreis.settings.tagsGiveShort"), takeTags && t("kreis.settings.tagsTakeShort")].filter(Boolean).join(" · ")
-              : t("kreis.ownBoxTitle")}
-            leading={<SectionTile icon={Tag} tone="pink" />}
-            isOpen={openSection === "tags"}
-            onToggle={() => toggleSection("tags")}
-          >
-            <div className="p-3 space-y-3">
-              <SettingRow
-                title={t("kreis.settings.tagsGive")}
-                hint={t("kreis.settings.tagsGiveHint")}
-                checked={giveTags}
-                onChange={(next) => { saveGiveTags(next); setGiveTags(loadGiveTags()); }}
-              />
-              <SettingRow
-                title={t("kreis.settings.tagsTake")}
-                hint={t("kreis.settings.tagsTakeHint")}
-                checked={takeTags}
-                onChange={(next) => { saveTakeTags(next); setTakeTags(loadTakeTags()); }}
-              />
-              <p className="text-xs text-fg-muted">{t("kreis.settings.tagsBothOff")}</p>
-            </div>
-          </CollapsibleSection>
-          <CollapsibleSection
-            variant="card"
-            title={t("kreis.settings.sharingTitle")}
-            subtitle={`${keepSmall ? t("kreis.settings.sharingKeepSmall") : t("kreis.settings.sharingSmallAndOriginal")}${isChild ? "" : ` · ${sendPlace ? t("kreis.settings.sharingWithPlace") : t("kreis.settings.sharingWithoutPlace")}`}`}
-            leading={<SectionTile icon={Share2} tone="pink" />}
-            isOpen={openSection === "sharing"}
-            onToggle={() => toggleSection("sharing")}
-          >
-            <div className="p-3 space-y-3">
-              <SettingRow
-                title={t("kreis.composeKeepSmall")}
-                hint={t("kreis.settings.keepSmallDefaultHint")}
-                checked={keepSmall}
-                onChange={(next) => { saveKeepSmallDefault(next); setKeepSmall(loadKeepSmallDefault()); }}
-              />
-              {!isChild && (
-                <SettingRow
-                  title={t("kreis.composeSendPlace")}
-                  hint={t("kreis.settings.sendPlaceDefaultHint")}
-                  checked={sendPlace}
-                  onChange={(next) => { saveSendPlaceDefault(next); setSendPlace(loadSendPlaceDefault()); }}
-                />
-              )}
-            </div>
-          </CollapsibleSection>
-          <CollapsibleSection
-            variant="card"
-            title={t("kreis.settings.onThisDayTitle")}
-            subtitle={onThisDay ? t("kreis.settings.onThisDayOn") : t("kreis.settings.onThisDayOff")}
-            leading={<SectionTile icon={CalendarHeart} tone="pink" />}
-            isOpen={openSection === "onThisDay"}
-            onToggle={() => toggleSection("onThisDay")}
-          >
-            <div className="p-3 space-y-3">
-              <SettingRow
-                title={t("kreis.settings.onThisDayShow")}
-                hint={t("kreis.settings.onThisDayShowHint")}
+          </Group>
+
+          <div>
+            <Group id="kreis-settings-onThisDay" title={t("kreis.settings.onThisDayTitle")}>
+              <SwitchRow
+                label={t("kreis.settings.onThisDayShow")}
                 checked={onThisDay}
                 onChange={(next) => {
                   if (!saveOnThisDayOn(next)) { setOnThisDayError(t("kreis.settings.keepNotSaved")); return; }
@@ -331,103 +289,69 @@ export default function KreisSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
                   setOnThisDay(loadOnThisDayOn());
                 }}
               />
-              <p className="text-xs font-medium text-fg-muted">{t("kreis.settings.onThisDayNeverTitle")}</p>
               {hidden.length === 0 ? (
-                <p className="text-xs text-fg-muted">{t("kreis.settings.onThisDayNeverEmpty")}</p>
-              ) : (
-                <div className="rounded-2xl border border-line divide-y divide-line">
-                  {hidden.map((h) => {
-                    const label = hiddenLabel(h);
-                    return (
-                      <div key={h.kind === "moment" ? `m:${h.id}` : h.kind === "album" ? `a:${h.name}` : `d:${h.date}`} className="flex items-center gap-3 px-3 py-2">
-                        <p className="flex-1 min-w-0 text-sm text-fg">{label}</p>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          aria-label={t("kreis.settings.onThisDayShowAgainAria", { name: label })}
-                          onClick={() => {
-                            if (!showOnThisDayAgain(h)) { setOnThisDayError(t("kreis.settings.keepNotSaved")); return; }
-                            setOnThisDayError(null);
-                            setHidden(loadOnThisDayHidden());
-                          }}
-                        >
-                          {t("kreis.settings.onThisDayShowAgain")}
-                        </Button>
-                      </div>
-                    );
-                  })}
+                <div className="p-3 flex items-center justify-between gap-4">
+                  <p className="text-sm font-medium text-fg">{t("kreis.settings.onThisDayNeverTitle")}</p>
+                  <p className="text-sm text-fg-muted">{t("kreis.settings.nothing")}</p>
                 </div>
-              )}
-              <InlineError>{onThisDayError}</InlineError>
-            </div>
-          </CollapsibleSection>
-          <CollapsibleSection
-            variant="card"
-            title={t("kreis.settings.hiddenTitle")}
-            subtitle={hiddenSummary.length ? hiddenSummary.join(" · ") : t("kreis.settings.hiddenNothingShort")}
-            leading={<SectionTile icon={EyeOff} tone="pink" />}
-            isOpen={openSection === "hidden"}
-            onToggle={() => toggleSection("hidden")}
-          >
-            <div className="p-3 space-y-3">
-              {hiddenSummary.length === 0 ? (
-                <p className="text-xs text-fg-muted">{t("kreis.settings.hiddenNothing")}</p>
               ) : (
-                <div className="rounded-2xl border border-line divide-y divide-line">
-                  {hiddenList.people.map((p) => (
-                    <div key={`p:${p.deviceId}`} className="flex items-center gap-3 px-3 py-2">
-                      <p className="flex-1 min-w-0 text-sm text-fg">{p.name}</p>
-                      <Button variant="secondary" size="sm" aria-label={t("kreis.settings.onThisDayShowAgainAria", { name: p.name })} onClick={() => hiddenDone(showMomentPerson(p.deviceId))}>
-                        {t("kreis.settings.onThisDayShowAgain")}
-                      </Button>
-                    </div>
+                <>
+                  <div className="px-3 pt-3 pb-1">
+                    <p className="text-xs font-medium text-fg-muted">{t("kreis.settings.onThisDayNeverTitle")}</p>
+                  </div>
+                  {hidden.map((h) => (
+                    <ShowAgainRow
+                      key={h.kind === "moment" ? `m:${h.id}` : h.kind === "album" ? `a:${h.name}` : `d:${h.date}`}
+                      label={hiddenLabel(h)}
+                      onShow={() => {
+                        if (!showOnThisDayAgain(h)) { setOnThisDayError(t("kreis.settings.keepNotSaved")); return; }
+                        setOnThisDayError(null);
+                        setHidden(loadOnThisDayHidden());
+                      }}
+                    />
                   ))}
-                  {hiddenList.periods.map((p) => (
-                    <div key={`t:${p.from}:${p.to}`} className="flex items-center gap-3 px-3 py-2">
-                      <p className="flex-1 min-w-0 text-sm text-fg">{periodLabel(p)}</p>
-                      <Button variant="secondary" size="sm" aria-label={t("kreis.settings.onThisDayShowAgainAria", { name: periodLabel(p) })} onClick={() => hiddenDone(showMomentPeriod(p))}>
-                        {t("kreis.settings.onThisDayShowAgain")}
-                      </Button>
-                    </div>
-                  ))}
-                </div>
+                </>
               )}
-              {periodOpen ? (
-                <div className="space-y-2">
+            </Group>
+            <InlineError className="px-2">{onThisDayError}</InlineError>
+          </div>
+
+          <div>
+            <Group id="kreis-settings-hidden" title={t("kreis.settings.hiddenTitle")}>
+              {hiddenList.people.map((p) => (
+                <ShowAgainRow key={`p:${p.deviceId}`} label={p.name} onShow={() => hiddenDone(showMomentPerson(p.deviceId))} />
+              ))}
+              {hiddenList.periods.map((p) => (
+                <ShowAgainRow key={`t:${p.from}:${p.to}`} label={periodLabel(p)} onShow={() => hiddenDone(showMomentPeriod(p))} />
+              ))}
+              <div className="p-3">
+                {periodOpen ? (
                   <div className="flex items-center gap-2">
                     <TextField form="date" size="sm" value={periodFrom} onChange={setPeriodFrom} className="flex-1 min-w-0" ariaLabel={t("kreis.settings.hiddenPeriodFrom")} />
                     <span className="shrink-0 text-xs text-fg-muted">–</span>
                     <TextField form="date" size="sm" value={periodTo} onChange={setPeriodTo} className="flex-1 min-w-0" ariaLabel={t("kreis.settings.hiddenPeriodTo")} />
+                    <Button
+                      variant="secondary"
+                      size="icon"
+                      aria-label={t("kreis.settings.hiddenPeriodAdd")}
+                      disabled={!periodFrom || !periodTo}
+                      onClick={() => {
+                        if (hiddenDone(hideMomentPeriod(periodFrom, periodTo))) { setPeriodOpen(false); setPeriodFrom(""); setPeriodTo(""); }
+                      }}
+                    >
+                      <Check size={18} aria-hidden="true" />
+                    </Button>
                   </div>
-                  <Button
-                    variant="primary"
-                    block
-                    disabled={!periodFrom || !periodTo}
-                    onClick={() => {
-                      if (hiddenDone(hideMomentPeriod(periodFrom, periodTo))) { setPeriodOpen(false); setPeriodFrom(""); setPeriodTo(""); }
-                    }}
-                  >
-                    {t("kreis.settings.hiddenPeriodAction")}
+                ) : (
+                  <Button variant="secondary" onClick={() => setPeriodOpen(true)}>
+                    <Plus size={16} aria-hidden="true" />
+                    {t("kreis.settings.hiddenPeriodAdd")}
                   </Button>
-                </div>
-              ) : (
-                <Button variant="secondary" onClick={() => setPeriodOpen(true)}>
-                  <Plus size={16} aria-hidden="true" />
-                  {t("kreis.settings.hiddenPeriodAdd")}
-                </Button>
-              )}
-              <p className="text-xs text-fg-muted">{t("kreis.settings.hiddenHint")}</p>
-              <InlineError>{hiddenError}</InlineError>
-            </div>
-          </CollapsibleSection>
-          {/* 894 (0.36) — Vorrang des Kreises in der Übertragungs-Schleuse.
-              4937l: moved here unchanged from the App settings; its own round
-              follows at 4949. */}
-          <TransferPrioritySection
-            kinds={["kreis"]}
-            openSection={openSection}
-            onToggle={(key) => toggleSection(key as SectionKey)}
-          />
+                )}
+              </div>
+            </Group>
+            <InlineError className="px-2">{hiddenError}</InlineError>
+          </div>
         </div>
       </div>
     </div>
