@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import {
   FileText,
@@ -48,6 +48,9 @@ import { houseTaskFields, houseTaskOwn } from "./house-task-split";
 import { deleteAttachmentsForGroup } from "@/app/lib/group-attachments";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import { loadTimeBlocksRaw } from "@/app/lib/block-dnd";
+import { persistTimeBlockList, TIME_BLOCKS_CHANGED_EVENT } from "@/app/lib/time-blocks-store";
+import { TimeBlockEditor } from "./TimeBlockEditor";
+import { AnimatePresence } from "@/app/components/ui/motion";
 import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import AppMenu from "./AppMenu";
 import CollapsibleSection from "./CollapsibleSection";
@@ -202,6 +205,41 @@ export default function RoomTaskManagerSection({
   // and „Auch für Gäste sichtbar") is gone; old records keep those fields.
   const [editor, setEditor] = useState<{ roomTaskId: string | null; initial: Task | null } | null>(null);
   const otherMembers = useMemo(() => members.filter((m) => m.deviceId && m.deviceId !== myDeviceId), [members, myDeviceId]);
+
+  // 4454bv (P160): the Zeitblock stands in „Weitere Angaben" like a group
+  // task's — also on a device without a block yet, where „Zeitblock anlegen"
+  // opens the block editor on top, as the calendar's task editor does (5.58).
+  // The blocks follow the store, also what another device sends.
+  const [timeBlocks, setTimeBlocks] = useState(loadTimeBlocksRaw);
+  useEffect(() => {
+    const reload = () => setTimeBlocks(loadTimeBlocksRaw());
+    window.addEventListener(TIME_BLOCKS_CHANGED_EVENT, reload);
+    return () => window.removeEventListener(TIME_BLOCKS_CHANGED_EVENT, reload);
+  }, []);
+  const [blockEditorOpen, setBlockEditorOpen] = useState(false);
+  const blockCreatedRef = useRef<((blockId: string) => void) | null>(null);
+  const lastCreatedBlockRef = useRef<string | null>(null);
+  const openTimeBlockCreator = useCallback((onCreated: (blockId: string) => void) => {
+    blockCreatedRef.current = onCreated;
+    lastCreatedBlockRef.current = null;
+    setBlockEditorOpen(true);
+  }, []);
+  // The editor reports the whole list; the first new block is the one just
+  // made. Removed again in the same go, the task's pick is taken back.
+  const handleBlockEditorSave = useCallback((next: typeof timeBlocks) => {
+    const known = new Set(timeBlocks.map((b) => b.id));
+    const fresh = next.find((b) => !known.has(b.id));
+    persistTimeBlockList(next);
+    setTimeBlocks(loadTimeBlocksRaw());
+    if (!blockCreatedRef.current) return;
+    if (fresh) {
+      lastCreatedBlockRef.current = fresh.id;
+      blockCreatedRef.current(fresh.id);
+    } else if (lastCreatedBlockRef.current && !next.some((b) => b.id === lastCreatedBlockRef.current)) {
+      lastCreatedBlockRef.current = null;
+      blockCreatedRef.current("");
+    }
+  }, [timeBlocks]);
   const contacts: ContactPickerEntry[] = useMemo(
     () => otherMembers.map((m) => ({ deviceId: m.deviceId, displayName: resolvePeerName(m.deviceId, m.displayName), label: m.displayName })),
     [otherMembers],
@@ -478,7 +516,8 @@ export default function RoomTaskManagerSection({
           allTasks={[...tasks.map(asTask), ...loadTasks()]}
           // 4894u: the own Liste, Zeitblock and „Wartet auf …" pick from this device's.
           lists={loadTaskLists()}
-          timeBlocks={loadTimeBlocksRaw()}
+          timeBlocks={timeBlocks}
+          onCreateTimeBlock={openTimeBlockCreator}
           calendarEvents={loadCalendarEvents()}
           onAddSubtask={editor.roomTaskId ? (title) => handleAddSubtask(editor.roomTaskId!, title) : undefined}
           onOpenSubtask={(sub) => setEditor({ roomTaskId: sub.id, initial: sub })}
@@ -486,6 +525,20 @@ export default function RoomTaskManagerSection({
           onClose={() => setEditor(null)}
         />
       )}
+      <AnimatePresence>
+        {blockEditorOpen && (
+          <TimeBlockEditor
+            blocks={timeBlocks}
+            onSave={handleBlockEditorSave}
+            layer="stacked"
+            onClose={() => {
+              blockCreatedRef.current = null;
+              lastCreatedBlockRef.current = null;
+              setBlockEditorOpen(false);
+            }}
+          />
+        )}
+      </AnimatePresence>
 
       {/* Aufgabe 1177: Vorlagen-Sektion — wiederverwendbare Aufgaben-Sets. */}
       <RoomTaskTemplatesSection
