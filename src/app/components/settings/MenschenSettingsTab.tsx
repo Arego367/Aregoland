@@ -296,9 +296,14 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                 onClick={() => setAddContactOpen(true)}
                 disabled={childLocked}
                 data-add-contact
+                // 4993b: the locked-child sentence is long (fi 66 chars) — let it
+                // wrap instead of the Button's one-line default, icon stays visible.
+                className="whitespace-normal h-auto text-center"
               >
-                <UserPlus size={18} aria-hidden="true" />
-                {childLocked ? t("menschen.addContactDisabled") : t("menschen.addContactBtn")}
+                <UserPlus size={18} aria-hidden="true" className="shrink-0" />
+                <span className="min-w-0">
+                  {childLocked ? t("menschen.addContactDisabled") : t("menschen.addContactBtn")}
+                </span>
               </Button>
             </div>
             {strangerSwitchesShown && (
