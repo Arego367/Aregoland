@@ -165,7 +165,7 @@ import { logGuardianOut, relayKind } from "@/app/lib/guardian-bridge-diag";
 import type { ExpiryRule } from "@/app/lib/delivery-pipeline";
 import { loadSpaceJoinWishes } from "@/app/lib/space-join-guardian";
 import { noteGuardianBitteReached, withdrawnGuardianBitte } from "@/app/lib/guardian-bitten";
-import { loadFskLevel, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
+import { loadFskLevel } from "@/app/lib/child-lock";
 import { groupAdmission, heldGroupCreation, isGroupAdmittedByGuardian } from "@/app/lib/group-guardian-admission";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 
@@ -400,18 +400,10 @@ let potWired = false;
 /** While a sibling's entry is taken in: noted, not sent back (the sender already has it). */
 let adopting = false;
 
-/** The members of an entry that travel — the core's `TRAVELLING` list. */
-function travellingCopy(item: GuardianRelayItem): GuardianRelayItem {
-  const { unsealedFor: _local, ...rest } = item;
-  return rest;
-}
-
+/** The travelling copies of what waits — which entries and which members, the core's (4456ao). */
 function travellingItems(): GuardianRelayItem[] {
   try {
-    if (relayAsk<number>({ q: "missing" }) > 0) return [];
-    return (JSON.parse(relayAsk<string>({ q: "items" })) as GuardianRelayItem[])
-      .filter((i) => !!i && typeof i.relayId === "string" && !!i.relayId)
-      .map(travellingCopy);
+    return JSON.parse(relayAsk<string>({ q: "travelling" })) as GuardianRelayItem[];
   } catch {
     return [];
   }
@@ -476,13 +468,36 @@ export function initGuardianRelaySync(): void {
   for (const i of travellingItems()) mirrored.set(i.relayId, JSON.stringify(i));
   registerSyncPot<GuardianRelayItem>({
     pot: POT_RELAY,
-    idOf: (i) => (typeof i?.relayId === "string" ? i.relayId : ""),
-    updatedAtOf: (i) => (Number.isFinite(i?.createdAt) ? new Date(i.createdAt).toISOString() : ""),
+    idOf: relayPotId,
+    updatedAtOf: relayPotStamp,
     readState: () => travellingItems(),
     applyUpsert: (i) => adoptSiblingGuardianRelay(i),
     applyRemove: (id) => forgetSiblingGuardianRelay(id),
   });
 }
+/** The pot's id of an entry: its relay id, `""` for none. */
+export function relayPotId(i: GuardianRelayItem): string {
+  return relayAsk<string>({ q: "potId", item: i ?? null });
+}
+
+/** The pot's stamp of an entry: its build time as ISO, `""` for none. */
+export function relayPotStamp(i: GuardianRelayItem): string {
+  const stamp = relayAsk<string | null>({ q: "potStamp", item: i ?? null });
+  if (stamp === null) throw new RangeError("Invalid time value");
+  return stamp;
+}
+
+/**
+ * Whether a set of envelopes goes out: all or nothing (2025, 3642af). The
+ * expected count is the entry's own — its frozen envelopes for a sealed entry,
+ * the live devices for an open one; nothing goes while one device could not be
+ * sealed for. `failed` names the gap (`built/expected`) for the probe.
+ */
+export function relaySendSet(sealed: string[], live: number, entrySealed: boolean, failedCount = 0): { frame: string | null; failed: string | null } {
+  const out = relayAsk<{ frame: string | null; failed: string | null }>({ q: "set", sealed: sealed.map(String), live, entrySealed, failed: failedCount });
+  return { frame: out.frame, failed: out.failed };
+}
+
 /** Where a write landed: the core says stored or not, the shelf here says if it holds the text. */
 function placed(r: { stored?: boolean; text?: string | null }): LocalPlacement {
   if (r.stored) return "stored";
@@ -564,110 +579,26 @@ export function relayKey(payload: Record<string, unknown>): string {
  * er leitet die Sorten aus `parent-inbox.ts` ab, statt sie abzuschreiben.
  */
 export function relayObjectGone(payload: Record<string, unknown>): boolean {
-  const t = String(payload.t ?? "");
-  switch (t) {
-    // Die Bitte um EIN Haus. Der Gegenstand ist der Wunsch, den das Kind auf
-    // diesem Gerät führt (`addSpaceJoinWish` direkt neben dem Absenden).
-    //
-    // Weg ist er NUR, wenn der Wunsch dasteht und ZURÜCKGEZOGEN ist. Fehlt er
-    // ganz, wird behalten: das ist auch der Fall „der Speicher hat den Wunsch
-    // nicht angenommen" (voller Speicher, `addSpaceJoinWish` gibt `false`) und
-    // der Fall eines Alt-Eintrags von vor dem Wunsch-Speicher. Dort die Bitte
-    // wegzuwerfen hieße, sie genau dann zu verlieren, wenn ohnehin schon etwas
-    // schiefgegangen ist.
-    case "space_join_request": {
-      const spaceId = String(payload.space_id ?? "");
-      if (!spaceId) return false;
-      const wunsch = loadSpaceJoinWishes().find((w) => w.spaceId === spaceId);
-      return wunsch?.withdrawn === true;
-    }
-    // 2990: Die Stufen-Bitte gibt es nicht mehr — 0 und 6 setzt der Verwalter,
-    // 12+ schaltet das Kind selbst frei. Eine noch wartende Bitte aus der Zeit
-    // davor bittet um nichts mehr und geht mit.
-    case "fsk_request":
-      return true;
-    // 3023: Die beiden Meldungen über ein Kind ab 12 — seine Entscheidung über
-    // eine Kontakt-Anfrage und sein Kalender-Abo — gibt es nicht mehr: ab 12
-    // geht nichts an einen Verwalter (Aras 3022 Q27). Eine, die von davor noch
-    // wartet, geht mit dem nächsten Lauf, statt doch noch hinauszugehen.
-    case "child_request_decision":
-    case "child_calendar_subscription":
-      return true;
-    // 3791: Kalender-Abos in der App gibt es nicht mehr — der Haus-Kalender
-    // liegt als `calendar.ics` am Knoten des Hauses, und kein Kind bittet mehr
-    // darum. Eine Bitte, die von davor noch wartet, bittet um nichts mehr.
-    case "calendar_subscription_request":
-      return true;
-    // 1730: The invitation into a group. It asks for nothing any more once this
-    // device may take the group in without asking — the guardian already said
-    // yes here (`isGroupAdmittedByGuardian`), or the child decides itself now
-    // (`groupAdmission() === "self"`, it reached 12). Both are readable on this
-    // device.
-    //
-    // A missing held invitation does NOT count as gone: that is also the case
-    // „storage did not take it", and then the guardian's yes is exactly what
-    // lets the next invitation or group message through.
-    case "group_join_request": {
-      const groupId = String(payload.group_id ?? "");
-      if (!groupId) return false;
-      return isGroupAdmittedByGuardian(groupId) || groupAdmission() === "self";
-    }
-    // 1730o: The wish to create a group. It is held BEFORE it is sent
-    // (`requestGroupCreation` sends nothing that is not stored), so a missing
-    // held wish is not a storage failure: the child took it back, or the yes
-    // already turned it into a group. Either way it asks for nothing.
-    case "group_create_request": {
-      const requestId = String(payload.request_id ?? "");
-      if (!requestId) return false;
-      return heldGroupCreation(requestId) === null;
-    }
-    // 2758 (0.1.74): the contact scan has a record of its own
-    // (`guardian-bitten.ts`), and the child can take it back at its place.
-    // Gone is exactly that: the record stands and is WITHDRAWN. A missing
-    // record is kept, for the reason the Haus join gives above — it is also
-    // „the store did not take it".
-    case "contact_scan_request": {
-      const deviceId = String(payload.from_device_id ?? "");
-      return !!deviceId && withdrawnGuardianBitte(`contact:${deviceId}`);
-    }
-    // 3382ao: The withdrawal of a wish to create a group is itself what the
-    // child wants delivered — it takes the row out of the guardian's inbox.
-    // Its object (the wish) is gone BY DESIGN, so the object cannot end it;
-    // it ends with the guardian devices' receipts like a report.
-    case "group_create_withdrawn":
-      return false;
-    // 4175: The appointment invitation is held BEFORE it is asked about
-    // (`holdCalendarInviteForGuardian` asks nothing it does not hold), so a
-    // missing held invitation is no storage failure: the organizer withdrew
-    // it, its day passed, or the yes already filed it. Either way it asks for
-    // nothing.
-    case "calendar_invite_request": {
-      const eventId = String(payload.event_id ?? "");
-      if (!eventId) return false;
-      return heldCalendarInvite(eventId) === null;
-    }
-    // 4175: like the withdrawn wish above — it ends with the receipts.
-    case "calendar_invite_withdrawn":
-      return false;
-    // Die übrigen behalten — jede mit ihrem Grund:
-    //
-    //  - `child_cloud_service_added`: eine MELDUNG über etwas Geschehenes (unter
-    //    12, seit 3023), keine Bitte. Was geschehen ist, hört nicht auf,
-    //    geschehen zu sein; der Verwalter soll es erfahren, auch wenn das Kind
-    //    es inzwischen wieder rückgängig gemacht hat (**R2** — Sichtbarkeit ist die Sache des
-    //    Kindes UND des Verwalters, nicht unsere).
-    //  - `stranger_request` (1885): a REQUEST, and its object does fall away —
-    //    when the guardian has decided about this stranger. Only that decision
-    //    is not readable here: it is made on the GUARDIAN device, and what comes
-    //    back to the child is at most an approval, never a refusal (**S10**).
-    //    Reading the approval alone would answer only half the question and drop
-    //    a child-protection report on the other half (**R1**). So it is kept —
-    //    the direction this function defaults to, and here for a named reason
-    //    rather than by silence (**P14**).
-    default:
-      return false;
+  // 4456ao: the rule per kind is the core's (`guardianRelay`, q `gone`); it asks
+  // for the facts other stores hold, and the web reads them here.
+  const facts: Record<string, unknown> = {};
+  for (;;) {
+    const out = relayAsk<{ gone?: boolean; ask?: string[]; id?: string }>({ q: "gone", payload: payload ?? {}, facts });
+    if (!out.ask) return out.gone === true;
+    const id = String(out.id ?? "");
+    for (const name of out.ask) facts[name] = RELAY_FACTS[name]?.(id) ?? null;
   }
 }
+
+/** The facts of other stores the gone rule reads — each a plain read, nothing decided here. */
+const RELAY_FACTS: Record<string, (id: string) => unknown> = {
+  wish: (id) => loadSpaceJoinWishes().find((w) => w.spaceId === id) ?? null,
+  admitted: (id) => isGroupAdmittedByGuardian(id),
+  admission: () => groupAdmission(),
+  creation: (id) => heldGroupCreation(id),
+  withdrawn: (id) => withdrawnGuardianBitte(id),
+  invite: (id) => heldCalendarInvite(id),
+};
 
 /**
  * 1989 — HOW BIG A GUARDIAN'S ACCOUNT IS, ON HIS OWN SIGNED WORD.
@@ -973,8 +904,9 @@ export async function enqueueSealedGuardianRelay(
     } catch {
       sealed = [];
     }
-    if (sealed.length !== recipients.length) {
-      logGuardianOut(relayKind(stub), "seal_failed", `${sealed.length}/${recipients.length}`);
+    const set = relaySendSet(sealed, recipients.length, false);
+    if (set.failed) {
+      logGuardianOut(relayKind(stub), "seal_failed", set.failed);
       sealed = [];
     }
   }
@@ -1125,7 +1057,8 @@ async function runFlush(anyGuardianBack: boolean): Promise<void> {
   // line — but a SEALED entry carries its envelopes with it and needs no key at
   // all to go out. Stopping here would have left exactly the message lying that
   // was built for this very case.
-  if (!recipients.length && !loadItems().some((i) => i.sealed)) return;
+  loadItems();
+  if (!relayAsk<boolean>({ q: "flushes", live: recipients.length })) return;
 
   for (const item of loadItems()) {
     // Which devices count for THIS entry — the frozen set of a sealed one, the
@@ -1180,15 +1113,15 @@ async function runFlush(anyGuardianBack: boolean): Promise<void> {
         (window as unknown as { __aregolandWs?: WebSocket | null }).__aregolandWs ?? null;
       // Measured against the entry's OWN set: for a sealed entry that is the
       // number of envelopes it was built with, for an open one the live devices.
-      const erwartet = item.sealed ? sealed.length : recipients.length;
-      if (sealed.length !== erwartet) {
+      const set = relaySendSet(sealed, recipients.length, !!item.sealed);
+      if (set.failed) {
         // Entweder das Verschließen warf, oder ein Schlüssel war unbrauchbar.
         // Beides hieß bis 2025 dasselbe: nichts geht raus, und niemand erfährt es.
-        logGuardianOut(relayKind(item.payload), "seal_failed", `${sealed.length}/${erwartet}`);
+        logGuardianOut(relayKind(item.payload), "seal_failed", set.failed);
       }
-      if (sealed.length === erwartet && sealed.length > 0 && ws && ws.readyState === WebSocket.OPEN) {
+      if (set.frame && ws && ws.readyState === WebSocket.OPEN) {
         try {
-          ws.send(JSON.stringify({ type: "guardian_relay", sealed }));
+          ws.send(set.frame);
           logGuardianOut(relayKind(item.payload), "sent", `${reachable.length} von ${deviceIds.length} Geräten`);
           // 1824: Verschickt ist NICHT zugestellt. Die Geräte warten jetzt auf ihre
           // Quittung; `deliveredTo` schreibt erst {@link handleGuardianRelayAck}.
@@ -1242,7 +1175,7 @@ function wakeGuardianDevices(
   deviceIds: string[],
   nachholen = true,
 ): void {
-  if (!deviceIds.length || guardianNotifyTier() !== "wake") return;
+  if (!deviceIds.length || !wakesOnTier(guardianNotifyTier())) return;
   try {
     const key = getSigningKey(identity);
     for (const id of deviceIds) {
@@ -1252,11 +1185,12 @@ function wakeGuardianDevices(
       void sendWakeup(identity.deviceId, key, id, identity.publicKeyJwk, "family").then((ergebnis) => {
         // Taken by the server, or held by the pause that sends its own
         // catch-up: this device is woken for these entries.
-        if (/^2\d\d$/.test(ergebnis) || ergebnis === "pausiert") {
+        const verdict = wakeVerdict(ergebnis, nachholen);
+        if (verdict === "woken") {
           markWoken(relayIds, id);
           return;
         }
-        if (ergebnis !== "gedrosselt" || !nachholen) return;
+        if (verdict !== "again") return;
         // Nur, wenn das Gerät die Meldung immer noch nicht quittiert hat —
         // `unwokenRelayIds` asks that again when the catch-up runs.
         setTimeout(() => wakeGuardianDevices(identity, [id], false), MESSAGE_WAKEUP_THROTTLE_MS);
@@ -1265,6 +1199,20 @@ function wakeGuardianDevices(
   } catch {
     /* Wecken ist best-effort — nie den Flush der Warteschlange gefährden. */
   }
+}
+
+/** 873s: only the wake tier wakes. */
+export function wakesOnTier(tier: string): boolean {
+  return relayAsk<boolean>({ q: "wakes", tier: String(tier) });
+}
+
+/**
+ * What a wake's answer means: `woken` (taken by the server, or held by the
+ * pause that sends its own catch-up), `again` (throttled — caught up once),
+ * `none`.
+ */
+export function wakeVerdict(result: string, catchUp: boolean): "woken" | "again" | "none" {
+  return relayAsk<"woken" | "again" | "none">({ q: "wakeOutcome", result: String(result), catchUp });
 }
 
 /**
@@ -1316,13 +1264,11 @@ export const GUARDIAN_RELAY_ACK_TYPE = "guardian_relay_ack";
  * Anlass erneut raus, bis dieses Gerät aktualisiert wird. Ein Stichtag, an dem
  * alle Geräte gleichzeitig umsteigen müssten, ist genau das, was **S15** und
  * **P18** hier nicht wollen. Die Zahl bekommt darum einen EIGENEN Abschnitt mit
- * eigener Unterschrift ({@link guardianRelayAccountSizeSignedData}) — dieselbe
+ * eigener Unterschrift (`ackPlan`'s `sizeData`) — dieselbe
  * Bauform, mit der die Geräte-Liste ihre Steckbriefe trägt (941) und ihren
  * Herkunfts-Beweis (1500).
  */
-function guardianRelayAckSignedData(guardianDeviceId: string, childId: string, relayId: string): string {
-  return relayAsk<string>({ q: "ackData", guardian: guardianDeviceId, child: childId, relayId });
-}
+// (4456ao: the core builds this string — `ackPlan`'s `data`, the same as q `ackData`.)
 
 /**
  * 1989 — der EIGENE Abschnitt der Quittung: wie groß das Konto des
@@ -1344,14 +1290,7 @@ function guardianRelayAckSignedData(guardianDeviceId: string, childId: string, r
  * ({@link handleGuardianRelayAck}). Wird an einem der beiden Felder GEDREHT,
  * zählt die ganze Quittung ebenso wenig, und der Eintrag bleibt liegen.
  */
-function guardianRelayAccountSizeSignedData(
-  guardianDeviceId: string,
-  childId: string,
-  relayId: string,
-  accountSize: number,
-): string {
-  return relayAsk<string>({ q: "sizeData", guardian: guardianDeviceId, child: childId, relayId, size: accountSize });
-}
+// (4456ao: the core builds this section's string — `ackPlan`'s `sizeData`, the same as q `sizeData`.)
 
 /**
  * Verwalter-Seite: den Empfang einer Kind-Meldung quittieren — erst, NACHDEM sie
@@ -1382,6 +1321,7 @@ export async function buildGuardianRelayAck(
   relayId: string,
 ): Promise<Record<string, unknown> | null> {
   if (!identity?.deviceId || !childId || !relayId) return null;
+  let accountSize: number;
   try {
     // 1989f: how many devices this account carries — and `null` where this device
     // has no REASON to know ({@link ownAccountDeviceCount}). The count out of the
@@ -1390,26 +1330,29 @@ export async function buildGuardianRelayAck(
     // never had (measured 1989d). Without a reason no number goes out, and the
     // child then keeps the entry — the safe side, rather than a guessed one
     // (**A17**).
-    const accountSize = (await ownAccountDeviceCount()) ?? 0;
-    const signature = await signData(
-      getSigningKey(identity),
-      guardianRelayAckSignedData(identity.deviceId, childId, relayId),
-    );
+    accountSize = (await ownAccountDeviceCount()) ?? 0;
+  } catch {
+    return null;
+  }
+  return relayAckFrame(identity, childId, relayId, accountSize);
+}
+
+/** The receipt for a given account size — its own section only when there is a number. */
+export async function relayAckFrame(
+  identity: UserIdentity,
+  childId: string,
+  relayId: string,
+  accountSize: number,
+): Promise<Record<string, unknown> | null> {
+  // 4456ao: what is signed, whether the own section goes and the frame are the core's; the signing is here.
+  const ids = { device: String(identity?.deviceId ?? ""), child: String(childId ?? ""), relayId: String(relayId ?? ""), size: accountSize };
+  const plan = relayAsk<{ data: string; sizeData: string | null } | null>({ q: "ackPlan", ...ids });
+  if (!plan) return null;
+  try {
+    const signature = await signData(getSigningKey(identity), plan.data);
     // Eigener Abschnitt, eigene Unterschrift — die Form oben bleibt unangetastet.
-    const devicesSignature = accountSize > 0
-      ? await signData(
-        getSigningKey(identity),
-        guardianRelayAccountSizeSignedData(identity.deviceId, childId, relayId, accountSize),
-      )
-      : "";
-    return {
-      type: GUARDIAN_RELAY_ACK_TYPE,
-      child_id: childId,
-      device_id: identity.deviceId,
-      relay_id: relayId,
-      ...(devicesSignature ? { devices: accountSize, devices_signature: devicesSignature } : {}),
-      signature,
-    };
+    const sizeSignature = plan.sizeData === null ? null : await signData(getSigningKey(identity), plan.sizeData);
+    return JSON.parse(relayAsk<string>({ q: "ackFrame", ...ids, signature, ...(sizeSignature === null ? {} : { sizeSignature }) })) as Record<string, unknown>;
   } catch {
     return null;
   }
@@ -1422,7 +1365,7 @@ export async function buildGuardianRelayAck(
  *    devices ({@link guardianRecipients}) — checked with THE key the message was
  *    sealed for, not with one out of the frame (**S17**),
  *  - the signature over device, child, `relay_id` — and, since 1989, over the
- *    account size that travels with it ({@link guardianRelayAckSignedData}) —
+ *    account size that travels with it (`ackPlan`) —
  *    goes through,
  *  - and exactly this state is still waiting.
  * Otherwise discard silently (**S10**). A forged receipt would report a message
@@ -1598,7 +1541,6 @@ export function setGuardianRelayAckWaitForTests(ms: number): void {
  * Returns true only if an envelope for every known guardian device went out.
  */
 export async function sendChildProfileEditLive(nickname: string): Promise<boolean> {
-  if (loadFskLevel() >= SELF_DETERMINATION_FSK) return false;
   const identity = loadIdentity();
   if (!identity?.deviceId) return false;
   const ws: WebSocket | null =
@@ -1607,20 +1549,20 @@ export async function sendChildProfileEditLive(nickname: string): Promise<boolea
   const recipients = guardianRecipients();
   if (!recipients.length) return false;
   // 3900z: the payload (64 UTF-16 units of the name) and whether it fits are the core's.
-  const edit = relayAsk<{ payload: string; fits: boolean }>({ q: "profileEdit", child: String(identity.deviceId), nickname: String(nickname) });
-  if (!edit.fits) return false;
+  // 4456ao: from FSK 12 the core answers nothing — the child decides alone.
+  const edit = relayAsk<{ payload: string; fits: boolean } | null>({ q: "profileEdit", child: String(identity.deviceId), nickname: String(nickname), fsk: loadFskLevel() });
+  if (!edit?.fits) return false;
   const payload = JSON.parse(edit.payload) as Record<string, unknown>;
-  let sealed: string[];
+  let frame: string | null;
   try {
     const out = await sealForRecipients(recipients, payload);
-    if (out.failed.length) return false;
-    sealed = out.sealed;
+    frame = relaySendSet(out.sealed, recipients.length, false, out.failed.length).frame;
   } catch {
     return false;
   }
-  if (sealed.length !== recipients.length) return false;
+  if (!frame) return false;
   try {
-    ws.send(JSON.stringify({ type: "guardian_relay", sealed }));
+    ws.send(frame);
     return true;
   } catch {
     return false;

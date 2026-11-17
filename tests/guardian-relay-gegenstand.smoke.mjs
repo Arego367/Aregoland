@@ -83,11 +83,13 @@ const wuensche = await import("../src/app/lib/space-join-guardian.ts");
   warnPoint(sorten.has("space_join_request"),
      "Anker: die Sorte mit echtem Ende ist darunter — sonst misst Teil 2 nichts");
 
-  const quelle = readFileSync(resolve(LIB, "guardian-relay-outbox.ts"), "utf8");
-  const ab = quelle.indexOf("export function relayObjectGone");
+  // 4456ao: the rule per kind and its reasons stand in the core
+  // (`guardian_relay.rs`, `fn gone` with the doc comment above it).
+  const quelle = readFileSync(resolve(__dirname, "../core/src/cards/account/guardian_relay.rs"), "utf8");
+  const ab = quelle.indexOf("fn gone(p: &Jv");
   warnPoint(ab > 0, "Vorbedingung: die Frage steht im Quelltext");
   // Der Block der Funktion samt der Begruendung, die ueber ihr steht.
-  const kopfAb = quelle.lastIndexOf("/**", ab);
+  const kopfAb = quelle.lastIndexOf("/// TS `relayObjectGone`", ab);
   const bis = quelle.indexOf("\n}", ab);
   const block = quelle.slice(kopfAb, bis);
   // 1885: KEINE AUSNAHME MEHR. Bis dahin stand `stranger_request` hier aussen

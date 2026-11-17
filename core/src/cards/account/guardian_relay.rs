@@ -22,12 +22,16 @@
 //! What stays on the web: drawing a fresh relay id (in the old order of the
 //! random draws), sealing (card 10's, with the certified seal key), signing
 //! the receipt and the own account size, the guardian list, its devices and
-//! keys, the shelf's limit and which packages have lost their object, the
-//! diagnosis words. Part 2b-3 (3900z) adds the driver's memory and decisions —
+//! keys, the shelf's limit, the facts of other stores the gone rule reads,
+//! the diagnosis words. Part 2b-3 (3900z) adds the driver's memory and decisions —
 //! the guardians online, the receipts awaited, the sign-ons served and their
 //! gap, the flush's plan per entry, whom to wake and for what, the end of a
 //! guardianship, the pull frames; the web keeps the timers, the line, the
-//! sealing and the wake push.
+//! sealing and the wake push. 4456ao adds the rules the web still kept: what
+//! travels to the own devices and the pot's id and stamp, whether an entry's
+//! object is gone (per kind, over facts the web reads), whether a set of
+//! envelopes goes out, the wake tier and a wake's answer, the receipt's
+//! strings and frame, the live profile edit's FSK 12 gate.
 
 use std::collections::{HashMap, HashSet};
 
@@ -118,10 +122,32 @@ pub enum Query {
     PullFrames { child: String },
     /// TS `pullFromProvenGuardianDevices`' targets.
     ProvenTargets { child: String, is_child: bool, guardians: Vec<String>, detail: Value },
-    /// The payload `sendChildProfileEditLive` seals (JSON text) and whether it fits.
-    ProfileEdit { child: String, nickname: String },
+    /// The payload `sendChildProfileEditLive` seals (JSON text) and whether it fits;
+    /// 4456ao: `null` from FSK 12 — the child decides alone, nothing goes.
+    ProfileEdit { child: String, nickname: String, fsk: Option<f64> },
     /// The receipt wait in ms.
     AckWait,
+    /// 4456ao — the rules the web kept. The travelling copies of what waits (TS
+    /// `travellingItems`, text): never whom it could not be sealed for.
+    Travelling,
+    /// The pot's id of an entry (its relay id, `""` for none).
+    PotId { item: Value },
+    /// The pot's stamp of an entry (its build time as ISO, `""` for none, `null` past the ISO range).
+    PotStamp { item: Value },
+    /// TS `relayObjectGone`: `{gone}`, or `{ask, id}` — the facts of other stores it needs first.
+    Gone { payload: Value, facts: Option<Value> },
+    /// Whether a set of envelopes goes out (all or nothing) — `{frame, failed}`.
+    Set { sealed: Vec<String>, live: f64, entry_sealed: bool, failed: f64 },
+    /// Whether a flush has anything it could send: a live device, or a sealed entry.
+    Flushes { live: f64 },
+    /// 873s: only the wake tier wakes.
+    Wakes { tier: String },
+    /// What a wake's answer means: `woken`, `again` (the one catch-up), `none`.
+    WakeOutcome { result: String, catch_up: bool },
+    /// The receipt's strings to sign (`null` = no receipt): `{data, sizeData}`.
+    AckPlan { device: String, child: String, relay_id: String, size: f64 },
+    /// The receipt as it travels (text).
+    AckFrame { device: String, child: String, relay_id: String, size: f64, signature: String, size_signature: Option<String> },
 }
 
 #[derive(Debug, Clone)]
@@ -197,7 +223,24 @@ impl Query {
             "unwoken" => Query::Unwoken { device: m.string("device")? },
             "pullFrames" => Query::PullFrames { child: m.string("child")? },
             "provenTargets" => Query::ProvenTargets { child: m.string("child")?, is_child: m.bool("isChild")?, guardians: m.strings("guardians")?, detail: m.opt_value("detail")?.unwrap_or(Value::Null) },
-            "profileEdit" => Query::ProfileEdit { child: m.string("child")?, nickname: m.string("nickname")? },
+            "profileEdit" => Query::ProfileEdit { child: m.string("child")?, nickname: m.string("nickname")?, fsk: m.opt_number("fsk")? },
+            "travelling" => Query::Travelling,
+            "potId" => Query::PotId { item: m.opt_value("item")?.unwrap_or(Value::Null) },
+            "potStamp" => Query::PotStamp { item: m.opt_value("item")?.unwrap_or(Value::Null) },
+            "gone" => Query::Gone { payload: m.required("payload")?, facts: m.opt_value("facts")? },
+            "set" => Query::Set { sealed: m.strings("sealed")?, live: m.number("live")?, entry_sealed: m.bool("entrySealed")?, failed: m.opt_number("failed")?.unwrap_or(0.0) },
+            "flushes" => Query::Flushes { live: m.number("live")? },
+            "wakes" => Query::Wakes { tier: m.string("tier")? },
+            "wakeOutcome" => Query::WakeOutcome { result: m.string("result")?, catch_up: m.bool("catchUp")? },
+            "ackPlan" => Query::AckPlan { device: m.string("device")?, child: m.string("child")?, relay_id: m.string("relayId")?, size: m.number("size")? },
+            "ackFrame" => Query::AckFrame {
+                device: m.string("device")?,
+                child: m.string("child")?,
+                relay_id: m.string("relayId")?,
+                size: m.number("size")?,
+                signature: m.string("signature")?,
+                size_signature: m.opt_string("sizeSignature")?,
+            },
             "ackWait" => Query::AckWait,
             "recipients" => Query::Recipients { relay_id: m.string("relayId")?, live: m.strings("live")?, current: m.strings("current")?, guardians: rosters(&mut m)? },
             "sizeData" => Query::SizeData { guardian: m.string("guardian")?, child: m.string("child")?, relay_id: m.string("relayId")?, size: m.number("size")? },
@@ -467,7 +510,8 @@ pub fn query(mem: &Relay, cx: &Context, q: Query) -> Result<Value, CoreError> {
             let added: Vec<&str> = detail.get("added").and_then(Value::as_array).map_or(Vec::new(), |a| a.iter().filter_map(Value::as_str).filter(|x| !x.is_empty() && *x != child).collect());
             json!(added)
         }
-        Query::ProfileEdit { child, nickname } => {
+        Query::ProfileEdit { fsk: Some(level), .. } if level >= crate::cards::people::family::SELF_DETERMINATION_FSK => Value::Null,
+        Query::ProfileEdit { child, nickname, .. } => {
             // `nickname.slice(0, 64)`: 64 UTF-16 units.
             let units: Vec<u16> = nickname.encode_utf16().take(64).collect();
             let mut o = Jv::obj();
@@ -488,7 +532,173 @@ pub fn query(mem: &Relay, cx: &Context, q: Query) -> Result<Value, CoreError> {
         Query::AckData { guardian, child, relay_id } => json!(ack_data(&guardian, &child, &relay_id)),
         Query::SizeData { guardian, child, relay_id, size } => json!(size_data(&guardian, &child, &relay_id, size)),
         Query::Waiting { relay_id } => waiting(cx, &relay_id)?,
+        Query::Travelling => json!(Jv::Arr(travelling(cx)).text()),
+        Query::PotId { item } => json!(match Jv::from_value(&item).get("relayId") {
+            Some(Jv::Str(s)) => lossy(s),
+            _ => String::new(),
+        }),
+        Query::PotStamp { item } => match Jv::from_value(&item).get("createdAt") {
+            Some(Jv::Num(n)) if n.is_finite() => {
+                // `new Date(n).toISOString()`: a time past ±8.64e15 ms has no
+                // ISO form — `null`, and the web throws its RangeError as before.
+                if n.abs() > 8.64e15 {
+                    Value::Null
+                } else {
+                    json!(crate::transport::sync::json::iso(n.trunc() as i64))
+                }
+            }
+            _ => json!(""),
+        },
+        Query::Gone { payload, facts } => gone(&Jv::from_value(&payload), facts.as_ref()),
+        Query::Set { sealed, live, entry_sealed, failed } => {
+            let built = sealed.len() as f64;
+            let expected = if entry_sealed { built } else { live };
+            let frame = (built == expected && built > 0.0 && failed == 0.0).then(|| {
+                let mut o = Jv::obj();
+                o.set("type", Jv::s("guardian_relay"));
+                o.set("sealed", texts(&sealed));
+                Jv::Obj(o).text()
+            });
+            let gap = (built != expected).then(|| format!("{}/{}", js_string(&num_value(built)), js_string(&num_value(expected))));
+            json!({ "frame": frame, "failed": gap })
+        }
+        Query::Flushes { live } => json!(live > 0.0 || load(cx)?.iter().any(|i| i.get("sealed").is_some_and(Jv::truthy))),
+        Query::Wakes { tier } => json!(tier == "wake"),
+        Query::WakeOutcome { result, catch_up } => {
+            let b = result.as_bytes();
+            let taken = (b.len() == 3 && b[0] == b'2' && b[1].is_ascii_digit() && b[2].is_ascii_digit()) || result == "pausiert";
+            json!(if taken {
+                "woken"
+            } else if result == "gedrosselt" && catch_up {
+                "again"
+            } else {
+                "none"
+            })
+        }
+        Query::AckPlan { device, child, relay_id, size } => {
+            if device.is_empty() || child.is_empty() || relay_id.is_empty() {
+                Value::Null
+            } else {
+                // 1989f: the own section only with a number — without one the child keeps the entry.
+                json!({ "data": ack_data(&device, &child, &relay_id), "sizeData": (size > 0.0).then(|| size_data(&device, &child, &relay_id, size)) })
+            }
+        }
+        Query::AckFrame { device, child, relay_id, size, signature, size_signature } => {
+            let mut o = Jv::obj();
+            o.set("type", Jv::s(ACK_TYPE));
+            o.set("child_id", Jv::s(&child));
+            o.set("device_id", Jv::s(&device));
+            o.set("relay_id", Jv::s(&relay_id));
+            if let Some(sig) = size_signature.filter(|s| !s.is_empty()) {
+                o.set("devices", Jv::Num(size));
+                o.set("devices_signature", Jv::s(&sig));
+            }
+            o.set("signature", Jv::s(&signature));
+            json!(Jv::Obj(o).text())
+        }
     })
+}
+
+/// TS `travellingItems`: nothing while an entry lacks its relay id (or the list
+/// cannot be read); else every entry with its id, without `unsealedFor` — whom
+/// this device could not seal for is its own business.
+fn travelling(cx: &Context) -> Vec<Jv> {
+    let list = raw_list(cx);
+    if !matches!(missing(&list), Ok(0)) {
+        return Vec::new();
+    }
+    list.into_iter()
+        .filter(|i| matches!(i.get("relayId"), Some(Jv::Str(s)) if !s.is_empty()))
+        .map(|i| match i {
+            Jv::Obj(mut o) => {
+                o.remove("unsealedFor");
+                Jv::Obj(o)
+            }
+            other => other,
+        })
+        .collect()
+}
+
+/// TS `relayObjectGone` (1874 G): an entry goes when what it asks for is gone,
+/// and only where that is READABLE on this device. Kept by default, from one
+/// direction: an entry too many costs an envelope, one too few means the
+/// guardian never learns what his child asked — and nobody notices (P16). The
+/// facts other stores hold are asked of the web (`{ask, id}`) and read here.
+/// Every kind with its reason (`tests/guardian-relay-gegenstand.smoke.mjs`
+/// derives the kinds and finds each here):
+///  - `space_join_request`: gone only when the house wish (`wish`) stands and
+///    is withdrawn. A missing wish is kept — that is also „the store did not
+///    take the wish" and an entry from before the wish store.
+///  - `fsk_request` (2990: the guardian sets only 0/6, 12+ the child itself),
+///    `child_request_decision` and `child_calendar_subscription` (3023: from
+///    12 nothing goes to a guardian), `calendar_subscription_request` (3791:
+///    no in-app calendar subscriptions): they ask for nothing any more.
+///  - `group_join_request` (1730): gone once the guardian admitted the group
+///    here (`admitted`) or the child decides itself (`admission` "self"). A
+///    missing held invitation does not count — the yes is what lets the next
+///    invitation through.
+///  - `group_create_request` (1730o): held BEFORE it is sent, so no held wish
+///    (`creation` null) is no storage failure — taken back, or already a group.
+///  - `contact_scan_request` (2758): its record (`withdrawn`, id
+///    `contact:<device>`) stands and is withdrawn; a missing record is kept.
+///  - `calendar_invite_request` (4175): held BEFORE it is asked, so no held
+///    invitation (`invite` null) asks for nothing.
+///  - `group_create_withdrawn` (3382ao), `calendar_invite_withdrawn` (4175):
+///    a withdrawal IS what the child wants delivered; its object is gone by
+///    design, so it ends with the receipts.
+///  - `child_cloud_service_added`: a report of something that happened (under
+///    12, 3023); what happened stays happened (R2).
+///  - `stranger_request` (1885): its object falls away with the guardian's
+///    decision, which is made on HIS device and comes back at most as an
+///    approval, never a refusal (S10) — reading half of it would drop a
+///    child-protection report (R1). Kept, for that reason.
+///  - any other kind: kept.
+fn gone(p: &Jv, facts: Option<&Value>) -> Value {
+    let id = |k: &str| text_of(p.get(k));
+    let fact = |name: &str| facts.and_then(|f| f.get(name));
+    let ask = |names: &[&str], id: String| -> Option<Value> {
+        names.iter().any(|n| fact(n).is_none()).then(|| json!({ "ask": names, "id": id }))
+    };
+    let verdict = |g: bool| json!({ "gone": g });
+    match text_of(p.get("t")).as_str() {
+        "space_join_request" => {
+            let sid = id("space_id");
+            if sid.is_empty() {
+                return verdict(false);
+            }
+            ask(&["wish"], sid).unwrap_or_else(|| verdict(fact("wish").and_then(|w| w.get("withdrawn")) == Some(&json!(true))))
+        }
+        "fsk_request" | "child_request_decision" | "child_calendar_subscription" | "calendar_subscription_request" => verdict(true),
+        "group_join_request" => {
+            let gid = id("group_id");
+            if gid.is_empty() {
+                return verdict(false);
+            }
+            ask(&["admitted", "admission"], gid).unwrap_or_else(|| verdict(fact("admitted") == Some(&json!(true)) || fact("admission") == Some(&json!("self"))))
+        }
+        "group_create_request" => {
+            let rid = id("request_id");
+            if rid.is_empty() {
+                return verdict(false);
+            }
+            ask(&["creation"], rid).unwrap_or_else(|| verdict(fact("creation").is_some_and(Value::is_null)))
+        }
+        "contact_scan_request" => {
+            let did = id("from_device_id");
+            if did.is_empty() {
+                return verdict(false);
+            }
+            ask(&["withdrawn"], format!("contact:{did}")).unwrap_or_else(|| verdict(fact("withdrawn") == Some(&json!(true))))
+        }
+        "calendar_invite_request" => {
+            let eid = id("event_id");
+            if eid.is_empty() {
+                return verdict(false);
+            }
+            ask(&["invite"], eid).unwrap_or_else(|| verdict(fact("invite").is_some_and(Value::is_null)))
+        }
+        _ => verdict(false),
+    }
 }
 
 /// TS `guardianRelayWaiting`: is this exact state still held — `{reached, unsealed}` or null.
