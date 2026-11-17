@@ -18,7 +18,6 @@ use aregoland_core::viewmodel::{AppModel, Card, Changes, Clock, Context};
 use aregoland_core::world::World;
 use serde_json::{json, Value};
 
-const TTL: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 
 struct Rig {
     m: AppModel,
@@ -86,11 +85,11 @@ fn the_pending_links_step_by_step() {
                 // The ticket the web drew (card 2, part `childConsent`, 3900c), from what it stored.
                 let after: Vec<Value> = serde_json::from_str(step["tickets"].as_str().unwrap()).unwrap();
                 let last = after.last().unwrap();
-                r.m.act(Card::Account, json!({ "childConsent": { "op": "issue", "ticket": last["ticket"], "ttl": TTL } })).unwrap();
+                r.m.act(Card::Account, json!({ "childConsent": { "op": "issue", "ticket": last["ticket"] } })).unwrap();
                 json!(true)
             }
             "frames" => {
-                let f: Vec<Value> = serde_json::from_str(r.ask(json!({ "q": "frames", "ttl": TTL })).as_str().unwrap()).unwrap();
+                let f: Vec<Value> = serde_json::from_str(r.ask(json!({ "q": "frames" })).as_str().unwrap()).unwrap();
                 relayed = f;
                 Value::Null
             }
@@ -134,18 +133,18 @@ fn the_pending_links_step_by_step() {
             "expired" => {
                 let first = r.ask(json!({ "q": "pending" }));
                 let Some(aregoland_core::jsv::jv::Jv::Arr(list)) = aregoland_core::jsv::jv::Jv::parse(first.as_str().unwrap()) else { panic!("{at}") };
-                r.ask(json!({ "q": "expired", "entry": list[0].text(), "ttl": TTL }))
+                r.ask(json!({ "q": "expired", "entry": list[0].text() }))
             }
             "release" => {
                 // The web revokes the anchors of the due ones (card 4); the core books the release.
-                let due = r.ask(json!({ "q": "dueAnchors", "ttl": TTL }));
-                let out = r.act(json!({ "op": "anchorsReleased", "ttl": TTL }));
+                let due = r.ask(json!({ "q": "dueAnchors" }));
+                let out = r.act(json!({ "op": "anchorsReleased" }));
                 if saved(&out) { events.push("aregoland-child-link-pending-changed"); }
                 assert_eq!(due.as_array().unwrap().len() as u64, step["ret"].as_u64().unwrap(), "{at}: due");
                 step["ret"].clone()
             }
             "accept" => {
-                let out = r.act(json!({ "op": "acceptRequest", "message": step["msgText"], "me": me, "myChild": false, "ttl": TTL }));
+                let out = r.act(json!({ "op": "acceptRequest", "message": step["msgText"], "me": me, "myChild": false }));
                 if out["accepted"] == json!(true) {
                     events.push("aregoland-child-link-requests-changed");
                     taken += 1;
@@ -153,12 +152,12 @@ fn the_pending_links_step_by_step() {
                 json!(out["accepted"] == json!(true) && out["stored"] == json!(true))
             }
             "load" => {
-                let out = r.act(json!({ "op": "loadRequests", "ttl": TTL }));
+                let out = r.act(json!({ "op": "loadRequests" }));
                 if saved(&out["saved"]) { events.push("aregoland-child-link-requests-changed"); }
                 json!(serde_json::from_str::<Vec<Value>>(out["live"].as_str().unwrap()).unwrap().len())
             }
             "confirm" => {
-                let live = r.act(json!({ "op": "loadRequests", "ttl": TTL }));
+                let live = r.act(json!({ "op": "loadRequests" }));
                 let reqs: Vec<Value> = serde_json::from_str(live["live"].as_str().unwrap()).unwrap();
                 match reqs.first() {
                     None => json!("none"),
@@ -202,7 +201,7 @@ fn the_pending_links_step_by_step() {
                 Value::Null
             }
             "verifyDecline" => {
-                let out = r.ask(json!({ "q": "verifyDecline", "message": step["msg"], "me": kid, "ttl": TTL }));
+                let out = r.ask(json!({ "q": "verifyDecline", "message": step["msg"], "me": kid }));
                 if out == json!(me) { json!("me") } else { out }
             }
             other => panic!("{at}: no op {other}"),

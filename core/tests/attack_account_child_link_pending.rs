@@ -56,10 +56,10 @@ impl Rig {
         self.m.act(Card::Account, json!({ "childLinkPending": a })).map_err(|e| e.to_string())
     }
     fn issue(&mut self, t: &str) {
-        self.m.act(Card::Account, json!({ "childConsent": { "op": "issue", "ticket": t, "ttl": TTL } })).unwrap();
+        self.m.act(Card::Account, json!({ "childConsent": { "op": "issue", "ticket": t } })).unwrap();
     }
     fn accept(&mut self, me: &str, msg: &Value) -> bool {
-        self.act(json!({ "op": "acceptRequest", "message": msg.to_string(), "me": me, "myChild": false, "ttl": TTL })).unwrap()["accepted"] == json!(true)
+        self.act(json!({ "op": "acceptRequest", "message": msg.to_string(), "me": me, "myChild": false })).unwrap()["accepted"] == json!(true)
     }
     fn requests(&self) -> Vec<Value> {
         self.store.get(&keys::AREGOLAND_CHILD_LINK_REQUESTS).unwrap().map_or(Vec::new(), |b| serde_json::from_slice(&b).unwrap())
@@ -86,7 +86,7 @@ fn a_forged_request_never_makes_a_guardian() {
     // The guardian's own device asking to be its own child.
     assert!(!r.accept(&me.id, &link(&me, &me, &me.id, TS, TICKET)));
     // One of my children already (the web says so).
-    let out = r.act(json!({ "op": "acceptRequest", "message": link(&kid, &kid, &me.id, TS, TICKET).to_string(), "me": me.id, "myChild": true, "ttl": TTL })).unwrap();
+    let out = r.act(json!({ "op": "acceptRequest", "message": link(&kid, &kid, &me.id, TS, TICKET).to_string(), "me": me.id, "myChild": true })).unwrap();
     assert_eq!(out["accepted"], json!(false));
     assert!(r.requests().is_empty(), "nothing held");
     assert!(r.accept(&me.id, &link(&kid, &kid, &me.id, TS, TICKET)), "the real one");
@@ -139,7 +139,7 @@ fn a_consent_or_decline_holds_only_for_exactly_this_request() {
     // A decline after the consent changes nothing.
     assert!(r.act(json!({ "op": "consentDeclined", "parent": "ME", "guardian": eg.id, "childTs": TS })).unwrap().is_null());
     // The resent frames carry the consent and ask nobody any more.
-    let frames: Vec<Value> = serde_json::from_str(r.ask(json!({ "q": "frames", "ttl": TTL })).unwrap().as_str().unwrap()).unwrap();
+    let frames: Vec<Value> = serde_json::from_str(r.ask(json!({ "q": "frames" })).unwrap().as_str().unwrap()).unwrap();
     assert_eq!(frames.len(), 1);
     assert_eq!(frames[0]["message"]["existing_guardian_id"], json!(eg.id));
 }
@@ -149,7 +149,7 @@ fn a_decline_of_the_link_from_another_key_is_refused() {
     let (r, parent, evil) = (rig(), who(), who());
     let data = format!("{}child_link_declined{}{TS}", parent.id, "KID");
     let msg = |key: &Who| json!({ "parent_id": parent.id, "child_id": "KID", "guardian_public_key_jwk": public_jwk(&key.key.public()), "signature": sign_data(&key.key, &data), "timestamp": TS });
-    let ask = |m: &Value, me: &str| r.ask(json!({ "q": "verifyDecline", "message": m, "me": me, "ttl": TTL })).unwrap();
+    let ask = |m: &Value, me: &str| r.ask(json!({ "q": "verifyDecline", "message": m, "me": me })).unwrap();
     assert_eq!(ask(&msg(&parent), "KID"), json!(parent.id));
     assert!(ask(&msg(&evil), "KID").is_null(), "an evil key under the guardian's id");
     assert!(ask(&msg(&parent), "OTHER-KID").is_null(), "for another child");
@@ -162,10 +162,10 @@ fn broken_stores_and_malformed_calls_are_refused() {
     let mut r = rig();
     r.store.put(&keys::AREGOLAND_CHILD_LINK_PENDING, b"[null]").unwrap();
     assert!(r.act(json!({ "op": "clear", "parent": "X" })).is_err(), "a null entry throws, as it did");
-    assert!(r.ask(json!({ "q": "frames", "ttl": TTL })).is_err());
+    assert!(r.ask(json!({ "q": "frames" })).is_err());
     r.store.put(&keys::AREGOLAND_CHILD_LINK_REQUESTS, b"[null]").unwrap();
-    assert!(r.act(json!({ "op": "loadRequests", "ttl": TTL })).is_err());
-    assert!(r.act(json!({ "op": "acceptRequest", "message": "{", "me": "M", "myChild": false, "ttl": TTL })).is_err());
+    assert!(r.act(json!({ "op": "loadRequests" })).is_err());
+    assert!(r.act(json!({ "op": "acceptRequest", "message": "{", "me": "M", "myChild": false })).is_err());
     assert!(r.act(json!({ "op": "save", "entry": "[" })).is_err());
     assert!(r.act(json!({ "op": "attach", "parent": "P", "consent": 5 })).is_err());
     assert_eq!(r.ask(json!({ "q": "dropsRequest", "code": "existing_guardian_consent_required" })).unwrap(), json!(false), "a refusal that can still be met keeps the request");

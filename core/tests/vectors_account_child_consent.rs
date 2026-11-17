@@ -18,7 +18,6 @@ use aregoland_core::viewmodel::{AppModel, Card, Changes, Clock, Context};
 use aregoland_core::world::World;
 use serde_json::{json, Value};
 
-const TTL: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 const EVENT: &str = "aregoland-child-link-consent-changed";
 
 struct Rig {
@@ -95,7 +94,7 @@ fn the_consent_step_by_step() {
                 for e in fresh {
                     now.store(e["issuedAt"].as_i64().unwrap(), Ordering::SeqCst);
                     let t = e["ticket"].as_str().unwrap().to_string();
-                    stored &= r.act(json!({ "op": "issue", "ticket": t, "ttl": TTL })).unwrap()["stored"] == json!(true);
+                    stored &= r.act(json!({ "op": "issue", "ticket": t })).unwrap()["stored"] == json!(true);
                     issued.push(t);
                 }
                 json!(stored)
@@ -110,13 +109,13 @@ fn the_consent_step_by_step() {
                     "no child" => "",
                     _ => kid,
                 };
-                let out = r.act(json!({ "op": "claim", "ticket": ticket, "child": child, "valid": r.is_ticket(&ticket), "ttl": TTL })).unwrap();
+                let out = r.act(json!({ "op": "claim", "ticket": ticket, "child": child, "valid": r.is_ticket(&ticket) })).unwrap();
                 json!(out["claimed"] == json!(true) && (out.get("write").is_none() || out["stored"] == json!(true)))
             }
             "accept" => {
                 let msg = &step["msg"];
                 let my_child = msg["child_id"] == json!(kid);
-                let out = r.act(json!({ "op": "accept", "message": step["msgText"], "me": me, "myChild": my_child, "ttl": TTL })).unwrap();
+                let out = r.act(json!({ "op": "accept", "message": step["msgText"], "me": me, "myChild": my_child })).unwrap();
                 match out["verdict"].as_str().unwrap() {
                     "refused" => json!(false),
                     "relay" | "known" => json!(true),
@@ -126,7 +125,7 @@ fn the_consent_step_by_step() {
                     }
                 }
             }
-            "load" => match r.act(json!({ "op": "load", "ttl": TTL })) {
+            "load" => match r.act(json!({ "op": "load" })) {
                 Err(_) => {
                     error = true;
                     Value::Null
@@ -151,7 +150,7 @@ fn the_consent_step_by_step() {
             }
             "incoming" => {
                 let q = if step["type"] == json!("child_link_consent") { "incomingConsent" } else { "incomingDecline" };
-                let out = r.ask(json!({ "q": q, "message": step["msg"], "me": kid, "ttl": TTL })).unwrap();
+                let out = r.ask(json!({ "q": q, "message": step["msg"], "me": kid })).unwrap();
                 if q == "incomingConsent" {
                     // There is no pending link here, so even a good consent attaches nowhere.
                     assert_eq!(!out.is_null(), step["label"] == json!("good"), "{at}: checks");
@@ -167,7 +166,7 @@ fn the_consent_step_by_step() {
             "verify" => {
                 let c = step.get("consent").cloned().unwrap_or(Value::Null);
                 let ts = step.get("childTs").cloned().unwrap_or(json!(""));
-                let out = r.ask(json!({ "q": "verifyConsent", "child": kid, "newParent": v["ids"]["second"], "childTs": ts, "consent": c, "ttl": TTL })).unwrap();
+                let out = r.ask(json!({ "q": "verifyConsent", "child": kid, "newParent": v["ids"]["second"], "childTs": ts, "consent": c })).unwrap();
                 json!(if out.is_null() { "refused" } else { "kept" })
             }
             other => panic!("{at}: no op {other}"),

@@ -8,7 +8,7 @@
  * selbst bezeugen kann. Einen Mit-Verwalter hat es hier wirklich einmal
  * gesehen: die Bitte trug die Unterschrift des Kindes über genau diese Kennung
  * (`acceptIncomingConsentRequest`), und der Mensch am Gerät hat zugestimmt.
- * Die Zustimmungs-Frage selbst läuft ab (`CHILD_LINK_REQUEST_TTL_MS`) — dieser
+ * Die Zustimmungs-Frage selbst läuft ab (24 h, die Frist des Kerns) — dieser
  * Merker bleibt.
  *
  * Gemerkt wird NUR ein Ja. Eine Ablehnung bezeugt nichts.

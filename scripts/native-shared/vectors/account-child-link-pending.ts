@@ -108,7 +108,7 @@ export async function build() {
     const stranger = await make();
     const sign = (who: typeof me, data: string) => C.signData(S.getSigningKey(who as never), data);
     const iso = (ms: number) => new Date(ms).toISOString();
-    const TTL = P.CHILD_LINK_REQUEST_TTL_MS;
+    const TTL = 24 * 60 * 60 * 1000; // the request's lifetime (the core's since 4456as)
     const PEND = 'aregoland_child_link_pending';
     const REQS = 'aregoland_child_link_requests';
     const TICKETS = 'aregoland_child_link_tickets';

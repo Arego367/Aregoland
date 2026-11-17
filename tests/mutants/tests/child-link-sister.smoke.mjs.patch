@@ -1,11 +1,11 @@
 --- a/src/app/lib/child-link-pending.ts
 +++ b/src/app/lib/child-link-pending.ts
-@@ -285,7 +285,7 @@
-   if (!entry || typeof entry.parentId !== "string" || !entry.parentId || typeof entry.timestamp !== "string" || !entry.timestamp) return false;
-   const local = travellingLinks().find((e) => e.parentId === entry.parentId);
-   if (local) {
--    if (Date.parse(local.timestamp) > Date.parse(entry.timestamp)) return false; // a newer request stands
-+    if (false && Date.parse(local.timestamp) > Date.parse(entry.timestamp)) return false; // mutant 4351c: an older request replaces the newer one
-     if (local.timestamp === entry.timestamp && linkChangedAt(local) >= linkChangedAt(entry)) return false; // knows as much or more
-   }
-   adoptingLink = true;
+@@ -276,7 +276,7 @@
+ 
+ /** 4351c: does a sister's copy of a request win against this device's? */
+ export function childLinkAdopts(entry: PendingChildLink): boolean {
+-  return pendingAsk<boolean>({ q: "adopts", entry: JSON.stringify(entry ?? null) });
++  return pendingAsk<boolean>({ q: "adopts", entry: JSON.stringify({ ...entry, timestamp: "9999-12-31T23:59:59.999Z" }) }); // mutant 4351c: an older request replaces the newer one
+ }
+ 
+ /** 4351c: a request a sister device holds. `true` = this device's copy changed. */

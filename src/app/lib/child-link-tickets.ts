@@ -24,7 +24,7 @@
  * nichts und behauptet Schutz (**S7**). Daran ändert sich nichts: Der Schutz
  * kommt hier aus *einmalig + geheim*, nicht aus der Uhr. Es gibt auch bewusst
  * **keinen zweiten Zeitgeber** — ein ausgestellter Teil lebt exakt so lange wie
- * die Bitte selbst ({@link CHILD_LINK_REQUEST_TTL_MS}, 24 h). Zwei Uhren, die um
+ * die Bitte selbst (der Frist der Bitte (24 h, im Kern), 24 h). Zwei Uhren, die um
  * Minuten auseinanderlaufen, wären nur eine neue Art, wie eine gültige Bitte
  * stirbt.
  *
@@ -43,7 +43,6 @@
  */
 
 import { isChildLinkTicket } from "@/app/auth/identity";
-import { CHILD_LINK_REQUEST_TTL_MS } from "@/app/lib/child-link-pending";
 import { localKey } from "@/app/lib/local-store";
 import { actCard, CoreCard } from "@/app/lib/core/app-core";
 
@@ -96,7 +95,7 @@ export interface IssuedChildLinkTicket {
 export interface IssuedTicket {
   /** Der ausgestellte Wert (Form: `isChildLinkTicket`, 12 Hex-Zeichen). */
   ticket: string;
-  /** Wann ausgestellt (Unix-ms) — gegen {@link CHILD_LINK_REQUEST_TTL_MS} gemessen. */
+  /** Wann ausgestellt (Unix-ms) — gegen der Frist der Bitte (24 h, im Kern) gemessen. */
   issuedAt: number;
   /**
    * Kind-Kennung, die ihn eingelöst hat. Gesetzt heißt verbraucht.
@@ -152,7 +151,7 @@ export interface IssuedTicket {
  * hier kommt aus *einmalig + geheim*; ein drittes, unsichtbares Ablauf-Ereignis
  * gehört nicht dazu.
  *
- * Alt werden die Teile trotzdem: nach {@link CHILD_LINK_REQUEST_TTL_MS} — exakt
+ * Alt werden die Teile trotzdem: nach der Frist der Bitte (24 h, im Kern) — exakt
  * dann, wenn auch die Bitte selbst nicht mehr gilt. Kein zweiter Zeitgeber.
  *
  * **`stored: false` heisst: den Code NICHT zeigen** (1589). Nahm der Speicher den
@@ -167,7 +166,7 @@ export function issueChildLinkTicket(): IssuedChildLinkTicket {
   const bytes = new Uint8Array(TICKET_BYTES);
   crypto.getRandomValues(bytes);
   const ticket = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-  const out = actCard<{ stored?: boolean }>(CoreCard.Account, { childConsent: { op: "issue", ticket, ttl: CHILD_LINK_REQUEST_TTL_MS } });
+  const out = actCard<{ stored?: boolean }>(CoreCard.Account, { childConsent: { op: "issue", ticket } });
   return { ticket, stored: out.stored === true };
 }
 
@@ -183,7 +182,7 @@ export function issueChildLinkTicket(): IssuedChildLinkTicket {
 export function claimChildLinkTicket(ticket: string, childId: string): boolean {
   const valid = isChildLinkTicket(ticket);
   const out = actCard<{ claimed: boolean; write?: boolean; stored?: boolean }>(CoreCard.Account, {
-    childConsent: { op: "claim", ticket: String(ticket ?? ""), child: String(childId ?? ""), valid, ttl: CHILD_LINK_REQUEST_TTL_MS },
+    childConsent: { op: "claim", ticket: String(ticket ?? ""), child: String(childId ?? ""), valid },
   });
   if (!out.claimed) return false;
   return out.write ? out.stored === true : true;

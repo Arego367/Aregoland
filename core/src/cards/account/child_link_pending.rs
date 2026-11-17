@@ -17,13 +17,20 @@
 //! **Start module** (card 0.134.5), beside the other guardian parts: the
 //! inbox listener and the family screen ask from the start.
 //!
+//! Since 4456as also the rules the web had kept: the 24-hour lifetime of a
+//! request (no longer handed in), the travelling shape, the pot id and the
+//! last change as the pot's time, the mirror's diff, which copy wins against a
+//! sister device, the request a pot id names, the anchors due with „is a
+//! guardian" (never released then) and the body of `POST /child-link`.
+//!
 //! What stays on the web: the relay, the call to `/child-link`, signing,
-//! revoking an unused anchor and the guardians list, „one of my children"
-//! (card 4), the events.
+//! revoking an unused anchor and reading the guardians list, „one of my
+//! children" (card 4), the sync engine's calls, the events.
 
 use serde_json::{json, Value};
 
-use super::child_consent::{certified_and_signed, claim, expired, expired_text, member, raw_list, save, text, verify_consent};
+use super::child_consent::{certified_and_signed, claim, expired, expired_text, member, raw_list, save, text, verify_consent, REQUEST_TTL_MS};
+use crate::transport::delivery::json::{iso, parse_iso};
 use super::child_link::{signed_units, ticket_shape};
 use crate::doors::keys;
 use crate::jsv::jv::{lossy, u16s, Jv};
@@ -56,6 +63,24 @@ pub enum Query {
     DropsRequest { code: String },
     /// TS `verifyChildLinkDecline`: the guardian's id, or null.
     VerifyDecline { message: Value, me: String, ttl: f64 },
+    /// The requests in the travelling shape (a string guardian and moment), as JSON text.
+    Travelling,
+    /// The pot id of anything the sync hands in (`""` = not a request).
+    PotId { entry: String },
+    /// The pot's time: the request's last change as ISO text, `""` for none.
+    UpdatedAt { entry: String },
+    /// The mirror's diff against the texts last mirrored (`mirrored`, JSON text of `{id: text}`).
+    MirrorPlan { mirrored: String },
+    /// Does a sister device's copy win against this device's?
+    Adopts { entry: String },
+    /// The guardian of the request a pot id names, or null.
+    ForgetParent { pot_id: String },
+    /// Does this device still hold the request a pot id names?
+    Holds { pot_id: String },
+    /// The anchors due for release, each `[id, is a guardian]` (`guardians` from the web).
+    AnchorRevokes { guardians: Vec<Value> },
+    /// The body of `POST /child-link` (`request`, `key` as JSON text; no `key` = none).
+    ConfirmBody { request: String, me: String, key: Option<String>, signature: String, timestamp: String },
 }
 
 #[derive(Debug, Clone)]
@@ -89,14 +114,23 @@ impl Query {
         let (q, mut m) = Members::tagged(v, "q", "child link pending question")?;
         let out = match q.as_str() {
             "pending" => Query::Pending,
-            "expired" => Query::Expired { entry: m.string("entry")?, ttl: m.number("ttl")? },
-            "frames" => Query::Frames { ttl: m.number("ttl")? },
-            "dueAnchors" => Query::DueAnchors { ttl: m.number("ttl")? },
+            "expired" => Query::Expired { entry: m.string("entry")?, ttl: REQUEST_TTL_MS },
+            "frames" => Query::Frames { ttl: REQUEST_TTL_MS },
+            "dueAnchors" => Query::DueAnchors { ttl: REQUEST_TTL_MS },
             "linkData" => Query::LinkData { child: m.string("child")?, parent: m.string("parent")?, timestamp: m.string("timestamp")?, ticket: m.string("ticket")? },
             "confirmData" => Query::ConfirmData { guardian: m.string("guardian")?, child: m.string("child")?, timestamp: m.string("timestamp")?, guardian_ts: m.string("guardianTs")? },
             "declineData" => Query::DeclineData { guardian: m.string("guardian")?, child: m.string("child")?, timestamp: m.string("timestamp")? },
             "dropsRequest" => Query::DropsRequest { code: m.string("code")? },
-            "verifyDecline" => Query::VerifyDecline { message: m.required("message")?, me: m.string("me")?, ttl: m.number("ttl")? },
+            "verifyDecline" => Query::VerifyDecline { message: m.required("message")?, me: m.string("me")?, ttl: REQUEST_TTL_MS },
+            "travelling" => Query::Travelling,
+            "potId" => Query::PotId { entry: m.string("entry")? },
+            "updatedAt" => Query::UpdatedAt { entry: m.string("entry")? },
+            "mirrorPlan" => Query::MirrorPlan { mirrored: m.string("mirrored")? },
+            "adopts" => Query::Adopts { entry: m.string("entry")? },
+            "forgetParent" => Query::ForgetParent { pot_id: m.string("potId")? },
+            "holds" => Query::Holds { pot_id: m.string("potId")? },
+            "anchorRevokes" => Query::AnchorRevokes { guardians: m.list("guardians")? },
+            "confirmBody" => Query::ConfirmBody { request: m.string("request")?, me: m.string("me")?, key: m.opt_string("key")?, signature: m.string("signature")?, timestamp: m.string("timestamp")? },
             other => return Err(format!("child link pending question: unknown variant `{other}`")),
         };
         m.done()?;
@@ -112,12 +146,12 @@ impl Action {
             "clearAll" => Action::ClearAll,
             "clear" => Action::Clear { parent: m.string("parent")? },
             "markDeclined" => Action::MarkDeclined { parent: m.string("parent")? },
-            "anchorsReleased" => Action::AnchorsReleased { ttl: m.number("ttl")? },
+            "anchorsReleased" => Action::AnchorsReleased { ttl: REQUEST_TTL_MS },
             "attach" => Action::Attach { parent: m.string("parent")?, consent: m.string("consent")?, child_ts: m.opt_string("childTs")? },
             "consentDeclined" => Action::ConsentDeclined { parent: m.string("parent")?, guardian: m.string("guardian")?, child_ts: m.opt_string("childTs")? },
-            "loadRequests" => Action::LoadRequests { ttl: m.number("ttl")? },
+            "loadRequests" => Action::LoadRequests { ttl: REQUEST_TTL_MS },
             "removeRequest" => Action::RemoveRequest { child: m.string("child")? },
-            "acceptRequest" => Action::AcceptRequest { message: m.string("message")?, me: m.string("me")?, my_child: m.bool("myChild")?, ttl: m.number("ttl")? },
+            "acceptRequest" => Action::AcceptRequest { message: m.string("message")?, me: m.string("me")?, my_child: m.bool("myChild")?, ttl: REQUEST_TTL_MS },
             "confirmed" => Action::Confirmed { child: m.string("child")?, timestamp: m.string("timestamp")? },
             other => return Err(format!("child link pending action: unknown variant `{other}`")),
         };
@@ -138,6 +172,17 @@ fn link_expired(cx: &Context, e: &Jv, ttl: f64) -> Result<bool, CoreError> {
 
 fn truthy(e: &Jv, k: &str) -> bool {
     e.get(k).is_some_and(Jv::truthy)
+}
+
+/// The guardian ids whose scan anchor is due: expired, not released yet.
+fn due_anchors(cx: &Context, ttl: f64) -> Result<Vec<Value>, CoreError> {
+    let mut out = Vec::new();
+    for e in raw_list(cx, &keys::AREGOLAND_CHILD_LINK_PENDING) {
+        if !member(&e, "anchorReleasedAt")?.is_some_and(Jv::truthy) && link_expired(cx, &e, ttl)? {
+            out.push(e.get("parentId").map_or(Value::Null, Jv::to_value));
+        }
+    }
+    Ok(out)
 }
 
 /// TS `openEntries`: neither declined nor expired.
@@ -239,6 +284,127 @@ fn save_pending(cx: &Context, items: &[Jv]) -> Value {
     save(cx, &keys::AREGOLAND_CHILD_LINK_PENDING, items)
 }
 
+/// `new Date(ms).toISOString()` for a positive time; `None` where JavaScript throws.
+fn iso_string(ms: f64) -> Option<String> {
+    if !ms.is_finite() || ms > 8.64e15 {
+        return None;
+    }
+    let text = iso(ms.trunc() as i64);
+    let (year, rest) = text.split_at(text.find('-').unwrap_or(0));
+    Some(if year.len() > 4 { format!("+{year:0>6}{rest}") } else { text })
+}
+
+/// The parse of the web's `Date.parse` (a text) or a number as it is — else NaN.
+fn stamp_ms(v: Option<&Jv>) -> f64 {
+    match v {
+        Some(Jv::Str(s)) => parse_iso(&lossy(s)).unwrap_or(f64::NAN),
+        Some(Jv::Num(n)) => *n,
+        _ => f64::NAN,
+    }
+}
+
+/// The last real change of a request — its signing, a consent, a decline, the anchor's release.
+fn changed_at(e: &Jv) -> f64 {
+    let consent_ts = e.get("consent").and_then(|c| c.get("timestamp"));
+    [stamp_ms(e.get("timestamp")), stamp_ms(consent_ts), stamp_ms(e.get("declinedAt")), stamp_ms(e.get("anchorReleasedAt"))]
+        .into_iter()
+        .filter(|n| n.is_finite())
+        .fold(0.0, f64::max)
+}
+
+/// A request in the travelling shape: something with a string guardian and moment.
+fn travels(e: &Jv) -> bool {
+    e.truthy() && e.get("parentId").is_some_and(|p| p.as_str().is_some()) && e.get("timestamp").is_some_and(|t| t.as_str().is_some())
+}
+
+fn travelling(cx: &Context) -> Vec<Jv> {
+    raw_list(cx, &keys::AREGOLAND_CHILD_LINK_PENDING).into_iter().filter(travels).collect()
+}
+
+/// `${parentId}/${timestamp}` of a travelling request.
+fn pot_id(e: &Jv) -> String {
+    let t = |k: &str| e.get(k).and_then(Jv::as_str).map(lossy).unwrap_or_default();
+    format!("{}/{}", t("parentId"), t("timestamp"))
+}
+
+fn parse_text(what: &str, text: &str) -> Result<Jv, CoreError> {
+    Jv::parse(text).ok_or_else(|| CoreError::Format(format!("child link pending: `{what}` is no JSON text")))
+}
+
+/// The mirror's diff: changed requests (by their text), the ids gone, the texts to remember.
+fn mirror_plan(cx: &Context, mirrored: &Jv) -> Jv {
+    let mut next = match mirrored {
+        Jv::Obj(o) => o.clone(),
+        _ => Jv::obj(),
+    };
+    // `new Map(...)`: the last of one id wins, at the place of the first.
+    let mut now: Vec<(String, Jv)> = Vec::new();
+    for e in travelling(cx) {
+        let id = pot_id(&e);
+        match now.iter_mut().find(|(i, _)| *i == id) {
+            Some(slot) => slot.1 = e,
+            None => now.push((id, e)),
+        }
+    }
+    let mut upserts = Vec::new();
+    for (id, e) in &now {
+        let text = e.text();
+        if next.get(id).is_some_and(|t| t.is_str(&text)) {
+            continue;
+        }
+        next.set(id, Jv::s(&text));
+        upserts.push(e.clone());
+    }
+    let gone: Vec<String> = next.keys().filter(|k| !now.iter().any(|(i, _)| i == k)).map(str::to_string).collect();
+    for id in &gone {
+        next.remove(id);
+    }
+    obj(vec![("upserts", Some(Jv::Arr(upserts))), ("removes", Some(Jv::Arr(gone.iter().map(|g| Jv::s(g)).collect()))), ("mirrored", Some(Jv::Obj(next)))])
+}
+
+/// Does a sister's copy win: a request at all, and not older or knowing less than mine.
+fn adopts(cx: &Context, entry: &Jv) -> bool {
+    let nonempty = |k: &str| entry.get(k).and_then(Jv::as_str).is_some_and(|s| !s.is_empty());
+    if !entry.truthy() || !nonempty("parentId") || !nonempty("timestamp") {
+        return false;
+    }
+    let parent = entry.get("parentId").cloned().unwrap_or(Jv::Null);
+    let local = travelling(cx).into_iter().find(|e| e.get("parentId").is_some_and(|p| p.strict_eq(&parent)));
+    if let Some(local) = local {
+        let (mine, theirs) = (local.get("timestamp").cloned().unwrap_or(Jv::Null), entry.get("timestamp").cloned().unwrap_or(Jv::Null));
+        if stamp_ms(Some(&mine)) > stamp_ms(Some(&theirs)) {
+            return false; // a newer request stands
+        }
+        if mine.strict_eq(&theirs) && changed_at(&local) >= changed_at(entry) {
+            return false; // knows as much or more
+        }
+    }
+    true
+}
+
+/// The body of `POST /child-link`: the child's request, the guardian's yes, the existing guardian's consent.
+fn confirm_body(req: &Jv, me: &str, key: Option<Jv>, signature: &str, timestamp: &str) -> Jv {
+    let g = |k: &str| req.get(k).cloned();
+    let mut members = vec![
+        ("child_id", g("childId")),
+        ("parent_id", Some(Jv::s(me))),
+        ("child_public_key_jwk", g("childPublicKeyJwk")),
+        ("signature", g("signature")),
+        ("timestamp", g("timestamp")),
+        ("link_ticket", g("ticket")),
+        ("guardian_signature", Some(Jv::s(signature))),
+        ("guardian_timestamp", Some(Jv::s(timestamp))),
+        ("guardian_public_key_jwk", key),
+    ];
+    if let Some(c) = req.get("consent").filter(|c| c.truthy()) {
+        members.push(("existing_guardian_id", c.get("guardianId").cloned()));
+        members.push(("existing_guardian_public_key_jwk", c.get("publicKeyJwk").cloned()));
+        members.push(("existing_guardian_signature", c.get("signature").cloned()));
+        members.push(("existing_guardian_timestamp", c.get("timestamp").cloned()));
+    }
+    obj(members)
+}
+
 const DROPS: [&str; 5] = ["link_request_spent", "timestamp_expired", "child_is_adult", "link_ticket_required", "account_deleted"];
 
 pub fn query(_mem: &Pending, cx: &Context, q: Query) -> Result<Value, CoreError> {
@@ -255,15 +421,7 @@ pub fn query(_mem: &Pending, cx: &Context, q: Query) -> Result<Value, CoreError>
             }
             json!(Jv::Arr(out).text())
         }
-        Query::DueAnchors { ttl } => {
-            let mut out = Vec::new();
-            for e in raw_list(cx, &keys::AREGOLAND_CHILD_LINK_PENDING) {
-                if !member(&e, "anchorReleasedAt")?.is_some_and(Jv::truthy) && link_expired(cx, &e, ttl)? {
-                    out.push(e.get("parentId").map_or(Value::Null, Jv::to_value));
-                }
-            }
-            json!(out)
-        }
+        Query::DueAnchors { ttl } => json!(due_anchors(cx, ttl)?),
         Query::LinkData { child, parent, timestamp, ticket } => json!(Jv::Str(signed_units(u16s(&child), u16s(&parent), u16s(&timestamp), u16s(&ticket))).text()),
         Query::ConfirmData { guardian, child, timestamp, guardian_ts } => json!(format!("{guardian}child_link_confirm{child}{timestamp}{guardian_ts}")),
         Query::DeclineData { guardian, child, timestamp } => json!(format!("{guardian}child_link_declined{child}{timestamp}")),
@@ -278,6 +436,31 @@ pub fn query(_mem: &Pending, cx: &Context, q: Query) -> Result<Value, CoreError>
                 return Ok(Value::Null);
             }
             json!(parent)
+        }
+        Query::Travelling => json!(Jv::Arr(travelling(cx)).text()),
+        Query::PotId { entry } => {
+            let e = parse_text("entry", &entry)?;
+            json!(if travels(&e) { pot_id(&e) } else { String::new() })
+        }
+        Query::UpdatedAt { entry } => {
+            let at = changed_at(&parse_text("entry", &entry)?);
+            if at > 0.0 {
+                json!(iso_string(at).ok_or_else(|| CoreError::Format("child link pending: invalid time value".into()))?)
+            } else {
+                json!("")
+            }
+        }
+        Query::MirrorPlan { mirrored } => json!(mirror_plan(cx, &parse_text("mirrored", &mirrored)?).text()),
+        Query::Adopts { entry } => json!(adopts(cx, &parse_text("entry", &entry)?)),
+        Query::ForgetParent { pot_id: id } => travelling(cx).iter().find(|e| pot_id(e) == id).and_then(|e| e.get("parentId")).map_or(Value::Null, Jv::to_value),
+        Query::Holds { pot_id: id } => json!(travelling(cx).iter().any(|e| pot_id(e) == id)),
+        Query::AnchorRevokes { guardians } => {
+            let out: Vec<Value> = due_anchors(cx, REQUEST_TTL_MS)?.into_iter().map(|id| json!([id.clone(), guardians.contains(&id)])).collect();
+            json!(out)
+        }
+        Query::ConfirmBody { request, me, key, signature, timestamp } => {
+            let key = key.map(|k| parse_text("key", &k)).transpose()?;
+            json!(confirm_body(&parse_text("request", &request)?, &me, key, &signature, &timestamp).text())
         }
     })
 }

@@ -41,7 +41,7 @@
  * **Unterschrieben wird genau einmal, beim Scannen.** Ein Nach-Unterschreiben im
  * Hintergrund ginge bei schlüssel-gebundenen Konten (WebAuthn / Android-Keystore)
  * nicht ohne Fingerabdruck-Abfrage aus dem Nichts. Darum gilt die Bitte nur
- * {@link CHILD_LINK_REQUEST_TTL_MS} lang; danach unterschreibt das Kind auf
+ * 24 Stunden lang (die Frist des Kerns); danach unterschreibt das Kind auf
  * Knopfdruck neu — eine bewusste Handlung, bei der die Abfrage in Ordnung ist.
  *
  * Seit 4351c reist die Bitte zu den eigenen Geräten (siehe unten); jedes von
@@ -61,13 +61,9 @@ import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sy
 // sends a waiting request verbatim while the one that signed it is off.
 export const CHILD_LINK_PENDING_KEY = localKey("aregoland_child_link_pending", { travels: "pot", pot: "child_link_pending" });
 
-/**
- * Wie lange eine unterschriebene Bitte gilt — Spiegelbild von
- * `CHILD_LINK_REQUEST_TTL_MS` in `signaling-server/server.js`. Der Server ist die
- * verbindliche Stelle; hier steht derselbe Wert nur, damit die App eine
- * abgelaufene Bitte anzeigen kann, statt sie ins Leere zu senden.
- */
-export const CHILD_LINK_REQUEST_TTL_MS = 24 * 60 * 60 * 1000;
+// 4456as: how long a signed request lives (24 h, the mirror of
+// `CHILD_LINK_REQUEST_TTL_MS` in `signaling-server/server.js`, which decides)
+// is the core's (`REQUEST_TTL_MS`, card 2); no file here hands it in any more.
 
 export interface PendingChildLink {
   /** Geräte-ID des Verwalters, dessen Code gescannt/getippt wurde. */
@@ -173,7 +169,7 @@ export function childLinkConsentSignedData(
  * Fingerabdruck-Abfrage aus dem Nichts.
  *
  * Kein eigener Zeitstempel: `childTimestamp` ist der der Bitte, und die lebt
- * ohnehin nur {@link CHILD_LINK_REQUEST_TTL_MS}. Eine zweite Uhr wäre nur eine
+ * ohnehin nur 24 Stunden. Eine zweite Uhr wäre nur eine
  * weitere Art, wie eine gültige Bitte stirbt (1357).
  */
 export function childLinkConsentRequestSignedData(
@@ -241,53 +237,51 @@ function pendingAct<T>(action: Record<string, unknown>): T {
 // request never removes a newer one for the same guardian on a sister.
 
 const POT_LINK = definePot<PendingChildLink>("child_link_pending");
-const mirroredLinks = new Map<string, string>();
+let mirroredLinks: Record<string, string> = {};
 let linkPotWired = false;
 let adoptingLink = false;
 
 /** The pot id of one request. */
 export function childLinkPotId(e: Pick<PendingChildLink, "parentId" | "timestamp">): string {
-  return `${e.parentId}/${e.timestamp}`;
+  return childLinkPotIdOf(e as PendingChildLink);
 }
 
-/** The last real change of a request — its signing, a consent, a decline, the anchor's release. */
-function linkChangedAt(e: PendingChildLink): number {
-  const ms = (v: unknown) => (typeof v === "string" ? Date.parse(v) : typeof v === "number" ? v : NaN);
-  return Math.max(0, ...[ms(e?.timestamp), ms(e?.consent?.timestamp), ms(e?.declinedAt), ms(e?.anchorReleasedAt)].filter((n) => Number.isFinite(n)));
-}
-
+// 4456as: the travelling shape, the pot id, the last change, the mirror's
+// diff, which copy wins and the request a pot id names are the core's too.
 function travellingLinks(): PendingChildLink[] {
-  try {
-    return loadPendingChildLinks().filter((e) => !!e && typeof e.parentId === "string" && typeof e.timestamp === "string");
-  } catch {
-    return [];
-  }
+  return JSON.parse(pendingAsk<string>({ q: "travelling" })) as PendingChildLink[];
+}
+
+/** The requests in the travelling shape (a guardian and a signed moment). */
+export function travellingChildLinks(): PendingChildLink[] {
+  return travellingLinks();
+}
+
+/**
+ * The mirror's diff: the requests that changed since the last mirror (by their
+ * text) and the ids that went, with the texts to remember next. In order.
+ */
+export function childLinkMirrorPlan(mirrored: Record<string, string>): { upserts: PendingChildLink[]; removes: string[]; mirrored: Record<string, string> } {
+  return JSON.parse(pendingAsk<string>({ q: "mirrorPlan", mirrored: JSON.stringify(mirrored) })) as { upserts: PendingChildLink[]; removes: string[]; mirrored: Record<string, string> };
 }
 
 function mirrorLinks(): void {
   if (!linkPotWired) return;
-  const now = new Map(travellingLinks().map((e) => [childLinkPotId(e), e]));
-  for (const [id, e] of now) {
-    const text = JSON.stringify(e);
-    if (mirroredLinks.get(id) === text) continue;
-    mirroredLinks.set(id, text);
-    if (!adoptingLink) syncUpsert(POT_LINK, e);
-  }
-  for (const id of [...mirroredLinks.keys()]) {
-    if (now.has(id)) continue;
-    mirroredLinks.delete(id);
-    if (!adoptingLink) syncRemove(POT_LINK, id);
-  }
+  const plan = childLinkMirrorPlan(mirroredLinks);
+  mirroredLinks = plan.mirrored;
+  if (adoptingLink) return;
+  for (const e of plan.upserts) syncUpsert(POT_LINK, e);
+  for (const id of plan.removes) syncRemove(POT_LINK, id);
+}
+
+/** 4351c: does a sister's copy of a request win against this device's? */
+export function childLinkAdopts(entry: PendingChildLink): boolean {
+  return pendingAsk<boolean>({ q: "adopts", entry: JSON.stringify(entry ?? null) });
 }
 
 /** 4351c: a request a sister device holds. `true` = this device's copy changed. */
 export function adoptSiblingChildLink(entry: PendingChildLink): boolean {
-  if (!entry || typeof entry.parentId !== "string" || !entry.parentId || typeof entry.timestamp !== "string" || !entry.timestamp) return false;
-  const local = travellingLinks().find((e) => e.parentId === entry.parentId);
-  if (local) {
-    if (Date.parse(local.timestamp) > Date.parse(entry.timestamp)) return false; // a newer request stands
-    if (local.timestamp === entry.timestamp && linkChangedAt(local) >= linkChangedAt(entry)) return false; // knows as much or more
-  }
+  if (!childLinkAdopts(entry)) return false;
   adoptingLink = true;
   try {
     return savePendingChildLink(entry);
@@ -296,31 +290,48 @@ export function adoptSiblingChildLink(entry: PendingChildLink): boolean {
   }
 }
 
+/** The guardian of the request a pot id names, or `null`. */
+export function childLinkForgetParent(potId: string): string | null {
+  return pendingAsk<string | null>({ q: "forgetParent", potId: String(potId) });
+}
+
+/** Does this device still hold the request a pot id names? */
+export function childLinkHolds(potId: string): boolean {
+  return pendingAsk<boolean>({ q: "holds", potId: String(potId) });
+}
+
 /** 4351c: a sister device ended this request (linked, cleared). */
 export function forgetSiblingChildLink(potId: string): boolean {
-  const local = travellingLinks().find((e) => childLinkPotId(e) === potId);
-  if (!local) return false;
+  const parent = childLinkForgetParent(potId);
+  if (parent === null) return false;
   adoptingLink = true;
   try {
-    clearPendingChildLink(local.parentId);
-    return !travellingLinks().some((e) => childLinkPotId(e) === potId);
+    clearPendingChildLink(parent);
+    return !childLinkHolds(potId);
   } finally {
     adoptingLink = false;
   }
+}
+
+/** The pot's id of anything the sync hands in (`""` = not a request). */
+export function childLinkPotIdOf(e: PendingChildLink): string {
+  return pendingAsk<string>({ q: "potId", entry: JSON.stringify(e ?? null) });
+}
+
+/** The pot's time of a request: its last change as ISO text, `""` for none. */
+export function childLinkUpdatedAt(e: PendingChildLink): string {
+  return pendingAsk<string>({ q: "updatedAt", entry: JSON.stringify(e ?? null) });
 }
 
 /** 4351c: the requests' pot at the device sync. Idempotent; called once at app start. */
 export function initChildLinkSync(): void {
   if (linkPotWired) return;
   linkPotWired = true;
-  for (const e of travellingLinks()) mirroredLinks.set(childLinkPotId(e), JSON.stringify(e));
+  mirroredLinks = childLinkMirrorPlan({}).mirrored;
   registerSyncPot<PendingChildLink>({
     pot: POT_LINK,
-    idOf: (e) => (e && typeof e.parentId === "string" && typeof e.timestamp === "string" ? childLinkPotId(e) : ""),
-    updatedAtOf: (e) => {
-      const at = linkChangedAt(e);
-      return at > 0 ? new Date(at).toISOString() : "";
-    },
+    idOf: (e) => childLinkPotIdOf(e),
+    updatedAtOf: (e) => childLinkUpdatedAt(e),
     readState: () => travellingLinks(),
     applyUpsert: (e) => adoptSiblingChildLink(e),
     applyRemove: (id) => forgetSiblingChildLink(id),
@@ -342,7 +353,7 @@ function written(r: SaveAnswer): boolean {
 
 /** Ist die Unterschrift zu alt, um sie noch einzureichen? */
 export function isChildLinkExpired(entry: PendingChildLink): boolean {
-  return pendingAsk<boolean>({ q: "expired", entry: JSON.stringify(entry ?? null), ttl: CHILD_LINK_REQUEST_TTL_MS });
+  return pendingAsk<boolean>({ q: "expired", entry: JSON.stringify(entry ?? null) });
 }
 
 /**
@@ -396,9 +407,14 @@ export function flushChildLinkRequests(): void {
 
 /** TS `sendOne` over every open entry: the frames the core names, in order. */
 function sendFrames(): number {
-  const frames = JSON.parse(pendingAsk<string>({ q: "frames", ttl: CHILD_LINK_REQUEST_TTL_MS })) as { target: string; message: Record<string, unknown> }[];
+  const frames = JSON.parse(pendingAsk<string>({ q: "frames" })) as { target: string; message: Record<string, unknown> }[];
   for (const f of frames) relayToInbox(f.target, f.message);
   return frames.length;
+}
+
+/** The anchors due for release, each with „is a guardian of this account" (never released then). */
+export function childLinkAnchorRevokes(): Array<[string, boolean]> {
+  return pendingAsk<Array<[string, boolean]>>({ q: "anchorRevokes", guardians: getVerwalter() });
 }
 
 /**
@@ -411,14 +427,13 @@ function sendFrames(): number {
  * runs once. Returns how many anchors were released.
  */
 export function releaseExpiredChildLinkAnchors(): number {
-  const due = pendingAsk<string[]>({ q: "dueAnchors", ttl: CHILD_LINK_REQUEST_TTL_MS });
+  const due = childLinkAnchorRevokes();
   if (!due.length) return 0;
-  const guardians = getVerwalter();
   let released = 0;
-  for (const parentId of due) {
-    if (revokeUnusedGuardianAnchor(parentId, guardians.includes(parentId))) released++;
+  for (const [parentId, isGuardian] of due) {
+    if (revokeUnusedGuardianAnchor(parentId, isGuardian)) released++;
   }
-  written(pendingAct<SaveAnswer>({ op: "anchorsReleased", ttl: CHILD_LINK_REQUEST_TTL_MS }));
+  written(pendingAct<SaveAnswer>({ op: "anchorsReleased" }));
   return released;
 }
 
@@ -471,7 +486,7 @@ export function startChildLinkRequestFlusher(): void {
   flusherStarted = true;
   const tick = () => {
     releaseExpiredChildLinkAnchors();
-    const open = pendingAsk<string>({ q: "frames", ttl: CHILD_LINK_REQUEST_TTL_MS }) !== "[]";
+    const open = pendingAsk<string>({ q: "frames" }) !== "[]";
     if (!open) {
       if (flushTimer) { clearInterval(flushTimer); flushTimer = null; }
       return;

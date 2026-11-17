@@ -51,7 +51,6 @@ import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import {
-  CHILD_LINK_REQUEST_TTL_MS,
   attachChildLinkConsent,
   childLinkConsentSignedData,
   flushChildLinkRequests,
@@ -144,7 +143,7 @@ function emitChanged(): void {
  * hinzustellen wäre ein Knopf ins Leere.
  */
 export function loadIncomingConsentRequests(): IncomingConsentRequest[] {
-  const out = consentAct<{ open: string; saved: SaveAnswer }>({ op: "load", ttl: CHILD_LINK_REQUEST_TTL_MS });
+  const out = consentAct<{ open: string; saved: SaveAnswer }>({ op: "load" });
   written(out.saved);
   return JSON.parse(out.open) as IncomingConsentRequest[];
 }
@@ -167,7 +166,7 @@ export async function acceptIncomingConsentRequest(
 ): Promise<boolean> {
   const childId = typeof msg.child_id === "string" ? msg.child_id : "";
   const out = consentAct<{ verdict: string; request?: string } & NonNullable<SaveAnswer>>({
-    op: "accept", message: JSON.stringify(msg ?? {}), me: String(myDeviceId ?? ""), myChild: childId ? isMyChild(childId) : false, ttl: CHILD_LINK_REQUEST_TTL_MS,
+    op: "accept", message: JSON.stringify(msg ?? {}), me: String(myDeviceId ?? ""), myChild: childId ? isMyChild(childId) : false,
   });
   if (out.verdict === "refused") return false;
   if (out.verdict === "relay" && out.request) {
@@ -249,7 +248,7 @@ export async function verifyChildLinkConsent(
 ): Promise<ChildLinkConsent | null> {
   if (!consent) return null;
   const ok = consentAsk<ChildLinkConsent | null>({
-    q: "verifyConsent", child: String(childId), newParent: String(newParentId), childTs: String(childTimestamp), consent, ttl: CHILD_LINK_REQUEST_TTL_MS,
+    q: "verifyConsent", child: String(childId), newParent: String(newParentId), childTs: String(childTimestamp), consent,
   });
   // The caller's own object back, as before 3900c: the core's copy would carry its keys sorted.
   return ok ? consent : null;
@@ -272,7 +271,7 @@ export async function applyIncomingChildLinkConsent(
   msg: Record<string, unknown>,
 ): Promise<boolean> {
   const out = consentAsk<{ newParent: string; childTs: string; consent: ChildLinkConsent } | null>({
-    q: "incomingConsent", message: msg ?? {}, me: String(myDeviceId ?? ""), ttl: CHILD_LINK_REQUEST_TTL_MS,
+    q: "incomingConsent", message: msg ?? {}, me: String(myDeviceId ?? ""),
   });
   if (!out) return false;
   // The consent as the message carried it (its key in the order it came), as before 3900c.
@@ -296,7 +295,7 @@ export async function applyIncomingChildLinkConsentDecline(
   msg: Record<string, unknown>,
 ): Promise<boolean> {
   const out = consentAsk<{ newParent: string; guardian: string; childTs: string } | null>({
-    q: "incomingDecline", message: msg ?? {}, me: String(myDeviceId ?? ""), ttl: CHILD_LINK_REQUEST_TTL_MS,
+    q: "incomingDecline", message: msg ?? {}, me: String(myDeviceId ?? ""),
   });
   if (!out) return false;
   markChildLinkConsentDeclined(out.newParent, out.guardian, out.childTs); // 2943 D7

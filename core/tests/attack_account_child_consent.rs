@@ -54,7 +54,7 @@ impl Rig {
         self.m.act(Card::Account, json!({ "childConsent": a })).map_err(|e| e.to_string())
     }
     fn accept(&mut self, me: &str, msg: &Value) -> String {
-        self.act(json!({ "op": "accept", "message": msg.to_string(), "me": me, "myChild": true, "ttl": TTL })).unwrap()["verdict"].as_str().unwrap().to_string()
+        self.act(json!({ "op": "accept", "message": msg.to_string(), "me": me, "myChild": true })).unwrap()["verdict"].as_str().unwrap().to_string()
     }
 }
 
@@ -83,7 +83,7 @@ fn a_request_under_another_key_for_another_guardian_or_long_past_is_refused() {
     assert_eq!(r.accept(&me.id, &request(&kid, &kid, &me.id, &kid.id, TS)), "refused");
     // Not one of my children (the web says so): refused before anything else.
     let msg = request(&kid, &kid, &me.id, &second.id, TS);
-    let out = r.act(json!({ "op": "accept", "message": msg.to_string(), "me": me.id, "myChild": false, "ttl": TTL })).unwrap();
+    let out = r.act(json!({ "op": "accept", "message": msg.to_string(), "me": me.id, "myChild": false })).unwrap();
     assert_eq!(out["verdict"], json!("refused"));
     assert!(r.store.get(&keys::AREGOLAND_CHILD_LINK_CONSENT_REQUESTS).unwrap().is_none(), "nothing held");
     // The real one is held once.
@@ -94,7 +94,7 @@ fn a_request_under_another_key_for_another_guardian_or_long_past_is_refused() {
 #[test]
 fn a_consent_holds_only_for_its_own_request_and_from_its_own_key() {
     let (r, me, kid, second, evil) = (rig(), who(), who(), who(), who());
-    let ask = |m: &Value| r.ask(json!({ "q": "incomingConsent", "message": m, "me": kid.id, "ttl": TTL })).unwrap();
+    let ask = |m: &Value| r.ask(json!({ "q": "incomingConsent", "message": m, "me": kid.id })).unwrap();
     assert!(!ask(&answer("consent", &me, &me, &kid.id, &second.id, TS, TS)).is_null(), "the real one");
     // Signed for another new guardian, presented for this one.
     let mut moved = answer("consent", &me, &me, &kid.id, &evil.id, TS, TS);
@@ -111,9 +111,9 @@ fn a_consent_holds_only_for_its_own_request_and_from_its_own_key() {
     // The would-be guardian consenting to itself.
     assert!(ask(&answer("consent", &second, &second, &kid.id, &second.id, TS, TS)).is_null());
     // For another child.
-    assert!(r.ask(json!({ "q": "incomingConsent", "message": answer("consent", &me, &me, &kid.id, &second.id, TS, TS), "me": evil.id, "ttl": TTL })).unwrap().is_null());
+    assert!(r.ask(json!({ "q": "incomingConsent", "message": answer("consent", &me, &me, &kid.id, &second.id, TS, TS), "me": evil.id })).unwrap().is_null());
     // And a consent turned into a decline.
-    let dec = |m: &Value| r.ask(json!({ "q": "incomingDecline", "message": m, "me": kid.id, "ttl": TTL })).unwrap();
+    let dec = |m: &Value| r.ask(json!({ "q": "incomingDecline", "message": m, "me": kid.id })).unwrap();
     assert!(dec(&answer("consent", &me, &me, &kid.id, &second.id, TS, TS)).is_null());
     assert!(!dec(&answer("decline", &me, &me, &kid.id, &second.id, TS, TS)).is_null());
 }
@@ -121,8 +121,8 @@ fn a_consent_holds_only_for_its_own_request_and_from_its_own_key() {
 #[test]
 fn a_ticket_stays_one_childs_and_expires() {
     let mut r = rig();
-    r.act(json!({ "op": "issue", "ticket": "aaaaaaaaaaaa", "ttl": TTL })).unwrap();
-    let claim = |r: &mut Rig, child: &str, valid: bool| r.act(json!({ "op": "claim", "ticket": "aaaaaaaaaaaa", "child": child, "valid": valid, "ttl": TTL })).unwrap()["claimed"] == json!(true);
+    r.act(json!({ "op": "issue", "ticket": "aaaaaaaaaaaa" })).unwrap();
+    let claim = |r: &mut Rig, child: &str, valid: bool| r.act(json!({ "op": "claim", "ticket": "aaaaaaaaaaaa", "child": child, "valid": valid })).unwrap()["claimed"] == json!(true);
     assert!(!claim(&mut r, "KID", false), "a ticket of the wrong shape");
     assert!(claim(&mut r, "KID", true));
     assert!(claim(&mut r, "KID", true), "the same child again (its request is resent)");
@@ -134,7 +134,7 @@ fn a_ticket_stays_one_childs_and_expires() {
     assert!(!claim(&mut r, "KID", true), "issued in the future");
     // Never more than 64 kept.
     for n in 0..80 {
-        r.act(json!({ "op": "issue", "ticket": format!("{n:012x}"), "ttl": TTL })).unwrap();
+        r.act(json!({ "op": "issue", "ticket": format!("{n:012x}") })).unwrap();
     }
     let kept: Vec<Value> = serde_json::from_slice(&r.store.get(&keys::AREGOLAND_CHILD_LINK_TICKETS).unwrap().unwrap()).unwrap();
     assert_eq!(kept.len(), 64);
@@ -144,10 +144,10 @@ fn a_ticket_stays_one_childs_and_expires() {
 fn a_broken_store_and_malformed_calls_are_refused() {
     let mut r = rig();
     r.store.put(&keys::AREGOLAND_CHILD_LINK_TICKETS, b"[null]").unwrap();
-    assert!(r.act(json!({ "op": "claim", "ticket": "aaaaaaaaaaaa", "child": "KID", "valid": true, "ttl": TTL })).is_err(), "a null entry throws, as it did");
+    assert!(r.act(json!({ "op": "claim", "ticket": "aaaaaaaaaaaa", "child": "KID", "valid": true })).is_err(), "a null entry throws, as it did");
     r.store.put(&keys::AREGOLAND_CHILD_LINK_CONSENT_REQUESTS, b"[null]").unwrap();
-    assert!(r.act(json!({ "op": "load", "ttl": TTL })).is_err());
-    assert!(r.act(json!({ "op": "accept", "message": "{kaputt", "me": "M", "myChild": true, "ttl": TTL })).is_err());
+    assert!(r.act(json!({ "op": "load" })).is_err());
+    assert!(r.act(json!({ "op": "accept", "message": "{kaputt", "me": "M", "myChild": true })).is_err());
     assert!(r.act(json!({ "op": "decide", "child": "K", "newParent": "P", "childTs": TS, "decision": "[" })).is_err());
     assert!(r.ask(json!({ "q": "errorKey" })).is_err());
     assert_eq!(r.ask(json!({ "q": "errorKey", "code": "<script>" })).unwrap(), json!({ "key": "qrScreen.childLinkErrGeneric", "status": true }), "an unknown code names the general text");

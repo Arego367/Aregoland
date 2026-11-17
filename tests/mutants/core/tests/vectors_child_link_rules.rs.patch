@@ -1,0 +1,11 @@
+--- a/core/src/cards/account/child_link_pending.rs
++++ b/core/src/cards/account/child_link_pending.rs
+@@ -375,7 +375,7 @@
+         if stamp_ms(Some(&mine)) > stamp_ms(Some(&theirs)) {
+             return false; // a newer request stands
+         }
+-        if mine.strict_eq(&theirs) && changed_at(&local) >= changed_at(entry) {
++        if mine.strict_eq(&theirs) && changed_at(&local) > changed_at(entry) { // mutant 4456as: a copy that knows as much wins
+             return false; // knows as much or more
+         }
+     }

@@ -29,6 +29,13 @@ use crate::jsv::wire::Members;
 use crate::transport::delivery::json::parse_iso;
 use crate::viewmodel::{Context, CoreError};
 
+/// How long a signed child link request (and with it its ticket and the
+/// existing guardian's consent) lives — the mirror of `CHILD_LINK_REQUEST_TTL_MS`
+/// in `signaling-server/server.js`, which decides; the app only shows an expired
+/// request instead of sending it into the void. The core's since 4456as (the web
+/// handed it in before).
+pub(crate) const REQUEST_TTL_MS: f64 = 86_400_000.0;
+
 /// At most this many issued tickets are kept (`MAX_TICKETS`).
 const MAX_TICKETS: usize = 64;
 
@@ -85,9 +92,9 @@ impl Query {
             "requestData" => Query::RequestData { child: m.string("child")?, guardian: m.string("guardian")?, new_parent: m.string("newParent")?, child_ts: m.string("childTs")? },
             "declineData" => Query::DeclineData { guardian: m.string("guardian")?, child: m.string("child")?, new_parent: m.string("newParent")?, child_ts: m.string("childTs")?, ts: m.string("ts")? },
             "readConsent" => Query::ReadConsent { message: m.required("message")? },
-            "verifyConsent" => Query::VerifyConsent { child: m.string("child")?, new_parent: m.string("newParent")?, child_ts: m.string("childTs")?, consent: m.required("consent")?, ttl: m.number("ttl")? },
-            "incomingConsent" => Query::IncomingConsent { message: m.required("message")?, me: m.string("me")?, ttl: m.number("ttl")? },
-            "incomingDecline" => Query::IncomingDecline { message: m.required("message")?, me: m.string("me")?, ttl: m.number("ttl")? },
+            "verifyConsent" => Query::VerifyConsent { child: m.string("child")?, new_parent: m.string("newParent")?, child_ts: m.string("childTs")?, consent: m.required("consent")?, ttl: REQUEST_TTL_MS },
+            "incomingConsent" => Query::IncomingConsent { message: m.required("message")?, me: m.string("me")?, ttl: REQUEST_TTL_MS },
+            "incomingDecline" => Query::IncomingDecline { message: m.required("message")?, me: m.string("me")?, ttl: REQUEST_TTL_MS },
             "coGuardians" => Query::CoGuardians { child: m.string("child")? },
             other => return Err(format!("child consent question: unknown variant `{other}`")),
         };
@@ -100,11 +107,11 @@ impl Action {
     pub fn from_value(v: Value) -> Result<Action, String> {
         let (op, mut m) = Members::tagged(v, "op", "child consent action")?;
         let out = match op.as_str() {
-            "load" => Action::Load { ttl: m.number("ttl")? },
-            "accept" => Action::Accept { message: m.string("message")?, me: m.string("me")?, my_child: m.bool("myChild")?, ttl: m.number("ttl")? },
+            "load" => Action::Load { ttl: REQUEST_TTL_MS },
+            "accept" => Action::Accept { message: m.string("message")?, me: m.string("me")?, my_child: m.bool("myChild")?, ttl: REQUEST_TTL_MS },
             "decide" => Action::Decide { child: m.string("child")?, new_parent: m.string("newParent")?, child_ts: m.string("childTs")?, decision: m.string("decision")? },
-            "issue" => Action::Issue { ticket: m.string("ticket")?, ttl: m.number("ttl")? },
-            "claim" => Action::Claim { ticket: m.string("ticket")?, child: m.string("child")?, valid: m.bool("valid")?, ttl: m.number("ttl")? },
+            "issue" => Action::Issue { ticket: m.string("ticket")?, ttl: REQUEST_TTL_MS },
+            "claim" => Action::Claim { ticket: m.string("ticket")?, child: m.string("child")?, valid: m.bool("valid")?, ttl: REQUEST_TTL_MS },
             "rememberCoGuardian" => Action::RememberCoGuardian { child: m.string("child")?, guardian: m.string("guardian")?, at: m.string("at")? },
             "forgetCoGuardianChildren" => Action::ForgetCoGuardianChildren { drop: m.opt_strings("drop")?.unwrap_or_default(), keep: m.opt_strings("keep")? },
             other => return Err(format!("child consent action: unknown variant `{other}`")),

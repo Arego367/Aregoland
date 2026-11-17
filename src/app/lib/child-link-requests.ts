@@ -34,7 +34,7 @@
 import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { relayToInbox } from "@/app/lib/inbox-relay";
-import { CHILD_LINK_REQUEST_TTL_MS, type ChildLinkConsent } from "@/app/lib/child-link-pending";
+import type { ChildLinkConsent } from "@/app/lib/child-link-pending";
 import { localKey } from "@/app/lib/local-store";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { isMyChild } from "@/app/lib/guardian-children";
@@ -126,7 +126,7 @@ function emitChanged(): void {
  * Kind sieht auf SEINER Seite, dass seine Bitte verfallen ist.
  */
 export function loadIncomingChildLinkRequests(): IncomingChildLinkRequest[] {
-  const out = requestsAct<{ live: string; saved: SaveAnswer }>({ op: "loadRequests", ttl: CHILD_LINK_REQUEST_TTL_MS });
+  const out = requestsAct<{ live: string; saved: SaveAnswer }>({ op: "loadRequests" });
   written(out.saved);
   return JSON.parse(out.live) as IncomingChildLinkRequest[];
 }
@@ -151,7 +151,7 @@ export async function acceptIncomingChildLinkRequest(
 ): Promise<boolean> {
   const childId = typeof msg.child_id === "string" ? msg.child_id : "";
   const out = requestsAct<{ accepted: boolean } & NonNullable<SaveAnswer>>({
-    op: "acceptRequest", message: JSON.stringify(msg ?? {}), me: String(myDeviceId ?? ""), myChild: childId ? isMyChild(childId) : false, ttl: CHILD_LINK_REQUEST_TTL_MS,
+    op: "acceptRequest", message: JSON.stringify(msg ?? {}), me: String(myDeviceId ?? ""), myChild: childId ? isMyChild(childId) : false,
   });
   if (!out.accepted) return false;
   return written(out);
@@ -163,6 +163,19 @@ export interface ChildLinkConfirmResult {
   status: number;
   /** Server-Fehlercode für `childLinkErrorMessage`; `'network'` bei Verbindungsfehler. */
   errorCode: string;
+}
+
+/**
+ * The body of `POST /child-link`: the child's request, the guardian's yes and
+ * — when it carries one — the existing guardian's consent.
+ */
+export function childLinkConfirmBody(me: string, key: JsonWebKey, req: IncomingChildLinkRequest, guardianSig: string, guardianTs: string): string {
+  // 4456as: built by the core (card 2, part `childLinkPending`). 1357: the
+  // ticket travels because it is inside the child's signed string; 1586: the
+  // existing guardian's consent travels unchanged, the server checks it.
+  return requestsAsk<string>({
+    q: "confirmBody", request: JSON.stringify(req ?? null), me: String(me), signature: String(guardianSig), timestamp: String(guardianTs), ...(key === undefined ? {} : { key: JSON.stringify(key) }),
+  });
 }
 
 /**
@@ -185,30 +198,7 @@ export async function confirmChildLinkRequest(
     resp = await fetch("/child-link", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        child_id: req.childId,
-        parent_id: identity.deviceId,
-        child_public_key_jwk: req.childPublicKeyJwk,
-        signature: req.signature,
-        timestamp: req.timestamp,
-        // 1357: Der Einmal-Teil steckt im String, den das Kind unterschrieben
-        // hat — ohne ihn kann der Server die Unterschrift nicht nachrechnen. Er
-        // reist also mit, damit der Server prüfen kann; abgelegt wird er dort
-        // nicht (**S2**). Eingelöst war er schon beim Empfang, hier auf diesem
-        // Gerät.
-        link_ticket: req.ticket,
-        guardian_signature: guardianSig,
-        guardian_timestamp: guardianTs,
-        guardian_public_key_jwk: identity.publicKeyJwk,
-        // 1586: Die Zustimmung des vorhandenen Verwalters reist unverändert
-        // durch — dieses Gerät hat sie nur getragen, geprüft wird sie am Server.
-        ...(req.consent ? {
-          existing_guardian_id: req.consent.guardianId,
-          existing_guardian_public_key_jwk: req.consent.publicKeyJwk,
-          existing_guardian_signature: req.consent.signature,
-          existing_guardian_timestamp: req.consent.timestamp,
-        } : {}),
-      }),
+      body: childLinkConfirmBody(identity.deviceId, identity.publicKeyJwk, req, guardianSig, guardianTs),
     });
   } catch {
     return { ok: false, status: 0, errorCode: "network" };
@@ -280,5 +270,5 @@ export async function verifyChildLinkDecline(
   myDeviceId: string,
   msg: Record<string, unknown>,
 ): Promise<string | null> {
-  return requestsAsk<string | null>({ q: "verifyDecline", message: msg ?? {}, me: String(myDeviceId ?? ""), ttl: CHILD_LINK_REQUEST_TTL_MS });
+  return requestsAsk<string | null>({ q: "verifyDecline", message: msg ?? {}, me: String(myDeviceId ?? "") });
 }

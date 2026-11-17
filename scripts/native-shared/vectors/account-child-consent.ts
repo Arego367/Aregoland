@@ -71,7 +71,7 @@ export async function build() {
     const name = (t: string) => t.split(me.deviceId).join('<me>').split(kid.deviceId).join('<kid>').split(second.deviceId).join('<second>').split(stranger.deviceId).join('<stranger>');
     const sign = (who: typeof me, data: string) => C.signData(S.getSigningKey(who as never), data);
     const iso = (ms: number) => new Date(ms).toISOString();
-    const TTL = P.CHILD_LINK_REQUEST_TTL_MS;
+    const TTL = 24 * 60 * 60 * 1000; // the request's lifetime (the core's since 4456as)
     const TICKETS = 'aregoland_child_link_tickets';
     const REQS = 'aregoland_child_link_consent_requests';
     localStorage.setItem('aregoland_identity', JSON.stringify(me));
