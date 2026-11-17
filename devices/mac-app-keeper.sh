@@ -18,7 +18,11 @@
 # needs grosseltern went red. So the keeper also asks the test server when the
 # app's role last sent a result (GET /testgeraete/rollen, `lastAt`): silent for
 # SILENT_MIN minutes while the app has run at least as long = renewed, under
-# the same once-an-hour bound.
+# the same once-an-hour bound. Since 4994 Safari is watched the same way
+# (safari-mac silent SILENT_MIN minutes while Safari has run that long =
+# Safari renewed, under Safari's own once-an-hour bound): on 17.11 its page
+# hung on that same notice after a build reload, the retry hung again, and
+# every partner's pair room with safari-mac stood red for 50 minutes.
 #
 # Safari's own network process is the third case (4625): on 09.11, after 18
 # days of running, Safari's WebKit network process (the one serving safari-mac)
@@ -183,19 +187,31 @@ renew_safari() {
 }
 
 # 4625: one round for Safari (safari-mac) — its own bound and spacing.
+# 4994: and a silent safari-mac, as 4069 for the test app — on 17.11 its page
+# reloaded for new code at 02:27 UTC and hung on „Der Start ist nicht fertig
+# geworden."; „Erneut versuchen" hung again in the same web process, only
+# Safari ended and started anew cured it. Every pair room with safari-mac
+# stood red for 50 minutes meanwhile.
 safari_round() {
-	local net n now last
+	local net n now last app silent why=
 	net=$(net_pid "$SAFARI_BUNDLE")
-	[ -n "$net" ] || return 0
-	n=$(refusals "$net")
-	[ "${n:-0}" -ge "$BOUND" ] || return 0
+	app=$(safari_pid)
+	silent=$(silent_minutes "$SAFARI_ROLE")
+	if [ -n "$app" ] && [ -n "$silent" ] && [ "$silent" -ge "$SILENT_MIN" ] && [ "$(app_minutes "$app")" -ge "$SILENT_MIN" ]; then
+		why="$SAFARI_ROLE sent no result for $silent min"
+	else
+		[ -n "$net" ] || return 0
+		n=$(refusals "$net")
+		[ "${n:-0}" -ge "$BOUND" ] || return 0
+		why="Safari's network process $net refused $n flows in 10 min"
+	fi
 	now=$(date +%s)
 	last=$(cat "$SAFARI_STATE" 2>/dev/null || echo 0)
 	if [ $((now - last)) -lt "$SPACING" ]; then
-		say "Safari's network process $net refused $n flows in 10 min — renewed $(((now - last) / 60)) min ago, waits"
+		say "$why — renewed $(((now - last) / 60)) min ago, waits"
 		return 0
 	fi
-	renew_safari "$net" "Safari's network process $net refused $n flows in 10 min"
+	renew_safari "$net" "$why"
 }
 
 # Ends the test app $1 and starts it anew from where it ran; $2 says why.
@@ -268,6 +284,7 @@ EOF
 		;;
 	count)
 		echo "$ROLE silent for $(silent_minutes) min (bound $SILENT_MIN)"
+		echo "$SAFARI_ROLE silent for $(silent_minutes "$SAFARI_ROLE") min (bound $SILENT_MIN)"
 		net=$(net_pid)
 		if [ -n "$net" ]; then echo "network process $net: $(refusals "$net") refused flows in the last 10 minutes (bound $BOUND)"
 		else echo "no network process of the test app"; fi
