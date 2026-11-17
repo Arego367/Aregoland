@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/restore.rs b/core/src/cards/account/restore.rs
+--- a/core/src/cards/account/restore.rs
++++ b/core/src/cards/account/restore.rs
+@@ -45,7 +45,7 @@
+ 
+ const DAY_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
+ /// At most this many offers are kept (an account has few devices).
+-const MAX_OFFERS: usize = 12;
++const MAX_OFFERS: usize = 13; // mutant 4457b: thirteen offers kept
+ 
+ /// One row of the question: exact pot names, pot prefixes, and whether it
+ /// always comes (the basics — small, the device is broken without them).

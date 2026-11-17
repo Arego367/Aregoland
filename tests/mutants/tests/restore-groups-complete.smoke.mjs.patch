@@ -1,10 +1,12 @@
---- a/src/app/lib/restore-choice.ts
-+++ b/src/app/lib/restore-choice.ts
-@@ -287,7 +287,6 @@
-       // joined under one, on the new device. Houses are no data kind one
-       // chooses: they come over the house sync anyway.
-       "own_identities",
--      "own_house",
-       "house_site",
-     ],
-     prefixes: ["setting_"],
+diff --git a/core/src/cards/account/restore.rs b/core/src/cards/account/restore.rs
+--- a/core/src/cards/account/restore.rs
++++ b/core/src/cards/account/restore.rs
+@@ -93,7 +93,7 @@
+             // The guardian list a guardian needs to reach the co-guardian.
+             "family_round",
+             // 3505: the own identities and the houses — no data kind one chooses.
+-            "own_identities", "own_house",
++            "own_identities", // mutant 3505: own_house out of the basics
+             // 4350f/g: a parked house leave and a parked house file copy — any own device posts them.
+             "space_leave_pending", "cross_owner_outbox",
+             "house_site",

@@ -281,7 +281,6 @@ src/app/lib/reply-quote.ts	LOGIC	30	to move: wire reply validation, quote resolu
 src/app/lib/report-pdf.ts	GLUE	0	platform: canvas PDF
 src/app/lib/report-zip.ts	GLUE	0	platform: zip
 src/app/lib/resend-recheck.ts	GLUE	0	platform: recheck timer
-src/app/lib/restore-choice.ts	LOGIC	600	to move: restore groups, phases, period filters, widen, offers
 src/app/lib/room-chain-guard.ts	GLUE	0	platform: single-run guard
 src/app/lib/safe-image-src.ts	LOGIC	5	to move: only data:/blob: image src
 src/app/lib/safe-space.ts	GLUE	0	platform: legacy cleanup
