@@ -1,11 +1,12 @@
 --- a/src/app/lib/guardian-relay-crypto.ts
 +++ b/src/app/lib/guardian-relay-crypto.ts
-@@ -211,7 +211,7 @@
-       );
-       sealed.push(bytesToBase64(new Uint8Array(await blob.arrayBuffer())));
-     } catch {
+@@ -217,8 +217,7 @@
+   const failed: string[] = [];
+   for (const recipient of recipients) {
+     if (!recipient.jwk) {
 -      failed.push(recipient.deviceId);
-+      /* mutant 3642af: the failed device is not recorded */
+-      continue;
++      continue; /* mutant 3642af: the device without its own key is not recorded */
      }
-   }
-   return { sealed, failed };
+     try {
+       const blob = await encryptForRecipient(

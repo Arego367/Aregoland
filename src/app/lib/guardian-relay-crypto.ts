@@ -146,7 +146,7 @@ export interface Recipient {
  * Doppelte (zwei Verwalter-Slots desselben Menschen) fallen über die Map weg.
  */
 export function guardianRecipients(): Recipient[] {
-  return guardianDevicesKeyed(false, true);
+  return guardianDevicesFor<Recipient[]>("reports");
 }
 
 /**
@@ -173,14 +173,17 @@ function guardianDeviceFacts(): string {
   }));
 }
 
-/** The guardian devices with a key that certifies itself for their id. */
-export function guardianDevicesKeyed(attested: boolean, holdBack = false): Recipient[] {
-  return JSON.parse(relayAsk<string>({ q: "devices", guardians: guardianDeviceFacts(), attested, keys: true, holdBack })) as Recipient[];
-}
-
-/** The guardian devices' ids, key or not. */
-export function guardianDeviceIdSet(attested: boolean): Set<string> {
-  return new Set(relayAsk<string[]>({ q: "devices", guardians: guardianDeviceFacts(), attested, keys: false }));
+/**
+ * The guardian devices for one purpose — which proof and whether keys, the
+ * core's: `state` (the child's state, its name goes out) and `reports` (the
+ * sealed reports, 4456bc) take only proven devices with their own key —
+ * `reports` names a device without one instead of skipping it —; `scope`
+ * (the house view) the proven ids; `pulls` (the pulls, the end of a
+ * guardianship) every listed id.
+ */
+export function guardianDevicesFor<T>(purpose: "state" | "reports" | "scope" | "pulls"): T {
+  const out = relayAsk<string | string[]>({ q: "devices", guardians: guardianDeviceFacts(), purpose });
+  return (typeof out === "string" ? JSON.parse(out) : new Set(out)) as T;
 }
 
 /**

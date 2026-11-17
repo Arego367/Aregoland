@@ -23,7 +23,7 @@
  * geteilt — beim Kind heißt das sichtbar, beim Verwalter nicht angeboten.
  */
 
-import { guardianDeviceIdSet } from "@/app/lib/guardian-relay-crypto";
+import { guardianDevicesFor } from "@/app/lib/guardian-relay-crypto";
 import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 
 // 3900s: the rules below run in the core (card 2, part `guardianMirror`, start
@@ -53,7 +53,7 @@ export interface ScopeSpace {
  * Liste bringen.
  */
 export function guardianDeviceIds(): Set<string> {
-  return guardianDeviceIdSet(true); // 4456ap: the core's one answer
+  return guardianDevicesFor<Set<string>>("scope"); // 4456ap: the core's one answer
 }
 
 /**

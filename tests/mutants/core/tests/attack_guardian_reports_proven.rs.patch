@@ -1,0 +1,11 @@
+--- a/core/src/cards/account/guardian_relay.rs
++++ b/core/src/cards/account/guardian_relay.rs
+@@ -255,7 +255,7 @@
+                 Some(p) => {
+                     let (attested, keys, hold_back) = match p.as_str() {
+                         "state" => (true, true, false),
+-                        "reports" => (true, true, true),
++                        "reports" => (false, true, true), // mutant 4456bc: the reports to every listed device again
+                         "scope" => (true, false, false),
+                         "pulls" => (false, false, false),
+                         other => return Err(format!("guardian devices: no purpose `{other}`")),

@@ -55,7 +55,12 @@ export async function build() {
     const RO = await import('../../../src/app/lib/guardian-relay-outbox');
     const RC = await import('../../../src/app/lib/guardian-relay-crypto');
     const G = await import('../../../src/app/lib/diagnostics');
+    const RS = await import('../../../src/app/lib/device-roster-share');
+    const { attestedAccount } = await import('../../../tests/harness/attested-roster.mjs');
     await core.whenCards();
+    // 4456bc: the reports go only to PROVEN guardian devices — the guardian's two
+    // devices are a really attested account (the harness clears the store).
+    const account = await attestedAccount();
     localStorage.clear();
     const make = async (name: string) => {
       const pair = await C.generateIdentityKeyPair();
@@ -63,20 +68,15 @@ export async function build() {
       const { publicKeyJwk, privateKeyJwk } = await C.exportKeyPairAsJWK(pair);
       return { deviceId, displayName: name, publicKeyJwk, privateKeyJwk, keyType: 'jwk', createdAt: '2026-01-01T00:00:00.000Z' };
     };
-    const phone = await make('Phone');
-    const pc = await make('PC');
+    const phone = { deviceId: account.main.deviceId, displayName: 'Phone', publicKeyJwk: account.main.publicKeyJwk, privateKeyJwk: account.main.privateKeyJwk, keyType: 'jwk', createdAt: '2026-01-01T00:00:00.000Z' };
+    const pc = { deviceId: account.second.deviceId, displayName: 'PC', publicKeyJwk: account.second.publicKeyJwk, privateKeyJwk: account.second.privateKeyJwk, keyType: 'jwk', createdAt: '2026-01-01T00:00:00.000Z' };
     const child = await make('Kid');
     const stranger = await make('Stranger');
     const KEY = 'aregoland_pending_guardian_relays';
     const SIZES = 'aregoland_guardian_account_sizes';
-    const ROSTERS = 'aregoland_contact_device_rosters';
     const asChild = (identity: Record<string, unknown> = {}) => localStorage.setItem('aregoland_identity', JSON.stringify({ ...child, is_child: true, guardians: [phone.deviceId], guardian_confirmed: true, ...identity }));
-    const roster = (devices: Array<typeof phone>) => localStorage.setItem(ROSTERS, JSON.stringify({
-      [phone.deviceId]: { devices: devices.map((d) => ({ deviceId: d.deviceId, publicKeyJwk: d.publicKeyJwk, isMain: false, updatedAt: '2026-01-01T00:00:00.000Z' })), updatedAt: '2026-01-01T00:00:00.000Z' },
-    }));
     localStorage.setItem('aregoland_contacts', JSON.stringify([{ id: phone.deviceId, deviceId: phone.deviceId, displayName: 'Parent', publicKeyJwk: phone.publicKeyJwk, addedAt: '2026-01-01T00:00:00.000Z' }]));
     asChild();
-    roster([phone]);
     G.setProbeEnabled('guardian', true);
     G.clearProbe('guardian');
 
@@ -146,7 +146,7 @@ export async function build() {
     queue(fsk);
     ack('silent after speaking', () => receipt(phone, relayIdOf('fsk_request')));
     // A second device turns up; the guardian says two.
-    st({ op: 'roster' }, () => roster([phone, pc]));
+    st({ op: 'roster' }, () => RS.handleIncomingDeviceRoster(phone.deviceId, account.msg));
     ack('the second device, size 2', () => receipt(pc, relayIdOf('fsk_request'), { size: 2 }));
     ack('the first device, size 2', () => receipt(phone, relayIdOf('fsk_request'), { size: 2 }));
     ack('the open one, now complete', () => receipt(pc, relayIdOf('contact_scan_request:d1'), { size: 2 }));

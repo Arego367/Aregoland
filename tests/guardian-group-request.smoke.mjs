@@ -107,7 +107,10 @@ const EVA = await echtesGeraet("Eva");          // a third person who invites
 const RELAY_STORE = "aregoland_pending_guardian_relays";
 
 /** The child's device. Mia is 6, Papa is anchored and confirmed. */
-function alsMia({ zweitgeraet = false } = {}) {
+const { proveRoster } = await import("./harness/prove-roster.mjs");
+
+/** 4456bc: only a PROVEN list counts — Papa's second device arrives the app's way. */
+async function alsMia({ zweitgeraet = false } = {}) {
   store.clear();
   store.set("aregoland_identity", JSON.stringify({
     ...MIA, is_child: true, guardians: [PAPA.deviceId], guardian_confirmed: true,
@@ -117,13 +120,8 @@ function alsMia({ zweitgeraet = false } = {}) {
     { deviceId: PAPA.deviceId, displayName: "Papa", publicKeyJwk: PAPA.publicKeyJwk },
   ]));
   if (zweitgeraet) {
-    // What `device-roster-share.ts` leaves behind once Papa's devices met Mia's.
-    store.set("aregoland_contact_device_rosters", JSON.stringify({
-      [PAPA.deviceId]: { devices: [
-        { deviceId: PAPA.deviceId, publicKeyJwk: PAPA.publicKeyJwk },
-        { deviceId: PAPA_TABLET.deviceId, publicKeyJwk: PAPA_TABLET.publicKeyJwk },
-      ] },
-    }));
+    // What `device-roster-share.ts` takes in once Papa's devices met Mia's — proven.
+    await proveRoster(PAPA, [PAPA_TABLET]);
   }
 }
 
@@ -281,7 +279,7 @@ ok(rahmen4.length === 1, "4a the guardian inviting his own child still sends a r
 }
 
 // ── 5) The guardian is holding his SECOND device ───────────────────────────
-alsMia({ zweitgeraet: true });
+await alsMia({ zweitgeraet: true });
 buehne(krypto.guardianRecipients().length === 2, "the child knows both of Papa's devices");
 const einladung5 = einladung({ von: EVA, mitglieder: [{ deviceId: EVA.deviceId, displayName: "Eva" }] });
 parkGroupInvitation(einladung5, { me: MIA.deviceId, inviterName: "Eva" });

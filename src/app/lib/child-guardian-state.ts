@@ -51,7 +51,7 @@ import { getSigningKey, getVerwalter, loadIdentity } from "@/app/auth/identity";
 import { loadContacts, updateContactDisplayName } from "@/app/auth/contacts";
 import { encryptForRecipient, decryptFromSender, isPwcv1Blob } from "@/app/lib/cross-owner-crypto";
 import { getOpeningKey } from "@/app/lib/device-seal-key";
-import { guardianDevicesKeyed } from "@/app/lib/guardian-relay-crypto";
+import { guardianDevicesFor } from "@/app/lib/guardian-relay-crypto";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { localKey } from "@/app/lib/local-store";
 import { getChildProfile, getChildPublicKey, isMyChild, loadChildProfiles, loadLinkedChildren } from "@/app/lib/guardian-children";
@@ -284,7 +284,7 @@ export interface GuardianRecipient { deviceId: string; jwk: JsonWebKey }
  * vom Verwalter-Gerät, das ihn bekam, über den eigenen Geräte-Abgleich.
  */
 export async function childGuardianStateRecipients(): Promise<GuardianRecipient[]> {
-  return guardianDevicesKeyed(true) as GuardianRecipient[]; // 4456ap: the core's one answer (never a held-back null without holdBack)
+  return guardianDevicesFor<GuardianRecipient[]>("state"); // 4456ap: the core's one answer
 }
 
 function bytesToBase64(bytes: Uint8Array): string {

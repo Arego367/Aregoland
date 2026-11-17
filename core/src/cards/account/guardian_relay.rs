@@ -33,7 +33,9 @@
 //! envelopes goes out, the wake tier and a wake's answer, the receipt's
 //! strings and frame, the live profile edit's FSK 12 gate. 4456ap: the one
 //! answer to which devices are this child's guardian devices (q `devices`),
-//! for the state, the reports, the house scope and the pulls.
+//! for the state, the reports, the house scope and the pulls; 4456bc: the
+//! proof rule per purpose is the core's too, and the reports take only proven
+//! devices (CEO 4456bb).
 
 use std::collections::{HashMap, HashSet};
 
@@ -155,7 +157,8 @@ pub enum Query {
     /// proven in this session count (the state, the house scope) — else every
     /// listed device (the reports, the pulls, the end of a guardianship). `keys`:
     /// the devices with a key that certifies itself for their id, `{deviceId, jwk}`
-    /// — else the ids, key or not. `holdBack` (the reports, 3642af): a device
+    /// — else the ids, key or not; `purpose` (4456bc) names these three for the
+    /// web: `state`, `reports`, `scope`, `pulls`. `holdBack` (the reports, 3642af): a device
     /// whose key does not certify itself stays in, with `jwk: null` — nothing is
     /// sealed for it, so the entry holds back and names it instead of skipping it.
     Devices { guardians: String, attested: bool, keys: bool, hold_back: bool },
@@ -245,7 +248,22 @@ impl Query {
             "flushes" => Query::Flushes { live: m.number("live")? },
             "wakes" => Query::Wakes { tier: m.string("tier")? },
             "wakeOutcome" => Query::WakeOutcome { result: m.string("result")?, catch_up: m.bool("catchUp")? },
-            "devices" => Query::Devices { guardians: m.string("guardians")?, attested: m.bool("attested")?, keys: m.bool("keys")?, hold_back: m.opt_value("holdBack")?.and_then(|v| v.as_bool()).unwrap_or(false) },
+            "devices" => match m.opt_string("purpose")? {
+                // 4456bc: the rule per purpose is the core's. The reports go only to
+                // PROVEN devices since the CEO's decision (4456bb (a)): a device a
+                // server slipped into the unproven list gets no envelope.
+                Some(p) => {
+                    let (attested, keys, hold_back) = match p.as_str() {
+                        "state" => (true, true, false),
+                        "reports" => (true, true, true),
+                        "scope" => (true, false, false),
+                        "pulls" => (false, false, false),
+                        other => return Err(format!("guardian devices: no purpose `{other}`")),
+                    };
+                    Query::Devices { guardians: m.string("guardians")?, attested, keys, hold_back }
+                }
+                None => Query::Devices { guardians: m.string("guardians")?, attested: m.bool("attested")?, keys: m.bool("keys")?, hold_back: m.opt_value("holdBack")?.and_then(|v| v.as_bool()).unwrap_or(false) },
+            },
             "ackPlan" => Query::AckPlan { device: m.string("device")?, child: m.string("child")?, relay_id: m.string("relayId")?, size: m.number("size")? },
             "ackFrame" => Query::AckFrame {
                 device: m.string("device")?,

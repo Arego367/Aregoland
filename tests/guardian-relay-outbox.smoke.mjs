@@ -216,6 +216,10 @@ function knowGuardianPhone() {
     { deviceId: guardianPhone.deviceId, displayName: "Mama", publicKeyJwk: guardianPhone.publicKeyJwk, addedAt: "2026-01-01T00:00:00.000Z" },
   ]));
 }
+// 4456bc: the reports go only to PROVEN guardian devices — a list with a second
+// device arrives the app's way (`./harness/prove-roster.mjs`); the phone's own
+// one-device list is written as before.
+const { proveRoster } = await import("./harness/prove-roster.mjs");
 function knowRoster(devices) {
   localStorage.setItem(ROSTER_KEY, JSON.stringify({
     [guardianPhone.deviceId]: {
@@ -223,6 +227,8 @@ function knowRoster(devices) {
       updatedAt: "2026-01-01T00:00:00.000Z",
     },
   }));
+  const others = devices.filter((d) => d.deviceId !== guardianPhone.deviceId);
+  return others.length ? proveRoster(guardianPhone, others) : Promise.resolve(true);
 }
 // Die Quittung, wie `handleGuardianRelay` sie auf dem Verwalter-Gerät baut.
 //
@@ -523,7 +529,7 @@ ok(loadGuardianRelays()[0].relayId === migriert[0].relayId, "Die vergebene relay
 // ── 6) Konstante Umschlag-Zahl: Nachreichung ununterscheidbar von frisch ─────
 beDevice(child, [guardianPhone.deviceId]);
 knowGuardianPhone();
-knowRoster([guardianPhone, guardianPc]); // beide Geräte bekannt
+await knowRoster([guardianPhone, guardianPc]); // beide Geräte bekannt (belegt)
 clearQueue();
 resetGuardianRelayOnlineState();
 attachWs();
@@ -554,7 +560,7 @@ const ack7a = await ackFrom(guardianPhone, await openGuardianRelay(sent[0].seale
 beDevice(child, [guardianPhone.deviceId]);
 await handleGuardianRelayAck(ack7a);
 ok(loadGuardianRelays().length === 1, "Ohne vollständige Geräte-Liste bleibt der Eintrag liegen");
-knowRoster([guardianPhone, guardianPc]); // PC wird bekannt
+await knowRoster([guardianPhone, guardianPc]); // PC wird bekannt (belegt)
 noteGuardianPresence([guardianPc.deviceId]);
 await flushGuardianRelayOutbox();
 const lastSealed = sent[sent.length - 1].sealed;
@@ -567,15 +573,15 @@ await handleGuardianRelayAck(ack7b);
 ok(loadGuardianRelays().length === 0, "PC bekannt + quittiert → nachgereicht, Eintrag erledigt");
 
 // ── 8) Teil-Fehler beim Verschließen markiert nichts fälschlich ──────────────
-beDevice(child, [guardianPhone.deviceId]);
-knowGuardianPhone();
-// Ein Zweitgerät mit KAPUTTEM Schlüssel in die Liste (deviceId passt nicht zum jwk):
-localStorage.setItem(ROSTER_KEY, JSON.stringify({
-  [guardianPhone.deviceId]: {
-    devices: [{ deviceId: guardianPc.deviceId, publicKeyJwk: { kty: "EC", crv: "P-256", x: "AA", y: "BB" }, isMain: false, updatedAt: "2026-01-01T00:00:00.000Z" }],
-    updatedAt: "2026-01-01T00:00:00.000Z",
-  },
-}));
+// 4456bc: a proven list carries only keys that are their devices' own — the
+// device that cannot be sealed for is a second guardian known by a KAPUTTEN key
+// (deviceId passt nicht zum jwk): it is named, and nothing goes out half.
+beDevice(child, [guardianPhone.deviceId, guardianPc.deviceId]);
+localStorage.setItem(CONTACTS_KEY, JSON.stringify([
+  { deviceId: guardianPhone.deviceId, displayName: "Mama", publicKeyJwk: guardianPhone.publicKeyJwk, addedAt: "2026-01-01T00:00:00.000Z" },
+  { deviceId: guardianPc.deviceId, displayName: "Mama PC", publicKeyJwk: { kty: "EC", crv: "P-256", x: "AA", y: "BB" }, addedAt: "2026-01-01T00:00:00.000Z" },
+]));
+localStorage.setItem(ROSTER_KEY, JSON.stringify({}));
 clearQueue();
 resetGuardianRelayOnlineState();
 attachWs();
@@ -1006,7 +1012,7 @@ ok(afterDecision.some((i) => i.payload.t === "contact_scan_request"),
   dropLocal("aregoland_pending_guardian_relays");
   resetGuardianRelayOnlineState();
   attachWs();
-  knowRoster([guardianPhone, guardianPc]);
+  await knowRoster([guardianPhone, guardianPc]);
   enqueueGuardianRelay(PAYLOAD);
   noteGuardianPresence([guardianPhone.deviceId, guardianPc.deviceId]);
   await flushGuardianRelayOutbox();
@@ -1140,6 +1146,10 @@ ok(afterDecision.some((i) => i.payload.t === "contact_scan_request"),
   ]));
   const teilen = async (geraete, stempel) => {
     const { saveContactRoster } = await import("../src/app/lib/contact-device-rosters.ts");
+    // 4456bc: a list with more than the phone counts only proven — the guardian's
+    // app signed it, the phantom included (it is HIS stale device).
+    const others = geraete.filter((d) => d.deviceId !== guardianPhone.deviceId);
+    if (others.length) return proveRoster(guardianPhone, others, stempel);
     return saveContactRoster(guardianPhone.deviceId, {
       _t: "device_roster",
       senderDeviceId: guardianPhone.deviceId,

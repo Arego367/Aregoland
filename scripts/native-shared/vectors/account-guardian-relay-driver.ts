@@ -66,7 +66,12 @@ export async function build() {
     const I = await import('../../../src/app/auth/identity');
     const R = await import('../../../src/app/lib/contact-device-rosters');
     const G = await import('../../../src/app/lib/diagnostics');
+    const RS = await import('../../../src/app/lib/device-roster-share');
+    const { attestedAccount } = await import('../../../tests/harness/attested-roster.mjs');
     await core.whenCards();
+    // 4456bc: the reports go only to PROVEN guardian devices — the guardian's two
+    // devices are a really attested account (the harness clears the store).
+    const account = await attestedAccount();
     localStorage.clear();
     const make = async () => {
       const pair = await C.generateIdentityKeyPair();
@@ -74,19 +79,19 @@ export async function build() {
       const { publicKeyJwk, privateKeyJwk } = await C.exportKeyPairAsJWK(pair);
       return { deviceId, publicKeyJwk, privateKeyJwk };
     };
-    const phone = await make();
-    const pc = await make();
+    const phone = { deviceId: account.main.deviceId, publicKeyJwk: account.main.publicKeyJwk, privateKeyJwk: account.main.privateKeyJwk };
+    const pc = { deviceId: account.second.deviceId, publicKeyJwk: account.second.publicKeyJwk, privateKeyJwk: account.second.privateKeyJwk };
     const child = await make();
     const KEY = 'aregoland_pending_guardian_relays';
-    const asChild = (fsk = 0) => {
-      localStorage.setItem('aregoland_identity', JSON.stringify({ ...child, displayName: 'Kid', keyType: 'jwk', createdAt: '2026-01-01T00:00:00.000Z', is_child: true, guardians: [phone.deviceId], guardian_confirmed: true, fsk_level: fsk }));
+    const LOST = 'G-LOST';
+    const asChild = (fsk = 0, guardians: string[] = [phone.deviceId]) => {
+      localStorage.setItem('aregoland_identity', JSON.stringify({ ...child, displayName: 'Kid', keyType: 'jwk', createdAt: '2026-01-01T00:00:00.000Z', is_child: true, guardians, guardian_confirmed: true, fsk_level: fsk }));
     };
     asChild();
-    localStorage.setItem('aregoland_contacts', JSON.stringify([{ id: phone.deviceId, deviceId: phone.deviceId, displayName: 'Parent', publicKeyJwk: phone.publicKeyJwk, addedAt: '2026-01-01T00:00:00.000Z' }]));
-    const roster = (devices: Array<{ deviceId: string; publicKeyJwk: unknown }>) => localStorage.setItem('aregoland_contact_device_rosters', JSON.stringify({
-      [phone.deviceId]: { devices: devices.map((d) => ({ deviceId: d.deviceId, publicKeyJwk: d.publicKeyJwk, isMain: false, updatedAt: '2026-01-01T00:00:00.000Z' })), updatedAt: '2026-01-01T00:00:00.000Z' },
-    }));
-    roster([phone]);
+    const contacts = (extra: Array<{ deviceId: string; publicKeyJwk: unknown }> = []) => localStorage.setItem('aregoland_contacts', JSON.stringify([{ deviceId: phone.deviceId, publicKeyJwk: phone.publicKeyJwk }, ...extra].map((c) => ({ id: c.deviceId, deviceId: c.deviceId, displayName: 'Parent', publicKeyJwk: c.publicKeyJwk, addedAt: '2026-01-01T00:00:00.000Z' }))));
+    contacts();
+    /** The guardian's proven list arrives (both devices, attested). */
+    const proven = () => RS.handleIncomingDeviceRoster(phone.deviceId, account.msg);
     // The line.
     const frames: string[] = [];
     let open = true;
@@ -137,7 +142,7 @@ export async function build() {
     clock(2_500);
     runTimers('trailing run');
     // A second device turns up; a sealed entry for a device that is gone.
-    st({ op: 'roster', label: 'pc too' }, () => roster([phone, pc]));
+    st({ op: 'roster', label: 'pc too' }, () => proven());
     st({ op: 'sealedGone', label: 'sealed for a gone device' }, () => {
       const list = JSON.parse(localStorage.getItem(KEY) ?? '[]');
       list.push({ key: 'space_join_request:s9', payload: { t: 'space_join_request', space_id: 's9' }, createdAt: now, relayId: 'r-gone', deliveredTo: [], sealed: ['x'], sealedFor: ['GONE-DEVICE'] });
@@ -147,10 +152,12 @@ export async function build() {
     st({ op: 'withdrawn', label: 'the scan request withdrawn' }, () => { B.addGuardianBitte({ kind: 'contact', deviceId: 'D-1', displayName: '', relayId: 'x', askedAt: now }); B.withdrawGuardianBitte('contact:D-1'); });
     presence([phone.deviceId, pc.deviceId]);
     // A device whose key cannot be sealed for: the whole entry holds back.
-    st({ op: 'roster', label: 'pc with a broken key' }, () => { broken = ['<pc>']; roster([phone, { deviceId: pc.deviceId, publicKeyJwk: { kty: 'EC', crv: 'P-256', x: 'AAAA', y: 'AAAA' } }]); });
+    // 4456bc: a proven list carries only keys that are their devices' own — the device that
+    // cannot be sealed for is a second guardian known by a key that is not his.
+    st({ op: 'roster', label: 'a guardian with a broken key' }, () => { broken = [LOST]; asChild(0, [phone.deviceId, LOST]); contacts([{ deviceId: LOST, publicKeyJwk: { kty: 'EC', crv: 'P-256', x: 'AAAA', y: 'AAAA' } }]); });
     st({ op: 'queue', label: 'join request' }, () => RO.queueGuardianRelay({ t: 'group_join_request', group_id: 'g1' }));
     flush('one key broken', true);
-    st({ op: 'roster', label: 'pc fixed' }, () => { broken = []; roster([phone, pc]); });
+    st({ op: 'roster', label: 'the broken guardian gone' }, () => { broken = []; asChild(); contacts(); });
     flush('all keys good', true);
     // The line closed: nothing goes, nothing is awaited.
     st({ op: 'line', label: 'closed' }, () => { open = false; });

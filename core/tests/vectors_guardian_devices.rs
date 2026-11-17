@@ -22,34 +22,34 @@ fn one_answer_for_the_four_copies_step_by_step() {
     let steps = v["steps"].as_array().unwrap();
     assert!(steps.len() > 60, "too few steps");
     let m = AppModel::new(Context { store: Arc::new(MemoryStore::new()), world: World::Test, changes: Changes::new(), clock: Clock::fixed(0) });
-    let mut fixed = 0;
+    let mut reports = 0;
     for (i, step) in steps.iter().enumerate() {
         let op = step["op"].as_str().unwrap();
         let at = format!("devices step {i} {op} {}", step["label"]);
         assert_eq!(step["error"], Value::Null, "{at}: the web threw");
-        let (attested, keys, hold_back) = match op {
-            "state" => (true, true, false),
-            "relay" => (false, true, true),
-            "scope" => (true, false, false),
-            "current" => (false, false, false),
+        let (purpose, keys) = match op {
+            "state" => ("state", true),
+            "relay" => ("reports", true),
+            "scope" => ("scope", false),
+            "current" => ("pulls", false),
             _ => continue, // the world the web read
         };
         let ret = &step["ret"];
         let out = m
-            .query(Card::Account, json!({ "guardianRelay": { "q": "devices", "guardians": ret["facts"].to_string(), "attested": attested, "keys": keys, "holdBack": hold_back } }))
+            .query(Card::Account, json!({ "guardianRelay": { "q": "devices", "guardians": ret["facts"].to_string(), "purpose": purpose } }))
             .unwrap_or_else(|e| panic!("{at}: {e}"));
         let out = if keys { serde_json::from_str(out.as_str().unwrap()).unwrap() } else { out };
-        if op == "relay" && step["label"] == "a foreign contact key, no list" {
-            // The fix: the web sealed for the contact key under the guardian's id;
-            // it is not his own, so nothing is sealed for it — he is held back and
-            // named (3642af), the entry does not go out half.
-            let web = ret["out"].as_array().unwrap();
-            assert_eq!(web.len(), 1, "{at}: the web took the foreign key");
-            assert_eq!(out, json!([{ "deviceId": web[0]["deviceId"], "jwk": null }]), "{at}: held back, never sealed for");
-            fixed += 1;
-            continue;
+        if op == "relay" {
+            // 4456bc: the reports go to the proven devices only — the same as the state, but a
+            // device whose key is not its own is named (held back) instead of skipped.
+            reports += 1;
+            let named: Vec<&Value> = out.as_array().unwrap().iter().filter(|r| r["jwk"].is_null()).collect();
+            let state = steps.iter().find(|s| s["op"] == "state" && s["label"] == step["label"]).unwrap();
+            let proven: Vec<&Value> = out.as_array().unwrap().iter().filter(|r| !r["jwk"].is_null()).collect();
+            assert_eq!(json!(proven), state["ret"]["out"], "{at}: the reports' devices are the state's");
+            let _ = named;
         }
         assert_eq!(&out, &ret["out"], "{at}");
     }
-    assert_eq!(fixed, 1, "the one step that differs on purpose");
+    assert!(reports > 10, "the reports were asked");
 }

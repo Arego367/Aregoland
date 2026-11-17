@@ -129,21 +129,15 @@ function knowGuardianPhone() {
     { deviceId: guardianPhone.deviceId, displayName: "Mama", publicKeyJwk: guardianPhone.publicKeyJwk, addedAt: "2026-01-01T00:00:00.000Z" },
   ]));
 }
-function knowRoster(devices) {
-  localStorage.setItem(ROSTER_KEY, JSON.stringify({
-    [guardianPhone.deviceId]: {
-      devices: devices.map((d) => ({ deviceId: d.deviceId, publicKeyJwk: d.publicKeyJwk, isMain: false, updatedAt: "2026-01-01T00:00:00.000Z" })),
-      updatedAt: "2026-01-01T00:00:00.000Z",
-    },
-  }));
-}
+// 4456bc: only a PROVEN list counts — the guardian's list arrives the app's way.
+const { proveRoster } = await import("./harness/prove-roster.mjs");
 
 const FSK_KEY = "aregoland_fsk";
 
 // 1) Below 12, key known, socket open → sealed, per device, nothing in the clear.
 beDevice(child, [guardianPhone.deviceId]);
 knowGuardianPhone();
-knowRoster([guardianPhone, guardianPc]);
+ok(await proveRoster(guardianPhone, [guardianPc]) === true, "the guardian's proven list is taken in");
 localStorage.setItem(FSK_KEY, JSON.stringify({ level: 6 }));
 attachWs(true);
 ok(await sendChildProfileEditLive("Mausi") === true, "FSK 6: the edit goes out");

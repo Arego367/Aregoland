@@ -61,6 +61,7 @@ const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } = a
 const { saveFsk } = await import("../src/app/auth/fsk.ts");
 const outbox = await import("../src/app/lib/guardian-relay-outbox.ts");
 const krypto = await import("../src/app/lib/guardian-relay-crypto.ts");
+const { proveRoster } = await import("./harness/prove-roster.mjs");
 
 async function device(name) {
   const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(await generateIdentityKeyPair());
@@ -74,21 +75,31 @@ const TABLET = await device("Papa Tablet");
 // A key that is no P-256 point: the seal for this device throws.
 const BROKEN = { ...TABLET.publicKeyJwk, x: TABLET.publicKeyJwk.y, y: TABLET.publicKeyJwk.x };
 
-function asMia(tabletKey) {
+// 4456bc: the reports go only to PROVEN guardian devices, and a proven list
+// carries only keys that are their devices' own. The device the child cannot
+// seal for is therefore the tablet known as a second guardian by a key that is
+// not its own (BROKEN); with a usable key it stands on Papa's proven list.
+async function asMia(tabletKey) {
   store.clear();
-  store.set("aregoland_identity", JSON.stringify({ ...MIA, is_child: true, guardians: [PAPA.deviceId], guardian_confirmed: true }));
+  const broken = tabletKey === BROKEN;
+  store.set("aregoland_identity", JSON.stringify({ ...MIA, is_child: true, guardians: broken ? [PAPA.deviceId, TABLET.deviceId] : [PAPA.deviceId], guardian_confirmed: true }));
   saveFsk({ level: 6, verified: true, verifiedAt: "2026-01-01T00:00:00.000Z", method: "parent" });
-  store.set("aregoland_contacts", JSON.stringify([{ deviceId: PAPA.deviceId, displayName: "Papa", publicKeyJwk: PAPA.publicKeyJwk }]));
-  setTablet(tabletKey);
+  contacts(broken);
+  if (!broken) await setTablet();
 }
 
-function setTablet(tabletKey) {
-  store.set("aregoland_contact_device_rosters", JSON.stringify({
-    [PAPA.deviceId]: { devices: [
-      { deviceId: PAPA.deviceId, publicKeyJwk: PAPA.publicKeyJwk },
-      { deviceId: TABLET.deviceId, publicKeyJwk: tabletKey },
-    ] },
-  }));
+function contacts(broken) {
+  store.set("aregoland_contacts", JSON.stringify([
+    { deviceId: PAPA.deviceId, displayName: "Papa", publicKeyJwk: PAPA.publicKeyJwk },
+    ...(broken ? [{ deviceId: TABLET.deviceId, displayName: "Papa Tablet", publicKeyJwk: BROKEN }] : []),
+  ]));
+}
+
+/** The tablet with its own key, on Papa's proven list — the queue stays as it is. */
+async function setTablet() {
+  store.set("aregoland_identity", JSON.stringify({ ...MIA, is_child: true, guardians: [PAPA.deviceId], guardian_confirmed: true }));
+  contacts(false);
+  buehne(await proveRoster(PAPA, [TABLET]) === true, "Papa's proven list is taken in");
 }
 
 async function flush() {
@@ -100,7 +111,7 @@ async function flush() {
 }
 
 // 1
-asMia(BROKEN);
+await asMia(BROKEN);
 const recipients = krypto.guardianRecipients();
 buehne(recipients.length === 2, "two guardian devices known to the child");
 const out = await krypto.sealForRecipients(recipients, { t: "probe" });
@@ -116,14 +127,14 @@ ok(JSON.stringify(entry()?.unsealedFor) === JSON.stringify([TABLET.deviceId]), "
 ok(outbox.guardianRelayWaiting(entry().relayId)?.unsealed === 1, "2 guardianRelayWaiting reports one device without an envelope");
 
 // 3
-setTablet(TABLET.publicKeyJwk);
+await setTablet();
 const second = await flush();
 ok(second.length === 1 && second[0].sealed.length === 2, "3 with a usable key the next flush reaches both devices");
 ok(entry()?.unsealedFor === undefined, "3 the name is cleared once every device has its envelope");
 ok(outbox.guardianRelayWaiting(entry().relayId)?.unsealed === 0, "3 guardianRelayWaiting reports none missing");
 
 // 4
-asMia(BROKEN);
+await asMia(BROKEN);
 ok(await outbox.enqueueSealedGuardianRelay(
   { t: "contact_scan_request", from_device_id: "fremd-1" },
   { t: "contact_scan_request", from_device_id: "fremd-1", from_display_name: "Fremd" },

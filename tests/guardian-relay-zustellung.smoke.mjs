@@ -164,6 +164,7 @@ const relay = await import("../src/app/lib/guardian-relay-outbox.ts");
 const { openGuardianRelay } = await import("../src/app/lib/guardian-relay-crypto.ts");
 const { requestSpaceJoinApproval, notifyGuardiansIfChildCloudService } = await import("../src/app/lib/parent-inbox.ts");
 const { getContactDevices } = await import("../src/app/lib/contact-device-rosters.ts");
+const { proveRoster } = await import("./harness/prove-roster.mjs");
 const { setSessionToken, clearSessionToken, getSessionToken } = await import("../src/app/auth/session-token.ts");
 const { ensureEudiHashRegistered } = await import("../src/app/auth/identity.ts");
 
@@ -378,16 +379,20 @@ class GuardianDevice {
 /** Das Kind: das echte Modul in diesem Prozess, seine Leitung zum echten Server. */
 class Child {
   constructor(keys) { this.keys = keys; this.ws = null; }
-  becomeThisDevice(guardianIds, contacts, rosters = {}) {
+  async becomeThisDevice(guardianIds, contacts, rosters = {}) {
     store.clear();
     localStorage.setItem("aregoland_identity", JSON.stringify({ ...this.keys.identity, guardians: guardianIds }));
     localStorage.setItem("aregoland_contacts", JSON.stringify(contacts.map((g) => ({
       deviceId: g.keys.id, displayName: g.name, publicKeyJwk: g.keys.jwk, addedAt: "2026-01-01T00:00:00.000Z",
     }))));
-    this.setRosters(rosters);
+    await this.setRosters(rosters);
     relay.resetGuardianRelayOnlineState();
   }
-  setRosters(rosters) {
+  /**
+   * 4456bc: the reports go only to PROVEN guardian devices — a list with more
+   * than its owner's own device arrives the app's way (`./harness/prove-roster.mjs`).
+   */
+  async setRosters(rosters) {
     const out = {};
     for (const [owner, devices] of Object.entries(rosters)) {
       out[owner] = {
@@ -396,6 +401,11 @@ class Child {
       };
     }
     localStorage.setItem("aregoland_contact_device_rosters", JSON.stringify(out));
+    for (const [owner, devices] of Object.entries(rosters)) {
+      const main = devices.find((d) => d.keys.id === owner);
+      const others = devices.filter((d) => d.keys.id !== owner);
+      if (main && others.length) await proveRoster(main.keys.identity, others.map((d) => d.keys.identity));
+    }
   }
   /** Verbinden wie die App: versteckt, Verwalter beobachten, eigene Inbox, Stand an die Warteschlange. */
   async connect(watchIds) {
@@ -474,7 +484,7 @@ try {
     const child = new Child(await makeKeys());
     await k.up();
     await linkChild(child.keys, k.keys);
-    child.becomeThisDevice([k.keys.id], [k], { [k.keys.id]: [k] });
+    await child.becomeThisDevice([k.keys.id], [k], { [k.keys.id]: [k] });
     const seen = await child.connect([k.keys.id]);
     ok(seen.includes(k.keys.id), "Fall 8: Momentaufnahme zeigt das Verwalter-Gerät online");
     await k.down();                                   // offline — das Kind erfährt nichts
@@ -507,7 +517,7 @@ try {
     const child = new Child(await makeKeys());
     await k.up();
     await linkChild(child.keys, k.keys);
-    child.becomeThisDevice([k.keys.id], [k], { [k.keys.id]: [k] });
+    await child.becomeThisDevice([k.keys.id], [k], { [k.keys.id]: [k] });
     await child.connect([k.keys.id]);
     await k.down();
     requestSpaceJoinApproval(JOIN);
@@ -535,7 +545,7 @@ try {
     const child = new Child(await makeKeys());
     await k.up();
     await linkChild(child.keys, k.keys);
-    child.becomeThisDevice([k.keys.id], [k], { [k.keys.id]: [k] });
+    await child.becomeThisDevice([k.keys.id], [k], { [k.keys.id]: [k] });
     await child.connect([k.keys.id]);
     wakes.length = 0;
     requestSpaceJoinApproval(JOIN);
@@ -558,7 +568,7 @@ try {
     await a.up();
     await b.up();
     await linkChild(child.keys, a.keys);
-    child.becomeThisDevice([a.keys.id], [a], { [a.keys.id]: [a, b] });
+    await child.becomeThisDevice([a.keys.id], [a], { [a.keys.id]: [a, b] });
     const seen = await child.connect([a.keys.id, b.keys.id]);
     ok(seen.includes(a.keys.id) && seen.includes(b.keys.id), "Fall 1: Momentaufnahme zeigt beide Geräte online");
     await b.down();
@@ -585,7 +595,7 @@ try {
     await q.up();
     await linkChild(child.keys, p.keys);
     await linkChild(child.keys, q.keys, p.keys);
-    child.becomeThisDevice([p.keys.id, q.keys.id], [p, q], { [p.keys.id]: [p], [q.keys.id]: [q] });
+    await child.becomeThisDevice([p.keys.id, q.keys.id], [p, q], { [p.keys.id]: [p], [q.keys.id]: [q] });
     const seen = await child.connect([p.keys.id, q.keys.id]);
     ok(seen.includes(p.keys.id) && seen.includes(q.keys.id), "Fall 4: Momentaufnahme zeigt beide Verwalter online");
     await q.down();
@@ -613,7 +623,7 @@ try {
     await a.up();
     await b.up();
     await linkChild(child.keys, a.keys);
-    child.becomeThisDevice([a.keys.id], [a], {});     // B dem Kind noch unbekannt
+    await child.becomeThisDevice([a.keys.id], [a], {});     // B dem Kind noch unbekannt
     await child.connect([a.keys.id, b.keys.id]);
     requestSpaceJoinApproval(JOIN);
     await relay.flushGuardianRelayOutbox();
@@ -622,7 +632,7 @@ try {
     ok(await until(() => child.queue()[0]?.deliveredTo.includes(a.keys.id)), "Fall 6: A hat quittiert, Liste unvollständig → liegt");
     await sleep(ACK_WAIT + 200);
     await b.down();                                   // B geht offline …
-    child.setRosters({ [a.keys.id]: [a, b] });        // … dann kommt die Geräte-Liste
+    await child.setRosters({ [a.keys.id]: [a, b] });        // … dann kommt die Geräte-Liste
     await relay.flushGuardianRelayOutbox();           // Auslöser wie in use-p2p-handlers.ts
     // Fixed wait on purpose: absence check — nothing may reach B in this window.
     await sleep(300);
@@ -645,7 +655,7 @@ try {
     const child = new Child(await makeKeys());
     await k.up();
     await linkChild(child.keys, k.keys);
-    child.becomeThisDevice([k.keys.id], [k], { [k.keys.id]: [k] });
+    await child.becomeThisDevice([k.keys.id], [k], { [k.keys.id]: [k] });
     await child.connect([k.keys.id]);
     await k.down();
     requestSpaceJoinApproval(JOIN);
@@ -672,7 +682,7 @@ try {
     const child = new Child(await makeKeys());
     await a.up();
     await linkChild(child.keys, a.keys);
-    child.becomeThisDevice([a.keys.id], [a], { [a.keys.id]: [a, b] });
+    await child.becomeThisDevice([a.keys.id], [a], { [a.keys.id]: [a, b] });
     const seen = await child.connect([a.keys.id, b.keys.id]);
     ok(seen.includes(a.keys.id) && !seen.includes(b.keys.id), "Kontrolle 3: frischer Stand zeigt B offline");
     wakes.length = 0;
@@ -699,7 +709,7 @@ try {
     const child = new Child(await makeKeys());
     await a.up();
     await linkChild(child.keys, a.keys);
-    child.becomeThisDevice([a.keys.id], [a], { [a.keys.id]: [a, b] });
+    await child.becomeThisDevice([a.keys.id], [a], { [a.keys.id]: [a, b] });
     await child.connect([a.keys.id, b.keys.id]);
     requestSpaceJoinApproval(JOIN);
     await relay.flushGuardianRelayOutbox();
@@ -732,7 +742,7 @@ try {
     const child = new Child(await makeKeys());
     await a.up();
     await linkChild(child.keys, a.keys);
-    child.becomeThisDevice([a.keys.id], [a], { [a.keys.id]: [a] });   // die Liste kennt NUR A
+    await child.becomeThisDevice([a.keys.id], [a], { [a.keys.id]: [a] });   // die Liste kennt NUR A
     await child.connect([a.keys.id]);
 
     // Der Verwalter koppelt sein zweites Gerät, während das Kind verbunden ist —
@@ -764,7 +774,7 @@ try {
 
     // Und sie erreicht B, sobald das Kind B kennt — die Geräte-Liste kommt über
     // die P2P-Linie, hier wie in Fall 6 als Auslöser gesetzt.
-    child.setRosters({ [a.keys.id]: [a, b] });
+    await child.setRosters({ [a.keys.id]: [a, b] });
     await relay.flushGuardianRelayOutbox();
     // Fixed wait on purpose: absence check — nothing may reach B in this window.
     await sleep(300);
@@ -801,7 +811,7 @@ try {
     const child = new Child(await makeKeys());
     await a.up();
     await linkChild(child.keys, a.keys);
-    child.becomeThisDevice([a.keys.id], [a], { [a.keys.id]: [a] });
+    await child.becomeThisDevice([a.keys.id], [a], { [a.keys.id]: [a] });
     await child.connect([a.keys.id]);
 
     ok((await post("/identity/link", await signIdentityLink(b.keys, hash))).status === 200,
@@ -827,7 +837,7 @@ try {
 
     // Jetzt holt der Geräte-Abgleich auf, und A teilt seine Liste mit dem Kind.
     a.account = [a, b];
-    child.setRosters({ [a.keys.id]: [a, b] });
+    await child.setRosters({ [a.keys.id]: [a, b] });
     await b.comeBack(child.keys.id);
     ok(await until(() => b.envelopes.length > 0), "Fall 11b: B bekommt sie, sobald das Kind es kennt");
     await b.openAndAck();
@@ -867,7 +877,7 @@ try {
       const child = new Child(await makeKeys());
       await a.up();
       await linkChild(child.keys, a.keys);
-      child.becomeThisDevice([a.keys.id], [a], { [a.keys.id]: [a] });
+      await child.becomeThisDevice([a.keys.id], [a], { [a.keys.id]: [a] });
       await child.connect([a.keys.id]);
       await post("/identity/link", await signIdentityLink(b.keys, hash));
       await b.up();
@@ -909,7 +919,7 @@ try {
     const child = new Child(await makeKeys());
     await a.up();
     await linkChild(child.keys, a.keys);
-    child.becomeThisDevice([a.keys.id], [a], { [a.keys.id]: [a] });
+    await child.becomeThisDevice([a.keys.id], [a], { [a.keys.id]: [a] });
     await child.connect([a.keys.id]);
     requestSpaceJoinApproval(JOIN);
     await relay.flushGuardianRelayOutbox();
@@ -959,7 +969,7 @@ try {
     const child = new Child(await makeKeys());
     await a.up();
     await linkChild(child.keys, a.keys);
-    child.becomeThisDevice([a.keys.id], [a], { [a.keys.id]: [a] });
+    await child.becomeThisDevice([a.keys.id], [a], { [a.keys.id]: [a] });
     await child.connect([a.keys.id]);
 
     // Hinter der Fehlerseite: die Nachmeldung laeuft, und sie muss trotzdem

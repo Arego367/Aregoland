@@ -116,8 +116,8 @@ function ok(cond, msg) {
 async function makeDevice() {
   const pair = await generateIdentityKeyPair();
   const deviceId = await deriveDeviceId(pair.publicKey);
-  const { publicKeyJwk } = await exportKeyPairAsJWK(pair);
-  return { deviceId, publicKeyJwk };
+  const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(pair);
+  return { deviceId, publicKeyJwk, privateKeyJwk };
 }
 
 const HASH = "c0ffee".padEnd(64, "0");
@@ -168,14 +168,10 @@ const malloryZweit = await makeDevice();
  */
 async function malloryAusstatten() {
   storeLearnedIdentityKey(mallory.deviceId, mallory.publicKeyJwk);
-  await saveContactRoster(mallory.deviceId, {
-    updatedAt: new Date().toISOString(),
-    devices: [
-      { deviceId: mallory.deviceId, publicKeyJwk: mallory.publicKeyJwk, isMain: true },
-      { deviceId: malloryZweit.deviceId, publicKeyJwk: malloryZweit.publicKeyJwk },
-    ],
-  });
+  // 4456bc: only a PROVEN list counts — Mallory's genuine list, proven the app's way.
+  await proveRoster(mallory, [malloryZweit]);
 }
+const { proveRoster } = await import("./harness/prove-roster.mjs");
 
 // ── Kontrolle: kann dieser Aufbau den Schaden überhaupt herstellen? ──────────
 // Ein „ist kein Empfänger" belegt nur dann etwas, wenn derselbe Aufbau ihn bei

@@ -12,9 +12,7 @@
       "gone": [],
       "guardians": [
         {
-          "devices": [
-            "<phone>"
-          ],
+          "devices": [],
           "id": "<phone>"
         }
       ],
@@ -44,9 +42,7 @@
       "gone": [],
       "guardians": [
         {
-          "devices": [
-            "<phone>"
-          ],
+          "devices": [],
           "id": "<phone>"
         }
       ],
@@ -62,7 +58,7 @@
         "<phone>"
       ],
       "ret": "stored",
-      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[]}]",
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"36328c4f4dec93a0ea7f5573\",\"deliveredTo\":[]}]",
       "timers": [
         15000,
         250
@@ -81,9 +77,7 @@
       ],
       "guardians": [
         {
-          "devices": [
-            "<phone>"
-          ],
+          "devices": [],
           "id": "<phone>"
         }
       ],
@@ -99,7 +93,7 @@
         "<phone>"
       ],
       "ret": "stored",
-      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[]},{\"key\":\"fsk_request\",\"payload\":{\"t\":\"fsk_request\",\"level\":12},\"createdAt\":1793548800000,\"relayId\":\"4ee2fcb327c797e0192e0dad\",\"deliveredTo\":[]}]",
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"36328c4f4dec93a0ea7f5573\",\"deliveredTo\":[]},{\"key\":\"fsk_request\",\"payload\":{\"t\":\"fsk_request\",\"level\":12},\"createdAt\":1793548800000,\"relayId\":\"a20aa7dcc04a83f1db50abb9\",\"deliveredTo\":[]}]",
       "timers": [
         15000,
         250,
@@ -121,9 +115,7 @@
       ],
       "guardians": [
         {
-          "devices": [
-            "<phone>"
-          ],
+          "devices": [],
           "id": "<phone>"
         }
       ],
@@ -139,7 +131,7 @@
         "<phone>"
       ],
       "ret": null,
-      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"36328c4f4dec93a0ea7f5573\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
       "timers": [
         15000,
         250,
@@ -164,9 +156,7 @@
       ],
       "guardians": [
         {
-          "devices": [
-            "<phone>"
-          ],
+          "devices": [],
           "id": "<phone>"
         }
       ],
@@ -185,7 +175,7 @@
       ],
       "reconnected": false,
       "ret": null,
-      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"36328c4f4dec93a0ea7f5573\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
       "timers": [
         15000,
         250,
@@ -209,9 +199,7 @@
       ],
       "guardians": [
         {
-          "devices": [
-            "<phone>"
-          ],
+          "devices": [],
           "id": "<phone>"
         }
       ],
@@ -225,7 +213,7 @@
         "<phone>"
       ],
       "ret": null,
-      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"36328c4f4dec93a0ea7f5573\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
       "timers": [
         15000,
         250,
@@ -248,9 +236,7 @@
       ],
       "guardians": [
         {
-          "devices": [
-            "<phone>"
-          ],
+          "devices": [],
           "id": "<phone>"
         }
       ],
@@ -264,7 +250,7 @@
         "<phone>"
       ],
       "ret": null,
-      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"36328c4f4dec93a0ea7f5573\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
       "timers": [
         15000,
         250,
@@ -287,9 +273,7 @@
       ],
       "guardians": [
         {
-          "devices": [
-            "<phone>"
-          ],
+          "devices": [],
           "id": "<phone>"
         }
       ],
@@ -303,7 +287,7 @@
         "<phone>"
       ],
       "ret": null,
-      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"36328c4f4dec93a0ea7f5573\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
       "timers": [],
       "wakes": []
     },
@@ -322,9 +306,7 @@
       ],
       "guardians": [
         {
-          "devices": [
-            "<phone>"
-          ],
+          "devices": [],
           "id": "<phone>"
         }
       ],
@@ -340,7 +322,7 @@
         "<phone>"
       ],
       "ret": null,
-      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"36328c4f4dec93a0ea7f5573\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
       "timers": [
         250,
         12000
@@ -359,9 +341,7 @@
       ],
       "guardians": [
         {
-          "devices": [
-            "<phone>"
-          ],
+          "devices": [],
           "id": "<phone>"
         }
       ],
@@ -375,7 +355,7 @@
         "<phone>"
       ],
       "ret": null,
-      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"36328c4f4dec93a0ea7f5573\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
       "timers": [],
       "wakes": []
     },
@@ -393,9 +373,7 @@
       ],
       "guardians": [
         {
-          "devices": [
-            "<phone>"
-          ],
+          "devices": [],
           "id": "<phone>"
         }
       ],
@@ -414,7 +392,7 @@
       ],
       "reconnected": true,
       "ret": null,
-      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"36328c4f4dec93a0ea7f5573\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
       "timers": [
         250,
         12000
@@ -435,9 +413,7 @@
       ],
       "guardians": [
         {
-          "devices": [
-            "<phone>"
-          ],
+          "devices": [],
           "id": "<phone>"
         }
       ],
@@ -453,7 +429,7 @@
         "<phone>"
       ],
       "ret": null,
-      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"36328c4f4dec93a0ea7f5573\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
       "timers": [
         250,
         12000,
@@ -474,9 +450,7 @@
       ],
       "guardians": [
         {
-          "devices": [
-            "<phone>"
-          ],
+          "devices": [],
           "id": "<phone>"
         }
       ],
@@ -490,7 +464,7 @@
         "<phone>"
       ],
       "ret": null,
-      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"36328c4f4dec93a0ea7f5573\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
       "timers": [
         250,
         12000,
@@ -511,9 +485,7 @@
       ],
       "guardians": [
         {
-          "devices": [
-            "<phone>"
-          ],
+          "devices": [],
           "id": "<phone>"
         }
       ],
@@ -527,7 +499,7 @@
         "<phone>"
       ],
       "ret": null,
-      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"36328c4f4dec93a0ea7f5573\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
       "timers": [
         250,
         12000,
@@ -548,9 +520,7 @@
       ],
       "guardians": [
         {
-          "devices": [
-            "<phone>"
-          ],
+          "devices": [],
           "id": "<phone>"
         }
       ],
@@ -564,7 +534,7 @@
         "<phone>"
       ],
       "ret": null,
-      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"36328c4f4dec93a0ea7f5573\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
       "timers": [
         250,
         12000,
@@ -586,9 +556,7 @@
       ],
       "guardians": [
         {
-          "devices": [
-            "<phone>"
-          ],
+          "devices": [],
           "id": "<phone>"
         }
       ],
@@ -602,7 +570,7 @@
         "<phone>"
       ],
       "ret": null,
-      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"36328c4f4dec93a0ea7f5573\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
       "timers": [
         250,
         12000,
@@ -624,9 +592,7 @@
       ],
       "guardians": [
         {
-          "devices": [
-            "<phone>"
-          ],
+          "devices": [],
           "id": "<phone>"
         }
       ],
@@ -640,7 +606,7 @@
         "<phone>"
       ],
       "ret": null,
-      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"36328c4f4dec93a0ea7f5573\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
       "timers": [
         250,
         12000,
@@ -664,9 +630,7 @@
       ],
       "guardians": [
         {
-          "devices": [
-            "<phone>"
-          ],
+          "devices": [],
           "id": "<phone>"
         }
       ],
@@ -682,7 +646,7 @@
         "<phone>"
       ],
       "ret": null,
-      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"36328c4f4dec93a0ea7f5573\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
       "timers": [
         250,
         12000
@@ -701,9 +665,7 @@
       ],
       "guardians": [
         {
-          "devices": [
-            "<phone>"
-          ],
+          "devices": [],
           "id": "<phone>"
         }
       ],
@@ -716,8 +678,8 @@
       "recipients": [
         "<phone>"
       ],
-      "ret": null,
-      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "ret": true,
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"36328c4f4dec93a0ea7f5573\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
       "timers": [
         250,
         12000
@@ -755,7 +717,7 @@
         "<pc>"
       ],
       "ret": null,
-      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]},{\"key\":\"space_join_request:s9\",\"payload\":{\"t\":\"space_join_request\",\"space_id\":\"s9\"},\"createdAt\":1793548815500,\"relayId\":\"r-gone\",\"deliveredTo\":[],\"sealed\":[\"x\"],\"sealedFor\":[\"GONE-DEVICE\"]}]",
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"36328c4f4dec93a0ea7f5573\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]},{\"key\":\"space_join_request:s9\",\"payload\":{\"t\":\"space_join_request\",\"space_id\":\"s9\"},\"createdAt\":1793548815500,\"relayId\":\"r-gone\",\"deliveredTo\":[],\"sealed\":[\"x\"],\"sealedFor\":[\"GONE-DEVICE\"]}]",
       "timers": [
         250,
         12000
@@ -794,7 +756,7 @@
         "<pc>"
       ],
       "ret": null,
-      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]},{\"key\":\"space_join_request:s9\",\"payload\":{\"t\":\"space_join_request\",\"space_id\":\"s9\"},\"createdAt\":1793548815500,\"relayId\":\"r-gone\",\"deliveredTo\":[],\"sealed\":[\"x\"],\"sealedFor\":[\"GONE-DEVICE\"]}]",
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"36328c4f4dec93a0ea7f5573\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]},{\"key\":\"space_join_request:s9\",\"payload\":{\"t\":\"space_join_request\",\"space_id\":\"s9\"},\"createdAt\":1793548815500,\"relayId\":\"r-gone\",\"deliveredTo\":[],\"sealed\":[\"x\"],\"sealedFor\":[\"GONE-DEVICE\"]}]",
       "timers": [
         250,
         12000
@@ -866,7 +828,7 @@
           "id": "<phone>"
         }
       ],
-      "label": "pc with a broken key",
+      "label": "a guardian with a broken key",
       "now": 1793548815500,
       "op": "roster",
       "open": true,
@@ -887,11 +849,12 @@
     },
     {
       "broken": [
-        "<pc>"
+        "G-LOST"
       ],
       "current": [
         "<phone>",
-        "<pc>"
+        "<pc>",
+        "G-LOST"
       ],
       "error": null,
       "frames": [],
@@ -903,6 +866,10 @@
             "<pc>"
           ],
           "id": "<phone>"
+        },
+        {
+          "devices": [],
+          "id": "G-LOST"
         }
       ],
       "label": "join request",
@@ -915,10 +882,11 @@
       "pulls": [],
       "recipients": [
         "<phone>",
-        "<pc>"
+        "<pc>",
+        "G-LOST"
       ],
       "ret": "stored",
-      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[]}]",
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"d0dee0a43bbddb75c52db94f\",\"deliveredTo\":[]}]",
       "timers": [
         250,
         12000,
@@ -930,11 +898,12 @@
     {
       "anyBack": true,
       "broken": [
-        "<pc>"
+        "G-LOST"
       ],
       "current": [
         "<phone>",
-        "<pc>"
+        "<pc>",
+        "G-LOST"
       ],
       "error": null,
       "frames": [],
@@ -948,6 +917,10 @@
             "<pc>"
           ],
           "id": "<phone>"
+        },
+        {
+          "devices": [],
+          "id": "G-LOST"
         }
       ],
       "label": "one key broken",
@@ -955,15 +928,16 @@
       "op": "flush",
       "open": true,
       "probe": [
-        "group_join_request  seal_failed · 1/2"
+        "group_join_request  seal_failed · 2/3"
       ],
       "pulls": [],
       "recipients": [
         "<phone>",
-        "<pc>"
+        "<pc>",
+        "G-LOST"
       ],
       "ret": null,
-      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"unsealedFor\":[\"<pc>\"]}]",
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"d0dee0a43bbddb75c52db94f\",\"deliveredTo\":[],\"unsealedFor\":[\"G-LOST\"],\"wokenFor\":[\"G-LOST\"]}]",
       "timers": [
         250,
         12000,
@@ -971,15 +945,18 @@
         250,
         250
       ],
-      "wakes": []
+      "wakes": [
+        "/push/wakeup → G-LOST"
+      ]
     },
     {
       "broken": [
-        "<pc>"
+        "G-LOST"
       ],
       "current": [
         "<phone>",
-        "<pc>"
+        "<pc>",
+        "G-LOST"
       ],
       "error": null,
       "frames": [],
@@ -993,9 +970,13 @@
             "<pc>"
           ],
           "id": "<phone>"
+        },
+        {
+          "devices": [],
+          "id": "G-LOST"
         }
       ],
-      "label": "pc fixed",
+      "label": "the broken guardian gone",
       "now": 1793548815500,
       "op": "roster",
       "open": true,
@@ -1003,10 +984,11 @@
       "pulls": [],
       "recipients": [
         "<phone>",
-        "<pc>"
+        "<pc>",
+        "G-LOST"
       ],
       "ret": null,
-      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"unsealedFor\":[\"<pc>\"]}]",
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"d0dee0a43bbddb75c52db94f\",\"deliveredTo\":[],\"unsealedFor\":[\"G-LOST\"],\"wokenFor\":[\"G-LOST\"]}]",
       "timers": [
         250,
         12000,
@@ -1052,7 +1034,7 @@
         "<pc>"
       ],
       "ret": null,
-      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[]}]",
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"d0dee0a43bbddb75c52db94f\",\"deliveredTo\":[],\"wokenFor\":[\"G-LOST\"]}]",
       "timers": [
         250,
         12000,
@@ -1095,7 +1077,7 @@
         "<pc>"
       ],
       "ret": null,
-      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[]}]",
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"d0dee0a43bbddb75c52db94f\",\"deliveredTo\":[],\"wokenFor\":[\"G-LOST\"]}]",
       "timers": [
         250,
         12000,
@@ -1138,7 +1120,7 @@
         "<pc>"
       ],
       "ret": null,
-      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[]}]",
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"d0dee0a43bbddb75c52db94f\",\"deliveredTo\":[],\"wokenFor\":[\"G-LOST\"]}]",
       "timers": [
         250,
         12000,
@@ -1181,7 +1163,7 @@
         "<pc>"
       ],
       "ret": null,
-      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\",\"<pc>\"]}]",
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"d0dee0a43bbddb75c52db94f\",\"deliveredTo\":[],\"wokenFor\":[\"G-LOST\",\"<phone>\",\"<pc>\"]}]",
       "timers": [],
       "wakes": [
         "/push/wakeup → <phone>",
@@ -1220,7 +1202,7 @@
         "<pc>"
       ],
       "ret": null,
-      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\",\"<pc>\"]}]",
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"d0dee0a43bbddb75c52db94f\",\"deliveredTo\":[],\"wokenFor\":[\"G-LOST\",\"<phone>\",\"<pc>\"]}]",
       "timers": [],
       "wakes": []
     },
@@ -1255,7 +1237,7 @@
         "<pc>"
       ],
       "ret": null,
-      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\",\"<pc>\"]}]",
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"d0dee0a43bbddb75c52db94f\",\"deliveredTo\":[],\"wokenFor\":[\"G-LOST\",\"<phone>\",\"<pc>\"]}]",
       "timers": [],
       "wakes": []
     },
@@ -1297,7 +1279,7 @@
         "phone",
         "pc"
       ],
-      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\",\"<pc>\"]}]",
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"d0dee0a43bbddb75c52db94f\",\"deliveredTo\":[],\"wokenFor\":[\"G-LOST\",\"<phone>\",\"<pc>\"]}]",
       "timers": [],
       "wakes": []
     },
@@ -1332,7 +1314,7 @@
         "<pc>"
       ],
       "ret": [],
-      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\",\"<pc>\"]}]",
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"d0dee0a43bbddb75c52db94f\",\"deliveredTo\":[],\"wokenFor\":[\"G-LOST\",\"<phone>\",\"<pc>\"]}]",
       "timers": [],
       "wakes": []
     },
@@ -1375,7 +1357,7 @@
         "pc",
         "NEW"
       ],
-      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\",\"<pc>\"]}]",
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"d0dee0a43bbddb75c52db94f\",\"deliveredTo\":[],\"wokenFor\":[\"G-LOST\",\"<phone>\",\"<pc>\"]}]",
       "timers": [],
       "wakes": []
     },
@@ -1410,7 +1392,7 @@
         "<pc>"
       ],
       "ret": [],
-      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\",\"<pc>\"]}]",
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"d0dee0a43bbddb75c52db94f\",\"deliveredTo\":[],\"wokenFor\":[\"G-LOST\",\"<phone>\",\"<pc>\"]}]",
       "timers": [],
       "wakes": []
     },
@@ -1445,7 +1427,7 @@
         "<pc>"
       ],
       "ret": [],
-      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\",\"<pc>\"]}]",
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"d0dee0a43bbddb75c52db94f\",\"deliveredTo\":[],\"wokenFor\":[\"G-LOST\",\"<phone>\",\"<pc>\"]}]",
       "timers": [],
       "wakes": []
     },
@@ -1482,7 +1464,7 @@
         "<pc>"
       ],
       "ret": true,
-      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\",\"<pc>\"]}]",
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"d0dee0a43bbddb75c52db94f\",\"deliveredTo\":[],\"wokenFor\":[\"G-LOST\",\"<phone>\",\"<pc>\"]}]",
       "timers": [],
       "wakes": []
     },
@@ -1519,7 +1501,7 @@
         "<pc>"
       ],
       "ret": true,
-      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\",\"<pc>\"]}]",
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"d0dee0a43bbddb75c52db94f\",\"deliveredTo\":[],\"wokenFor\":[\"G-LOST\",\"<phone>\",\"<pc>\"]}]",
       "timers": [],
       "wakes": []
     },
@@ -1554,7 +1536,7 @@
         "<pc>"
       ],
       "ret": null,
-      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\",\"<pc>\"]}]",
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"d0dee0a43bbddb75c52db94f\",\"deliveredTo\":[],\"wokenFor\":[\"G-LOST\",\"<phone>\",\"<pc>\"]}]",
       "timers": [],
       "wakes": []
     },
@@ -1589,7 +1571,7 @@
         "<pc>"
       ],
       "ret": false,
-      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\",\"<pc>\"]}]",
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"d0dee0a43bbddb75c52db94f\",\"deliveredTo\":[],\"wokenFor\":[\"G-LOST\",\"<phone>\",\"<pc>\"]}]",
       "timers": [],
       "wakes": []
     },
@@ -1624,7 +1606,7 @@
         "<pc>"
       ],
       "ret": null,
-      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\",\"<pc>\"]}]",
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"d0dee0a43bbddb75c52db94f\",\"deliveredTo\":[],\"wokenFor\":[\"G-LOST\",\"<phone>\",\"<pc>\"]}]",
       "timers": [],
       "wakes": []
     },

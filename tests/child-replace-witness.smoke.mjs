@@ -170,11 +170,12 @@ async function ersetzen(serverMeldet) {
 }
 
 /** Auf dem Ersatzgerät: die Geräte-Liste eines Menschen kennen, wie im Deckblatt. */
+// 4456bc: only a PROVEN list counts — it arrives the app's way (a genuine list, nothing forged).
+const { proveRoster } = await import("./harness/prove-roster.mjs");
 async function geraeteBekannt(person, zweit) {
   storeLearnedIdentityKey(person.deviceId, person.publicKeyJwk);
-  const devices = [{ deviceId: person.deviceId, publicKeyJwk: person.publicKeyJwk, isMain: true }];
-  if (zweit) devices.push({ deviceId: zweit.deviceId, publicKeyJwk: zweit.publicKeyJwk });
-  await saveContactRoster(person.deviceId, { updatedAt: new Date().toISOString(), devices });
+  if (zweit) await proveRoster(person, [zweit]);
+  else await saveContactRoster(person.deviceId, { updatedAt: new Date().toISOString(), devices: [{ deviceId: person.deviceId, publicKeyJwk: person.publicKeyJwk, isMain: true }] });
 }
 
 const empfaenger = () => guardianRecipients().map((r) => r.deviceId);
