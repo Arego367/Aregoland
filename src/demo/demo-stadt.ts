@@ -362,15 +362,16 @@ export interface StadtAufgabe {
   /**
    * 4699al (card 0.1.119): the group it was made in — a group task carries
    * its group and its maker, so a member sees tasks of others in the group
-   * (P138, P145) beside his own.
+   * (P138, P145) beside his own. A device only holds a task it is in
+   * (`mit`): Leonie's Brandt tasks name Jonas so `?demo=jonas` shows them (4960d).
    */
   kreis?: string;
 }
 
 export const STADT_AUFGABEN: StadtAufgabe[] = [
-  { titel: "Zimmer aufräumen", von: "leonie", mit: ["leonie", "paul"], vorTagen: 3, kreis: "brandt" },
+  { titel: "Zimmer aufräumen", von: "leonie", mit: ["leonie", "jonas", "paul"], vorTagen: 3, kreis: "brandt" },
   { titel: "Hausaufgaben Mathe", von: "jonas", mit: ["jonas", "paul"], erledigt: true, vorTagen: 1, kreis: "brandt" },
-  { titel: "Turnbeutel packen", von: "leonie", mit: ["leonie", "ella"], vorTagen: 1, kreis: "brandt" },
+  { titel: "Turnbeutel packen", von: "leonie", mit: ["leonie", "jonas", "ella"], vorTagen: 1, kreis: "brandt" },
   { titel: "Müll rausbringen", von: "jonas", mit: ["jonas", "paul"], vorTagen: 2, kreis: "brandt" },
   { titel: "Fahrradhelm suchen", von: "leonie", mit: ["leonie", "jonas", "ella"], erledigt: true, vorTagen: 2, kreis: "brandt" },
   { titel: "Kuchenrezept an Sabrina schicken", von: "leonie", mit: ["leonie", "sabrina"], vorTagen: 5 },
