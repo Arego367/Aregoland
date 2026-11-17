@@ -1,10 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Check, ChevronRight, Eye, Globe, Flame, GripVertical, Lock, Pencil, Plus, ShieldAlert, Signpost, Store, Tags, Trash2, Users, Utensils } from "lucide-react";
+import { Check, ChevronRight, GripVertical, Lock, Pencil, Signpost, Trash2, Users } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
-import CollapsibleSection from "../CollapsibleSection";
-import SectionTile from "../SectionTile";
-import SettingRow from "../SettingRow";
 import ChoicePills from "../ChoicePills";
 import MultiSelect from "../MultiSelect";
 import TextField from "../TextField";
@@ -23,12 +20,14 @@ import {
 } from "@/app/lib/cooking-settings";
 import { allergenName, mealName, sortName } from "@/app/lib/cooking-labels";
 import { syncMealTimeBlocks } from "@/app/lib/cooking-blocks";
-import { WIKIBOOKS_LICENCE, WIKIBOOKS_SOURCE } from "@/app/lib/recipe-import";
+import { WIKIBOOKS_SOURCE } from "@/app/lib/recipe-import";
 import { DAY_LAYOUT_EVENT, loadDayLayout } from "@/app/lib/day-layout";
 import CalendarSettingsTab from "./CalendarSettingsTab";
 import { MealShareSheet } from "../CookingMealShare";
+import { Group, SwitchRow } from "./SettingsGroup";
 
-// Structure A (0.1.5, 0.1.61): one section open at a time, each with its summary.
+// Structure A (0.1.5, 0.1.61; Fassung 2, 4948f): seven groups, each a head and one
+// card; a gear or filter opens the page scrolled to its group (`initialSection`).
 export type CookingSettingsSection = "meals" | "sorts" | "allergens" | "view" | "sources" | "shops" | "kcal";
 
 interface CookingSettingsTabProps {
@@ -71,7 +70,7 @@ function ListRow({
     setTo(row.times?.to ?? "");
   }, [editing, row.label, row.times?.from, row.times?.to]);
   return (
-    <li ref={setNodeRef} style={{ transform, transition }} className="flex items-center gap-1 rounded-xl border border-line bg-surface-2 pe-1">
+    <li ref={setNodeRef} style={{ transform, transition }} className="flex items-center gap-1 px-1">
       <button
         type="button"
         {...handleProps}
@@ -117,30 +116,30 @@ function ListRow({
   );
 }
 
-/** Add line under a list: field and „+". */
+/** Add line under a list: field and tick (4936). */
 function AddLine({ placeholder, label, onAdd }: { placeholder: string; label: string; onAdd: (name: string) => boolean }) {
   const [value, setValue] = useState("");
   const add = () => {
     if (value.trim() && onAdd(value.trim())) setValue("");
   };
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center gap-1.5 p-3">
       <TextField className="flex-1" size="sm" ariaLabel={label} value={value} onChange={setValue} placeholder={placeholder} onKeyDown={(e) => { if (e.key === "Enter") add(); }} />
-      <Button variant="secondary" size="icon" aria-label={label} disabled={!value.trim()} onClick={add}>
-        <Plus size={18} aria-hidden="true" />
+      <Button size="icon" aria-label={label} disabled={!value.trim()} onClick={add}>
+        <Check size={20} aria-hidden="true" />
       </Button>
     </div>
   );
 }
 
 /**
- * Einstellungen › Kochen (0.1.106): Mahlzeiten, Sorten, Allergien, So siehst du
- * Rezepte, Meine Läden, Kalorien. Every change goes through
- * `updateCookingSettings` and travels to the person's other devices.
+ * Einstellungen › Kochen (0.1.106, 14.2): Mahlzeiten, Sorten, Allergien, So
+ * siehst du Rezepte, Rezeptquellen im Netz, Meine Läden, Kalorien. Every
+ * change goes through `updateCookingSettings` and travels to the person's
+ * other devices.
  */
 export default function CookingSettingsTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, initialSection }: CookingSettingsTabProps) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState<CookingSettingsSection | null>(initialSection ?? "meals");
   const [settings, setSettings] = useState<CookingSettings>(() => loadCookingSettings());
   const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -149,11 +148,12 @@ export default function CookingSettingsTab({ onBack, onOpenProfile, onOpenQRCode
     window.addEventListener(COOKING_SETTINGS_EVENT, reload);
     return () => window.removeEventListener(COOKING_SETTINGS_EVENT, reload);
   }, []);
-  const toggle = (key: CookingSettingsSection) => {
-    setOpen((cur) => (cur === key ? null : key));
-    setEditing(null);
-  };
   const [alltagOpen, setAlltagOpen] = useState(false);
+  // The search („Rezeptquellen wählen") names a group: the page opens scrolled to it (4948f).
+  useEffect(() => {
+    if (!initialSection || alltagOpen) return;
+    document.getElementById(`cooking-settings-${initialSection}`)?.scrollIntoView({ block: "start" });
+  }, [initialSection, alltagOpen]);
   const [sharingMeals, setSharingMeals] = useState(false);
   const [cookingInAlltag, setCookingInAlltag] = useState(() => loadDayLayout().cooking.use);
   useEffect(() => {
@@ -171,7 +171,7 @@ export default function CookingSettingsTab({ onBack, onOpenProfile, onOpenQRCode
     return ok;
   };
 
-  // The signpost (0.1.62): Einstellungen › Alltag with its section „Kochen" open.
+  // The signpost (0.1.62): Einstellungen › Alltag scrolled to its group „Kochen".
   if (alltagOpen) {
     return (
       <CalendarSettingsTab
@@ -194,16 +194,7 @@ export default function CookingSettingsTab({ onBack, onOpenProfile, onOpenQRCode
     else next.name = label;
     return next;
   };
-
-  const lockRow = (
-    <li className="flex items-center gap-1 rounded-xl border border-line bg-surface-2 pe-3">
-      <span className="min-h-[44px] min-w-[36px] flex items-center justify-center text-fg-muted opacity-50" aria-hidden="true">
-        <Lock size={14} />
-      </span>
-      <span className="flex-1 py-2 text-sm font-medium text-fg">{t("cooking.settings.mealAll")}</span>
-      <span className="text-xs text-fg-muted">{t("cooking.staysAlways")}</span>
-    </li>
-  );
+  const groupId = (key: CookingSettingsSection) => `cooking-settings-${key}`;
 
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
@@ -216,73 +207,62 @@ export default function CookingSettingsTab({ onBack, onOpenProfile, onOpenQRCode
         onOpenHelp={onOpenHelp}
       />
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
-        <div className="max-w-lg mx-auto space-y-4">
+        <div className="max-w-lg mx-auto space-y-6">
           <InlineError>{error}</InlineError>
 
-          <CollapsibleSection
-            variant="card"
-            title={t("cooking.settings.mealsTitle")}
-            subtitle={t("cooking.settings.mealsSummary", { count: settings.meals.length })}
-            leading={<SectionTile icon={Utensils} tone="amber" />}
-            isOpen={open === "meals"}
-            onToggle={() => toggle("meals")}
-          >
-            <div className="p-3 space-y-2">
-              <p className="text-xs text-fg-muted">{t("cooking.settings.mealsHint")}</p>
-              <SortableList items={settings.meals.map((m) => m.id)} onReorder={(a, b) => change((s) => ({ ...s, meals: moveItem(s.meals, a, b) }))}>
-                <ul className="space-y-1.5">
-                  {lockRow}
-                  {settings.meals.map((m: CookingMeal, i) => (
-                    <ListRow
-                      key={m.id}
-                      row={mealRows[i]}
-                      withTimes
-                      editing={editing === m.id}
-                      onEdit={() => setEditing(m.id)}
-                      onSave={(name, from, to) => {
-                        const ok = change((s) => ({
-                          ...s,
-                          meals: s.meals.map((x) => (x.id === m.id
-                            ? { ...renamed(x, name.trim(), x.factory ? t(`cooking.meal.${x.factory}`) : null), from, to }
-                            : x)),
-                        }));
-                        if (ok) setEditing(null);
-                      }}
-                      onDelete={() => change((s) => ({ ...s, meals: s.meals.filter((x) => x.id !== m.id) }))}
-                    />
-                  ))}
-                </ul>
-              </SortableList>
-              <AddLine
-                label={t("cooking.settings.mealAdd")}
-                placeholder={t("cooking.settings.mealAddPlaceholder")}
-                onAdd={(name) => change((s) => ({ ...s, meals: [...s.meals, { id: newCookingId(), name }] }))}
-              />
-              <SettingRow
-                title={t("cooking.settings.mealBlocks")}
-                hint={t("cooking.settings.mealBlocksHint")}
-                checked={settings.mealBlocks}
-                onChange={(mealBlocks) => change((s) => ({ ...s, mealBlocks }))}
-              />
+          <Group id={groupId("meals")} title={t("cooking.settings.mealsTitle")}>
+            <SortableList items={settings.meals.map((m) => m.id)} onReorder={(a, b) => change((s) => ({ ...s, meals: moveItem(s.meals, a, b) }))}>
+              <ul className="divide-y divide-line">
+                <li className="flex items-center gap-1 px-1 pe-3">
+                  <span className="min-h-[44px] min-w-[36px] flex items-center justify-center text-fg-muted opacity-50" aria-hidden="true">
+                    <Lock size={14} />
+                  </span>
+                  <span className="flex-1 py-2 text-sm font-medium text-fg">{t("cooking.settings.mealAll")}</span>
+                  <span className="text-xs text-fg-muted">{t("cooking.staysAlways")}</span>
+                </li>
+                {settings.meals.map((m: CookingMeal, i) => (
+                  <ListRow
+                    key={m.id}
+                    row={mealRows[i]}
+                    withTimes
+                    editing={editing === m.id}
+                    onEdit={() => setEditing(m.id)}
+                    onSave={(name, from, to) => {
+                      const ok = change((s) => ({
+                        ...s,
+                        meals: s.meals.map((x) => (x.id === m.id
+                          ? { ...renamed(x, name.trim(), x.factory ? t(`cooking.meal.${x.factory}`) : null), from, to }
+                          : x)),
+                      }));
+                      if (ok) setEditing(null);
+                    }}
+                    onDelete={() => change((s) => ({ ...s, meals: s.meals.filter((x) => x.id !== m.id) }))}
+                  />
+                ))}
+              </ul>
+            </SortableList>
+            <AddLine
+              label={t("cooking.settings.mealAdd")}
+              placeholder={t("cooking.settings.mealAddPlaceholder")}
+              onAdd={(name) => change((s) => ({ ...s, meals: [...s.meals, { id: newCookingId(), name }] }))}
+            />
+            <SwitchRow
+              label={t("cooking.settings.mealBlocks")}
+              checked={settings.mealBlocks}
+              onChange={(mealBlocks) => change((s) => ({ ...s, mealBlocks }))}
+            />
+            <div className="p-3">
               <Button variant="secondary" block onClick={() => setSharingMeals(true)}>
                 <Users size={15} aria-hidden="true" />
                 {t("cooking.mealShare.open")}
               </Button>
             </div>
-          </CollapsibleSection>
+          </Group>
 
-          <CollapsibleSection
-            variant="card"
-            title={t("cooking.settings.sortsTitle")}
-            subtitle={t("cooking.settings.sortsSummary", { count: settings.sorts.length })}
-            leading={<SectionTile icon={Tags} tone="amber" />}
-            isOpen={open === "sorts"}
-            onToggle={() => toggle("sorts")}
-          >
-            <div className="p-3 space-y-2">
-              <p className="text-xs text-fg-muted">{t("cooking.settings.sortsHint")}</p>
+          <Group id={groupId("sorts")} title={t("cooking.settings.sortsTitle")}>
+            {settings.sorts.length > 0 && (
               <SortableList items={settings.sorts.map((s) => s.id)} onReorder={(a, b) => change((s) => ({ ...s, sorts: moveItem(s.sorts, a, b) }))}>
-                <ul className="space-y-1.5">
+                <ul className="divide-y divide-line">
                   {settings.sorts.map((so: CookingSort, i) => (
                     <ListRow
                       key={so.id}
@@ -302,22 +282,15 @@ export default function CookingSettingsTab({ onBack, onOpenProfile, onOpenQRCode
                   ))}
                 </ul>
               </SortableList>
-              <AddLine
-                label={t("cooking.settings.sortAdd")}
-                placeholder={t("cooking.settings.sortAddPlaceholder")}
-                onAdd={(name) => change((s) => ({ ...s, sorts: [...s.sorts, { id: newCookingId(), name }] }))}
-              />
-            </div>
-          </CollapsibleSection>
+            )}
+            <AddLine
+              label={t("cooking.settings.sortAdd")}
+              placeholder={t("cooking.settings.sortAddPlaceholder")}
+              onAdd={(name) => change((s) => ({ ...s, sorts: [...s.sorts, { id: newCookingId(), name }] }))}
+            />
+          </Group>
 
-          <CollapsibleSection
-            variant="card"
-            title={t("cooking.settings.allergensTitle")}
-            subtitle={settings.allergens.length ? settings.allergens.map((a) => allergenName(a, t)).join(", ") : t("cooking.settings.allergensNone")}
-            leading={<SectionTile icon={ShieldAlert} tone="amber" />}
-            isOpen={open === "allergens"}
-            onToggle={() => toggle("allergens")}
-          >
+          <Group id={groupId("allergens")} title={t("cooking.settings.allergensTitle")}>
             <div className="p-3 space-y-2">
               <p className="text-xs text-fg-muted">{t("cooking.settings.allergensHint")}</p>
               <MultiSelect<AllergenKey>
@@ -328,17 +301,10 @@ export default function CookingSettingsTab({ onBack, onOpenProfile, onOpenQRCode
                 onChange={(allergens) => change((s) => ({ ...s, allergens }))}
               />
             </div>
-          </CollapsibleSection>
+          </Group>
 
-          <CollapsibleSection
-            variant="card"
-            title={t("cooking.settings.viewTitle")}
-            subtitle={`${settings.view.mode === "tiles" ? t("cooking.settings.viewTiles") : t("cooking.settings.viewList")}${settings.view.groupByMeal ? ` · ${t("cooking.settings.viewByMealShort")}` : ""}`}
-            leading={<SectionTile icon={Eye} tone="amber" />}
-            isOpen={open === "view"}
-            onToggle={() => toggle("view")}
-          >
-            <div className="p-3 space-y-3">
+          <Group id={groupId("view")} title={t("cooking.settings.viewTitle")}>
+            <div className="p-3">
               <ChoicePills<"tiles" | "list">
                 ariaLabel={t("cooking.settings.viewMode")}
                 value={settings.view.mode}
@@ -348,109 +314,78 @@ export default function CookingSettingsTab({ onBack, onOpenProfile, onOpenQRCode
                   { value: "list", label: t("cooking.settings.viewList") },
                 ]}
               />
-              <SettingRow
-                title={t("cooking.settings.viewByMeal")}
-                hint={t("cooking.settings.viewByMealHint")}
-                checked={settings.view.groupByMeal}
-                onChange={(groupByMeal) => change((s) => ({ ...s, view: { ...s.view, groupByMeal } }))}
-              />
-              <SettingRow
-                title={t("cooking.settings.viewFavoritesFirst")}
-                checked={settings.view.favoritesFirst}
-                onChange={(favoritesFirst) => change((s) => ({ ...s, view: { ...s.view, favoritesFirst } }))}
-              />
             </div>
-          </CollapsibleSection>
+            <SwitchRow
+              label={t("cooking.settings.viewByMeal")}
+              checked={settings.view.groupByMeal}
+              onChange={(groupByMeal) => change((s) => ({ ...s, view: { ...s.view, groupByMeal } }))}
+            />
+            <SwitchRow
+              label={t("cooking.settings.viewFavoritesFirst")}
+              checked={settings.view.favoritesFirst}
+              onChange={(favoritesFirst) => change((s) => ({ ...s, view: { ...s.view, favoritesFirst } }))}
+            />
+          </Group>
 
-          <CollapsibleSection
-            variant="card"
-            title={t("cooking.settings.sourcesTitle")}
-            subtitle={settings.sources.wikibooks ? t("cooking.settings.sourcesOne") : t("cooking.settings.sourcesNone")}
-            leading={<SectionTile icon={Globe} tone="amber" />}
-            isOpen={open === "sources"}
-            onToggle={() => toggle("sources")}
-          >
-            <div className="p-3 space-y-2">
-              <p className="text-xs text-fg-muted">{t("cooking.settings.sourcesHint")}</p>
-              <SettingRow
-                title={WIKIBOOKS_SOURCE}
-                hint={t("cooking.settings.sourceLicence", { licence: WIKIBOOKS_LICENCE })}
-                checked={settings.sources.wikibooks}
-                onChange={(wikibooks) => change((s) => ({ ...s, sources: { ...s.sources, wikibooks } }))}
-              />
-            </div>
-          </CollapsibleSection>
+          <Group id={groupId("sources")} title={t("cooking.settings.sourcesTitle")}>
+            <SwitchRow
+              label={WIKIBOOKS_SOURCE}
+              checked={settings.sources.wikibooks}
+              onChange={(wikibooks) => change((s) => ({ ...s, sources: { ...s.sources, wikibooks } }))}
+            />
+          </Group>
 
-          <CollapsibleSection
-            variant="card"
-            title={t("cooking.settings.shopsTitle")}
-            subtitle={t("cooking.settings.shopsSummary", { count: settings.shops.length })}
-            leading={<SectionTile icon={Store} tone="amber" />}
-            isOpen={open === "shops"}
-            onToggle={() => toggle("shops")}
-          >
-            <div className="p-3 space-y-2">
-              <p className="text-xs text-fg-muted">{t("cooking.settings.shopsHint")}</p>
-              {settings.shops.length > 0 && (
-                <SortableList items={settings.shops} onReorder={(a, b) => change((s) => ({ ...s, shops: moveItem(s.shops, a, b) }))}>
-                  <ul className="space-y-1.5">
-                    {settings.shops.map((shop) => (
-                      <ListRow
-                        key={shop}
-                        row={{ id: shop, label: shop }}
-                        withTimes={false}
-                        editing={false}
-                        onSave={() => {}}
-                        onDelete={() => change((s) => ({ ...s, shops: s.shops.filter((x) => x !== shop) }))}
-                      />
-                    ))}
-                  </ul>
-                </SortableList>
-              )}
-              <AddLine
-                label={t("cooking.settings.shopAdd")}
-                placeholder={t("cooking.shopNewPlaceholder")}
-                onAdd={(name) => {
-                  if (settings.shops.some((s) => s.toLocaleLowerCase() === name.toLocaleLowerCase())) return true;
-                  return change((s) => ({ ...s, shops: [...s.shops, name] }));
-                }}
-              />
-            </div>
-          </CollapsibleSection>
+          <Group id={groupId("shops")} title={t("cooking.settings.shopsTitle")}>
+            {settings.shops.length > 0 && (
+              <SortableList items={settings.shops} onReorder={(a, b) => change((s) => ({ ...s, shops: moveItem(s.shops, a, b) }))}>
+                <ul className="divide-y divide-line">
+                  {settings.shops.map((shop) => (
+                    <ListRow
+                      key={shop}
+                      row={{ id: shop, label: shop }}
+                      withTimes={false}
+                      editing={false}
+                      onSave={() => {}}
+                      onDelete={() => change((s) => ({ ...s, shops: s.shops.filter((x) => x !== shop) }))}
+                    />
+                  ))}
+                </ul>
+              </SortableList>
+            )}
+            <AddLine
+              label={t("cooking.settings.shopAdd")}
+              placeholder={t("cooking.shopNewPlaceholder")}
+              onAdd={(name) => {
+                if (settings.shops.some((s) => s.toLocaleLowerCase() === name.toLocaleLowerCase())) return true;
+                return change((s) => ({ ...s, shops: [...s.shops, name] }));
+              }}
+            />
+          </Group>
 
-          <CollapsibleSection
-            variant="card"
-            title={t("cooking.settings.kcalTitle")}
-            subtitle={settings.kcal ? t("cooking.settings.on") : t("cooking.settings.off")}
-            leading={<SectionTile icon={Flame} tone="amber" />}
-            isOpen={open === "kcal"}
-            onToggle={() => toggle("kcal")}
-          >
-            <div className="p-3">
-              <SettingRow
-                title={t("cooking.settings.kcalCount")}
-                hint={t("cooking.settings.kcalHint")}
-                checked={settings.kcal}
-                onChange={(kcal) => change((s) => ({ ...s, kcal }))}
-              />
-            </div>
-          </CollapsibleSection>
+          <Group id={groupId("kcal")} title={t("cooking.settings.kcalTitle")}>
+            <SwitchRow
+              label={t("cooking.settings.kcalCount")}
+              checked={settings.kcal}
+              onChange={(kcal) => change((s) => ({ ...s, kcal }))}
+            />
+          </Group>
 
-          <p className="text-xs font-semibold text-fg-muted pt-2">{t("cooking.settings.elsewhere")}</p>
-          <button
-            type="button"
-            onClick={() => setAlltagOpen(true)}
-            className="w-full flex items-center gap-3 rounded-2xl border border-line bg-surface px-3 py-2.5 min-h-[56px] text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            <Signpost size={16} className="text-fg-muted shrink-0" aria-hidden="true" />
-            <span className="flex-1 min-w-0">
-              <span className="block text-sm text-fg">{t("cooking.settings.inAlltag")}</span>
-              <span className="block text-xs text-fg-muted">
-                {t("cooking.settings.inAlltagWhere", { state: cookingInAlltag ? t("cooking.settings.on") : t("cooking.settings.off") })}
+          <Group title={t("cooking.settings.elsewhere")}>
+            <button
+              type="button"
+              onClick={() => setAlltagOpen(true)}
+              className="w-full flex items-center gap-3 rounded-2xl px-3 py-2.5 min-h-[56px] text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <Signpost size={16} className="text-fg-muted shrink-0" aria-hidden="true" />
+              <span className="flex-1 min-w-0">
+                <span className="block text-sm text-fg">{t("cooking.settings.inAlltag")}</span>
+                <span className="block text-xs text-fg-muted">
+                  {t("cooking.settings.inAlltagWhere", { state: cookingInAlltag ? t("cooking.settings.on") : t("cooking.settings.off") })}
+                </span>
               </span>
-            </span>
-            <ChevronRight className="rtl-mirror text-fg-muted" size={16} aria-hidden="true" />
-          </button>
+              <ChevronRight className="rtl-mirror text-fg-muted" size={16} aria-hidden="true" />
+            </button>
+          </Group>
         </div>
       </div>
       {sharingMeals && <MealShareSheet meals={settings.meals} onClose={() => setSharingMeals(false)} />}
