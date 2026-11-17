@@ -138,6 +138,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.folder-sync-round", "connection", &[], &["10.61", "10.13"], &["plan", "round", "drop"], None),
     row("connection.nest-at-rest", "connection", &[], &["10.64", "10.13"], &["seal", "round", "drop"], None),
     row("calls.notif-permission", "calls", &[], &["2.4.9"], &["state", "notice", "allowed"], None),
+    // 4943m (card 2 2.4.12, 2.4.31): sound, trigger switches and trigger texts as the gate reads them; read only.
+    row("connection.notif-switches", "connection", &[], &["2.4.12", "2.4.31"], &["sound", "switches", "texts"], None),
     // 4470 (card 4 4.131): the call's sound output — the call bar's rule, and in
     // the Android app outside a call the shell's route, a pick and the release.
     row("calls.audio-route", "calls", &[], &["4.131"], &["rule", "route", "pick", "release"], None),

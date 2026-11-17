@@ -9779,6 +9779,14 @@
             "add": "Kontakt hinzufügen folgt der Altersstufe",
             "visibility": "Profil-Sichtbarkeit folgt der Stufe"
           }
+        },
+        "notif-switches": {
+          "title": "Benachrichtigungen: Töne und Aufgaben-Schalter",
+          "steps": {
+            "sound": "Ton nur bei normaler Meldung mit „Töne“ an",
+            "switches": "Aufgaben-Schalter vollständig, Haupt-Schalter sperrt",
+            "texts": "Aufgaben-Meldung verrät nur, was die Vorschau erlaubt"
+          }
         }
       },
       "chat": {
