@@ -10,6 +10,13 @@
 //! **Start module** (card 0.134.5), beside `guardianAdmission`: the family
 //! tab and the backoff driver ask from the first screen.
 //!
+//! 4456aq adds what the web still decided: the mark for one device, what of a
+//! sister's mark is taken, what a mark stands for and what a run does with it
+//! (drop, keep, serve, the marks it leaves), under which id the held profile
+//! lies, the unions the family tab shows (devices, categories, the profile on
+//! their way; built and unbuilt categories), whether a re-delivery goes past
+//! the server, and what one sending comes to (the result, the marks, the audit).
+//!
 //! What stays on the web: sealing (card 10's, with the certified seal key),
 //! signing, the server request itself, the held-package outbox (part 2), the
 //! audit note (part 4), the run's order and its one-at-a-time latch; and
@@ -52,6 +59,30 @@ pub enum Query {
     GroupOf { device: String },
     HeldRewards { group: String },
     Payloads { group: String, aliases: Vec<String>, mirror_keys: Vec<String>, rewards: Option<String> },
+    /// 4456aq — the rules the web kept. 1601: the mark for ONE device (`dev:<device>`).
+    DeviceMark { id: String },
+    /// 4351c: what of a sister's mark is taken — `{entry, at}` (`at` `null` = none) or `null`.
+    Adoptable { item: Value },
+    /// What one mark stands for: the child person and its devices to serve.
+    Plan { entry: String },
+    /// `drop` (nobody linked), `keep` (no key yet) or `go`, and the devices without a key.
+    Verdict { devices: Vec<String>, keyed: Vec<String> },
+    /// 1979d: the marks a served entry leaves.
+    Keep { entry: String, missed: Vec<String>, incomplete: bool },
+    /// 1601: under which id the held profile lies, or `null`.
+    ProfileSource { group: String, devices: Vec<String> },
+    /// 4306c: a re-delivery older than the server's window goes past it (`stamp` = the web's `Date.parse`, `null` = none).
+    PastServer { redelivery: bool, stamp: Option<f64>, now: f64 },
+    /// 1979c: what one sending comes to.
+    Outcome { o: Value },
+    /// 1979c: the devices a setting is still on its way to — a held package past its grace, or a mark.
+    DevicesWaiting { devices: Vec<String>, now: f64 },
+    /// 1979e: the categories still on their way — `{categories}`, or `{ask: "held"}` for the held categories.
+    CategoriesWaiting { devices: Vec<String>, now: f64, held: Option<Vec<String>> },
+    /// 1979e: whether the profile is still on its way.
+    ProfileWaiting { group: String, devices: Vec<String>, now: f64 },
+    /// 1979e: the categories a marked device still has to receive — built or not.
+    HeldCategories { group: String, aliases: Vec<String>, mirror_keys: Vec<String>, rewards: Option<String> },
 }
 
 #[derive(Debug, Clone)]
@@ -85,6 +116,23 @@ impl Query {
             "groupOf" => Query::GroupOf { device: m.string("device")? },
             "heldRewards" => Query::HeldRewards { group: m.string("group")? },
             "payloads" => Query::Payloads {
+                group: m.string("group")?,
+                aliases: m.strings("aliases")?,
+                mirror_keys: m.strings("mirrorKeys")?,
+                rewards: m.opt_string("rewards")?,
+            },
+            "deviceMark" => Query::DeviceMark { id: m.string("id")? },
+            "adoptable" => Query::Adoptable { item: m.opt_value("item")?.unwrap_or(Value::Null) },
+            "plan" => Query::Plan { entry: m.string("entry")? },
+            "verdict" => Query::Verdict { devices: m.strings("devices")?, keyed: m.strings("keyed")? },
+            "keep" => Query::Keep { entry: m.string("entry")?, missed: m.strings("missed")?, incomplete: m.bool("incomplete")? },
+            "profileSource" => Query::ProfileSource { group: m.string("group")?, devices: m.strings("devices")? },
+            "pastServer" => Query::PastServer { redelivery: m.bool("redelivery")?, stamp: m.opt_number("stamp")?, now: m.number("now")? },
+            "outcome" => Query::Outcome { o: m.required("o")? },
+            "devicesWaiting" => Query::DevicesWaiting { devices: m.strings("devices")?, now: m.number("now")? },
+            "categoriesWaiting" => Query::CategoriesWaiting { devices: m.strings("devices")?, now: m.number("now")?, held: m.opt_strings("held")? },
+            "profileWaiting" => Query::ProfileWaiting { group: m.string("group")?, devices: m.strings("devices")?, now: m.number("now")? },
+            "heldCategories" => Query::HeldCategories {
                 group: m.string("group")?,
                 aliases: m.strings("aliases")?,
                 mirror_keys: m.strings("mirrorKeys")?,
@@ -357,7 +405,147 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
         Query::GroupOf { device } => json!(group_of(cx, &device)),
         Query::HeldRewards { group } => held(cx, &group).get("rewards").map_or(Value::Null, Jv::to_value),
         Query::Payloads { group, aliases, mirror_keys, rewards } => payloads(cx, &group, &aliases, &mirror_keys, rewards),
+        Query::DeviceMark { id } => json!(format!("{DEVICE_PREFIX}{id}")),
+        Query::Adoptable { item } => {
+            let entry = item.get("entry").and_then(Value::as_str).unwrap_or_default();
+            if entry.is_empty() || marks(cx).iter().any(|m| m == entry) {
+                Value::Null
+            } else {
+                let at = item.get("at").and_then(Value::as_str).filter(|a| !a.is_empty());
+                json!({ "entry": entry, "at": at })
+            }
+        }
+        Query::Plan { entry } => {
+            let (group, devices) = match entry.strip_prefix(DEVICE_PREFIX).filter(|d| !d.is_empty()) {
+                // 1601: one device — served while it is linked (`dev:` alone names none: a child mark).
+                Some(device) => (group_of(cx, device), if children(cx).iter().any(|c| c.get("childId").is_some_and(|x| x.is_str(device))) { vec![device.to_string()] } else { Vec::new() }),
+                None => (entry.clone(), devices_of(cx, &entry)),
+            };
+            json!({ "group": group, "devices": devices })
+        }
+        Query::Verdict { devices, keyed } => {
+            let missed: Vec<&String> = devices.iter().filter(|d| !keyed.contains(d)).collect();
+            let verdict = if devices.is_empty() {
+                "drop"
+            } else if !devices.iter().any(|d| keyed.contains(d)) {
+                "keep"
+            } else {
+                "go"
+            };
+            json!({ "verdict": verdict, "missed": missed })
+        }
+        Query::Keep { entry, missed, incomplete } => {
+            if incomplete {
+                json!([entry])
+            } else {
+                let mut out: Vec<String> = Vec::new();
+                for id in missed {
+                    let e = format!("{DEVICE_PREFIX}{id}");
+                    if !out.contains(&e) {
+                        out.push(e);
+                    }
+                }
+                json!(out)
+            }
+        }
+        Query::ProfileSource { group, devices } => profile_source(cx, &group, &devices).map_or(Value::Null, |s| json!(s)),
+        // 4306c: the server refuses a stamp older than five minutes; the window keeps one minute's margin.
+        Query::PastServer { redelivery, stamp, now } => json!(redelivery && stamp.is_some_and(|t| (now - t).is_finite() && now - t > SERVER_STAMP_WINDOW_MS)),
+        Query::Outcome { o } => outcome(&o)?,
+        Query::DevicesWaiting { devices, now } => {
+            let mut out = waiting_devices(cx, &devices, now)?;
+            for id in awaiting(cx, &devices) {
+                if !out.contains(&id) {
+                    out.push(id);
+                }
+            }
+            json!(out)
+        }
+        Query::CategoriesWaiting { devices, now, held } => {
+            let mut out: Vec<String> = waiting_keys(cx, &devices, "setting:", now)?.into_iter().map(|k| k["setting:".len()..].to_string()).collect();
+            if !awaiting(cx, &devices).is_empty() {
+                // 1979e: a marked device got NOTHING yet — every held category is on its way to it.
+                let Some(held) = held else { return Ok(json!({ "ask": "held" })) };
+                for k in held {
+                    if !out.contains(&k) {
+                        out.push(k);
+                    }
+                }
+            }
+            json!({ "categories": out })
+        }
+        Query::ProfileWaiting { group, devices, now } => {
+            let held = waiting_keys(cx, &devices, "childprofile:", now)?;
+            if devices.iter().any(|id| held.contains(&format!("childprofile:{id}"))) {
+                json!(true)
+            } else if awaiting(cx, &devices).is_empty() {
+                json!(false)
+            } else {
+                // 1979e: a marked device, while a profile is held here — for it none was ever queued.
+                let profiles = crate::cards::people::family::profiles(cx);
+                json!(profile_source(cx, &group, &devices).is_some_and(|s| profiles.get(&s).is_some_and(Jv::truthy)))
+            }
+        }
+        Query::HeldCategories { group, aliases, mirror_keys, rewards } => {
+            let built = payloads(cx, &group, &aliases, &mirror_keys, rewards);
+            let mut out: Vec<String> = Vec::new();
+            let names = built["payloads"].as_array().into_iter().flatten().filter_map(|p| p["kategorie"].as_str()).chain(built["unbuilt"].as_array().into_iter().flatten().filter_map(Value::as_str));
+            for k in names {
+                if !out.iter().any(|x| x == k) {
+                    out.push(k.to_string());
+                }
+            }
+            json!(out)
+        }
     })
+}
+
+/// 4306c: the server refuses a stamp older than five minutes; past four the request is left out.
+const SERVER_STAMP_WINDOW_MS: f64 = 4.0 * 60_000.0;
+
+/// 1601: the held profile's id — the child person's when one stands there
+/// (even an empty one), else the first device that holds one.
+fn profile_source(cx: &Context, group: &str, devices: &[String]) -> Option<String> {
+    let profiles = crate::cards::people::family::profiles(cx);
+    if profiles.get(group).is_some_and(|p| !matches!(p, Jv::Null)) {
+        return Some(group.to_string());
+    }
+    devices.iter().find(|id| profiles.get(id).is_some_and(Jv::truthy)).cloned()
+}
+
+/// The delivery queue's packages past their grace (card 2 part `guardianOutbox`).
+fn waiting_devices(cx: &Context, devices: &[String], now: f64) -> Result<Vec<String>, CoreError> {
+    let v = super::guardian_outbox::query(cx, super::guardian_outbox::Query::Waiting { devices: devices.to_vec(), prefix: "setting:".into(), keys_only: false, now: Some(now) })?;
+    Ok(v["devices"].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect())
+}
+
+fn waiting_keys(cx: &Context, devices: &[String], prefix: &str, now: f64) -> Result<Vec<String>, CoreError> {
+    let v = super::guardian_outbox::query(cx, super::guardian_outbox::Query::Waiting { devices: devices.to_vec(), prefix: prefix.into(), keys_only: true, now: Some(now) })?;
+    Ok(v.as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect())
+}
+
+/// 1979c: what one sending comes to — every device that can still get it marked
+/// (unless held off), the audit note once anything went out.
+fn outcome(o: &Value) -> Result<Value, CoreError> {
+    let list = |k: &str| -> Vec<Value> { o.get(k).and_then(Value::as_array).cloned().unwrap_or_default() };
+    let num = |k: &str| o.get(k).and_then(Value::as_f64).ok_or_else(|| CoreError::Format(format!("guardian delivery outcome: no `{k}`")));
+    let flag = |k: &str| o.get(k).and_then(Value::as_bool).unwrap_or(false);
+    let (keyless, failed) = (list("keyless"), list("failed"));
+    let undelivered: Vec<Value> = keyless.iter().chain(failed.iter()).cloned().collect();
+    let delivered = num("delivered")?;
+    Ok(json!({
+        "result": {
+            "delivered": crate::jsv::jv::num_value(delivered),
+            "targets": crate::jsv::jv::num_value(num("targets")?),
+            "keylessDevices": keyless,
+            "missingKey": flag("payload") && !flag("anyKey"),
+            "undeliveredDevices": undelivered,
+            "refusedDevices": list("refused"),
+            "refusalCode": o.get("refusalCode").cloned().unwrap_or(Value::Null),
+        },
+        "mark": if flag("hold") { undelivered.clone() } else { Vec::new() },
+        "audit": delivered > 0.0,
+    }))
 }
 
 /// Every action answers `{answer, notices}` — the web sends its change notice that often.

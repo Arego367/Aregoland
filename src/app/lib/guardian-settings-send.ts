@@ -105,7 +105,35 @@ export interface GuardianSettingSendOptions {
 }
 
 /** 4306c: the server's freshness window (five minutes), with a margin for clock and travel. */
-const SERVER_STAMP_WINDOW_MS = 4 * 60_000;
+
+/** 4306c: a re-delivery whose stamp is older than the server's window goes past the server, straight into the outbox. */
+export function pastServerWindow(redelivery: boolean, ts: string, now: number): boolean {
+  // 4456aq: the window is the core's; the web reads the stamp (`Date.parse`).
+  const stamp = Date.parse(ts);
+  return deliveryAsk<boolean>({ q: "pastServer", redelivery: redelivery === true, now, ...(Number.isNaN(stamp) ? {} : { stamp }) });
+}
+
+/**
+ * 1979c: what one sending comes to — the result, the devices to mark for
+ * re-delivery (every one that can still get it, unless `hold` is off) and
+ * whether the audit note is written (once, when anything went out).
+ */
+export function settingSendOutcome(o: {
+  targets: number; delivered: number; keyless: string[]; failed: string[]; refused: string[];
+  refusalCode: string | null; payload: boolean; anyKey: boolean; hold: boolean;
+}): { result: GuardianSettingSendResult; mark: string[]; audit: boolean } {
+  // 4456aq: the core's (`guardianDelivery`, q `outcome`); the answer rebuilt in its order.
+  const out = deliveryAsk<{ result: GuardianSettingSendResult; mark: string[]; audit: boolean }>({ q: "outcome", o });
+  const r = out.result;
+  return {
+    result: {
+      delivered: r.delivered, targets: r.targets, keylessDevices: r.keylessDevices, missingKey: r.missingKey,
+      undeliveredDevices: r.undeliveredDevices, refusedDevices: r.refusedDevices, refusalCode: r.refusalCode,
+    },
+    mark: out.mark,
+    audit: out.audit,
+  };
+}
 
 /**
  * Stellt `kategorie`/`aktion` (+ optionalen Klartext-`payload`) an alle
@@ -158,8 +186,7 @@ export async function sendGuardianSettingToChildDevices(
     );
     return headSignature;
   };
-  const stampAge = Date.now() - Date.parse(ts);
-  const pastServer = options.redelivery === true && Number.isFinite(stampAge) && stampAge > SERVER_STAMP_WINDOW_MS;
+  const pastServer = pastServerWindow(options.redelivery === true, ts, Date.now());
   for (const childId of childDeviceIds) {
     try {
       let payloadEncrypted = '';
@@ -208,22 +235,15 @@ export async function sendGuardianSettingToChildDevices(
       failedDevices.push(childId);
     }
   }
-  const undeliveredDevices = [...keylessDevices, ...failedDevices];
-  if (options.hold !== false) {
-    for (const id of undeliveredDevices) markChildDeviceForResend(id);
-  }
+  const out = settingSendOutcome({
+    targets: childDeviceIds.length, delivered, keyless: keylessDevices, failed: failedDevices, refused: refusedDevices,
+    refusalCode, payload: !!payload, anyKey, hold: options.hold !== false,
+  });
+  for (const id of out.mark) markChildDeviceForResend(id);
   // 1375h/i: Einmal je Vorgang, nicht je Gerät — der Verwalter hat EINE
   // Einstellung gesetzt. Beim Kind entsteht der Eintrag aus dem Paket oben.
-  if (delivered > 0) {
+  if (out.audit) {
     noteGuardianAction(identity, childDeviceIds[0] ?? '', kategorie, aktion, { signedTimestamp: ts });
   }
-  return {
-    delivered,
-    targets: childDeviceIds.length,
-    keylessDevices,
-    missingKey: !!payload && !anyKey,
-    undeliveredDevices,
-    refusedDevices,
-    refusalCode,
-  };
+  return out.result;
 }

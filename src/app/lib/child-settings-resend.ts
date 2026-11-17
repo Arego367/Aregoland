@@ -44,10 +44,10 @@ import { loadIdentity } from "@/app/auth/identity";
 import { localKey } from "@/app/lib/local-store";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
-import { loadLinkedChildren, loadChildProfiles, getChildPublicKey } from "@/app/lib/guardian-children";
+import { loadChildProfiles, getChildPublicKey } from "@/app/lib/guardian-children";
 import { sendGuardianSettingToChildDevices } from "@/app/lib/guardian-settings-send";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
-import { sendChildProfileDelivery, waitingGuardianDeliveries, waitingDeliveryKeys, childProfileDeliveryKey, GUARDIAN_DELIVERIES_CHANGED_EVENT } from "@/app/lib/guardian-delivery-outbox";
+import { sendChildProfileDelivery, GUARDIAN_DELIVERIES_CHANGED_EVENT } from "@/app/lib/guardian-delivery-outbox";
 import { CHILD_GUARDIAN_SETTINGS_KEY, CHILD_VISIBLE_SPACES_KEY, MIRROR_SETTING_KEYS } from "@/app/lib/guardian-mirror";
 import { childDeviceAliases } from "@/app/lib/child-device-aliases";
 import { parseGuardianRewardSetting, guardianRewardPayload } from "@/app/lib/task-rewards";
@@ -64,8 +64,7 @@ export const CHILD_RESEND_PENDING_KEY = localKey("aregoland_child_resend_pending
 // Die zwei Spiegel-Ablagen sind seit 1707 in `guardian-mirror.ts` deklariert —
 // dort, wo sie reisen. Hier nur weitergereicht, damit die Leser nicht wandern.
 export { CHILD_GUARDIAN_SETTINGS_KEY, CHILD_VISIBLE_SPACES_KEY };
-/** Vorsatz eines Merkers, der nur EIN Gerät meint (siehe Kopf). */
-const DEVICE_PREFIX = "dev:";
+// (4456aq: the form of a mark that means ONE device, `dev:<device>`, is the core's — {@link deviceMarkEntry}.)
 
 // 3900l: the marks, which devices wait, the payloads built from the mirror
 // and the marks a run keeps are the core's (card 2, part `guardianDelivery`,
@@ -120,14 +119,22 @@ function mirrorMarks(): void {
   }
 }
 
+/** 4351c: what of a sister's mark is taken — its entry when it is new here, and its stamp (`null` = none, this device stamps it now). */
+export function adoptableMark(item: ResendMarkItem): { entry: string; at: string | null } | null {
+  // 4456aq: the core's (`guardianDelivery`, q `adoptable`).
+  const out = deliveryAsk<{ entry: string; at: string | null } | null>({ q: "adoptable", item: item ?? null });
+  return out === null ? null : { entry: out.entry, at: out.at };
+}
+
 /** 4351c: a mark a sister device holds. `true` = it is new here. */
 export function adoptSiblingResendMark(item: ResendMarkItem): boolean {
-  const entry = typeof item?.entry === "string" ? item.entry : "";
-  if (!entry || readList().includes(entry)) return false;
+  const take = adoptableMark(item);
+  if (!take) return false;
+  const { entry } = take;
   adoptingMark = true;
   try {
     const ok = markEntry(entry);
-    if (ok) mirroredMarks.set(entry, typeof item.at === "string" && item.at ? item.at : new Date().toISOString());
+    if (ok) mirroredMarks.set(entry, take.at ?? new Date().toISOString());
     return ok;
   } finally {
     adoptingMark = false;
@@ -186,7 +193,42 @@ export function markChildForSettingsResend(childGroupId: string): boolean {
  */
 export function markChildDeviceForResend(childDeviceId: string): boolean {
   if (!childDeviceId) return false;
-  return markEntry(DEVICE_PREFIX + childDeviceId);
+  return markEntry(deviceMarkEntry(childDeviceId));
+}
+
+/** 1601: the mark that means exactly ONE device of the child. */
+export function deviceMarkEntry(childDeviceId: string): string {
+  return deliveryAsk<string>({ q: "deviceMark", id: String(childDeviceId) });
+}
+
+/**
+ * 1601: what one mark stands for — the child PERSON (`group`, under whose id
+ * the mirror lies) and its devices to serve: all its linked devices for a
+ * child mark, the one device for a `dev:` mark while it is linked.
+ */
+export function resendEntryPlan(entry: string): { group: string; devices: string[] } {
+  const out = deliveryAsk<{ group: string; devices: string[] }>({ q: "plan", entry: String(entry) });
+  return { group: out.group, devices: out.devices };
+}
+
+/** 1601/1979d: `drop` = no linked device any more, `keep` = no key known yet, `go`; `missed` = the devices without a key. */
+export function resendEntryVerdict(devices: readonly string[], keyed: readonly string[]): { verdict: "drop" | "keep" | "go"; missed: string[] } {
+  const out = deliveryAsk<{ verdict: "drop" | "keep" | "go"; missed: string[] }>({ q: "verdict", devices: [...devices].map(String), keyed: [...keyed].map(String) });
+  return { verdict: out.verdict, missed: out.missed };
+}
+
+/** 1979d: the marks a served entry leaves — itself while its build is incomplete, else one `dev:` mark per device that did not get everything. */
+export function resendKeep(entry: string, missed: readonly string[], incomplete: boolean): string[] {
+  return deliveryAsk<string[]>({ q: "keep", entry: String(entry), missed: [...missed].map(String), incomplete });
+}
+
+/**
+ * 1601: under which id the held profile lies — the child person's when one
+ * stands there (even an empty one), else the first device that holds one;
+ * `null` = none.
+ */
+export function profileSource(group: string, devices: readonly string[]): string | null {
+  return deliveryAsk<string | null>({ q: "profileSource", group: String(group), devices: [...devices].map(String) });
 }
 
 /** Liegt Nachliefer-Arbeit an? Treiber-Vorabprüfung (kein Aufwand ohne Arbeit). */
@@ -211,10 +253,8 @@ export function devicesAwaitingResend(childDeviceIds: readonly string[]): Set<st
  * place that number is made; the family tab only renders it.
  */
 export function settingDevicesWaiting(childDeviceIds: readonly string[], now: number = Date.now()): Set<string> {
-  return new Set([
-    ...waitingGuardianDeliveries(childDeviceIds, "setting:", now).devices,
-    ...devicesAwaitingResend(childDeviceIds),
-  ]);
+  // 4456aq: the union is the core's.
+  return new Set(deliveryAsk<string[]>({ q: "devicesWaiting", devices: [...childDeviceIds].map(String), now }));
 }
 
 /**
@@ -237,14 +277,11 @@ export function settingCategoriesWaiting(
   childDeviceIds: readonly string[],
   now: number = Date.now(),
 ): Set<string> {
-  const out = new Set<string>();
-  for (const key of waitingDeliveryKeys(childDeviceIds, "setting:", now)) {
-    out.add(key.slice("setting:".length));
-  }
-  if (devicesAwaitingResend(childDeviceIds).size) {
-    for (const kategorie of heldSettingCategories(childGroupId)) out.add(kategorie);
-  }
-  return out;
+  // 4456aq: the union is the core's; it asks for the held categories only when a device is marked.
+  const ask = (held?: string[]) => deliveryAsk<{ categories?: string[]; ask?: string }>({ q: "categoriesWaiting", devices: [...childDeviceIds].map(String), now, ...(held ? { held } : {}) });
+  let out = ask();
+  if (out.ask) out = ask(heldSettingCategories(childGroupId));
+  return new Set(out.categories ?? []);
 }
 
 /**
@@ -259,11 +296,7 @@ export function profileWaiting(
   childDeviceIds: readonly string[],
   now: number = Date.now(),
 ): boolean {
-  const held = waitingDeliveryKeys(childDeviceIds, "childprofile:", now);
-  if (childDeviceIds.some((id) => held.has(childProfileDeliveryKey(id)))) return true;
-  if (!devicesAwaitingResend(childDeviceIds).size) return false;
-  const profiles = loadChildProfiles();
-  return !!(profiles[childGroupId] ?? childDeviceIds.map((id) => profiles[id]).find(Boolean));
+  return deliveryAsk<boolean>({ q: "profileWaiting", group: String(childGroupId), devices: [...childDeviceIds].map(String), now });
 }
 
 /**
@@ -306,19 +339,16 @@ function buildSettingPayloads(
  * not off the marker.
  */
 function heldSettingCategories(childGroupId: string): string[] {
-  const { payloads, unbuilt } = buildSettingPayloads(childGroupId);
-  return [...new Set([...payloads.map((p) => p.kategorie), ...unbuilt])];
+  // 4456aq: the union of built and unbuilt is the core's; the reward is read strictly here (card 5).
+  const heldRewards = deliveryAsk<unknown>({ q: "heldRewards", group: childGroupId });
+  const reward = heldRewards !== null && heldRewards !== undefined ? parseGuardianRewardSetting(heldRewards) : null;
+  return deliveryAsk<string[]>({
+    q: "heldCategories", group: childGroupId, aliases: childDeviceAliases(childGroupId),
+    mirrorKeys: [...MIRROR_SETTING_KEYS], ...(reward ? { rewards: guardianRewardPayload(reward) } : {}),
+  });
 }
 
-/** Alle Geräte-IDs eines Kindes aus dem Verwalter-Cache (Gruppe = ältestes Gerät). */
-function deviceIdsOf(childGroupId: string): string[] {
-  return deliveryAsk<string[]>({ q: "devicesOf", group: childGroupId });
-}
-
-/** Zu welchem Kind-MENSCHEN gehört dieses Gerät? (Gruppen-Kennung, sonst es selbst) */
-function groupIdOfDevice(childDeviceId: string): string {
-  return deliveryAsk<string>({ q: "groupOf", device: childDeviceId });
-}
+// (4456aq: a child's devices and a device's child person are read inside the core's `plan`.)
 
 /**
  * Stellt das gehaltene Kind-Profil (Name/Bild, 368i) erneut zu — eigener Weg, weil
@@ -328,10 +358,10 @@ function groupIdOfDevice(childDeviceId: string): string {
  */
 /** 2943 D14: returns the devices the profile did NOT go to, so they stay marked. */
 async function resendChildProfile(guardianId: string, childGroupId: string, deviceIds: string[]): Promise<string[]> {
-  const profiles = loadChildProfiles();
   // 1601: Wie bei den Einstellungen liegt das Profil unter der Kennung, die auf
   // der Kind-Seite offen war — bei mehreren Geräten nicht zwingend die der Gruppe.
-  const profile = profiles[childGroupId] ?? deviceIds.map((id) => profiles[id]).find(Boolean);
+  const source = profileSource(childGroupId, deviceIds);
+  const profile = source === null ? undefined : loadChildProfiles()[source];
   if (!profile) return [];
   const profileJson = JSON.stringify(profile);
   const missed: string[] = [];
@@ -393,13 +423,10 @@ async function runChildSettingsResend(): Promise<void> {
   const remaining: string[] = [];
   const keep = (entry: string) => { if (!remaining.includes(entry)) remaining.push(entry); };
   for (const eintrag of pending) {
-    const nurGeraet = eintrag.startsWith(DEVICE_PREFIX) ? eintrag.slice(DEVICE_PREFIX.length) : null;
-    const childGroupId = nurGeraet ? groupIdOfDevice(nurGeraet) : eintrag;
-    const deviceIds = nurGeraet
-      ? (loadLinkedChildren().some((c) => c.childId === nurGeraet) ? [nurGeraet] : [])
-      : deviceIdsOf(eintrag);
-    if (!deviceIds.length) continue; // Kind/Gerät nicht mehr verknüpft → Merker fällt weg
-    if (!deviceIds.some((id) => getChildPublicKey(id))) {
+    const { group: childGroupId, devices: deviceIds } = resendEntryPlan(eintrag);
+    const plan = resendEntryVerdict(deviceIds, deviceIds.filter((id) => !!getChildPublicKey(id)));
+    if (plan.verdict === "drop") continue; // Kind/Gerät nicht mehr verknüpft → Merker fällt weg
+    if (plan.verdict === "keep") {
       keep(eintrag); // Schlüssel noch nicht gelernt → später erneut
       continue;
     }
@@ -407,7 +434,7 @@ async function runChildSettingsResend(): Promise<void> {
     // Geräte, die nicht ALLES bekommen haben. Ein Gerät ohne Schlüssel steht
     // hier über `undeliveredDevices` jeder Kategorie — und auch dann, wenn gar
     // nichts gehalten ist, damit das Profil unten es nicht still verliert.
-    const missed = new Set<string>(deviceIds.filter((id) => !getChildPublicKey(id)));
+    const missed = new Set<string>(plan.missed);
     for (const { kategorie, payload, extra, at } of payloads) {
       // `hold: false`: die Liste wird unten GESCHRIEBEN, ein Merker mittendrin
       // wäre gleich wieder überschrieben — die Buchführung steht hier.
@@ -416,11 +443,10 @@ async function runChildSettingsResend(): Promise<void> {
       for (const id of res.undeliveredDevices) missed.add(id);
     }
     for (const id of await resendChildProfile(identity.deviceId, childGroupId, deviceIds)) missed.add(id);
-    if (incomplete) { keep(eintrag); continue; }
     // Nichts gehalten und kein Gerät ohne Schlüssel → erledigt. Sonst bekommt
     // jedes Gerät, das nicht alles hat, seinen eigenen Merker; ein `dev:`-Merker
     // ist damit genau dann erledigt, wenn sein Gerät alles bekommen hat.
-    for (const id of missed) keep(DEVICE_PREFIX + id);
+    for (const e of resendKeep(eintrag, [...missed], incomplete)) keep(e);
   }
   // 2943 D12: markers written while this run awaited (a new setting without a
   // key, Support #126 class) are not ours to drop — keep them.

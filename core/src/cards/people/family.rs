@@ -203,7 +203,7 @@ pub(crate) fn children(cx: &Context) -> Vec<Jv> {
 }
 
 /// `loadChildProfiles()`: through the shelf; only an object is a map.
-fn profiles(cx: &Context) -> Jv {
+pub(crate) fn profiles(cx: &Context) -> Jv {
     match js::read(cx, &keys::AREGOLAND_CHILD_PROFILES).filter(|r| !r.is_empty()).and_then(|r| js::parse_stored(&r)) {
         Some(o @ Jv::Obj(_)) => o,
         _ => Jv::Obj(Default::default()),
