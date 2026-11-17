@@ -47,6 +47,7 @@ import {
   savePrivacyVisibility,
   PRIVACY_VISIBILITY_CHANGED_EVENT,
   type PrivacyVisibility,
+  VISIBILITY_FIELDS_SENT,
   type VisLevel,
 } from "@/app/lib/privacy-visibility";
 
@@ -243,12 +244,16 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
     }
   };
 
-  const visRows: { key: "personal" | "address" | "contact" | "social"; label: string }[] = [
+  // 4988 (Aras Q867 „Zeilen verschwinden", Q868): a row stands only while its
+  // field leaves the device — today „Name, Spitzname, Status" alone. Same
+  // pattern as the calls switch (Q836); the stored choices stay.
+  type VisRow = { key: "personal" | "address" | "contact" | "social"; label: string };
+  const visRows = ([
     { key: "personal", label: t('settings.menschenPage.visPersonal') },
     { key: "address", label: t('settings.menschenPage.visAddress') },
     { key: "contact", label: t('settings.menschenPage.visContact') },
     { key: "social", label: t('settings.menschenPage.visSocial') },
-  ];
+  ] as VisRow[]).filter((row) => VISIBILITY_FIELDS_SENT.includes(row.key));
   const visOptions: { value: VisLevel; label: string }[] = [
     { value: "all", label: t('settings.visAllContacts') },
     { value: "custom", label: t('settings.menschenPage.visLists') },

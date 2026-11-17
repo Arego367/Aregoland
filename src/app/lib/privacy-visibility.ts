@@ -39,6 +39,16 @@ type Field = (typeof FIELDS)[number];
 // address, contact details and social links are sent to no contact at all.
 const DEFAULTS: PrivacyVisibility = { personal: "all", address: "all", contact: "all", social: "all" };
 
+/**
+ * 4988 (Aras Q867 „Zeilen verschwinden"): the fields whose choice can act —
+ * the ones that ever leave the device to a contact. Only „personal" travels
+ * (`buildMyProfileShare`); the settings page renders a visibility row only for
+ * these. The moment address, contact details or social links start being
+ * sent, the field goes in here and its row comes back. Stored choices of the
+ * others stay untouched.
+ */
+export const VISIBILITY_FIELDS_SENT: readonly Field[] = ["personal"];
+
 export function loadPrivacyVisibility(): PrivacyVisibility {
   try { return { ...DEFAULTS, ...JSON.parse(readLocal(PRIVACY_VISIBILITY_KEY) ?? "{}") }; }
   catch { return DEFAULTS; }
