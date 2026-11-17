@@ -14,12 +14,32 @@
  *
  * WHO OPENS IT: the list stands behind the app lock (ReportsGate). This module
  * does not ask — the gate in front of the screen does.
+ *
+ * 4457d: the records' rules run in the core (card 0, reports part `saved`,
+ * `core/src/cards/app/reports/saved.rs`, cards module). This file keeps
+ * IndexedDB, sealing at rest, the write queue per report, the id, the
+ * fingerprint, signing, the network and the event.
  */
 import { openBlob, openText, sealBlob, sealText, isSealedBytes, type SealedBytes } from "@/app/lib/media-at-rest";
 import type { ReportItem, ReportKindWord, ReportReason, ReportTarget } from "@/app/lib/report-send";
 import { confirmReportProof, reportFingerprint, signReportProof, type ReportProof } from "@/app/lib/report-proof";
 import { pageReportFingerprint, type PageReport } from "@/app/lib/page-report";
 import { evidenceCheck } from "@/app/lib/page-report-net";
+import { reportsAsk, reportsReady } from "@/app/lib/reports-core";
+
+/** A question to the core's saved-report rules; the input crosses as JSON text. */
+async function savedAsk<T>(op: string, input: Record<string, unknown>): Promise<T> {
+  await reportsReady();
+  return reportsAsk<T>({ q: "saved", op, input: JSON.stringify(input) });
+}
+
+/** An item as the core reads it — its blob stays here. */
+function itemMeta(it: ReportItem): Record<string, unknown> {
+  const { blob, ...rest } = it;
+  return { ...rest, hasBlob: !!blob, blobType: blob ? blob.type : null, size: blob ? blob.size : null };
+}
+
+interface MediaPlan { at: number; n: number; key: string; mime: string }
 
 const DB_NAME = "aregoland-saved-reports";
 const DB_VERSION = 1;
@@ -149,37 +169,20 @@ export async function saveReport(input: {
   device: string;
 }): Promise<SavedReport> {
   const id = newId();
+  const { items, alIdOf, ...rest } = input;
+  const plan = await savedAsk<{ report: string; media: MediaPlan[] }>("new", {
+    ...rest, items: items.map(itemMeta), alIds: items.map((it) => alIdOf(it.deviceId)), id, now: Date.now(),
+  });
   const media: MediaRow[] = [];
-  const messages: SavedReportMessage[] = [];
-  for (const it of input.items) {
-    let kept: SavedReportMessage["media"] = null;
-    if (it.kind !== "text" && it.blob) {
-      const n = media.length + 1;
-      const key = `${id}/${n}`;
-      const mime = it.mime || it.blob.type || "application/octet-stream";
-      media.push({ key, reportId: id, mime, blob: await sealBlob(it.blob, aadMedia(key)) });
-      kept = { n, mime, fileName: it.fileName ?? null, size: it.blob.size };
-    }
-    messages.push({
-      mine: it.mine, name: it.name, deviceId: it.deviceId, alId: it.mine ? input.reporter.alId : input.alIdOf(it.deviceId),
-      at: it.at, kind: it.kind, text: it.text, reported: it.reported,
-      media: kept, missing: it.kind !== "text" && !it.blob,
-    });
-  }
-  const report: SavedReport = {
-    id, savedAt: Date.now(), sentAt: null, ticket: null,
-    target: { ...input.target, alId: input.targetAlId },
-    reasons: [...input.reasons], note: input.note.trim(),
-    reporter: input.reporter, device: input.device, messages,
-  };
-  const row: ReportRow = { id, meta: await sealText(JSON.stringify(report), aadMeta(id)) };
+  for (const m of plan.media) media.push({ key: m.key, reportId: id, mime: m.mime, blob: await sealBlob(items[m.at].blob!, aadMedia(m.key)) });
+  const row: ReportRow = { id, meta: await sealText(plan.report, aadMeta(id)) };
   // One transaction: the report stands with all its media, or not at all.
   await tx([REPORTS, MEDIA], "readwrite", (t) => {
     for (const m of media) t.objectStore(MEDIA).put(m);
     t.objectStore(REPORTS).put(row);
   });
   changed();
-  return report;
+  return JSON.parse(plan.report) as SavedReport;
 }
 
 /**
@@ -194,19 +197,11 @@ export async function savePageReport(input: {
   device: string;
 }): Promise<SavedReport> {
   const id = newId();
-  const r = input.report;
-  const report: SavedReport = {
-    id, savedAt: Date.now(), sentAt: null, ticket: null,
-    target: { kind: "space", name: r.snapshot.house, deviceId: null, alId: r.snapshot.data.space?.al_h_id ?? null },
-    reasons: r.reasons.filter((x): x is ReportReason => x !== "copyright"),
-    note: r.note.trim(),
-    reporter: input.reporter, device: input.device, messages: [],
-    page: { report: r, nodeOk: input.nodeOk },
-  };
-  const row: ReportRow = { id, meta: await sealText(JSON.stringify(report), aadMeta(id)) };
+  const text = await savedAsk<string>("page", { ...input, id, now: Date.now() });
+  const row: ReportRow = { id, meta: await sealText(text, aadMeta(id)) };
   await tx([REPORTS], "readwrite", (t) => { t.objectStore(REPORTS).put(row); });
   changed();
-  return report;
+  return JSON.parse(text) as SavedReport;
 }
 
 /** The fingerprint of what is kept — over the page report for one, over the messages else. */
@@ -228,11 +223,15 @@ export type SavedReportCheck =
  * for it. `apiBase` is where our server answers ("" in the app).
  */
 export async function checkSavedReport(rep: SavedReport, apiBase = ""): Promise<SavedReportCheck> {
-  if (!rep.proof) return { state: "unknown" };
-  if (await fingerprintOf(rep) !== rep.proof.fingerprint) return { state: "changed" };
-  const a = await evidenceCheck(apiBase, rep.proof.fingerprint);
-  if (!a) return { state: "offline" };
-  return a.proof ? { state: "ok", since: a.proof.confirmedAt, alId: a.proof.alId } : { state: "unknown" };
+  if (!rep.proof) return inOrder(await savedAsk<SavedReportCheck>("check", { hasProof: false }));
+  const same = await fingerprintOf(rep) === rep.proof.fingerprint;
+  const evidence = same ? await evidenceCheck(apiBase, rep.proof.fingerprint) : null;
+  return inOrder(await savedAsk<SavedReportCheck>("check", { hasProof: true, same, evidence }));
+}
+
+/** The verdict with its members in the order this module always wrote them. */
+function inOrder(c: SavedReportCheck): SavedReportCheck {
+  return c.state === "ok" ? { state: "ok", since: c.since, alId: c.alId } : { state: c.state };
 }
 
 async function readRow(row: ReportRow): Promise<SavedReport | null> {
@@ -277,7 +276,7 @@ export async function listSavedReports(): Promise<SavedReport[]> {
     const rep = await readRow(r);
     if (rep) out.push(rep);
   }
-  return out.sort((a, b) => b.savedAt - a.savedAt);
+  return JSON.parse(await savedAsk<string>("sort", { list: out })) as SavedReport[];
 }
 
 /** Whether any report is kept — the „Weitere Anliegen" row asks this without opening one. */
@@ -302,13 +301,9 @@ export async function savedReportMedia(id: string, n: number): Promise<Blob | nu
 /** The kept report as the items it was saved from — to send it later. */
 export async function savedReportItems(rep: SavedReport): Promise<ReportItem[]> {
   const items: ReportItem[] = [];
-  for (const m of rep.messages) {
-    items.push({
-      mine: m.mine, name: m.name, deviceId: m.deviceId, at: m.at, kind: m.kind, text: m.text, reported: m.reported,
-      ...(m.kind !== "text"
-        ? { mime: m.media?.mime, fileName: m.media?.fileName ?? undefined, blob: m.media ? await savedReportMedia(rep.id, m.media.n) : null }
-        : {}),
-    });
+  for (const s of await savedAsk<Array<{ item: string; media: boolean; n: number | null }>>("items", { report: rep })) {
+    const item = JSON.parse(s.item) as ReportItem;
+    items.push(s.media ? { ...item, blob: s.n !== null ? await savedReportMedia(rep.id, s.n) : null } : item);
   }
   return items;
 }
@@ -326,11 +321,11 @@ async function rewrite(rep: SavedReport): Promise<void> {
  * „sent" of a tap in that window. A report deleted meanwhile stays deleted.
  */
 const writing = new Map<string, Promise<unknown>>();
-function updateSaved(id: string, change: (rep: SavedReport) => SavedReport): Promise<SavedReport | null> {
+function updateSaved(id: string, change: (rep: SavedReport) => SavedReport | Promise<SavedReport>): Promise<SavedReport | null> {
   const run = (writing.get(id) ?? Promise.resolve()).catch(() => {}).then(async () => {
     const rep = await getSavedReport(id);
     if (!rep) return null;
-    const next = change(rep);
+    const next = await change(rep);
     await rewrite(next);
     return next;
   });
@@ -341,7 +336,7 @@ function updateSaved(id: string, change: (rep: SavedReport) => SavedReport): Pro
 
 /** It went to us: when, under which ticket. */
 export async function markSavedReportSent(id: string, ticket: string | null, at = Date.now()): Promise<void> {
-  await updateSaved(id, (rep) => ({ ...rep, sentAt: at, ticket }));
+  await updateSaved(id, async (rep) => JSON.parse(await savedAsk<string>("sent", { report: rep, ticket, at })) as SavedReport);
 }
 
 /**
@@ -367,31 +362,22 @@ export async function amendSavedReport(
   const before = await getSavedReport(id);
   if (!before) return null;
   // The added originals are sealed first, numbered after every medium the report ever kept.
-  let n = before.messages.reduce((x, m) => Math.max(x, m.media?.n ?? 0), 0);
+  const add = change.add ?? [];
+  const plan = await savedAsk<{ media: MediaPlan[]; added: string }>("amendPlan", {
+    id, before, add: add.map(itemMeta), alIds: add.map((it) => change.alIdOf?.(it.deviceId) ?? null),
+    ...(change.reporterAlId !== undefined ? { reporterAlId: change.reporterAlId } : {}),
+  });
   const media: MediaRow[] = [];
-  const added: SavedReportMessage[] = [];
-  for (const it of change.add ?? []) {
-    let kept: SavedReportMessage["media"] = null;
-    if (it.kind !== "text" && it.blob) {
-      n += 1;
-      const key = `${id}/${n}`;
-      const mime = it.mime || it.blob.type || "application/octet-stream";
-      media.push({ key, reportId: id, mime, blob: await sealBlob(it.blob, aadMedia(key)) });
-      kept = { n, mime, fileName: it.fileName ?? null, size: it.blob.size };
-    }
-    added.push({
-      mine: it.mine, name: it.name, deviceId: it.deviceId,
-      alId: it.mine ? change.reporterAlId ?? before.reporter.alId : change.alIdOf?.(it.deviceId) ?? null,
-      at: it.at, kind: it.kind, text: it.text, reported: false, media: kept, missing: it.kind !== "text" && !it.blob,
-    });
-  }
+  for (const m of plan.media) media.push({ key: m.key, reportId: id, mime: m.mime, blob: await sealBlob(add[m.at].blob!, aadMedia(m.key)) });
+  const added = JSON.parse(plan.added) as SavedReportMessage[];
   if (media.length) await tx([MEDIA], "readwrite", (t) => { for (const m of media) t.objectStore(MEDIA).put(m); });
   let dropped: number[] = [];
-  const next = await updateSaved(id, (rep) => {
-    const stay = rep.messages.filter((_, i) => change.keep[i] !== false);
-    dropped = rep.messages.filter((m, i) => change.keep[i] === false && m.media).map((m) => m.media!.n);
-    const messages = [...stay, ...added].sort((a, b) => a.at - b.at);
-    return { ...rep, reasons: [...change.reasons], note: change.note.trim(), messages, proof: null, amendedAt: Date.now(), amendSentAt: null };
+  const next = await updateSaved(id, async (rep) => {
+    const r = await savedAsk<{ next: string; dropped: number[] }>("amendApply", {
+      report: rep, added, keep: change.keep, reasons: change.reasons, note: change.note, now: Date.now(),
+    });
+    dropped = r.dropped;
+    return JSON.parse(r.next) as SavedReport;
   });
   if (!next) {
     if (media.length) await tx([MEDIA], "readwrite", (t) => { for (const m of media) t.objectStore(MEDIA).delete(m.key); });
@@ -405,7 +391,7 @@ export async function amendSavedReport(
 
 /** The change of a sent report went to us. */
 export async function markSavedReportAmendSent(id: string, at = Date.now()): Promise<void> {
-  await updateSaved(id, (rep) => ({ ...rep, amendSentAt: at }));
+  await updateSaved(id, async (rep) => JSON.parse(await savedAsk<string>("amendSent", { report: rep, at })) as SavedReport);
 }
 
 /**
@@ -428,21 +414,23 @@ export function ensureSavedReportProof(rep: SavedReport, items?: ReadonlyArray<R
 async function proveOnce(rep: SavedReport, items?: ReadonlyArray<ReportItem>): Promise<SavedReport> {
   // Read again: an earlier run may have finished since the caller read it.
   rep = (await getSavedReport(rep.id)) ?? rep;
-  let proof = rep.proof ?? null;
-  if (!proof) {
+  let proof: ReportProof | null = null;
+  if (await savedAsk<boolean>("needsProof", { report: rep })) {
     const fingerprint = await fingerprintOf(rep, items);
     const signed = await signReportProof(fingerprint);
     if (!signed) return rep;
-    const fresh: ReportProof = { ...signed, confirmedAt: null, confirmedAlId: null };
-    proof = fresh;
-    rep = (await updateSaved(rep.id, (r) => ({ ...r, proof: r.proof ?? fresh }))) ?? rep;
-    proof = rep.proof ?? fresh;
+    const kept = rep;
+    const written = await updateSaved(rep.id, async (r) => JSON.parse(await savedAsk<string>("proofFresh", { report: r, signed })) as SavedReport);
+    // Deleted meanwhile: the fresh proof is still asked to be confirmed, as before.
+    rep = written ?? kept;
+    proof = written?.proof ?? (JSON.parse(await savedAsk<string>("proofFresh", { report: kept, signed })) as SavedReport).proof!;
   }
-  if (proof.confirmedAt === null) {
+  proof ??= rep.proof as ReportProof;
+  if (await savedAsk<boolean>("needsConfirm", { proof })) {
     const c = await confirmReportProof(proof);
     if (c) {
-      const confirmed: ReportProof = { ...proof, confirmedAt: c.confirmedAt, confirmedAlId: c.alId };
-      rep = (await updateSaved(rep.id, (r) => ({ ...r, proof: confirmed }))) ?? rep;
+      const kept = rep;
+      rep = (await updateSaved(rep.id, async (r) => JSON.parse(await savedAsk<string>("proofConfirm", { report: r, proof, confirmation: c })) as SavedReport)) ?? kept;
     }
   }
   return rep;

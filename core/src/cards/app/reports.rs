@@ -31,6 +31,8 @@ use crate::viewmodel::{Context, CoreError};
 
 pub mod canonical;
 pub mod pages;
+/// The saved reports' records (`saved-reports.ts`, 4457d) — pure, the web keeps IndexedDB.
+pub mod saved;
 pub mod send;
 pub mod tickets;
 
@@ -142,6 +144,8 @@ pub enum ReportsQuery {
     PageReports { space: String },
     /// The limits of support and reports, as one table.
     Limits,
+    /// A saved report's records (`saved-reports.ts`, 4457d) — `input` as JSON text.
+    Saved { op: String, input: String },
 }
 
 impl<'de> Deserialize<'de> for ReportsAction {
@@ -202,6 +206,7 @@ impl ReportsQuery {
             "founderReport" => ReportsQuery::FounderReport { space: m.string("space")?, node: m.string("node")?, raw: m.opt_string("raw")? },
             "pageReports" => ReportsQuery::PageReports { space: m.string("space")? },
             "limits" => ReportsQuery::Limits,
+            "saved" => ReportsQuery::Saved { op: m.string("op")?, input: m.string("input")? },
             other => return Err(format!("reports query: unknown variant `{other}`")),
         };
         m.done()?;
@@ -342,6 +347,7 @@ impl Reports {
             }
             ReportsQuery::PageReports { space } => json!(Jv::Arr(self.page_list(cx, &space)).text()),
             ReportsQuery::Limits => send::limits(),
+            ReportsQuery::Saved { op, input } => saved::query(&op, &input)?,
         })
     }
 

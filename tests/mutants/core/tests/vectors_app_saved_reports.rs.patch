@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/app/reports/saved.rs b/core/src/cards/app/reports/saved.rs
+--- a/core/src/cards/app/reports/saved.rs
++++ b/core/src/cards/app/reports/saved.rs
+@@ -91,7 +91,7 @@
+     }
+     /// `it.mime || it.blob.type || "application/octet-stream"`.
+     fn mime(&self) -> Jv {
+-        or(get(self.v, "mime"), or(get(self.v, "blobType"), Jv::s("application/octet-stream")))
++        or(get(self.v, "blobType"), or(get(self.v, "mime"), Jv::s("application/octet-stream"))) // mutant 4457d: the blob type wins
+     }
+     fn kept(&self, n: f64) -> Jv {
+         let mut k = Jv::obj();
