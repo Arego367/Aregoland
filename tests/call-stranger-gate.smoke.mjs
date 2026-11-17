@@ -98,7 +98,7 @@ function welt({ fsk, calls, requests } = {}) {
 
 // ── 2. Das ZWEITE Feld: wer sich für Fremde geöffnet hat, klingelt weiter ────
 // `allowStrangers` (`strangerCallsAllowed`) ist lebendig — FSK 16+ mit
-// bestätigtem Alter, `SELF_UNLOCK_TESTPHASE_ENABLED = true`. Wer nur den
+// bestätigtem Alter, `SELF_UNLOCK_TESTPHASE = true` im Kern. Wer nur den
 // Raum-Satz prüft, macht diesen Nutzer ohne Grund und ohne Hinweis taub
 // (**P14** / **P16**), und zwar STILL: nichts wird rot, es klingelt bloß nicht mehr.
 {

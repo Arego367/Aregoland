@@ -14,8 +14,14 @@
 //! whether this is a child account (the stored flag or the server's last
 //! answer), self-determined from 12 (card 0's age level), hard-locked, a
 //! guardian quiet-hours window set, a guardian-hidden house, a level the
-//! guardian set. The rules over them are here, since 4456at also the
-//! derivation of those facts from what the web read (`factsOf`: none for a
+//! guardian set. The rules over them are here, since 4456au also the
+//! child account itself (`childAccount`: fail closed while the status is
+//! unsaved, the own flag, the server's explicit yes — 4456au), the limits at
+//! a level (`limit`: hard-locked at 0/6, contacts in person only below 16,
+//! strangers screened below 12, reachability unlocked from 16 with a
+//! confirmed age in the test phase), what a locked child sees (`lockKeep`:
+//! houses and approved contacts), and since 4456at the derivation of
+//! those facts from what the web read (`factsOf`: none for a
 //! non-child, quiet hours set when switched on or with a window, a hidden
 //! house when one is, the level the guardian's when its method is `parent`). The notices
 //! (`aregoland-child-settings-changed`, `aregoland-guardian-locks-changed`,
@@ -55,6 +61,13 @@ const VALUE_ONLY: [&str; 5] = ["quiet_hours", "space_search", "strangers", "call
 
 /// The one exception to „from 12 no guardian setting" (Aras 2944z).
 pub const PAST_SELF_DETERMINATION: [&str; 1] = ["rewards"];
+
+/// From this level the account decides itself (987); below it strangers are screened.
+const SELF_DETERMINATION_LEVEL: f64 = 12.0;
+/// Below this level contacts are made in person only; from it reachability may be unlocked.
+const IN_PERSON_BELOW: f64 = 16.0;
+/// The test phase lets a confirmed 16+ open its own reachability (4.81).
+const SELF_UNLOCK_TESTPHASE: bool = true;
 
 /// What the web read from other cards for one question.
 #[derive(Debug, Clone, Copy, Default)]
@@ -113,6 +126,13 @@ pub enum Query {
     /// for a child `self`, `locked`, `quiet` (its settings), `hidden` (how
     /// many guardian spaces are hidden), `fskMethod`.
     FactsOf { raw: Value },
+    /// A child account (4456au): `unsaved` (the status the store refused),
+    /// the own `local` flag, the server's last word `server` (a bool or none).
+    ChildAccount { unsaved: bool, local: bool, server: Option<Value> },
+    /// One limit at a level (`what`: locked, inPersonOnly, screened, selfUnlock).
+    Limit { what: String, child: bool, level: f64, eudi: bool },
+    /// The indexes a locked child sees of `entries` (`{id, kind}`), null when not locked.
+    LockKeep { locked: bool, entries: Vec<Value> },
 }
 
 #[derive(Debug, Clone)]
@@ -163,6 +183,21 @@ impl Query {
             "selfDetermined" => Query::SelfDetermined { kategorie: m.string("kategorie")?, self_determined: m.bool("self")? },
             "notice" => Query::Notice { kategorie: m.string("kategorie")? },
             "factsOf" => Query::FactsOf { raw: m.required("raw")? },
+            "childAccount" => Query::ChildAccount { unsaved: m.bool("unsaved")?, local: m.bool("local")?, server: m.opt_value("server")? },
+            "limit" => {
+                let what = m.string("what")?;
+                let f = Members::object(m.required("f")?, "child limit facts")?;
+                let mut f = f;
+                let out = Query::Limit {
+                    what,
+                    child: f.value("child").is_some_and(|v| v == Value::Bool(true)),
+                    level: f.number("level")?,
+                    eudi: f.value("eudi").is_some_and(|v| v == Value::Bool(true)),
+                };
+                f.done()?;
+                out
+            }
+            "lockKeep" => Query::LockKeep { locked: m.bool("locked")?, entries: m.list("entries")? },
             other => return Err(format!("guardian lock question: unknown variant `{other}`")),
         };
         m.done()?;
@@ -526,6 +561,29 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
         Query::SelfDetermined { kategorie, self_determined } => json!(category_self_determined(&kategorie, self_determined)),
         Query::Notice { kategorie } => json!(NOTICE_CATEGORIES.contains(&kategorie.as_str())),
         Query::FactsOf { raw } => facts_of(&raw)?,
+        Query::ChildAccount { unsaved, local, server } => json!(unsaved || local || server == Some(Value::Bool(true))),
+        Query::Limit { what, child, level, eudi } => json!(match what.as_str() {
+            "locked" => child && (level == 0.0 || level == 6.0),
+            "inPersonOnly" => level < IN_PERSON_BELOW,
+            "screened" => child && level < SELF_DETERMINATION_LEVEL,
+            "selfUnlock" => SELF_UNLOCK_TESTPHASE && level >= IN_PERSON_BELOW && eudi,
+            other => return Err(CoreError::Format(format!("guardian lock: unknown limit `{other}`"))),
+        }),
+        Query::LockKeep { locked, entries } => {
+            if !locked {
+                return Ok(Value::Null);
+            }
+            let ok = approved(&io);
+            let mut keep = Vec::new();
+            for (i, e) in entries.iter().enumerate() {
+                let room = e.get("kind").and_then(Value::as_str) == Some("room");
+                let id: Option<U16> = e.get("id").and_then(Value::as_str).map(|s| s.encode_utf16().collect());
+                if room || id.is_some_and(|id| ok.contains(&id)) {
+                    keep.push(i);
+                }
+            }
+            json!(keep)
+        }
     })
 }
 

@@ -165,8 +165,23 @@ export function resetServerAccountState(): void {
 /** The child flag as stored on this device — no server state mixed in. */
 export function localIsChildAccount(): boolean {
   // 2942: a child status the store refused keeps the lock (fail closed).
-  if (childStatusUnsaved) return true;
-  return identityAsk<boolean>({ q: "childFlag" });
+  return childAccountRule({ unsaved: childStatusUnsaved, local: identityAsk<boolean>({ q: "childFlag" }) });
+}
+
+/** A child account: fail closed while the status is unsaved, the own flag, or the server's last word. */
+export function childAccountRule(f: { unsaved: boolean; local: boolean; server?: boolean | null }): boolean {
+  // 4456au: the rule is the core's (card 2, part `guardianLock`).
+  return lockAsk<boolean>({ q: "childAccount", unsaved: !!f.unsaved, local: !!f.local, ...(f.server === undefined ? {} : { server: f.server }) });
+}
+
+/** The limits of a child account at its level (`what`: locked, inPersonOnly, screened, selfUnlock). */
+export function childLimit(what: "locked" | "inPersonOnly" | "screened" | "selfUnlock", f: { child?: boolean; level: number; eudi?: boolean }): boolean {
+  return lockAsk<boolean>({ q: "limit", what, f });
+}
+
+/** The entries a locked child sees (their indexes; `null` = all, not locked): houses, and approved contacts. */
+export function childLockKeep(locked: boolean, entries: Array<{ id: string; kind: string }>): number[] | null {
+  return lockAsk<number[] | null>({ q: "lockKeep", locked, entries });
 }
 
 /**
@@ -207,7 +222,7 @@ export function localFskLevel(): number | null {
  * storage says now.
  */
 export function isChildAccount(): boolean {
-  return localIsChildAccount() || serverAccountState().isChild === true;
+  return childAccountRule({ unsaved: childStatusUnsaved, local: identityAsk<boolean>({ q: "childFlag" }), server: serverAccountState().isChild });
 }
 
 /**
@@ -274,19 +289,19 @@ export function isEudiVerifiedAge(): boolean {
  *   JEDER ist contacts-only und nicht offen auffindbar (egal was lokal steht).
  *
  * 553a: Default ist in der Testphase bewusst `true` (statt der früheren harten
- * Launch-Sperre). Zum echten Start wird hier auf `false` umgelegt — der Hebel
+ * Launch-Sperre). Zum echten Start wird im Kern (`SELF_UNLOCK_TESTPHASE` in
+ * `core/src/cards/account/guardian_lock.rs`, seit 4456au) auf `false` umgelegt — der Hebel
  * bleibt erhalten, nur sein Default kippt. Die Schalter sind vollständig gebaut
  * (EUDI-fertig) und greifen so oder so, ohne dass am Verbindungs-/Anruf-Code
  * nochmal etwas geändert werden muss. Aras' Wunsch: „kein Bock, das mit
  * ‚anrufen funktioniert nicht‘ nochmal anzufassen".
  */
-export const SELF_UNLOCK_TESTPHASE_ENABLED = true;
 
 /**
  * Darf dieses Konto die Fremd-Erreichbarkeit / offene Auffindbarkeit selbst
  * freischalten (die beiden 16+-Schalter)? Nur ab EUDI-verbürgtem FSK 16 und nur,
  * solange der globale Live-Gang-Hebel die Selbst-Freischaltung erlaubt
- * ({@link SELF_UNLOCK_TESTPHASE_ENABLED}). Unter FSK 16 niemals — die ganz
+ * (`SELF_UNLOCK_TESTPHASE` im Kern). Unter FSK 16 niemals — die ganz
  * Kleinen bleiben zu, die 12–15-Jährigen finden sich nur im geteilten Ort.
  *
  * 2952jn: Der Schalter „Anfragen erlauben" hängt nicht mehr hieran (er ist ab
@@ -295,7 +310,7 @@ export const SELF_UNLOCK_TESTPHASE_ENABLED = true;
  * Auffindbarkeit in der Suche.
  */
 export function canSelfUnlockReachability(): boolean {
-  return SELF_UNLOCK_TESTPHASE_ENABLED && loadFskLevel() >= 16 && isEudiVerifiedAge();
+  return childLimit("selfUnlock", { level: loadFskLevel(), eudi: isEudiVerifiedAge() });
 }
 
 /**
@@ -328,9 +343,7 @@ export function isAccountUnverified(): boolean {
  * {@link isChildStrangerScreened}.
  */
 export function isChildLocked(): boolean {
-  if (!isChildAccount()) return false;
-  const lvl = loadFskLevel();
-  return lvl === 0 || lvl === 6;
+  return childLimit("locked", { child: isChildAccount(), level: loadFskLevel() });
 }
 
 /**
@@ -349,7 +362,7 @@ export function isChildLocked(): boolean {
  * des eigenen Codes (< FSK 12) lebt unverändert in QRCodeScreen/AddContactScreen.
  */
 export function isInPersonContactOnly(): boolean {
-  return loadFskLevel() < 16;
+  return childLimit("inPersonOnly", { level: loadFskLevel() });
 }
 
 /**
@@ -364,7 +377,7 @@ export function isInPersonContactOnly(): boolean {
  * nicht, wer es war. Bis 2943 galt hier < 16 (437i).
  */
 export function isChildStrangerScreened(): boolean {
-  return isChildAccount() && loadFskLevel() < SELF_DETERMINATION_FSK;
+  return childLimit("screened", { child: isChildAccount(), level: loadFskLevel() });
 }
 
 /**
@@ -499,10 +512,7 @@ export function isContactVerwalterApproved(deviceId: string): boolean {
 export function filterEntriesForChildLock<T extends { id: string; kind: string }>(
   entries: T[],
 ): T[] {
-  if (!isChildLocked()) return entries;
-  const approved = new Set(loadVerwalterApproved());
-  return entries.filter((e) => {
-    if (e.kind === "room") return true;
-    return approved.has(e.id);
-  });
+  const keep = childLockKeep(isChildLocked(), entries.map((e) => ({ id: e.id, kind: e.kind })));
+  if (keep === null) return entries;
+  return keep.map((i) => entries[i]);
 }

@@ -139,7 +139,7 @@ export function computeCallContactsPayload(): string {
  *
  * BEIDE Felder der Nutzlast zählen, nicht nur der Raum-Satz: `allowStrangers`
  * ({@link strangerCallsAllowed}) ist lebendig (FSK 16+ mit bestätigtem Alter,
- * `SELF_UNLOCK_TESTPHASE_ENABLED`). Wer sich bewusst für Fremde geöffnet hat,
+ * `SELF_UNLOCK_TESTPHASE` (core)). Wer sich bewusst für Fremde geöffnet hat,
  * würde sonst ohne Grund und ohne Hinweis nicht mehr klingeln (**P14** / **P16**).
  */
 export function callRoomAllowed(room: string, groupRing = false): boolean {

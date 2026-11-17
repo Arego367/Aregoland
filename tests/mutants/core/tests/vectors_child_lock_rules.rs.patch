@@ -1,0 +1,11 @@
+--- a/core/src/cards/account/guardian_lock.rs
++++ b/core/src/cards/account/guardian_lock.rs
+@@ -563,7 +563,7 @@
+         Query::FactsOf { raw } => facts_of(&raw)?,
+         Query::ChildAccount { unsaved, local, server } => json!(unsaved || local || server == Some(Value::Bool(true))),
+         Query::Limit { what, child, level, eudi } => json!(match what.as_str() {
+-            "locked" => child && (level == 0.0 || level == 6.0),
++            "locked" => child && level == 0.0, // mutant 4456au: a child at 6 is no longer hard-locked
+             "inPersonOnly" => level < IN_PERSON_BELOW,
+             "screened" => child && level < SELF_DETERMINATION_LEVEL,
+             "selfUnlock" => SELF_UNLOCK_TESTPHASE && level >= IN_PERSON_BELOW && eudi,
