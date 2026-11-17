@@ -1,11 +1,11 @@
 --- a/src/app/lib/spaces-api.ts
 +++ b/src/app/lib/spaces-api.ts
-@@ -656,7 +656,7 @@
- }): Record<string, unknown> | null {
-   const kind = data.name_kind ?? 'displayName';
-   const verification = data.name_verification ?? 'self';
--  const ownAlId = data.user_id ? ownAlIdAs(data.user_id) : loadAlId();
-+  const ownAlId = loadAlId();
-   const sealName = kind !== 'none' && !!data.user_name;
-   if (!sealName && !ownAlId) return null;
+@@ -110,7 +110,7 @@
+ function joinRules(auth?: { signingKey: SigningKey; publicKeyJwk: JsonWebKey }): HouseSyncRules {
    return {
+     ...serverRules(auth),
+-    ownAlId: (who: string | null) => (who ? ownAlIdAs(who) : loadAlId()),
++    ownAlId: (_who: string | null) => loadAlId(), // mutant: the main AL-ID goes under a profile's id
+     sealFor: async (id: string, text: string) => {
+       const key = getLearnedIdentityKey(id);
+       if (!key) return '';

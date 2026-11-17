@@ -1,11 +1,11 @@
 --- a/src/app/lib/spaces-api.ts
 +++ b/src/app/lib/spaces-api.ts
-@@ -1802,7 +1802,7 @@
-     if (!requesterId || !token || requesterId === founderId) return false;
-     const res = await fetch(`${BASE}/space-sync-request`, {
-       method: 'POST',
--      headers: { ...JSON_HEADERS, 'x-session-token': token },
-+      headers: { ...JSON_HEADERS },
-       body: JSON.stringify({ founder_id: founderId, requester_id: requesterId, space_id: spaceId }),
-     });
-     return res.ok;
+@@ -1411,7 +1411,7 @@
+   // 4009c: the request and its bars on the core (`traffic.rs`).
+   try {
+     return await houseServer<boolean>('requestSpaceSyncFromFounder', {
+-      ...serverArgs(undefined, hausSessionToken(spaceId)), // 3301 (H1)
++      ...serverArgs(undefined, null), // mutant: asked without the session token
+       spaceId: houseText(spaceId),
+       founderId: houseText(founderId),
+       requesterId: houseText(hausIdentity(spaceId)?.deviceId ?? ''),

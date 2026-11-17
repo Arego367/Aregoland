@@ -1,9 +1,10 @@
 --- a/src/app/lib/space-join-own-guardian.ts
 +++ b/src/app/lib/space-join-own-guardian.ts
-@@ -21,5 +21,5 @@
- import { isMyGuardianDevice } from "@/app/lib/share-consent";
- 
- export function joinGoesStraightToGuardian(gate: SpaceJoinGate, founderId: string, inviteCode: string | undefined | null): boolean {
--  return gate === "guardian" && !!inviteCode && !!founderId && isMyGuardianDevice(founderId);
-+  return gate === "guardian" && !!inviteCode;
+@@ -25,6 +25,6 @@
+   // 4012b: the rule runs in the core (`core/src/cards/house/join_approve.rs`);
+   // „my guardian" is asked of this file only when gate and code say so.
+   return houseRoles<boolean>("joinGoesStraightToGuardian", { gate: houseText(gate), founderId: houseText(founderId), inviteCode: houseText(inviteCode) }, {
+-    myGuardian: (id: string) => isMyGuardianDevice(id),
++    myGuardian: (_id: string) => true, // mutant: any founder counts as my guardian
+   });
  }

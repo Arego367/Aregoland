@@ -1,12 +1,12 @@
 --- a/src/app/lib/space-leave-sync.ts
 +++ b/src/app/lib/space-leave-sync.ts
-@@ -433,7 +433,8 @@
+@@ -663,7 +663,8 @@
      return 'confirmed-again';
    }
    const me = hausIdentity(envelopeSpaceId);
--  if (!me?.deviceId || !saveSpaces(JSON.parse(d.spaces) as Space[])) return 'ignored';
-+  if (!me?.deviceId) return 'ignored';
-+  void saveSpaces; // mutant 4011d: the core's house list is never saved
+-  if (!me?.deviceId || !saveSpaces(JSON.parse(d.spaces) as Space[])) { leaveDiag('house leave not applied', envelopeSpaceId, senderDeviceId, me?.deviceId ? 'not-saved' : 'no-identity'); return 'ignored'; }
++  if (!me?.deviceId || !(void saveSpaces, true)) { // mutant 4011d: the core's house list is never saved
++    leaveDiag('house leave not applied', envelopeSpaceId, senderDeviceId, me?.deviceId ? 'not-saved' : 'no-identity'); return 'ignored'; }
    await afterLeaveApplied(d.updated, d.leftRow, me, d.myRow);
    answerDone(msg.leave, senderDeviceId, now);
    return 'applied';

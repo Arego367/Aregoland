@@ -1,11 +1,12 @@
-diff --git a/src/app/lib/space-download-publish.ts b/src/app/lib/space-download-publish.ts
 --- a/src/app/lib/space-download-publish.ts
 +++ b/src/app/lib/space-download-publish.ts
-@@ -161,7 +161,6 @@
-       ? null
-       : derivePublicDownloadUrl(entry.spaceId, entry.storageKey),
-     seal_json: entry.seal ? JSON.stringify(entry.seal) : null,
--    updated_at: entry.updatedAt,
-   };
+@@ -97,7 +97,8 @@
+ 
+ /** Aus einem Eintrag die Wire-Zeile bauen. */
+ export function toWire(entry: SpaceIndexDownloadRecord): PublicDownloadWire {
+-  return houseRoles<PublicDownloadWire>('toWire', { entry: T(entry) }, DOWNLOAD_RULES);
++  const { updated_at: _dropped, ...w } = houseRoles<PublicDownloadWire & { updated_at?: unknown }>('toWire', { entry: T(entry) }, DOWNLOAD_RULES); // mutant: the wire row loses its date
++  return w as PublicDownloadWire;
  }
  
+ /**
