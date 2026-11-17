@@ -1835,7 +1835,9 @@ const eventPlaces = scenarioOf({
         setGroupEventPlace(G, { stage: 'all' });
         places = loadTaskPlaces();
         if (!eventShownInAlltag({ groupId: G, organizerAttending: false }, places)) throw new Error('„Alle" hid one of the group');
-        if (eventShownInAlltag({ groupId: 'tm-event-places-andere' }, places)) throw new Error('the stage of one group opened another');
+        // 5004: another group without a stage reads as „Nur meine" — one there I
+        // do not attend must stay out, even with „Alle" set here.
+        if (eventShownInAlltag({ groupId: 'tm-event-places-andere', organizerAttending: false }, places)) throw new Error('the stage of one group opened another');
       });
       await ctx.step('beside', async () => {
         setGroupEventPlace(G, { atOnce: 5 });
