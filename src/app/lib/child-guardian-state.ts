@@ -54,13 +54,13 @@ import { getOpeningKey } from "@/app/lib/device-seal-key";
 import { guardianDevicesFor } from "@/app/lib/guardian-relay-crypto";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { localKey } from "@/app/lib/local-store";
-import { getChildProfile, getChildPublicKey, isMyChild, loadChildProfiles, loadLinkedChildren } from "@/app/lib/guardian-children";
+import { getChildProfile, getChildPublicKey, isMyChild, loadChildProfiles } from "@/app/lib/guardian-children";
 import { adoptReportedChildProfile } from "@/app/lib/child-profile-sync";
 import { adoptReportedSetting, mirrorKeyFor, GUARDIAN_MIRROR_UPDATED_EVENT } from "@/app/lib/guardian-mirror";
 import { adoptReportedGrant, CALL_GRANTS_UPDATED_EVENT } from "@/app/lib/contact-grants";
-import { childProfileDeliveryKey, childProfileReportDeliveryKey, contactDeliveryKey, dropSupersededGuardianDelivery, loadGuardianDeliveries, sendChildProfileDelivery, settingDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
+import { childProfileDeliveryKey, childProfileReportDeliveryKey, contactDeliveryKey, dropSupersededGuardianDelivery, sendChildProfileDelivery, settingDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
-import { CHILD_ALLOW_LINKS_KEY, CHILD_CALL_VOTES_KEY, CHILD_ROOM_LIKES_KEY, CHILD_SPACE_SEARCH_KEY, CHILD_STRANGERS_KEY, CHILD_WORLD_MODE_KEY, isChildSelfDetermined, loadVerwalterApproved, isChildAccount } from "@/app/lib/child-lock";
+import { isChildSelfDetermined, loadVerwalterApproved, isChildAccount } from "@/app/lib/child-lock";
 import { contactGrantSubject } from "@/app/lib/guardian-grant-ledger";
 import { loadGuardianQuietHours } from "@/app/lib/quiet-hours";
 import { loadVisibleSpaceIds } from "@/app/lib/calendar-proposals";
@@ -193,78 +193,64 @@ export function migrateLegacyGuardianState(): void {
   const contacts: Array<Record<string, unknown>> = [];
   if (needs.skip !== "self") {
     for (const n of needs.settings ?? []) settings[n.kategorie] = legacySettingPayload(n.kategorie, n.at);
-    const known = loadContacts();
-    for (const contactId of loadVerwalterApproved()) {
-      const contact = known.find((c) => c.deviceId === contactId);
-      if (!contact) continue;
-      contacts.push({ deviceId: contactId, subject: contactGrantSubject(contactId), ...(contact.displayName ? { displayName: contact.displayName } : {}), ...(contact.publicKeyJwk ? { publicKeyJwk: contact.publicKeyJwk } : {}) });
-    }
+    contacts.push(...legacyContacts());
   }
   stateAct({ op: "migrate", ...facts, settings, contacts: JSON.stringify(contacts) });
 }
 
+/** The approvals that move: only those whose contact is still there, with what is known of it. */
+export function legacyContacts(): Array<Record<string, unknown>> {
+  // 4456ar: which approvals move is the core's; the web reads the approvals, the contacts and each subject.
+  const approved = loadVerwalterApproved().map(String);
+  const subjects = Object.fromEntries(approved.map((id) => [id, contactGrantSubject(id)]));
+  return JSON.parse(stateAsk<string>({ q: "legacyContacts", approved, contacts: JSON.stringify(loadContacts()), subjects })) as Array<Record<string, unknown>>;
+}
+
 /** Der Wert einer Kategorie, wie er hier gilt — in der Form, in der er zugestellt wird. */
-function legacySettingPayload(kategorie: string, at: string): string | null {
-  const raw = (key: string) => localStorage.getItem(key);
-  switch (kategorie) {
-    case "language": return raw("aregoland_language") || null;
-    case "start_screen": return raw("aregoland_start_screen") || null;
-    case "world": return raw(CHILD_WORLD_MODE_KEY) || null;
-    case "room_likes": return raw(CHILD_ROOM_LIKES_KEY) === "true" ? "true" : "false";
-    // 556: default ON, like `space_search`.
-    case "call_votes": return raw(CHILD_CALL_VOTES_KEY) === "false" ? "false" : "true";
-    case "allow_links": return raw(CHILD_ALLOW_LINKS_KEY) === "true" ? "true" : "false";
-    case "space_search": return raw(CHILD_SPACE_SEARCH_KEY) === "false" ? "false" : "true";
-    case "strangers": return raw(CHILD_STRANGERS_KEY) === "false" ? "false" : "true";
+export function legacySettingPayload(kategorie: string, at: string): string | null {
+  // 4456ar: the value per category is the core's; it asks for what other parts hold.
+  const facts: Record<string, unknown> = {};
+  for (;;) {
+    const out = stateAsk<{ value?: string | null; ask?: string }>({ q: "legacyPayload", kategorie: String(kategorie), at: String(at), ...facts });
+    if (!out.ask) return out.value ?? null;
     // 2944q: only with a lock record, i.e. a guardian really set it here.
-    case "rewards": return guardianRewardPayload(currentGuardianRewardSetting());
-    case "quiet_hours": return JSON.stringify(loadGuardianQuietHours());
-    case "visible_spaces": {
-      const ids = loadVisibleSpaceIds();
-      return ids ? JSON.stringify(ids) : null;
-    }
-    case "notifications": {
-      try {
-        const n = JSON.parse(raw("aregoland_notifications") ?? "null");
-        if (!n || typeof n !== "object") return null;
-        return JSON.stringify({ push: !!n.push, messages: !!n.messages, calls: !!n.calls, sounds: !!n.sounds });
-      } catch { return null; }
-    }
-    case "fsk": {
-      const level = Number(raw("aregoland_guardian_fsk_last"));
-      return level === 0 || level === 6 || level === 12 ? JSON.stringify({ level, ts: at }) : null;
-    }
-    default: return null;
+    if (out.ask === "rewards") facts.rewards = guardianRewardPayload(currentGuardianRewardSetting());
+    else if (out.ask === "quiet") facts.quiet = JSON.stringify(loadGuardianQuietHours());
+    else if (out.ask === "visible") facts.visible = loadVisibleSpaceIds() ?? null;
+    else return null;
   }
 }
 
 // ── Kind-Seite: melden ───────────────────────────────────────────────────────
 
-/** Zusammenfassen mehrerer Änderungen kurz hintereinander. */
-const COALESCE_MS = 1500;
-/**
- * Mindestabstand für Meldungen, die NICHT aus einer Änderung kommen (Verbinden,
- * Nachfrage). Die Nachfrage kommt über den offenen Relay; ohne Abstand ließe
- * sich das Kind-Gerät von außen zum Dauersenden bringen. Eine Nachfrage im
- * Abstand geht nicht verloren — sie wird am Ende des Abstands bedient.
- */
-const MIN_GAP_MS = 30_000;
+// 4456ar: the two waits are the core's (`guardianState`, q `schedule`): changes
+// are coalesced (1.5 s); a report NOT from a change (connect, pull) keeps a
+// minimum gap (30 s) — the pull comes over the open relay, and without the gap
+// the child device could be made to send all the time from outside. A pull in
+// the gap is not lost: it is served at the end of the gap.
 
 let sendTimer: ReturnType<typeof setTimeout> | null = null;
 let lastSentAt = 0;
 /** Eine Nachfrage wartet mit — dann geht auch ein leerer Stand hinaus. */
 let pullPending = false;
 
+/**
+ * When a send goes: a change is coalesced (it re-arms a waiting send), a
+ * connect or pull keeps one that waits and else waits out the minimum gap
+ * since the last send. `ignore` = a send already waits for it.
+ */
+export function sendSchedule(reason: "change" | "connect" | "pull", armed: boolean, lastSent: number, now: number): { ignore: boolean; wait: number } {
+  const out = stateAsk<{ ignore: boolean; wait: number }>({ q: "schedule", reason: String(reason), armed, last: lastSent, now });
+  return { ignore: out.ignore, wait: out.wait };
+}
+
 export function scheduleChildGuardianStateSend(reason: "change" | "connect" | "pull"): void {
   if (typeof window === "undefined") return;
   if (reason === "pull") pullPending = true;
-  if (sendTimer) {
-    if (reason !== "change") return;
-    clearTimeout(sendTimer);
-  }
-  const wait = reason === "change"
-    ? COALESCE_MS
-    : Math.max(COALESCE_MS, lastSentAt + MIN_GAP_MS - Date.now());
+  const plan = sendSchedule(reason, !!sendTimer, lastSentAt, Date.now());
+  if (plan.ignore) return;
+  if (sendTimer) clearTimeout(sendTimer);
+  const wait = plan.wait;
   sendTimer = setTimeout(() => {
     sendTimer = null;
     const answerEmpty = pullPending;
@@ -314,13 +300,23 @@ function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
  * ist, und es nachreicht (`resendLegacyProfileForReport`). Ohne sie bliebe ein
  * Kind, für das vor dem Umbau nur das Profil gepflegt war, für immer stumm.
  */
+/** Who may report at all: a child account with its own id and an anchored guardian. */
+export function stateSendOpen(child: string, isChild: boolean, guardians: number): boolean {
+  return stateAsk<boolean>({ q: "open", child: String(child ?? ""), isChild, guardians });
+}
+
+/** An empty state goes only as the answer to a pull. */
+export function stateSendEmptyStop(child: string, answerEmpty: boolean): boolean {
+  return stateAsk<boolean>({ q: "emptyStop", child: String(child), answerEmpty });
+}
+
 export async function sendChildGuardianState(opts: { answerEmpty?: boolean } = {}): Promise<number> {
   const identity = loadIdentity();
-  if (!identity?.deviceId || !isChildAccount() || getVerwalter().length === 0) return 0;
+  if (!identity?.deviceId || !stateSendOpen(identity.deviceId, isChildAccount(), getVerwalter().length)) return 0;
   // 3897ad: the legacy reward value is read from card 5's settings, in the cards module.
   if (!cardsReady()) await whenCards();
   migrateLegacyGuardianState();
-  if (stateAsk<{ empty: boolean }>({ q: "body", child: identity.deviceId, sentAt: "" }).empty && !opts.answerEmpty) return 0;
+  if (stateSendEmptyStop(identity.deviceId, opts.answerEmpty === true)) return 0;
   const recipients = await childGuardianStateRecipients();
   if (!recipients.length) return 0;
   lastSentAt = Date.now();
@@ -352,8 +348,13 @@ export async function sendChildGuardianState(opts: { answerEmpty?: boolean } = {
  */
 export function handleGuardianPullChildState(msg: { child_id?: unknown }): void {
   const identity = loadIdentity();
-  if (!identity?.deviceId || msg?.child_id !== identity.deviceId || !isChildAccount()) return;
+  if (!pullAnswered(msg?.child_id, String(identity?.deviceId ?? ""), isChildAccount())) return;
   scheduleChildGuardianStateSend("pull");
+}
+
+/** A guardian's pull is answered only for THIS child device, from a child account. */
+export function pullAnswered(childId: unknown, me: string, isChild: boolean): boolean {
+  return stateAsk<boolean>({ q: "pullAnswered", childId: childId ?? null, me: String(me), isChild });
 }
 
 // ── Verwalter-Seite: nachfragen ──────────────────────────────────────────────
@@ -385,13 +386,23 @@ const pulledConnections = new WeakSet<object>();
  */
 export function pullChildGuardianStates(connection: object): void {
   if (pulledConnections.has(connection)) return;
-  const ids = [...new Set(loadLinkedChildren().map((c) => c.childId).filter(Boolean))];
+  const ids = pullTargets();
   if (!ids.length) return;
   pulledConnections.add(connection);
   const pullId = neuePullKennung();
   for (const childId of ids) {
-    relayToInbox(childId, { type: GUARDIAN_PULL_CHILD_STATE_TYPE, child_id: childId, pull_id: pullId });
+    relayToInbox(childId, pullFrame(childId, pullId));
   }
+}
+
+/** Every linked child device, once. */
+export function pullTargets(): string[] {
+  return stateAsk<string[]>({ q: "pullTargets" });
+}
+
+/** The pull as it travels. */
+export function pullFrame(childId: string, pullId: string): Record<string, unknown> {
+  return JSON.parse(stateAsk<string>({ q: "pullFrame", child: String(childId), pullId: String(pullId) })) as Record<string, unknown>;
 }
 
 /** Eine Kennung je Anmeldung — nur zum Auseinanderhalten, kein Geheimnis. */
@@ -513,16 +524,25 @@ export function adoptChildGuardianState(childId: string, state: ChildGuardianSta
  * Den Setz-Zeitpunkt trägt der Eintrag (`updatedAt`); fehlt er, gilt der früheste
  * denkbare — jede Änderung eines Verwalters seit dem Umbau schlägt ihn.
  */
+/** 1707: only a linked child under 12 gets the report — its row's group and AL-ID, or `null`. */
+export function legacyResendRow(childId: string): { groupId: string | null; alId: string | null } | null {
+  const out = stateAsk<{ groupId: string | null; alId: string | null } | null>({ q: "resendRow", child: String(childId) });
+  return out === null ? null : { groupId: out.groupId, alId: out.alId };
+}
+
+/** 1707: a real profile delivery (or a report) still waits — it carries the profile itself. */
+export function legacyResendHeld(childId: string): boolean {
+  return stateAsk<boolean>({ q: "resendHeld", child: String(childId) });
+}
+
 export async function resendLegacyProfileForReport(childId: string): Promise<boolean> {
-  const row = loadLinkedChildren().find((c) => c.childId === childId);
-  if (!row || (row.fsk_stufe ?? 0) >= 12) return false;
-  const stored = getChildProfile(childId, { groupId: row.groupId ?? null, alId: row.alId ?? null });
+  const row = legacyResendRow(childId);
+  if (!row) return false;
+  const stored = getChildProfile(childId, { groupId: row.groupId, alId: row.alId });
   if (!stored) return false;
   const report = stateAsk<{ body: string; at: string } | null>({ q: "reportBody", stored: JSON.stringify(stored) });
   if (!report) return false;
-  const held = loadGuardianDeliveries().some((i) =>
-    i.childId === childId && (i.key === childProfileDeliveryKey(childId) || i.key === childProfileReportDeliveryKey(childId)));
-  if (held) return false;
+  if (legacyResendHeld(childId)) return false;
   const identity = loadIdentity();
   const childKey = getChildPublicKey(childId);
   if (!identity?.deviceId || !childKey) return false;

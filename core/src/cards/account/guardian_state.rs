@@ -30,6 +30,12 @@
 //! The web keeps the timers, who the guardian devices are and their keys,
 //! sealing and opening, the relay, and carrying the adoption out in the other
 //! cards' stores (the mirror, the grants, the child profiles, the outbox).
+//!
+//! 4456ar adds what the web still decided: the legacy value of each category
+//! on this child device and which approvals move, when a report goes (coalesce,
+//! the minimum gap), who may report and the empty state, the pull's answer,
+//! targets and frame, and the legacy profile report's gate (a linked child
+//! under 12, no real delivery waiting).
 
 use serde_json::{json, Value};
 
@@ -67,6 +73,28 @@ pub enum Query {
     AdoptPlan { child: String, state: String },
     /// The legacy profile report from a stored profile (JSON text): `{body, at}` or null.
     ReportBody { stored: String },
+    /// 4456ar — the rules the web kept. The legacy value of one category on this
+    /// child device, as it is delivered: `{value}` (`null` = none) or `{ask}` for
+    /// what other parts hold (`rewards`, `quiet`, `visible`, each as the web reads it).
+    LegacyPayload { kategorie: String, at: String, rewards: Option<String>, quiet: Option<String>, visible: Option<Value> },
+    /// The approvals that move: only those whose contact is still there (text).
+    LegacyContacts { approved: Vec<String>, contacts: String, subjects: Value },
+    /// When a report goes: `{ignore, wait}`.
+    Schedule { reason: String, armed: bool, last: f64, now: f64 },
+    /// Who may report at all.
+    Open { child: String, is_child: bool, guardians: f64 },
+    /// An empty state goes only as the answer to a pull.
+    EmptyStop { child: String, answer_empty: bool },
+    /// A guardian's pull is answered only for THIS child device.
+    PullAnswered { child_id: Value, me: String, is_child: bool },
+    /// Every linked child device, once.
+    PullTargets,
+    /// The pull as it travels (text).
+    PullFrame { child: String, pull_id: String },
+    /// 1707: the row a legacy profile report goes for (a linked child under 12), or `null`.
+    ResendRow { child: String },
+    /// 1707: a real profile delivery or a report still waits for this device.
+    ResendHeld { child: String },
 }
 
 #[derive(Debug, Clone)]
@@ -97,6 +125,16 @@ impl Query {
             "admit" => Query::Admit { child: m.string("child")?, outer: m.string("outer")?, known: m.opt_string("known")? },
             "adoptPlan" => Query::AdoptPlan { child: m.string("child")?, state: m.string("state")? },
             "reportBody" => Query::ReportBody { stored: m.string("stored")? },
+            "legacyPayload" => Query::LegacyPayload { kategorie: m.string("kategorie")?, at: m.string("at")?, rewards: m.opt_string("rewards")?, quiet: m.opt_string("quiet")?, visible: m.opt_value("visible")? },
+            "legacyContacts" => Query::LegacyContacts { approved: m.strings("approved")?, contacts: m.string("contacts")?, subjects: m.required("subjects")? },
+            "schedule" => Query::Schedule { reason: m.string("reason")?, armed: m.bool("armed")?, last: m.number("last")?, now: m.number("now")? },
+            "open" => Query::Open { child: m.string("child")?, is_child: m.bool("isChild")?, guardians: m.number("guardians")? },
+            "emptyStop" => Query::EmptyStop { child: m.string("child")?, answer_empty: m.bool("answerEmpty")? },
+            "pullAnswered" => Query::PullAnswered { child_id: m.opt_value("childId")?.unwrap_or(Value::Null), me: m.string("me")?, is_child: m.bool("isChild")? },
+            "pullTargets" => Query::PullTargets,
+            "pullFrame" => Query::PullFrame { child: m.string("child")?, pull_id: m.string("pullId")? },
+            "resendRow" => Query::ResendRow { child: m.string("child")? },
+            "resendHeld" => Query::ResendHeld { child: m.string("child")? },
             other => return Err(format!("guardian state question: unknown variant `{other}`")),
         })
     }
@@ -359,6 +397,10 @@ fn report_body(stored: &Jv) -> Value {
 // ── the face ────────────────────────────────────────────────────────────────
 
 pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
+    let q = match kept_rules(cx, q)? {
+        Ok(answer) => return Ok(answer),
+        Err(q) => q,
+    };
     Ok(match q {
         Query::State => json!(state_jv(&load(cx)).text()),
         Query::Outdated { at } => {
@@ -410,6 +452,8 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
         Query::Admit { child, outer, known } => admit(&child, &outer, known.as_deref())?,
         Query::AdoptPlan { child, state } => adopt_plan(&child, &parse_text(&state, "state")?),
         Query::ReportBody { stored } => report_body(&parse_text(&stored, "stored")?),
+        // 4456ar's questions are answered in `kept_rules` above.
+        _ => unreachable!("guardian state: a kept-rules question reached the old match"),
     })
 }
 
@@ -537,4 +581,157 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
         }
     };
     Ok((answer, false))
+}
+
+// ── 4456ar: the rules the web kept ──────────────────────────────────────────
+
+/// The child's state report: coalesce changes (1.5 s), keep a minimum gap for
+/// connect and pull (30 s — a pull comes over the open relay).
+const COALESCE_MS: f64 = 1500.0;
+const MIN_GAP_MS: f64 = 30_000.0;
+
+/// The questions of 4456ar answered here; every other one goes back to `query`.
+fn kept_rules(cx: &Context, q: Query) -> Result<Result<Value, Query>, CoreError> {
+    Ok(Ok(match q {
+        Query::LegacyPayload { kategorie, at, rewards, quiet, visible } => legacy_payload(cx, &kategorie, &at, rewards, quiet, visible),
+        Query::LegacyContacts { approved, contacts, subjects } => {
+            let Some(Jv::Arr(known)) = Jv::parse(&contacts) else { return Err(CoreError::Format("guardian state: the contacts are no list".into())) };
+            let mut out: Vec<Jv> = Vec::new();
+            for id in approved {
+                // Only a contact that is still there: its name and key are what the
+                // second guardian is shown.
+                let Some(c) = known.iter().find(|c| c.get("deviceId").is_some_and(|d| d.is_str(&id))) else { continue };
+                let mut o = Jv::obj();
+                o.set("deviceId", Jv::s(&id));
+                o.set("subject", subjects.get(&id).map_or(Jv::Null, Jv::from_value));
+                if let Some(n) = c.get("displayName").filter(|n| n.truthy()) {
+                    o.set("displayName", n.clone());
+                }
+                if let Some(k) = c.get("publicKeyJwk").filter(|k| k.truthy()) {
+                    o.set("publicKeyJwk", k.clone());
+                }
+                out.push(Jv::Obj(o));
+            }
+            json!(Jv::Arr(out).text())
+        }
+        Query::Schedule { reason, armed, last, now } => {
+            if armed && reason != "change" {
+                json!({ "ignore": true, "wait": 0 })
+            } else {
+                let wait = if reason == "change" { COALESCE_MS } else { COALESCE_MS.max(last + MIN_GAP_MS - now) };
+                json!({ "ignore": false, "wait": crate::jsv::jv::num_value(wait) })
+            }
+        }
+        Query::Open { child, is_child, guardians } => json!(!child.is_empty() && is_child && guardians > 0.0),
+        Query::EmptyStop { child, answer_empty } => {
+            let _ = child;
+            json!(is_empty(&load(cx)) && !answer_empty)
+        }
+        Query::PullAnswered { child_id, me, is_child } => json!(!me.is_empty() && child_id.as_str() == Some(me.as_str()) && is_child),
+        Query::PullTargets => {
+            let mut out: Vec<String> = Vec::new();
+            for c in crate::cards::people::family::children(cx) {
+                if let Some(id) = c.get("childId").and_then(Jv::as_str).map(lossy).filter(|i| !i.is_empty()) {
+                    if !out.contains(&id) {
+                        out.push(id);
+                    }
+                }
+            }
+            json!(out)
+        }
+        Query::PullFrame { child, pull_id } => {
+            let mut o = Jv::obj();
+            o.set("type", Jv::s("guardian_pull_child_state"));
+            o.set("child_id", Jv::s(&child));
+            o.set("pull_id", Jv::s(&pull_id));
+            json!(Jv::Obj(o).text())
+        }
+        Query::ResendRow { child } => {
+            let children = crate::cards::people::family::children(cx);
+            let Some(row) = children.iter().find(|c| c.get("childId").is_some_and(|d| d.is_str(&child))) else { return Ok(Ok(Value::Null)) };
+            // `(row.fsk_stufe ?? 0) >= 12` — from 12 the child reports nothing to a guardian.
+            let level = match row.get("fsk_stufe") {
+                None | Some(Jv::Null) => 0.0,
+                v => super::parent_inbox::js_number(v),
+            };
+            if level >= 12.0 {
+                Value::Null
+            } else {
+                let or_null = |k: &str| match row.get(k) {
+                    None | Some(Jv::Null) => Value::Null,
+                    Some(v) => v.to_value(),
+                };
+                json!({ "groupId": or_null("groupId"), "alId": or_null("alId") })
+            }
+        }
+        Query::ResendHeld { child } => {
+            let keys = [format!("childprofile:{child}"), format!("childprofilereport:{child}")];
+            json!(super::guardian_outbox::load(cx).iter().any(|i| i.get("childId").is_some_and(|c| c.is_str(&child)) && i.get("key").and_then(Jv::as_str).map(lossy).is_some_and(|k| keys.contains(&k))))
+        }
+        other => return Ok(Err(other)),
+    }))
+}
+
+/// TS `legacySettingPayload`: the value that holds on this device, in the form
+/// it is delivered; `null` where nothing stands. A switch reads its stored text
+/// (`room_likes`, `allow_links` off unless "true"; `call_votes`, `space_search`,
+/// `strangers` on unless "false" — 556); the notifications their four flags;
+/// the level only as 0, 6 or 12 with the lock's time.
+fn legacy_payload(cx: &Context, kategorie: &str, at: &str, rewards: Option<String>, quiet: Option<String>, visible: Option<Value>) -> Value {
+    let text = |key: &LocalKey| raw(cx, key).filter(|v| !v.is_empty());
+    let on_unless_false = |key: &LocalKey| if raw(cx, key).as_deref() == Some("false") { "false" } else { "true" };
+    let off_unless_true = |key: &LocalKey| if raw(cx, key).as_deref() == Some("true") { "true" } else { "false" };
+    let value = |v: Option<String>| json!({ "value": v });
+    let ask = |what: &str| json!({ "ask": what });
+    match kategorie {
+        "language" => value(text(&keys::AREGOLAND_LANGUAGE)),
+        "start_screen" => value(text(&keys::AREGOLAND_START_SCREEN)),
+        "world" => value(text(&keys::AREGOLAND_CHILD_WORLD_MODE)),
+        "room_likes" => value(Some(off_unless_true(&keys::AREGOLAND_CHILD_ROOM_LIKES).into())),
+        "call_votes" => value(Some(on_unless_false(&keys::AREGOLAND_CHILD_CALL_VOTES).into())),
+        "allow_links" => value(Some(off_unless_true(&keys::AREGOLAND_CHILD_ALLOW_LINKS).into())),
+        "space_search" => value(Some(on_unless_false(&keys::AREGOLAND_CHILD_SPACE_SEARCH).into())),
+        "strangers" => value(Some(on_unless_false(&keys::AREGOLAND_CHILD_STRANGERS).into())),
+        // 2944q: card 5's value, read strictly there.
+        "rewards" => match rewards {
+            Some(r) => value(Some(r)),
+            None => ask("rewards"),
+        },
+        "quiet_hours" => match quiet {
+            Some(q) => value(Some(q)),
+            None => ask("quiet"),
+        },
+        "visible_spaces" => match visible {
+            Some(v) => value(if Jv::from_value(&v).truthy() { Some(v.to_string()) } else { None }),
+            None => ask("visible"),
+        },
+        "notifications" => {
+            let n = Jv::parse(&raw(cx, &keys::AREGOLAND_NOTIFICATIONS).unwrap_or_else(|| "null".into()));
+            match n {
+                Some(n @ (Jv::Obj(_) | Jv::Arr(_))) => {
+                    // `!!n.push` — on a list that is the list's own method.
+                    let flag = |k: &str| if matches!(n, Jv::Arr(_)) { k == "push" } else { n.get(k).is_some_and(Jv::truthy) };
+                    let mut o = Jv::obj();
+                    for k in ["push", "messages", "calls", "sounds"] {
+                        o.set(k, Jv::Bool(flag(k)));
+                    }
+                    value(Some(Jv::Obj(o).text()))
+                }
+                _ => value(None),
+            }
+        }
+        "fsk" => {
+            let stored = raw(cx, &keys::AREGOLAND_GUARDIAN_FSK_LAST);
+            let level = super::parent_inbox::js_number(Some(&stored.map_or(Jv::Null, |s| Jv::s(&s))));
+            if level == 0.0 || level == 6.0 || level == 12.0 {
+                let mut o = Jv::obj();
+                o.set("level", Jv::Num(level));
+                o.set("ts", Jv::s(at));
+                value(Some(Jv::Obj(o).text()))
+            } else {
+                value(None)
+            }
+        }
+        _ => value(None),
+    }
 }
