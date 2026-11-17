@@ -14,6 +14,8 @@
 //   [core] an empty folder's deletion is taken as before
 //   [core] B, holding its own deletion note, takes A's renewed folder — both
 //          see the folder again
+//   [core] 3764v: a deletion B sends without a line is held and goes to A
+//          again when the line is back (before, A heard of it minutes late)
 //
 // Mutant (tests/mutants/tests/space-folder-delete-unseen.smoke.mjs.patch):
 // the keep rule is not asked — A loses the folder and its file hangs below
@@ -127,6 +129,16 @@ idx.internalRemoveSpaceRecord('folder', SPACE, 'fo-top3', Date.parse(deletedAt))
 ok(!idx.readSpaceRecord('folder', 'fo-top3'), 'setup: on B the folder is gone with B\'s deletion note');
 await idx.applyIncomingSpaceCloudIndex({ kind: 'space-cloud-index', op: 'update', space_id: SPACE, record_kind: 'folder', record: renewed, ts: renewed.updatedAt }, { spaceId: SPACE, senderDeviceId: A.deviceId });
 ok(idx.readSpaceRecord('folder', 'fo-top3')?.updatedAt === renewed.updatedAt, '[core] B takes A\'s renewed folder over its own older deletion — both see the folder again');
+
+// ── 3764v: B deletes while it has no line — the delete waits and goes again ─
+sentTo.clear();
+await idx.removeAndBroadcastSpaceRecord('folder', SPACE, 'fo-top3');
+await wait(300);
+const firstTries = sentTo.get(A.deviceId) ?? 0;
+ok(idx.heldSendCount(A.deviceId) === 1, '[core] a deletion sent without a line is held for A, not dropped');
+await idx.flushHeldSends();
+ok((sentTo.get(A.deviceId) ?? 0) > firstTries && idx.heldSendCount(A.deviceId) === 1,
+  '[core] the held deletion goes to A again once the line is back (and stays held while it still fails)');
 
 console.log(failed ? `\n${failed} checks failed.` : '\nall checks passed.');
 process.exit(failed ? 1 : 0);

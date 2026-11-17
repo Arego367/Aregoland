@@ -1,6 +1,6 @@
 --- a/src/app/lib/space-cloud-index-sync.ts
 +++ b/src/app/lib/space-cloud-index-sync.ts
-@@ -909,7 +909,7 @@
+@@ -1000,7 +1000,7 @@
    if (!target) return false;
    // 4896k: a folder deletion that would leave files of this device's index
    // without their folder is not taken — the deleter did not see them yet.

@@ -539,9 +539,100 @@ function isSpaceMember(spaceId: string, deviceId: string): boolean {
 
 /** Eine Index-Nachricht an alle Mitglieder eines Hauses pushen (fire-and-forget). */
 function broadcastToSpace(spaceId: string, message: SpaceCloudIndexMessage): void {
-  for (const recipient of spaceRecipients(spaceId)) {
-    sendSpaceSync(recipient, message).catch(() => {});
+  for (const recipient of spaceRecipients(spaceId)) sendOrHold(recipient, message);
+}
+
+// ── 3764v: a change made offline goes out once the line is back ──────────────
+//
+// A change sent while this device has no line (offline, server unreachable,
+// no session yet) failed and was gone: the others learned of it only when they
+// next asked for this device's snapshot — minutes later or never. A deletion
+// made offline (10.16, 4896k) thus reached the founder late, and the folder it
+// keeps came back late. Such a send is held (in memory, one per recipient and
+// record — the newer replaces the older) and goes again when the browser says
+// `online` and on a short beat while something is held. An active refusal
+// (4xx) is not repeated. Gone with the session: the next house opening asks
+// for the snapshots anyway.
+
+interface HeldSend { recipient: string; message: SpaceCloudIndexMessage; since: number }
+const heldSends = new Map<string, HeldSend>();
+const MAX_HELD_SENDS = 500;
+const HELD_SEND_TTL_MS = 6 * 60 * 60 * 1000;
+const HELD_RETRY_MS = 30_000;
+let heldTimer: ReturnType<typeof setTimeout> | null = null;
+let heldListening = false;
+let flushingHeld = false;
+
+function heldKey(recipient: string, m: SpaceCloudIndexMessage): string | null {
+  if (m.op === 'remove') return `${recipient}|${m.space_id}|${m.record_kind}|${m.record_id}`;
+  if (m.op === 'add' || m.op === 'update') return `${recipient}|${m.space_id}|${m.record_kind}|${(m.record as { id?: string } | undefined)?.id ?? ''}`;
+  return null; // requests and snapshots are asked again on their own
+}
+
+/** A send that failed for want of a line — worth another try. */
+function lineFailed(result: { ok: boolean; reason?: string; status?: number } | undefined): boolean {
+  if (!result || result.ok) return false;
+  if (result.reason === 'rejected') return (result.status ?? 0) >= 500;
+  return true;
+}
+
+function sendOrHold(recipient: string, message: SpaceCloudIndexMessage): void {
+  const key = heldKey(recipient, message);
+  void sendSpaceSync(recipient, message).then(
+    (r) => { if (key && lineFailed(r)) holdSend(key, recipient, message); },
+    () => { if (key) holdSend(key, recipient, message); },
+  );
+}
+
+function holdSend(key: string, recipient: string, message: SpaceCloudIndexMessage): void {
+  const had = heldSends.get(key);
+  // A newer send of the same record replaced this one while it failed.
+  if (had && Date.parse(had.message.ts ?? '') > Date.parse(message.ts ?? '')) return;
+  heldSends.delete(key);
+  heldSends.set(key, { recipient, message, since: Date.now() });
+  while (heldSends.size > MAX_HELD_SENDS) heldSends.delete(heldSends.keys().next().value as string);
+  if (!heldListening && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    heldListening = true;
+    window.addEventListener('online', () => { void flushHeldSends(); });
   }
+  armHeldRetry();
+}
+
+function armHeldRetry(): void {
+  if (heldTimer || heldSends.size === 0) return;
+  heldTimer = setTimeout(() => { heldTimer = null; void flushHeldSends(); }, HELD_RETRY_MS);
+  (heldTimer as { unref?: () => void }).unref?.();
+}
+
+/** Every held send once more; what fails again stays held. Exported for the smoke. */
+export async function flushHeldSends(): Promise<void> {
+  if (flushingHeld) return;
+  flushingHeld = true;
+  try {
+    const now = Date.now();
+    for (const [key, held] of Array.from(heldSends)) {
+      // Taken out first: a newer send of the same record that fails meanwhile is held anew.
+      if (heldSends.get(key) !== held) continue;
+      heldSends.delete(key);
+      if (now - held.since > HELD_SEND_TTL_MS) continue;
+      // The recipient left the house meanwhile — nothing more for them.
+      if (!spaceRecipients(held.message.space_id).includes(held.recipient)) continue;
+      let failed: boolean;
+      try { failed = lineFailed(await sendSpaceSync(held.recipient, held.message)); } catch { failed = true; }
+      if (failed && !heldSends.has(key)) heldSends.set(key, held);
+    }
+  } finally {
+    flushingHeld = false;
+    armHeldRetry();
+  }
+}
+
+/** How many sends wait for the line, to one recipient or to all (for the smoke). */
+export function heldSendCount(recipient?: string): number {
+  if (!recipient) return heldSends.size;
+  let n = 0;
+  for (const h of heldSends.values()) if (h.recipient === recipient) n++;
+  return n;
 }
 
 // ── Schreib-Helfer für Konsumenten (space-cloud-api) ──────────────────────────
