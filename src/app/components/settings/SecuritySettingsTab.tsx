@@ -1,31 +1,25 @@
 import { appLocale } from "@/app/lib/clock-format";
 import { useState, useEffect, useCallback } from "react";
 import {
-  WifiOff,
   Smartphone,
   AlertCircle,
-  Clock,
   Lock,
   KeyRound,
   Eye,
   EyeOff,
-  Link as LinkIcon,
   ShieldCheck,
   Download,
   Trash2,
   RefreshCw,
 } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
-import CollapsibleSection from "../CollapsibleSection";
-import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
 import NoticeBox from "../NoticeBox";
 import LiveRegion from "../LiveRegion";
 import GuardianLockNotice from "../GuardianLockNotice";
 import HelpLink from "../HelpLink";
-import StatusCard from "../StatusCard";
 import DurationInput from "../DurationInput";
-import SettingsCard from "../SettingsCard";
+import { Group } from "./SettingsGroup";
 import ActionRow from "../ActionRow";
 import Button from "../Button";
 import {
@@ -101,7 +95,11 @@ import { formatBytes } from "@/app/lib/storage-limit";
  *     angezeigt/geprüft werden), steht darum unter den Schlössern.
  *
  * The key notice explains exactly PIN/biometrics, so it stands visibly above
- * them, outside every card, where a collapsed accordion cannot hide it.
+ * them, outside every card.
+ *
+ * 4944f (Fassung 2): no accordion — four groups (App-Sperre, Ohne Verbindung,
+ * Entsperr-Geheimnis with the self-lock as last row, Links), each a head + ONE
+ * card, no explanation sentences; the guide behind the help link explains.
  *
  * Der frühere Schalter 4 (Selbstlöschung bei Verlust) ist seit 685
  * Standard-Verhalten ohne Opt-in — Mechanik in `auth/device-revocation.ts`, das
@@ -147,13 +145,6 @@ export default function SecuritySettingsTab({
   onOpenHelp,
   onOpenSearch,
 }: SecuritySettingsTabProps) {
-  // Struktur A: Akkordeon — nur eine Karte gleichzeitig offen (wie Menschen).
-  // Die App-Sperre-Karten teilen sich diesen Zustand (Schlüssel `appLockBio`/
-  // `appLockPin`/`appLockAuto`, app-weit eindeutig).
-  const [openSection, setOpenSection] = useState<string | null>(null);
-  const toggleSection = (key: string) =>
-    setOpenSection(prev => (prev === key ? null : key));
-
   const [settings, setSettings] = useState<SecurityLockSettings>(() => getSecurityLockSettings());
   const update = (next: SecurityLockSettings) => {
     // 2941j: nur umlegen, was wirklich liegt — sonst zeigte der Schalter eine
@@ -202,8 +193,8 @@ export default function SecuritySettingsTab({
   const [secretDraft, setSecretDraft] = useState<string | null>(null);
   const [secretInput, setSecretInput] = useState("");
   const [secretError, setSecretError] = useState<string | null>(null);
-  // Anzeige in der Karte — erst auf Knopfdruck, nicht schon beim Aufklappen
-  // (Schulter-Mitleser). Wie beim Nest-Nachweis in `NestSection`.
+  // Anzeige in der Karte — erst auf Knopfdruck, nicht schon beim Öffnen der
+  // Seite (Schulter-Mitleser). Wie beim Nest-Nachweis in `NestSection`.
   const [secretRevealed, setSecretRevealed] = useState(false);
   const [ownSecret, setOwnSecret] = useState<string | null>(() => getUnlockSecret());
   // Ein eigenes Gerät kann das Geheimnis abgleichen, während diese Seite offen
@@ -398,7 +389,7 @@ export default function SecuritySettingsTab({
       />
 
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
-        <div className="space-y-4 max-w-lg mx-auto">
+        <div className="space-y-6 max-w-lg mx-auto">
 
           {/* State of THIS device — applies now and has to be read, so it stays
               standing (0.1.12), outside the cards, directly above the
@@ -412,48 +403,26 @@ export default function SecuritySettingsTab({
             </NoticeBox>
           )}
 
-          {/* App-Sperre (514a, hierher 1011b) — Biometrie, PIN, automatische
-              Sperre bei Untaetigkeit. Lag bis 1011b unter „App-Einstellungen";
-              es ist dasselbe Thema wie der Rest dieser Seite. Teilt sich den
-              Akkordeon-Zustand der Seite. */}
-          <AppLockSettingsSections openSection={openSection} onToggle={toggleSection} />
+          {/* 4944f: no accordion, no section tiles, no explanation sentences —
+              each group is a head + ONE card, rows split by divide-y
+              (`SettingsGroup.Group`, same as 4936p/4937l/4943g). What every
+              switch and button does is unchanged.
+              App-Sperre (514a, hierher 1011b) — Biometrie, PIN, Untätigkeit. */}
+          <AppLockSettingsSections />
 
-          {/* Schalter 1 — kein Internet → App gesperrt. */}
-          <CollapsibleSection
-            variant="card"
-            title={t('settings.securityLockOfflineTitle')}
-            leading={<SectionTile icon={WifiOff} tone="cyan" />}
-            isOpen={openSection === "offline"}
-            onToggle={() => toggleSection("offline")}
-          >
-            <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted">
-                {t('settings.securityLockOfflineDesc')}
-              </p>
+          {/* Verbindungs-Sperren: Schalter 1 (kein Internet → gesperrt, 574e),
+              Schalter 2 (letzter Kontakt zu lange her, 574f) samt Eskalation. */}
+          <Group title={t('settings.securityLockOfflineGroupTitle')}>
+            <div className="p-3">
               <SettingRow
                 title={t('settings.securityLockOfflineRow')}
-                description={t('settings.securityLockOfflineRowDesc')}
                 checked={settings.offlineLockEnabled}
                 onChange={(next) => update({ ...settings, offlineLockEnabled: next })}
               />
             </div>
-          </CollapsibleSection>
-
-          {/* Schalter 2 — letzter Kontakt zu lange her → App gesperrt. */}
-          <CollapsibleSection
-            variant="card"
-            title={t('settings.securityLockLastContactTitle')}
-            leading={<SectionTile icon={Clock} tone="amber" />}
-            isOpen={openSection === "lastContact"}
-            onToggle={() => toggleSection("lastContact")}
-          >
             <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted">
-                {t('settings.securityLockLastContactDesc')}
-              </p>
               <SettingRow
                 title={t('settings.securityLockLastContactRow')}
-                description={t('settings.securityLockLastContactRowDesc')}
                 checked={settings.lastContactLockEnabled}
                 onChange={(next) => update({ ...settings, lastContactLockEnabled: next })}
               />
@@ -470,187 +439,119 @@ export default function SecuritySettingsTab({
                   />
                 </div>
               )}
-
-              {/* Eskalation (1011c) — nur sichtbar, wenn die Tage-Sperre
-                  überhaupt an ist; sie hängt an ihr wie das Zeitfenster
-                  darüber. Unter FSK 18 fehlt die Zeile ganz (1057m, unten). */}
-              {settings.lastContactLockEnabled && (
-                <>
-                  {/* 1057m: Wer die Stufe nicht hat, sieht die Zeile GAR NICHT —
-                      vorher stand hier ein gesperrter Schalter samt Satz „Dieser
-                      Schalter braucht FSK 18". Beides schließt Katalog-Regel 1
-                      aus: der gesperrte Knopf und die Alters-Begründung.
-                      SCHON EINGESCHALTET bleibt der Schalter dagegen sichtbar und
-                      bedienbar — sonst wäre ein Stufen-Wechsel eine Falle, aus
-                      der man nicht mehr herauskommt (der sichere Weg ist immer
-                      offen, nur der unsichere trägt eine Stufe). */}
-                  {(settings.lastContactEudiEnabled || eudiEscalationAllowed) && (
-                    <SettingRow
-                      title={t('settings.securityLockLastContactEudiRow')}
-                      description={t('settings.securityLockLastContactEudiRowDesc')}
-                      checked={settings.lastContactEudiEnabled}
-                      onChange={toggleLastContactEudi}
-                    />
-                  )}
-                  {settings.lastContactEudiEnabled && (
-                    <NoticeBox tone="warning" icon={<AlertCircle size={16} aria-hidden="true" />}>
-                      {t('settings.securityLockLastContactEudiActive')}
-                    </NoticeBox>
-                  )}
-                </>
-              )}
             </div>
-          </CollapsibleSection>
+            {/* Eskalation (1011c) — nur sichtbar, wenn die Tage-Sperre an ist.
+                1057m: Wer die Stufe nicht hat, sieht die Zeile GAR NICHT (kein
+                gesperrter Knopf, keine Alters-Begründung). SCHON EINGESCHALTET
+                bleibt der Schalter sichtbar und bedienbar — sonst wäre ein
+                Stufen-Wechsel eine Falle, aus der man nicht mehr herauskommt. */}
+            {settings.lastContactLockEnabled
+              && (settings.lastContactEudiEnabled || eudiEscalationAllowed) && (
+              <div className="p-3 space-y-3">
+                <SettingRow
+                  title={t('settings.securityLockLastContactEudiRow')}
+                  checked={settings.lastContactEudiEnabled}
+                  onChange={toggleLastContactEudi}
+                />
+                {settings.lastContactEudiEnabled && (
+                  <NoticeBox tone="warning" icon={<AlertCircle size={16} aria-hidden="true" />}>
+                    {t('settings.securityLockLastContactEudiActive')}
+                  </NoticeBox>
+                )}
+              </div>
+            )}
+          </Group>
 
           {/* Entsperr-Geheimnis (1061) — der Wert, mit dem jede Sperre dieser
-              Seite wieder aufgeht. Er steht VOR den Sperren, weil er ihre
-              Voraussetzung ist: wer keinen hat und keinen kennt, soll nichts
-              zusperren. Anbieten, nicht erzwingen (P4) — die Karte legt einen
-              an, zeigt ihn und vergibt ihn neu, sie drängt zu nichts. */}
-          <CollapsibleSection
-            variant="card"
-            title={t('settings.unlockSecretTitle')}
-            leading={<SectionTile icon={KeyRound} tone="violet" />}
-            isOpen={openSection === "unlockSecret"}
-            onToggle={() => { toggleSection("unlockSecret"); setSecretRevealed(false); }}
-          >
-            <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted">
-                {t('settings.unlockSecretDesc')}
-              </p>
-              {ownSecret ? (
-                <>
-                  <SettingsCard padding="none">
-                    <ActionRow
-                      icon={secretRevealed
-                        ? <EyeOff size={16} aria-hidden="true" />
-                        : <Eye size={16} aria-hidden="true" />}
-                      iconTone="accent"
-                      title={t('settings.unlockSecretShowRow')}
-                      subtitle={t('settings.unlockSecretShowRowDesc')}
-                      actionLabel={secretRevealed
-                        ? t('settings.unlockSecretHideBtn')
-                        : t('settings.unlockSecretShowBtn')}
-                      actionAriaLabel={secretRevealed
-                        ? t('settings.unlockSecretHideBtn')
-                        : t('settings.unlockSecretShowBtn')}
-                      actionVariant="secondary"
-                      onAction={() => setSecretRevealed(v => !v)}
-                    />
-                  </SettingsCard>
+              Seite wieder aufgeht. Anbieten, nicht erzwingen (P4). Der Notknopf
+              (585ah) steht als letzte Zeile hier: das Geheimnis ist seine
+              Voraussetzung (4944f, Aras Q850 — der gelbe Hinweis darüber ging). */}
+          <Group title={t('settings.unlockSecretTitle')}>
+            {ownSecret ? (
+              <>
+                <div>
+                  <ActionRow
+                    icon={secretRevealed
+                      ? <EyeOff size={16} aria-hidden="true" />
+                      : <Eye size={16} aria-hidden="true" />}
+                    iconTone="accent"
+                    title={t('settings.unlockSecretShowRow')}
+                    actionLabel={secretRevealed
+                      ? t('settings.unlockSecretHideBtn')
+                      : t('settings.unlockSecretShowBtn')}
+                    actionAriaLabel={secretRevealed
+                      ? t('settings.unlockSecretHideBtn')
+                      : t('settings.unlockSecretShowBtn')}
+                    actionVariant="secondary"
+                    onAction={() => setSecretRevealed(v => !v)}
+                  />
+                  {/* Erst auf Knopfdruck (Schulter-Mitleser). */}
                   {secretRevealed && (
-                    <p className="text-sm text-fg font-mono break-all bg-surface-2 rounded-xl p-3 text-center tracking-wider">
+                    <p className="text-sm text-fg font-mono break-all bg-surface-2 rounded-xl p-3 mx-4 mb-4 text-center tracking-wider">
                       {formatUnlockSecret(ownSecret)}
                     </p>
                   )}
-                  <SettingsCard padding="none">
-                    <ActionRow
-                      icon={<RefreshCw size={16} aria-hidden="true" />}
-                      title={t('settings.unlockSecretRenewRow')}
-                      subtitle={t('settings.unlockSecretRenewRowDesc')}
-                      actionLabel={t('settings.unlockSecretRenewBtn')}
-                      actionAriaLabel={t('settings.unlockSecretRenewBtn')}
-                      actionVariant="secondary"
-                      onAction={() => openSecretSetup("card", true)}
-                    />
-                  </SettingsCard>
-                </>
-              ) : (
-                <>
+                </div>
+                <ActionRow
+                  icon={<RefreshCw size={16} aria-hidden="true" />}
+                  title={t('settings.unlockSecretRenewRow')}
+                  actionLabel={t('settings.unlockSecretRenewBtn')}
+                  actionAriaLabel={t('settings.unlockSecretRenewBtn')}
+                  actionVariant="secondary"
+                  onAction={() => openSecretSetup("card", true)}
+                />
+              </>
+            ) : (
+              <div>
+                <div className="p-3 pb-0">
                   <NoticeBox tone="warning" icon={<AlertCircle size={16} aria-hidden="true" />}>
                     {t('settings.unlockSecretMissingNotice')}
                   </NoticeBox>
-                  <SettingsCard padding="none">
-                    <ActionRow
-                      icon={<KeyRound size={16} aria-hidden="true" />}
-                      iconTone="accent"
-                      title={t('settings.unlockSecretCreateRow')}
-                      subtitle={t('settings.unlockSecretCreateRowDesc')}
-                      actionLabel={t('settings.unlockSecretCreateBtn')}
-                      actionAriaLabel={t('settings.unlockSecretCreateBtn')}
-                      onAction={() => openSecretSetup("card")}
-                    />
-                  </SettingsCard>
-                </>
-              )}
-            </div>
-          </CollapsibleSection>
-
-          {/* Manueller Notknopf — dieses Gerät jetzt sperren (585ah). */}
-          <CollapsibleSection
-            variant="card"
-            title={t('settings.selfLockTitle')}
-            leading={<SectionTile icon={Lock} tone="indigo" />}
-            isOpen={openSection === "selfLock"}
-            onToggle={() => toggleSection("selfLock")}
-          >
-            <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted">
-                {t('settings.selfLockDesc')}
-              </p>
-              <NoticeBox tone="warning" icon={<AlertCircle size={16} aria-hidden="true" />}>
-                {t('settings.selfLockNotice')}
-              </NoticeBox>
-              <SettingsCard padding="none">
+                </div>
                 <ActionRow
-                  icon={<Lock size={16} aria-hidden="true" />}
-                  iconTone="danger"
-                  title={t('settings.selfLockRow')}
-                  subtitle={t('settings.selfLockRowDesc')}
-                  actionLabel={t('settings.selfLockBtn')}
-                  actionAriaLabel={t('settings.selfLockBtn')}
-                  actionVariant="danger"
-                  onAction={openSelfLockConfirm}
+                  icon={<KeyRound size={16} aria-hidden="true" />}
+                  iconTone="accent"
+                  title={t('settings.unlockSecretCreateRow')}
+                  actionLabel={t('settings.unlockSecretCreateBtn')}
+                  actionAriaLabel={t('settings.unlockSecretCreateBtn')}
+                  onAction={() => openSecretSetup("card")}
                 />
-              </SettingsCard>
-            </div>
-          </CollapsibleSection>
+              </div>
+            )}
+            {/* Manueller Notknopf — dieses Gerät jetzt sperren (585ah). */}
+            <ActionRow
+              icon={<Lock size={16} aria-hidden="true" />}
+              iconTone="danger"
+              title={t('settings.selfLockTitle')}
+              actionLabel={t('settings.selfLockBtn')}
+              actionAriaLabel={t('settings.selfLockBtn')}
+              actionVariant="danger"
+              onAction={openSelfLockConfirm}
+            />
+          </Group>
 
-          {/* „Links erlauben" (838) — Standard AUS. Ein FSK-0/6-Kind kann den
-              Schalter nicht selbst umlegen: dann steuert ihn der Verwalter, und
-              der Schalter ist hier gesperrt + Hinweis. 1011b: steht jetzt unter
-              den Schloessern — anderes Thema (was darf angezeigt werden). */}
-          <CollapsibleSection
-            variant="card"
-            title={t('settings.allowLinksTitle')}
-            leading={<SectionTile icon={LinkIcon} tone="teal" />}
-            isOpen={openSection === "allowLinks"}
-            onToggle={() => toggleSection("allowLinks")}
-          >
+          {/* Links — anderes Thema (was darf angezeigt/geprüft werden), steht
+              darum unter den Schlössern. */}
+          <Group title={t('settings.linksGroupTitle')}>
+            {/* „Links erlauben" (838) — Standard AUS. Ein FSK-0/6-Kind kann den
+                Schalter nicht selbst umlegen: dann steuert ihn der Verwalter. */}
             <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted">
-                {t('settings.allowLinksDesc')}
-              </p>
               <SettingRow
                 title={t('settings.allowLinksRow')}
-                description={t('settings.allowLinksRowDesc')}
                 checked={allowLinks}
                 onChange={(next) => { setSelfLinksAllowed(next); setAllowLinks(next); }}
                 disabled={linksLockedByGuardian}
               />
-              {/* 989: derselbe Hinweis wie bisher, jetzt aus dem gemeinsamen
-                  Baustein — mit dem Namen des Verwalters, der ihn gesetzt hat. */}
+              {/* 989: mit dem Namen des Verwalters, der ihn gesetzt hat. */}
               <GuardianLockNotice kategorie="allow_links" />
             </div>
-          </CollapsibleSection>
 
-          {/* „Links auf Gefahren prüfen" (866) — Standard AUS, opt-in. Steht direkt
-              unter „Links erlauben": erst darf ein Link klickbar sein, dann kann er
-              geprüft werden. */}
-          <CollapsibleSection
-            variant="card"
-            title={t('settings.linkSafetyTitle')}
-            leading={<SectionTile icon={ShieldCheck} tone="green" />}
-            isOpen={openSection === "linkSafety"}
-            onToggle={() => toggleSection("linkSafety")}
-          >
+            {/* „Links auf Gefahren prüfen" (866) — Standard AUS, opt-in. Die
+                Größe steht als Wert-Zeile darunter (Aras Q851). */}
             <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted">
-                {t('settings.linkSafetyDesc')}
-              </p>
               <SettingRow
                 title={t('settings.linkSafetyRow')}
-                description={t('settings.linkSafetyRowDesc', {
+                description={t('settings.linkSafetySizeLine', {
                   size: formatBytes(LINK_SAFETY_ESTIMATED_TRANSFER_BYTES),
                 })}
                 checked={linkSafety}
@@ -673,43 +574,10 @@ export default function SecuritySettingsTab({
                 )}
               </LiveRegion>
 
-              {listStatus.loaded ? (
-                <StatusCard
-                  tone="accent"
-                  icon={<ShieldCheck size={18} aria-hidden="true" />}
-                  title={t('settings.linkSafetyReadyTitle', {
-                    count: listStatus.entryCount.toLocaleString(appLocale()),
-                  })}
-                  description={t('settings.linkSafetyReadyDesc', {
-                    stored: formatBytes(listStatus.storedBytes),
-                    transfer: formatBytes(listStatus.transferBytes),
-                    date: listStatus.fetchedAt
-                      ? new Date(listStatus.fetchedAt).toLocaleDateString(appLocale())
-                      : '—',
-                  })}
-                />
-              ) : (
-                linkSafety && !listBusy && (
-                  <NoticeBox tone="warning" icon={<AlertCircle size={16} aria-hidden="true" />}>
-                    {t('settings.linkSafetyMissing')}
-                  </NoticeBox>
-                )
-              )}
-
-              {linkSafety && !listStatus.loaded && !listBusy && (
-                <SettingsCard padding="none">
-                  <ActionRow
-                    icon={<Download size={16} aria-hidden="true" />}
-                    iconTone="accent"
-                    title={t('settings.linkSafetyLoadRow')}
-                    subtitle={t('settings.linkSafetyLoadRowDesc', {
-                      size: formatBytes(LINK_SAFETY_ESTIMATED_TRANSFER_BYTES),
-                    })}
-                    actionLabel={t('settings.linkSafetyLoadBtn')}
-                    actionAriaLabel={t('settings.linkSafetyLoadBtn')}
-                    onAction={() => void loadLists()}
-                  />
-                </SettingsCard>
+              {!listStatus.loaded && linkSafety && !listBusy && (
+                <NoticeBox tone="warning" icon={<AlertCircle size={16} aria-hidden="true" />}>
+                  {t('settings.linkSafetyMissing')}
+                </NoticeBox>
               )}
 
               {/* 866c: Ist der Bestand älter als eine Woche, wird gefragt — nie
@@ -719,49 +587,78 @@ export default function SecuritySettingsTab({
                   {t('settings.linkSafetyStale', { count: listAgeDays ?? 0 })}
                 </NoticeBox>
               )}
-
-              {listStatus.loaded && !listBusy && (
-                <SettingsCard padding="none">
-                  <ActionRow
-                    icon={<RefreshCw size={16} aria-hidden="true" />}
-                    iconTone={listStale ? "accent" : "default"}
-                    title={t('settings.linkSafetyRefreshRow')}
-                    subtitle={t('settings.linkSafetyRefreshRowDesc', {
-                      size: formatBytes(LINK_SAFETY_ESTIMATED_TRANSFER_BYTES),
-                    })}
-                    actionLabel={t('settings.linkSafetyRefreshBtn')}
-                    actionAriaLabel={t('settings.linkSafetyRefreshBtn')}
-                    onAction={() => void loadLists()}
-                  />
-                </SettingsCard>
-              )}
-
-              {listStatus.loaded && !listBusy && (
-                <SettingsCard padding="none">
-                  <ActionRow
-                    icon={<Trash2 size={16} aria-hidden="true" />}
-                    iconTone="danger"
-                    title={t('settings.linkSafetyDeleteRow')}
-                    subtitle={t('settings.linkSafetyDeleteRowDesc', {
-                      size: formatBytes(listStatus.storedBytes),
-                    })}
-                    actionLabel={t('settings.linkSafetyDeleteBtn')}
-                    actionAriaLabel={t('settings.linkSafetyDeleteBtn')}
-                    actionVariant="danger"
-                    onAction={() => void removeLists()}
-                  />
-                </SettingsCard>
-              )}
-
-              <p className="text-xs text-fg-muted">
-                {t('settings.linkSafetySources')}:{' '}
-                {/* Der Host des Anbieters steht mit dabei: der Name allein verrät
-                    nicht, woher die Liste wirklich kommt (3256e). Das Gerät fragt
-                    seit 3410 nur unseren Server, der holt sie dort. */}
-                {LINK_SAFETY_SOURCES.map(s => `${s.name} (${s.license}, ${new URL(s.upstream).host})`).join(', ')}
-              </p>
             </div>
-          </CollapsibleSection>
+
+            {/* Stand der Listen — eine Zeile der Karte, kein eigener Kasten (4944f). */}
+            {listStatus.loaded && (
+              <div className="flex items-center gap-3 p-4">
+                <div className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 bg-accent-soft text-accent" aria-hidden="true">
+                  <ShieldCheck size={16} aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-fg">
+                    {t('settings.linkSafetyReadyTitle', {
+                      count: listStatus.entryCount.toLocaleString(appLocale()),
+                    })}
+                  </p>
+                  <p className="text-xs text-fg-muted">
+                    {t('settings.linkSafetyReadyDesc', {
+                      stored: formatBytes(listStatus.storedBytes),
+                      transfer: formatBytes(listStatus.transferBytes),
+                      date: listStatus.fetchedAt
+                        ? new Date(listStatus.fetchedAt).toLocaleDateString(appLocale())
+                        : '—',
+                    })}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {linkSafety && !listStatus.loaded && !listBusy && (
+              <ActionRow
+                icon={<Download size={16} aria-hidden="true" />}
+                iconTone="accent"
+                title={t('settings.linkSafetyLoadRow')}
+                subtitle={t('settings.linkSafetySizeLine', {
+                  size: formatBytes(LINK_SAFETY_ESTIMATED_TRANSFER_BYTES),
+                })}
+                actionLabel={t('settings.linkSafetyLoadBtn')}
+                actionAriaLabel={t('settings.linkSafetyLoadBtn')}
+                onAction={() => void loadLists()}
+              />
+            )}
+
+            {listStatus.loaded && !listBusy && (
+              <ActionRow
+                icon={<RefreshCw size={16} aria-hidden="true" />}
+                iconTone={listStale ? "accent" : "default"}
+                title={t('settings.linkSafetyRefreshRow')}
+                actionLabel={t('settings.linkSafetyRefreshBtn')}
+                actionAriaLabel={t('settings.linkSafetyRefreshBtn')}
+                onAction={() => void loadLists()}
+              />
+            )}
+
+            {listStatus.loaded && !listBusy && (
+              <ActionRow
+                icon={<Trash2 size={16} aria-hidden="true" />}
+                iconTone="danger"
+                title={t('settings.linkSafetyDeleteRow')}
+                actionLabel={t('settings.linkSafetyDeleteBtn')}
+                actionAriaLabel={t('settings.linkSafetyDeleteBtn')}
+                actionVariant="danger"
+                onAction={() => void removeLists()}
+              />
+            )}
+
+            <p className="text-xs text-fg-muted p-3">
+              {t('settings.linkSafetySources')}:{' '}
+              {/* Der Host des Anbieters steht mit dabei: der Name allein verrät
+                  nicht, woher die Liste wirklich kommt (3256e). Das Gerät fragt
+                  seit 3410 nur unseren Server, der holt sie dort. */}
+              {LINK_SAFETY_SOURCES.map(s => `${s.name} (${s.license}, ${new URL(s.upstream).host})`).join(', ')}
+            </p>
+          </Group>
 
           {/* Die Erklaerung „wofuer sind diese Schloesser" stand hier als
               dauerhafte Box. Sie steht jetzt in der Anleitung („Schalter gegen

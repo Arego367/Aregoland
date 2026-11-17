@@ -466,14 +466,8 @@
     },
     {
       "file": "src/app/components/settings/SecuritySettingsTab.tsx",
-      "key": "3fc35c322e3d",
-      "snippet": "( <StatusCard tone=\"accent\" icon={<ShieldCheck size={18} aria-hidden=\"true\" />} title={t('settings.linkSafetyReadyTitle', { count: listStat…",
-      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
-    },
-    {
-      "file": "src/app/components/settings/SecuritySettingsTab.tsx",
-      "key": "cc03ffcc3110",
-      "snippet": "linkSafety && !listBusy && ( <NoticeBox tone=\"warning\" icon={<AlertCircle size={16} aria-hidden=\"true\" />}> {t('settings.linkSafetyMissing'…",
+      "key": "cde7265294fa",
+      "snippet": "!listStatus.loaded && linkSafety && !listBusy && ( <NoticeBox tone=\"warning\" icon={<AlertCircle size={16} aria-hidden=\"true\" />}> {t('setti…",
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {

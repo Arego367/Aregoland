@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Fingerprint, KeyRound, AlertCircle, Timer } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import { CenteredDialog, DialogTitle, DialogDescription } from "@/app/components/ui/AppDialog";
 import InlineError from "../InlineError";
 import { showAppToast } from "@/app/lib/app-toast";
@@ -23,12 +23,11 @@ import {
   type AutoLockSettings,
 } from "@/app/auth/app-lock";
 import Button from "../Button";
-import CollapsibleSection from "../CollapsibleSection";
-import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
 import NoticeBox from "../NoticeBox";
 import DurationInput from "../DurationInput";
 import TextField from "../TextField";
+import { Group } from "./SettingsGroup";
 
 /**
  * App-Sperre-Einstellungen (Aufgabe 1258 Sub c).
@@ -37,17 +36,12 @@ import TextField from "../TextField";
  * PIN will, kann nur PIN, wer nur Touch ID will, kann nur Touch ID. Solange
  * mindestens ein Faktor aktiv ist, fragt die App beim Cold-Start.
  *
- * Struktur A (0 App Module.md 0.1.5, Aufgabe 510b): zwei `CollapsibleSection
- * variant="card"` (Biometrie/blau, PIN/amber) mit `SectionTile`, je ein
- * `SettingRow` für den Schalter, Fehler als `NoticeBox`. Referenz ist die
- * Menschen-Einstellungsseite.
- *
  * Aufgabe 514a: Die App-Sperre war eine eigene Top-Level-Seite (AppLockTab) und
- * wurde als Kartengruppe eingehängt — exportiert als
- * `AppLockSettingsSections({ openSection, onToggle })`, die sich den Akkordeon-
- * Zustand der aufnehmenden Seite teilen (nur eine Karte offen, Schlüssel
- * `appLockBio`/`appLockPin`/`appLockAuto`, app-weit eindeutig). Vorbild ist 513b
- * (`ThemeSettingsSections`). PIN-Setup-Modal über AppDialog/CenteredDialog.
+ * wird als Gruppe eingehängt — exportiert als `AppLockSettingsSections()`.
+ * PIN-Setup-Modal über AppDialog/CenteredDialog.
+ *
+ * 4944f: no accordion any more — ONE group „App-Sperre" (head + one card,
+ * rows split by divide-y, `SettingsGroup.Group`), no explanation sentences.
  *
  * Aufgabe 1011b: Aufnehmende Seite ist jetzt der Sicherheits-Bereich
  * (`SecuritySettingsTab`, Konto → Sicherheit), nicht mehr die App-Einstellungen
@@ -62,14 +56,7 @@ import TextField from "../TextField";
  * beim `LockScreen` selbst: wer die Sperre nicht versteht, während er sie
  * einrichtet, sperrt sich damit aus.
  */
-interface AppLockSettingsSectionsProps {
-  // Geteilter Akkordeon-Zustand der App-Einstellungsseite — app-weit ist immer
-  // nur eine Karte gleichzeitig offen (Struktur A).
-  openSection: string | null;
-  onToggle: (key: string) => void;
-}
-
-export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettingsSectionsProps) {
+export function AppLockSettingsSections() {
   const { t } = useTranslation();
   const [bioOn, setBioOn] = useState(() => isBiometricEnabled());
   const [pinOn, setPinOn] = useState(() => isPinEnabled());
@@ -187,16 +174,11 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
 
   return (
     <>
-      {/* Biometrie */}
-      <CollapsibleSection
-        variant="card"
-        title={t("appLock.settingsBioTitle")}
-        leading={<SectionTile icon={Fingerprint} tone="blue" />}
-        isOpen={openSection === "appLockBio"}
-        onToggle={() => onToggle("appLockBio")}
-      >
+      {/* 4944f: one group „App-Sperre" — head + ONE card, rows split by
+          divide-y; no accordion, no section tiles, no explanation sentences.
+          What every switch does is unchanged. */}
+      <Group title={t("appLock.settingsGroupTitle")}>
         <div className="p-3 space-y-3">
-          <p className="text-xs text-fg-muted">{t("appLock.settingsBioIntro")}</p>
           <SettingRow
             title={t("appLock.settingsBioRow")}
             checked={bioOn}
@@ -214,51 +196,26 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
             </NoticeBox>
           )}
           {/* Die Absage zum Schalter — eine Form für alle Absagen der App
-              (0.1.56); vorher eine getönte Gefahr-Box, die lauter war als die
-              beiden Hinweis-Boxen darüber und dieselbe Aussage anders malte. */}
-          {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
+              (0.1.56). Immer da, nur der Satz ist bedingt (0.1.64): sonst
+              bliebe die Absage beim Erscheinen stumm. */}
           <InlineError id="applock-bio-absage">{bioError}</InlineError>
         </div>
-      </CollapsibleSection>
-
-      {/* PIN */}
-      <CollapsibleSection
-        variant="card"
-        title={t("appLock.settingsPinTitle")}
-        leading={<SectionTile icon={KeyRound} tone="amber" />}
-        isOpen={openSection === "appLockPin"}
-        onToggle={() => onToggle("appLockPin")}
-      >
-        <div className="p-3 space-y-3">
-          <p className="text-xs text-fg-muted">
-            {t("appLock.settingsPinIntro", { count: PIN_MIN_DIGITS })}
-          </p>
+        <div className="p-3">
           <SettingRow
             title={t("appLock.settingsPinRow")}
             checked={pinOn}
             onChange={() => togglePin()}
           />
         </div>
-      </CollapsibleSection>
-
-      {/* Automatische Sperre (574d Schalter 3) */}
-      <CollapsibleSection
-        variant="card"
-        title={t("appLock.settingsAutoTitle")}
-        leading={<SectionTile icon={Timer} tone="violet" />}
-        isOpen={openSection === "appLockAuto"}
-        onToggle={() => onToggle("appLockAuto")}
-      >
+        {/* Automatische Sperre (574d Schalter 3) — greift nur mit einem Faktor. */}
         <div className="p-3 space-y-3">
-          <p className="text-xs text-fg-muted">{t("appLock.settingsAutoIntro")}</p>
           {!lockConfigured && (
             <NoticeBox tone="info" icon={<AlertCircle size={14} aria-hidden="true" />}>
               {t("appLock.settingsAutoNeedsFactor")}
             </NoticeBox>
           )}
           <SettingRow
-            title={t("appLock.settingsAutoIdleRow")}
-            description={t("appLock.settingsAutoIdleRowDesc")}
+            title={t("appLock.settingsAutoIdleAfterTimeRow")}
             checked={auto.idleEnabled}
             onChange={(next) => updateAuto({ ...auto, idleEnabled: next })}
             disabled={!lockConfigured}
@@ -278,15 +235,16 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
               />
             </div>
           )}
+        </div>
+        <div className="p-3">
           <SettingRow
             title={t("appLock.settingsAutoBgRow")}
-            description={t("appLock.settingsAutoBgRowDesc")}
             checked={auto.lockOnBackground}
             onChange={(next) => updateAuto({ ...auto, lockOnBackground: next })}
             disabled={!lockConfigured}
           />
         </div>
-      </CollapsibleSection>
+      </Group>
 
       <CenteredDialog
         open={pinSetupOpen}

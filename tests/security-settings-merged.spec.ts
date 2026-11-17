@@ -24,10 +24,9 @@ import path from 'node:path';
  *   - der Hinweis folgt dem gemessenen Zustand des Schlüssels, nicht der
  *     Plattform (1842): Chip nur bei STRONGBOX/TEE, sonst die Warnung
  *   - die App-Einstellungen tragen kein Schloss mehr (kein Duplikat, kein Stub)
- *   - Akkordeon: nur eine Karte gleichzeitig offen, über die ganze Seite hinweg
- *     (die zugezogenen App-Sperre-Karten teilen sich den Zustand der Seite)
+ *   - 4944f: keine Aufklapp-Karte mehr — vier offene Gruppen, keine Erklärsätze
  *   - EAA: jedes Bedien-Element hat einen Screenreader-Namen, Tap-Ziel ab
- *     44×44 px, und die Karten sind mit der Tastatur zu öffnen
+ *     44×44 px, und die Schalter sind mit der Tastatur umzulegen
  *
  * Läuft über die baseURL gegen den Dev-Server DIESES Arbeitsordners
  * (playwright.config.ts + assert-own-dev-server.ts), nicht gegen ein Deployment.
@@ -40,6 +39,8 @@ const HOST = '#security-settings-merged-host';
  * `aria-controls` auf ihren Inhalt.
  */
 const CARD_HEADER = `${HOST} button[aria-expanded][aria-controls]`;
+/** 4944f: the page is open groups — a head (h3) and one card each. */
+const GROUP_HEAD = `${HOST} section > div > h3`;
 
 const de = JSON.parse(
   fs.readFileSync(path.resolve(import.meta.dirname, '../src/i18n/locales/de.json'), 'utf8'),
@@ -58,24 +59,17 @@ const de = JSON.parse(
  * Voraussetzung ist: es ist der Wert, mit dem eine Sperre wieder aufgeht. Wer
  * keinen hat und keinen kennt, soll nichts zusperren.
  */
+// 4944f (Fassung 2): four groups; the self-lock is the last row of the
+// unlock-secret card, both links switches share the „Links" card.
 const EXPECTED_ORDER = [
-  de.appLock.settingsBioTitle,
-  de.appLock.settingsPinTitle,
-  de.appLock.settingsAutoTitle,
-  de.settings.securityLockOfflineTitle,
-  de.settings.securityLockLastContactTitle,
+  de.appLock.settingsGroupTitle,
+  de.settings.securityLockOfflineGroupTitle,
   de.settings.unlockSecretTitle,
-  de.settings.selfLockTitle,
-  de.settings.allowLinksTitle,
-  de.settings.linkSafetyTitle,
+  de.settings.linksGroupTitle,
 ];
 
-/** Die drei Karten, die aus den App-Einstellungen verschwinden mussten. */
-const MOVED_AWAY = [
-  de.appLock.settingsBioTitle,
-  de.appLock.settingsPinTitle,
-  de.appLock.settingsAutoTitle,
-];
+/** Die App-Sperre, die aus den App-Einstellungen verschwinden musste. */
+const MOVED_AWAY = [de.appLock.settingsGroupTitle];
 
 type MountOptions = Parameters<typeof import('./security-settings-merged.mount')['mountSecurity']>[0];
 
@@ -101,36 +95,9 @@ async function mount(page: Page, which: 'security' | 'appSettings', opts: MountO
   await page.waitForSelector(`${HOST} button`, { state: 'visible' });
 }
 
-/** Die Karten-Titel in DOM-Reihenfolge — das ist zugleich die Lese-Reihenfolge. */
+/** Die Gruppen-Köpfe in DOM-Reihenfolge — das ist zugleich die Lese-Reihenfolge. */
 async function cardTitles(page: Page): Promise<string[]> {
-  return page.$$eval(CARD_HEADER, (nodes) => nodes.map((n) => (n.textContent ?? '').trim()));
-}
-
-/**
- * Karte aufklappen und warten, bis sie WIRKLICH steht.
- *
- * Nicht nur `aria-expanded="true"`: die Karte fährt animiert auf (ui/motion,
- * 0.18 s Höhe). Mitten darin ist der Inhalt weder vollständig gerendert noch in
- * seiner Endgröße — ein 44-px-Schalter misst dann 42 px, und die 44×44-Prüfung
- * schlüge fälschlich an. Gewartet wird darum, bis die Höhe zwischen zwei
- * Messungen gleich bleibt.
- */
-async function openCard(page: Page, index: number): Promise<void> {
-  const header = page.locator(CARD_HEADER).nth(index);
-  await header.click();
-  await expect(header).toHaveAttribute('aria-expanded', 'true');
-
-  const panelId = await header.getAttribute('aria-controls');
-  const panel = page.locator(`[id="${panelId}"]`);
-  await panel.waitFor({ state: 'visible' });
-  await expect
-    .poll(async () => {
-      const before = (await panel.boundingBox())?.height ?? -1;
-      await page.waitForTimeout(80);
-      const after = (await panel.boundingBox())?.height ?? -2;
-      return before === after && after > 0;
-    })
-    .toBe(true);
+  return page.$$eval(GROUP_HEAD, (nodes) => nodes.map((n) => (n.textContent ?? '').trim()));
 }
 
 test.describe('Sicherheits-Bereich — zusammengelegt', () => {
@@ -153,7 +120,7 @@ test.describe('Sicherheits-Bereich — zusammengelegt', () => {
     // höher als die erste Karte (Biometrie). Gemessen statt aus der DOM-Ordnung
     // geschlossen — der Nutzer sieht die Position, nicht die Knotenfolge.
     const noticeBox = await notice.boundingBox();
-    const firstCardBox = await page.locator(CARD_HEADER).first().boundingBox();
+    const firstCardBox = await page.locator(GROUP_HEAD).first().boundingBox();
     expect(noticeBox, 'Ehrlichkeits-Hinweis nicht gefunden').not.toBeNull();
     expect(firstCardBox, 'Erste Karte nicht gefunden').not.toBeNull();
     expect(
@@ -163,7 +130,7 @@ test.describe('Sicherheits-Bereich — zusammengelegt', () => {
 
     // Und die erste Karte ist wirklich Biometrie — sonst erklärte der Hinweis
     // wieder etwas anderes als das, was direkt darunter steht.
-    expect((await cardTitles(page))[0]).toBe(de.appLock.settingsBioTitle);
+    expect((await cardTitles(page))[0]).toBe(de.appLock.settingsGroupTitle);
   });
 
   // 1842: which notice stands is read off the key, never off the shell. A
@@ -190,20 +157,13 @@ test.describe('Sicherheits-Bereich — zusammengelegt', () => {
     });
   }
 
-  test('Akkordeon: nur eine Karte gleichzeitig offen — auch über die zugezogenen hinweg', async ({ page }) => {
+  test('keine Aufklapp-Karte mehr, keine Erklärsätze (4944f)', async ({ page }) => {
     await mount(page, 'security', { language: 'de' });
-    const headers = page.locator(CARD_HEADER);
-
-    // Eine zugezogene Karte (PIN, aus den App-Einstellungen) …
-    await headers.nth(1).click();
-    await expect(headers.nth(1)).toHaveAttribute('aria-expanded', 'true');
-
-    // … und dann eine der alteingesessenen (Selbst-Sperre): die erste muss zu
-    // sein. Sonst hätten die zwei Gruppen zwei getrennte Akkordeon-Zustände,
-    // und die Seite klappte an zwei Stellen gleichzeitig auf.
-    await headers.nth(5).click();
-    await expect(headers.nth(5)).toHaveAttribute('aria-expanded', 'true');
-    await expect(headers.nth(1)).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator(CARD_HEADER)).toHaveCount(0);
+    const text = (await page.locator(HOST).textContent()) ?? '';
+    // The self-lock notice went with Q850; the row is named by the old card head.
+    expect(text).toContain(de.settings.selfLockTitle);
+    expect(text).not.toContain('Zum Aufheben brauchst du dein Entsperr-Geheimnis');
   });
 });
 
@@ -266,17 +226,15 @@ function expectAccessible(found: Control[], atLeast: number): void {
 }
 
 test.describe('Sicherheits-Bereich — EAA', () => {
-  test('zugeklappt: jedes Bedien-Element hat Namen und Tap-Ziel ab 44×44', async ({ page }) => {
+  test('Grundzustand: jedes Bedien-Element hat Namen und Tap-Ziel ab 44×44', async ({ page }) => {
     await mount(page, 'security', { language: 'de' });
-    // Acht Karten-Köpfe + „Zurück" und „Menü" aus der Kopfzeile.
+    // Sieben Schalter, zwei Knöpfe + „Zurück" und „Menü" aus der Kopfzeile.
     expectAccessible(await controls(page), 10);
   });
 
   test('offene Karten: Schalter und Zeitfeld tragen Namen und Tap-Ziel', async ({ page }) => {
-    // Beide inhaltsreichen Karten einmal aufmachen: die Auto-Sperre (zwei
-    // Schalter + Zeitfeld + drei Einheiten-Pillen) und die Tage-Sperre (Schalter
-    // + Zeitfeld + Pillen). Zugeklappt gäbe keine von beiden ihre Bedien-
-    // Elemente her — dort ist EAA nicht zu messen.
+    // Die beiden inhaltsreichen Zeilen eingeschaltet: die Auto-Sperre (Zeitfeld
+    // + Einheiten-Pillen) und die Tage-Sperre (Zeitfeld + Pillen).
     await mount(page, 'security', {
       language: 'de',
       pin: true,
@@ -284,20 +242,16 @@ test.describe('Sicherheits-Bereich — EAA', () => {
       lastContactLock: true,
     });
 
-    await openCard(page, 2);
-    expectAccessible(await controls(page), 16);
-
-    // Akkordeon: die Auto-Karte schließt dabei wieder, darum eins weniger.
-    await openCard(page, 4);
-    expectAccessible(await controls(page), 15);
+    // 4944f: everything stands open — both time fields with their pills at once.
+    expectAccessible(await controls(page), 18);
   });
 
-  test('Tastatur: eine Karte lässt sich ohne Maus öffnen', async ({ page }) => {
+  test('Tastatur: ein Schalter lässt sich ohne Maus umlegen', async ({ page }) => {
     await mount(page, 'security', { language: 'de' });
-    const first = page.locator(CARD_HEADER).first();
-    await first.focus();
-    await expect(first).toBeFocused();
-    await page.keyboard.press('Enter');
-    await expect(first).toHaveAttribute('aria-expanded', 'true');
+    const offline = page.locator(`${HOST} button[role="switch"][aria-label="${de.settings.securityLockOfflineRow}"]`);
+    await offline.focus();
+    await expect(offline).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(offline).toHaveAttribute('aria-checked', 'true');
   });
 });

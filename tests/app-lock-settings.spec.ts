@@ -47,6 +47,18 @@ const DIALOG = '[role="dialog"]';
 const de = JSON.parse(
   fs.readFileSync(path.resolve(import.meta.dirname, '../src/i18n/locales/de.json'), 'utf8'),
 ) as { appLock: Record<string, string>; common: Record<string, string> };
+const en = JSON.parse(
+  fs.readFileSync(path.resolve(import.meta.dirname, '../src/i18n/locales/en.json'), 'utf8'),
+) as { appLock: Record<string, string>; common: Record<string, string> };
+
+/**
+ * New texts come only in German; the translation loop brings the rest. Until
+ * then the English page shows the German text — that is the rule, not a rest
+ * (4944f). The name a switch carries on the English page is therefore the
+ * English text if there is one, else the German.
+ */
+const shownEn = (key: string): string => en.appLock[key] ?? de.appLock[key];
+const IDLE_ROW = 'settingsAutoIdleAfterTimeRow';
 
 /**
  * Die literalen Bruchstücke der deutschen Texte dieser Seite, ohne die
@@ -55,7 +67,11 @@ const de = JSON.parse(
  */
 function germanFragments(): string[] {
   const values = [
-    ...Object.values(de.appLock),
+    // Only texts English already has — a not yet translated one stands in
+    // German by design (see `shownEn`).
+    ...Object.entries(de.appLock)
+      .filter(([key]) => key in en.appLock)
+      .map(([, value]) => value),
     // Die Einheiten-Pillen der Auto-Sperre kommen aus dem GETEILTEN
     // `DurationInput`-Baustein — seine Beschriftung liegt darum unter `common.*`
     // und nicht unter `appLock.*`. Ohne diese Zeile bliebe „Minuten/Stunden" auf
@@ -110,6 +126,11 @@ async function shownText(page: Page, root = HOST): Promise<string> {
 
 /** Kein deutsches Bruchstück darf in der englischen Ansicht stehen bleiben. */
 function expectNoGerman(text: string): void {
+  // A not yet translated text stands in German by design — take it out first,
+  // else a translated fragment inside it („Zeit ohne Nutzung") would count.
+  for (const [key, value] of Object.entries(de.appLock)) {
+    if (!(key in en.appLock)) text = text.split(value).join('');
+  }
   const leftovers = germanFragments().filter((f) => text.includes(f));
   expect(leftovers, `Deutscher Rest auf der englischen App-Sperre-Seite: ${leftovers.join(' | ')}`).toEqual([]);
 }
@@ -144,9 +165,7 @@ async function fillPin(page: Page, first: string, second: string): Promise<void>
 
 test.describe('App-Sperre-Einstellungen — Übersetzung', () => {
   test('zeigt auf Deutsch die deutschen Texte', async ({ page }) => {
-    // Zugeklappte Karten geben nur ihren Titel her — der Inhalt kommt aus der
-    // offenen Karte. Die Auto-Sperre ist die inhaltsreichste (Schalter, Feld,
-    // Einheiten-Pillen), darum steht sie hier offen.
+    // 4944f: one group, every row stands open.
     await mount(page, {
       language: 'de',
       open: 'appLockAuto',
@@ -155,12 +174,11 @@ test.describe('App-Sperre-Einstellungen — Übersetzung', () => {
     });
     const text = await shownText(page);
 
-    // Titel — alle drei Karten, auch die zugeklappten.
-    expect(text).toContain('Biometrie');
-    expect(text).toContain('Automatische Sperre');
-
-    // Inhalt der offenen Karte.
-    expect(text).toContain('Nach Inaktivität sperren');
+    // Group head and rows.
+    expect(text).toContain('App-Sperre');
+    expect(text).toContain('App mit Biometrie sperren');
+    expect(text).toContain('App mit PIN sperren');
+    expect(text).toContain('Nach Zeit ohne Nutzung sperren');
     expect(text).toContain('Im Hintergrund sofort sperren');
     expect(text).toContain('Zeit ohne Nutzung');
 
@@ -174,8 +192,6 @@ test.describe('App-Sperre-Einstellungen — Übersetzung', () => {
     await mount(page, { language: 'en', open: 'appLockBio' });
     const text = await shownText(page);
 
-    expect(text).toContain('Biometrics');
-    expect(text).toContain('Touch ID, Face ID, Windows Hello or Android biometrics.');
     expect(text).toContain('Lock app with biometrics');
     expectNoGerman(text);
   });
@@ -184,8 +200,8 @@ test.describe('App-Sperre-Einstellungen — Übersetzung', () => {
     await mount(page, { language: 'en', open: 'appLockPin' });
     const text = await shownText(page);
 
-    // Plural-Form mit eingesetzter Ziffer (PIN_MIN_DIGITS = 6).
-    expect(text).toContain('At least 6 digits.');
+    // 4944f: the intro with the minimum length went; the PIN dialog still
+    // names it (test below).
     expect(text).toContain('Lock app with PIN');
     expectNoGerman(text);
   });
@@ -199,8 +215,7 @@ test.describe('App-Sperre-Einstellungen — Übersetzung', () => {
     });
     const text = await shownText(page);
 
-    expect(text).toContain('Automatic lock');
-    expect(text).toContain('Lock after inactivity');
+    expect(text).toContain(shownEn(IDLE_ROW));
     expect(text).toContain('Lock immediately in the background');
     expect(text).toContain('Time without use');
 
@@ -227,7 +242,7 @@ test.describe('App-Sperre-Einstellungen — Übersetzung', () => {
     const text = await shownText(page);
 
     expect(text).toContain('Turn on biometrics or a PIN first');
-    await expect(toggle(page, 'Lock after inactivity')).toBeDisabled();
+    await expect(toggle(page, shownEn(IDLE_ROW))).toBeDisabled();
     expectNoGerman(text);
   });
 
@@ -438,8 +453,8 @@ test.describe('App-Sperre-Einstellungen — EAA', () => {
       pin: true,
       auto: { idleEnabled: true },
     });
-    // 3 Karten-Köpfe + 2 Auto-Schalter + Zahlenfeld + 3 Einheiten-Pillen.
-    expectAccessible(await controls(page), 9);
+    // 4944f: 4 Schalter + Zahlenfeld + 3 Einheiten-Pillen (keine Karten-Köpfe mehr).
+    expectAccessible(await controls(page), 8);
   });
 
   test('PIN-Dialog: jedes Bedien-Element hat Namen und Tap-Ziel ab 44×44', async ({ page }) => {

@@ -35,7 +35,8 @@ type MountOptions = Parameters<
   typeof import('./link-safety-settings.mount')['mountLinkSafetySettings']
 >[0];
 
-const CARD_TITLE = 'Links auf Gefahren prüfen';
+/** The group head of the links card (4944f: no accordion any more). */
+const GROUP_TITLE = 'Links';
 /** Ein Listen-Abruf über unseren Server (3410, signaling-server/link-lists-proxy.js). */
 const LIST_URL = /\/lists\/(phishing-database|urlhaus)$/;
 
@@ -45,8 +46,8 @@ async function mount(page: Page, opts: MountOptions): Promise<void> {
     const m = await import('/tests/link-safety-settings.mount.ts');
     await m.mountLinkSafetySettings(o);
   }, opts);
-  // Karte aufklappen — sie startet zu (Struktur A: nur eine Karte offen).
-  await page.getByRole('button', { name: CARD_TITLE }).click();
+  // 4944f: the card stands open, nothing to unfold.
+  await page.getByRole('switch', { name: /Adressen gegen Gefahren-Listen prüfen/ }).waitFor();
 }
 
 /**
@@ -76,9 +77,9 @@ test.describe('Link-Sicherheitsprüfung — Einstellung', () => {
     const toggle = page.getByRole('switch', { name: /Adressen gegen Gefahren-Listen prüfen/ });
     await expect(toggle).toHaveAttribute('aria-checked', 'false');
 
-    // Die Platz-Angabe muss VOR dem Anschalten dastehen (Zusage aus 866a).
-    await expect(page.getByText(/Beim Anschalten werden die Listen einmal geladen/)).toBeVisible();
-    await expect(page.getByText(/4 MB/)).toBeVisible();
+    // Die Platz-Angabe muss VOR dem Anschalten dastehen (Zusage aus 866a;
+    // 4944f: as the short line „etwa 4 MB" under the switch).
+    await expect(page.getByText(/^etwa 4 MB$/)).toBeVisible();
 
     // Und es darf NICHTS geladen worden sein.
     const urls = await requestedUrls(page);
@@ -185,10 +186,10 @@ test.describe('Link-Sicherheitsprüfung — Einstellung', () => {
     await mount(page, { language: 'de', enabled: true });
 
     // Jedes Bedien-Element in der Karte hat einen Namen und ein Ziel ≥ 44 px.
-    const problems = await page.evaluate(() => {
-      const card = Array.from(document.querySelectorAll('button')).find(
-        b => b.textContent?.includes('Links auf Gefahren prüfen'),
-      )?.closest('div[class*="rounded"]');
+    const problems = await page.evaluate((groupTitle) => {
+      const card = Array.from(document.querySelectorAll('section h3')).find(
+        h => h.textContent?.trim() === groupTitle,
+      )?.closest('section');
       if (!card) return ['Karte nicht gefunden'];
       const out: string[] = [];
       for (const el of Array.from(card.querySelectorAll('button, [role="switch"], a'))) {
@@ -205,7 +206,7 @@ test.describe('Link-Sicherheitsprüfung — Einstellung', () => {
         }
       }
       return out;
-    });
+    }, GROUP_TITLE);
     expect(problems).toEqual([]);
   });
 });

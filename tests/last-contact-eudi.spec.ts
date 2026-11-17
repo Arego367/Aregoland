@@ -259,22 +259,14 @@ test.describe('Tage-Sperre — Aufsperren', () => {
   });
 });
 
-/** Die Tage-Sperre-Karte aufklappen und stehen lassen (Animation abgewartet). */
+/**
+ * The day lock row in the „Ohne Verbindung" card. 4944f: the page has no
+ * accordion any more — the card stands open; this only waits for the row.
+ */
 async function openLastContactCard(page: Page): Promise<void> {
-  const header = page.locator(`${HOST} button[aria-expanded][aria-controls]`, {
-    hasText: de.settings.securityLockLastContactTitle,
-  });
-  await header.click();
-  await expect(header).toHaveAttribute('aria-expanded', 'true');
-  const panel = page.locator(`[id="${await header.getAttribute('aria-controls')}"]`);
-  await panel.waitFor({ state: 'visible' });
-  await expect
-    .poll(async () => {
-      const before = (await panel.boundingBox())?.height ?? -1;
-      await page.waitForTimeout(80);
-      return before === ((await panel.boundingBox())?.height ?? -2) && before > 0;
-    })
-    .toBe(true);
+  await page
+    .locator(`${HOST} button[role="switch"][aria-label="${de.settings.securityLockLastContactRow}"]`)
+    .waitFor({ state: 'visible' });
 }
 
 function escalationSwitch(page: Page) {

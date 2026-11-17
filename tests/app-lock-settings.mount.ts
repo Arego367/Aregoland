@@ -6,7 +6,7 @@
  *
  * Vorbild: `lock-screen.mount.ts` (derselbe Aufbau für den Sperr-Bildschirm).
  */
-import React, { useState } from 'react';
+import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { AppLockSettingsSections } from '@/app/components/settings/AppLockTab';
 import AppToastHost from '@/app/components/AppToast';
@@ -128,13 +128,12 @@ function installWebAuthn(opts: MountOptions): void {
   });
 }
 
-/** Hält den Akkordeon-Zustand wie `AppSettingsTab` — nur eine Karte offen. */
-function Harness({ initialOpen }: { initialOpen: SectionKey | null }) {
-  const [openSection, setOpenSection] = useState<string | null>(initialOpen);
-  return React.createElement(AppLockSettingsSections, {
-    openSection,
-    onToggle: (key: string) => setOpenSection((prev) => (prev === key ? null : key)),
-  });
+/**
+ * 4944f: the group has no accordion any more — `open` is kept as an option so
+ * the callers stay readable, but every row already stands open.
+ */
+function Harness(_: { initialOpen: SectionKey | null }) {
+  return React.createElement(AppLockSettingsSections);
 }
 
 /**
