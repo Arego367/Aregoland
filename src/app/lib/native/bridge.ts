@@ -744,13 +744,14 @@ export function nativeOpenNotificationSettings(): void {
 
 /**
  * Quelle eines laufenden Anrufs aus WebView-Sicht: der 1:1-Anruf (ChatScreen,
- * Default) und der Haus-Gruppen-Anruf (SpacesScreen). Der native
+ * Default), der Haus-Gruppen-Anruf (SpacesScreen) und der Gruppen-Anruf
+ * (App.tsx, 5019: `group`). Der native
  * Anruf-Vordergrunddienst ist EIN prozessweiter Dienst für beide — `notify_call_ended`
  * darf erst rausgehen, wenn KEINE Quelle mehr einen Anruf hält, sonst stöppelt
  * das Ende des einen Anrufs dem parallel laufenden anderen Mikrofon/Kamera ab
  * (Android entzieht sie ohne laufenden Dienst beim Minimieren).
  */
-export type NativeCallSource = 'p2p' | 'space';
+export type NativeCallSource = 'p2p' | 'space' | 'group';
 
 /** Quellen mit aktuell laufendem Anruf (nur auf der nativen Hülle gepflegt). */
 const activeNativeCallSources = new Set<NativeCallSource>();

@@ -237,7 +237,8 @@ import { notifyCallHandledElsewhere, CALL_HANDLED_ELSEWHERE_EVENT, type CallHand
 import { ensureWorldSeeded } from "@/app/lib/world-storage";
 import { initPhotoBackupManager } from "@/app/lib/photo-backup-manager";
 import { initNestCaptureManager } from "@/app/lib/nest/nest-capture-manager";
-import { flushNativeColdStartCalls, suppressSystemIncomingCallUi, nativeSetWeatherWidgetLocation } from "@/app/lib/native/bridge";
+import { flushNativeColdStartCalls, suppressSystemIncomingCallUi, nativeSetWeatherWidgetLocation, nativeNotifyCallScreenVisible, nativeNotifyCallEnded } from "@/app/lib/native/bridge";
+import { noteCallRoom } from "@/app/lib/signal/call-room-token";
 // 956: Akku-Ausnahme — einmal fragen, damit Android die App nicht schlafen legt
 // und wartende Nachrichten liegen bleiben.
 import { scheduleBatteryExemptionAsk } from "@/app/lib/battery-exemption";
@@ -2872,6 +2873,14 @@ export default function App() {
    * Gruppen-Profil). Lebt vom Start bis zum Ende des Anrufs.
    */
   const groupCallLateReasonRef = useRef<((reason: string) => void) | null>(null);
+  // 5019: a rung device that answered on its lock screen or from the system
+  // notification says „accepted, my line is coming" (the callaccept signal,
+  // like a 1:1 call). The ring went out once and was lost on the sleeping
+  // device, so it waits for a ring that never comes again — the call never
+  // stood. `resend` rings that one device again; `pending` keeps it out of the
+  // 35-s cancel, which would otherwise end its pre-armed accept.
+  const groupCallRingAgainRef = useRef<((room: string) => void) | null>(null);
+  const groupCallAcceptPendingRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     const mgr = new SpaceCallManager({
@@ -2882,6 +2891,14 @@ export default function App() {
         setGroupCallState(st);
         if (st !== "idle") return;
         groupCallLateReasonRef.current = null;
+        groupCallRingAgainRef.current = null;
+        groupCallAcceptPendingRef.current = new Set();
+        // 5019: the call is over, failed or never stood — the shell's ongoing-call
+        // service (its „Anruf läuft" notice) goes with it. It may have been started
+        // by the shell itself when the call was accepted from the lock screen,
+        // before this side ever held it; the bridge keeps it while another call
+        // (1:1, house) still runs.
+        nativeNotifyCallEnded("group");
         // Call zu Ende (aufgelegt, Fehler, gekickt): Klingeln bei Nie-
         // Beigetretenen beenden (nur der Initiator hat geklingelt) und die
         // flüchtigen Call-Schlüssel lokal wegräumen.
@@ -3198,8 +3215,29 @@ export default function App() {
       late?.(i18n.t("groupCall.ringFailed"));
       groupCallManagerRef.current?.leave();
     });
+    // 5019: one ring to one device, again — on its „accepted, line coming".
+    const ringOnce = (ziel: DeliveryTarget, attempt: number) => {
+      const klingel = { ...baseRing, senderName: ownNameTo(baseRing.senderName, [ziel.deviceId], me.deviceId) };
+      return manager.sendGroupCallRing(ziel.room, { ...klingel, ts: new Date().toISOString() }).then((sent) => {
+        if (sent) logCallDiag('Gruppen-Klingeln gesendet', `an=${shortId(ziel.deviceId)} versuch=${attempt}`);
+        return sent;
+      });
+    };
+    groupCallAcceptPendingRef.current = new Set();
+    groupCallRingAgainRef.current = (room: string) => {
+      if (groupCallSpaceIdRef.current !== callSpaceId) return;
+      const ziel = ziele.find((t) => t.roomId === room);
+      if (!ziel || groupCallJoinedRef.current.has(ziel.deviceId) || groupCallCancelledRef.current.has(ziel.deviceId)) return;
+      groupCallAcceptPendingRef.current.add(ziel.deviceId);
+      logCallDiag('Gruppen-Klingeln: angenommen, Leitung kommt', `von=${shortId(ziel.deviceId)}`);
+      manager.ensureFreshConnection(room, true);
+      void ringOnce(ziel, 0);
+    };
     for (const ziel of ziele) {
       const rid = ziel.roomId;
+      // 5019: the callaccept signal of this device names this room — known here
+      // so the blinded push resolves to it.
+      noteCallRoom(rid);
       manager.connect(rid);
       // 3509p: marked as a group ring — the sleeping device rings for a
       // co-member of a group that is really its own (groupRooms).
@@ -3208,11 +3246,9 @@ export default function App() {
       let attempts = 0;
       const tryRing = () => {
         if (groupCallSpaceIdRef.current !== callSpaceId) return; // aufgelegt
-        // 3005e: my name only to a peer who may see my „Persönliche Daten".
-        const klingel = { ...baseRing, senderName: ownNameTo(baseRing.senderName, [ziel.deviceId], me.deviceId) };
-        void manager.sendGroupCallRing(ziel.room, { ...klingel, ts: new Date().toISOString() }).then((sent) => {
+        // 3005e: my name only to a peer who may see my „Persönliche Daten" (ringOnce).
+        void ringOnce(ziel, attempts + 1).then((sent) => {
           if (sent) {
-            logCallDiag('Gruppen-Klingeln gesendet', `an=${shortId(ziel.deviceId)} versuch=${attempts + 1}`);
             ringGiveUp.rang();
             return;
           }
@@ -3237,12 +3273,42 @@ export default function App() {
       for (const ziel of ziele) {
         if (groupCallJoinedRef.current.has(ziel.deviceId)) continue;
         if (groupCallCancelledRef.current.has(ziel.deviceId)) continue;
+        // 5019: it answered and its line is coming — its accept stands.
+        if (groupCallAcceptPendingRef.current.has(ziel.deviceId)) continue;
         groupCallCancelledRef.current.add(ziel.deviceId);
         void sendCallCancelPush(meNow.deviceId, keyNow, ziel.deviceId, ziel.roomId, meNow.publicKeyJwk);
       }
     }, 35_000);
     return null;
   }, [identity, manager, beginGroupCall]);
+
+  // 5019: „accepted, my line is coming" from a device my group call rang
+  // (push-call-accept / native callaccept — the same event the 1:1 chat hears).
+  useEffect(() => {
+    const onAcceptPending = (e: Event) => {
+      const room = (e as CustomEvent<{ room?: string }>).detail?.room;
+      if (room) groupCallRingAgainRef.current?.(room);
+    };
+    window.addEventListener('aregoland-call-accept-pending', onAcceptPending);
+    return () => window.removeEventListener('aregoland-call-accept-pending', onAcceptPending);
+  }, []);
+
+  // 5019: the shell's ongoing-call service — Android takes the microphone (and
+  // camera) from a minimised or locked app without it, and it cannot run
+  // without its notice. So it stands only from the moment the group call is
+  // really connected (in the call with at least one other) until the call ends
+  // (the idle path above), never for a call that is still ringing or failed.
+  const groupCallConnected = groupCallState === "active" && groupCallParticipants.length > 0;
+  const [groupCallHeld, setGroupCallHeld] = useState(false);
+  useEffect(() => {
+    if (groupCallState === "idle") setGroupCallHeld(false);
+    else if (groupCallConnected) setGroupCallHeld(true);
+  }, [groupCallState, groupCallConnected]);
+  useEffect(() => {
+    if (!groupCallHeld) return;
+    const video = groupCallMediaType === "video" && !!groupCallLocalStream?.getVideoTracks().length;
+    nativeNotifyCallScreenVisible(video, "group");
+  }, [groupCallHeld, groupCallMediaType, groupCallLocalStream]);
 
   // ── 2956 (0.1.93): ring a guest into MY running house call ────────────────
   //
@@ -3831,10 +3897,18 @@ export default function App() {
         // Toast trug die Absage davon — der Mensch sah nur, dass sein
         // „Annehmen" nichts tat.
         setIncomingCallError(grund);
+        // 5019: accepted on the lock screen, the shell already runs its
+        // ongoing-call service — no call stands, so it goes.
+        nativeNotifyCallEnded("group");
         return;
       }
       notifyCallHandledElsewhere(gc.initiatorDeviceId);
       setIncomingCall(null);
+      // 5019: an accept from the lock screen or the system notice came before
+      // the ring and put up the 1:1 setup window („Verbindung wird
+      // hergestellt …"). A group call has no chat that would take it over, so it
+      // stood over the running call until its 2-min deadline.
+      setAcceptedCall((c) => (c?.roomId === anruf.roomId ? null : c));
       suppressSystemIncomingCallUi();
       return;
     }
@@ -4141,7 +4215,10 @@ export default function App() {
         // Chat den Anruf gerade selbst als 'incoming' führt (Event oben nimmt sofort
         // an und der Chat zeigt seinen eigenen Anruf-Bildschirm).
         const callType = detail?.callType ?? 'audio';
-        const identity = loadIdentity();
+        // 5019: the identity of my side of this room (3301 H4e) — a Kreis
+        // group's ring comes to the group's identity, and the page identity
+        // read the caller as my own Kreis device.
+        const identity = ownIdentityForRoom(room) ?? loadIdentity();
         const callerId = identity ? getPeerIdFromRoomId(room, identity.deviceId) : null;
         if (callerId && activeChatDataRef.current?.id !== callerId) {
           const connecting = buildConnectingCall(room, callType);
@@ -4180,6 +4257,10 @@ export default function App() {
               // 955: … und ebenso das Aufbau-Fenster. Es hat zwar eine eigene
               // Frist, aber hier ist der Fall bewiesen: Es kommt nichts mehr.
               setAcceptedCall((c) => (c?.roomId === room ? null : c));
+              // 5019: … and the shell's ongoing-call service it started at the
+              // accept: no call came, so no „Anruf läuft" (kept while another
+              // call runs — the bridge counts its sources).
+              nativeNotifyCallEnded();
             }
             return;
           }
