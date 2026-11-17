@@ -2153,6 +2153,9 @@ const alltagPills = scenarioOf({
   id: 'calendar.pills',
   timeoutMs: 10_000,
   async run(ctx) {
+    // 5015: the pill layout asks card 5 (room/done task ids), which lives in
+    // the cards module — a run right after a build reload must wait for it.
+    await whenCards();
     await ctx.step('month', async () => {
       const font = `600 11px ${getComputedStyle(document.documentElement).fontFamily || 'sans-serif'}`;
       const ev = (id: string, title: string, duration = '1h', withdrawal?: string) => ({ id, title, duration, withdrawal });
