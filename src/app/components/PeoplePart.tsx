@@ -28,16 +28,20 @@ const PEOPLE_SEARCH_FROM = 9;
  * multi-select list (0.1.38) with „Alle auswählen", from more than 8 people
  * with „Name suchen" above it (0.1.37). One tick always stays (`requireOne`).
  */
-export default function PeoplePart({ rows, picked, onChange, placeName, readOnly }: {
+export default function PeoplePart({ rows, picked, onChange, placeName, readOnly, listAriaLabel, initiallyOpen }: {
   rows: PersonRow[];
   picked: string[];
   onChange: (next: string[]) => void;
   /** The group's or house's name — „Alle aus <Name>" when everybody is ticked. */
   placeName?: string;
   readOnly: boolean;
+  /** The opened list's name for screen readers; „Für wen" when not given (5017: „Wer darf ändern"). */
+  listAriaLabel?: string;
+  /** Open from the start (5017: „Ausgewählte" just chosen, nobody ticked yet). */
+  initiallyOpen?: boolean;
 }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen ?? false);
   const [query, setQuery] = useState("");
   const chosen = rows.filter((r) => picked.includes(r.value));
   const names = chosen.map((r) => r.short);
@@ -84,7 +88,7 @@ export default function PeoplePart({ rows, picked, onChange, placeName, readOnly
               form="list"
               selectAll
               requireOne
-              ariaLabel={t("day.taskGroupFor")}
+              ariaLabel={listAriaLabel ?? t("day.taskGroupFor")}
               options={shown.map((r) => ({ value: r.value, label: r.label }))}
               value={picked}
               onChange={onChange}

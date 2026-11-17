@@ -22,7 +22,7 @@
  */
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import type { TFunction } from "@/i18n/lookup";
-import { BookOpen, CalendarDays, ChevronDown, ChevronRight, Clock, Copy, Eye, Home, Image as ImageIcon, Pencil, Plus, Trash2, X } from "lucide-react";
+import { BookOpen, CalendarDays, ChevronDown, ChevronRight, Clock, Copy, Eye, Home, Image as ImageIcon, Lock, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { AdaptiveSheet, ConfirmDialog, DialogTitle } from "@/app/components/ui/AppDialog";
 import AddEntryButton from "@/app/components/AddEntryButton";
@@ -32,7 +32,9 @@ import CollapsibleSection from "@/app/components/CollapsibleSection";
 import EventColorField from "@/app/components/EventColorField";
 import IconPicker from "@/app/components/IconPicker";
 import InlineError from "@/app/components/InlineError";
+import NoticeBox from "@/app/components/NoticeBox";
 import NumberField from "@/app/components/NumberField";
+import PeoplePart, { SELF_ROW, type PersonRow } from "@/app/components/PeoplePart";
 import RadioCardGroup from "@/app/components/RadioCardGroup";
 import SectionTile from "@/app/components/SectionTile";
 import SelectField from "@/app/components/SelectField";
@@ -62,6 +64,7 @@ import {
   newTimetablePieceId,
   removeTimetablePlan,
   renameTimetablePlan,
+  setTimetableEditors,
   setTimetableFreeDay,
   setTimetableHolidays,
   setTimetableLink,
@@ -70,12 +73,14 @@ import {
   setTimetableSlots,
   setTimetableSubject,
   setTimetableView,
+  timetableEditMode,
   timetableSubjects,
   timetableView,
   wirksameQuelle,
   zeigtRaster,
   type TimetableChainHead,
   type TimetableChainRow,
+  type TimetableEditMode,
   type TimetableFreeDay,
   type TimetableLink,
   type TimetablePlan,
@@ -717,7 +722,7 @@ function GruppenKopf({ children }: { children: ReactNode }) {
   return <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 pt-1">{children}</h3>;
 }
 
-export default function GroupTimetablePage({ open, plan, draft, plans, myDeviceId, canEdit, canRemove, today, copyTargets, onAnnounce, onClose, onOpenPlan, onCopy }: {
+export default function GroupTimetablePage({ open, plan, draft, plans, myDeviceId, canEdit, canRemove, editPeople, myName, mayChangeNames, groupName, today, copyTargets, onAnnounce, onClose, onOpenPlan, onCopy }: {
   open: TimetablePageOpen;
   /** Der Plan beim Bearbeiten; `null` = anlegen. */
   plan: TimetablePlan | null;
@@ -727,8 +732,18 @@ export default function GroupTimetablePage({ open, plan, draft, plans, myDeviceI
   plans: TimetablePlan[];
   /** The device id under which the plan is created — in the draft's group. */
   myDeviceId: string;
+  /** 5017: may I change this plan (creator, ticked, or „Alle")? Without, only the pills and „Ansicht". */
   canEdit: boolean;
+  /** I created the plan: delete, and „Wer darf ändern" (5017). */
   canRemove: boolean;
+  /** 5017: the group's other people for „Ausgewählte" — one row per person, `id` their device id in the group. */
+  editPeople: { id: string; name: string }[];
+  /** My name for the own row „{Name} (du)" (5017). */
+  myName: string;
+  /** 5017: who may change the plan, for the notice of who may not; empty = no notice. */
+  mayChangeNames: string[];
+  /** The group's name — „Alle aus {Name}" when everybody is ticked (5017). */
+  groupName: string;
   /** Der Schultag des Geräts (`YYYY-MM-DD`) — für „Diese Woche ist" und die freien Tage. */
   today: string;
   /** Where „Duplizieren" may go (4938); this group among them. */
@@ -823,6 +838,21 @@ export default function GroupTimetablePage({ open, plan, draft, plans, myDeviceI
     onClose({ id: neu.id, groupId: neu.groupId });
   };
 
+  // 5017: „Wer darf ändern" — the creator's own row always ticked.
+  const rechteModus = timetableEditMode(stand);
+  const rechteZeilen: PersonRow[] = [
+    { value: SELF_ROW, label: t("day.peopleSelfRow", { name: myName }), short: t("day.peopleYou") },
+    ...editPeople.map((p) => ({ value: p.id, label: p.name, short: p.name })),
+  ];
+  const rechteGewaehlt = [SELF_ROW, ...(stand.editors ?? []).filter((id) => editPeople.some((p) => p.id === id))];
+  const rechte = (mode: TimetableEditMode, editors: string[]) => schreiben(
+    () => setTimetableEditors(stand.id, mode, editors),
+    (p) => ({ ...p, editMode: mode, editors: mode === "chosen" ? editors : undefined }),
+  );
+  const nurName = mayChangeNames.length === 0 ? null : mayChangeNames.length === 1
+    ? t("kreis.timetableOnlyOneMayChange", { name: mayChangeNames[0] })
+    : t("kreis.timetableOnlySomeMayChange", { names: mayChangeNames.slice(0, -1).join(", "), last: mayChangeNames[mayChangeNames.length - 1] });
+
   const card = (k: TimetablePageCard) => ({ isOpen: karte === k, onToggle: () => setKarte(karte === k ? null : k) });
   const faecher = timetableSubjects(stand);
   const gewaehlt = fach && fach !== "neu" ? faecher.find((f) => f.name === fach) ?? null : null;
@@ -914,6 +944,9 @@ export default function GroupTimetablePage({ open, plan, draft, plans, myDeviceI
             <AddEntryButton size="sm" block={false} label={t("kreis.timetablePlanNew")} ariaLabel={t("kreis.timetableAddPlan")} onClick={() => onOpenPlan(null)} />
           )}
         </div>
+        {!canEdit && nurName && (
+          <NoticeBox tone="info" icon={<Lock size={16} />}>{nurName}</NoticeBox>
+        )}
 
         {stundenKarte && (
           <>
@@ -1016,6 +1049,34 @@ export default function GroupTimetablePage({ open, plan, draft, plans, myDeviceI
             <GruppenKopf>{t("kreis.timetableMoreDetails")}</GruppenKopf>
             <div className="bg-surface border border-line rounded-2xl">
               <div className="p-3">{nameFeld}</div>
+              {canRemove && (
+                <div className="border-t border-line p-3 space-y-2">
+                  <p className="text-sm font-semibold text-fg">{t("kreis.timetableWhoMayChange")}</p>
+                  <p className="text-xs text-fg-muted">{t("kreis.timetableWhoMayChangeHint")}</p>
+                  <ChoicePills<TimetableEditMode>
+                    options={[
+                      { value: "creator", label: t("kreis.timetableEditOnlyMe") },
+                      { value: "chosen", label: t("kreis.timetableEditChosen") },
+                      { value: "all", label: t("kreis.timetableEditAll") },
+                    ]}
+                    value={rechteModus}
+                    onChange={(m) => { if (m !== rechteModus) rechte(m, m === "chosen" ? (stand.editors ?? []) : []); }}
+                    ariaLabel={t("kreis.timetableWhoMayChange")}
+                    className="w-full *:flex-1"
+                  />
+                  {rechteModus === "chosen" && (
+                    <PeoplePart
+                      rows={rechteZeilen}
+                      picked={rechteGewaehlt}
+                      onChange={(next) => rechte("chosen", next.filter((v) => v !== SELF_ROW))}
+                      listAriaLabel={t("kreis.timetableWhoMayChange")}
+                      placeName={groupName}
+                      initiallyOpen={(stand.editors ?? []).length === 0}
+                      readOnly={false}
+                    />
+                  )}
+                </div>
+              )}
               <div className="border-t border-line">
                 <p className="px-3 pt-3 text-sm font-semibold text-fg">{t("kreis.timetableCardFreeDays")}</p>
                 <FreieTageKarte

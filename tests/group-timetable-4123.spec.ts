@@ -380,3 +380,35 @@ test('a grid cell: only the subjects, a tap saves and moves on, „Neues Fach" i
   expect(p.subjects.find((s) => s.name === 'Werken')).toMatchObject({ symbol: '🔨', color: 'amber' });
   void id;
 });
+
+// 5017: „Wer darf ändern" — the creator chooses; who may not sees the plan with a notice.
+test('„Wer darf ändern": the creator ticks a member; who may not sees only the pills, „Ansicht" and the notice', async ({ page }) => {
+  await start(page);
+  const host = page.locator(HOST);
+  await host.getByRole('button', { name: 'Stundenplan von Emma bearbeiten' }).click();
+  await expect(host.getByText('Wer darf ändern', { exact: true })).toBeVisible();
+  await expect(host.getByText('Nur wer hier angehakt ist, kann den Plan ändern. Alle anderen sehen ihn nur.')).toBeVisible();
+  const pills = host.getByRole('radiogroup', { name: 'Wer darf ändern' });
+  await expect(pills.getByRole('radio', { name: 'Nur ich' })).toHaveAttribute('aria-checked', 'true');
+  await pills.getByRole('radio', { name: 'Ausgewählte' }).click();
+  await expect(host.getByText('Aras (du)')).toBeVisible();
+  await host.getByText('Emma', { exact: true }).last().click();
+  await expect.poll(async () => (await mountCall<{ editMode?: string; editors?: string[] }>(page, 'plan'))?.editors).toEqual(['testlauf-b']);
+  expect((await mountCall<{ editMode?: string }>(page, 'plan'))?.editMode).toBe('chosen');
+  await pills.getByRole('radio', { name: 'Alle' }).click();
+  await expect.poll(async () => (await mountCall<{ editMode?: string }>(page, 'plan'))?.editMode).toBe('all');
+
+  // Who may not.
+  await page.evaluate(async () => {
+    const m = await import('/tests/group-timetable-4123.mount.ts');
+    m.mount(false);
+  });
+  await host.getByRole('button', { name: 'Stundenplan von Emma bearbeiten' }).click();
+  await expect(host.getByText('Nur Aras darf diesen Plan ändern.')).toBeVisible();
+  await expect(host.getByRole('button', { name: 'Ansicht', exact: true })).toBeVisible();
+  for (const gone of ['Fächer', 'Zeiten der Stunden', 'Duplizieren', 'Löschen', 'Stundenplan anlegen']) {
+    await expect(host.getByRole('button', { name: gone, exact: true })).toHaveCount(0);
+  }
+  await expect(host.getByRole('heading', { name: 'Weitere Angaben' })).toHaveCount(0);
+  await expect(host.getByText('Wer darf ändern', { exact: true })).toHaveCount(0);
+});

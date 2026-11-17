@@ -1,7 +1,7 @@
 diff --git a/core/src/cards/circle/group_timetable.rs b/core/src/cards/circle/group_timetable.rs
 --- a/core/src/cards/circle/group_timetable.rs
 +++ b/core/src/cards/circle/group_timetable.rs
-@@ -1382,10 +1382,8 @@
+@@ -2175,10 +2175,8 @@
      let name_newer = stamp::newer(ask, cf("nameUpdatedAt"), lf("nameUpdatedAt"), now);
      let settings_newer = stamp::newer(ask, cf("settingsUpdatedAt"), lf("settingsUpdatedAt"), now);
      // Removal only from the creator's account (2950c).
@@ -12,5 +12,5 @@ diff --git a/core/src/cards/circle/group_timetable.rs b/core/src/cards/circle/gr
 +    // mutant (4003a): any member removes any plan
 +    let may_remove = true;
      let del_newer = may_remove && stamp::newer(ask, cf("deletedAt"), lf("deletedAt"), now);
-     // The picture has its own stamp: a picture TAKEN AWAY is `undefined` and
-     // would have nothing else to win against the old one with.
+     // Who may change it: only from the creator's account, too (5017).
+     let edit_newer = may_remove && stamp::newer(ask, cf("editUpdatedAt"), lf("editUpdatedAt"), now);

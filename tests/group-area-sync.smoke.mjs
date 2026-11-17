@@ -519,10 +519,14 @@ ok(isPollRefused({ id: "poll-ben-h", groupId: G, createdBy: BEN }, BEN), "Quittu
 ok(!isBringListRefused({ id: "bring-neu-x", groupId: H, createdBy: BEN }, EVE) && bringListWaitsForCreator({ id: "bring-neu-x", groupId: H, createdBy: BEN }, EVE)
   && isBringListRefused({ id: "bring-ben-h", groupId: G, createdBy: BEN }, BEN),
   "Quittung: ein Eintrag vor seiner Liste wartet; keine Liste wechselt die Gruppe");
-ok(isTimetablePlanRefused({ id: "tt-ben-h", groupId: G, createdBy: BEN }, BEN) && !isTimetablePlanRefused({ id: "tt-neu-x", groupId: H, createdBy: BEN }, EVE)
+// 5017: a new plan only from a member it lets change it („Alle" here); Ben's plan alone is refused from Eve.
+ok(isTimetablePlanRefused({ id: "tt-ben-h", groupId: G, createdBy: BEN }, BEN)
+  && !isTimetablePlanRefused({ id: "tt-neu-x", groupId: H, createdBy: BEN, editMode: "all", editUpdatedAt: t0 }, EVE)
+  && isTimetablePlanRefused({ id: "tt-neu-z", groupId: H, createdBy: BEN }, EVE)
   && !timetablePlanWaitsForCreator({ id: "tt-neu-x", groupId: H, createdBy: BEN }, EVE)
+  && !isTimetablePlanRefused({ id: "tt-neu-y", groupId: H, createdBy: BEN, deleted: true }, EVE)
   && timetablePlanWaitsForCreator({ id: "tt-neu-y", groupId: H, createdBy: BEN, deleted: true }, EVE),
-  "Quittung: kein Plan wechselt die Gruppe; ein neuer Plan darf von jedem kommen, eine weitergereichte Loeschung wartet");
+  "Quittung: kein Plan wechselt die Gruppe; ein neuer Plan nur von wem er aendern laesst, eine weitergereichte Loeschung wartet");
 
 // Bereichs-Schalter: "z" und 9999 frieren nichts mehr ein.
 ok(applyIncomingGroupAreaConfig({ groupId: H, enabled: ["pinboard"], updatedAt: t0, setBy: "egal" }, BEN), "Schalter: ein gueltiger Stand kommt an");

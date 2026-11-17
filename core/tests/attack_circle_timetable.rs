@@ -152,8 +152,11 @@ fn a_new_plan_arriving_removed_needs_its_creator() {
     // The receipt: not refused — it waits for the creator's plan.
     assert!(r.waits(&gone, "ben"));
     assert!(!r.refused(&gone));
-    // Not removed, a member may bring a new plan (it is kept together).
-    assert!(r.received(&plan("p2", "anna", NOW - MIN), "ben"));
+    // Not removed, a member the plan lets change it may bring it (5017).
+    let mut open = plan("p2", "anna", NOW - MIN);
+    open["editMode"] = json!("all");
+    open["editUpdatedAt"] = json!(iso(NOW - MIN));
+    assert!(r.received(&open, "ben"));
     // The creator's removal places.
     assert!(r.received(&gone, "anna"));
     assert_eq!(r.plan("p1")["deleted"], true);
@@ -197,7 +200,7 @@ fn a_stamp_far_ahead_freezes_nothing() {
     let mut real = plan("p1", "anna", NOW - MIN);
     real["name"] = json!("Neu");
     real["lessons"][0]["subject"] = json!("Deutsch");
-    assert!(r.received(&real, "ben"));
+    assert!(r.received(&real, "anna"));
     let p = r.plan("p1");
     assert_eq!(p["name"], "Neu");
     assert_eq!(p["lessons"][0]["subject"], "Deutsch");
@@ -224,7 +227,7 @@ fn an_older_replay_changes_nothing() {
     assert!(r.received(&old, "anna"));
     assert_eq!(r.stored(), before);
     // The same state again changes nothing either.
-    assert!(r.received(&newer, "ben"));
+    assert!(r.received(&newer, "anna"));
     assert_eq!(r.stored(), before);
 }
 
@@ -637,6 +640,79 @@ fn a_member_can_never_touch_a_copied_lesson_or_my_ticks() {
     assert_eq!(tomorrow, json!("[]"));
 }
 
+/// 5017: a member the plan does not let change it changes nothing — not
+/// with a plan of its own creator's, not by naming itself an editor; only
+/// the creator's account sets who may change it.
+#[test]
+fn only_who_may_change_a_plan_changes_it() {
+    let mut r = rig();
+    assert!(r.received(&plan("p1", "anna", NOW - 10 * MIN), "anna"));
+    let before = r.stored();
+    let mut emma = plan("p1", "anna", NOW - 10 * MIN);
+    emma["name"] = json!("Emma");
+    emma["nameUpdatedAt"] = json!(iso(NOW - MIN));
+    emma["lessons"][0]["subject"] = json!("Kunst");
+    emma["lessons"][0]["updatedAt"] = json!(iso(NOW - MIN));
+    assert!(!r.received(&emma, "ben"), "a plan from before 5017 is only its creator's");
+    assert_eq!(r.stored(), before);
+    let refused = |r: &mut Rig, p: &Value, sender: &str| r.run(false, json!({ "q": "refused", "incoming": p.to_string(), "sender": sender })).unwrap().as_bool().unwrap();
+    assert!(refused(&mut r, &emma, "ben"));
+    assert!(!refused(&mut r, &emma, "anna"));
+    // Ben grants himself: not taken — but not refused either (a grant may be on its way).
+    let mut grant = emma.clone();
+    grant["editMode"] = json!("chosen");
+    grant["editors"] = json!(["ben"]);
+    grant["editUpdatedAt"] = json!(iso(NOW - MIN));
+    assert!(!r.received(&grant, "ben"));
+    assert_eq!(r.stored(), before);
+    assert!(!refused(&mut r, &grant, "ben"));
+    // Anna chooses Ben: now his change is taken, Carl's still not.
+    let mut chosen = plan("p1", "anna", NOW - 10 * MIN);
+    chosen["editMode"] = json!("chosen");
+    chosen["editors"] = json!(["ben", 5, "", "ben"]);
+    chosen["editUpdatedAt"] = json!(iso(NOW - 2 * MIN));
+    assert!(r.received(&chosen, "anna"));
+    assert_eq!(r.plan("p1")["editors"], json!(["ben"]));
+    assert!(r.received(&emma, "ben"));
+    assert_eq!(r.plan("p1")["name"], "Emma");
+    let mut carl = emma.clone();
+    carl["name"] = json!("Carl");
+    carl["nameUpdatedAt"] = json!(iso(NOW));
+    assert!(!r.received(&carl, "carl"));
+    assert!(refused(&mut r, &carl, "carl"));
+    // Ben never changes who may change it.
+    let mut all = emma.clone();
+    all["editMode"] = json!("all");
+    all["editUpdatedAt"] = json!(iso(NOW));
+    assert!(r.received(&all, "ben"));
+    assert_eq!(r.plan("p1")["editMode"], "chosen");
+    // Anna opens it to all: Carl's change is taken.
+    assert!(r.received(&all, "anna"));
+    assert_eq!(r.plan("p1")["editMode"], "all");
+    assert!(r.plan("p1").get("editors").is_none());
+    assert!(r.received(&carl, "carl"));
+    assert_eq!(r.plan("p1")["name"], "Carl");
+    // A new plan from a member it does not let change it is refused.
+    assert!(!r.received(&plan("p9", "anna", NOW - MIN), "ben"));
+    assert!(refused(&mut r, &plan("p9", "anna", NOW - MIN), "ben"));
+}
+
+#[test]
+fn the_own_writer_sets_who_may_change() {
+    let mut r = rig();
+    assert!(r.received(&plan("p1", "me", NOW - MIN), "me"));
+    let set = |r: &mut Rig, mode: &str, editors: Value| r.run(true, json!({ "op": "editors", "planId": "p1", "mode": mode, "editors": editors.to_string() })).unwrap();
+    assert_ne!(set(&mut r, "chosen", json!(["ben", "ben", "", 7])), Value::Null);
+    let p = r.plan("p1");
+    assert_eq!(p["editMode"], "chosen");
+    assert_eq!(p["editors"], json!(["ben"]));
+    assert_eq!(p["editUpdatedAt"], json!(iso(NOW)));
+    assert_eq!(set(&mut r, "evil", json!([])), Value::Null);
+    assert_eq!(r.plan("p1")["editMode"], "chosen");
+    assert_ne!(set(&mut r, "creator", json!(["ben"])), Value::Null);
+    assert!(r.plan("p1").get("editors").is_none());
+}
+
 #[test]
 fn garbage_never_panics() {
     let mut r = rig();
@@ -652,6 +728,8 @@ fn garbage_never_panics() {
             r.put(stored);
             let _ = r.run(true, json!({ "op": "merge", "incoming": shape }));
             let _ = r.m.query(Card::Circle, json!({ "groupTimetable": { "q": "refused", "incoming": shape } }));
+            let _ = r.run(false, json!({ "q": "refused", "incoming": shape, "sender": "anna" }));
+            let _ = r.run(true, json!({ "op": "editors", "planId": "a", "mode": "chosen", "editors": shape }));
             let _ = r.run(false, json!({ "q": "waits", "incoming": shape, "sender": "anna" }));
             r.put(stored);
             for (op, field) in [("settings", "patch"), ("slots", "slots"), ("lesson", "lesson"), ("image", "image")] {

@@ -292,10 +292,48 @@ export interface TimetablePlan {
   sickDays?: { date: string; sick: boolean; updatedAt: string }[];
   /** Links am Plan (4234). */
   links?: TimetableLink[];
+  /**
+   * Who may change the plan (5017): only its creator (also when missing —
+   * every plan from before 5017), the creator and `editors`, or everybody in
+   * the group. Only the creator sets it; a change from anybody else is not
+   * taken on any device.
+   */
+  editMode?: TimetableEditMode;
+  /** The members (device ids in this group) with „chosen" (5017). */
+  editors?: string[];
+  /** LWW stamp of `editMode` + `editors` (5017). */
+  editUpdatedAt?: string;
   createdBy: string;
   createdAt: string;
   deleted?: boolean;
   deletedAt?: string;
+}
+
+/** „Nur ich" · „Ausgewählte" · „Alle" (5017). */
+export type TimetableEditMode = "creator" | "chosen" | "all";
+
+/** The plan's „who may change" as the screen reads it (5017): missing = only the creator. */
+export function timetableEditMode(plan: Pick<TimetablePlan, "editMode">): TimetableEditMode {
+  return plan.editMode === "chosen" || plan.editMode === "all" ? plan.editMode : "creator";
+}
+
+/**
+ * May I change this plan (5017)? `isMine(deviceId)`: one of my device ids in
+ * the group (this device or my others). The creator always; „all" everybody;
+ * „chosen" the creator and the ticked members. The receiving devices check
+ * the same in the core's merge.
+ */
+export function mayChangeTimetable(plan: TimetablePlan, isMine: (deviceId: string) => boolean): boolean {
+  if (isMine(plan.createdBy)) return true;
+  const mode = timetableEditMode(plan);
+  if (mode === "all") return true;
+  return mode === "chosen" && (plan.editors ?? []).some(isMine);
+}
+
+/** The device ids that may change the plan besides „all" (5017): the creator first, then the ticked members. */
+export function timetableEditorIds(plan: TimetablePlan): string[] {
+  const extra = timetableEditMode(plan) === "chosen" ? (plan.editors ?? []).filter((id) => id !== plan.createdBy) : [];
+  return [plan.createdBy, ...extra];
 }
 
 /**
@@ -1229,6 +1267,15 @@ export function removeTimetableLesson(planId: string, lessonId: string): Timetab
   return written(circleAct<string | null>("groupTimetable", { op: "removeLesson", planId, lessonId }));
 }
 
+/**
+ * Who may change the plan (5017) — only its creator calls this (the screen
+ * shows the part only to them; other devices take it only from the
+ * creator's account). `editors` is kept only with „chosen".
+ */
+export function setTimetableEditors(planId: string, mode: TimetableEditMode, editors: string[]): TimetablePlan | null {
+  return written(circleAct<string | null>("groupTimetable", { op: "editors", planId, mode, editors: jsonOrNull(editors) }));
+}
+
 /** Einen ganzen Plan löschen (deleted-LWW-Marke). */
 export function removeTimetablePlan(planId: string): TimetablePlan | null {
   return written(circleAct<string | null>("groupTimetable", { op: "remove", planId }));
@@ -1255,11 +1302,12 @@ function merge(incoming: TimetablePlan, sender?: string): { ok: boolean; placed:
 /**
  * Can `sender` NEVER place this plan? (2950c) — a known id from another group,
  * or a plan out of the bounds (4003c: an over-long id, group or creator, more
- * rows or lessons than the caps). Sending it again changes nothing.
+ * rows or lessons than the caps), or a change from a member the plan does not
+ * let change it (5017 — unless the sender carries a newer grant than this
+ * device holds). Sending it again changes nothing.
  */
 export function isTimetablePlanRefused(incoming: TimetablePlan, sender: string): boolean {
-  void sender;
-  return circleRead<boolean>("groupTimetable", { q: "refused", incoming: jsonOrNull(incoming) });
+  return circleAsk<boolean>("groupTimetable", { q: "refused", incoming: jsonOrNull(incoming), sender });
 }
 
 /**

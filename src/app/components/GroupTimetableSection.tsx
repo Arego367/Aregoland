@@ -948,7 +948,7 @@ function freiName(t: TFunction, f: TimetableFreeOn): string {
   return "own" in f ? f.own.name : t(`kreis.holiday${f.publicHoliday.key}`);
 }
 
-export default function GroupTimetableSection({ groupId, groupName, memberDeviceIds, plans, canEdit, onAnnounce, onHide, onOpenPage }: {
+export default function GroupTimetableSection({ groupId, groupName, memberDeviceIds, plans, canEdit: mayAdd, mayChange, onAnnounce, onHide, onOpenPage }: {
   groupId: string;
   groupName: string;
   /** Wohin das Foto des Plans reist (der Blob wandert getrennt, 11.20). */
@@ -956,6 +956,8 @@ export default function GroupTimetableSection({ groupId, groupName, memberDevice
   plans: TimetablePlan[];
   /** Wer nichts anlegen darf (Kind-Modus ohne Freigabe), sieht den Plan trotzdem. */
   canEdit: boolean;
+  /** 5017: may I change this plan („Wer darf ändern")? — on top of `canEdit`. */
+  mayChange: (plan: TimetablePlan) => boolean;
   onAnnounce: (p: TimetablePlan | null) => void;
   onHide: () => void;
   /** Die Seite „Plan bearbeiten" / „Stundenplan anlegen" öffnen (4234) — sie steht an Stelle des Gruppen-Fensters. */
@@ -1016,6 +1018,9 @@ export default function GroupTimetableSection({ groupId, groupName, memberDevice
 
   const { index: heute, wochenende } = useMemo(() => heuteIndex(tag), [tag]);
   const plan = plans.find((p) => p.id === planKey) ?? plans[0] ?? null;
+  // 5017: who may not change the shown plan sees it, with the pencil for
+  // the view — no „Heute frei", no lesson to change.
+  const canEdit = !!plan && mayAdd && mayChange(plan);
   const planId = plan?.id ?? null;
   // Frisch gelesen bei jedem Zeichnen (wie die Häkchen); `ansichtTick` sorgt
   // nur dafür, dass nach einer Änderung neu gezeichnet wird.
@@ -1140,7 +1145,7 @@ export default function GroupTimetableSection({ groupId, groupName, memberDevice
       {!plan ? (
         <>
           <p className="text-xs text-fg-muted">{t("kreis.timetableEmpty")}</p>
-          {canEdit && (
+          {mayAdd && (
             <button
               type="button"
               onClick={() => onOpenPage({ groupId, planId: null, card: "plan" })}

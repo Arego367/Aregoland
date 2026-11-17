@@ -206,6 +206,7 @@ import { addAttachmentPending, isAttachmentSenderAdmitted, listAttachmentPending
 import { parseAttachmentStart, parseCalendarInvite, parseResyncOwnEvent } from '@/app/lib/day-wire-guard';
 import { askDay } from '@/app/lib/day-core';
 import { deliveryKindOfPendingTask, isTaskInviteConsistent, pendingItemKey, type PendingTaskItem } from '@/app/lib/task-invitations';
+import { setTimetableEditors as setEditors5017 } from '@/app/lib/group-timetable';
 import { anchoredWeek, applySyncedTimetablePlan, bringForDay, createTimetablePlan, createTimetablePlan as createPlan4123, loadTimetablePlans as loadPlans4123, setTimetableLesson as setLesson4123, setTimetableSubject, setTimetableView, subjectOf, timetableView, heutigerTag, heutigerTag as day4123, loadTimetablePlans, packedToday, setPacked, setTimetableLesson, type TimetablePlan } from '@/app/lib/group-timetable';
 import { createTimetableFromDraft as fromDraft4938, timetableCopyDraft as copyDraft4938 } from '@/app/lib/group-timetable';
 import { chainSuggestion as chain4234, dayCells as dayCells4234, freeOn as freeOn4234, layChain as layChain4234, lessonAt as lessonAt4234, setTimetableFreeDay as freeDay4234, setTimetableHolidays as holidays4234, setTimetableLink as link4234, setTimetableSchoolDay as schoolDay4234, setTimetableSick as sick4234, setTimetableSlots as slots4234, sickOn as sickOn4234, subjectOf as subjectOf4234 } from '@/app/lib/group-timetable';
@@ -1006,6 +1007,17 @@ const groupTimetable = scenarioOf({
         const removed = { ...mine, deleted: true, deletedAt: new Date().toISOString() };
         circleAct<{ ok: boolean }>('groupTimetable', { op: 'merge', incoming: JSON.stringify(removed), sender: 'testlauf-b' });
         if (!loadTimetablePlans(groupId).some((p) => p.id === mine.id)) throw new Error('a member who did not create the plan removed it');
+      });
+      await ctx.step('rights', async () => {
+        const mine = plan as TimetablePlan | null;
+        if (!mine) throw new Error('no plan');
+        const theirs = () => ({ ...(loadTimetablePlans(groupId).find((p) => p.id === mine.id) ?? mine), name: 'Fremd', nameUpdatedAt: new Date().toISOString() });
+        circleAct<{ ok: boolean }>('groupTimetable', { op: 'merge', incoming: JSON.stringify(theirs()), sender: 'testlauf-b' });
+        if (loadTimetablePlans(groupId).find((p) => p.id === mine.id)?.name === 'Fremd') throw new Error('a member who may not change the plan changed it');
+        const open = setEditors5017(mine.id, 'chosen', ['testlauf-b']);
+        if (!open || open.editMode !== 'chosen' || open.editors?.[0] !== 'testlauf-b') throw new Error(`the plan's editors read as ${JSON.stringify(open?.editors)}`);
+        circleAct<{ ok: boolean }>('groupTimetable', { op: 'merge', incoming: JSON.stringify(theirs()), sender: 'testlauf-b' });
+        if (loadTimetablePlans(groupId).find((p) => p.id === mine.id)?.name !== 'Fremd') throw new Error('a ticked member\'s change was not taken');
       });
       await ctx.step('ticks', async () => {
         const mine = plan as TimetablePlan | null;

@@ -315,6 +315,7 @@ fn step(r: &mut Rig, st: &Value, events: &mut Vec<&'static str>) -> Result<Value
         "tSpace" => written(thrown(r.asking(true, json!({ "op": "space", "planId": args[0], "link": jt(1), "lessons": jt(2) })))?, events),
         "tRemoveLesson" => written(thrown(r.asking(true, json!({ "op": "removeLesson", "planId": args[0], "lessonId": args[1] })))?, events),
         "tRemove" => written(thrown(r.asking(true, json!({ "op": "remove", "planId": args[0] })))?, events),
+        "tEditors" => written(thrown(r.asking(true, json!({ "op": "editors", "planId": args[0], "mode": args[1], "editors": jt(2) })))?, events),
         "tReceive" | "tSynced" => {
             let mut a = json!({ "op": "merge", "incoming": jt(0) });
             if op == "tReceive" {
@@ -326,7 +327,7 @@ fn step(r: &mut Rig, st: &Value, events: &mut Vec<&'static str>) -> Result<Value
             }
             d["ok"].clone()
         }
-        "tRefused" => thrown(r.call(false, json!({ "q": "refused", "incoming": jt(0) })))?,
+        "tRefused" => thrown(r.asking(false, json!({ "q": "refused", "incoming": jt(0), "sender": args[1] })))?,
         "tFull" => thrown(r.call(false, json!({ "q": "full", "incoming": jt(0) })))?,
         "tWaits" => thrown(r.asking(false, json!({ "q": "waits", "incoming": jt(0), "sender": args[1] })))?,
         "tGroupRemove" => {

@@ -94,6 +94,8 @@ fn plan(id: &str, by: &str, at: i64) -> Value {
         "slots": [{ "id": "s1", "label": "", "from": "08:00", "to": "08:45", "updatedAt": iso(at) }],
         "lessons": [{ "id": "l1", "weekday": 0, "slotId": "s1", "subject": "Mathe", "updatedAt": iso(at) }],
         "createdBy": by, "createdAt": iso(at),
+        // 5017: every member may change it — these attacks are on the pieces.
+        "editMode": "all", "editUpdatedAt": iso(at),
     })
 }
 

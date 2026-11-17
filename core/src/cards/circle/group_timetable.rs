@@ -12,9 +12,9 @@
 //! picture, house link, removal — each with its own stamp), PER GRID ROW,
 //! PER LESSON and PER WEEKDAY by LWW. Nothing is deleted hard, rows and
 //! lessons are `removed`-marked — else a straggler from an outbox would
-//! bring a struck lesson back. A member may change a plan; only its
-//! creator's account may remove it (2950c), and no plan changes its group by
-//! its id.
+//! bring a struck lesson back. Who may change a plan its creator sets
+//! (5017: only the creator, chosen members, or all); only its creator's
+//! account may remove it (2950c), and no plan changes its group by its id.
 //!
 //! What lives here: the record `aregoland_group_timetable` (read through the
 //! shelf, written whole with the cap of 60, removal marks first, 2950c), the
@@ -118,6 +118,13 @@ const FREE_DAYS_RAW_MAX: usize = 4 * FREE_DAYS_MAX;
 const SCHOOL_DAYS_MAX: usize = 200;
 /// Sick days, kept per date — the newest dates stay.
 const SICK_DAYS_MAX: usize = 60;
+// 5017: who may change a plan. `editMode` „creator" (also when it is
+// missing — every plan from before 5017), „chosen" (the creator and
+// `editors`, device ids of the group's members) or „all"; `editUpdatedAt`
+// its own LWW stamp. Only the creator's account sets it.
+const EDIT_MODES: [&str; 3] = ["creator", "chosen", "all"];
+/// Members named in `editors`.
+const EDITORS_MAX: usize = 200;
 /// The German states whose public holidays the device computes (4234);
 /// `""` = none.
 const STATES: [&str; 16] = ["BW", "BY", "BE", "BB", "HB", "HH", "HE", "MV", "NI", "NW", "RP", "SL", "SN", "ST", "SH", "TH"];
@@ -139,8 +146,9 @@ pub enum TimetableQuery {
     Load { group_id: String },
     /// `timetablePlanCount(groupId)`.
     Count { group_id: String },
-    /// `isTimetablePlanRefused(incoming, sender)`.
-    Refused { incoming: Option<String> },
+    /// `isTimetablePlanRefused(incoming, sender)`. `sender` (5017): a
+    /// member who may not change the plan is refused too.
+    Refused { incoming: Option<String>, sender: Option<String>, answers: Option<Value> },
     /// `isTimetableStoreFull(incoming)` (4003c): a new plan meets a store
     /// whose visible plans fill the cap.
     Full { incoming: Option<String> },
@@ -198,6 +206,10 @@ pub enum TimetableAction {
     RemoveLesson { plan_id: String, lesson_id: String, answers: Option<Value> },
     /// `removeTimetablePlan(planId)`.
     Remove { plan_id: String, answers: Option<Value> },
+    /// `setTimetableEditors(planId, mode, editors)` (5017): who may change
+    /// the plan — `mode` one of [`EDIT_MODES`], `editors` JSON text (device
+    /// ids, kept only for „chosen").
+    Editors { plan_id: String, mode: String, editors: Option<String>, answers: Option<Value> },
     /// `applyReceivedTimetablePlan(incoming, sender)` (`sender` set) and
     /// `applySyncedTimetablePlan(incoming)` (absent).
     Merge { incoming: Option<String>, sender: Option<String>, answers: Option<Value> },
@@ -229,7 +241,7 @@ impl TimetableQuery {
             "list" => TimetableQuery::List,
             "load" => TimetableQuery::Load { group_id: m.string("groupId")? },
             "count" => TimetableQuery::Count { group_id: m.string("groupId")? },
-            "refused" => TimetableQuery::Refused { incoming: m.opt_string("incoming")? },
+            "refused" => TimetableQuery::Refused { incoming: m.opt_string("incoming")?, sender: m.opt_string("sender")?, answers: m.value("answers") },
             "full" => TimetableQuery::Full { incoming: m.opt_string("incoming")? },
             "waits" => TimetableQuery::Waits { incoming: m.opt_string("incoming")?, sender: m.string("sender")?, answers: m.value("answers") },
             "week" => TimetableQuery::Week { plan_id: m.string("planId")? },
@@ -281,6 +293,7 @@ impl TimetableAction {
             "space" => TimetableAction::Space { plan_id: m.string("planId")?, link: m.opt_string("link")?, lessons: m.opt_string("lessons")?, answers: m.value("answers") },
             "removeLesson" => TimetableAction::RemoveLesson { plan_id: m.string("planId")?, lesson_id: m.string("lessonId")?, answers: m.value("answers") },
             "remove" => TimetableAction::Remove { plan_id: m.string("planId")?, answers: m.value("answers") },
+            "editors" => TimetableAction::Editors { plan_id: m.string("planId")?, mode: m.string("mode")?, editors: m.opt_string("editors")?, answers: m.value("answers") },
             "merge" => TimetableAction::Merge { incoming: m.opt_string("incoming")?, sender: m.opt_string("sender")?, answers: m.value("answers") },
             "removeGroup" => TimetableAction::RemoveGroup { group_id: m.string("groupId")?, day: m.string("day")?, answers: m.value("answers") },
             "move" => TimetableAction::Move { from: m.string("from")?, to: m.string("to")?, answers: m.value("answers") },
@@ -546,21 +559,48 @@ pub fn query(cx: &Context, q: TimetableQuery) -> Result<Value, CoreError> {
         TimetableQuery::List => Ok(Value::String(Jv::Arr(s.read(cx)).text())),
         TimetableQuery::Load { group_id } => Ok(Value::String(Jv::Arr(load(&s.read(cx), &group_id)?).text())),
         TimetableQuery::Count { group_id } => Ok(json!(count(&s.read(cx), &group_id)?)),
-        TimetableQuery::Refused { incoming } => {
+        TimetableQuery::Refused { incoming, sender, answers } => {
             // `isTimetablePlanRefused` (2950c): a known id from another group;
-            // a plan out of the bounds (4003c). Sending it again changes nothing.
+            // a plan out of the bounds (4003c); a change from a member who may
+            // not change the plan (5017). Sending it again changes nothing.
             let incoming = area::value(incoming)?;
             if jsx::truthy(incoming.as_ref()) && out_of_bounds(incoming.as_ref()) {
                 return Ok(Value::Bool(true));
             }
-            let list = s.read(cx);
-            let Some(i) = area::find_index(&list, jsx::get(incoming.as_ref(), "id"))? else { return Ok(Value::Bool(false)) };
-            let local = &list[i];
-            if !local.truthy() {
-                return Ok(Value::Bool(false));
-            }
-            let theirs = jsx::prop(incoming.as_ref(), "groupId")?;
-            Ok(Value::Bool(!jsx::same(jsx::get(Some(local), "groupId"), theirs)))
+            let mut ask = Ask::new(answers).map_err(CoreError::Format)?;
+            let r = (|| -> Run<Value> {
+                let list = s.read(cx);
+                let sender = sender.as_deref().filter(|x| !x.is_empty()).map(Jv::s);
+                let Some(i) = area::find_index(&list, jsx::get(incoming.as_ref(), "id"))? else {
+                    // A new plan from a member it does not let change it — a
+                    // removed one waits for its creator instead (2950x).
+                    let removed = matches!(jsx::get(incoming.as_ref(), "deleted"), Some(Jv::Bool(true)));
+                    return Ok(Value::Bool(match &sender {
+                        Some(sender) if jsx::truthy(incoming.as_ref()) && !removed => !may_edit(&mut ask, incoming.as_ref(), sender),
+                        _ => false,
+                    }));
+                };
+                let local = &list[i];
+                if !local.truthy() {
+                    return Ok(Value::Bool(false));
+                }
+                let theirs = jsx::prop(incoming.as_ref(), "groupId")?;
+                if !jsx::same(jsx::get(Some(local), "groupId"), theirs) {
+                    return Ok(Value::Bool(true));
+                }
+                let Some(sender) = sender else { return Ok(Value::Bool(false)) };
+                if may_edit(&mut ask, Some(local), &sender) {
+                    return Ok(Value::Bool(false));
+                }
+                // The sender may hold a newer „who may change" than this
+                // device (the creator's grant still on its way): not refused,
+                // the merge takes it once the grant is here.
+                let now = now_of(cx);
+                let granted = stamp::newer(&mut ask, jsx::get(incoming.as_ref(), "editUpdatedAt"), jsx::get(Some(local), "editUpdatedAt"), now)
+                    && may_edit(&mut ask, incoming.as_ref(), &sender);
+                Ok(Value::Bool(!granted))
+            })();
+            ask.finish(r)
         }
         TimetableQuery::Full { incoming } => {
             let incoming = area::value(incoming)?;
@@ -624,6 +664,7 @@ pub fn act(cx: &Context, a: TimetableAction) -> Result<Value, CoreError> {
         | TimetableAction::Space { answers, .. }
         | TimetableAction::RemoveLesson { answers, .. }
         | TimetableAction::Remove { answers, .. }
+        | TimetableAction::Editors { answers, .. }
         | TimetableAction::Merge { answers, .. }
         | TimetableAction::RemoveGroup { answers, .. }
         | TimetableAction::Move { answers, .. }
@@ -796,6 +837,20 @@ pub fn act(cx: &Context, a: TimetableAction) -> Result<Value, CoreError> {
                 o.set("deletedAt", Some(iso_now(now)));
                 Ok(o.done())
             }),
+            TimetableAction::Editors { plan_id, mode, editors, .. } => {
+                if !EDIT_MODES.contains(&mode.as_str()) {
+                    return Ok(Value::Null);
+                }
+                let editors = area::value(editors)?;
+                mutate(cx, ask, &plan_id, now, |_, p| {
+                    let mut o = Lit::new();
+                    o.spread(Some(p));
+                    o.set("editMode", Some(Jv::s(&mode)));
+                    o.set("editors", if mode == "chosen" { Some(sanitize_editors(editors.as_ref()).unwrap_or(Jv::Arr(Vec::new()))) } else { None });
+                    o.set("editUpdatedAt", Some(iso_now(now)));
+                    Ok(o.done())
+                })
+            }
             TimetableAction::Merge { incoming, sender, .. } => {
                 let incoming = area::value(incoming)?;
                 match sender {
@@ -1954,6 +2009,41 @@ fn sanitize_space_link(ask: &mut Ask, raw: Option<&Jv>, now: f64) -> Option<Jv> 
     Some(x.done())
 }
 
+/// `editors` as stored (5017): the device ids that are strings, not empty
+/// and not over-long, each once, the first [`EDITORS_MAX`]; `None` when it
+/// is no list.
+fn sanitize_editors(raw: Option<&Jv>) -> Option<Jv> {
+    let Some(Jv::Arr(xs)) = raw else { return None };
+    let mut out: Vec<Jv> = Vec::new();
+    for x in xs {
+        if short(Some(x), ID_MAX) && x.truthy() && !out.iter().any(|y| y.strict_eq(x)) {
+            out.push(x.clone());
+        }
+        if out.len() == EDITORS_MAX {
+            break;
+        }
+    }
+    Some(Jv::Arr(out))
+}
+
+/// May `sender` change `plan` (5017)? Its creator's account always; with
+/// „all" every member (the caller binds the sender to the group); with
+/// „chosen" the accounts in `editors`. A plan without `editMode` — every
+/// plan from before 5017 — only its creator.
+fn may_edit(ask: &mut Ask, plan: Option<&Jv>, sender: &Jv) -> bool {
+    if ask.same_account(jsx::get(plan, "createdBy"), Some(sender)) {
+        return true;
+    }
+    match jsx::get(plan, "editMode") {
+        Some(m) if m.is_str("all") => true,
+        Some(m) if m.is_str("chosen") => match jsx::get(plan, "editors") {
+            Some(Jv::Arr(xs)) => xs.iter().any(|e| ask.same_account(Some(e), Some(sender))),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
 /// The pure MERGE — each field with its own stamp (name, settings, picture,
 /// house link, removal) and a union by id for grid rows, lessons and
 /// weekdays (each piece LWW over its `updatedAt`). One for both ways in
@@ -2018,6 +2108,11 @@ fn merge(cx: &Context, ask: &mut Ask, raw: Option<&Jv>, sender: Option<&Jv>, now
     clean.set("schoolDays", sanitize_day_marks(ask, f("schoolDays"), "school", now).map(Jv::Arr));
     clean.set("sickDays", sanitize_day_marks(ask, f("sickDays"), "sick", now).map(Jv::Arr));
     clean.set("links", sanitize_links(ask, f("links"), now).map(Jv::Arr));
+    // 5017: who may change it — taken only whole, with an acceptable stamp.
+    let edit_ok = stamp::acceptable(ask, f("editUpdatedAt"), now) && f("editMode").is_some_and(|v| EDIT_MODES.iter().any(|m| v.is_str(m)));
+    clean.set("editMode", if edit_ok { f("editMode").cloned() } else { None });
+    clean.set("editors", if edit_ok && f("editMode").is_some_and(|v| v.is_str("chosen")) { Some(sanitize_editors(f("editors")).unwrap_or(Jv::Arr(Vec::new()))) } else { None });
+    clean.set("editUpdatedAt", if edit_ok { f("editUpdatedAt").cloned() } else { None });
     clean.set("createdBy", Some(match f("createdBy") {
         Some(c @ Jv::Str(_)) => c.clone(),
         _ => Jv::s(""),
@@ -2053,6 +2148,10 @@ fn merge(cx: &Context, ask: &mut Ask, raw: Option<&Jv>, sender: Option<&Jv>, now
             if jsx::truthy(cf("deleted")) && !ask.same_account(cf("createdBy"), Some(sender)) {
                 return Ok(false);
             }
+            // 5017: nor from a member the plan does not let change it.
+            if !may_edit(ask, Some(&cl), sender) {
+                return Ok(false);
+            }
         }
         if cf("createdAt").is_none() || full(&all) {
             return Ok(false);
@@ -2066,6 +2165,13 @@ fn merge(cx: &Context, ask: &mut Ask, raw: Option<&Jv>, sender: Option<&Jv>, now
     if !jsx::same(lf("groupId"), cf("groupId")) {
         return Ok(false);
     }
+    // 5017: a change from a member this device's plan does not let change
+    // it is not taken at all.
+    if let Some(sender) = sender {
+        if !may_edit(ask, Some(&local), sender) {
+            return Ok(false);
+        }
+    }
     let name_newer = stamp::newer(ask, cf("nameUpdatedAt"), lf("nameUpdatedAt"), now);
     let settings_newer = stamp::newer(ask, cf("settingsUpdatedAt"), lf("settingsUpdatedAt"), now);
     // Removal only from the creator's account (2950c).
@@ -2074,6 +2180,8 @@ fn merge(cx: &Context, ask: &mut Ask, raw: Option<&Jv>, sender: Option<&Jv>, now
         Some(sender) => ask.same_account(lf("createdBy"), Some(sender)),
     };
     let del_newer = may_remove && stamp::newer(ask, cf("deletedAt"), lf("deletedAt"), now);
+    // Who may change it: only from the creator's account, too (5017).
+    let edit_newer = may_remove && stamp::newer(ask, cf("editUpdatedAt"), lf("editUpdatedAt"), now);
     // The picture has its own stamp: a picture TAKEN AWAY is `undefined` and
     // would have nothing else to win against the old one with.
     let image_newer = stamp::newer(ask, cf("imageUpdatedAt"), lf("imageUpdatedAt"), now);
@@ -2132,6 +2240,9 @@ fn merge(cx: &Context, ask: &mut Ask, raw: Option<&Jv>, sender: Option<&Jv>, now
     o.set("settingsUpdatedAt", pick(settings_newer, "settingsUpdatedAt"));
     o.set("deleted", pick(del_newer, "deleted"));
     o.set("deletedAt", pick(del_newer, "deletedAt"));
+    for k in ["editMode", "editors", "editUpdatedAt"] {
+        o.set(k, pick(edit_newer, k));
+    }
     o.set("image", pick(image_newer, "image"));
     o.set("imageUpdatedAt", pick(image_newer, "imageUpdatedAt"));
     o.set("spaceLink", pick(house_newer, "spaceLink"));

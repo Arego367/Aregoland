@@ -217,6 +217,9 @@ import {
   timetableCopyDraft,
   timetablePlanCount,
   announceTimetablePlan,
+  mayChangeTimetable,
+  timetableEditMode,
+  timetableEditorIds,
   type TimetablePlan,
 } from "@/app/lib/group-timetable";
 import {
@@ -2318,7 +2321,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           <GroupTimetableSection key="timetable" groupId={chat.id} groupName={chat.name}
             memberDeviceIds={memberDevicesWithMe}
             plans={loadTimetablePlans(chat.id)}
-            canEdit={contribute} onAnnounce={announceTimetableTo}
+            canEdit={contribute} mayChange={(p) => mayChangeTimetable(p, (id) => id === gMyId || gOwn.has(id))}
+            onAnnounce={announceTimetableTo}
             onHide={() => setAreaPage({ groupId: chat.id, area: "timetable" })} onOpenPage={setTimetablePage} />,
         );
       } else if (area === "budget") {
@@ -2401,7 +2405,18 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     const ended = endedGroupIds.has(chat.id) || !gMyId;
     const plans = loadTimetablePlans(chat.id);
     const plan = open.planId ? plans.find((p) => p.id === open.planId) ?? null : null;
-    const mine = !!plan && (plan.createdBy === gMyId || gOwn.has(plan.createdBy));
+    const isMine = (id: string) => id === gMyId || gOwn.has(id);
+    const mine = !!plan && isMine(plan.createdBy);
+    // 5017: „Wer darf ändern" — the creator, ticked members or all; who may
+    // not sees whose plan it is to change.
+    const mayChange = !plan || mayChangeTimetable(plan, isMine);
+    const people = groupMemberPersonsById[chat.id] ?? [];
+    const nameOf = (id: string) =>
+      people.find((p) => p.id === id || personIndex.personIdOf(p.id) === personIndex.personIdOf(id))?.name
+        ?? resolveMemberName(id, identity?.deviceId ?? "");
+    const mayChangeNames = plan && !mayChange && timetableEditMode(plan) !== "all"
+      ? [...new Set(timetableEditorIds(plan).filter((id) => !isMine(id)).map(nameOf))]
+      : [];
     // 4938: where „Duplizieren" may go — every group in which this device may
     // add (its keys are here and it has not ended), this one among them.
     const copyTargets = allGroups
@@ -2429,8 +2444,12 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         draft={draft}
         plans={plans}
         myDeviceId={draft ? kreisDeviceId(copyGroupId) ?? "" : gMyId}
-        canEdit={canContribute && !ended}
+        canEdit={canContribute && !ended && mayChange}
         canRemove={mine}
+        editPeople={people}
+        myName={ownShareableNameAs(gMyId)}
+        mayChangeNames={mayChangeNames}
+        groupName={chat.name}
         today={schoolDayOf(heutigerTag())}
         copyTargets={copyTargets}
         onAnnounce={announceIn}

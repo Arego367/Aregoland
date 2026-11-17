@@ -181,9 +181,10 @@ const SCENARIOS: Scenario[] = [
       { op: 'tWaits', args: [plan('pa', { deleted: true }), 'b1'] },
       { op: 'tWaits', args: [plan('pa', { deleted: true }), 'a1'] },
       { op: 'tWaits', args: [plan('pa', { deleted: 1 }), 'b1'] },
-      // A new plan from any member; a new REMOVED one only from its creator.
+      // A new plan from a member it lets change it (5017: „all"); a new
+      // REMOVED one only from its creator.
       { op: 'tReceive', args: [plan('pa', { deleted: true, deletedAt: S(1) }), 'b1'] },
-      { op: 'tReceive', args: [plan('pa'), 'b1'] },
+      { op: 'tReceive', args: [plan('pa', { editMode: 'all', editUpdatedAt: S(0) }), 'b1'] },
       { op: 'tReceive', args: [plan('pb', { deleted: true, deletedAt: S(1) }), 'a1'] },
       { op: 'tWaits', args: [plan('pa', { deleted: true }), 'b1'] },
       { op: 'tRefused', args: [plan('pa'), 'b1'] },
@@ -260,6 +261,55 @@ const SCENARIOS: Scenario[] = [
       { op: 'tLoad', args: ['g1'] },
       { op: 'tLoad', args: ['g2'] },
       { op: 'tList' },
+    ],
+  },
+  {
+    // 5017: who may change a plan — only its creator (also a plan without
+    // the field), chosen members, or all; set only from the creator's
+    // account; a change from anybody else not taken and refused, unless the
+    // sender carries a newer grant than this device holds.
+    name: 'timetable-edit-rights',
+    steps: [
+      ...SETUP,
+      { op: 'tReceive', args: [plan('ra'), 'a1'] },
+      { op: 'tReceive', args: [plan('ra', { name: 'Emma', nameUpdatedAt: S(2) }), 'b1'] },
+      { op: 'tRefused', args: [plan('ra', { name: 'Emma', nameUpdatedAt: S(2) }), 'b1'] },
+      { op: 'tRefused', args: [plan('ra', { name: 'Anna', nameUpdatedAt: S(2) }), 'a1'] },
+      // b1 names itself: not taken, but it waits for the creator's grant.
+      { op: 'tReceive', args: [plan('ra', { editMode: 'chosen', editors: ['b1'], editUpdatedAt: S(3) }), 'b1'] },
+      { op: 'tRefused', args: [plan('ra', { editMode: 'chosen', editors: ['b1'], editUpdatedAt: S(3) }), 'b1'] },
+      { op: 'tRefused', args: [plan('ra', { editMode: 'chosen', editors: ['c1'], editUpdatedAt: S(3) }), 'b1'] },
+      // The creator chooses b1 (garbled names dropped, each once).
+      { op: 'tReceive', args: [plan('ra', { editMode: 'chosen', editors: ['b1', 5, '', 'b1', 'x'.repeat(129)], editUpdatedAt: S(3) }), 'a1'] },
+      { op: 'tReceive', args: [plan('ra', { name: 'Emma', nameUpdatedAt: S(4) }), 'b1'] },
+      // b1 changes the plan, never who may change it.
+      { op: 'tReceive', args: [plan('ra', { name: 'Emma 2', nameUpdatedAt: S(5), editMode: 'all', editUpdatedAt: S(5) }), 'b1'] },
+      { op: 'tReceive', args: [plan('ra', { name: 'Carl', nameUpdatedAt: S(6) }), 'c1'] },
+      { op: 'tRefused', args: [plan('ra', { name: 'Carl', nameUpdatedAt: S(6) }), 'c1'] },
+      // A garbled mode or a stamp far ahead is not taken.
+      { op: 'tReceive', args: [plan('ra', { editMode: 'evil', editUpdatedAt: S(7) }), 'a1'] },
+      { op: 'tReceive', args: [plan('ra', { editMode: 'all', editUpdatedAt: iso(T0 + 999 * DAY) }), 'a1'] },
+      { op: 'tLoad', args: ['g1'] },
+      { op: 'tReceive', args: [plan('ra', { editMode: 'all', editUpdatedAt: S(8) }), 'a1'] },
+      { op: 'tReceive', args: [plan('ra', { name: 'Carl', nameUpdatedAt: S(9) }), 'c1'] },
+      { op: 'tRefused', args: [plan('ra', { name: 'Carl', nameUpdatedAt: S(9) }), 'c1'] },
+      // An older grant loses.
+      { op: 'tReceive', args: [plan('ra', { editMode: 'creator', editUpdatedAt: S(1) }), 'a1'] },
+      { op: 'tLoad', args: ['g1'] },
+      // A new plan from a member it does not let change it; with „all" taken.
+      { op: 'tReceive', args: [plan('rb'), 'b1'] },
+      { op: 'tRefused', args: [plan('rb'), 'b1'] },
+      { op: 'tRefused', args: [plan('rb', { deleted: true, deletedAt: S(1) }), 'b1'] },
+      { op: 'tReceive', args: [plan('rc', { editMode: 'chosen', editors: ['b1'], editUpdatedAt: S(0) }), 'b1'] },
+      // My own linked device stands for me.
+      { op: 'tReceive', args: [plan('rd', { createdBy: 'a1', editMode: 'chosen', editors: ['me2'], editUpdatedAt: S(0) }), 'a1'] },
+      { op: 'tReceive', args: [plan('rd', { name: 'Ich', nameUpdatedAt: S(2) }), 'me1'] },
+      // The own writer.
+      { op: 'tEditors', args: ['ra', 'chosen', ['b1', 'b1', '', 7]] },
+      { op: 'tEditors', args: ['ra', 'bogus', ['b1']] },
+      { op: 'tEditors', args: ['ra', 'creator', ['b1']] },
+      { op: 'tEditors', args: ['gibts-nicht', 'all', []] },
+      { op: 'tLoad', args: ['g1'] },
     ],
   },
   {
@@ -729,6 +779,7 @@ export async function build() {
             case 'tSpace': ret = tt.applyTimetableFromSpace(A[0], A[1], A[2]); break;
             case 'tRemoveLesson': ret = tt.removeTimetableLesson(A[0], A[1]); break;
             case 'tRemove': ret = tt.removeTimetablePlan(A[0]); break;
+            case 'tEditors': ret = tt.setTimetableEditors(A[0], A[1], A[2]); break;
             case 'tReceive': ret = tt.applyReceivedTimetablePlan(A[0], A[1]); break;
             case 'tSynced': ret = tt.applySyncedTimetablePlan(A[0]); break;
             case 'tRefused': ret = tt.isTimetablePlanRefused(A[0], A[1]); break;
