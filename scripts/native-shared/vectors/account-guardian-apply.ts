@@ -183,7 +183,7 @@ export async function build() {
     const factsFor = (k: string) => ({
       self: CL.isChildSelfDetermined(),
       languages: [...LG.LANGUAGE_CODES],
-      blockedScreens: (GS.START_SCREENS as readonly string[]).filter((x) => FC.isScreenFskBlocked(x)),
+      blockedScreens: (GS.startScreens() as readonly string[]).filter((x) => FC.isScreenFskBlocked(x)),
       quiet: JSON.stringify(QH.loadGuardianQuietHours()),
       fsk: FS.loadFsk(),
       kategorie: k,

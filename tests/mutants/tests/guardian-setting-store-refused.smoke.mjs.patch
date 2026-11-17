@@ -1,11 +1,11 @@
 --- a/src/app/lib/guardian-settings.ts
 +++ b/src/app/lib/guardian-settings.ts
-@@ -200,7 +200,7 @@
-   const result = applyGuardianSettingValue(kategorie, payload);
-   if (!result.applied || result.ignored) return result;
-   if (localWriteRejections() !== rejectionsBefore) {
--    return { applied: false, changed: false, refused: lastLocalWriteRejection() ?? "full" };
-+    return { applied: false, changed: false };
-   }
-   recordGuardianLock(kategorie, guardianId);
-   return result;
+@@ -149,7 +149,7 @@
+  */
+ export function settleGuardianApply(result: GuardianApplyResult, rejected: boolean, last: LocalWriteFailure | null): { result: GuardianApplyResult; record: boolean } {
+   const out = applyAsk<{ result: string; record: boolean }>({ q: "settle", result: JSON.stringify(result), rejected, ...(last === null ? {} : { last: String(last) }) });
+-  return { result: JSON.parse(out.result) as GuardianApplyResult, record: out.record };
++  return { result: { ...(JSON.parse(out.result) as GuardianApplyResult), refused: undefined }, record: out.record }; // mutant: the refusal is no longer named
+ }
+ 
+ /**

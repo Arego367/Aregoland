@@ -26,15 +26,6 @@ import { isScreenFskBlocked } from "@/app/lib/fsk-catalog";
 
 // Start-Bildschirm-Auswahl — identische Whitelist wie die Migration in App.tsx
 // und das eigene Start-Screen-Setting (StartScreenSettingsTab).
-export const START_SCREENS = [
-  "dashboard",
-  "menschen",
-  "calendar",
-  "spaces",
-  "discover",
-  "world",
-  "cloud",
-] as const;
 
 export interface ChildNotifSettings {
   push: boolean;
@@ -48,12 +39,6 @@ export interface ChildNotifSettings {
 // !isChildAccount() = false fürs Kind, EU-Leitlinie C/2025/5519 6.3.1.8 / DSA
 // Art. 28: Kinder-Push default AUS). Auf dem Verwalter-Gerät selbst greift
 // defaultPushEnabled() nicht (der Verwalter ist kein Kind-Konto), darum hier fest.
-export const DEFAULT_CHILD_NOTIF: ChildNotifSettings = {
-  push: false,
-  messages: true,
-  calls: true,
-  sounds: true,
-};
 
 // 469: ChildVisibility/DEFAULT_CHILD_VISIBILITY entfernt — den Online-Status
 // (und damit das Verwalter-Verbergen) gibt es nicht mehr.
@@ -70,32 +55,6 @@ export const GUARDIAN_FSK_LAST_KEY = localKey("aregoland_guardian_fsk_last", {
 });
 
 /** Kategorien, die der Verwalter setzen darf und die hier angewendet werden. */
-export const GUARDIAN_SETTING_CATEGORIES = [
-  "language",
-  "start_screen",
-  "notifications",
-  "quiet_hours",
-  "visible_spaces",
-  "fsk",
-  "room_likes",
-  // 556: upvoting questions in a house call, child under 12 (default ON).
-  "call_votes",
-  "world",
-  // 4703 (Aras 4703d): „calls" — the guardian switch „Anrufe" — is gone; a
-  // package an older guardian app still sends is acknowledged and dropped.
-  "allow_links",
-  // 1129b: Verwalter-Schalter „Häuser finden" fürs FSK-0/6-Kind (Default AN).
-  "space_search",
-  // 3404i (Aras 3404r): Verwalter-Schalter „Nachrichten von Unbekannten" fürs
-  // Kind unter 12 (Default AN = Weiterleitung an den Verwalter).
-  "strangers",
-  // Aras 2944q: die Wochen-Belohnung eines Kind-Kontos setzt nur der Verwalter
-  // (JSON `{enabled, preset, scheme}`, nie die festgeschriebenen Wochen). Die
-  // eine Kategorie, die auch ab FSK 12 gilt (Aras 2944z, Ausnahme von 987).
-  "rewards",
-  // 569a: 'call_diagnostics'/'diagnostics' entfernt — das Kind schaltet die
-  // Diagnose auf seinem eigenen Gerät selbst, der Verwalter steuert sie nicht.
-];
 
 /**
  * Ergebnis einer Verwalter-Übernahme.
@@ -178,12 +137,19 @@ export function applyGuardianSetting(
   // wäre sonst in jedem künftigen `case` neu zu setzen (**S12**).
   const rejectionsBefore = localWriteRejections();
   const result = applyGuardianSettingValue(kategorie, payload);
-  if (!result.applied || result.ignored) return result;
-  if (localWriteRejections() !== rejectionsBefore) {
-    return { applied: false, changed: false, refused: lastLocalWriteRejection() ?? "full" };
-  }
-  recordGuardianLock(kategorie, guardianId);
-  return result;
+  const rejected = localWriteRejections() !== rejectionsBefore;
+  const settled = settleGuardianApply(result, rejected, rejected ? lastLocalWriteRejection() : null);
+  if (settled.record) recordGuardianLock(kategorie, guardianId);
+  return settled.result;
+}
+
+/**
+ * What one apply comes to: not applied or ignored stays as it is; a write the
+ * store refused is not applied (1445); else the lock is recorded.
+ */
+export function settleGuardianApply(result: GuardianApplyResult, rejected: boolean, last: LocalWriteFailure | null): { result: GuardianApplyResult; record: boolean } {
+  const out = applyAsk<{ result: string; record: boolean }>({ q: "settle", result: JSON.stringify(result), rejected, ...(last === null ? {} : { last: String(last) }) });
+  return { result: JSON.parse(out.result) as GuardianApplyResult, record: out.record };
 }
 
 /**
@@ -247,7 +213,7 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
       void setLanguage(effect.language).catch(() => {});
     } else if (effect && "notifications" in effect) {
       // Nur die VIER Schalter des Verwalters — die übrigen bleiben, wie sie sind.
-      saveNotifSettings({ ...loadNotifSettings(), ...effect.notifications });
+      saveNotifSettings(mergeChildNotif(loadNotifSettings(), effect.notifications));
     } else if (effect && "quietHours" in effect) {
       saveGuardianQuietHours(JSON.parse(effect.quietHours) as QuietHoursSettings);
     } else if (effect && "fsk" in effect) {
@@ -268,14 +234,31 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
 }
 
 /** What the core needs from other cards for this category — only that. */
+/** The four switches a guardian sets, over the device's own notification settings. */
+export function mergeChildNotif<T extends object>(current: T, switches: ChildNotifSettings): T {
+  return JSON.parse(applyAsk<string>({ q: "mergeNotif", current: JSON.stringify(current), switches: JSON.stringify(switches) })) as T;
+}
+
+/** The facts one category's apply needs (their names, in order). */
+export function guardianApplyFactNames(kategorie: string): string[] {
+  return applyAsk<string[]>({ q: "factNames", kategorie: String(kategorie) });
+}
+
 function applyFacts(kategorie: string): Record<string, unknown> {
-  const facts: Record<string, unknown> = { self: isChildSelfDetermined() };
-  if (kategorie === "language") facts.languages = [...LANGUAGE_CODES];
-  if (kategorie === "start_screen") facts.blockedScreens = START_SCREENS.filter((s) => isScreenFskBlocked(s));
-  if (kategorie === "quiet_hours") facts.quiet = JSON.stringify(loadGuardianQuietHours());
-  if (kategorie === "fsk") facts.fsk = loadFsk();
+  // 4456at: which facts a category needs is the core's; reading them stays here.
+  const facts: Record<string, unknown> = {};
+  for (const name of guardianApplyFactNames(kategorie)) facts[name] = APPLY_FACTS[name]?.();
   return facts;
 }
+
+/** How each fact the core names is read on this device. */
+const APPLY_FACTS: Record<string, () => unknown> = {
+  self: () => isChildSelfDetermined(),
+  languages: () => [...LANGUAGE_CODES],
+  blockedScreens: () => startScreens().filter((s) => isScreenFskBlocked(s)),
+  quiet: () => JSON.stringify(loadGuardianQuietHours()),
+  fsk: () => loadFsk(),
+};
 
 /**
  * Aufgabe 154f: `payload_encrypted` ist jetzt echt Ende-zu-Ende verschlüsselt
@@ -361,4 +344,30 @@ export function childSettingToastText(kategorie: string, who: string): string {
     default:
       return i18n.t("guardianNotice.setting.other", { who });
   }
+}
+
+/** One start screen a guardian may choose. */
+export type StartScreen = "dashboard" | "menschen" | "calendar" | "spaces" | "discover" | "world" | "cloud";
+
+/** The start screens a guardian may choose (4456at: the core's list). */
+export function startScreens(): StartScreen[] {
+  return lists().startScreens;
+}
+
+/** The guardian side's switches while a child has none set. */
+export function defaultChildNotif(): ChildNotifSettings {
+  return JSON.parse(lists().childNotif) as ChildNotifSettings;
+}
+
+/** The categories a guardian may set. */
+export function guardianSettingCategories(): string[] {
+  return lists().categories;
+}
+
+function lists(): { startScreens: StartScreen[]; childNotif: string; categories: string[] } {
+  return applyAsk({ q: "lists" });
+}
+
+function applyAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { guardianApply: question });
 }

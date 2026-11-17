@@ -49,7 +49,8 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 import { auditEntryLabelKey } from "../src/app/lib/child-audit-labels.ts";
-import { GUARDIAN_SETTING_CATEGORIES } from "../src/app/lib/guardian-settings.ts";
+import { guardianSettingCategories } from "../src/app/lib/guardian-settings.ts";
+const GUARDIAN_SETTING_CATEGORIES = guardianSettingCategories();
 import { stripText } from "./harness/source-reader.mjs";
 import { warnPoint } from "./gate-warn-point.mjs";
 // 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).

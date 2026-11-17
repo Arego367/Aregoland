@@ -31,12 +31,13 @@ const HOST = '#child-audit-host';
  * Der Vorrat, den der Einhaeng-Helfer unterschiebt — Kennungen und Anzahl
  * kommen aus IHM, nicht aus einer zweiten Abschrift hier. Die Liste der
  * Verwalter-Einstellungen erzeugt er selbst aus der App
- * (`GUARDIAN_SETTING_CATEGORIES`), eine neue steht also von selbst mit drin.
+ * (`guardianSettingCategories()`, die Liste des Kerns), eine neue steht also von selbst mit drin.
  */
 async function vorrat(page: Page): Promise<{ kategorie: string; aktion: string }[]> {
   return page.evaluate(async () => {
     const m = await import('/tests/child-audit-entries.mount.ts');
-    return m.AUDIT_ROWS.map((r) => ({ kategorie: r.kategorie, aktion: r.aktion }));
+    await m.whenCoreReady();
+    return m.auditRows().map((r) => ({ kategorie: r.kategorie, aktion: r.aktion }));
   });
 }
 
@@ -274,7 +275,7 @@ test('das Kind sieht seinen Verlauf ab Stufe 6 — mit Beschriftung, ohne Server
   // wuerde, duerfen nirgends stehen.
   const roh = await page.evaluate(async () => {
     const m = await import('/tests/child-audit-entries.mount.ts');
-    return Array.from(new Set(m.CHILD_AUDIT_ROWS.flatMap((r) => [r.kategorie, r.aktion])));
+    return Array.from(new Set(m.childAuditRows().flatMap((r) => [r.kategorie, r.aktion])));
   });
   for (const k of roh) expect(arten, `rohe Kennung „${k}" steht in der Oberflaeche`).not.toContain(k);
 

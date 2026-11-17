@@ -22,7 +22,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import FamilyTab from '@/app/components/settings/FamilyTab';
 import i18n from '@/i18n/i18n';
 import { generateIdentityKeyPair, exportKeyPairAsJWK } from '@/app/auth/crypto';
-import { GUARDIAN_SETTING_CATEGORIES } from '@/app/lib/guardian-settings';
+import { guardianSettingCategories } from '@/app/lib/guardian-settings';
+import { startAppCore } from '@/app/lib/core/app-core';
+
+/** The core up before the rows are built (shared with the page's own start). */
+export function whenCoreReady(): Promise<void> {
+  return startAppCore();
+}
 
 export const HOST_ID = 'child-audit-host';
 
@@ -98,9 +104,11 @@ const FESTE_ZEILEN: Feste[] = [
  * Zeitstempel aus dem Index (kein `Date.now()`) — der Lauf soll an jedem Tag
  * dasselbe messen.
  */
-export const AUDIT_ROWS: AuditRow[] = [
+// 4456at: built on first use — the categories are the core's, asked once it runs.
+export function auditRows(): AuditRow[] {
+  return [
   ...FESTE_ZEILEN,
-  ...GUARDIAN_SETTING_CATEGORIES.map((kategorie) => ({
+  ...guardianSettingCategories().map((kategorie) => ({
     guardianId: GUARDIAN_ID, aktion: 'update', kategorie,
   })),
 ].map((z, i) => ({
@@ -111,6 +119,7 @@ export const AUDIT_ROWS: AuditRow[] = [
   // Absteigend ab dem 18.8.2026, 12:00 — eine Stunde je Zeile.
   zeitstempel: new Date(Date.UTC(2026, 7, 18, 10, 0, 0) - i * 3_600_000).toISOString(),
 }));
+}
 
 /**
  * Der Verlauf, den das KIND auf seinem eigenen Geraet sieht (1375h).
@@ -118,14 +127,16 @@ export const AUDIT_ROWS: AuditRow[] = [
  * Er kennt zwei Arten mehr als der des Verwalters: `removed_by_child` (das Kind
  * hat selbst gehandelt) — und er kennt keinen Namen. Der bleibt beim Verwalter.
  */
-export const CHILD_AUDIT_ROWS = [
+export function childAuditRows() {
+  return [
   { guardianId: CHILD_ID, kategorie: 'guardian_link', aktion: 'removed_by_child' },
-  ...AUDIT_ROWS.map((r) => ({ guardianId: r.guardianId, kategorie: r.kategorie, aktion: r.aktion })),
+  ...auditRows().map((r) => ({ guardianId: r.guardianId, kategorie: r.kategorie, aktion: r.aktion })),
 ].map((z, i) => ({
   ...z,
   id: `kind-${i + 1}`,
   zeitstempel: new Date(Date.UTC(2026, 7, 18, 10, 0, 0) - i * 3_600_000).toISOString(),
 }));
+}
 
 const KEYS = [
   'aregoland_identity',
@@ -207,7 +218,7 @@ export async function mountChildAudit(opts: MountOptions = {}): Promise<void> {
 
   // 1375i: Der Verlauf kommt NICHT mehr vom Server, sondern aus dem lokalen
   // Topf. Genau so legt ihn `recordGuardianAudit` ab.
-  localStorage.setItem('aregoland_guardian_audit_detail', JSON.stringify(AUDIT_ROWS));
+  localStorage.setItem('aregoland_guardian_audit_detail', JSON.stringify(auditRows()));
 
   originalFetch ??= window.fetch.bind(window);
   window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -270,7 +281,7 @@ export async function mountOwnAudit(): Promise<void> {
   }));
   localStorage.setItem('aregoland_al_id', CHILD_ID);
   localStorage.setItem('aregoland_contacts', JSON.stringify([]));
-  localStorage.setItem('aregoland_child_guardian_audit', JSON.stringify(CHILD_AUDIT_ROWS));
+  localStorage.setItem('aregoland_child_guardian_audit', JSON.stringify(childAuditRows()));
 
   originalFetch ??= window.fetch.bind(window);
   window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {

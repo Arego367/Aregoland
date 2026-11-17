@@ -140,8 +140,8 @@ import { loadContacts, updateContactDisplayName, type StoredContact } from "@/ap
 import { resolveContactAlId, resolveKnownContactRequestName, resolveSenderDisplayName, resolveKnownSenderName, resolvePeerLabel, resolveKnownShareableName } from "@/app/lib/app-helpers";
 import { loadSharedContactProfiles, type StoredSharedProfile } from "@/app/lib/shared-contact-profiles";
 import {
-  START_SCREENS,
-  DEFAULT_CHILD_NOTIF,
+  startScreens,
+  defaultChildNotif,
   type ChildNotifSettings,
 } from "@/app/lib/guardian-settings";
 import { QUIET_HOURS_DEFAULTS, type QuietHoursSettings } from "@/app/lib/quiet-hours";
@@ -1729,7 +1729,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     const notifKnown = !!childGuardianSettings.notifications;
     const quietHoursKnown = !!childGuardianSettings.quiet_hours;
     const knownFlag = (v: unknown): boolean | null => (typeof v === 'boolean' ? v : null);
-    const currentNotif: ChildNotifSettings = childGuardianSettings.notifications ?? DEFAULT_CHILD_NOTIF;
+    const currentNotif: ChildNotifSettings = childGuardianSettings.notifications ?? defaultChildNotif();
     const toggleChildNotif = (key: keyof ChildNotifSettings) => {
       const next: ChildNotifSettings = { ...currentNotif, [key]: !currentNotif[key] };
       pushGuardianSetting('notifications', JSON.stringify(next), { notifications: next }, t('settings.childNotifApplied'));
@@ -3394,7 +3394,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
           <div className="space-y-1">
             {/* 2947b: a child a guardian still sets things for is under 12 —
                 „Entdecken" (18) never applies there, so it is not offered. */}
-            {START_SCREENS.filter(screen => screen !== 'discover').map(screen => {
+            {startScreens().filter(screen => screen !== 'discover').map(screen => {
               const active = childGuardianSettings.start_screen === screen;
               return (
                 <button key={screen}

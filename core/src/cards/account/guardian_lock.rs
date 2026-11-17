@@ -14,7 +14,10 @@
 //! whether this is a child account (the stored flag or the server's last
 //! answer), self-determined from 12 (card 0's age level), hard-locked, a
 //! guardian quiet-hours window set, a guardian-hidden house, a level the
-//! guardian set. The rules over them are here. The notices
+//! guardian set. The rules over them are here, since 4456at also the
+//! derivation of those facts from what the web read (`factsOf`: none for a
+//! non-child, quiet hours set when switched on or with a window, a hidden
+//! house when one is, the level the guardian's when its method is `parent`). The notices
 //! (`aregoland-child-settings-changed`, `aregoland-guardian-locks-changed`,
 //! `aregoland-guardian-setting-unreadable-changed`) are counted here and sent
 //! on the web.
@@ -106,6 +109,10 @@ pub enum Query {
     Setter { kategorie: String, guardians: Vec<Value>, facts: Facts },
     SelfDetermined { kategorie: String, self_determined: bool },
     Notice { kategorie: String },
+    /// The lock facts derived from what the web read (4456at): `child`, and
+    /// for a child `self`, `locked`, `quiet` (its settings), `hidden` (how
+    /// many guardian spaces are hidden), `fskMethod`.
+    FactsOf { raw: Value },
 }
 
 #[derive(Debug, Clone)]
@@ -155,6 +162,7 @@ impl Query {
             },
             "selfDetermined" => Query::SelfDetermined { kategorie: m.string("kategorie")?, self_determined: m.bool("self")? },
             "notice" => Query::Notice { kategorie: m.string("kategorie")? },
+            "factsOf" => Query::FactsOf { raw: m.required("raw")? },
             other => return Err(format!("guardian lock question: unknown variant `{other}`")),
         };
         m.done()?;
@@ -517,7 +525,31 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
         Query::Setter { kategorie, guardians, facts } => setter(&io, &kategorie, &guardians, &facts),
         Query::SelfDetermined { kategorie, self_determined } => json!(category_self_determined(&kategorie, self_determined)),
         Query::Notice { kategorie } => json!(NOTICE_CATEGORIES.contains(&kategorie.as_str())),
+        Query::FactsOf { raw } => facts_of(&raw)?,
     })
+}
+
+/// TS `lockFacts`: no child, no lock; else quiet hours count when switched on
+/// or with a window, hidden spaces when one is, the level the guardian's when
+/// they set it.
+fn facts_of(raw: &Value) -> Result<Value, CoreError> {
+    let bad = |what: &str| CoreError::Format(format!("guardian lock facts: `{what}` missing"));
+    let flag = |k: &str| raw.get(k).and_then(Value::as_bool).ok_or_else(|| bad(k));
+    if !flag("child")? {
+        return Ok(json!({ "child": false, "self": false, "locked": false, "quietSet": false, "hidden": false, "fskParent": false }));
+    }
+    let quiet = raw.get("quiet").filter(|q| q.is_object()).ok_or_else(|| bad("quiet"))?;
+    let windows = quiet.get("windows").and_then(Value::as_array).ok_or_else(|| bad("quiet.windows"))?;
+    let enabled = quiet.get("enabled").is_some_and(|e| e.as_bool() == Some(true));
+    let hidden = raw.get("hidden").and_then(Value::as_f64).ok_or_else(|| bad("hidden"))?;
+    Ok(json!({
+        "child": true,
+        "self": flag("self")?,
+        "locked": flag("locked")?,
+        "quietSet": enabled || !windows.is_empty(),
+        "hidden": hidden > 0.0,
+        "fskParent": raw.get("fskMethod").and_then(Value::as_str) == Some("parent"),
+    }))
 }
 
 /// Every action answers `{answer, notices}`: the web sends the part's own

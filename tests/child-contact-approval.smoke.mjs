@@ -425,7 +425,8 @@ expect('987: ab FSK 12 wird auch eine ECHTE Verwalter-Freigabe verworfen', await
 // pro Lauf nur EINE der zwölf abdeckt.
 {
   const { subscribeAppToast } = await import('../src/app/lib/app-toast.ts');
-  const { childSettingToastText, GUARDIAN_SETTING_CATEGORIES } = await import('../src/app/lib/guardian-settings.ts');
+  const { childSettingToastText, guardianSettingCategories } = await import('../src/app/lib/guardian-settings.ts');
+  const GUARDIAN_SETTING_CATEGORIES = guardianSettingCategories();
   const gesehen = [];
   subscribeAppToast((liste) => { for (const t of liste) if (!gesehen.includes(t.text)) gesehen.push(t.text); });
 

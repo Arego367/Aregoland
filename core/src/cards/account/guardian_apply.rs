@@ -17,7 +17,12 @@
 //! the age level (card 0's `applyGuardianFsk`), the weekly reward (card 5) —
 //! and the notices, sent in the order given here. The store's refusal counter
 //! (1445) and the lock memo after a real take-over stay with the web's call,
-//! because the web's own writes count.
+//! because the web's own writes count — since 4456at the web only reports
+//! whether a write was refused meanwhile, and what that comes to (not applied,
+//! no lock) is decided here (`settle`), as are the lists the guardian side
+//! offers (`lists`: the start screens, the default switches, the categories),
+//! the facts each category needs (`factNames`) and the four switches over the
+//! device's own record (`mergeNotif`).
 
 use serde_json::{json, Value};
 
@@ -93,6 +98,16 @@ fn strings(list: Vec<Value>) -> Result<Vec<String>, String> {
 pub enum Query {
     SafeState { kategorie: String },
     SafeDefaults { level: f64 },
+    /// The start screens a guardian may choose, the guardian side's default
+    /// switches, the categories a guardian may set (4456at).
+    Lists,
+    /// The facts one category's apply needs, by name, in order.
+    FactNames { kategorie: String },
+    /// What one apply comes to (`result` as JSON text; `rejected` = the store
+    /// refused a write meanwhile, `last` its kind).
+    Settle { result: String, rejected: bool, last: Option<String> },
+    /// The four switches over the device's own settings (both JSON text).
+    MergeNotif { current: String, switches: String },
 }
 
 #[derive(Debug, Clone)]
@@ -107,6 +122,10 @@ impl Query {
         let out = match q.as_str() {
             "safeState" => Query::SafeState { kategorie: m.string("kategorie")? },
             "safeDefaults" => Query::SafeDefaults { level: m.number("level")? },
+            "lists" => Query::Lists,
+            "factNames" => Query::FactNames { kategorie: m.string("kategorie")? },
+            "settle" => Query::Settle { result: m.string("result")?, rejected: m.bool("rejected")?, last: m.opt_string("last")? },
+            "mergeNotif" => Query::MergeNotif { current: m.string("current")?, switches: m.string("switches")? },
             other => return Err(format!("guardian apply question: unknown variant `{other}`")),
         };
         m.done()?;
@@ -471,6 +490,47 @@ pub fn query(q: Query) -> Result<Value, CoreError> {
         // 552k: below 12 a stranger's request goes to the guardian, so the
         // reset leaves the request switch alone there.
         Query::SafeDefaults { level } => json!({ "blockRequests": level >= SELF_DETERMINATION_FSK }),
+        Query::Lists => json!({
+            "startScreens": START_SCREENS,
+            // `DEFAULT_CHILD_NOTIF`, in its order (JSON text).
+            "childNotif": "{\"push\":false,\"messages\":true,\"calls\":true,\"sounds\":true}",
+            "categories": super::guardian_lock::CATEGORIES,
+        }),
+        Query::FactNames { kategorie } => {
+            let more = match kategorie.as_str() {
+                "language" => Some("languages"),
+                "start_screen" => Some("blockedScreens"),
+                "quiet_hours" => Some("quiet"),
+                "fsk" => Some("fsk"),
+                _ => None,
+            };
+            json!(std::iter::once("self").chain(more).collect::<Vec<_>>())
+        }
+        Query::Settle { result, rejected, last } => {
+            let r = Jv::parse(&result).ok_or_else(|| CoreError::Format("guardian apply: `result` is no JSON text".into()))?;
+            let applied = r.get("applied").is_some_and(Jv::truthy);
+            let ignored = r.get("ignored").is_some_and(Jv::truthy);
+            if !applied || ignored {
+                json!({ "result": r.text(), "record": false })
+            } else if rejected {
+                let refused = last.unwrap_or_else(|| "full".into());
+                let mut o = Jv::obj();
+                o.set("applied", Jv::Bool(false));
+                o.set("changed", Jv::Bool(false));
+                o.set("refused", Jv::s(&refused));
+                json!({ "result": Jv::Obj(o).text(), "record": false })
+            } else {
+                json!({ "result": r.text(), "record": true })
+            }
+        }
+        Query::MergeNotif { current, switches } => {
+            let bad = |w: &str| CoreError::Format(format!("guardian apply: `{w}` is no JSON text"));
+            let mut merged = Jv::parse(&current).ok_or_else(|| bad("current"))?.spread();
+            for (k, v) in Jv::parse(&switches).ok_or_else(|| bad("switches"))?.spread().iter() {
+                merged.set(k, v.clone());
+            }
+            json!(Jv::Obj(merged).text())
+        }
     })
 }
 

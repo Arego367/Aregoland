@@ -1,0 +1,805 @@
+{
+  "about": "the guardian settings rules left on the web (cover 4456, 4456at)",
+  "steps": [
+    {
+      "error": null,
+      "op": "lists",
+      "ret": {
+        "categories": [
+          "language",
+          "start_screen",
+          "notifications",
+          "quiet_hours",
+          "visible_spaces",
+          "fsk",
+          "room_likes",
+          "call_votes",
+          "world",
+          "allow_links",
+          "space_search",
+          "strangers",
+          "rewards"
+        ],
+        "childNotif": {
+          "calls": true,
+          "messages": true,
+          "push": false,
+          "sounds": true
+        },
+        "startScreens": [
+          "dashboard",
+          "menschen",
+          "calendar",
+          "spaces",
+          "discover",
+          "world",
+          "cloud"
+        ]
+      }
+    },
+    {
+      "error": null,
+      "kategorie": "language",
+      "op": "factNames",
+      "ret": [
+        "self",
+        "languages"
+      ]
+    },
+    {
+      "error": null,
+      "kategorie": "start_screen",
+      "op": "factNames",
+      "ret": [
+        "self",
+        "blockedScreens"
+      ]
+    },
+    {
+      "error": null,
+      "kategorie": "notifications",
+      "op": "factNames",
+      "ret": [
+        "self"
+      ]
+    },
+    {
+      "error": null,
+      "kategorie": "quiet_hours",
+      "op": "factNames",
+      "ret": [
+        "self",
+        "quiet"
+      ]
+    },
+    {
+      "error": null,
+      "kategorie": "visible_spaces",
+      "op": "factNames",
+      "ret": [
+        "self"
+      ]
+    },
+    {
+      "error": null,
+      "kategorie": "fsk",
+      "op": "factNames",
+      "ret": [
+        "self",
+        "fsk"
+      ]
+    },
+    {
+      "error": null,
+      "kategorie": "room_likes",
+      "op": "factNames",
+      "ret": [
+        "self"
+      ]
+    },
+    {
+      "error": null,
+      "kategorie": "rewards",
+      "op": "factNames",
+      "ret": [
+        "self"
+      ]
+    },
+    {
+      "error": null,
+      "kategorie": "nope",
+      "op": "factNames",
+      "ret": [
+        "self"
+      ]
+    },
+    {
+      "error": null,
+      "kategorie": "",
+      "op": "factNames",
+      "ret": [
+        "self"
+      ]
+    },
+    {
+      "error": null,
+      "label": "applied, changed, rejected false null",
+      "last": null,
+      "op": "settle",
+      "rejected": false,
+      "result": {
+        "applied": true,
+        "changed": true
+      },
+      "ret": {
+        "record": true,
+        "result": {
+          "applied": true,
+          "changed": true
+        }
+      }
+    },
+    {
+      "error": null,
+      "label": "applied, changed, rejected true full",
+      "last": "full",
+      "op": "settle",
+      "rejected": true,
+      "result": {
+        "applied": true,
+        "changed": true
+      },
+      "ret": {
+        "record": false,
+        "result": {
+          "applied": false,
+          "changed": false,
+          "refused": "full"
+        }
+      }
+    },
+    {
+      "error": null,
+      "label": "applied, changed, rejected true quota",
+      "last": "quota",
+      "op": "settle",
+      "rejected": true,
+      "result": {
+        "applied": true,
+        "changed": true
+      },
+      "ret": {
+        "record": false,
+        "result": {
+          "applied": false,
+          "changed": false,
+          "refused": "quota"
+        }
+      }
+    },
+    {
+      "error": null,
+      "label": "applied, changed, rejected true null",
+      "last": null,
+      "op": "settle",
+      "rejected": true,
+      "result": {
+        "applied": true,
+        "changed": true
+      },
+      "ret": {
+        "record": false,
+        "result": {
+          "applied": false,
+          "changed": false,
+          "refused": "full"
+        }
+      }
+    },
+    {
+      "error": null,
+      "label": "applied, unchanged, rejected false null",
+      "last": null,
+      "op": "settle",
+      "rejected": false,
+      "result": {
+        "applied": true,
+        "changed": false
+      },
+      "ret": {
+        "record": true,
+        "result": {
+          "applied": true,
+          "changed": false
+        }
+      }
+    },
+    {
+      "error": null,
+      "label": "applied, unchanged, rejected true full",
+      "last": "full",
+      "op": "settle",
+      "rejected": true,
+      "result": {
+        "applied": true,
+        "changed": false
+      },
+      "ret": {
+        "record": false,
+        "result": {
+          "applied": false,
+          "changed": false,
+          "refused": "full"
+        }
+      }
+    },
+    {
+      "error": null,
+      "label": "applied, unchanged, rejected true quota",
+      "last": "quota",
+      "op": "settle",
+      "rejected": true,
+      "result": {
+        "applied": true,
+        "changed": false
+      },
+      "ret": {
+        "record": false,
+        "result": {
+          "applied": false,
+          "changed": false,
+          "refused": "quota"
+        }
+      }
+    },
+    {
+      "error": null,
+      "label": "applied, unchanged, rejected true null",
+      "last": null,
+      "op": "settle",
+      "rejected": true,
+      "result": {
+        "applied": true,
+        "changed": false
+      },
+      "ret": {
+        "record": false,
+        "result": {
+          "applied": false,
+          "changed": false,
+          "refused": "full"
+        }
+      }
+    },
+    {
+      "error": null,
+      "label": "not applied, rejected false null",
+      "last": null,
+      "op": "settle",
+      "rejected": false,
+      "result": {
+        "applied": false,
+        "changed": false,
+        "unknown": true
+      },
+      "ret": {
+        "record": false,
+        "result": {
+          "applied": false,
+          "changed": false,
+          "unknown": true
+        }
+      }
+    },
+    {
+      "error": null,
+      "label": "not applied, rejected true full",
+      "last": "full",
+      "op": "settle",
+      "rejected": true,
+      "result": {
+        "applied": false,
+        "changed": false,
+        "unknown": true
+      },
+      "ret": {
+        "record": false,
+        "result": {
+          "applied": false,
+          "changed": false,
+          "unknown": true
+        }
+      }
+    },
+    {
+      "error": null,
+      "label": "not applied, rejected true quota",
+      "last": "quota",
+      "op": "settle",
+      "rejected": true,
+      "result": {
+        "applied": false,
+        "changed": false,
+        "unknown": true
+      },
+      "ret": {
+        "record": false,
+        "result": {
+          "applied": false,
+          "changed": false,
+          "unknown": true
+        }
+      }
+    },
+    {
+      "error": null,
+      "label": "not applied, rejected true null",
+      "last": null,
+      "op": "settle",
+      "rejected": true,
+      "result": {
+        "applied": false,
+        "changed": false,
+        "unknown": true
+      },
+      "ret": {
+        "record": false,
+        "result": {
+          "applied": false,
+          "changed": false,
+          "unknown": true
+        }
+      }
+    },
+    {
+      "error": null,
+      "label": "ignored, rejected false null",
+      "last": null,
+      "op": "settle",
+      "rejected": false,
+      "result": {
+        "applied": true,
+        "changed": false,
+        "ignored": true
+      },
+      "ret": {
+        "record": false,
+        "result": {
+          "applied": true,
+          "changed": false,
+          "ignored": true
+        }
+      }
+    },
+    {
+      "error": null,
+      "label": "ignored, rejected true full",
+      "last": "full",
+      "op": "settle",
+      "rejected": true,
+      "result": {
+        "applied": true,
+        "changed": false,
+        "ignored": true
+      },
+      "ret": {
+        "record": false,
+        "result": {
+          "applied": true,
+          "changed": false,
+          "ignored": true
+        }
+      }
+    },
+    {
+      "error": null,
+      "label": "ignored, rejected true quota",
+      "last": "quota",
+      "op": "settle",
+      "rejected": true,
+      "result": {
+        "applied": true,
+        "changed": false,
+        "ignored": true
+      },
+      "ret": {
+        "record": false,
+        "result": {
+          "applied": true,
+          "changed": false,
+          "ignored": true
+        }
+      }
+    },
+    {
+      "error": null,
+      "label": "ignored, rejected true null",
+      "last": null,
+      "op": "settle",
+      "rejected": true,
+      "result": {
+        "applied": true,
+        "changed": false,
+        "ignored": true
+      },
+      "ret": {
+        "record": false,
+        "result": {
+          "applied": true,
+          "changed": false,
+          "ignored": true
+        }
+      }
+    },
+    {
+      "error": null,
+      "label": "not opened, rejected false null",
+      "last": null,
+      "op": "settle",
+      "rejected": false,
+      "result": {
+        "applied": false,
+        "changed": false,
+        "unopened": true
+      },
+      "ret": {
+        "record": false,
+        "result": {
+          "applied": false,
+          "changed": false,
+          "unopened": true
+        }
+      }
+    },
+    {
+      "error": null,
+      "label": "not opened, rejected true full",
+      "last": "full",
+      "op": "settle",
+      "rejected": true,
+      "result": {
+        "applied": false,
+        "changed": false,
+        "unopened": true
+      },
+      "ret": {
+        "record": false,
+        "result": {
+          "applied": false,
+          "changed": false,
+          "unopened": true
+        }
+      }
+    },
+    {
+      "error": null,
+      "label": "not opened, rejected true quota",
+      "last": "quota",
+      "op": "settle",
+      "rejected": true,
+      "result": {
+        "applied": false,
+        "changed": false,
+        "unopened": true
+      },
+      "ret": {
+        "record": false,
+        "result": {
+          "applied": false,
+          "changed": false,
+          "unopened": true
+        }
+      }
+    },
+    {
+      "error": null,
+      "label": "not opened, rejected true null",
+      "last": null,
+      "op": "settle",
+      "rejected": true,
+      "result": {
+        "applied": false,
+        "changed": false,
+        "unopened": true
+      },
+      "ret": {
+        "record": false,
+        "result": {
+          "applied": false,
+          "changed": false,
+          "unopened": true
+        }
+      }
+    },
+    {
+      "error": null,
+      "label": "ignored false, rejected false null",
+      "last": null,
+      "op": "settle",
+      "rejected": false,
+      "result": {
+        "applied": true,
+        "changed": true,
+        "ignored": false
+      },
+      "ret": {
+        "record": true,
+        "result": {
+          "applied": true,
+          "changed": true,
+          "ignored": false
+        }
+      }
+    },
+    {
+      "error": null,
+      "label": "ignored false, rejected true full",
+      "last": "full",
+      "op": "settle",
+      "rejected": true,
+      "result": {
+        "applied": true,
+        "changed": true,
+        "ignored": false
+      },
+      "ret": {
+        "record": false,
+        "result": {
+          "applied": false,
+          "changed": false,
+          "refused": "full"
+        }
+      }
+    },
+    {
+      "error": null,
+      "label": "ignored false, rejected true quota",
+      "last": "quota",
+      "op": "settle",
+      "rejected": true,
+      "result": {
+        "applied": true,
+        "changed": true,
+        "ignored": false
+      },
+      "ret": {
+        "record": false,
+        "result": {
+          "applied": false,
+          "changed": false,
+          "refused": "quota"
+        }
+      }
+    },
+    {
+      "error": null,
+      "label": "ignored false, rejected true null",
+      "last": null,
+      "op": "settle",
+      "rejected": true,
+      "result": {
+        "applied": true,
+        "changed": true,
+        "ignored": false
+      },
+      "ret": {
+        "record": false,
+        "result": {
+          "applied": false,
+          "changed": false,
+          "refused": "full"
+        }
+      }
+    },
+    {
+      "current": {
+        "calls": false,
+        "messages": false,
+        "push": true,
+        "reminderTitle": true,
+        "sounds": false,
+        "widgetTitles": false
+      },
+      "error": null,
+      "label": "over a full set",
+      "op": "merge",
+      "ret": {
+        "calls": true,
+        "messages": true,
+        "push": false,
+        "reminderTitle": true,
+        "sounds": true,
+        "widgetTitles": false
+      },
+      "switches": {
+        "calls": true,
+        "messages": true,
+        "push": false,
+        "sounds": true
+      }
+    },
+    {
+      "current": {},
+      "error": null,
+      "label": "over nothing",
+      "op": "merge",
+      "ret": {
+        "calls": false,
+        "messages": true,
+        "push": true,
+        "sounds": false
+      },
+      "switches": {
+        "calls": false,
+        "messages": true,
+        "push": true,
+        "sounds": false
+      }
+    },
+    {
+      "current": {
+        "family": true,
+        "push": true
+      },
+      "error": null,
+      "label": "extra members kept",
+      "op": "merge",
+      "ret": {
+        "calls": false,
+        "family": true,
+        "messages": false,
+        "push": false,
+        "sounds": false
+      },
+      "switches": {
+        "calls": false,
+        "messages": false,
+        "push": false,
+        "sounds": false
+      }
+    },
+    {
+      "error": null,
+      "label": "no child",
+      "op": "lockFacts",
+      "raw": {
+        "child": false
+      },
+      "ret": {
+        "child": false,
+        "fskParent": false,
+        "hidden": false,
+        "locked": false,
+        "quietSet": false,
+        "self": false
+      }
+    },
+    {
+      "error": null,
+      "label": "a child, nothing set",
+      "op": "lockFacts",
+      "raw": {
+        "child": true,
+        "fskMethod": null,
+        "hidden": 0,
+        "locked": true,
+        "quiet": {
+          "enabled": false,
+          "windows": []
+        },
+        "self": false
+      },
+      "ret": {
+        "child": true,
+        "fskParent": false,
+        "hidden": false,
+        "locked": true,
+        "quietSet": false,
+        "self": false
+      }
+    },
+    {
+      "error": null,
+      "label": "quiet on",
+      "op": "lockFacts",
+      "raw": {
+        "child": true,
+        "fskMethod": "self",
+        "hidden": 0,
+        "locked": false,
+        "quiet": {
+          "enabled": true,
+          "windows": []
+        },
+        "self": false
+      },
+      "ret": {
+        "child": true,
+        "fskParent": false,
+        "hidden": false,
+        "locked": false,
+        "quietSet": true,
+        "self": false
+      }
+    },
+    {
+      "error": null,
+      "label": "a window, no switch",
+      "op": "lockFacts",
+      "raw": {
+        "child": true,
+        "fskMethod": "parent",
+        "hidden": 2,
+        "locked": false,
+        "quiet": {
+          "enabled": false,
+          "windows": [
+            {
+              "from": "20:00",
+              "to": "07:00"
+            }
+          ]
+        },
+        "self": true
+      },
+      "ret": {
+        "child": true,
+        "fskParent": true,
+        "hidden": true,
+        "locked": false,
+        "quietSet": true,
+        "self": true
+      }
+    },
+    {
+      "error": null,
+      "label": "set by the guardian",
+      "op": "lockFacts",
+      "raw": {
+        "child": true,
+        "fskMethod": "parent",
+        "hidden": 1,
+        "locked": true,
+        "quiet": {
+          "enabled": true,
+          "windows": [
+            {}
+          ]
+        },
+        "self": false
+      },
+      "ret": {
+        "child": true,
+        "fskParent": true,
+        "hidden": true,
+        "locked": true,
+        "quietSet": true,
+        "self": false
+      }
+    },
+    {
+      "error": null,
+      "label": "eudi",
+      "op": "lockFacts",
+      "raw": {
+        "child": true,
+        "fskMethod": "eudi",
+        "hidden": 0,
+        "locked": false,
+        "quiet": {
+          "enabled": false,
+          "windows": []
+        },
+        "self": true
+      },
+      "ret": {
+        "child": true,
+        "fskParent": false,
+        "hidden": false,
+        "locked": false,
+        "quietSet": false,
+        "self": true
+      }
+    }
+  ]
+}

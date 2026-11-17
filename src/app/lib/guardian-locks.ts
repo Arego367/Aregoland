@@ -55,16 +55,31 @@ function notify(notices: number): void {
 /** What the lock question reads from other cards, asked only when it is needed. */
 function lockFacts(): Record<string, boolean> {
   const child = isChildAccount();
-  if (!child) return { child, self: false, locked: false, quietSet: false, hidden: false, fskParent: false };
-  const quiet = loadGuardianQuietHours();
-  return {
+  if (!child) return guardianLockFactsOf({ child });
+  return guardianLockFactsOf({
     child,
     self: isChildSelfDetermined(),
     locked: isChildLocked(),
-    quietSet: quiet.enabled || quiet.windows.length > 0,
-    hidden: loadHiddenGuardianSpaces().length > 0,
-    fskParent: loadFsk()?.method === "parent",
-  };
+    quiet: loadGuardianQuietHours(),
+    hidden: loadHiddenGuardianSpaces().length,
+    fskMethod: loadFsk()?.method ?? null,
+  });
+}
+
+/** The facts read on this device (`hidden` = how many guardian spaces are hidden). */
+export interface GuardianLockRaw {
+  child: boolean;
+  self?: boolean;
+  locked?: boolean;
+  quiet?: { enabled: boolean; windows: unknown[] };
+  hidden?: number;
+  fskMethod?: string | null;
+}
+
+/** The lock facts derived from what this device read. */
+export function guardianLockFactsOf(raw: GuardianLockRaw): Record<string, boolean> {
+  // 4456at: the derivation is the core's (part `guardianLock`).
+  return lockAsk<Record<string, boolean>>({ q: "factsOf", raw });
 }
 
 /** Merker-Topf: welcher Verwalter hat welche Kategorie gesetzt. */
@@ -80,7 +95,7 @@ export const GUARDIAN_LOCKS_KEY = localKey("aregoland_guardian_locks", {
  */
 export const GUARDIAN_LOCKS_EVENT = "aregoland-guardian-locks-changed";
 
-/** Die Kategorien, die der Verwalter beim Kind festsetzen kann (GUARDIAN_SETTING_CATEGORIES). */
+/** Die Kategorien, die der Verwalter beim Kind festsetzen kann (`guardianSettingCategories()`). */
 export type GuardianLockCategory =
   | "language"
   | "start_screen"

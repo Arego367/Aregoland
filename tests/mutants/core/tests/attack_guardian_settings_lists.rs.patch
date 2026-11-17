@@ -1,0 +1,11 @@
+--- a/core/src/cards/account/guardian_apply.rs
++++ b/core/src/cards/account/guardian_apply.rs
+@@ -512,7 +512,7 @@
+             let ignored = r.get("ignored").is_some_and(Jv::truthy);
+             if !applied || ignored {
+                 json!({ "result": r.text(), "record": false })
+-            } else if rejected {
++            } else if rejected && false { // mutant 4456at: a refused write counts as applied
+                 let refused = last.unwrap_or_else(|| "full".into());
+                 let mut o = Jv::obj();
+                 o.set("applied", Jv::Bool(false));
