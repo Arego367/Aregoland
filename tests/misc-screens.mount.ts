@@ -114,7 +114,7 @@ export async function mountEudiCard(): Promise<void> {
   }));
   localStorage.setItem('aregoland_eudi_hash', 'eudi-anchor-wallet');
   createRoot(await host()).render(React.createElement(EudiWalletCard, {
-    t: i18n.t.bind(i18n) as never, isOpen: true, onToggle: noop,
+    t: i18n.t.bind(i18n) as never,
   }));
   await settle();
 }

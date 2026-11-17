@@ -23,7 +23,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 /**
- * Die FSK-Seite der Einstellungen aufbauen und die Wahl-Karte aufklappen.
+ * Die FSK-Seite der Einstellungen aufbauen; die Wahl steht offen (4945h).
  * Gemountet statt geklickt: der Weg dorthin führt über das Kopf-Menü und zwei
  * weitere Schirme — den zu klicken misst die Navigation, nicht die Wahl.
  */
@@ -33,7 +33,6 @@ async function oeffneStufe(page: Page, mitVerwalter: boolean): Promise<void> {
     const m = await import('/tests/fsk-guardian-ask.mount.ts');
     await m.mountFskSeite(mv);
   }, mitVerwalter);
-  await page.getByText('Deine Stufe', { exact: true }).first().click();
   await expect(page.getByRole('radiogroup', { name: 'Alters-Sicht wählen' })).toBeVisible();
 }
 

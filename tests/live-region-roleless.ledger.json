@@ -327,12 +327,6 @@
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
-      "file": "src/app/components/settings/FskTab.tsx",
-      "key": "331f1a623d47",
-      "snippet": "( <NoticeBox tone=\"accent\" icon={<Check size={16} aria-hidden=\"true\" />}> <p className=\"font-medium\">{t('settings.fskEudiHashActive')}</p> …",
-      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
-    },
-    {
       "file": "src/app/components/settings/GdprExportDialog.tsx",
       "key": "afd2eb47ec8b",
       "snippet": "( <NoticeBox tone=\"warning\" icon={<AlertTriangle size={14} aria-hidden=\"true\" />}> {t(\"settings.gdprExportMediaUnavailable\")} </NoticeBox> )",

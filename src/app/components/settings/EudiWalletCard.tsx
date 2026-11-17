@@ -9,13 +9,10 @@ import Button from "../Button";
 import NoticeBox from "../NoticeBox";
 import QrCodeTile from "../QrCodeTile";
 import LiveRegion from "../LiveRegion";
-import CollapsibleSection from "../CollapsibleSection";
-import SectionTile from "../SectionTile";
+import { Group } from "./SettingsGroup";
 
 interface EudiWalletCardProps {
   t: (key: string, opts?: Record<string, unknown>) => string;
-  isOpen: boolean;
-  onToggle: () => void;
 }
 
 type Phase =
@@ -32,11 +29,12 @@ const POLL_MS = 2000;
  * 3304 — „Alter mit EU-Wallet bestätigen", the round trip against the federal
  * EUDI sandbox. The card stands only where the server can run it (`ready`:
  * lever on AND access certificate in the code) — today the test instance
- * only. Arrangement of existing blocks: CollapsibleSection, NoticeBox, Button,
+ * only. Arrangement of existing blocks: a settings group (head + ONE card,
+ * rows divided — 4945h, card 0.1.5), NoticeBox, Button,
  * QrCodeTile (the wallet link is a foreign-standard code: no Aregoland stamp,
  * 0.1.19 rule 4), LiveRegion for the outcome.
  */
-export default function EudiWalletCard({ t, isOpen, onToggle }: EudiWalletCardProps) {
+export default function EudiWalletCard({ t }: EudiWalletCardProps) {
   const [ready, setReady] = useState(false);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const alive = useRef(true);
@@ -96,17 +94,14 @@ export default function EudiWalletCard({ t, isOpen, onToggle }: EudiWalletCardPr
   const startLabel = t("settings.eudiWalletStart");
 
   return (
-    <CollapsibleSection
-      variant="card"
-      title={t("settings.eudiWalletTitle")}
-      leading={<SectionTile icon={Wallet} tone="green" />}
-      isOpen={isOpen}
-      onToggle={onToggle}
-    >
-      <div className="p-3 space-y-3">
+    <Group title={t("settings.eudiWalletTitle")}>
+      <div className="p-3">
         <NoticeBox tone="info" icon={<Info size={20} aria-hidden="true" />}>
           <p>{t("settings.eudiWalletSandboxNote")}</p>
         </NoticeBox>
+      </div>
+      {/* The round trip: waiting state, outcome and start button — one row. */}
+      <div className="p-3 flex flex-col gap-3">
 
         {phase.kind === "waiting" && (
           <div className="space-y-3">
@@ -152,6 +147,6 @@ export default function EudiWalletCard({ t, isOpen, onToggle }: EudiWalletCardPr
           </Button>
         )}
       </div>
-    </CollapsibleSection>
+    </Group>
   );
 }

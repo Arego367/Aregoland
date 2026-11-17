@@ -93,7 +93,7 @@ test('the account anchor is masked until the eye is tapped', async ({ page }) =>
     const m = await import('/tests/rescue-profiles.mount.ts');
     await m.mountAnchor(h);
   }, hash);
-  await page.getByText('Konto-Anker', { exact: true }).first().click();
+  // 4945h: the group stands open — no card to unfold.
   const field = page.getByLabel('Konto-Anker');
   await expect(field).toHaveAttribute('type', 'password');
   await expect(field).toHaveValue(hash);

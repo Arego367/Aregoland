@@ -75,10 +75,16 @@ interface Props {
   supervised?: boolean;
   /** Überschrift + Vorspann zeigen (Eingang ja, Einstellungen nein — dort trägt sie der Header). */
   withHeading?: boolean;
+  /**
+   * 4945h: the settings page — the choice stands as the rows of the group card
+   * „Deine Stufe" (card 0.1.5): notice, the levels and the save row, each a row
+   * of that card, no box inside it. The caller gives the card (`Group`).
+   */
+  embedded?: boolean;
   className?: string;
 }
 
-export default function FskLevelChoice({ t, onDone, continueLabel, withHeading = true, allowContinueOnError = false, supervised = false, className }: Props) {
+export default function FskLevelChoice({ t, onDone, continueLabel, withHeading = true, allowContinueOnError = false, supervised = false, embedded = false, className }: Props) {
   const [level, setLevel] = useState<FskLevel>(() => loadFsk()?.level ?? 0);
   // The selection starts at the stored level and FOLLOWS it when the stored
   // level changes underneath (a link puts a child under 12 at 0, the guardian
@@ -130,6 +136,44 @@ export default function FskLevelChoice({ t, onDone, continueLabel, withHeading =
     }
   }, [busy, byGuardian, level, onDone]);
 
+  const errorRegion = (
+    <LiveRegion tone="assertive">
+      {errorCode && (
+        <p className="text-sm text-danger">{t(reasonKey(errorCode))}</p>
+      )}
+    </LiveRegion>
+  );
+
+  if (embedded) {
+    // Rows of the caller's card (divide-y): the notice, the levels, the save
+    // row with its error region. What the button does is the same as below.
+    return (
+      <>
+        {!supervised && (
+          <div className="p-3">
+            <NoticeBox tone="info" icon={<Info size={20} aria-hidden="true" />}>
+              <p>{t("settings.fskPhaseNotice")}</p>
+            </NoticeBox>
+          </div>
+        )}
+        <RadioCardGroup
+          embedded
+          options={options}
+          value={String(level)}
+          onChange={(v) => { setLevel(Number(v) as FskLevel); setErrorCode(null); }}
+          ariaLabel={t("settings.fskChoiceAria")}
+          disabled={busy}
+        />
+        <div className="p-3 flex flex-col gap-3">
+          {errorRegion}
+          <Button block disabled={busy || byGuardian(level)} aria-label={knopfName} onClick={submit}>
+            {busy ? t("settings.fskChoiceSaving") : knopfName}
+          </Button>
+        </div>
+      </>
+    );
+  }
+
   return (
     <div className={`space-y-4 ${className ?? ""}`}>
       {withHeading && (
@@ -156,11 +200,7 @@ export default function FskLevelChoice({ t, onDone, continueLabel, withHeading =
       {/* Der Grund steht DORT, wo es nicht ging, und bleibt stehen (**P14**). */}
       {/* Ansage-Bereich steht vorher schon da (0.1.64): die Absage kommt nach dem
           Speichern — sonst bliebe sie beim Erscheinen stumm (im Betrieb beobachtet). */}
-      <LiveRegion tone="assertive">
-        {errorCode && (
-          <p className="text-sm text-danger">{t(reasonKey(errorCode))}</p>
-        )}
-      </LiveRegion>
+      {errorRegion}
 
       {/* **R5**: der vorgelesene Name ist derselbe wie der sichtbare; nur der
           Arbeits-Zustand steht allein im Text, denn benannt wird die HANDLUNG,

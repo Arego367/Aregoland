@@ -1,6 +1,6 @@
 import { useEffect, useReducer, useState } from "react";
 import { FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
-import { Shield, ShieldCheck, Check, KeyRound, SlidersHorizontal } from "lucide-react";
+import { Shield, ShieldCheck, Check, KeyRound } from "lucide-react";
 import { loadFsk, isGuardianFskLocked, loadProvenAge } from "@/app/auth/fsk";
 import { registerEudiHash, getEudiHash, generateEudiHashCandidate, getVerwalter } from "@/app/auth/identity";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
@@ -10,8 +10,7 @@ import TextField from "../TextField";
 import StatusCard from "../StatusCard";
 import NoticeBox from "../NoticeBox";
 import HelpLink from "../HelpLink";
-import CollapsibleSection from "../CollapsibleSection";
-import SectionTile from "../SectionTile";
+import { Group } from "./SettingsGroup";
 import FskLevelChoice from "../FskLevelChoice";
 import EudiWalletCard from "./EudiWalletCard";
 
@@ -26,10 +25,6 @@ interface FskTabProps {
 }
 
 export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: FskTabProps) {
-  // Struktur A: Akkordeon — nur eine Karte gleichzeitig offen (wie Menschen).
-  const [openSection, setOpenSection] = useState<"choice" | "wallet" | "overview" | "eudi" | null>(null);
-  const toggleSection = (key: "choice" | "wallet" | "overview" | "eudi") =>
-    setOpenSection((cur) => (cur === key ? null : key));
   const [generating, setGenerating] = useState(false);
   const [currentEudiHash, setCurrentEudiHash] = useState<string | null>(() => getEudiHash());
 
@@ -91,16 +86,6 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
           : fskHerkunft === "account" ? t('settings.fskMethodAccount')
             : fskHerkunft === "unbekannt" ? t('settings.fskMethodUnknown')
               : t('settings.fskMethodNone');
-  // 434d: FSK-Stufen-Punkte sind eine inhaltliche Ampel (Alters-Schwere) und
-  // ziehen ihre Farbe aus den Funktions-/Palette-Rollen, nicht aus Sonder-Hex.
-  const fskLevels = [
-    { level: 0 as const, dot: "bg-fg-muted", key: "fskOverview0", descKey: "fskOverview0Desc" },
-    { level: 6 as const, dot: "bg-icon-green-solid", key: "fskOverview6", descKey: "fskOverview6Desc" },
-    { level: 12 as const, dot: "bg-icon-amber-solid", key: "fskOverview12", descKey: "fskOverview12Desc" },
-    { level: 16 as const, dot: "bg-warning", key: "fskOverview16", descKey: "fskOverview16Desc" },
-    { level: 18 as const, dot: "bg-danger", key: "fskOverview18", descKey: "fskOverview18Desc" },
-  ];
-
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
@@ -189,141 +174,94 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
               Der Zweig ist eine Anzeige-Sache, kein Riegel (**S12**):
               entschieden wird am Server, der die Verwalter-Ausnahme selbst prüft
               und mit `guardian_sets_fsk` antwortet. */}
-          <CollapsibleSection
-            variant="card"
-            title={t('settings.fskOwnLevelRow')}
-            leading={<SectionTile icon={SlidersHorizontal} tone="teal" />}
-            isOpen={openSection === 'choice'}
-            onToggle={() => toggleSection('choice')}
-          >
-            <div className="p-3 space-y-3">
-              {!supervised && (
-                <p className="text-xs text-fg-muted">{t('settings.fskOwnLevelRowHint')}</p>
-              )}
-              <FskLevelChoice
-                t={t}
-                withHeading={false}
-                supervised={supervised}
-                continueLabel={t('common.save')}
-              />
-            </div>
-          </CollapsibleSection>
+          {/* 4945h (Aras Q853): no accordion — the group head and ONE card;
+              the levels are rows of that card, each with its sentence. The
+              choice lists whatever FSK_LEVELS holds. */}
+          <Group title={t('settings.fskOwnLevelRow')}>
+            <FskLevelChoice
+              t={t}
+              embedded
+              withHeading={false}
+              supervised={supervised}
+              continueLabel={t('common.save')}
+            />
+          </Group>
 
-          {/* 3304: der EUDI-Rundlauf gegen die Sandbox. Die Karte steht nur, wo
+          {/* 3304: der EUDI-Rundlauf gegen die Sandbox. Die Gruppe steht nur, wo
               der Server ihn fahren kann (`/eudi/sandbox/info` → ready) — heute
               nur die Test-Instanz, und erst mit Zugangszertifikat. */}
-          <EudiWalletCard
-            t={t}
-            isOpen={openSection === 'wallet'}
-            onToggle={() => toggleSection('wallet')}
-          />
+          <EudiWalletCard t={t} />
 
-          {/* Stufen-Übersicht — als aufklappbare Karte (Struktur A). */}
-          <CollapsibleSection
-            variant="card"
-            title={t('settings.fskOverviewTitle', { defaultValue: 'FSK-Stufen' })}
-            leading={<SectionTile icon={Shield} tone="indigo" />}
-            isOpen={openSection === 'overview'}
-            onToggle={() => toggleSection('overview')}
-          >
-            <div className="p-3 space-y-1">
-              {fskLevels.map(({ level, dot, key, descKey }) => (
-                <div
-                  key={level}
-                  className={`flex items-start gap-3 p-3 rounded-xl transition-colors ${
-                    fsk?.level === level ? 'bg-accent/10 ring-1 ring-accent/30' : ''
-                  }`}
-                >
-                  <span className={`mt-0.5 shrink-0 inline-block w-2.5 h-2.5 rounded-full ${dot}`} aria-hidden="true" />
-                  <div>
-                    <p className="text-sm font-medium text-fg">{t(`settings.${key}`)}</p>
-                    <p className="text-xs text-fg-muted">{t(`settings.${descKey}`)}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CollapsibleSection>
+          {/* 4945h (Aras Q853): „FSK-Stufen im Überblick" is gone. */}
 
           {/* Hier stand „Warum ist eine Verifizierung noetig?" als dauerhafte
               Box. Das ist Erklaerung, kein geltender Zustand — sie steht jetzt
               in der Anleitung, der Hilfe-Verweis unten zeigt darauf (0.1.12). */}
 
-          {/* Konto-Anker — aufklappbare Karte (Struktur A, Aufgabe 510c). */}
-          <CollapsibleSection
-            variant="card"
-            title={t('settings.fskAnchorTitle')}
-            leading={<SectionTile icon={ShieldCheck} tone="blue" />}
-            isOpen={openSection === 'eudi'}
-            onToggle={() => toggleSection('eudi')}
-          >
-            <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted">{t('settings.fskAnchorDesc')}</p>
-
-              {currentEudiHash ? (
-                <div className="space-y-3">
+          {/* Konto-Anker — group head and ONE card, no explanation sentences
+              (4945h, Aras Q854). */}
+          <Group title={t('settings.fskAnchorTitle')}>
+            {currentEudiHash ? (
+              <>
+                <div className="p-3">
                   <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
                     <p className="font-medium">{t('settings.fskEudiHashActive')}</p>
                   </NoticeBox>
-                  {/* 2941at (Aras 2941as, A): the anchor no longer stands open on
-                      the screen — /eudi/recover never needs it typed, so a
-                      shoulder or a screenshot has no reason to catch it. The
-                      password field with its eye (0.1.37), read-only, masked
-                      until tapped. */}
+                </div>
+                {/* 2941at (Aras 2941as, A): the anchor no longer stands open on
+                    the screen — /eudi/recover never needs it typed, so a
+                    shoulder or a screenshot has no reason to catch it. The
+                    password field with its eye (0.1.37), read-only, masked
+                    until tapped. */}
+                <div className="p-3">
                   <TextField
                     form="password"
                     label={t('settings.fskAnchorTitle')}
                     value={currentEudiHash}
                     onChange={() => {}}
                     readOnly
-                    hint={t('settings.fskAnchorMaskedHint')}
                     autoComplete="off"
                     spellCheck={false}
                   />
                 </div>
-              ) : (
-                <div className="space-y-3">
-                  <p className="text-xs text-fg-muted">{t('settings.fskAnchorGenerateIntro')}</p>
-                  <Button
-                    variant="secondary"
-                    block
-                    disabled={generating}
-                    aria-label={t('settings.fskEudiHashGenerateBtn')}
-                    onClick={async () => {
-                      if (generating) return;
-                      setGenerating(true);
-                      try {
-                        const candidate = generateEudiHashCandidate();
-                        // 662: Konto-Anker neu erzeugt → dieses Gerät ist das erste
-                        // des Kontos, also auch das Konto-Geheimnis sicherstellen
-                        // (client-only Seed für Sync-/Cloud-Schlüssel).
-                        ensureAccountSecret();
-                        await registerEudiHash(candidate);
-                        setCurrentEudiHash(candidate);
-                      } finally {
-                        setGenerating(false);
-                      }
-                    }}
-                  >
-                    <KeyRound size={18} aria-hidden="true" />
-                    {generating ? t('common.loading') : t('settings.fskEudiHashGenerateBtn')}
-                  </Button>
-                  <p className="text-xs text-fg-muted">{t('settings.fskEudiHashOneTimeHint')}</p>
-                </div>
-              )}
+              </>
+            ) : (
+              <div className="p-3">
+                <Button
+                  variant="secondary"
+                  block
+                  disabled={generating}
+                  aria-label={t('settings.fskEudiHashGenerateBtn')}
+                  onClick={async () => {
+                    if (generating) return;
+                    setGenerating(true);
+                    try {
+                      const candidate = generateEudiHashCandidate();
+                      // 662: Konto-Anker neu erzeugt → dieses Gerät ist das erste
+                      // des Kontos, also auch das Konto-Geheimnis sicherstellen
+                      // (client-only Seed für Sync-/Cloud-Schlüssel).
+                      ensureAccountSecret();
+                      await registerEudiHash(candidate);
+                      setCurrentEudiHash(candidate);
+                    } finally {
+                      setGenerating(false);
+                    }
+                  }}
+                >
+                  <KeyRound size={18} aria-hidden="true" />
+                  {generating ? t('common.loading') : t('settings.fskEudiHashGenerateBtn')}
+                </Button>
+              </div>
+            )}
 
-              {/* 1056b: Hier standen die Stufen-Pillen (FSK 6/12/16/18) und der
-                  Knopf „Bestätigen", der die gewählte Stufe an
-                  `/fsk/eudi-upgrade` meldete. Beides ist weg — ein Konto stuft
-                  sich nicht mehr selbst ein (P1), und der Endpunkt existiert
-                  nicht mehr. Der Anker darüber bleibt: er ist der Konto-
-                  Treffpunkt für Gerätekopplung, Wiederherstellung und
-                  Sperrbildschirm, kein Alters-Nachweis. */}
-
-              <p className="text-xs text-fg-muted text-center">
-                {t('settings.fskAnchorHint')}
-              </p>
-            </div>
-          </CollapsibleSection>
+            {/* 1056b: Hier standen die Stufen-Pillen (FSK 6/12/16/18) und der
+                Knopf „Bestätigen", der die gewählte Stufe an
+                `/fsk/eudi-upgrade` meldete. Beides ist weg — ein Konto stuft
+                sich nicht mehr selbst ein (P1), und der Endpunkt existiert
+                nicht mehr. Der Anker bleibt: er ist der Konto-Treffpunkt für
+                Gerätekopplung, Wiederherstellung und Sperrbildschirm, kein
+                Alters-Nachweis. */}
+          </Group>
 
           {/* 1714hq: Das Kapitel heisst seit dem Umbau "Deine FSK-Stufe" — der alte
               Titel "Alter bestätigen (Alters-Verifizierung / FSK)" nannte einen

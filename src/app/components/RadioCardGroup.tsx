@@ -49,6 +49,12 @@ interface RadioCardGroupProps<V extends string> {
    * der Rahmen der Kachel zeigt die Wahl.
    */
   layout?: "list" | "tiles";
+  /**
+   * 4945h: `list` only — the rows stand inside a card that already has its
+   * frame (a settings group, card 0.1.5): no own border, surface or rounding,
+   * so there is no card inside the card. Same radio semantics.
+   */
+  embedded?: boolean;
 }
 
 /**
@@ -64,6 +70,7 @@ export default function RadioCardGroup<V extends string>({
   className,
   disabled = false,
   layout = "list",
+  embedded = false,
 }: RadioCardGroupProps<V>) {
   if (layout === "tiles") {
     return (
@@ -107,7 +114,7 @@ export default function RadioCardGroup<V extends string>({
       role="radiogroup"
       aria-label={ariaLabel}
       aria-disabled={disabled || undefined}
-      className={`rounded-2xl border border-line bg-surface overflow-hidden ${disabled ? "opacity-60" : ""} ${className ?? ""}`}
+      className={`${embedded ? "" : "rounded-2xl border border-line bg-surface overflow-hidden"} ${disabled ? "opacity-60" : ""} ${className ?? ""}`}
     >
       {options.map((opt, i) => {
         const active = opt.value === value;
