@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/app/data_export.rs b/core/src/cards/app/data_export.rs
+--- a/core/src/cards/app/data_export.rs
++++ b/core/src/cards/app/data_export.rs
+@@ -179,7 +179,7 @@
+                         rest.set(k, x.clone());
+                     }
+                 }
+-                let list = list_at(&lists, r).filter(|l| matches!(l, Jv::Arr(_))).unwrap_or(Jv::Arr(Vec::new()));
++                let list = list_at(&lists, r).unwrap_or(Jv::Arr(Vec::new())); // mutant 4457e: any value as a recipient list
+                 rest.set("recipients", list);
+                 Jv::Obj(rest)
+             })

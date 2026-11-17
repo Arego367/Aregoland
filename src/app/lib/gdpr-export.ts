@@ -28,6 +28,12 @@ import { looksLikeZip, listZipEntries, readStoredEntry, type ZipEntry } from "@/
 import { appStateLabel } from "@/app/lib/app-state";
 import { writeLocal, movedLocalKey } from "@/app/lib/local-store";
 import { listBindings, listIdentities } from "@/app/lib/identities/registry";
+import {
+  EXPORT_KEYS, GDPR_EXPORT_OMISSIONS, collectGdprExport as collectPart, exportReady, serverGapOf, stripPrivateJwksDeep,
+  type GdprExportOmission,
+} from "@/app/lib/gdpr-export-collect";
+
+export { GDPR_EXPORT_OMISSIONS, type GdprExportOmission };
 import { readIdentityKeys } from "@/app/lib/identities/keys";
 import { activeSignalIdentityId } from "@/app/lib/signal/identity-scope";
 
@@ -35,228 +41,6 @@ interface ExportCategory {
   category: string;
   data: unknown;
 }
-
-const EXPORT_KEYS: { category: string; keys: string[]; prefix?: string }[] = [
-  {
-    category: "profil",
-    // 1347h: `aregoland_child_alias_memory` gehört dazu — es ist eine Zuordnung
-    // „diese Geräte-Kennungen gehören diesem Kind", also Kennungen, die wir auf
-    // dem Gerät halten. Was wir halten, gehört in die Auskunft.
-    //
-    // 1726f: `aregoland_al_id` dazu — einer der drei Konto-Anker, die
-    // `backupItems()` bei JEDER Sicherung mit ablegt (`ACCOUNT_KEYS`). Er stand
-    // weder im Export noch als Ausschluss, also still draußen; gefunden vom
-    // Prüfer, als er die Reichweite der Wache maß. Die AL-ID ist die öffentliche
-    // Kennung, die dieser Mensch anderen ohnehin zeigt, und die Server-Hälfte
-    // gibt ihren Wert selbst heraus (`al_id_registry.spalten`, `weggelassen: {}`)
-    // — zwei Hälften derselben Auskunft sagen damit dasselbe.
-    //
-    // DER ZWEITE ANKER, `aregoland_eudi_hash`, STEHT HIER NICHT MEHR (1726n).
-    // Er kam in 1726f mit hinein, weil er am Quelltext gelesen ausdrücklich der
-    // ÖFFENTLICHE Konto-Anker ist (`identity.ts`) und die Server-Hälfte mit „Den
-    // Wert selbst hat nur dein Gerät" hierher zu verweisen schien. Für DIESES
-    // Archiv war die Frage aber längst entschieden, und zwar von Aras (1142):
-    // „Das mit EUDI hat da nichts verloren." — Herleitung in 1142f Punkt 5: der
-    // Anker wirkt an anderer Stelle wie ein Losungswort, und ein Export ist eine
-    // Datei, die durch fremde Hände geht. Der Server lässt ihn deshalb an drei
-    // Stellen ausdrücklich weg (`user_auth`, `eudi_identity_link`,
-    // `al_id_account_anchor`), und `exportGdprData` legt genau diese Antwort als
-    // Kategorie `server_konto` in DIESELBE `daten.json`. Stünde der Wert zwei
-    // Kategorien weiter, widerspräche das Archiv sich selbst.
-    //
-    // Der Satz der Server-Hälfte ist kein Verweis („schlag ihn drüben nach"),
-    // sondern der Trost: du verlierst nichts, er liegt in deiner App. Die
-    // richtige Antwort auf die Beobachtung des Prüfers — zwei Hälften zeigen
-    // aufeinander und dazwischen liegt nichts — ist darum die BENANNTE Lücke in
-    // GDPR_EXPORT_OMISSIONS, nicht der Wert. Nicht das Weglassen war der Fehler
-    // dieses Deckblatts, das Schweigen war es.
-    //
-    // Zurück kommt die AL-ID trotzdem nicht — Grund in GDPR_IMPORT_EXCLUDED.
-    keys: [
-      "aregoland_identity",
-      "aregoland_al_id",
-      "aregoland_profile",
-      "aregoland_child_profiles",
-      "aregoland_child_alias_memory",
-    ],
-  },
-  {
-    category: "kontakte",
-    // 1726: `aregoland_contact_categories_at` gehört dazu — der Zeitstempel je
-    // Kontakt, WANN dieser Mensch die Kreis-Zuordnung zuletzt geändert hat
-    // (`contact-categories.ts`). Ohne ihn steht die Zuordnung ohne ihre eigene
-    // Geschichte da, und beim Rückspielen gewinnt jeder fremde Stand (LWW).
-    keys: [
-      "aregoland_contacts",
-      "aregoland_contact_status",
-      "aregoland_blocked",
-      "aregoland_blocked_labels",
-      "aregoland_contact_categories",
-      "aregoland_contact_categories_at",
-    ],
-  },
-  {
-    // 1726: Bis dahin stand hier NUR `aregoland_calendar_events` — Geburtstage,
-    // Etiketten, Ebenen, Zeitblöcke, Tages-Aufbau und die Termin-Vorgaben
-    // fehlten der Auskunft still, obwohl die Sicherung sie längst führt. Der
-    // Tester hat sechs davon als echten Inhalt angelegt und im Archiv nicht
-    // wiedergefunden (1714m).
-    category: "kalender",
-    keys: [
-      "aregoland_calendar_events",
-      "aregoland_calendar_time_blocks",
-      "aregoland_calendar_labels",
-      "aregoland_calendar_birthdays",
-      "aregoland_calendar_days_config",
-      "aregoland_calendar_layers",
-      "aregoland_calendar_event_defaults",
-    ],
-  },
-  {
-    category: "spaces",
-    // 1726: `aregoland_spaces_order` dazu — die selbst gewählte Reihenfolge der
-    // Häuser. Sie steht nirgends sonst; ohne sie kommt der Bestand zurück und
-    // die Ordnung, die dieser Mensch hergestellt hat, ist weg.
-    keys: ["aregoland_spaces", "aregoland_spaces_order", "aregoland_deleted_spaces", "aregoland_space_deaths", "aregoland_space_appearance", "aregoland_space_custom_emojis", "aregoland_space_image_refs", "aregoland_space_chats", "aregoland_space_versions"],
-  },
-  {
-    category: "chats",
-    keys: ["aregoland_chats"],
-    prefix: "aregoland_msg_",
-  },
-  {
-    // 1272: Der Weg INS Haus — eigene Anfrage, Bitte ans Verwalter-Gerät,
-    // zurückgehaltene Zusage. Bewusst nicht unter `spaces`: dort stehen Häuser,
-    // in denen das Konto ist oder war, hier steht, wohin es gerade WILL. Drei
-    // eigene Lebensläufe, und beim Rückspielen drei verschiedene Antworten
-    // (siehe GDPR_KEY_MAP und GDPR_IMPORT_EXCLUDED) — in `spaces` ließe sich das
-    // gar nicht ausdrücken.
-    //
-    // Der Server-Teil deckt das NICHT ab, auch wenn er ähnlich klingt:
-    // `account-export.js` gibt unter `meine_beitritts_anfragen` die Zeilen aus
-    // `join_requests` heraus, also nur die NOCH OFFENEN, ohne Haus-Namen (der
-    // steht dort nur in der versiegelten Hülle). Ist die Anfrage beantwortet,
-    // ist die Server-Zeile weg und die Marke hier der einzige Beleg, dass dieser
-    // Mensch je gefragt hat. Die Bitte des Kindes und die gehaltene Zusage haben
-    // überhaupt keine Server-Seite — sie stehen nur hier.
-    category: "beitritte",
-    keys: [
-      "aregoland_pending_join_requests",
-      "aregoland_child_space_join_wish",
-      "aregoland_held_join_responses",
-    ],
-  },
-  {
-    // 1375j: Der Verwalter-Verlauf. Bis dahin holte ihn `fetchOwnGuardianAuditData`
-    // vom Server; seit 1375h/i liegt er auf dem Gerät, und ohne diesen Eintrag
-    // fiele er still aus der Auskunft — genau das, was Card 2.6 ausschließt
-    // („Eine Lücke bleibt nie still"). Beide Seiten stehen hier, weil beide
-    // vorkommen können: `child_guardian_audit` ist der Verlauf, den ein Kind über
-    // sich führt, `guardian_audit_detail` der, den ein Verwalter über sein
-    // eigenes Handeln führt.
-    category: "verwalter_verlauf",
-    keys: ["aregoland_child_guardian_audit", "aregoland_guardian_audit_detail"],
-  },
-  {
-    category: "einstellungen",
-    // 1726: `aregoland_fsk` und `aregoland_child_settings` gehören in die
-    // AUSKUNFT — die Stufe und die vom Verwalter zugestellten Kind-Einstellungen
-    // (`visibleSpaceIds`; bei Bestandsgeräten noch ein totes `calls_enabled`, 4703f) sind Angaben über diesen Menschen,
-    // und zwar die folgenreichsten, die die App über ihn führt. Was sie
-    // BEWIRKEN, lässt sich aus der Datei nicht wieder scharf machen: beide
-    // stehen mit Grund in GDPR_IMPORT_EXCLUDED.
-    keys: [
-      "aregoland_tabs",
-      "aregoland_language",
-      "aregoland_dark_mode",
-      "aregoland_start_screen",
-      "aregoland_notifications",
-      "aregoland_privacy_visibility",
-      "aregoland_fsk",
-      "aregoland_child_settings",
-    ],
-  },
-  {
-    // 1726: Aufgaben und Aufgaben-Listen. Standen in der Sicherung, nicht in der
-    // Auskunft — vom Tester angelegt und im Archiv nicht wiedergefunden (1714m).
-    category: "aufgaben",
-    keys: ["aregoland_tasks", "aregoland_task_lists"],
-  },
-  {
-    // 1726: Tagebuch — Einträge (Text, Stimmung, Datum) und die eigenen
-    // täglichen Fragen. Die Fotos und Sprachnotizen dazu liegen in der
-    // Medien-Datenbank; 2912w: sie gehen über `collectOtherMediaRefs` in den
-    // Ordner `medien/`, hier steht der Text.
-    category: "tagebuch",
-    keys: ["aregoland_diary_entries", "aregoland_diary_settings"],
-  },
-  {
-    // 597: Passwort-Tresor — Passwörter, Notizen und 2FA-Schlüssel. Sie gehören
-    // dem Menschen wie alles andere hier; ohne sie könnte er den Tresor nicht
-    // mitnehmen. Wo das Archiv danach liegt, entscheidet er.
-    category: "tresor",
-    keys: ["aregoland_passwords", "aregoland_vault_cards", "aregoland_vault_filters", "aregoland_vault_filter_menu", "aregoland_vault_passkeys"],
-  },
-  {
-    // Kochen (0.1.106): the own recipes (photo inside, as the device keeps it)
-    // and the person's meals, sorts, allergens, shops and saved filters.
-    category: "kochen",
-    keys: ["aregoland_recipes", "aregoland_cooking_settings"],
-  },
-  {
-    // 1726: Kreis — die Momente dieses Menschen.
-    category: "kreis",
-    keys: ["aregoland_moments"],
-  },
-  {
-    // 1726: Taschengeld — Einstellung (Betrag/Rhythmus), Kassenbuch und offene
-    // Anfragen. Die Outbox (`aregoland_pocket_money_pending_*`) steht bewusst
-    // nicht dabei: sie gehört dem Sende-Weg, nicht dem Bestand — dieselbe
-    // Grenze, die auch die Sicherung zieht.
-    category: "taschengeld",
-    keys: [
-      "aregoland_pocket_money_config",
-      "aregoland_pocket_money_ledger",
-      "aregoland_pocket_money_requests",
-    ],
-  },
-  {
-    // 1726: Der Wolke-INDEX. Der schwerste der 28 Schlüssel, und der Quelltext
-    // der Sicherung sagt selbst warum: die Datei-Bytes liegen beim Anbieter
-    // dieses Menschen als verschlüsselte Blobs, „deren Namen und Zuordnung nur
-    // der Index kennt". Ohne den Index ist sein Bestand dort wertlos — eine
-    // Auskunft, die ihn weglässt, händigt einen Schlüsselbund ohne Schlösser aus.
-    //
-    // `aregoland_cloud_index_replicas` steht hier so wenig wie in der Sicherung:
-    // es ist Laufzeit-Buchführung darüber, welches Gerät welche Datei gerade
-    // vorhält, keine Angabe über den Menschen.
-    //
-    // Aus `aregoland_cloud_index_providers` fällt das Feld `config` heraus — es
-    // trägt bei PKCE-Konten den lebenden OAuth-Zugang. Steht mit Grund in
-    // GDPR_EXPORT_OMISSIONS und im Archiv, nicht nur hier.
-    category: "wolke",
-    keys: [
-      "aregoland_cloud_index_folders",
-      "aregoland_cloud_index_files",
-      "aregoland_cloud_index_versions",
-      "aregoland_cloud_index_tags",
-      "aregoland_cloud_index_settings",
-      "aregoland_cloud_index_providers",
-    ],
-  },
-  {
-    // 1726: Welt — die eigenen Filter, Listen, Einstellungen und was dieser
-    // Mensch schon gesehen hat. `world_seen` ist die Sorte Angabe, die man
-    // besonders ungern still weglässt: sie beschreibt sein Verhalten.
-    category: "welt",
-    keys: [
-      "aregoland_world_filters",
-      "aregoland_world_lists",
-      "aregoland_world_seen",
-      "aregoland_world_settings",
-    ],
-  },
-];
 
 /**
  * 2941at — WHERE ONE PART OF THE ARCHIVE READS FROM. The active profile reads
@@ -292,277 +76,6 @@ export function snapshotPart(prefix: string): GdprPartSource {
     get: (key) => localStorage.getItem(prefix + key),
     keys: () => allLocalKeys().filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length)),
   };
-}
-
-function collectPrefixKeys(prefix: string, src: GdprPartSource): Record<string, unknown> {
-  const result: Record<string, unknown> = {};
-  for (const key of src.keys()) {
-    if (key.startsWith(prefix)) {
-      const raw = src.get(key);
-      if (raw === null) continue;
-      try {
-        result[key] = JSON.parse(raw);
-      } catch {
-        result[key] = raw;
-      }
-    }
-  }
-  return result;
-}
-
-function collectCategory(entry: typeof EXPORT_KEYS[number], src: GdprPartSource): ExportCategory {
-  const data: Record<string, unknown> = {};
-
-  for (const key of entry.keys) {
-    const raw = src.get(key);
-    if (raw === null) continue;
-    try {
-      data[key] = JSON.parse(raw);
-    } catch {
-      data[key] = raw;
-    }
-  }
-
-  if (entry.prefix) {
-    Object.assign(data, collectPrefixKeys(entry.prefix, src));
-  }
-
-  // 1490bi: the feed stores each recipient list once (`aregoland_moments_recipients`)
-  // and its entries point at it. The export hands the moments out whole, as they
-  // were before — readable for the person, and the same form an import writes back.
-  if (Array.isArray(data.aregoland_moments)) {
-    let lists: Record<string, unknown> = {};
-    try { lists = JSON.parse(src.get("aregoland_moments_recipients") ?? "{}") ?? {}; } catch { /* no lists: nothing to fill in */ }
-    data.aregoland_moments = (data.aregoland_moments as Record<string, unknown>[]).map((m) => {
-      if (!m || typeof m !== "object" || typeof m.recipientsRef !== "string") return m;
-      const { recipientsRef, ...rest } = m;
-      const list = lists[recipientsRef as string];
-      return { ...rest, recipients: Array.isArray(list) ? list : [] };
-    });
-  }
-
-  return { category: entry.category, data };
-}
-
-/**
- * Aufgabe 286: Allowlist der Identitäts-Felder, die in den DSGVO-Export dürfen.
- * Bewusst KEINE Blocklist einzelner Namen — ein umbenanntes oder neu
- * hinzukommendes Schlüssel-Feld (privateKeyJwk, signingPrivateKeyJwk, …) würde
- * sonst wieder durchrutschen. Nur ausdrücklich gelistete (nicht-geheime) Felder
- * werden kopiert; alles andere fällt raus. publicKeyJwk ist öffentlich und darf
- * raus, privateKeyJwk steht bewusst NICHT auf der Liste.
- */
-const IDENTITY_EXPORT_ALLOWLIST = [
-  "deviceId",
-  "displayName",
-  "publicKeyJwk",
-  "credentialId",
-  "keystoreAlias",
-  "hardwareSecurityLevel",
-  "hardwareUnlockRequired",
-  "createdAt",
-  "keyMaterial",
-  "keyType",
-  "isMainDevice",
-  "is_child",
-  "accountType",
-  "guardians",
-] as const;
-
-/**
- * True, wenn der Wert wie ein privater JWK aussieht (enthält Schlüssel-Geheimnis).
- * EC/RSA: privater Exponent `d`; symmetrisch (oct): `k`; RSA-CRT-Parameter `p`/`q`.
- * Öffentliche JWKs (publicKeyJwk) haben keines dieser Felder und bleiben erhalten.
- */
-function isPrivateJwk(value: unknown): boolean {
-  if (typeof value !== "object" || value === null) return false;
-  const o = value as Record<string, unknown>;
-  if (typeof o.kty !== "string") return false;
-  return "d" in o || "k" in o || "p" in o || "q" in o;
-}
-
-/**
- * Entfernt rekursiv jedes private Schlüsselmaterial aus beliebigen Strukturen.
- * Defensive Absicherung über die Identitäts-Allowlist hinaus: selbst wenn an
- * anderer Stelle (oder durch ein künftig umbenanntes Feld) ein privater JWK in
- * den Export geriete, wird er hier verworfen — unabhängig vom Feld-Namen.
- */
-function stripPrivateJwksDeep(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(stripPrivateJwksDeep);
-  if (typeof value === "object" && value !== null) {
-    const out: Record<string, unknown> = {};
-    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
-      if (isPrivateJwk(val)) continue;
-      out[key] = stripPrivateJwksDeep(val);
-    }
-    return out;
-  }
-  return value;
-}
-
-/**
- * 1726: Die Felder eines Anbieter-Kontos, die in die Auskunft dürfen.
- *
- * Wie bei {@link IDENTITY_EXPORT_ALLOWLIST} bewusst eine ALLOWLIST und keine
- * Liste verbotener Namen: `config` ist ein `Record<string, unknown>`, dessen
- * Inhalt je Anbieter frei ist — welche Felder darin ein Geheimnis sind, lässt
- * sich gar nicht abschließend aufzählen. Beim PKCE-Weg stehen dort heute
- * `refresh_token` und `access_token` im Klartext (`cloud-oauth-pkce.ts`), also
- * ein lebender Vollzugriff auf die fremde Cloud dieses Menschen. Ein ZIP im
- * Download-Ordner ist dafür der falsche Ort.
- *
- * Was bleibt, beantwortet die Auskunfts-Frage trotzdem: WELCHE Anbieter-Konten
- * dieser Mensch angebunden hat, wie er sie genannt hat, wie groß sie sind und
- * wann sie zuletzt erreichbar waren.
- */
-const PROVIDER_EXPORT_ALLOWLIST = [
-  "id",
-  "provider",
-  "label",
-  "quotaBytes",
-  "lastTestAt",
-  "lastTestOk",
-  "createdAt",
-  "updatedAt",
-] as const;
-
-/**
- * 1726 — Was die Auskunft bewusst NICHT enthält, und warum
- * ({@link GDPR_EXPORT_OMISSIONS}, direkt unter diesem Typ).
- *
- * Zwei Formen, und der Unterschied entscheidet, wer davon betroffen ist:
- *  - `scope: "key"` — der ganze localStorage-Schlüssel bleibt draußen.
- *  - `scope: "field"` — der Schlüssel ist in der Auskunft, aber entkernt: nur
- *    die Felder aus `keepFields` kommen mit.
- *
- * DREI DINGE HÄNGEN AN DIESER EINEN LISTE, und das ist der Zweck:
- *  1. Sie ENTKERNT (siehe {@link sanitizeExport}) — es gibt keine zweite Stelle,
- *     an der ein Feld wegfällt, die man vergessen könnte.
- *  2. Sie steht im ARCHIV (`nicht-im-export.txt`) — ein Ausschluss, den nur der
- *     Quelltext kennt, ist für den Menschen dasselbe wie ein stilles Weglassen,
- *     und genau das ist bei einer Auskunft der schlimmere Fehler (dieselbe Linie
- *     wie `fehlende-daten.txt` und `fehlende-medien.txt`).
- *  3. Sie ist die zweite Hälfte der WACHE: ein Smoke (im Schnitt 2870a69d
- *     gelöscht) verlangte, dass jeder Schlüssel, den dieses Gerät sichert
- *     (`backedUpStorageKeys()` in `cloud-backup-engine.ts` — die Kategorien UND
- *     die Konto-Anker), entweder in {@link EXPORT_KEYS} steht ODER hier mit
- *     `scope: "key"` und Grund. Wer einen Schlüssel zur Sicherung hinzufügt und
- *     den Export vergisst, wird rot statt still (**S12**).
- *
- * Bis 1726n stand hier kein einziger `scope: "key"`-Eintrag, und das war eine
- * Aussage und kein leerer Platz: es gab keinen gesicherten Schlüssel, den die
- * Auskunft weglässt. Seit 1726n gibt es genau einen — den EUDI-Anker —, und die
- * Aussage ist damit nicht schwächer geworden, sondern wahr: der Ausschluss steht
- * jetzt im Archiv, statt still zu fehlen. Wer den nächsten hinzufügt, schreibt
- * seinen Grund so, dass ein Mensch ihn ohne Quelltext versteht.
- */
-export interface GdprExportOmission {
-  /** Der localStorage-Schlüssel, um den es geht. */
-  key: string;
-  scope: "key" | "field";
-  /** Nur bei `scope: "field"`: die Felder, die bleiben. Alles andere fällt. */
-  keepFields?: readonly string[];
-  /** Ein Satz für Menschen — er landet wortwörtlich im Archiv. */
-  reason: string;
-}
-
-/** Die Liste selbst — Begründung und die drei Verwendungen stehen darüber. */
-export const GDPR_EXPORT_OMISSIONS: readonly GdprExportOmission[] = [
-  {
-    // 1726n — der EINZIGE `scope: "key"`-Eintrag, und er ist keine Abwägung von
-    // hier: Aras hat sie 1142 für dieses Archiv getroffen („Das mit EUDI hat da
-    // nichts verloren."), Herleitung in 1142f Punkt 5. Die Server-Hälfte
-    // desselben Archivs hält den Wert an drei Stellen zurück und nennt statt
-    // seiner die Kategorie mit Zweck und Frist (`EUDI_KATEGORIE`,
-    // `account-export.js`) — sie landet als Kategorie `server_konto` in
-    // derselben `daten.json`. Stünde der Wert zwei Kategorien weiter, sagte eine
-    // Datei zweimal Verschiedenes. Art. 15 ist mit der Kategorie gedeckt.
-    //
-    // Der Satz unten und der der Server-Hälfte werden zusammen gelesen und
-    // müssen zusammenpassen: dort steht, WAS der Anker ist, wozu es ihn gibt und
-    // wie lange er bleibt; hier steht, warum sein WERT nicht in der Datei liegt.
-    // Keiner der beiden wiederholt den anderen, und keiner widerspricht ihm.
-    //
-    // Zurückgespielt wird er ohnehin nicht — eigener Grund in
-    // GDPR_IMPORT_EXCLUDED, der stehen bleibt: ein Archiv aus der Zeit vor 1726n
-    // trägt den Wert noch, und dann muss der Import ihn benennen statt ihn still
-    // zu übergehen.
-    key: "aregoland_eudi_hash",
-    scope: "key",
-    reason:
-      'Dein Konto-Anker steht nicht in diesem Archiv. Er schließt an anderer ' +
-      'Stelle etwas auf, und eine Datei wie diese geht durch fremde Hände: über ' +
-      'deinen Download-Ordner, deine Mail, deine Cloud. Deshalb bleibt sein Wert ' +
-      'auf deinem Gerät. Was er ist, wozu es ihn gibt und wie lange er bleibt, ' +
-      'steht trotzdem in deiner Auskunft — bei den Konto-Daten vom Server ' +
-      '(Kategorie „server_konto" in daten.json). Verloren geht dir nichts: du ' +
-      'brauchst ihn aus dieser Datei nicht, er kommt von selbst wieder, wenn du ' +
-      'dein Konto auf ein Gerät zurückholst.',
-  },
-  {
-    key: "aregoland_identity",
-    scope: "field",
-    keepFields: IDENTITY_EXPORT_ALLOWLIST,
-    // Einfache Anführungszeichen wie in GDPR_IMPORT_EXCLUDED, damit das deutsche
-    // Zitat-Paar „…" im Text stehen kann, ohne die Zeichenkette zu schließen.
-    reason:
-      'Deine Konto-Identität steht in der Auskunft, aber ohne deinen privaten ' +
-      'Schlüssel. Er darf dein Gerät nicht verlassen — das ist die Zusage, auf ' +
-      'der die ganze Verschlüsselung steht. Ohne ihn kann niemand deine ' +
-      'Nachrichten mitlesen, auch wir nicht. Dein Konto holst du dir über ' +
-      '„Vorhandenes Konto hinzufügen" oder aus deiner Sicherung auf ein neues ' +
-      'Gerät, nicht aus dieser Datei.',
-  },
-  {
-    key: "aregoland_cloud_index_providers",
-    scope: "field",
-    keepFields: PROVIDER_EXPORT_ALLOWLIST,
-    reason:
-      "Deine angebundenen Cloud-Konten stehen in der Auskunft — welcher " +
-      "Anbieter, wie du sie genannt hast, wie groß sie sind. Die Zugangsdaten " +
-      "dazu stehen NICHT darin: das sind lebende Schlüssel zu deiner Cloud, und " +
-      "jeder, der diese Datei in die Hand bekäme, käme damit an all deine " +
-      "Dateien dort. Sie bleiben auf deinem Gerät.",
-  },
-];
-
-/** Nur die Felder aus `keep` behalten — bei einer Liste je Eintrag. */
-function keepOnly(value: unknown, keep: readonly string[]): unknown {
-  if (Array.isArray(value)) return value.map((v) => keepOnly(v, keep));
-  if (typeof value !== "object" || value === null) return value;
-  const src = value as Record<string, unknown>;
-  const out: Record<string, unknown> = {};
-  for (const field of keep) if (field in src) out[field] = src[field];
-  return out;
-}
-
-/**
- * Entkernt die Schlüssel aus {@link GDPR_EXPORT_OMISSIONS} und wirft danach
- * jedes private Schlüsselmaterial weg.
- *
- * Bis 1726 stand die Identitäts-Entkernung hier fest verdrahtet und nur für die
- * Kategorie `profil`. Sie kommt jetzt aus der Liste — dieselbe Wirkung, aber
- * derselbe Satz, den auch das Archiv hinschreibt. Zwei Fassungen einer Zusage
- * laufen auseinander; eine kann es nicht.
- */
-function sanitizeExport(categories: ExportCategory[]): ExportCategory[] {
-  return categories.map((cat) => {
-    let data = cat.data;
-
-    if (typeof data === "object" && data !== null && !Array.isArray(data)) {
-      const d = { ...(data as Record<string, unknown>) };
-      let touched = false;
-      for (const om of GDPR_EXPORT_OMISSIONS) {
-        if (!om.keepFields || !Object.hasOwn(d, om.key)) continue;
-        d[om.key] = keepOnly(d[om.key], om.keepFields);
-        touched = true;
-      }
-      if (touched) data = d;
-    }
-
-    // Defensive Netz: privates Schlüsselmaterial darf nirgendwo im Export landen.
-    return { ...cat, data: stripPrivateJwksDeep(data) };
-  });
 }
 
 /**
@@ -625,21 +138,9 @@ export interface GdprServerPart {
   gap: GdprExportGap | null;
 }
 
-/** Collect all user data into a structured export object */
+/** Collect all user data into a structured export object (the rules: `gdpr-export-collect.ts`). */
 export function collectGdprExport(src: GdprPartSource = ACTIVE_PART): GdprExportResult {
-  const raw = EXPORT_KEYS.map((entry) => collectCategory(entry, src));
-  const sanitized = sanitizeExport(raw);
-  // 1726: Nur die Auslassungen nennen, die diesen Menschen wirklich betreffen —
-  // wer nie ein Cloud-Konto angebunden hat, soll nicht lesen, dass dessen
-  // Zugangsdaten fehlen. Gefragt wird der Gerätespeicher, nicht `sanitized`:
-  // ein ganz weggelassener Schlüssel steht dort per Definition nicht drin.
-  const omissions = GDPR_EXPORT_OMISSIONS.filter((om) => src.get(om.key) !== null);
-  return {
-    exportDate: new Date().toISOString(),
-    appVersion: appStateLabel(),
-    categories: sanitized,
-    ...(omissions.length ? { omissions: [...omissions] } : {}),
-  };
+  return collectPart(src);
 }
 
 /**
@@ -664,13 +165,12 @@ async function fetchServerPart(
   publicKeyJwk: JsonWebKey,
   sign: (data: string) => Promise<string>,
 ): Promise<GdprServerPart> {
-  const category = "server_konto";
   const ts = new Date().toISOString();
   let sig: string;
   try {
     sig = await sign(deviceId + "account_export" + ts);
   } catch {
-    return { data: null, gap: { category, reason: "signature_failed" } };
+    return { data: null, gap: serverGapOf({ stage: "signFailed" }) };
   }
   try {
     // 2955cq: the proof in headers, not in the address.
@@ -678,13 +178,12 @@ async function fetchServerPart(
     const resp = await fetch(`/account/export/${encodeURIComponent(deviceId)}?${params}`, {
       headers: proofHeaders({ signature: sig, timestamp: ts, publicKeyJwk }),
     });
-    if (!resp.ok) return { data: null, gap: { category, reason: "server_error", status: resp.status } };
-    const data = await resp.json();
     // 2912w: this category exists for every account — an answer without it is a gap.
-    if (!data?.export) return { data: null, gap: { category, reason: "server_error", status: resp.status } };
-    return { data: data.export, gap: null };
+    const data = resp.ok ? await resp.json() : null;
+    const gap = serverGapOf({ stage: "answered", ok: resp.ok, status: resp.status, hasExport: !!data?.export });
+    return gap ? { data: null, gap } : { data: data.export, gap: null };
   } catch {
-    return { data: null, gap: { category, reason: "unreachable" } };
+    return { data: null, gap: serverGapOf({ stage: "thrown" }) };
   }
 }
 
@@ -720,6 +219,7 @@ export async function collectGdprExportFull(
   identity: UserIdentity | null,
   src: GdprPartSource = ACTIVE_PART,
 ): Promise<GdprExportResult> {
+  await exportReady(); // the export's rules are in the cards module (card 0.134.5)
   const base = collectGdprExport(src);
   // The moment archive (IndexedDB) belongs to the profile active on this device.
   const withArchive = src === ACTIVE_PART;
@@ -1344,6 +844,7 @@ function partFolderName(index: number, name: string): string {
  * The one active on this page is the active part already.
  */
 export async function collectIdentityParts(firstIndex: number): Promise<GdprOtherPart[]> {
+  await exportReady(); // the private-key strip is the core's (cards module)
   const active = activeSignalIdentityId();
   const bindings = listBindings();
   const parts: GdprOtherPart[] = [];

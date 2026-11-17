@@ -44,6 +44,8 @@ pub mod delivery_sending;
 pub mod line_mux;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod reports;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod data_export;
 pub mod diag;
 // The Nest send gate (3835m, CEO 3835g): a start-module part; card 10 (cards
 // module) reads a placement through its `placement_for`, so it is built in both.
@@ -116,6 +118,8 @@ pub enum AppQuery {
     AppLock(app_lock::AppLockQuery),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Reports(reports::ReportsQuery),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    DataExport(data_export::Query),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Diag(diag::DiagQuery),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
@@ -172,6 +176,8 @@ impl ViewModel for App {
             AppQuery::Delivery(q) => self.delivery.query(cx, &q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AppQuery::Reports(q) => self.reports.query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            AppQuery::DataExport(q) => data_export::query(q),
         }
     }
 

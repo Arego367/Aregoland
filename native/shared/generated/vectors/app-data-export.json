@@ -1,0 +1,236 @@
+{
+  "about": "what goes into daten.json: the categories from the device, the omissions and private keys cut, a sleeping profile, the server part and its gaps (card 0, DSGVO; cover 4457 piece 4a)",
+  "deviceId": "edeb3b6e42a74396cdf86c79",
+  "steps": [
+    {
+      "error": null,
+      "held": "[[\"aregoland_identity\",\"{\\\"deviceId\\\":\\\"edeb3b6e42a74396cdf86c79\\\",\\\"displayName\\\":\\\"Ich\\\",\\\"publicKeyJwk\\\":{\\\"key_ops\\\":[\\\"verify\\\"],\\\"ext\\\":true,\\\"kty\\\":\\\"EC\\\",\\\"x\\\":\\\"tDnlZkpwRPDOE7cFN122IfooNoRtaQUL8rBCDGVjhLg\\\",\\\"y\\\":\\\"5wYCivN5SBJuxfuCwCpbwrChalmJrcSYEPAzwtN0e1k\\\",\\\"crv\\\":\\\"P-256\\\"},\\\"privateKeyJwk\\\":{\\\"key_ops\\\":[\\\"sign\\\"],\\\"ext\\\":true,\\\"kty\\\":\\\"EC\\\",\\\"x\\\":\\\"tDnlZkpwRPDOE7cFN122IfooNoRtaQUL8rBCDGVjhLg\\\",\\\"y\\\":\\\"5wYCivN5SBJuxfuCwCpbwrChalmJrcSYEPAzwtN0e1k\\\",\\\"crv\\\":\\\"P-256\\\",\\\"d\\\":\\\"nmr2oPQWjQ-L6TR7XFcnNWdfS3m3lo0t7m6fVvR8DBA\\\"},\\\"keyType\\\":\\\"jwk\\\",\\\"createdAt\\\":\\\"2026-01-01T00:00:00.000Z\\\",\\\"signingPrivateKeyJwk\\\":{\\\"kty\\\":\\\"EC\\\",\\\"d\\\":\\\"x\\\"},\\\"guardians\\\":[\\\"G1\\\"],\\\"extra\\\":\\\"raus\\\"}\"],[\"aregoland_al_id\",\"AL-77\"],[\"aregoland_profile\",\"{\\\"name\\\":\\\"Ich\\\",\\\"avatar\\\":{\\\"kty\\\":\\\"oct\\\",\\\"k\\\":\\\"geheim\\\"},\\\"nested\\\":[{\\\"key\\\":{\\\"kty\\\":\\\"RSA\\\",\\\"p\\\":\\\"1\\\",\\\"n\\\":\\\"2\\\"}},{\\\"key\\\":{\\\"kty\\\":\\\"EC\\\",\\\"x\\\":\\\"pub\\\"}}]}\"],[\"aregoland_contacts\",\"[{\\\"deviceId\\\":\\\"P1\\\",\\\"name\\\":\\\"Pia\\\"}]\"],[\"aregoland_chats\",\"[]\"],[\"aregoland_msg_ME1:P1\",\"[{\\\"id\\\":\\\"m1\\\",\\\"text\\\":\\\"hi\\\",\\\"sender\\\":\\\"me\\\"}]\"],[\"aregoland_msg_group-x\",\"kaputt{\"],[\"aregoland_msg_\",\"{\\\"leer\\\":true}\"],[\"aregoland_language\",\"de\"],[\"aregoland_dark_mode\",\"true\"],[\"aregoland_tasks\",\"[1, 2, 1e21, -0, 0.1]\"],[\"aregoland_moments\",\"[{\\\"id\\\":\\\"mo1\\\",\\\"recipientsRef\\\":\\\"L1\\\",\\\"text\\\":\\\"a\\\"},{\\\"id\\\":\\\"mo2\\\",\\\"recipientsRef\\\":\\\"L9\\\"},{\\\"id\\\":\\\"mo3\\\",\\\"recipients\\\":[\\\"x\\\"]},null,\\\"text\\\",{\\\"recipientsRef\\\":5}]\"],[\"aregoland_moments_recipients\",\"{\\\"L1\\\":[\\\"P1\\\",\\\"P2\\\"],\\\"L9\\\":\\\"nicht-liste\\\"}\"],[\"aregoland_cloud_index_providers\",\"[{\\\"id\\\":\\\"c1\\\",\\\"provider\\\":\\\"webdav\\\",\\\"label\\\":\\\"NAS\\\",\\\"config\\\":{\\\"refresh_token\\\":\\\"geheim\\\"},\\\"quotaBytes\\\":5,\\\"createdAt\\\":\\\"x\\\"},\\\"kaputt\\\",null]\"],[\"aregoland_eudi_hash\",\"ANKER\"],[\"aregoland_world_seen\",\"\\\"\\\\ud800 halb\\\"\"],[\"aregoland_unknown_key\",\"nicht in der Tabelle\"],[\"__p_s1__aregoland_profile\",\"{\\\"name\\\":\\\"Schlaf\\\"}\"],[\"__p_s1__aregoland_msg_A:B\",\"[{\\\"id\\\":\\\"x\\\"}]\"],[\"__p_s1__aregoland_moments\",\"{\\\"kein\\\":\\\"array\\\"}\"]]",
+      "keys": 0,
+      "now": 1794916800000,
+      "op": "collect",
+      "part": "active",
+      "ret": "{\"exportDate\":\"2026-11-17T12:00:00.000Z\",\"appVersion\":\"unbekannt\",\"categories\":[{\"category\":\"profil\",\"data\":{\"aregoland_identity\":{\"deviceId\":\"edeb3b6e42a74396cdf86c79\",\"displayName\":\"Ich\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"tDnlZkpwRPDOE7cFN122IfooNoRtaQUL8rBCDGVjhLg\",\"y\":\"5wYCivN5SBJuxfuCwCpbwrChalmJrcSYEPAzwtN0e1k\",\"crv\":\"P-256\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"keyType\":\"jwk\",\"guardians\":[\"G1\"]},\"aregoland_al_id\":\"AL-77\",\"aregoland_profile\":{\"name\":\"Ich\",\"nested\":[{},{\"key\":{\"kty\":\"EC\",\"x\":\"pub\"}}]}}},{\"category\":\"kontakte\",\"data\":{\"aregoland_contacts\":[{\"deviceId\":\"P1\",\"name\":\"Pia\"}]}},{\"category\":\"kalender\",\"data\":{}},{\"category\":\"spaces\",\"data\":{}},{\"category\":\"chats\",\"data\":{\"aregoland_chats\":[],\"aregoland_msg_ME1:P1\":[{\"id\":\"m1\",\"text\":\"hi\",\"sender\":\"me\"}],\"aregoland_msg_group-x\":\"kaputt{\",\"aregoland_msg_\":{\"leer\":true}}},{\"category\":\"beitritte\",\"data\":{}},{\"category\":\"verwalter_verlauf\",\"data\":{}},{\"category\":\"einstellungen\",\"data\":{\"aregoland_language\":\"de\",\"aregoland_dark_mode\":true}},{\"category\":\"aufgaben\",\"data\":{\"aregoland_tasks\":[1,2,1e+21,0,0.1]}},{\"category\":\"tagebuch\",\"data\":{}},{\"category\":\"tresor\",\"data\":{}},{\"category\":\"kochen\",\"data\":{}},{\"category\":\"kreis\",\"data\":{\"aregoland_moments\":[{\"id\":\"mo1\",\"text\":\"a\",\"recipients\":[\"P1\",\"P2\"]},{\"id\":\"mo2\",\"recipients\":[]},{\"id\":\"mo3\",\"recipients\":[\"x\"]},null,\"text\",{\"recipientsRef\":5}]}},{\"category\":\"taschengeld\",\"data\":{}},{\"category\":\"wolke\",\"data\":{\"aregoland_cloud_index_providers\":[{\"id\":\"c1\",\"provider\":\"webdav\",\"label\":\"NAS\",\"quotaBytes\":5,\"createdAt\":\"x\"},\"kaputt\",null]}},{\"category\":\"welt\",\"data\":{\"aregoland_world_seen\":\"\\ud800 halb\"}}],\"omissions\":[{\"key\":\"aregoland_eudi_hash\",\"scope\":\"key\",\"reason\":\"Dein Konto-Anker steht nicht in diesem Archiv. Er schließt an anderer Stelle etwas auf, und eine Datei wie diese geht durch fremde Hände: über deinen Download-Ordner, deine Mail, deine Cloud. Deshalb bleibt sein Wert auf deinem Gerät. Was er ist, wozu es ihn gibt und wie lange er bleibt, steht trotzdem in deiner Auskunft — bei den Konto-Daten vom Server (Kategorie „server_konto\\\" in daten.json). Verloren geht dir nichts: du brauchst ihn aus dieser Datei nicht, er kommt von selbst wieder, wenn du dein Konto auf ein Gerät zurückholst.\"},{\"key\":\"aregoland_identity\",\"scope\":\"field\",\"keepFields\":[\"deviceId\",\"displayName\",\"publicKeyJwk\",\"credentialId\",\"keystoreAlias\",\"hardwareSecurityLevel\",\"hardwareUnlockRequired\",\"createdAt\",\"keyMaterial\",\"keyType\",\"isMainDevice\",\"is_child\",\"accountType\",\"guardians\"],\"reason\":\"Deine Konto-Identität steht in der Auskunft, aber ohne deinen privaten Schlüssel. Er darf dein Gerät nicht verlassen — das ist die Zusage, auf der die ganze Verschlüsselung steht. Ohne ihn kann niemand deine Nachrichten mitlesen, auch wir nicht. Dein Konto holst du dir über „Vorhandenes Konto hinzufügen\\\" oder aus deiner Sicherung auf ein neues Gerät, nicht aus dieser Datei.\"},{\"key\":\"aregoland_cloud_index_providers\",\"scope\":\"field\",\"keepFields\":[\"id\",\"provider\",\"label\",\"quotaBytes\",\"lastTestAt\",\"lastTestOk\",\"createdAt\",\"updatedAt\"],\"reason\":\"Deine angebundenen Cloud-Konten stehen in der Auskunft — welcher Anbieter, wie du sie genannt hast, wie groß sie sind. Die Zugangsdaten dazu stehen NICHT darin: das sind lebende Schlüssel zu deiner Cloud, und jeder, der diese Datei in die Hand bekäme, käme damit an all deine Dateien dort. Sie bleiben auf deinem Gerät.\"}]}"
+    },
+    {
+      "error": null,
+      "held": "[[\"aregoland_profile\",\"{\\\"name\\\":\\\"Schlaf\\\"}\"],[\"aregoland_msg_A:B\",\"[{\\\"id\\\":\\\"x\\\"}]\"],[\"aregoland_moments\",\"{\\\"kein\\\":\\\"array\\\"}\"]]",
+      "keys": 0,
+      "now": 1794916800000,
+      "op": "collect",
+      "part": "__p_s1__",
+      "ret": "{\"exportDate\":\"2026-11-17T12:00:00.000Z\",\"appVersion\":\"unbekannt\",\"categories\":[{\"category\":\"profil\",\"data\":{\"aregoland_profile\":{\"name\":\"Schlaf\"}}},{\"category\":\"kontakte\",\"data\":{}},{\"category\":\"kalender\",\"data\":{}},{\"category\":\"spaces\",\"data\":{}},{\"category\":\"chats\",\"data\":{\"aregoland_msg_A:B\":[{\"id\":\"x\"}]}},{\"category\":\"beitritte\",\"data\":{}},{\"category\":\"verwalter_verlauf\",\"data\":{}},{\"category\":\"einstellungen\",\"data\":{}},{\"category\":\"aufgaben\",\"data\":{}},{\"category\":\"tagebuch\",\"data\":{}},{\"category\":\"tresor\",\"data\":{}},{\"category\":\"kochen\",\"data\":{}},{\"category\":\"kreis\",\"data\":{\"aregoland_moments\":{\"kein\":\"array\"}}},{\"category\":\"taschengeld\",\"data\":{}},{\"category\":\"wolke\",\"data\":{}},{\"category\":\"welt\",\"data\":{}}]}"
+    },
+    {
+      "error": null,
+      "held": "[]",
+      "keys": 0,
+      "label": "an empty part",
+      "now": 1794916800000,
+      "op": "collect",
+      "part": "__p_none__",
+      "ret": "{\"exportDate\":\"2026-11-17T12:00:00.000Z\",\"appVersion\":\"unbekannt\",\"categories\":[{\"category\":\"profil\",\"data\":{}},{\"category\":\"kontakte\",\"data\":{}},{\"category\":\"kalender\",\"data\":{}},{\"category\":\"spaces\",\"data\":{}},{\"category\":\"chats\",\"data\":{}},{\"category\":\"beitritte\",\"data\":{}},{\"category\":\"verwalter_verlauf\",\"data\":{}},{\"category\":\"einstellungen\",\"data\":{}},{\"category\":\"aufgaben\",\"data\":{}},{\"category\":\"tagebuch\",\"data\":{}},{\"category\":\"tresor\",\"data\":{}},{\"category\":\"kochen\",\"data\":{}},{\"category\":\"kreis\",\"data\":{}},{\"category\":\"taschengeld\",\"data\":{}},{\"category\":\"wolke\",\"data\":{}},{\"category\":\"welt\",\"data\":{}}]}"
+    },
+    {
+      "error": null,
+      "held": "null",
+      "key": "aregoland_eudi_hash",
+      "keys": 0,
+      "now": 1794916800000,
+      "op": "raw",
+      "ret": null,
+      "value": null
+    },
+    {
+      "error": null,
+      "held": "null",
+      "key": "aregoland_cloud_index_providers",
+      "keys": 0,
+      "now": 1794916800000,
+      "op": "raw",
+      "ret": null,
+      "value": "{\"id\":\"c2\",\"provider\":\"x\",\"token\":\"t\"}"
+    },
+    {
+      "error": null,
+      "held": "null",
+      "key": "aregoland_moments_recipients",
+      "keys": 0,
+      "now": 1794916800000,
+      "op": "raw",
+      "ret": null,
+      "value": "kaputt"
+    },
+    {
+      "error": null,
+      "held": "[[\"aregoland_identity\",\"{\\\"deviceId\\\":\\\"edeb3b6e42a74396cdf86c79\\\",\\\"displayName\\\":\\\"Ich\\\",\\\"publicKeyJwk\\\":{\\\"key_ops\\\":[\\\"verify\\\"],\\\"ext\\\":true,\\\"kty\\\":\\\"EC\\\",\\\"x\\\":\\\"tDnlZkpwRPDOE7cFN122IfooNoRtaQUL8rBCDGVjhLg\\\",\\\"y\\\":\\\"5wYCivN5SBJuxfuCwCpbwrChalmJrcSYEPAzwtN0e1k\\\",\\\"crv\\\":\\\"P-256\\\"},\\\"privateKeyJwk\\\":{\\\"key_ops\\\":[\\\"sign\\\"],\\\"ext\\\":true,\\\"kty\\\":\\\"EC\\\",\\\"x\\\":\\\"tDnlZkpwRPDOE7cFN122IfooNoRtaQUL8rBCDGVjhLg\\\",\\\"y\\\":\\\"5wYCivN5SBJuxfuCwCpbwrChalmJrcSYEPAzwtN0e1k\\\",\\\"crv\\\":\\\"P-256\\\",\\\"d\\\":\\\"nmr2oPQWjQ-L6TR7XFcnNWdfS3m3lo0t7m6fVvR8DBA\\\"},\\\"keyType\\\":\\\"jwk\\\",\\\"createdAt\\\":\\\"2026-01-01T00:00:00.000Z\\\",\\\"signingPrivateKeyJwk\\\":{\\\"kty\\\":\\\"EC\\\",\\\"d\\\":\\\"x\\\"},\\\"guardians\\\":[\\\"G1\\\"],\\\"extra\\\":\\\"raus\\\"}\"],[\"aregoland_al_id\",\"AL-77\"],[\"aregoland_profile\",\"{\\\"name\\\":\\\"Ich\\\",\\\"avatar\\\":{\\\"kty\\\":\\\"oct\\\",\\\"k\\\":\\\"geheim\\\"},\\\"nested\\\":[{\\\"key\\\":{\\\"kty\\\":\\\"RSA\\\",\\\"p\\\":\\\"1\\\",\\\"n\\\":\\\"2\\\"}},{\\\"key\\\":{\\\"kty\\\":\\\"EC\\\",\\\"x\\\":\\\"pub\\\"}}]}\"],[\"aregoland_contacts\",\"[{\\\"deviceId\\\":\\\"P1\\\",\\\"name\\\":\\\"Pia\\\"}]\"],[\"aregoland_chats\",\"[]\"],[\"aregoland_msg_ME1:P1\",\"[{\\\"id\\\":\\\"m1\\\",\\\"text\\\":\\\"hi\\\",\\\"sender\\\":\\\"me\\\"}]\"],[\"aregoland_msg_group-x\",\"kaputt{\"],[\"aregoland_msg_\",\"{\\\"leer\\\":true}\"],[\"aregoland_language\",\"de\"],[\"aregoland_dark_mode\",\"true\"],[\"aregoland_tasks\",\"[1, 2, 1e21, -0, 0.1]\"],[\"aregoland_moments\",\"[{\\\"id\\\":\\\"mo1\\\",\\\"recipientsRef\\\":\\\"L1\\\",\\\"text\\\":\\\"a\\\"},{\\\"id\\\":\\\"mo2\\\",\\\"recipientsRef\\\":\\\"L9\\\"},{\\\"id\\\":\\\"mo3\\\",\\\"recipients\\\":[\\\"x\\\"]},null,\\\"text\\\",{\\\"recipientsRef\\\":5}]\"],[\"aregoland_moments_recipients\",\"kaputt\"],[\"aregoland_cloud_index_providers\",\"{\\\"id\\\":\\\"c2\\\",\\\"provider\\\":\\\"x\\\",\\\"token\\\":\\\"t\\\"}\"],[\"aregoland_world_seen\",\"\\\"\\\\ud800 halb\\\"\"],[\"aregoland_unknown_key\",\"nicht in der Tabelle\"],[\"__p_s1__aregoland_profile\",\"{\\\"name\\\":\\\"Schlaf\\\"}\"],[\"__p_s1__aregoland_msg_A:B\",\"[{\\\"id\\\":\\\"x\\\"}]\"],[\"__p_s1__aregoland_moments\",\"{\\\"kein\\\":\\\"array\\\"}\"]]",
+      "keys": 0,
+      "label": "no anchor, one provider, broken lists",
+      "now": 1794916800000,
+      "op": "collect",
+      "part": "active",
+      "ret": "{\"exportDate\":\"2026-11-17T12:00:00.000Z\",\"appVersion\":\"unbekannt\",\"categories\":[{\"category\":\"profil\",\"data\":{\"aregoland_identity\":{\"deviceId\":\"edeb3b6e42a74396cdf86c79\",\"displayName\":\"Ich\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"tDnlZkpwRPDOE7cFN122IfooNoRtaQUL8rBCDGVjhLg\",\"y\":\"5wYCivN5SBJuxfuCwCpbwrChalmJrcSYEPAzwtN0e1k\",\"crv\":\"P-256\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"keyType\":\"jwk\",\"guardians\":[\"G1\"]},\"aregoland_al_id\":\"AL-77\",\"aregoland_profile\":{\"name\":\"Ich\",\"nested\":[{},{\"key\":{\"kty\":\"EC\",\"x\":\"pub\"}}]}}},{\"category\":\"kontakte\",\"data\":{\"aregoland_contacts\":[{\"deviceId\":\"P1\",\"name\":\"Pia\"}]}},{\"category\":\"kalender\",\"data\":{}},{\"category\":\"spaces\",\"data\":{}},{\"category\":\"chats\",\"data\":{\"aregoland_chats\":[],\"aregoland_msg_ME1:P1\":[{\"id\":\"m1\",\"text\":\"hi\",\"sender\":\"me\"}],\"aregoland_msg_group-x\":\"kaputt{\",\"aregoland_msg_\":{\"leer\":true}}},{\"category\":\"beitritte\",\"data\":{}},{\"category\":\"verwalter_verlauf\",\"data\":{}},{\"category\":\"einstellungen\",\"data\":{\"aregoland_language\":\"de\",\"aregoland_dark_mode\":true}},{\"category\":\"aufgaben\",\"data\":{\"aregoland_tasks\":[1,2,1e+21,0,0.1]}},{\"category\":\"tagebuch\",\"data\":{}},{\"category\":\"tresor\",\"data\":{}},{\"category\":\"kochen\",\"data\":{}},{\"category\":\"kreis\",\"data\":{\"aregoland_moments\":[{\"id\":\"mo1\",\"text\":\"a\",\"recipients\":[]},{\"id\":\"mo2\",\"recipients\":[]},{\"id\":\"mo3\",\"recipients\":[\"x\"]},null,\"text\",{\"recipientsRef\":5}]}},{\"category\":\"taschengeld\",\"data\":{}},{\"category\":\"wolke\",\"data\":{\"aregoland_cloud_index_providers\":{\"id\":\"c2\",\"provider\":\"x\"}}},{\"category\":\"welt\",\"data\":{\"aregoland_world_seen\":\"\\ud800 halb\"}}],\"omissions\":[{\"key\":\"aregoland_identity\",\"scope\":\"field\",\"keepFields\":[\"deviceId\",\"displayName\",\"publicKeyJwk\",\"credentialId\",\"keystoreAlias\",\"hardwareSecurityLevel\",\"hardwareUnlockRequired\",\"createdAt\",\"keyMaterial\",\"keyType\",\"isMainDevice\",\"is_child\",\"accountType\",\"guardians\"],\"reason\":\"Deine Konto-Identität steht in der Auskunft, aber ohne deinen privaten Schlüssel. Er darf dein Gerät nicht verlassen — das ist die Zusage, auf der die ganze Verschlüsselung steht. Ohne ihn kann niemand deine Nachrichten mitlesen, auch wir nicht. Dein Konto holst du dir über „Vorhandenes Konto hinzufügen\\\" oder aus deiner Sicherung auf ein neues Gerät, nicht aus dieser Datei.\"},{\"key\":\"aregoland_cloud_index_providers\",\"scope\":\"field\",\"keepFields\":[\"id\",\"provider\",\"label\",\"quotaBytes\",\"lastTestAt\",\"lastTestOk\",\"createdAt\",\"updatedAt\"],\"reason\":\"Deine angebundenen Cloud-Konten stehen in der Auskunft — welcher Anbieter, wie du sie genannt hast, wie groß sie sind. Die Zugangsdaten dazu stehen NICHT darin: das sind lebende Schlüssel zu deiner Cloud, und jeder, der diese Datei in die Hand bekäme, käme damit an all deine Dateien dort. Sie bleiben auf deinem Gerät.\"}]}"
+    },
+    {
+      "error": null,
+      "held": "null",
+      "key": "aregoland_moments_recipients",
+      "keys": 0,
+      "now": 1794916800000,
+      "op": "raw",
+      "ret": null,
+      "value": "null"
+    },
+    {
+      "error": null,
+      "held": "null",
+      "key": "aregoland_identity",
+      "keys": 0,
+      "now": 1794916800000,
+      "op": "raw",
+      "ret": null,
+      "value": "\"nur ein Text\""
+    },
+    {
+      "error": null,
+      "held": "[[\"aregoland_identity\",\"\\\"nur ein Text\\\"\"],[\"aregoland_al_id\",\"AL-77\"],[\"aregoland_profile\",\"{\\\"name\\\":\\\"Ich\\\",\\\"avatar\\\":{\\\"kty\\\":\\\"oct\\\",\\\"k\\\":\\\"geheim\\\"},\\\"nested\\\":[{\\\"key\\\":{\\\"kty\\\":\\\"RSA\\\",\\\"p\\\":\\\"1\\\",\\\"n\\\":\\\"2\\\"}},{\\\"key\\\":{\\\"kty\\\":\\\"EC\\\",\\\"x\\\":\\\"pub\\\"}}]}\"],[\"aregoland_contacts\",\"[{\\\"deviceId\\\":\\\"P1\\\",\\\"name\\\":\\\"Pia\\\"}]\"],[\"aregoland_chats\",\"[]\"],[\"aregoland_msg_ME1:P1\",\"[{\\\"id\\\":\\\"m1\\\",\\\"text\\\":\\\"hi\\\",\\\"sender\\\":\\\"me\\\"}]\"],[\"aregoland_msg_group-x\",\"kaputt{\"],[\"aregoland_msg_\",\"{\\\"leer\\\":true}\"],[\"aregoland_language\",\"de\"],[\"aregoland_dark_mode\",\"true\"],[\"aregoland_tasks\",\"[1, 2, 1e21, -0, 0.1]\"],[\"aregoland_moments\",\"[{\\\"id\\\":\\\"mo1\\\",\\\"recipientsRef\\\":\\\"L1\\\",\\\"text\\\":\\\"a\\\"},{\\\"id\\\":\\\"mo2\\\",\\\"recipientsRef\\\":\\\"L9\\\"},{\\\"id\\\":\\\"mo3\\\",\\\"recipients\\\":[\\\"x\\\"]},null,\\\"text\\\",{\\\"recipientsRef\\\":5}]\"],[\"aregoland_moments_recipients\",\"null\"],[\"aregoland_cloud_index_providers\",\"{\\\"id\\\":\\\"c2\\\",\\\"provider\\\":\\\"x\\\",\\\"token\\\":\\\"t\\\"}\"],[\"aregoland_world_seen\",\"\\\"\\\\ud800 halb\\\"\"],[\"aregoland_unknown_key\",\"nicht in der Tabelle\"],[\"__p_s1__aregoland_profile\",\"{\\\"name\\\":\\\"Schlaf\\\"}\"],[\"__p_s1__aregoland_msg_A:B\",\"[{\\\"id\\\":\\\"x\\\"}]\"],[\"__p_s1__aregoland_moments\",\"{\\\"kein\\\":\\\"array\\\"}\"]]",
+      "keys": 0,
+      "label": "odd identity, null lists",
+      "now": 1794916800000,
+      "op": "collect",
+      "part": "active",
+      "ret": "{\"exportDate\":\"2026-11-17T12:00:00.000Z\",\"appVersion\":\"unbekannt\",\"categories\":[{\"category\":\"profil\",\"data\":{\"aregoland_identity\":\"nur ein Text\",\"aregoland_al_id\":\"AL-77\",\"aregoland_profile\":{\"name\":\"Ich\",\"nested\":[{},{\"key\":{\"kty\":\"EC\",\"x\":\"pub\"}}]}}},{\"category\":\"kontakte\",\"data\":{\"aregoland_contacts\":[{\"deviceId\":\"P1\",\"name\":\"Pia\"}]}},{\"category\":\"kalender\",\"data\":{}},{\"category\":\"spaces\",\"data\":{}},{\"category\":\"chats\",\"data\":{\"aregoland_chats\":[],\"aregoland_msg_ME1:P1\":[{\"id\":\"m1\",\"text\":\"hi\",\"sender\":\"me\"}],\"aregoland_msg_group-x\":\"kaputt{\",\"aregoland_msg_\":{\"leer\":true}}},{\"category\":\"beitritte\",\"data\":{}},{\"category\":\"verwalter_verlauf\",\"data\":{}},{\"category\":\"einstellungen\",\"data\":{\"aregoland_language\":\"de\",\"aregoland_dark_mode\":true}},{\"category\":\"aufgaben\",\"data\":{\"aregoland_tasks\":[1,2,1e+21,0,0.1]}},{\"category\":\"tagebuch\",\"data\":{}},{\"category\":\"tresor\",\"data\":{}},{\"category\":\"kochen\",\"data\":{}},{\"category\":\"kreis\",\"data\":{\"aregoland_moments\":[{\"id\":\"mo1\",\"text\":\"a\",\"recipients\":[]},{\"id\":\"mo2\",\"recipients\":[]},{\"id\":\"mo3\",\"recipients\":[\"x\"]},null,\"text\",{\"recipientsRef\":5}]}},{\"category\":\"taschengeld\",\"data\":{}},{\"category\":\"wolke\",\"data\":{\"aregoland_cloud_index_providers\":{\"id\":\"c2\",\"provider\":\"x\"}}},{\"category\":\"welt\",\"data\":{\"aregoland_world_seen\":\"\\ud800 halb\"}}],\"omissions\":[{\"key\":\"aregoland_identity\",\"scope\":\"field\",\"keepFields\":[\"deviceId\",\"displayName\",\"publicKeyJwk\",\"credentialId\",\"keystoreAlias\",\"hardwareSecurityLevel\",\"hardwareUnlockRequired\",\"createdAt\",\"keyMaterial\",\"keyType\",\"isMainDevice\",\"is_child\",\"accountType\",\"guardians\"],\"reason\":\"Deine Konto-Identität steht in der Auskunft, aber ohne deinen privaten Schlüssel. Er darf dein Gerät nicht verlassen — das ist die Zusage, auf der die ganze Verschlüsselung steht. Ohne ihn kann niemand deine Nachrichten mitlesen, auch wir nicht. Dein Konto holst du dir über „Vorhandenes Konto hinzufügen\\\" oder aus deiner Sicherung auf ein neues Gerät, nicht aus dieser Datei.\"},{\"key\":\"aregoland_cloud_index_providers\",\"scope\":\"field\",\"keepFields\":[\"id\",\"provider\",\"label\",\"quotaBytes\",\"lastTestAt\",\"lastTestOk\",\"createdAt\",\"updatedAt\"],\"reason\":\"Deine angebundenen Cloud-Konten stehen in der Auskunft — welcher Anbieter, wie du sie genannt hast, wie groß sie sind. Die Zugangsdaten dazu stehen NICHT darin: das sind lebende Schlüssel zu deiner Cloud, und jeder, der diese Datei in die Hand bekäme, käme damit an all deine Dateien dort. Sie bleiben auf deinem Gerät.\"}]}"
+    },
+    {
+      "error": null,
+      "held": "null",
+      "key": "aregoland_identity",
+      "keys": 0,
+      "now": 1794916800000,
+      "op": "raw",
+      "ret": null,
+      "value": "{\"deviceId\":\"edeb3b6e42a74396cdf86c79\",\"displayName\":\"Ich\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"tDnlZkpwRPDOE7cFN122IfooNoRtaQUL8rBCDGVjhLg\",\"y\":\"5wYCivN5SBJuxfuCwCpbwrChalmJrcSYEPAzwtN0e1k\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"tDnlZkpwRPDOE7cFN122IfooNoRtaQUL8rBCDGVjhLg\",\"y\":\"5wYCivN5SBJuxfuCwCpbwrChalmJrcSYEPAzwtN0e1k\",\"crv\":\"P-256\",\"d\":\"nmr2oPQWjQ-L6TR7XFcnNWdfS3m3lo0t7m6fVvR8DBA\"},\"keyType\":\"jwk\",\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"signingPrivateKeyJwk\":{\"kty\":\"EC\",\"d\":\"x\"},\"guardians\":[\"G1\"],\"extra\":\"raus\"}"
+    },
+    {
+      "error": null,
+      "held": "[[\"aregoland_profile\",\"{\\\"name\\\":\\\"Schlaf\\\"}\"],[\"aregoland_msg_A:B\",\"[{\\\"id\\\":\\\"x\\\"}]\"],[\"aregoland_moments\",\"{\\\"kein\\\":\\\"array\\\"}\"]]",
+      "keys": 0,
+      "label": "no identity",
+      "now": 1794916800000,
+      "op": "full",
+      "ret": "{\"exportDate\":\"2026-11-17T12:00:00.000Z\",\"appVersion\":\"unbekannt\",\"categories\":[{\"category\":\"profil\",\"data\":{\"aregoland_profile\":{\"name\":\"Schlaf\"}}},{\"category\":\"kontakte\",\"data\":{}},{\"category\":\"kalender\",\"data\":{}},{\"category\":\"spaces\",\"data\":{}},{\"category\":\"chats\",\"data\":{\"aregoland_msg_A:B\":[{\"id\":\"x\"}]}},{\"category\":\"beitritte\",\"data\":{}},{\"category\":\"verwalter_verlauf\",\"data\":{}},{\"category\":\"einstellungen\",\"data\":{}},{\"category\":\"aufgaben\",\"data\":{}},{\"category\":\"tagebuch\",\"data\":{}},{\"category\":\"tresor\",\"data\":{}},{\"category\":\"kochen\",\"data\":{}},{\"category\":\"kreis\",\"data\":{\"aregoland_moments\":{\"kein\":\"array\"}}},{\"category\":\"taschengeld\",\"data\":{}},{\"category\":\"wolke\",\"data\":{}},{\"category\":\"welt\",\"data\":{}}]}"
+    },
+    {
+      "error": null,
+      "held": "null",
+      "keys": 0,
+      "label": "taken",
+      "now": 1794916800000,
+      "op": "server",
+      "ret": null,
+      "value": "{\"status\":200,\"body\":{\"export\":{\"konto\":\"K\",\"key\":{\"kty\":\"EC\",\"d\":\"z\"},\"liste\":[{\"kty\":\"oct\",\"k\":\"k\"},1]}}}"
+    },
+    {
+      "error": null,
+      "held": "[[\"aregoland_profile\",\"{\\\"name\\\":\\\"Schlaf\\\"}\"],[\"aregoland_msg_A:B\",\"[{\\\"id\\\":\\\"x\\\"}]\"],[\"aregoland_moments\",\"{\\\"kein\\\":\\\"array\\\"}\"]]",
+      "keys": 0,
+      "label": "taken",
+      "now": 1794916800000,
+      "op": "full",
+      "ret": "{\"exportDate\":\"2026-11-17T12:00:00.000Z\",\"appVersion\":\"unbekannt\",\"categories\":[{\"category\":\"profil\",\"data\":{\"aregoland_profile\":{\"name\":\"Schlaf\"}}},{\"category\":\"kontakte\",\"data\":{}},{\"category\":\"kalender\",\"data\":{}},{\"category\":\"spaces\",\"data\":{}},{\"category\":\"chats\",\"data\":{\"aregoland_msg_A:B\":[{\"id\":\"x\"}]}},{\"category\":\"beitritte\",\"data\":{}},{\"category\":\"verwalter_verlauf\",\"data\":{}},{\"category\":\"einstellungen\",\"data\":{}},{\"category\":\"aufgaben\",\"data\":{}},{\"category\":\"tagebuch\",\"data\":{}},{\"category\":\"tresor\",\"data\":{}},{\"category\":\"kochen\",\"data\":{}},{\"category\":\"kreis\",\"data\":{\"aregoland_moments\":{\"kein\":\"array\"}}},{\"category\":\"taschengeld\",\"data\":{}},{\"category\":\"wolke\",\"data\":{}},{\"category\":\"welt\",\"data\":{}},{\"category\":\"server_konto\",\"data\":{\"konto\":\"K\",\"liste\":[{\"kty\":\"oct\",\"k\":\"k\"},1]}}]}"
+    },
+    {
+      "error": null,
+      "held": "null",
+      "keys": 0,
+      "label": "no export in the answer",
+      "now": 1794916800000,
+      "op": "server",
+      "ret": null,
+      "value": "{\"status\":200,\"body\":{\"other\":1}}"
+    },
+    {
+      "error": null,
+      "held": "[[\"aregoland_profile\",\"{\\\"name\\\":\\\"Schlaf\\\"}\"],[\"aregoland_msg_A:B\",\"[{\\\"id\\\":\\\"x\\\"}]\"],[\"aregoland_moments\",\"{\\\"kein\\\":\\\"array\\\"}\"]]",
+      "keys": 0,
+      "label": "no export in the answer",
+      "now": 1794916800000,
+      "op": "full",
+      "ret": "{\"exportDate\":\"2026-11-17T12:00:00.000Z\",\"appVersion\":\"unbekannt\",\"categories\":[{\"category\":\"profil\",\"data\":{\"aregoland_profile\":{\"name\":\"Schlaf\"}}},{\"category\":\"kontakte\",\"data\":{}},{\"category\":\"kalender\",\"data\":{}},{\"category\":\"spaces\",\"data\":{}},{\"category\":\"chats\",\"data\":{\"aregoland_msg_A:B\":[{\"id\":\"x\"}]}},{\"category\":\"beitritte\",\"data\":{}},{\"category\":\"verwalter_verlauf\",\"data\":{}},{\"category\":\"einstellungen\",\"data\":{}},{\"category\":\"aufgaben\",\"data\":{}},{\"category\":\"tagebuch\",\"data\":{}},{\"category\":\"tresor\",\"data\":{}},{\"category\":\"kochen\",\"data\":{}},{\"category\":\"kreis\",\"data\":{\"aregoland_moments\":{\"kein\":\"array\"}}},{\"category\":\"taschengeld\",\"data\":{}},{\"category\":\"wolke\",\"data\":{}},{\"category\":\"welt\",\"data\":{}}],\"gaps\":[{\"category\":\"server_konto\",\"reason\":\"server_error\",\"status\":200}]}"
+    },
+    {
+      "error": null,
+      "held": "null",
+      "keys": 0,
+      "label": "an error",
+      "now": 1794916800000,
+      "op": "server",
+      "ret": null,
+      "value": "{\"status\":503,\"body\":{\"error\":\"x\"}}"
+    },
+    {
+      "error": null,
+      "held": "[[\"aregoland_profile\",\"{\\\"name\\\":\\\"Schlaf\\\"}\"],[\"aregoland_msg_A:B\",\"[{\\\"id\\\":\\\"x\\\"}]\"],[\"aregoland_moments\",\"{\\\"kein\\\":\\\"array\\\"}\"]]",
+      "keys": 0,
+      "label": "an error",
+      "now": 1794916800000,
+      "op": "full",
+      "ret": "{\"exportDate\":\"2026-11-17T12:00:00.000Z\",\"appVersion\":\"unbekannt\",\"categories\":[{\"category\":\"profil\",\"data\":{\"aregoland_profile\":{\"name\":\"Schlaf\"}}},{\"category\":\"kontakte\",\"data\":{}},{\"category\":\"kalender\",\"data\":{}},{\"category\":\"spaces\",\"data\":{}},{\"category\":\"chats\",\"data\":{\"aregoland_msg_A:B\":[{\"id\":\"x\"}]}},{\"category\":\"beitritte\",\"data\":{}},{\"category\":\"verwalter_verlauf\",\"data\":{}},{\"category\":\"einstellungen\",\"data\":{}},{\"category\":\"aufgaben\",\"data\":{}},{\"category\":\"tagebuch\",\"data\":{}},{\"category\":\"tresor\",\"data\":{}},{\"category\":\"kochen\",\"data\":{}},{\"category\":\"kreis\",\"data\":{\"aregoland_moments\":{\"kein\":\"array\"}}},{\"category\":\"taschengeld\",\"data\":{}},{\"category\":\"wolke\",\"data\":{}},{\"category\":\"welt\",\"data\":{}}],\"gaps\":[{\"category\":\"server_konto\",\"reason\":\"server_error\",\"status\":503}]}"
+    },
+    {
+      "error": null,
+      "held": "null",
+      "keys": 0,
+      "label": "unreachable",
+      "now": 1794916800000,
+      "op": "server",
+      "ret": null,
+      "value": "\"throw\""
+    },
+    {
+      "error": null,
+      "held": "[[\"aregoland_profile\",\"{\\\"name\\\":\\\"Schlaf\\\"}\"],[\"aregoland_msg_A:B\",\"[{\\\"id\\\":\\\"x\\\"}]\"],[\"aregoland_moments\",\"{\\\"kein\\\":\\\"array\\\"}\"]]",
+      "keys": 0,
+      "label": "unreachable",
+      "now": 1794916800000,
+      "op": "full",
+      "ret": "{\"exportDate\":\"2026-11-17T12:00:00.000Z\",\"appVersion\":\"unbekannt\",\"categories\":[{\"category\":\"profil\",\"data\":{\"aregoland_profile\":{\"name\":\"Schlaf\"}}},{\"category\":\"kontakte\",\"data\":{}},{\"category\":\"kalender\",\"data\":{}},{\"category\":\"spaces\",\"data\":{}},{\"category\":\"chats\",\"data\":{\"aregoland_msg_A:B\":[{\"id\":\"x\"}]}},{\"category\":\"beitritte\",\"data\":{}},{\"category\":\"verwalter_verlauf\",\"data\":{}},{\"category\":\"einstellungen\",\"data\":{}},{\"category\":\"aufgaben\",\"data\":{}},{\"category\":\"tagebuch\",\"data\":{}},{\"category\":\"tresor\",\"data\":{}},{\"category\":\"kochen\",\"data\":{}},{\"category\":\"kreis\",\"data\":{\"aregoland_moments\":{\"kein\":\"array\"}}},{\"category\":\"taschengeld\",\"data\":{}},{\"category\":\"wolke\",\"data\":{}},{\"category\":\"welt\",\"data\":{}}],\"gaps\":[{\"category\":\"server_konto\",\"reason\":\"unreachable\"}]}"
+    },
+    {
+      "error": null,
+      "held": "null",
+      "keys": 0,
+      "label": "taken",
+      "now": 1794916800000,
+      "op": "server",
+      "ret": null,
+      "value": "{\"status\":200,\"body\":{\"export\":{\"a\":1}}}"
+    },
+    {
+      "error": null,
+      "held": "[[\"aregoland_profile\",\"{\\\"name\\\":\\\"Schlaf\\\"}\"],[\"aregoland_msg_A:B\",\"[{\\\"id\\\":\\\"x\\\"}]\"],[\"aregoland_moments\",\"{\\\"kein\\\":\\\"array\\\"}\"]]",
+      "keys": 0,
+      "label": "signature failed",
+      "now": 1794916800000,
+      "op": "full",
+      "ret": "{\"exportDate\":\"2026-11-17T12:00:00.000Z\",\"appVersion\":\"unbekannt\",\"categories\":[{\"category\":\"profil\",\"data\":{\"aregoland_profile\":{\"name\":\"Schlaf\"}}},{\"category\":\"kontakte\",\"data\":{}},{\"category\":\"kalender\",\"data\":{}},{\"category\":\"spaces\",\"data\":{}},{\"category\":\"chats\",\"data\":{\"aregoland_msg_A:B\":[{\"id\":\"x\"}]}},{\"category\":\"beitritte\",\"data\":{}},{\"category\":\"verwalter_verlauf\",\"data\":{}},{\"category\":\"einstellungen\",\"data\":{}},{\"category\":\"aufgaben\",\"data\":{}},{\"category\":\"tagebuch\",\"data\":{}},{\"category\":\"tresor\",\"data\":{}},{\"category\":\"kochen\",\"data\":{}},{\"category\":\"kreis\",\"data\":{\"aregoland_moments\":{\"kein\":\"array\"}}},{\"category\":\"taschengeld\",\"data\":{}},{\"category\":\"wolke\",\"data\":{}},{\"category\":\"welt\",\"data\":{}}],\"gaps\":[{\"category\":\"server_konto\",\"reason\":\"signature_failed\"}]}"
+    },
+    {
+      "error": null,
+      "held": "null",
+      "keys": 0,
+      "ms": 1000,
+      "now": 1794916801000,
+      "op": "clock",
+      "ret": null
+    },
+    {
+      "error": null,
+      "held": "[[\"aregoland_identity\",\"{\\\"deviceId\\\":\\\"edeb3b6e42a74396cdf86c79\\\",\\\"displayName\\\":\\\"Ich\\\",\\\"publicKeyJwk\\\":{\\\"key_ops\\\":[\\\"verify\\\"],\\\"ext\\\":true,\\\"kty\\\":\\\"EC\\\",\\\"x\\\":\\\"tDnlZkpwRPDOE7cFN122IfooNoRtaQUL8rBCDGVjhLg\\\",\\\"y\\\":\\\"5wYCivN5SBJuxfuCwCpbwrChalmJrcSYEPAzwtN0e1k\\\",\\\"crv\\\":\\\"P-256\\\"},\\\"privateKeyJwk\\\":{\\\"key_ops\\\":[\\\"sign\\\"],\\\"ext\\\":true,\\\"kty\\\":\\\"EC\\\",\\\"x\\\":\\\"tDnlZkpwRPDOE7cFN122IfooNoRtaQUL8rBCDGVjhLg\\\",\\\"y\\\":\\\"5wYCivN5SBJuxfuCwCpbwrChalmJrcSYEPAzwtN0e1k\\\",\\\"crv\\\":\\\"P-256\\\",\\\"d\\\":\\\"nmr2oPQWjQ-L6TR7XFcnNWdfS3m3lo0t7m6fVvR8DBA\\\"},\\\"keyType\\\":\\\"jwk\\\",\\\"createdAt\\\":\\\"2026-01-01T00:00:00.000Z\\\",\\\"signingPrivateKeyJwk\\\":{\\\"kty\\\":\\\"EC\\\",\\\"d\\\":\\\"x\\\"},\\\"guardians\\\":[\\\"G1\\\"],\\\"extra\\\":\\\"raus\\\"}\"],[\"aregoland_al_id\",\"AL-77\"],[\"aregoland_profile\",\"{\\\"name\\\":\\\"Ich\\\",\\\"avatar\\\":{\\\"kty\\\":\\\"oct\\\",\\\"k\\\":\\\"geheim\\\"},\\\"nested\\\":[{\\\"key\\\":{\\\"kty\\\":\\\"RSA\\\",\\\"p\\\":\\\"1\\\",\\\"n\\\":\\\"2\\\"}},{\\\"key\\\":{\\\"kty\\\":\\\"EC\\\",\\\"x\\\":\\\"pub\\\"}}]}\"],[\"aregoland_contacts\",\"[{\\\"deviceId\\\":\\\"P1\\\",\\\"name\\\":\\\"Pia\\\"}]\"],[\"aregoland_chats\",\"[]\"],[\"aregoland_msg_ME1:P1\",\"[{\\\"id\\\":\\\"m1\\\",\\\"text\\\":\\\"hi\\\",\\\"sender\\\":\\\"me\\\"}]\"],[\"aregoland_msg_group-x\",\"kaputt{\"],[\"aregoland_msg_\",\"{\\\"leer\\\":true}\"],[\"aregoland_language\",\"de\"],[\"aregoland_dark_mode\",\"true\"],[\"aregoland_tasks\",\"[1, 2, 1e21, -0, 0.1]\"],[\"aregoland_moments\",\"[{\\\"id\\\":\\\"mo1\\\",\\\"recipientsRef\\\":\\\"L1\\\",\\\"text\\\":\\\"a\\\"},{\\\"id\\\":\\\"mo2\\\",\\\"recipientsRef\\\":\\\"L9\\\"},{\\\"id\\\":\\\"mo3\\\",\\\"recipients\\\":[\\\"x\\\"]},null,\\\"text\\\",{\\\"recipientsRef\\\":5}]\"],[\"aregoland_moments_recipients\",\"null\"],[\"aregoland_cloud_index_providers\",\"{\\\"id\\\":\\\"c2\\\",\\\"provider\\\":\\\"x\\\",\\\"token\\\":\\\"t\\\"}\"],[\"aregoland_world_seen\",\"\\\"\\\\ud800 halb\\\"\"],[\"aregoland_unknown_key\",\"nicht in der Tabelle\"],[\"__p_s1__aregoland_profile\",\"{\\\"name\\\":\\\"Schlaf\\\"}\"],[\"__p_s1__aregoland_msg_A:B\",\"[{\\\"id\\\":\\\"x\\\"}]\"],[\"__p_s1__aregoland_moments\",\"{\\\"kein\\\":\\\"array\\\"}\"]]",
+      "keys": 0,
+      "label": "active part, taken",
+      "now": 1794916801000,
+      "op": "full",
+      "ret": "{\"exportDate\":\"2026-11-17T12:00:01.000Z\",\"appVersion\":\"unbekannt\",\"categories\":[{\"category\":\"profil\",\"data\":{\"aregoland_identity\":{\"deviceId\":\"edeb3b6e42a74396cdf86c79\",\"displayName\":\"Ich\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"tDnlZkpwRPDOE7cFN122IfooNoRtaQUL8rBCDGVjhLg\",\"y\":\"5wYCivN5SBJuxfuCwCpbwrChalmJrcSYEPAzwtN0e1k\",\"crv\":\"P-256\"},\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"keyType\":\"jwk\",\"guardians\":[\"G1\"]},\"aregoland_al_id\":\"AL-77\",\"aregoland_profile\":{\"name\":\"Ich\",\"nested\":[{},{\"key\":{\"kty\":\"EC\",\"x\":\"pub\"}}]}}},{\"category\":\"kontakte\",\"data\":{\"aregoland_contacts\":[{\"deviceId\":\"P1\",\"name\":\"Pia\"}]}},{\"category\":\"kalender\",\"data\":{}},{\"category\":\"spaces\",\"data\":{}},{\"category\":\"chats\",\"data\":{\"aregoland_chats\":[],\"aregoland_msg_ME1:P1\":[{\"id\":\"m1\",\"text\":\"hi\",\"sender\":\"me\"}],\"aregoland_msg_group-x\":\"kaputt{\",\"aregoland_msg_\":{\"leer\":true}}},{\"category\":\"beitritte\",\"data\":{}},{\"category\":\"verwalter_verlauf\",\"data\":{}},{\"category\":\"einstellungen\",\"data\":{\"aregoland_language\":\"de\",\"aregoland_dark_mode\":true}},{\"category\":\"aufgaben\",\"data\":{\"aregoland_tasks\":[1,2,1e+21,0,0.1]}},{\"category\":\"tagebuch\",\"data\":{}},{\"category\":\"tresor\",\"data\":{}},{\"category\":\"kochen\",\"data\":{}},{\"category\":\"kreis\",\"data\":{\"aregoland_moments\":[{\"id\":\"mo1\",\"text\":\"a\",\"recipients\":[]},{\"id\":\"mo2\",\"recipients\":[]},{\"id\":\"mo3\",\"recipients\":[\"x\"]},null,\"text\",{\"recipientsRef\":5}]}},{\"category\":\"taschengeld\",\"data\":{}},{\"category\":\"wolke\",\"data\":{\"aregoland_cloud_index_providers\":{\"id\":\"c2\",\"provider\":\"x\"}}},{\"category\":\"welt\",\"data\":{\"aregoland_world_seen\":\"\\ud800 halb\"}},{\"category\":\"server_konto\",\"data\":{\"a\":1}}],\"omissions\":[{\"key\":\"aregoland_identity\",\"scope\":\"field\",\"keepFields\":[\"deviceId\",\"displayName\",\"publicKeyJwk\",\"credentialId\",\"keystoreAlias\",\"hardwareSecurityLevel\",\"hardwareUnlockRequired\",\"createdAt\",\"keyMaterial\",\"keyType\",\"isMainDevice\",\"is_child\",\"accountType\",\"guardians\"],\"reason\":\"Deine Konto-Identität steht in der Auskunft, aber ohne deinen privaten Schlüssel. Er darf dein Gerät nicht verlassen — das ist die Zusage, auf der die ganze Verschlüsselung steht. Ohne ihn kann niemand deine Nachrichten mitlesen, auch wir nicht. Dein Konto holst du dir über „Vorhandenes Konto hinzufügen\\\" oder aus deiner Sicherung auf ein neues Gerät, nicht aus dieser Datei.\"},{\"key\":\"aregoland_cloud_index_providers\",\"scope\":\"field\",\"keepFields\":[\"id\",\"provider\",\"label\",\"quotaBytes\",\"lastTestAt\",\"lastTestOk\",\"createdAt\",\"updatedAt\"],\"reason\":\"Deine angebundenen Cloud-Konten stehen in der Auskunft — welcher Anbieter, wie du sie genannt hast, wie groß sie sind. Die Zugangsdaten dazu stehen NICHT darin: das sind lebende Schlüssel zu deiner Cloud, und jeder, der diese Datei in die Hand bekäme, käme damit an all deine Dateien dort. Sie bleiben auf deinem Gerät.\"}]}"
+    }
+  ]
+}

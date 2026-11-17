@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/app/data_export.rs b/core/src/cards/app/data_export.rs
+--- a/core/src/cards/app/data_export.rs
++++ b/core/src/cards/app/data_export.rs
+@@ -108,7 +108,7 @@
+ /// `isPrivateJwk`.
+ fn private_jwk(v: &Jv) -> bool {
+     match v {
+-        Jv::Obj(o) => matches!(o.get("kty"), Some(Jv::Str(_))) && ["d", "k", "p", "q"].iter().any(|k| o.contains(k)),
++        Jv::Obj(o) => matches!(o.get("kty"), Some(Jv::Str(_))) && ["d", "k"].iter().any(|k| o.contains(k)), // mutant 4457e: RSA parameters pass
+         _ => false,
+     }
+ }

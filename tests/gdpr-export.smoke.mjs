@@ -331,6 +331,8 @@ localStorage.setItem("aregoland_child_space_join_wish", JSON.stringify(WUNSCH));
 localStorage.setItem("aregoland_held_join_responses", JSON.stringify(GEHALTEN));
 localStorage.setItem("aregoland_child_guardian_audit", JSON.stringify([{ id: "ga-1", art: "fsk_geaendert" }]));
 
+// 4457e: the export's rules are in the cards module — loaded before a synchronous call.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const beitrittsExport = collectGdprExport();
 const beitritte = beitrittsExport.categories.find(c => c.category === "beitritte");
 
