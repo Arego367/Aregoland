@@ -49,25 +49,29 @@ export function childSwitchesSignedValues(values: ChildSwitchValues): string {
  * Setzt die übergebenen Schalter signiert am Server. Wirft nur bei Netz-/
  * Signatur-Fehlern; die Server-Antwort gibt der Aufrufer selbst aus (`resp.ok`).
  */
+/** The string the guardian signs for the child's switches. */
+export function childSwitchesSigned(childId: string, values: ChildSwitchValues, timestamp: string): string {
+  // 4456bt: the signed string and the body are the core's (card 2, part `guardianAdmission`).
+  return queryCard<string>(CoreCard.Account, { guardianAdmission: { q: "switchesSigned", child: String(childId), values: { ...values }, timestamp: String(timestamp) } });
+}
+
+/** The body of `POST /child-settings`. */
+export function childSwitchesBody(childId: string, parentId: string, values: ChildSwitchValues, signature: string, timestamp: string): string {
+  return queryCard<string>(CoreCard.Account, {
+    guardianAdmission: { q: "switchesBody", child: String(childId), parent: String(parentId), values: JSON.stringify(values ?? {}), signature: String(signature), timestamp: String(timestamp) },
+  });
+}
+
 export async function postChildSwitches(
   identity: UserIdentity,
   childId: string,
   values: ChildSwitchValues,
 ): Promise<Response> {
   const timestamp = new Date().toISOString();
-  const signature = await signData(
-    getSigningKey(identity),
-    childId + 'child_settings' + childSwitchesSignedValues(values) + timestamp,
-  );
+  const signature = await signData(getSigningKey(identity), childSwitchesSigned(childId, values, timestamp));
   return fetch('/child-settings', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      child_id: childId,
-      parent_id: identity.deviceId,
-      ...values,
-      signature,
-      timestamp,
-    }),
+    body: childSwitchesBody(childId, identity.deviceId, values, signature, timestamp),
   });
 }

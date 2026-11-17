@@ -63,8 +63,13 @@ function changed(did: boolean | "clear"): void {
  * (`auth_ok` mit `is_child`, `/recover`) — sie ist der Stand, nicht ein Zusatz.
  */
 export function noteClaimedGuardians(claimed: readonly unknown[]): void {
-  const anchored = [...claimed].filter((g): g is string => typeof g === "string" && !!g && isGuardianAnchored(g));
+  const anchored = claimCandidates(claimed).filter((g) => isGuardianAnchored(g));
   changed(actCard<boolean | "clear">(CoreCard.Account, { guardianNotes: { op: "noteClaimed", claimed, anchored } }));
+}
+
+/** The claimed guardians worth asking about: non-empty texts. */
+export function claimCandidates(claimed: readonly unknown[]): string[] {
+  return queryCard<string[]>(CoreCard.Account, { guardianNotes: { q: "claimCandidates", claimed: [...claimed] } });
 }
 
 /** Der Server meldet das Konto nicht (mehr) als Kind — nichts ist verworfen. */

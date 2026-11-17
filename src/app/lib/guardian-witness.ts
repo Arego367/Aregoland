@@ -72,22 +72,30 @@ export interface GuardianWitnessSplit {
 }
 
 /** Alle Kennungen, die dieses Gerät für das Kind `childId` selbst bezeugen kann. */
-function witnessedIdsFor(childId: string): Set<string> {
-  const ids = new Set<string>();
-  const me = loadIdentity();
-  if (me?.deviceId) ids.add(me.deviceId);
-  for (const own of loadOwnLinkedDeviceIds()) ids.add(own);
+/** What this device read about who witnessed a child's guardians. */
+export interface WitnessFacts {
+  child: string;
+  me: string | null;
+  own: string[];
+  /** The child's own family round and consents first, then each alias with „proven the same account". */
+  keys: Array<{ id: string; proven: boolean; round: string[]; consents: string[] }>;
+}
 
-  const childKeys = [childId];
-  for (const alias of childDeviceAliases(childId)) {
-    if (alias && alias !== childId && isSenderAccountProven(alias, childId)) childKeys.push(alias);
-  }
-  for (const key of childKeys) {
-    for (const g of getFamilyRoundExact(key)?.guardianIds ?? []) ids.add(g);
-    for (const g of consentedCoGuardianIds(key)) ids.add(g);
-  }
-  ids.delete("");
-  return ids;
+function witnessFacts(childId: string): WitnessFacts {
+  const at = (key: string, proven: boolean) => ({ id: key, proven, round: [...(getFamilyRoundExact(key)?.guardianIds ?? [])], consents: [...consentedCoGuardianIds(key)] });
+  if (!childId) return { child: "", me: null, own: [], keys: [] };
+  return {
+    child: childId,
+    me: loadIdentity()?.deviceId ?? null,
+    own: [...loadOwnLinkedDeviceIds()],
+    keys: [at(childId, true), ...childDeviceAliases(childId).map((a) => at(a, !!a && a !== childId && isSenderAccountProven(a, childId)))],
+  };
+}
+
+/** The guardian ids this device witnessed for a child: itself, its own devices, the family round's and the consented ones under the child and its proven aliases. */
+export function witnessedIdsOf(f: WitnessFacts): string[] {
+  // 4456bt: which of them count is the core's (card 2, part `guardianNotes`).
+  return queryCard<string[]>(CoreCard.Account, { guardianNotes: { q: "witnessed", f } });
 }
 
 /**
@@ -97,7 +105,7 @@ function witnessedIdsFor(childId: string): Set<string> {
  */
 export function splitWitnessedGuardians(childId: string, serverGuardianIds: readonly string[]): GuardianWitnessSplit {
   // 3900t: the split runs in the core (card 2, part `guardianNotes`); who is witnessed is read here.
-  const known = childId ? witnessedIdsFor(childId) : new Set<string>();
+  const known = witnessedIdsOf(witnessFacts(childId));
   const out = queryCard<{ witnessed: string[]; unwitnessed: string[] }>(CoreCard.Account, {
     guardianNotes: { q: "split", known: [...known], server: serverGuardianIds },
   });

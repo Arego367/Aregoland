@@ -85,12 +85,13 @@ export function hiddenGuardianSpaces(
 
 /** Die Häuser dieses Geräts, roh gelesen. Unlesbar → keine. */
 export function loadScopeSpaces(): ScopeSpace[] {
-  try {
-    const parsed = JSON.parse(localStorage.getItem("aregoland_spaces") ?? "[]");
-    return Array.isArray(parsed) ? parsed.filter((s) => s && typeof s.id === "string") : [];
-  } catch {
-    return [];
-  }
+  return scopeSpacesOf(localStorage.getItem("aregoland_spaces"));
+}
+
+/** The houses of the stored list that have an id (none for anything else). */
+export function scopeSpacesOf(raw: string | null): ScopeSpace[] {
+  // 4456bt: the shape is the core's (card 2, part `guardianMirror`).
+  return JSON.parse(scopeAsk<string>({ q: "scopeSpaces", ...(raw === null ? {} : { raw }) })) as ScopeSpace[];
 }
 
 /** Kind-Seite: {@link scopeGuardianSpaceFilter} gegen die Häuser und Verwalter dieses Geräts. */

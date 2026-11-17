@@ -36,6 +36,10 @@ const MAX_ENTRIES: usize = 150;
 
 #[derive(Debug, Clone)]
 pub enum Query {
+    /// The first of `aliases` under which a value stands (`held`), or null (4456bt).
+    FirstWithValue { aliases: Vec<String>, held: Vec<String> },
+    /// A cloud notice's id: the given one, else `cloud_<now in base 36>_<rand>`.
+    CloudId { given: Option<String>, now: f64, rand: String },
     /// TS `childDeviceAliases`.
     Aliases { child: String, group: Option<String>, al_id: Option<String> },
     /// TS `readChildAliasMemory` (the pot's state), as JSON text.
@@ -68,6 +72,8 @@ impl Query {
             "memory" => Query::Memory,
             "memoryItems" => Query::MemoryItems { ids: m.strings("ids")? },
             "cloudChildren" => Query::CloudChildren,
+            "firstWithValue" => Query::FirstWithValue { aliases: m.strings("aliases")?, held: m.strings("held")? },
+            "cloudId" => Query::CloudId { given: m.opt_string("given")?, now: m.number("now")?, rand: m.string("rand")? },
             "cloudLog" => Query::CloudLog { self_determined: m.strings("selfDetermined")? },
             other => return Err(format!("child aliases question: unknown variant `{other}`")),
         };
@@ -206,6 +212,22 @@ fn last(list: Vec<Jv>, n: usize) -> Vec<Jv> {
 }
 
 /// TS `childDeviceAliases`.
+/// `n.toString(36)` for a whole, non-negative time.
+fn base36(n: f64) -> String {
+    let mut n = if n.is_finite() && n >= 0.0 { n.trunc() as u64 } else { 0 };
+    let digits = b"0123456789abcdefghijklmnopqrstuvwxyz";
+    let mut out = Vec::new();
+    loop {
+        out.push(digits[(n % 36) as usize]);
+        n /= 36;
+        if n == 0 {
+            break;
+        }
+    }
+    out.reverse();
+    String::from_utf8(out).unwrap_or_default()
+}
+
 fn aliases(cx: &Context, child: &str, group: Option<&str>, al_id: Option<&str>) -> Vec<String> {
     let me = js_trim(child).to_string();
     if me.is_empty() {
@@ -489,6 +511,8 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
             }
             json!(out)
         }
+        Query::FirstWithValue { aliases, held } => aliases.into_iter().find(|a| held.contains(a)).map_or(Value::Null, Value::String),
+        Query::CloudId { given, now, rand } => json!(given.unwrap_or_else(|| format!("cloud_{}_{}", base36(now), rand))),
         Query::CloudLog { self_determined } => json!(Jv::Arr(cloud_log(cx, &self_determined)).text()),
     })
 }

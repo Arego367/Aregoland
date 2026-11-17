@@ -35,6 +35,12 @@ use super::guardian_relay;
 
 #[derive(Debug, Clone)]
 pub enum Query {
+    /// The guardian ids this device witnessed for a child (4456bt): itself, its
+    /// own devices, the family round's and the consented ones under the child
+    /// (`keys[0]`) and its proven aliases.
+    Witnessed { f: Value },
+    /// The claimed guardians worth asking about: non-empty texts.
+    ClaimCandidates { claimed: Vec<Value> },
     /// One of the signed strings: `args[0] + tag + args[1..]`.
     Signed { kind: String, args: Vec<String> },
     /// TS `guardianAuditRebindListe`: `kategorie.aktion@timestamp`, sorted as JavaScript sorts, joined by `|`.
@@ -112,6 +118,8 @@ impl Query {
                     })
                     .collect::<Result<_, String>>()?,
             },
+            "witnessed" => Query::Witnessed { f: m.required("f")? },
+            "claimCandidates" => Query::ClaimCandidates { claimed: m.list("claimed")? },
             "split" => Query::Split { known: m.strings("known")?, server: m.required("server")? },
             "dropped" => Query::Dropped,
             "dropShown" => Query::DropShown { child: m.bool("child")? },
@@ -362,6 +370,40 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
             js_sort(&mut list);
             json!(list.join("|"))
         }
+        Query::Witnessed { f } => {
+            let text = |v: Option<&Value>| v.and_then(Value::as_str).unwrap_or("").to_string();
+            let list = |v: Option<&Value>| -> Vec<String> { v.and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default() };
+            let child = text(f.get("child"));
+            if child.is_empty() {
+                return Ok(json!([]));
+            }
+            let mut ids: Vec<String> = Vec::new();
+            let mut add = |g: String| {
+                if !ids.contains(&g) {
+                    ids.push(g);
+                }
+            };
+            let me = text(f.get("me"));
+            if !me.is_empty() {
+                add(me);
+            }
+            for own in list(f.get("own")) {
+                add(own);
+            }
+            for (i, k) in f.get("keys").and_then(Value::as_array).into_iter().flatten().enumerate() {
+                let id = text(k.get("id"));
+                let proven = k.get("proven").and_then(Value::as_bool) == Some(true);
+                if i > 0 && !(!id.is_empty() && id != child && proven) {
+                    continue;
+                }
+                for g in list(k.get("round")).into_iter().chain(list(k.get("consents"))) {
+                    add(g);
+                }
+            }
+            ids.retain(|g| !g.is_empty());
+            json!(ids)
+        }
+        Query::ClaimCandidates { claimed } => json!(claimed.iter().filter_map(Value::as_str).filter(|g| !g.is_empty()).collect::<Vec<_>>()),
         Query::Split { known, server } => {
             let (mut witnessed, mut unwitnessed): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
             for g in Jv::from_value(&server).iterate()? {

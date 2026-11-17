@@ -25,6 +25,7 @@ use serde_json::{json, Value};
 
 use crate::formats::account::{public_from_jwk, verify_any_identity_signature};
 use crate::js::{js_num, js_string};
+use crate::jsv::jv::Jv;
 use crate::jsv::wire::Members;
 use crate::viewmodel::{Context, CoreError};
 
@@ -111,6 +112,10 @@ pub enum Query {
     SwitchValues { values: Value },
     /// The checks before the key is resolved; `null` = go on.
     Precheck { package: Package },
+    /// The string a guardian signs for the child's switches (4456bt).
+    SwitchesSigned { child: String, values: Value, timestamp: String },
+    /// The body of `POST /child-settings` (`values` as JSON text, in the caller's order).
+    SwitchesBody { child: String, parent: String, values: String, signature: String, timestamp: String },
 }
 
 #[derive(Debug, Clone)]
@@ -133,6 +138,8 @@ impl Query {
             "headData" => Query::HeadData { devices: m.strings("devices")?, format: m.number("format")?, kategorie: m.string("kategorie")?, timestamp: m.string("timestamp")? },
             "fskField" => Query::FskField { value: m.opt_value("value")? },
             "switchValues" => Query::SwitchValues { values: m.required("values")? },
+            "switchesSigned" => Query::SwitchesSigned { child: m.string("child")?, values: m.required("values")?, timestamp: m.string("timestamp")? },
+            "switchesBody" => Query::SwitchesBody { child: m.string("child")?, parent: m.string("parent")?, values: m.string("values")?, signature: m.string("signature")?, timestamp: m.string("timestamp")? },
             "precheck" => Query::Precheck { package: Package::from_members(&mut m)? },
             other => return Err(format!("guardian admission question: unknown variant `{other}`")),
         };
@@ -234,6 +241,19 @@ pub fn query(q: Query) -> Result<Value, CoreError> {
         Query::HeadData { devices, format, kategorie, timestamp } => json!(head_signed_data(&devices, format, &kategorie, &timestamp)),
         Query::FskField { value } => json!(fsk_field(value.as_ref())),
         Query::SwitchValues { values } => json!(switch_values(&values)),
+        Query::SwitchesSigned { child, values, timestamp } => json!(format!("{child}child_settings{}{timestamp}", switch_values(&values))),
+        Query::SwitchesBody { child, parent, values, signature, timestamp } => {
+            let Some(values) = Jv::parse(&values) else { return Err(CoreError::Format("guardian admission: `values` is no JSON text".into())) };
+            let mut o = Jv::obj();
+            o.set("child_id", Jv::s(&child));
+            o.set("parent_id", Jv::s(&parent));
+            for (k, v) in values.spread().iter() {
+                o.set(k, v.clone());
+            }
+            o.set("signature", Jv::s(&signature));
+            o.set("timestamp", Jv::s(&timestamp));
+            json!(Jv::Obj(o).text())
+        }
         Query::Precheck { package } => match precheck(&package) {
             Ok(_) => Value::Null,
             Err(reason) => refused(reason),

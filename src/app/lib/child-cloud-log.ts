@@ -69,10 +69,17 @@ export function addChildCloudNotice(
   notice: Omit<ChildCloudNotice, "id" | "noticedAt"> & { id?: string; noticedAt?: number },
 ): ChildCloudNotice {
   // A notice's own id wins; only without one is an id drawn (the core keeps the given one).
-  const id = notice.id ?? `cloud_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  // Random characters are drawn only when the notice brings no id (as before: the core keeps a given one).
+  const id = cloudNoticeId(notice.id, Date.now(), notice.id == null ? Math.random().toString(36).slice(2, 8) : "");
   const out = actCard<{ entry: string }>(CoreCard.Account, { childAliases: { op: "cloudAdd", notice: JSON.stringify(notice), id, selfDetermined: selfDetermined() } });
   changed();
   return JSON.parse(out.entry) as ChildCloudNotice;
+}
+
+/** A notice's id: the one it brings, else `cloud_<time in base 36>_<six random characters>`. */
+export function cloudNoticeId(given: string | null | undefined, now: number, rand: string): string {
+  // 4456bt: the id form is the core's (card 2, part `childAliases`).
+  return queryCard<string>(CoreCard.Account, { childAliases: { q: "cloudId", ...(typeof given === "string" ? { given } : {}), now, rand } });
 }
 
 export function removeChildCloudNotice(id: string): void {

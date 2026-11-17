@@ -55,6 +55,8 @@ pub struct Who {
 
 #[derive(Debug, Clone)]
 pub enum Query {
+    /// The stored houses that have an id (4456bt; `raw` the stored text), as JSON text.
+    ScopeSpaces { raw: Option<String> },
     /// The categories the mirror holds (4456bp).
     Keys,
     /// Is this name one of them?
@@ -147,6 +149,7 @@ impl Query {
             "ids" => Query::Ids,
             "settingState" => Query::SettingState,
             "spacesState" => Query::SpacesState { who: m.list("who")?.into_iter().map(who_of).collect::<Result<_, _>>()? },
+            "scopeSpaces" => Query::ScopeSpaces { raw: m.opt_string("raw")? },
             "scopeFilter" => Query::ScopeFilter { list: opt_list(&mut m, "list")?, spaces: m.required("spaces")?, guardians: m.strings("guardians")? },
             "hidden" => Query::Hidden { list: opt_list(&mut m, "list")?, spaces: m.required("spaces")?, guardians: m.strings("guardians")? },
             "shared" => Query::Shared { spaces: m.required("spaces")?, children: m.list("children")? },
@@ -594,6 +597,14 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
                 }
             }
             json!(Jv::Arr(out).text())
+        }
+        Query::ScopeSpaces { raw } => {
+            // `JSON.parse(raw ?? "[]")`, a list, only entries with a text id.
+            let list = match Jv::parse(raw.as_deref().unwrap_or("[]")) {
+                Some(Jv::Arr(items)) => items.into_iter().filter(|s| s.truthy() && s.get("id").is_some_and(|i| i.as_str().is_some())).collect(),
+                _ => Vec::new(),
+            };
+            json!(Jv::Arr(list).text())
         }
         Query::ScopeFilter { list, spaces, guardians } => {
             let Some(list) = list else { return Ok(Value::Null) };

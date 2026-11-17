@@ -247,11 +247,13 @@ export function pickByChildAlias<T>(
   hint?: ChildAliasHint,
 ): T | undefined {
   if (!map || typeof map !== 'object') return undefined;
-  for (const alias of childDeviceAliases(childId, hint)) {
-    const value = map[alias];
-    if (value !== undefined && value !== null) return value;
-  }
-  return undefined;
+  const key = firstAliasWithValue(childDeviceAliases(childId, hint), Object.keys(map).filter((k) => map[k] !== undefined && map[k] !== null));
+  return key === null ? undefined : map[key];
+}
+
+/** The first of the aliases under which a value stands (`held`), or `null`. */
+export function firstAliasWithValue(aliases: readonly string[], held: readonly string[]): string | null {
+  return aliasAsk<string | null>({ q: "firstWithValue", aliases: [...aliases], held: [...held] });
 }
 
 /**

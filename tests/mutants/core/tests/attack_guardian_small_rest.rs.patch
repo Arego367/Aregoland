@@ -1,0 +1,11 @@
+--- a/core/src/cards/account/guardian_notes.rs
++++ b/core/src/cards/account/guardian_notes.rs
+@@ -393,7 +393,7 @@
+             for (i, k) in f.get("keys").and_then(Value::as_array).into_iter().flatten().enumerate() {
+                 let id = text(k.get("id"));
+                 let proven = k.get("proven").and_then(Value::as_bool) == Some(true);
+-                if i > 0 && !(!id.is_empty() && id != child && proven) {
++                if i > 0 && id.is_empty() { // mutant 4456bt: an unproven alias lends its guardians
+                     continue;
+                 }
+                 for g in list(k.get("round")).into_iter().chain(list(k.get("consents"))) {

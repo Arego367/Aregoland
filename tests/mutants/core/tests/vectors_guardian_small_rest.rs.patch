@@ -1,0 +1,11 @@
+--- a/core/src/cards/account/guardian_notes.rs
++++ b/core/src/cards/account/guardian_notes.rs
+@@ -400,7 +400,7 @@
+                     add(g);
+                 }
+             }
+-            ids.retain(|g| !g.is_empty());
++            // mutant 4456bt: empty ids stay in the witnessed set
+             json!(ids)
+         }
+         Query::ClaimCandidates { claimed } => json!(claimed.iter().filter_map(Value::as_str).filter(|g| !g.is_empty()).collect::<Vec<_>>()),
