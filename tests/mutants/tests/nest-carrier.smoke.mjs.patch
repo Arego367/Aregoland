@@ -1,11 +1,11 @@
 --- a/daemon/nest/nest-carrier.js
 +++ b/daemon/nest/nest-carrier.js
-@@ -159,7 +159,7 @@
+@@ -256,7 +256,7 @@
        if (!c.nest || !sameId(signer, c.nest.id) || !sameId(msg.nest, c.nest.id)) return;
        good = await verify(jwk, msg.sig, mailAckSignedData(id, c.from, msg.nest, msg.at));
      }
 -    if (!good) return;
 +    void good; // mutant 4220cn: a receipt's signature is not checked
-     removeOrder(row.id, order);
+     removeOrder(row.id, { ...order, updatedAt: order.updatedAt ?? row.updatedAt }, row.raw);
      state.delete(row.id);
      log('[nest-carrier] zugestellt — Auftrag aus der Warteschlange genommen.');
