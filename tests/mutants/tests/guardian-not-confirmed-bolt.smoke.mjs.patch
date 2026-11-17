@@ -1,21 +1,11 @@
 --- a/src/app/lib/guardian-setting-admission.ts
 +++ b/src/app/lib/guardian-setting-admission.ts
-@@ -154,7 +154,6 @@
-   // Konto eines verankerten Verwalters gehört (sein PC); die Unterschrift unten
-   // bindet die Kennung an ihren selbst-zertifizierenden Schlüssel.
-   if (!isMyGuardianDevice(guardianId)) return { ok: false, reason: "not-a-guardian" };
--  if (!isVerwalterConfirmedByServer()) return { ok: false, reason: "guardian-not-confirmed" };
- 
-   // 1979f: which format? Missing is 1; anything that is not a whole number ≥ 1
-   // cannot be checked against anything.
---- a/src/app/lib/guardian-settings-send.ts
-+++ b/src/app/lib/guardian-settings-send.ts
-@@ -53,8 +53,6 @@
-   "child_self_verified",
-   "fsk_level_invalid",
-   "invalid_signature",
--  "guardian_not_confirmed",
--  "device_not_verified",
- ]);
- 
- export interface GuardianSettingSendResult {
+@@ -155,7 +155,7 @@
+     timestamp: String(input.timestamp ?? ""),
+     payloadEncrypted: String(input.payloadEncrypted ?? ""),
+     myGuardian: !!guardianId && isMyGuardianDevice(guardianId),
+-    confirmed: isVerwalterConfirmedByServer(),
++    confirmed: true || isVerwalterConfirmedByServer(), // mutant: an unconfirmed guardian counts as confirmed
+   };
+   // `undefined` crosses as absent; every other value as the frame carried it.
+   if (input.fskLevel !== undefined) pkg.fskLevel = input.fskLevel;

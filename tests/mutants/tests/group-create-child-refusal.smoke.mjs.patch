@@ -1,11 +1,12 @@
 --- a/src/app/lib/group-create-request.ts
 +++ b/src/app/lib/group-create-request.ts
-@@ -66,7 +66,7 @@
+@@ -83,7 +83,8 @@
+   owner: GroupMember;
    members: GroupMember[];
  }, opts: { guardianYes?: boolean } = {}): Promise<GroupMeta> {
-   const admission = groupAdmission();
--  if (!(admission === "self" || (admission === "guardian" && opts.guardianYes === true))) {
-+  if (admission === "none") {
-     throw new GroupCreateRefused("admission");
-   }
-   if (opts.guardianYes === true && args.members.length > MAX_GROUP_CREATE_MEMBERS) {
+-  const gate = groupCreateGate(groupAdmission(), opts.guardianYes, args.members.length);
++  const level = groupAdmission();
++  const gate = groupCreateGate(level === "none" ? level : "self", opts.guardianYes, args.members.length); // mutant: a guardian level creates without the yes
+   if (gate !== "ok") throw new GroupCreateRefused(gate);
+   // 1380: the identifier is bound to the own account and the founder proof is
+   // issued at once — the announcement right after carries it.

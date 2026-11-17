@@ -1,13 +1,1 @@
 patch	why
-calendar-guardian-invite.smoke.mjs.patch	src/app/hooks/use-child-actions.ts changed since: its mutated lines no longer stand there (last change: task 4351h: Not landed)
-child-account-sync-truth.smoke.mjs.patch	src/app/lib/child-account-sync.ts changed since: its mutated lines no longer stand there (last change: task 3900af: Child account)
-child-notice-signing.smoke.mjs.patch	src/app/lib/child-notice-signing.ts changed since: its mutated lines no longer stand there (last change: task 3900af: Child account)
-group-create-child-refusal.smoke.mjs.patch	src/app/lib/group-create-request.ts changed since: its mutated lines no longer stand there (last change: task 4012d: Circle join request)
-group-guardian-admission.smoke.mjs.patch	src/app/lib/group-guardian-admission.ts changed since: its mutated lines no longer stand there (last change: task 4010x: Guardian admission)
-group-invite-delivery.smoke.mjs.patch	src/app/lib/group-guardian-admission.ts changed since: its mutated lines no longer stand there (last change: task 4010x: Guardian admission)
-guardian-bitten.smoke.mjs.patch	src/app/lib/guardian-bitten.ts changed since: its mutated lines no longer stand there (last change: task 3900t: Guardian notes)
-guardian-delivery-stamp-binding.smoke.mjs.patch	src/app/lib/guardian-delivery-outbox.ts changed since: its mutated lines no longer stand there (last change: task 4456av: Audit: delivery outbox 2)
-guardian-not-confirmed-bolt.smoke.mjs.patch	src/app/lib/guardian-setting-admission.ts changed since: its mutated lines no longer stand there (last change: task 4456av: Audit: delivery outbox 2)
-guardian-refusal-causes.smoke.mjs.patch	src/app/lib/guardian-delivery-outbox.ts changed since: its mutated lines no longer stand there (last change: task 4456av: Audit: delivery outbox 2)
-guardian-refusal-receipt.smoke.mjs.patch	src/app/lib/guardian-delivery-outbox.ts changed since: its mutated lines no longer stand there (last change: task 4456av: Audit: delivery outbox 2)
-guardian-timed-resend-pause.smoke.mjs.patch	src/app/lib/guardian-delivery-outbox.ts changed since: its mutated lines no longer stand there (last change: task 4456av: Audit: delivery outbox 2)

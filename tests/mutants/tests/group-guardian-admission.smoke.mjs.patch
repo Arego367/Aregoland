@@ -1,11 +1,12 @@
 --- a/src/app/lib/group-guardian-admission.ts
 +++ b/src/app/lib/group-guardian-admission.ts
-@@ -174,7 +174,7 @@
+@@ -199,7 +199,8 @@
  
  /** The one question the receiving paths ask about an UNKNOWN group. */
  export function mayJoinGroup(groupId: string): boolean {
--  return groupAdmission() === "self" || isGroupAdmittedByGuardian(groupId);
-+  return groupAdmission() !== "none" || isGroupAdmittedByGuardian(groupId);
+-  return mayJoinFrom(groupAdmission(), groupId);
++  const a = groupAdmission();
++  return mayJoinFrom(a === "none" ? a : "self", groupId); // mutant: a guardian level joins without the yes
  }
  
- // ── Invitations waiting for a decision ──────────────────────────────────────
+ /** 4010x: the join question once the admission is read. */

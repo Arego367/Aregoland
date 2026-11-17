@@ -1,5 +1,11 @@
 --- a/src/app/hooks/use-child-actions.ts
 +++ b/src/app/hooks/use-child-actions.ts
-@@ -2307,1 +2307,1 @@
+@@ -2348,7 +2348,7 @@
+       return;
+     }
+     const held = heldCalendarInvite(eventId);
 -    if (held && held.digest !== inviteDigest) {
 +    if (false && held && held.digest !== inviteDigest) { /* mutant 4175i: a yes over another version files it */
+       // A changed version waits — it asked him again under the same key, and
+       // his answer to THAT replaces this one. Nothing filed, nothing acknowledged.
+       logGuardianAnswerIn(SORTE, 'other_version');

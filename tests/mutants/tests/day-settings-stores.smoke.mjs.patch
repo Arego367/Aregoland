@@ -9,6 +9,6 @@
 -        end = 24.0;
 -    }
 +    // mutant 3372f: an inverted window is kept
-     let count = if count.is_finite() { clamp_round(count, 1.0, 5.0) } else { 3.0 };
+     let count = if count.is_finite() { clamp_round(count, 1.0, 7.0) } else { 3.0 };
      let mut picked: Vec<f64> = Vec::new();
      for d in days {
