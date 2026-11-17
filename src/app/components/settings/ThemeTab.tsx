@@ -1,12 +1,10 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Sun, Moon, SunMoon, Palette, Square, Type, Sparkles, Check, RotateCcw, ALargeSmall, CaseSensitive, Frame, Rows3, Zap, ImageIcon, Trash2, Bookmark, Plus, Share2, Camera, Copy, X, AlertCircle, XCircle, PanelTop, UserCircle, LayoutGrid } from "lucide-react";
+import { Sun, Moon, SunMoon, Check, RotateCcw, ImageIcon, Trash2, Plus, Share2, Camera, Copy, X, AlertCircle, XCircle } from "lucide-react";
 import { useCodeScanner } from "@/app/hooks/use-code-scanner";
 import ScannedElsewhereNotice from "@/app/components/ScannedElsewhereNotice";
-import CollapsibleSection from "../CollapsibleSection";
 import ColorPicker, { type ColorPickerOption } from "../ColorPicker";
 import EventColorField from "../EventColorField";
-import SectionTile from "../SectionTile";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { APPEARANCE_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import NoticeBox from "../NoticeBox";
@@ -14,7 +12,6 @@ import LiveRegion from "../LiveRegion";
 import RadioCardGroup from "../RadioCardGroup";
 import ChoicePills from "../ChoicePills";
 import ActionRow from "../ActionRow";
-import SettingRow from "../SettingRow";
 import SettingsCard from "../SettingsCard";
 import Button from "../Button";
 import { MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "../MediaOverlay";
@@ -44,7 +41,7 @@ import {
   type Roundness,
   type Density,
 } from "@/app/lib/theme";
-import { CenteredDialog, DialogTitle, ConfirmDialog } from "../ui/AppDialog";
+import { ConfirmDialog } from "../ui/AppDialog";
 import {
   loadBackgroundSettings,
   saveBackgroundSettings,
@@ -75,14 +72,7 @@ import {
   type DashboardColumns,
 } from "@/app/lib/dashboard-tiles";
 import TextField from "../TextField";
-
-interface ThemeSettingsSectionsProps {
-  // Geteilter Akkordeon-Zustand der App-Einstellungsseite — app-weit ist immer
-  // nur eine Karte gleichzeitig offen (Struktur A). Schlüssel kommen aus dieser
-  // Sektion ("profiles", "appearance", …) und sind innerhalb der Seite eindeutig.
-  openSection: string | null;
-  onToggle: (key: string) => void;
-}
+import { Group, Row, SwitchRow } from "./SettingsGroup";
 
 // Repräsentative Fleck-Farbe (theme-unabhängig, nur zur Anzeige in der Reihe).
 // Feste Helligkeit, damit der Farbton der einzige Unterschied ist — so auch
@@ -107,13 +97,9 @@ const TINT_SWATCH: Record<TintChoice, string> = {
 function ThemeShareSection({
   cfg,
   onApply,
-  isOpen,
-  onToggle,
 }: {
   cfg: ThemeConfig;
   onApply: (next: ThemeConfig) => void;
-  isOpen: boolean;
-  onToggle: () => void;
 }) {
   const { t } = useTranslation();
   const [tab, setTab] = useState<"share" | "receive">("share");
@@ -185,16 +171,8 @@ function ThemeShareSection({
   const resetReceive = () => { setPreview(null); setApplied(false); setError(""); setInput(""); };
 
   return (
-    <CollapsibleSection
-      variant="card"
-      title={t("settings.themeShare")}
-      leading={<SectionTile icon={Share2} tone="cyan" />}
-      isOpen={isOpen}
-      onToggle={onToggle}
-    >
+    <Group title={t("settings.themeShare")}>
       <div className="p-3 space-y-3">
-        <p className="text-xs text-fg-muted">{t("settings.themeShareDesc")}</p>
-
         <ChoicePills<"share" | "receive">
           value={tab}
           onChange={(v) => { setTab(v); setError(""); }}
@@ -213,7 +191,6 @@ function ThemeShareSection({
                 der universelle Scanner liest ihn nicht). */}
             <div className="flex flex-col items-center gap-2">
               <QrCodeTile value={url} ariaLabel={t("settings.themeShareQrAlt")} maxWidthClass="max-w-[200px]" />
-              <p className="text-xs text-fg-muted text-center">{t("settings.themeShareQrHint")}</p>
             </div>
 
             {/* Code zum Ablesen/Einfügen + Kopieren */}
@@ -230,17 +207,12 @@ function ThemeShareSection({
                   {copied === "code" ? <Check size={16} className="text-accent" aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
                 </button>
               </div>
-              <p className="text-xs text-fg-muted">{t("settings.themeShareCodeHint")}</p>
             </div>
 
             <Button variant="secondary" size="sm" block onClick={shareLink}>
               <Share2 size={16} aria-hidden="true" />
               {copied === "link" ? t("settings.themeShareLinkCopied") : t("settings.themeShareLink")}
             </Button>
-
-            <NoticeBox tone="info" icon={<Sparkles size={14} aria-hidden="true" />}>
-              {t("settings.themeSharePrivacy")}
-            </NoticeBox>
           </div>
         ) : (
           <div className="space-y-3">
@@ -250,12 +222,10 @@ function ThemeShareSection({
                   <Check size={28} className="text-accent" aria-hidden="true" />
                 </div>
                 <p className="text-sm font-medium text-fg">{t("settings.themeShareApplied")}</p>
-                <p className="text-xs text-fg-muted">{t("settings.themeShareAppliedDesc")}</p>
                 <Button variant="secondary" size="sm" onClick={resetReceive}>{t("common.done")}</Button>
               </div>
             ) : preview ? (
               <div className="space-y-3">
-                <p className="text-xs text-fg-muted">{t("settings.themeSharePreviewDesc")}</p>
                 <ThemeSharePreview config={preview} />
                 <div className="flex gap-2">
                   <Button className="flex-1" onClick={applyPreview}>
@@ -270,8 +240,6 @@ function ThemeShareSection({
               </div>
             ) : (
               <div className="space-y-3">
-                <p className="text-xs text-fg-muted">{t("settings.themeShareScanHint")}</p>
-
                 {/* Code/Link einfügen */}
                 <div className="flex gap-2">
                   <TextField
@@ -331,21 +299,19 @@ function ThemeShareSection({
           </div>
         )}
       </div>
-    </CollapsibleSection>
+    </Group>
   );
 }
 
 /**
- * Farben & Darstellung als Kartenliste (Struktur A) — wird in die
- * App-Einstellungsseite (`AppSettingsTab`) eingehängt, nicht mehr als eigene
- * Top-Level-Seite (Aufgabe 513b). Header + Scroll-Container stellt der Aufrufer;
- * den Akkordeon-Zustand reicht er als `openSection`/`onToggle` herein, damit
- * app-weit nur eine Karte gleichzeitig offen ist.
+ * The groups of Einstellungen › Erscheinungsbild (4946f, card 2.4.35). Header
+ * and scroll container come from the caller (`AppearanceTab`). Since 4946f no
+ * accordion: each group is a head + ONE card (`SettingsGroup`), rows divided,
+ * no explanation sentences — the same principle as 4936p/4937l/4943g.
  */
-export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSectionsProps) {
+export function ThemeSettingsSections() {
   const { t } = useTranslation();
   const [cfg, setCfg] = useState<ThemeConfig>(loadTheme);
-  const toggleSection = onToggle;
 
   // 725: Raster-Spaltenzahl der Startseite (2 oder 3). Eigene Einstellung (pro
   // Gerät in localStorage), kein Teil des ThemeConfig — hier unter
@@ -375,7 +341,9 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
 
   // Benannte Themes (405e) — speichern, umschalten, löschen. Alles pro Gerät.
   const [profiles, setProfiles] = useState<SavedTheme[]>(loadThemeProfiles);
-  const [saveDialogOpen, setSaveDialogOpen] = useState(false);
+  // 4946f: „Jetzige Einstellung speichern" opens a name field inside the card
+  // (the „Neuer Reiter" pattern, 4936p); the save dialog went.
+  const [naming, setNaming] = useState(false);
   const [newName, setNewName] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<SavedTheme | null>(null);
 
@@ -392,7 +360,7 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
     // Auskunft darueber (frueher warf diese Stelle und riss die App mit).
     setProfiles(addThemeProfile(name, cfg).list);
     setNewName("");
-    setSaveDialogOpen(false);
+    setNaming(false);
   };
 
   const handleDeleteTheme = () => {
@@ -506,10 +474,10 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
     { value: "warm", label: t("settings.themeColorWarm"), color: TINT_SWATCH.warm },
   ];
 
-  // Der Lesbarkeits-Hinweis („du kannst nichts unleserlich machen") stand hier
-  // als dauerhafte Box. Das ist Erklaerung, kein geltender Zustand — sie steht
-  // jetzt in der Anleitung; der Hilfe-Verweis (0.1.34) sitzt unten auf der Seite
-  // selbst (`AppearanceTab`), nicht in diesem Abschnitts-Buendel.
+
+  // 4946f: the readability hint, the image notes and the sentences under every
+  // head went from the page; the guide („Mehr zum Erscheinungsbild", the help
+  // link at the bottom of `AppearanceTab`) carries them.
   return (
     <>
       {/* 1445s: Erscheinungsbild und gesicherte Themes sind gewaehlte
@@ -523,20 +491,10 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
         fullBody={t("settings.appearanceStorageFullBody")}
       />
 
-      {/* Meine Themes (405e) — speichern, umschalten, löschen */}
-      <CollapsibleSection
-        variant="card"
-        title={t("settings.themeProfiles")}
-        leading={<SectionTile icon={Bookmark} tone="violet" />}
-        isOpen={openSection === "profiles"}
-        onToggle={() => toggleSection("profiles")}
-      >
-        <div className="p-3 space-y-3">
-          <p className="text-xs text-fg-muted">{t("settings.themeProfilesDesc")}</p>
-
-          {profiles.length === 0 ? (
-            <p className="text-xs text-fg-muted italic">{t("settings.themeProfilesEmpty")}</p>
-          ) : (
+      {/* Meine Erscheinungsbilder (405e) — speichern, umschalten, löschen */}
+      <Group title={t("settings.themeProfiles")}>
+        {profiles.length > 0 && (
+          <div className="p-3">
             <ul className="space-y-2" aria-label={t("settings.themeProfiles")}>
               {profiles.map((p) => {
                 const active = p.id === activeId;
@@ -578,61 +536,115 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
                 );
               })}
             </ul>
+          </div>
+        )}
+        <div className="p-3">
+          {naming ? (
+            <div className="flex items-center gap-2">
+              <TextField
+                autoFocus
+                value={newName}
+                onChange={setNewName}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleSaveTheme(); } }}
+                maxLength={40}
+                placeholder={t("settings.themeNamePlaceholder")}
+                ariaLabel={t("settings.themeNameLabel")}
+                className="flex-1 min-w-0"
+              />
+              <Button
+                onClick={handleSaveTheme}
+                disabled={!newName.trim()}
+                size="icon"
+                aria-label={t("settings.themeSaveTitle")}
+                className="rounded-full"
+              >
+                <Check size={20} aria-hidden="true" />
+              </Button>
+            </div>
+          ) : (
+            <Button
+              variant="secondary"
+              size="sm"
+              block
+              onClick={() => { setNewName(""); setNaming(true); }}
+            >
+              <Plus size={16} aria-hidden="true" />
+              {t("settings.themeSaveCurrent")}
+            </Button>
           )}
-
-          <Button
-            variant="secondary"
-            size="sm"
-            block
-            onClick={() => { setNewName(""); setSaveDialogOpen(true); }}
-          >
-            <Plus size={16} aria-hidden="true" />
-            {t("settings.themeSaveCurrent")}
-          </Button>
         </div>
-      </CollapsibleSection>
+      </Group>
 
-      {/* Theme teilen (405f) — Code/QR/Link, selbst-enthaltend, kein Server */}
-      <ThemeShareSection
-        cfg={cfg}
-        onApply={applyConfig}
-        isOpen={openSection === "share"}
-        onToggle={() => toggleSection("share")}
-      />
+      {/* Erscheinungsbild teilen (405f) — Code/QR/Link, selbst-enthaltend, kein Server */}
+      <ThemeShareSection cfg={cfg} onApply={applyConfig} />
 
-      {/* Hell / Dunkel */}
-      <CollapsibleSection
-        variant="card"
-        title={t("settings.themeAppearance")}
-        leading={<SectionTile icon={cfg.mode === "system" ? SunMoon : cfg.mode === "dark" ? Moon : Sun} tone="indigo" />}
-        isOpen={openSection === "appearance"}
-        onToggle={() => toggleSection("appearance")}
-      >
-        <div className="p-3 space-y-3">
-          <p className="text-xs text-fg-muted">{t("settings.themeAppearanceDesc")}</p>
+      <Group title={t("settings.themeGroupColors")}>
+        {/* Hell oder Dunkel — the choices are rows of the card */}
+        <div>
+          <div className="p-3 pb-1">
+            <p className="text-sm font-medium text-fg">{t("settings.themeAppearance")}</p>
+          </div>
           <RadioCardGroup
+            embedded
             ariaLabel={t("settings.themeAppearance")}
             value={cfg.mode}
             onChange={(mode) => update({ mode })}
             options={[
-              { value: "system", label: t("settings.appearanceSystem"), description: t("settings.themeSystemDesc"), icon: <SunMoon size={18} /> },
-              { value: "light", label: t("settings.appearanceLight"), description: t("settings.themeLightDesc"), icon: <Sun size={18} /> },
-              { value: "dark", label: t("settings.appearanceDark"), description: t("settings.themeDarkDesc"), icon: <Moon size={18} /> },
+              { value: "system", label: t("settings.appearanceSystem"), icon: <SunMoon size={18} /> },
+              { value: "light", label: t("settings.appearanceLight"), icon: <Sun size={18} /> },
+              { value: "dark", label: t("settings.appearanceDark"), icon: <Moon size={18} /> },
             ]}
           />
         </div>
-      </CollapsibleSection>
+        <Row label={t("settings.themeAccent")}>
+          {/* 4319: the colour choice of the whole app — the field shows the
+              free colour where one is set; only its hue reaches the page. */}
+          <EventColorField
+            ariaLabel={t("settings.themeAccent")}
+            value={accentColorOf(cfg)}
+            onChange={(color) => update(accentPatch(color))}
+            previewTitle={t("settings.themeAccent")}
+          />
+        </Row>
+        <Row label={t("settings.themeBackground")}>
+          <ColorPicker
+            ariaLabel={t("settings.themeBackground")}
+            options={tintOptions}
+            showLabels
+            value={cfg.bgTint}
+            onChange={(bgTint) => update({ bgTint })}
+          />
+        </Row>
+        <Row label={t("settings.themeText")}>
+          <ColorPicker
+            ariaLabel={t("settings.themeText")}
+            options={tintOptions}
+            showLabels
+            value={cfg.textTint}
+            onChange={(textTint) => update({ textTint })}
+          />
+        </Row>
+        <Row label={t("settings.themeIcons")}>
+          <ChoicePills<IconVivid>
+            ariaLabel={t("settings.themeIcons")}
+            value={cfg.iconVivid}
+            onChange={(iconVivid) => update({ iconVivid })}
+            options={[
+              { value: "soft", label: t("settings.themeVividSoft") },
+              { value: "standard", label: t("settings.themeVividStandard") },
+            ]}
+          />
+          {/* Vorschau der mehrfarbigen Palette — bleibt immer bunt (Abschnitt C). */}
+          <div className="flex gap-2 pt-1" aria-hidden="true">
+            {(["amber", "green", "teal", "cyan", "blue", "indigo", "violet", "pink"] as const).map((tone) => (
+              <span key={tone} className={`w-6 h-6 rounded-lg bg-icon-${tone}-solid`} />
+            ))}
+          </div>
+        </Row>
+      </Group>
 
-      {/* Schriftgröße */}
-      <CollapsibleSection
-        variant="card"
-        title={t("settings.themeFontSize")}
-        leading={<SectionTile icon={ALargeSmall} tone="cyan" />}
-        isOpen={openSection === "fontsize"}
-        onToggle={() => toggleSection("fontsize")}
-      >
-        <div className="p-3 space-y-3">
-          <p className="text-xs text-fg-muted">{t("settings.themeFontSizeDesc")}</p>
+      <Group title={t("settings.themeGroupFont")}>
+        <Row label={t("settings.themeFontSize")}>
           <ChoicePills<FontSize>
             ariaLabel={t("settings.themeFontSize")}
             value={cfg.fontSize}
@@ -644,19 +656,8 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
               { value: "xlarge", label: t("settings.fontSizeXLarge") },
             ]}
           />
-        </div>
-      </CollapsibleSection>
-
-      {/* Schriftart */}
-      <CollapsibleSection
-        variant="card"
-        title={t("settings.themeFont")}
-        leading={<SectionTile icon={CaseSensitive} tone="amber" />}
-        isOpen={openSection === "font"}
-        onToggle={() => toggleSection("font")}
-      >
-        <div className="p-3 space-y-3">
-          <p className="text-xs text-fg-muted">{t("settings.themeFontDesc")}</p>
+        </Row>
+        <Row label={t("settings.themeFont")}>
           <ChoicePills<FontChoice>
             ariaLabel={t("settings.themeFont")}
             value={cfg.font}
@@ -675,293 +676,78 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
           >
             {t("settings.themeFontPreview")}
           </p>
-        </div>
-      </CollapsibleSection>
-
-      {/* Akzentfarbe */}
-      <CollapsibleSection
-        variant="card"
-        title={t("settings.themeAccent")}
-        leading={<SectionTile icon={Palette} tone="blue" />}
-        isOpen={openSection === "accent"}
-        onToggle={() => toggleSection("accent")}
-      >
-        <div className="p-3 space-y-3">
-          <p className="text-xs text-fg-muted">{t("settings.themeAccentDesc")}</p>
-          {/* 4319: the colour choice of the whole app — the field shows the
-              free colour where one is set; only its hue reaches the page. */}
-          <EventColorField
-            ariaLabel={t("settings.themeAccent")}
-            value={accentColorOf(cfg)}
-            onChange={(color) => update(accentPatch(color))}
-            previewTitle={t("settings.themeAccent")}
-          />
-        </div>
-      </CollapsibleSection>
-
-      {/* Hintergrund-Färbung */}
-      <CollapsibleSection
-        variant="card"
-        title={t("settings.themeBackground")}
-        leading={<SectionTile icon={Square} tone="teal" />}
-        isOpen={openSection === "background"}
-        onToggle={() => toggleSection("background")}
-      >
-        <div className="p-3 space-y-3">
-          <p className="text-xs text-fg-muted">{t("settings.themeBackgroundDesc")}</p>
-          <ColorPicker
-            ariaLabel={t("settings.themeBackground")}
-            options={tintOptions}
-            showLabels
-            value={cfg.bgTint}
-            onChange={(bgTint) => update({ bgTint })}
-          />
-        </div>
-      </CollapsibleSection>
+        </Row>
+      </Group>
 
       {/* Hintergrundbild (405d) */}
-      <CollapsibleSection
-        variant="card"
-        title={t("settings.themeBgImage")}
-        leading={<SectionTile icon={ImageIcon} tone="indigo" />}
-        isOpen={openSection === "bgimage"}
-        onToggle={() => toggleSection("bgimage")}
-      >
-        <div className="p-3 space-y-3">
-          <p className="text-xs text-fg-muted">{t("settings.themeBgImageDesc")}</p>
-
-          {/* Vorschau, wenn ein Bild gesetzt ist. */}
-          {bgImage && (
-            <img
-              src={bgImage}
-              alt={t("settings.themeBgImagePreviewAlt")}
-              className="w-full h-28 object-cover rounded-xl border border-line"
-            />
-          )}
-
-          {/* verstecktes Datei-Feld, ausgelöst über den Knopf */}
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={handlePickBackground}
-          />
-
-          <div className="flex gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              block
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <ImageIcon size={16} aria-hidden="true" />
-              {bgImage ? t("settings.bgImageChange") : t("settings.bgImageChoose")}
-            </Button>
-            {bgImage && (
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={handleRemoveBackground}
-                aria-label={t("settings.bgImageRemove")}
-              >
-                <Trash2 size={16} aria-hidden="true" />
-                {t("settings.bgImageRemove")}
-              </Button>
-            )}
-          </div>
-
-          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Absage beim Erscheinen stumm. */}
-          <LiveRegion tone="assertive">
-            {bgError && (
-              <p className="text-xs text-danger">{bgError}</p>
-            )}
-          </LiveRegion>
-
-          {/* Lesbarkeits-Schutz: Stärke der Tönung über dem Bild. */}
-          <div className="space-y-2 pt-1">
-            <p className="text-xs font-medium text-fg">{t("settings.bgImageProtect")}</p>
-            <p className="text-xs text-fg-muted">{t("settings.bgImageProtectDesc")}</p>
-            <ChoicePills<BgOverlay>
-              ariaLabel={t("settings.bgImageProtect")}
-              value={bgSettings.overlay}
-              onChange={updateBgOverlay}
-              options={[
-                { value: "light", label: t("settings.bgProtectLight") },
-                { value: "medium", label: t("settings.bgProtectMedium") },
-                { value: "strong", label: t("settings.bgProtectStrong") },
-              ]}
-            />
-          </div>
-
-          <NoticeBox tone="info" icon={<ImageIcon size={14} aria-hidden="true" />}>
-            {t("settings.bgImageLocalNote")}
-          </NoticeBox>
-        </div>
-      </CollapsibleSection>
-
-      {/* Kopf: Zurück-Symbol & Profil-Größe (723a; Menü-Symbol entfällt mit dem
-          zusammengelegten Profil-Menü, 0.1.1) */}
-      <CollapsibleSection
-        variant="card"
-        title={t("settings.headerAppearance")}
-        leading={<SectionTile icon={PanelTop} tone="blue" />}
-        isOpen={openSection === "header"}
-        onToggle={() => toggleSection("header")}
-      >
-        <div className="p-3 space-y-4">
-          <p className="text-xs text-fg-muted">{t("settings.headerAppearanceDesc")}</p>
-
-          {/* Zurück-Pfeil-Symbol */}
-          <div className="space-y-2">
-            <p className="text-xs font-medium text-fg">{t("settings.headerBackIcon")}</p>
-            <RadioCardGroup<HeaderBackIcon>
-              ariaLabel={t("settings.headerBackIcon")}
-              options={backIconOptions}
-              value={header.backIcon}
-              onChange={(backIcon) => updateHeader({ backIcon })}
-            />
-          </div>
-
-          {/* Profil-Größe */}
-          <div className="space-y-2">
-            <p className="text-xs font-medium text-fg">{t("settings.headerProfileSize")}</p>
-            <p className="text-xs text-fg-muted">{t("settings.headerProfileSizeDesc")}</p>
-            <ChoicePills<HeaderProfileSize>
-              ariaLabel={t("settings.headerProfileSize")}
-              value={header.profileSize}
-              onChange={(profileSize) => updateHeader({ profileSize })}
-              options={[
-                { value: "normal", label: t("settings.headerProfileNormal") },
-                { value: "large", label: t("settings.headerProfileLarge") },
-                { value: "xlarge", label: t("settings.headerProfileXLarge") },
-              ]}
-            />
-          </div>
-        </div>
-      </CollapsibleSection>
-
-      {/* Kopf-Hintergrundbild (723a) */}
-      <CollapsibleSection
-        variant="card"
-        title={t("settings.headerBgImage")}
-        leading={<SectionTile icon={UserCircle} tone="teal" />}
-        isOpen={openSection === "headerbg"}
-        onToggle={() => toggleSection("headerbg")}
-      >
-        <div className="p-3 space-y-3">
-          <p className="text-xs text-fg-muted">{t("settings.headerBgImageDesc")}</p>
-
-          {headerImage && (
-            <img
-              src={headerImage}
-              alt={t("settings.headerBgImagePreviewAlt")}
-              className="w-full h-16 object-cover rounded-xl border border-line"
-            />
-          )}
-
-          <input
-            ref={headerFileRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={handlePickHeaderImage}
-          />
-
-          <div className="flex gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              block
-              onClick={() => headerFileRef.current?.click()}
-            >
-              <ImageIcon size={16} aria-hidden="true" />
-              {headerImage ? t("settings.bgImageChange") : t("settings.bgImageChoose")}
-            </Button>
-            {headerImage && (
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={handleRemoveHeaderImage}
-                aria-label={t("settings.bgImageRemove")}
-              >
-                <Trash2 size={16} aria-hidden="true" />
-                {t("settings.bgImageRemove")}
-              </Button>
-            )}
-          </div>
-
-          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Absage beim Erscheinen stumm. */}
-          <LiveRegion tone="assertive">
-            {headerError && (
-              <p className="text-xs text-danger">{headerError}</p>
-            )}
-          </LiveRegion>
-
-          <NoticeBox tone="info" icon={<ImageIcon size={14} aria-hidden="true" />}>
-            {t("settings.bgImageLocalNote")}
-          </NoticeBox>
-        </div>
-      </CollapsibleSection>
-
-      {/* Textfarbe */}
-      <CollapsibleSection
-        variant="card"
-        title={t("settings.themeText")}
-        leading={<SectionTile icon={Type} tone="green" />}
-        isOpen={openSection === "text"}
-        onToggle={() => toggleSection("text")}
-      >
-        <div className="p-3 space-y-3">
-          <p className="text-xs text-fg-muted">{t("settings.themeTextDesc")}</p>
-          <ColorPicker
-            ariaLabel={t("settings.themeText")}
-            options={tintOptions}
-            showLabels
-            value={cfg.textTint}
-            onChange={(textTint) => update({ textTint })}
+      <Group title={t("settings.themeBgImage")}>
+        <div className="p-3">
+          <ImageChoice
+            image={bgImage}
+            previewAlt={t("settings.themeBgImagePreviewAlt")}
+            previewClass="h-28"
+            inputRef={fileInputRef}
+            onPick={handlePickBackground}
+            onRemove={handleRemoveBackground}
+            error={bgError}
           />
         </div>
-      </CollapsibleSection>
-
-      {/* Icon-Farben (Lebendigkeit) */}
-      <CollapsibleSection
-        variant="card"
-        title={t("settings.themeIcons")}
-        leading={<SectionTile icon={Sparkles} tone="violet" />}
-        isOpen={openSection === "icons"}
-        onToggle={() => toggleSection("icons")}
-      >
-        <div className="p-3 space-y-3">
-          <p className="text-xs text-fg-muted">{t("settings.themeIconsDesc")}</p>
-          <ChoicePills<IconVivid>
-            ariaLabel={t("settings.themeIcons")}
-            value={cfg.iconVivid}
-            onChange={(iconVivid) => update({ iconVivid })}
+        <Row label={t("settings.bgImageProtect")}>
+          <ChoicePills<BgOverlay>
+            ariaLabel={t("settings.bgImageProtect")}
+            value={bgSettings.overlay}
+            onChange={updateBgOverlay}
             options={[
-              { value: "soft", label: t("settings.themeVividSoft") },
-              { value: "standard", label: t("settings.themeVividStandard") },
+              { value: "light", label: t("settings.bgProtectLight") },
+              { value: "medium", label: t("settings.bgProtectMedium") },
+              { value: "strong", label: t("settings.bgProtectStrong") },
             ]}
           />
-          {/* Vorschau der mehrfarbigen Palette — bleibt immer bunt (Abschnitt C). */}
-          <div className="flex gap-2 pt-1" aria-hidden="true">
-            {(["amber", "green", "teal", "cyan", "blue", "indigo", "violet", "pink"] as const).map((tone) => (
-              <span key={tone} className={`w-6 h-6 rounded-lg bg-icon-${tone}-solid`} />
-            ))}
-          </div>
-        </div>
-      </CollapsibleSection>
+        </Row>
+      </Group>
 
-      {/* Eck-Rundung (405c) */}
-      <CollapsibleSection
-        variant="card"
-        title={t("settings.themeRoundness")}
-        leading={<SectionTile icon={Frame} tone="pink" />}
-        isOpen={openSection === "roundness"}
-        onToggle={() => toggleSection("roundness")}
-      >
-        <div className="p-3 space-y-3">
-          <p className="text-xs text-fg-muted">{t("settings.themeRoundnessDesc")}</p>
+      {/* Kopf: Zurück-Symbol, Profil-Größe, Kopf-Hintergrundbild (723a; Menü-
+          Symbol entfällt mit dem zusammengelegten Profil-Menü, 0.1.1) */}
+      <Group title={t("settings.headerAppearance")}>
+        <div>
+          <div className="p-3 pb-1">
+            <p className="text-sm font-medium text-fg">{t("settings.headerBackIcon")}</p>
+          </div>
+          <RadioCardGroup<HeaderBackIcon>
+            embedded
+            ariaLabel={t("settings.headerBackIcon")}
+            options={backIconOptions}
+            value={header.backIcon}
+            onChange={(backIcon) => updateHeader({ backIcon })}
+          />
+        </div>
+        <Row label={t("settings.headerProfileSize")}>
+          <ChoicePills<HeaderProfileSize>
+            ariaLabel={t("settings.headerProfileSize")}
+            value={header.profileSize}
+            onChange={(profileSize) => updateHeader({ profileSize })}
+            options={[
+              { value: "normal", label: t("settings.headerProfileNormal") },
+              { value: "large", label: t("settings.headerProfileLarge") },
+              { value: "xlarge", label: t("settings.headerProfileXLarge") },
+            ]}
+          />
+        </Row>
+        <Row label={t("settings.headerBgImage")}>
+          <ImageChoice
+            image={headerImage}
+            previewAlt={t("settings.headerBgImagePreviewAlt")}
+            previewClass="h-16"
+            inputRef={headerFileRef}
+            onPick={handlePickHeaderImage}
+            onRemove={handleRemoveHeaderImage}
+            error={headerError}
+          />
+        </Row>
+      </Group>
+
+      <Group title={t("settings.themeGroupLayout")}>
+        <Row label={t("settings.themeRoundness")}>
           <ChoicePills<Roundness>
             ariaLabel={t("settings.themeRoundness")}
             value={cfg.roundness}
@@ -972,19 +758,8 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
               { value: "round", label: t("settings.roundnessRound") },
             ]}
           />
-        </div>
-      </CollapsibleSection>
-
-      {/* Dichte (405c) */}
-      <CollapsibleSection
-        variant="card"
-        title={t("settings.themeDensity")}
-        leading={<SectionTile icon={Rows3} tone="cyan" />}
-        isOpen={openSection === "density"}
-        onToggle={() => toggleSection("density")}
-      >
-        <div className="p-3 space-y-3">
-          <p className="text-xs text-fg-muted">{t("settings.themeDensityDesc")}</p>
+        </Row>
+        <Row label={t("settings.themeDensity")}>
           <ChoicePills<Density>
             ariaLabel={t("settings.themeDensity")}
             value={cfg.density}
@@ -995,21 +770,10 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
               { value: "airy", label: t("settings.densityAiry") },
             ]}
           />
-        </div>
-      </CollapsibleSection>
-
-      {/* Startseite-Kacheln: Raster 2 oder 3 Spalten (725). Steuert das Aussehen
-          der Startseite, daher unter Erscheinungsbild. Reihenfolge/Sichtbarkeit
-          der Kacheln bleibt unter „App-Einstellungen → Startbildschirm". */}
-      <CollapsibleSection
-        variant="card"
-        title={t("settings.dashboardColumns")}
-        leading={<SectionTile icon={LayoutGrid} tone="blue" />}
-        isOpen={openSection === "dashboardColumns"}
-        onToggle={() => toggleSection("dashboardColumns")}
-      >
-        <div className="p-3 space-y-3">
-          <p className="text-xs text-fg-muted">{t("settings.dashboardColumnsDesc")}</p>
+        </Row>
+        {/* Startseite-Kacheln: Raster 2 oder 3 Spalten (725). Reihenfolge/
+            Sichtbarkeit der Kacheln bleibt unter „App-Einstellungen". */}
+        <Row label={t("settings.dashboardColumns")}>
           <ChoicePills<"2" | "3">
             ariaLabel={t("settings.dashboardColumns")}
             value={String(dashColumns) as "2" | "3"}
@@ -1019,23 +783,14 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
               { value: "3", label: t("settings.dashboardColumns3") },
             ]}
           />
-        </div>
-      </CollapsibleSection>
-
-      {/* Animationen-Schalter (405c) — einfacher An/Aus, daher als Schalter-
-          Zeile statt aufklappbarer Karte. „An" = Bewegung erlaubt. */}
-      <SettingsCard padding="none">
-        <div className="flex items-center gap-3 p-3">
-          <SectionTile icon={Zap} tone="amber" />
-          <SettingRow
-            className="flex-1"
-            title={t("settings.themeMotion")}
-            description={t("settings.themeMotionDesc")}
-            checked={!cfg.reduceMotion}
-            onChange={(on) => update({ reduceMotion: !on })}
-          />
-        </div>
-      </SettingsCard>
+        </Row>
+        {/* Animationen (405c) — „An" = Bewegung erlaubt. */}
+        <SwitchRow
+          label={t("settings.themeMotion")}
+          checked={!cfg.reduceMotion}
+          onChange={(on) => update({ reduceMotion: !on })}
+        />
+      </Group>
 
       {/* Zurücksetzen */}
       <SettingsCard padding="none">
@@ -1051,45 +806,6 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
         />
       </SettingsCard>
 
-      {/* Theme speichern — Name eingeben (405e) */}
-      <CenteredDialog
-        open={saveDialogOpen}
-        onClose={() => setSaveDialogOpen(false)}
-        size="sm"
-      >
-        <div className="flex items-center gap-3 mb-3">
-          <div className="bg-icon-violet-soft p-2 rounded-lg text-icon-violet">
-            <Bookmark size={22} aria-hidden="true" />
-          </div>
-          <DialogTitle className="text-lg font-bold text-fg">{t("settings.themeSaveTitle")}</DialogTitle>
-        </div>
-        <p className="text-sm text-fg-muted mb-4 leading-relaxed">{t("settings.themeSaveDesc")}</p>
-        <TextField
-          value={newName}
-          onChange={setNewName}
-          onKeyDown={(e) => { if (e.key === "Enter" && newName.trim()) handleSaveTheme(); }}
-          placeholder={t("settings.themeNamePlaceholder")}
-          ariaLabel={t("settings.themeNameLabel")}
-          maxLength={40}
-          autoFocus
-          size="sm"
-          className="mb-4"
-        />
-        <div className="flex gap-2">
-          <Button onClick={handleSaveTheme} disabled={!newName.trim()} block className="flex-1">
-            <Check size={14} aria-hidden="true" /> {t("settings.themeSaveConfirm")}
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => setSaveDialogOpen(false)}
-            block
-            className="flex-1 border border-line"
-          >
-            {t("settings.cancel")}
-          </Button>
-        </div>
-      </CenteredDialog>
-
       {/* Theme löschen — Bestätigung (405e) */}
       <ConfirmDialog
         open={deleteTarget !== null}
@@ -1102,5 +818,78 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
         onConfirm={handleDeleteTheme}
       />
     </>
+  );
+}
+
+/**
+ * „Bild wählen" for the app background and the head background (405d, 723a):
+ * preview when an image is set, choose/change and remove, the red line when
+ * the image is too large or none. The image stays on this device.
+ */
+function ImageChoice({
+  image,
+  previewAlt,
+  previewClass,
+  inputRef,
+  onPick,
+  onRemove,
+  error,
+}: {
+  image: string | null;
+  previewAlt: string;
+  previewClass: string;
+  inputRef: React.RefObject<HTMLInputElement>;
+  onPick: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onRemove: () => void;
+  error: string | null;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="space-y-3">
+      {image && (
+        <img
+          src={image}
+          alt={previewAlt}
+          className={`w-full ${previewClass} object-cover rounded-xl border border-line`}
+        />
+      )}
+
+      {/* verstecktes Datei-Feld, ausgelöst über den Knopf */}
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={onPick}
+      />
+
+      <div className="flex gap-2">
+        <Button
+          variant="secondary"
+          size="sm"
+          block
+          onClick={() => inputRef.current?.click()}
+        >
+          <ImageIcon size={16} aria-hidden="true" />
+          {image ? t("settings.bgImageChange") : t("settings.bgImageChoose")}
+        </Button>
+        {image && (
+          <Button
+            variant="danger"
+            size="sm"
+            onClick={onRemove}
+            aria-label={t("settings.bgImageRemove")}
+          >
+            <Trash2 size={16} aria-hidden="true" />
+            {t("settings.bgImageRemove")}
+          </Button>
+        )}
+      </div>
+
+      {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Absage beim Erscheinen stumm. */}
+      <LiveRegion tone="assertive">
+        {error && <p className="text-xs text-danger">{error}</p>}
+      </LiveRegion>
+    </div>
   );
 }

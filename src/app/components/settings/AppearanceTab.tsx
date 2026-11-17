@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import HelpLink from "../HelpLink";
@@ -8,8 +7,8 @@ import { ThemeSettingsSections } from "./ThemeTab";
 // „App" (SettingsScreen), NICHT mehr eine Unter-Seite von „App-Einstellungen"
 // (AppSettingsTab). Bündelt alles zum Aussehen (Hell/Dunkel, Farben, Schrift,
 // Hintergrund, gespeicherte Erscheinungsbilder, Teilen — `ThemeSettingsSections`).
-// Struktur A: Akkordeon, immer nur eine Karte offen; Header + Scroll-Container
-// stellt diese Seite, den Akkordeon-Zustand hält sie lokal.
+// Header + Scroll-Container stellt diese Seite. Seit 4946f kein Akkordeon mehr:
+// je Gruppe Kopfzeile + eine Karte (`ThemeSettingsSections`).
 interface AppearanceTabProps {
   onBack: () => void;
   onOpenProfile: () => void;
@@ -21,8 +20,6 @@ interface AppearanceTabProps {
 
 export default function AppearanceTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: AppearanceTabProps) {
   const { t } = useTranslation();
-  const [openSection, setOpenSection] = useState<string | null>(null);
-  const toggleSection = (key: string) => setOpenSection(prev => (prev === key ? null : key));
 
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
@@ -36,7 +33,7 @@ export default function AppearanceTab({ onBack, onOpenProfile, onOpenQRCode, onO
       />
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="space-y-4 max-w-lg mx-auto">
-          <ThemeSettingsSections openSection={openSection} onToggle={toggleSection} />
+          <ThemeSettingsSections />
           <HelpLink
             file="2 Mein Konto Bedienung.md"
             section="Erscheinungsbild"
