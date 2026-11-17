@@ -16,13 +16,14 @@
  *
  * Unknown stamps (missing/unparseable) keep the offer: no evidence, no change
  * to the old behaviour.
+ *
+ * 4457c: the rule runs in the core (card 4, people part `historyRestore`).
  */
+import { peopleAsk } from "@/app/lib/core/people-core";
+
 export function mayLackSharedHistory(
   contactAddedAt: string | null | undefined,
   deviceCreatedAt: string | null | undefined,
 ): boolean {
-  const added = Date.parse(contactAddedAt ?? "");
-  const created = Date.parse(deviceCreatedAt ?? "");
-  if (!Number.isFinite(added) || !Number.isFinite(created)) return true;
-  return added < created;
+  return peopleAsk<boolean>("historyRestore", { q: "mayLack", added: contactAddedAt ?? null, created: deviceCreatedAt ?? null });
 }

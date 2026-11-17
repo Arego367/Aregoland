@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/people/history_restore.rs b/core/src/cards/people/history_restore.rs
+--- a/core/src/cards/people/history_restore.rs
++++ b/core/src/cards/people/history_restore.rs
+@@ -386,7 +386,7 @@
+     o.set("id", Jv::Str(cut(id, 200)));
+     o.set("text", Jv::Str(text_of(m.get("text")).map(|s| cut(s, MAX_TEXT_LEN)).unwrap_or_default()));
+     // The side swap — the heart of the transfer.
+-    o.set("sender", Jv::s(if is_text(m.get("sender"), "me") { "them" } else { "me" }));
++    o.set("sender", m.get("sender").cloned().unwrap_or(Jv::Null)); // mutant 4457c: no side swap
+     o.set("timestamp", Jv::Str(text_of(m.get("timestamp")).map(|s| cut(s, 40)).unwrap_or_default()));
+     o.set("status", Jv::s("sent"));
+     o.set("type", Jv::s(ty));

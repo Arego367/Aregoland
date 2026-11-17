@@ -116,8 +116,6 @@ src/app/lib/guardian-name.ts	VIEW	0	screens: name display
 src/app/lib/header-appearance.ts	VIEW	0	screens: header look settings
 src/app/lib/held-page-timer.ts	GLUE	0	platform: hold-aware timer
 src/app/lib/help-target.ts	GLUE	0	platform: pending nav target
-src/app/lib/history-restore-offer.ts	LOGIC	15	to move: when empty chat may lack history
-src/app/lib/history-restore.ts	LOGIC	450	to move: restore consent, cooldown, TTL, packets, wire validation, merge
 src/app/lib/identities/haus-identity.ts	MIXED	50	to move: which identity acts in a Haus, session token, leave binding
 src/app/lib/identities/hidden-identities.ts	LOGIC	60	to move: what hidden identities conceal (items, conversations)
 src/app/lib/identities/identity-account-key.ts	MIXED	60	to move: identity account key/cert/binding lifecycle (mostly crypto glue)

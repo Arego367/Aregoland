@@ -35,6 +35,10 @@
 //! side), [`marks`] (marked messages, muted chats), [`time`] (a received
 //! message's time and place) and [`read`] (the read marks).
 //!
+//! Cover 4457 piece 2: [`history_restore`] (`historyRestore`) — a device
+//! without history asks the contact for it (4.85): the own ask, the question,
+//! the yes's seven days, the packets and taking them in.
+//!
 //! Part 4 (3882d): [`persons`] (the person index over all devices of one
 //! person, and what a person purge takes).
 //!
@@ -60,6 +64,7 @@ pub mod chats;
 pub mod contacts;
 pub mod family;
 pub mod history;
+pub mod history_restore;
 pub mod js;
 pub mod marks;
 pub mod menschen;
@@ -100,6 +105,7 @@ pub enum PeopleAction {
     Offers(offers::OffersAction),
     Chats(chats::ChatsAction),
     History(history::HistoryAction),
+    HistoryRestore(history_restore::Action),
     Marks(marks::MarksAction),
     Read(read::ReadAction),
     Persons(persons::PersonsAction),
@@ -123,6 +129,7 @@ pub enum PeopleQuery {
     Offers(offers::OffersQuery),
     Chats(chats::ChatsQuery),
     History(history::HistoryQuery),
+    HistoryRestore(history_restore::Query),
     Marks(marks::MarksQuery),
     Time(time::TimeQuery),
     Read(read::ReadQuery),
@@ -159,6 +166,7 @@ impl ViewModel for People {
             PeopleQuery::Offers(q) => offers::query(cx, q),
             PeopleQuery::Chats(q) => chats::query(cx, q),
             PeopleQuery::History(q) => history::query(cx, q),
+            PeopleQuery::HistoryRestore(q) => history_restore::query(cx, q),
             PeopleQuery::Marks(q) => marks::query(cx, q),
             PeopleQuery::Time(q) => time::query(q),
             PeopleQuery::Read(q) => read::query(cx, q),
@@ -184,6 +192,7 @@ impl ViewModel for People {
             PeopleAction::Offers(a) => offers::act(cx, a)?,
             PeopleAction::Chats(a) => chats::act(cx, a)?,
             PeopleAction::History(a) => history::act(cx, a)?,
+            PeopleAction::HistoryRestore(a) => history_restore::act(cx, a)?,
             PeopleAction::Marks(a) => marks::act(cx, a)?,
             PeopleAction::Read(a) => read::act(cx, a)?,
             PeopleAction::Persons(a) => persons::act(cx, a)?,
@@ -393,6 +402,7 @@ fn read_action(v: Value) -> Result<PeopleAction, String> {
         ("menschen", "setUnknownCalls") => PeopleAction::Menschen(menschen::MenschenAction::SetUnknownCalls { value: m.string("value")? }),
         ("menschen", "applyUnknownCalls") => PeopleAction::Menschen(menschen::MenschenAction::ApplyUnknownCalls { value: m.string("value")? }),
         ("persons", "kids") => PeopleAction::Persons(persons::PersonsAction::Kids { ids: opt_strings(&mut m, "ids")?.unwrap_or_default() }),
+        ("historyRestore", o) => PeopleAction::HistoryRestore(history_restore::action_of(o, &mut m)?),
         (p, o) => return Err(format!("people action: unknown variant `{p}.{o}`")),
     };
     m.done()?;
@@ -583,6 +593,7 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("persons", "index") => PeopleQuery::Persons(persons::PersonsQuery::Index { proven: m.bool("proven")?, input: fold_in(&mut m)? }),
         ("persons", "targets") => PeopleQuery::Persons(persons::PersonsQuery::Targets { id: m.string("id")?, extra: opt_strings(&mut m, "extra")?.unwrap_or_default(), input: fold_in(&mut m)? }),
         ("persons", "traces") => PeopleQuery::Persons(persons::PersonsQuery::Traces { calls: m.string("calls")? }),
+        ("historyRestore", o) => PeopleQuery::HistoryRestore(history_restore::query_of(o, &mut m)?),
         (p, o) => return Err(format!("people query: unknown variant `{p}.{o}`")),
     };
     m.done()?;
