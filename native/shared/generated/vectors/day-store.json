@@ -11737,7 +11737,7 @@
           "k": "q",
           "p": "days",
           "q": "config",
-          "r": "{\"v\":{\"count\":5,\"selectedDays\":[3],\"startHour\":0,\"endHour\":24}}"
+          "r": "{\"v\":{\"count\":7,\"selectedDays\":[3],\"startHour\":0,\"endHour\":24}}"
         }
       ]
     },
@@ -12023,7 +12023,7 @@
           "k": "q",
           "p": "days",
           "q": "config",
-          "r": "{\"v\":{\"count\":5,\"selectedDays\":[0],\"startHour\":0,\"endHour\":1}}"
+          "r": "{\"v\":{\"count\":7,\"selectedDays\":[0],\"startHour\":0,\"endHour\":1}}"
         },
         {
           "a": "{\"cfg\":{\"count\":1,\"selectedDays\":[1],\"startHour\":0,\"endHour\":24}}",
