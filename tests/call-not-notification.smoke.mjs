@@ -237,10 +237,11 @@ const cap = code('src/app/lib/notif-capability.ts');
   const permCut = cut('src/app/lib/notif-capability.ts', 'browserPermission');
   ok(!!capCut.text && !!permCut.text, 'notifCapability and browserPermission cut out of notif-capability.ts');
   if (capCut.text && permCut.text) {
-    const lage = { shell: null, perm: 'denied' };
+    const lage = { shell: null, perm: 'denied', tauri: false };
     const browserPermission = drive(permCut.text, { Notification: { get permission() { return lage.perm; } } }, { strict: true }).value;
     const notifCapability = drive(capCut.text, {
       getShellInfo: () => lage.shell,
+      isTauri: () => lage.tauri,
       browserPermission,
       // 3547: the shell's own permission, not measured here (null = as before 3547).
       shellPermission: null,
@@ -249,6 +250,15 @@ const cap = code('src/app/lib/notif-capability.ts');
     }, { strict: true }).value;
     lage.shell = null; lage.perm = 'denied';
     ok(notifCapability().reason === 'permission-denied', 'counter-probe: in the browser a denied permission blocks (permission-denied)');
+    // 5018: in the PC app (Tauri) the web view refuses by itself — no browser
+    // settings to send the person to; the gap is ours.
+    lage.tauri = true;
+    const pc = notifCapability();
+    ok(pc.reason === 'app-blocked' && pc.resolvableBy === 'us' && pc.systemNotifications === false,
+      `driven: a denied permission in the PC app is app-blocked, ours to fix (reason ${pc.reason})`);
+    lage.perm = 'default';
+    ok(notifCapability().reason === 'permission-default', 'driven: an unasked PC app still offers to ask (permission-default)');
+    lage.tauri = false; lage.perm = 'denied';
     lage.shell = { fcmAvailable: true };
     const nativ = notifCapability();
     ok(nativ.reason === 'ok' && nativ.systemNotifications === true && nativ.channel === 'fcm',

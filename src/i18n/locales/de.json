@@ -3003,6 +3003,7 @@
     "notifDeadDeniedPhone": "Dein Handy lässt keine Meldungen von Aregoland durch – auch Anrufe klingeln dann nicht. Die Schalter hier unten bleiben gespeichert, wirken aber erst, wenn du in den Handy-Einstellungen Benachrichtigungen für Aregoland erlaubst.",
     "notifDeadDeniedPhoneAction": "Handy-Einstellungen öffnen",
     "notifDeadNoWake": "Solange die App offen ist, siehst du neue Meldungen. Ist sie zu, bleibt es still — dieses Gerät kann nicht geweckt werden. Das liegt an uns, nicht an deinen Einstellungen, und wir bauen es. Wenn du nichts verpassen willst, lass die App offen oder nutze Aregoland im Browser unter app.aregoland.eu.",
+    "notifDeadAppBlocked": "Die PC-App kann auf diesem Gerät noch keine Meldungen zeigen. Das liegt an uns, nicht an deinen Einstellungen — wir bauen es. Wenn du nichts verpassen willst, nutze Aregoland im Browser unter app.aregoland.eu oder die Aregoland-App fürs Handy.",
     "notifDeadUnsupported": "Dieses Gerät kann keine Meldungen anzeigen. Daran lässt sich hier nichts ändern — in einem aktuellen Browser oder in der Aregoland-App fürs Handy kommen sie an.",
     "notifCallFullScreenHint": "Damit ein Anruf auch bei gesperrtem Bildschirm sofort klingelt und annehmbar ist, braucht Aregoland die Erlaubnis für Vollbild-Benachrichtigungen. Ohne sie erscheint nur ein stummer Hinweis in der Leiste.",
     "notifCallFullScreenAction": "Vollbild-Anrufe erlauben",

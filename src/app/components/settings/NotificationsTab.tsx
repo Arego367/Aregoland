@@ -393,6 +393,7 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
     : deadReason === "permission-default" ? t("settings.notifDeadDefault")
     : deadReason === "no-wake-channel" ? t("settings.notifDeadNoWake")
     : deadReason === "unsupported" ? t("settings.notifDeadUnsupported")
+    : deadReason === "app-blocked" ? t("settings.notifDeadAppBlocked")
     : null;
   const masterOn = notif.push && !pushBlocked;
   const effectiveChecked = (key: keyof NotifSettings) => (key === "push" ? masterOn : notif[key]);

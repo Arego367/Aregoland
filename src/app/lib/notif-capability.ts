@@ -33,6 +33,7 @@
  */
 
 import { getShellInfo, nativeNotificationPermissionState, type ShellNotifPermission } from '@/app/lib/native/bridge';
+import { isTauri } from '@/app/lib/tauri-bridge';
 
 /**
  * 3547: die Erlaubnis der Handy-Hülle, zuletzt gemessen. Die Hülle antwortet nur
@@ -63,7 +64,14 @@ export type NotifBlockReason =
    */
   | 'no-wake-channel'
   /** Browser ohne Notification-API. Niemand kann das hier auflösen. */
-  | 'unsupported';
+  | 'unsupported'
+  /**
+   * 5018: the PC app's web view (WebView2) reports „denied" although the person
+   * never refused anything — the shell does not answer the notification
+   * permission, so the web view refuses it itself. There are no browser
+   * settings to change in the app: the gap is ours (`resolvableBy: 'us'`).
+   */
+  | 'app-blocked';
 
 export interface NotifCapability {
   /** Kann außerhalb der App eine Meldung erscheinen (System-Meldung)? */
@@ -134,6 +142,15 @@ export function notifCapability(): NotifCapability {
       wakeWhenClosed: false,
       reason: 'unsupported',
       resolvableBy: null,
+      channel: 'none',
+    };
+  }
+  if (perm === 'denied' && isTauri()) {
+    return {
+      systemNotifications: false,
+      wakeWhenClosed: false,
+      reason: 'app-blocked',
+      resolvableBy: 'us',
       channel: 'none',
     };
   }
