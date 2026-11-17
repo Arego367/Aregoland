@@ -1,6 +1,6 @@
 --- a/src/app/lib/call-diagnostics.ts
 +++ b/src/app/lib/call-diagnostics.ts
-@@ -280,7 +280,7 @@
+@@ -313,7 +313,7 @@
      const local = stats.get(String(r.localCandidateId))?.candidateType ?? "?";
      const remote = stats.get(String(r.remoteCandidateId))?.candidateType ?? "?";
      const key = `${String(local)}/${String(remote)} ${String(r.state ?? "?")}${r.nominated ? " gewählt" : ""}`;
@@ -9,7 +9,7 @@
    }
    return counts.size ? [...counts].map(([k, n]) => `${k} ${n}`).join(", ") : "keine Paare";
  }
-@@ -316,7 +316,7 @@
+@@ -357,7 +357,7 @@
      if (e.t < since || !CALL_KEY_EVENTS.some((k) => e.ev.startsWith(k))) continue;
      const key = e.ev.startsWith("Anruf-Signal nicht") ? `${e.ev}|${e.d ?? ""}` : e.ev;
      const had = seen.get(key);
@@ -18,12 +18,12 @@
      else seen.set(key, { text: e.d ? `${e.ev}: ${e.d}` : e.ev, n: 1 });
    }
    if (!seen.size) return null;
-@@ -328,7 +328,7 @@
+@@ -372,7 +372,7 @@
    for (let i = buffer.length - 1; i >= 0; i--) {
      const e = buffer[i];
      if (e.t < since) break;
--    if (e.ev === ICE_TALLY_EVENT) return e.d ?? null;
-+    if (e.ev === ICE_TALLY_EVENT) { /* mutant 3766: the tally is never read back */ }
+-    if (e.t <= until && e.ev === ICE_TALLY_EVENT) return e.d ?? null;
++    if (e.t <= until && e.ev === ICE_TALLY_EVENT) { /* mutant 3766: the tally is never read back */ }
    }
    return null;
  }
