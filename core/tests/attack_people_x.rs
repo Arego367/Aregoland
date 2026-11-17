@@ -112,9 +112,9 @@ fn a_blocked_contact_and_a_further_identity_never_pass() {
     r.raw("aregoland_blocked", &json!("[]"));
     assert!(gate(&r, "unknown", BEA, json!(false), false, json!([])));
     assert!(!gate(&r, "unknown", MAL, json!(true), false, json!([])));
-    // A stranger's call needs both the self-unlock and the switch.
+    // A stranger's call needs both the self-unlock and the calls switch (4936o).
     r.act("contacts", json!({ "op": "heal" })).ok();
-    r.raw("aregoland_contact_request_policy", &json!("allow"));
+    r.raw("aregoland_unknown_call_policy", &json!("allow"));
     assert!(gate(&r, "dropIncoming", MAL, Value::Null, false, json!([])));
     assert!(!gate(&r, "dropIncoming", MAL, Value::Null, true, json!([])));
     let _ = &mut r;
