@@ -523,6 +523,16 @@ export function nativeClearReadWakeup(target?: string): void {
 }
 
 /**
+ * 4998: the call diagnostics switch (Hilfe → Diagnose) to the Android shell.
+ * Its own call recorder (CallDiagStore) writes only while it is on and empties
+ * itself when it goes off. Only Android has that recorder. No-op elsewhere.
+ */
+export function nativeSetCallDiag(on: boolean): void {
+  if (!hasTauriAndroidShell()) return;
+  void invokeNativePlugin<void>('set_call_diag', { on }).catch(() => {});
+}
+
+/**
  * Meldet die aktiven Ruhezeit-Fenster an die native Hülle (Aufgabe 446f).
  * Die Hülle speichert sie und der FCM-Dienst unterdrückt die Nachrichten-
  * Benachrichtigung am gesperrten Gerät, solange ein Fenster läuft. Inhaltsfrei

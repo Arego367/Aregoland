@@ -63,6 +63,8 @@ const COMMANDS: &[&str] = &[
     "withdraw_wakeup",
     "clear_read_wakeup",
     "set_muted_chats",
+    // 4998: the call diagnostics switch mirrored into CallDiagStore.
+    "set_call_diag",
     "log_line",
     "drain_pending_call_events",
     "ack_notification_target",

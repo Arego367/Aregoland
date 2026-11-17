@@ -16,7 +16,7 @@
   import { finishBoot } from "./app/lib/load-times";
   import { initNativeBridge, drainNativeColdStartCalls, nativeAckNotificationTarget } from "./app/lib/native/bridge";
   import { initBootCallInbox, peekBootAcceptedCall } from "./app/lib/boot-call";
-  import { initCallDiagnostics } from "./app/lib/call-diagnostics";
+  import { initCallDiagnostics, mirrorCallDiagnosticsSwitch } from "./app/lib/call-diagnostics";
   import { initDiagnosticsProbes, logDiag } from "./app/lib/diagnostics";
   import { startDiagnosticsAutoSend } from "./app/lib/diagnostics-auto-send";
   import { NOTIFICATION_TAP_SETTLED_EVENT } from "./app/lib/notification-target";
@@ -118,6 +118,8 @@ import { initNotificationTargetInbox, peekPendingNotificationTarget } from "./ap
     initIdbMirror();
     // N4 (3501, card 0.132): the sealed handover file for the native apps.
     initHandover();
+    // 4998: the shell's call recorder writes only while the call diagnostics switch is on.
+    mirrorCallDiagnosticsSwitch();
 
     // Ziel einer angetippten Benachrichtigung annehmen — VOR dem ersten Render,
     // wie die Anruf-/Push-Sonden darüber. Beim Kaltstart („App war ganz zu")

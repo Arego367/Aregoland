@@ -502,6 +502,12 @@ pub(crate) fn set_muted_chats<R: Runtime>(app: AppHandle<R>, muted_json: String)
     app.aregolandnative().set_muted_chats(muted_json)
 }
 
+/// 4998: the call diagnostics switch — the native call recorder writes only while it is on.
+#[tauri::command]
+pub(crate) fn set_call_diag<R: Runtime>(app: AppHandle<R>, on: bool) -> Result<()> {
+    app.aregolandnative().set_call_diag(on)
+}
+
 /// Das Frontend ruft diesen Befehl nach dem Registrieren seiner window-Hörer
 /// (Mount) — gepufferte Kaltstart-Anruf-Events ins JS spülen, künftige live.
 #[tauri::command]

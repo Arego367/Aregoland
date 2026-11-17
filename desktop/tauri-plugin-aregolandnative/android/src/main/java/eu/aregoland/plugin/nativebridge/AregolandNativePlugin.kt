@@ -86,6 +86,11 @@ class MutedChatsArgs {
 }
 
 @InvokeArg
+class CallDiagArgs {
+    var on: Boolean = false
+}
+
+@InvokeArg
 class QuietHoursArgs {
     var windowsJson: String? = null
 }
@@ -898,6 +903,14 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     fun setMutedChats(invoke: Invoke) {
         val args = invoke.parseArgs(MutedChatsArgs::class.java)
         MutedChatsStore.save(activity.applicationContext, args.mutedJson)
+        invoke.resolve()
+    }
+
+    /** 4998: the call diagnostics switch — [CallDiagStore] records only while it is on. */
+    @Command
+    fun setCallDiag(invoke: Invoke) {
+        val args = invoke.parseArgs(CallDiagArgs::class.java)
+        CallDiagStore.setEnabled(activity.applicationContext, args.on)
         invoke.resolve()
     }
 

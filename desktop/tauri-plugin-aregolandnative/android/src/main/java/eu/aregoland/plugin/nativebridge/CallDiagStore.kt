@@ -25,15 +25,47 @@ import org.json.JSONObject
  *
  * EISERNE REGEL unberührt: rein gerätelokal, KEIN Server-Verkehr. Inhaltsfrei —
  * protokolliert werden Phasen/Zustände + gekürzte (opake) Raum-IDs, nie Inhalte.
+ *
+ * 4998: the store follows the same switch as the JS call diagnostics
+ * (Hilfe → Diagnose). The page mirrors it here (`set_call_diag`) at every start
+ * and on every change; until it has said "on" nothing is written, and "off"
+ * empties the ring at once. Without that the store recorded every call on every
+ * device while the switch stood off (privacy round 4997).
  */
 object CallDiagStore {
     private const val PREFS = "aregoland_call_diag_native"
     private const val KEY = "entries"
     // Ringpuffer-Obergrenze: deckt mehrere Anrufe ab, hält die Preferences klein.
     private const val MAX = 120
+    // 4998: the mirrored diagnostics switch; absent = off (the page has not said "on").
+    private const val ON_KEY = "on"
+
+    /** 4998: is the call diagnostics switch on (as last mirrored by the page)? */
+    @Synchronized
+    fun isEnabled(ctx: Context): Boolean =
+        try {
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(ON_KEY, false)
+        } catch (_: Throwable) {
+            false
+        }
+
+    /**
+     * 4998: mirror the page's call diagnostics switch. Off also empties the ring —
+     * what was recorded while it was on does not stay behind once it is off.
+     */
+    @Synchronized
+    fun setEnabled(ctx: Context, on: Boolean) {
+        try {
+            val edit = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(ON_KEY, on)
+            if (!on) edit.remove(KEY)
+            edit.apply()
+        } catch (_: Throwable) {
+        }
+    }
 
     /**
      * Eine native Anruf-Phase protokollieren (zeitgestempelt, Epoch-ms wie JS Date.now()).
+     * 4998: only while the diagnostics switch is on ([setEnabled]).
      * 4177: [sync] schreibt sofort (commit) — für die Zeile eines Absturzes, nach der
      * der Prozess endet, bevor ein apply() auf der Platte stünde.
      */
@@ -41,6 +73,8 @@ object CallDiagStore {
     fun log(ctx: Context, ev: String, detail: String? = null, sync: Boolean = false) {
         try {
             val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            // 4998: switch off (or never mirrored) = nothing is recorded.
+            if (!prefs.getBoolean(ON_KEY, false)) return
             val arr = JSONArray(prefs.getString(KEY, "[]") ?: "[]")
             val entry = JSONObject()
                 .put("t", System.currentTimeMillis())

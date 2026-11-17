@@ -268,6 +268,8 @@ class NativeCommands(private val activity: MainActivity, private val events: She
             "set_quiet_hours" -> { QuietHoursStore.save(ctx, call.str("windowsJson")); call.resolve() }
             // 3495cd: the muted chats — AregolandFcmService posts nothing for a wake-up naming only them.
             "set_muted_chats" -> { MutedChatsStore.save(ctx, call.str("mutedJson")); call.resolve() }
+            // 4998: the call diagnostics switch — CallDiagStore records only while it is on.
+            "set_call_diag" -> { CallDiagStore.setEnabled(ctx, call.bool("on")); call.resolve() }
             "set_notif_prefs" -> { NotifPrefsStore.save(ctx, call.str("prefsJson")); call.resolve() }
             "set_notif_texts" -> { NotifTextsStore.save(ctx, call.str("textsJson")); call.resolve() }
             "set_call_contacts" -> { CallContactsStore.save(ctx, call.str("contactsJson")); call.resolve() }

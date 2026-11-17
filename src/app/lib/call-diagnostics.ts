@@ -26,7 +26,7 @@
  * UNABHÄNGIG — er ist genau dafür da, im echten Build etwas in der Hand zu haben.
  */
 
-import { getShellInfo, isNativeShell } from "@/app/lib/native/bridge";
+import { getShellInfo, isNativeShell, nativeSetCallDiag } from "@/app/lib/native/bridge";
 import { nativeFreshnessLine } from "@/app/lib/version-sync";
 import { pcEditionLabel } from "@/app/lib/edition-version";
 import { appStateLabel } from "@/app/lib/app-state";
@@ -134,6 +134,17 @@ export function setCallDiagnosticsEnabled(on: boolean): void {
   } catch {
     /* Speicher gesperrt — Schalter ist best-effort, Default bleibt AUS. */
   }
+  // 4998: the shell's own call recorder follows the same switch (off empties it).
+  nativeSetCallDiag(on);
+}
+
+/**
+ * 4998: hand the switch to the shell once it is known (main-app.tsx, after
+ * initNativeBridge). The shell records nothing until the page has said "on" —
+ * this covers the default (2166) and a switch set before the shell knew it.
+ */
+export function mirrorCallDiagnosticsSwitch(): void {
+  nativeSetCallDiag(isCallDiagnosticsEnabled());
 }
 
 /** Kürzt eine opake Raum-/Geräte-ID auf einen lesbaren Anfang. */

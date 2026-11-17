@@ -59,6 +59,7 @@ permissions = [
     "allow-withdraw-wakeup",
     "allow-clear-read-wakeup",
     "allow-set-muted-chats",
+    "allow-set-call-diag",
     "allow-log-line",
     "allow-drain-pending-call-events",
     "allow-ack-notification-target",

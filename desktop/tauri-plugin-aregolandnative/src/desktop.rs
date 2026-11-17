@@ -294,6 +294,10 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
+    pub fn set_call_diag(&self, _on: bool) -> crate::Result<()> {
+        Ok(())
+    }
+
     pub fn log_line(&self, _line: String) -> crate::Result<()> {
         Ok(())
     }
