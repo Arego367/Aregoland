@@ -1015,6 +1015,8 @@
     "appSettings": "Paramètres de l'application",
     "appearanceSection": "Apparence",
     "desktopUpdate": {
+      "title": "Mise à jour de l'application",
+      "intro": "Maintient l'application de bureau à jour. Les mises à jour sont signées — les versions falsifiées sont rejetées.",
       "versionLabel": "Version installée",
       "versionUnknown": "inconnue",
       "check": "Chercher des mises à jour",
@@ -1025,7 +1027,10 @@
       "installing": "Installation …",
       "checkError": "Impossible de chercher des mises à jour pour le moment. Vérifie ta connexion à Internet.",
       "autoCheck": "Chercher des mises à jour automatiquement",
-      "autoInstall": "Installer les mises à jour de façon totalement automatique"
+      "autoCheckDesc": "Vérifier en arrière-plan au démarrage et avertir quand une nouvelle version est prête.",
+      "autoInstall": "Installer les mises à jour de façon totalement automatique",
+      "autoInstallDesc": "Télécharger, installer les mises à jour trouvées sans demander et redémarrer l'application.",
+      "uacHint": "Lors de l'installation, Windows demande une fois « Voulez-vous autoriser cette application à apporter des modifications ? » — c'est normal."
     },
     "callDiagnostics": {
       "title": "Diagnostic d'appel",
@@ -1170,6 +1175,7 @@
     "deleteProfileBtn": "Supprimer",
     "localDeleteBtn": "Vider",
     "startScreen": "Écran de démarrage",
+    "startScreenDesc": "Définit quelle vue est affichée en premier au démarrage de l'application.",
     "dashboardDefault": "Tableau de bord",
     "appearance": "Apparence",
     "appearanceSystem": "Comme l’appareil",
@@ -1298,6 +1304,7 @@
     "themeColorGreen": "Vert",
     "themeColorWarm": "Chaud",
     "language": "Langue",
+    "languageDesc": "Dans quelle langue l'application est affichée. Vaut pour cet appareil.",
     "contactRequestPolicySyncFailed": "N'a pas pu être enregistré — réessaie tout de suite",
     "rejectTemplateDefaultBadge": "Par défaut",
     "rejectTemplateAdd": "Ajouter un modèle",
@@ -1357,12 +1364,19 @@
     "lastName": "Nom de famille",
     "nickname": "Surnom",
     "storageLimit": {
+      "title": "Limite de stockage",
+      "intro": "Définis l'espace maximal qu'Aregoland peut occuper sur cet appareil. Quand ça devient juste, l'application avertit et n'enregistre plus les nouveaux gros médias (photos, vidéos) en double sur cet appareil.",
       "unlimited": "Illimité",
       "unit": "GB",
       "fieldAria": "Espace maximal en gigaoctets",
+      "fieldHint": "Laisser vide = Illimité (par défaut).",
+      "usageOfLimit": "{{used}} sur {{limit}} occupé",
+      "usageUnlimited": "{{used}} occupé",
       "usageUnknown": "Calcul de l'occupation …",
+      "quotaNote": "Ton appareil accorde à Aregoland au maximum {{quota}}.",
       "warnBox": "Ta limite de stockage est presque atteinte. Les nouveaux gros médias ne sont plus enregistrés en double sur cet appareil — ils restent sauvegardés dans ton nuage et sont chargés au besoin.",
-      "warnToast": "Limite de stockage presque atteinte — les nouveaux gros médias ne sont plus enregistrés en double en local."
+      "warnToast": "Limite de stockage presque atteinte — les nouveaux gros médias ne sont plus enregistrés en double en local.",
+      "note": "Rien n'est supprimé. Cela ne concerne que les copies locales supplémentaires de fichiers qui sont déjà dans ton nuage."
     },
     "storageChats": "Conversations et messages",
     "storageProfile": "Données du profil",
@@ -1727,9 +1741,14 @@
     "nestManualFailed_other": "{{count}} fichiers n’ont pas pu être mis dans le Nest ({{names}}) — il n’y avait pas de place sur cet appareil, ou ils n’ont pas pu être lus. Réessaie."
   },
   "startScreen": {
+    "tilesTitle": "Tuiles du tableau de bord",
+    "tilesDesc": "Définis quelles tuiles s'affichent sur le tableau de bord et dans quel ordre. L'interrupteur les rend visibles/masquées, la poignée permet de glisser pour changer l'ordre.",
     "tilesReset": "Rétablir les valeurs par défaut",
+    "weatherTitle": "Affichage de la météo",
+    "weatherDesc": "Définis quelles valeurs météo tu veux voir et dans quel ordre. L'interrupteur les rend visibles/masquées, la poignée permet de glisser pour changer l'ordre.",
     "weatherReset": "Rétablir les valeurs par défaut",
     "weatherHeaderHoursTitle": "Aperçu dans l'en-tête",
+    "weatherHeaderHoursDesc": "À côté de l'affichage de la météo, en haut de la page d'accueil, un petit aperçu des prochaines heures peut apparaître. Ici, tu choisis combien d'heures — ou « Désactivé » si tu n'en veux aucune.",
     "weatherHeaderHoursOff": "Désactivé",
     "weatherHeaderHoursValue_one": "{{count}} heure",
     "weatherHeaderHoursValue_other": "{{count}} heures",

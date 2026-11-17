@@ -1014,6 +1014,8 @@
     "appSettings": "Lietotnes iestatījumi",
     "appearanceSection": "Izskats",
     "desktopUpdate": {
+      "title": "Lietotnes atjaunināšana",
+      "intro": "Uztur datora lietotni jaunākajā versijā. Atjauninājumi ir parakstīti — viltotas versijas tiek noraidītas.",
       "versionLabel": "Instalētā versija",
       "versionUnknown": "nezināma",
       "check": "Meklēt atjauninājumus",
@@ -1024,7 +1026,10 @@
       "installing": "Notiek instalēšana …",
       "checkError": "Pašlaik neizdevās meklēt atjauninājumus. Pārbaudi savu interneta savienojumu.",
       "autoCheck": "Automātiski meklēt atjauninājumus",
-      "autoInstall": "Instalēt atjauninājumus pilnībā automātiski"
+      "autoCheckDesc": "Palaižot pārbaudīt fonā un paziņot, kad ir pieejama jauna versija.",
+      "autoInstall": "Instalēt atjauninājumus pilnībā automātiski",
+      "autoInstallDesc": "Lejupielādēt atrastos atjauninājumus bez jautāšanas, tos instalēt un pārstartēt lietotni.",
+      "uacHint": "Instalējot Windows vienreiz pajautās „Vai vēlies atļaut šai lietotnei veikt izmaiņas?“ — tas ir normāli."
     },
     "callDiagnostics": {
       "title": "Zvana diagnostika",
@@ -1169,6 +1174,7 @@
     "deleteProfileBtn": "Dzēst",
     "localDeleteBtn": "Notīrīt",
     "startScreen": "Sākuma ekrāns",
+    "startScreenDesc": "Nosaka, kurš skats tiek rādīts pirmais, atverot lietotni.",
     "dashboardDefault": "Informācijas panelis (noklusējums)",
     "appearance": "Izskats",
     "appearanceSystem": "Kā ierīcē",
@@ -1297,6 +1303,7 @@
     "themeColorGreen": "Zaļš",
     "themeColorWarm": "Silts",
     "language": "Valoda",
+    "languageDesc": "Kādā valodā tiek rādīta lietotne. Attiecas uz šo ierīci.",
     "contactRequestPolicySyncFailed": "Neizdevās saglabāt — lūdzu, mēģini vēlreiz tūlīt",
     "rejectTemplateDefaultBadge": "Noklusējums",
     "rejectTemplateAdd": "Pievienot veidni",
@@ -1356,12 +1363,19 @@
     "lastName": "Uzvārds",
     "nickname": "Iesauka",
     "storageLimit": {
+      "title": "Krātuves limits",
+      "intro": "Ieraksti, cik daudz vietas Aregoland šajā ierīcē drīkst aizņemt vislielākais. Ja paliek šauri, lietotne brīdina un vairs neglabā jaunus lielus multividi (fotoattēlus, video) dubultā šajā ierīcē.",
       "unlimited": "Neierobežots",
       "unit": "GB",
       "fieldAria": "Maksimālā vieta gigabaitos",
+      "fieldHint": "Atstāt tukšu = Neierobežots (noklusējums).",
+      "usageOfLimit": "{{used}} no {{limit}} aizņemts",
+      "usageUnlimited": "{{used}} aizņemts",
       "usageUnknown": "Aizņemtā vieta tiek noteikta …",
+      "quotaNote": "Tava ierīce piešķir Aregoland ne vairāk kā {{quota}}.",
       "warnBox": "Tavs krātuves limits ir gandrīz sasniegts. Jauni lielie multividi vairs netiek glabāti dubultā šajā ierīcē — tie paliek dublēti tavā mākonī un tiek ielādēti pēc vajadzības.",
-      "warnToast": "Krātuves limits gandrīz sasniegts — jauni lielie multividi vairs netiek glabāti dubultā lokāli."
+      "warnToast": "Krātuves limits gandrīz sasniegts — jauni lielie multividi vairs netiek glabāti dubultā lokāli.",
+      "note": "Nekas netiek dzēsts. Skartas ir tikai papildu lokālās kopijas failiem, kas tik un tā atrodas tavā mākonī."
     },
     "storageChats": "Čati un ziņas",
     "storageProfile": "Profila dati",
@@ -1726,9 +1740,14 @@
     "nestManualFailed_other": "Failus nevarēja ievietot Nest ({{count}}: {{names}}) — šajā ierīcē nebija vietas vai tos nevarēja nolasīt. Mēģini vēlreiz."
   },
   "startScreen": {
+    "tilesTitle": "Sākumlapas flīzes",
+    "tilesDesc": "Nosaki, kuras flīzes tiek rādītas sākumlapā un kādā secībā. Slēdzis padara redzamu/paslēptu, velkamais turis maina secību.",
     "tilesReset": "Atiestatīt uz noklusējumu",
+    "weatherTitle": "Laikapstākļu attēlojums",
+    "weatherDesc": "Nosaki, kurus laikapstākļu rādītājus vēlies redzēt un kādā secībā. Slēdzis padara redzamu/paslēptu, velkamais turis maina secību.",
     "weatherReset": "Atiestatīt uz noklusējumu",
     "weatherHeaderHoursTitle": "Priekšskatījums galvenē",
+    "weatherHeaderHoursDesc": "Blakus laikapstākļu attēlojumam sākumlapas augšā var būt neliels nākamo stundu priekšskatījums. Šeit izvēlies, cik stundu – vai „Izslēgts“, ja negribi nevienu.",
     "weatherHeaderHoursOff": "Izslēgts",
     "weatherHeaderHoursValue_one": "{{count}} stunda",
     "weatherHeaderHoursValue_other": "{{count}} stundas",

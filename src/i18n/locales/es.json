@@ -1015,6 +1015,8 @@
     "appSettings": "Ajustes de la aplicación",
     "appearanceSection": "Apariencia",
     "desktopUpdate": {
+      "title": "Actualización de la app",
+      "intro": "Mantiene la app de escritorio al día. Las actualizaciones están firmadas — las versiones falsas se rechazan.",
       "versionLabel": "Versión instalada",
       "versionUnknown": "desconocida",
       "check": "Buscar actualizaciones",
@@ -1025,7 +1027,10 @@
       "installing": "Instalando …",
       "checkError": "No se ha podido buscar actualizaciones ahora mismo. Comprueba tu conexión a internet.",
       "autoCheck": "Buscar actualizaciones automáticamente",
-      "autoInstall": "Instalar las actualizaciones de forma totalmente automática"
+      "autoCheckDesc": "Comprobar en segundo plano al iniciar y avisar cuando haya una nueva versión lista.",
+      "autoInstall": "Instalar las actualizaciones de forma totalmente automática",
+      "autoInstallDesc": "Descargar, instalar las actualizaciones encontradas sin preguntar y reiniciar la app.",
+      "uacHint": "Al instalar, Windows pregunta una vez «¿Quieres permitir que esta app haga cambios?» — es normal."
     },
     "callDiagnostics": {
       "title": "Diagnóstico de llamadas",
@@ -1170,6 +1175,7 @@
     "deleteProfileBtn": "Borrar",
     "localDeleteBtn": "Vaciar",
     "startScreen": "Pantalla de inicio",
+    "startScreenDesc": "Define qué vista se muestra primero al iniciar la aplicación.",
     "dashboardDefault": "Panel",
     "appearance": "Apariencia",
     "appearanceSystem": "Como el dispositivo",
@@ -1298,6 +1304,7 @@
     "themeColorGreen": "Verde",
     "themeColorWarm": "Cálido",
     "language": "Idioma",
+    "languageDesc": "En qué idioma se muestra la app. Vale para este dispositivo.",
     "contactRequestPolicySyncFailed": "No se ha podido guardar — inténtalo de nuevo enseguida",
     "rejectTemplateDefaultBadge": "Estándar",
     "rejectTemplateAdd": "Añadir plantilla",
@@ -1357,12 +1364,19 @@
     "lastName": "Apellido",
     "nickname": "Apodo",
     "storageLimit": {
+      "title": "Límite de almacenamiento",
+      "intro": "Define cuánto espacio puede ocupar Aregoland como máximo en este dispositivo. Cuando se acerca al límite, la app avisa y deja de guardar por duplicado los nuevos medios grandes (fotos, vídeos) en este dispositivo.",
       "unlimited": "Sin límite",
       "unit": "GB",
       "fieldAria": "Espacio máximo en gigabytes",
+      "fieldHint": "Dejar vacío = Ilimitado (predeterminado).",
+      "usageOfLimit": "{{used}} de {{limit}} ocupado",
+      "usageUnlimited": "{{used}} ocupado",
       "usageUnknown": "Calculando el uso …",
+      "quotaNote": "Tu dispositivo concede a Aregoland como máximo {{quota}}.",
       "warnBox": "Tu límite de almacenamiento está casi alcanzado. Los nuevos medios grandes ya no se guardan por duplicado en este dispositivo — permanecen guardados en tu nube y se cargan cuando hace falta.",
-      "warnToast": "Límite de almacenamiento casi alcanzado — los nuevos medios grandes ya no se guardan por duplicado en local."
+      "warnToast": "Límite de almacenamiento casi alcanzado — los nuevos medios grandes ya no se guardan por duplicado en local.",
+      "note": "No se elimina nada. Solo afecta a las copias locales adicionales de archivos que ya están en tu nube."
     },
     "storageChats": "Chats y mensajes",
     "storageProfile": "Datos del perfil",
@@ -1727,9 +1741,14 @@
     "nestManualFailed_other": "No se pudieron meter {{count}} archivos en el Nest ({{names}}) — no había espacio en este dispositivo o no se pudieron leer. Inténtalo de nuevo."
   },
   "startScreen": {
+    "tilesTitle": "Mosaicos del panel",
+    "tilesDesc": "Decide qué mosaicos se muestran en el panel y en qué orden. El interruptor los pone visibles u ocultos; arrastra desde el asa para cambiar el orden.",
     "tilesReset": "Restablecer los valores predeterminados",
+    "weatherTitle": "Vista del tiempo",
+    "weatherDesc": "Decide qué datos del tiempo quieres ver y en qué orden. El interruptor los pone visibles u ocultos; arrastra desde el asa para cambiar el orden.",
     "weatherReset": "Restablecer los valores predeterminados",
     "weatherHeaderHoursTitle": "Vista previa en la cabecera",
+    "weatherHeaderHoursDesc": "Junto a la vista del tiempo, arriba en la página de inicio, puede aparecer una pequeña vista previa de las próximas horas. Aquí eliges cuántas horas — o «Desactivado» si no quieres ninguna.",
     "weatherHeaderHoursOff": "Desactivado",
     "weatherHeaderHoursValue_one": "{{count}} hora",
     "weatherHeaderHoursValue_other": "{{count}} horas",

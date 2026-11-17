@@ -1015,6 +1015,8 @@
     "appSettings": "Rakenduse seaded",
     "appearanceSection": "Välimus",
     "desktopUpdate": {
+      "title": "Rakenduse värskendus",
+      "intro": "Hoiab lauaarvutirakenduse ajakohasena. Värskendused on allkirjastatud — võltsitud versioonid lükatakse tagasi.",
       "versionLabel": "Installitud versioon",
       "versionUnknown": "teadmata",
       "check": "Otsi värskendusi",
@@ -1025,7 +1027,10 @@
       "installing": "Installimine käib …",
       "checkError": "Praegu ei õnnestunud värskendusi otsida. Kontrolli oma internetiühendust.",
       "autoCheck": "Otsi värskendusi automaatselt",
-      "autoInstall": "Installi värskendused täisautomaatselt"
+      "autoCheckDesc": "Kontrollib käivitamisel taustal ja annab teada, kui uus versioon on saadaval.",
+      "autoInstall": "Installi värskendused täisautomaatselt",
+      "autoInstallDesc": "Laeb leitud värskendused alla, installib need ja käivitab rakenduse uuesti — ilma küsimata.",
+      "uacHint": "Installimisel küsib Windows korra „Kas lubad sellel rakendusel muudatusi teha?“ — see on normaalne."
     },
     "callDiagnostics": {
       "title": "Kõne diagnostika",
@@ -1170,6 +1175,7 @@
     "deleteProfileBtn": "Kustuta",
     "localDeleteBtn": "Tühjenda",
     "startScreen": "Avakuva",
+    "startScreenDesc": "Määrab, millist vaadet näidatakse rakenduse käivitamisel esimesena.",
     "dashboardDefault": "Töölaud (vaikimisi)",
     "appearance": "Välimus",
     "appearanceSystem": "Nagu seade",
@@ -1298,6 +1304,7 @@
     "themeColorGreen": "Roheline",
     "themeColorWarm": "Soe",
     "language": "Keel",
+    "languageDesc": "Millises keeles rakendus kuvatakse. Kehtib selle seadme kohta.",
     "contactRequestPolicySyncFailed": "Salvestamine ei õnnestunud — proovi kohe uuesti",
     "rejectTemplateDefaultBadge": "Vaikimisi",
     "rejectTemplateAdd": "Lisa mall",
@@ -1357,12 +1364,19 @@
     "lastName": "Perekonnanimi",
     "nickname": "Hüüdnimi",
     "storageLimit": {
+      "title": "Salvestusruumi piirang",
+      "intro": "Sisesta, kui palju ruumi tohib Aregoland sellel seadmel maksimaalselt kasutada. Kui ruumi jääb väheks, hoiatab rakendus ja ei salvesta uusi suuri meediafaile (fotod, videod) enam sellesse seadmesse topelt.",
       "unlimited": "Piiramatu",
       "unit": "GB",
       "fieldAria": "Maksimaalne ruum gigabaitides",
+      "fieldHint": "Jäta tühjaks = piiramatu (vaikimisi).",
+      "usageOfLimit": "{{used}} / {{limit}} kasutusel",
+      "usageUnlimited": "{{used}} kasutusel",
       "usageUnknown": "Kasutust selgitatakse välja …",
+      "quotaNote": "Sinu seade annab Aregolandile maksimaalselt {{quota}}.",
       "warnBox": "Sinu salvestusruumi piirang on peaaegu täis. Uusi suuri meediafaile ei salvestata enam sellesse seadmesse topelt — need jäävad varundatuna sinu pilve ja laaditakse vajadusel alla.",
-      "warnToast": "Salvestusruumi piirang peaaegu täis — uusi suuri meediafaile ei salvestata enam kohapeal topelt."
+      "warnToast": "Salvestusruumi piirang peaaegu täis — uusi suuri meediafaile ei salvestata enam kohapeal topelt.",
+      "note": "Midagi ei kustutata. Puudutab ainult lisakoopiaid failidest, mis niikuinii asuvad sinu pilves."
     },
     "storageChats": "Vestlused ja sõnumid",
     "storageProfile": "Profiiliandmed",
@@ -1727,9 +1741,14 @@
     "nestManualFailed_other": "{{count}} faili ei õnnestunud Nesti panna ({{names}}) — selles seadmes polnud ruumi või neid ei saanud lugeda. Proovi uuesti."
   },
   "startScreen": {
+    "tilesTitle": "Töölaua plaadid",
+    "tilesDesc": "Määra, millised plaadid töölaual kuvatakse ja millises järjekorras. Lüliti määrab nähtav/peidetud, lohistamiskäepide muudab järjekorda.",
     "tilesReset": "Lähtesta vaikeseadetele",
+    "weatherTitle": "Ilma kuvamine",
+    "weatherDesc": "Määra, milliseid ilmaandmeid soovid näha ja millises järjekorras. Lüliti määrab nähtav/peidetud, lohistamiskäepide muudab järjekorda.",
     "weatherReset": "Lähtesta vaikeseadetele",
     "weatherHeaderHoursTitle": "Eelvaade päises",
+    "weatherHeaderHoursDesc": "Ilmavaate kõrval avalehe ülaosas võib olla väike eelvaade järgmiste tundide kohta. Siin valid, mitu tundi – või „Väljas\", kui sa ei taha ühtegi.",
     "weatherHeaderHoursOff": "Väljas",
     "weatherHeaderHoursValue_one": "{{count}} tund",
     "weatherHeaderHoursValue_other": "{{count}} tundi",
