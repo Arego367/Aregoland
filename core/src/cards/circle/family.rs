@@ -34,6 +34,11 @@ use crate::jsv::jv::{lossy, u16s, Jv};
 use crate::jsv::wire::Members;
 use crate::viewmodel::{Context, CoreError};
 
+/// The legacy family groups' stores the move drops (`family-group-migrate.ts`).
+const FAMILY_GROUPS: &str = "aregoland_family_groups";
+const FAMILY_GROUP_HOLD: &str = "aregoland_family_group_hold";
+const FAMILY_GROUP_PENDING_PREFIX: &str = "aregoland_family_group_pending_";
+
 /// `FAMILY_REWARD_POINTS`: one confirmed task is one point.
 pub const FAMILY_REWARD_POINTS: f64 = 1.0;
 /// `AWARD_FUTURE_SLACK_MS`.
@@ -61,6 +66,13 @@ pub enum RewardsQuery {
     Streak { days: Vec<String>, today: String },
     /// The points one confirmed task is worth (4456bs: the web's copy is gone).
     Points,
+    /// Is a confirmed task's reward mine to mint: an own id, a child id, the child mine (4456bv).
+    Mine { me: String, child: String, my_child: bool },
+    /// A local day as `YYYY-MM-DD` (the year unpadded, as JavaScript writes it).
+    Day { y: f64, m: f64, d: f64 },
+    /// Whom a reward goes to: the child and the family round's guardians — or,
+    /// without a round, a child account's own guardians.
+    Targets { child: String, round: Option<Vec<String>>, is_child: bool, guardians: Vec<String> },
 }
 
 #[derive(Debug, Clone)]
@@ -77,6 +89,12 @@ pub enum MoveQuery {
     },
     /// The stored cards that still carry the family mark, without it.
     Marks {},
+    /// The legacy keys the move drops: the groups, their hold, every pending record (4456bv).
+    Drops { keys: Vec<String> },
+    /// The open shares of the old family kind (their ids).
+    Shares { shares: Vec<Value> },
+    /// The chat a moved group gets (JSON text).
+    Chat { id: String, name: String, now: f64 },
 }
 
 #[derive(Debug, Clone)]
@@ -141,6 +159,9 @@ impl RewardsQuery {
             "sanitize" => RewardsQuery::Sanitize { raw: m.string("raw")? },
             "balance" => RewardsQuery::Balance { today: m.string("today")?, aliases: strings(&mut m, "aliases")? },
             "points" => RewardsQuery::Points,
+            "mine" => RewardsQuery::Mine { me: m.string("me")?, child: m.string("child")?, my_child: m.bool("myChild")? },
+            "day" => RewardsQuery::Day { y: m.number("y")?, m: m.number("m")?, d: m.number("d")? },
+            "targets" => RewardsQuery::Targets { child: m.string("child")?, round: opt_strings(&mut m, "round")?, is_child: m.bool("isChild")?, guardians: strings(&mut m, "guardians")? },
             "streak" => RewardsQuery::Streak { days: strings(&mut m, "days")?, today: m.string("today")? },
             other => return Err(format!("rewards query: unknown q `{other}`")),
         };
@@ -163,6 +184,9 @@ impl MoveQuery {
                 family: pairs(&mut m, "family")?,
             },
             "marks" => MoveQuery::Marks {},
+            "drops" => MoveQuery::Drops { keys: strings(&mut m, "keys")? },
+            "shares" => MoveQuery::Shares { shares: m.list("shares")? },
+            "chat" => MoveQuery::Chat { id: m.string("id")?, name: m.string("name")?, now: m.number("now")? },
             other => return Err(format!("family move query: unknown q `{other}`")),
         };
         m.done()?;
@@ -448,6 +472,15 @@ pub fn query_rewards(cx: &Context, q: RewardsQuery) -> Result<Value, CoreError> 
         RewardsQuery::Balance { today, aliases } => json!(balance(cx, &today, &aliases).text()),
         RewardsQuery::Streak { days, today } => json!(streak(&days, &today)),
         RewardsQuery::Points => crate::jsv::jv::num_value(FAMILY_REWARD_POINTS),
+        RewardsQuery::Mine { me, child, my_child } => json!(!me.is_empty() && !child.is_empty() && my_child),
+        RewardsQuery::Day { y, m, d } => {
+            let two = |n: f64| format!("{:0>2}", crate::js::js_num(n));
+            json!(format!("{}-{}-{}", crate::js::js_num(y), two(m), two(d)))
+        }
+        RewardsQuery::Targets { child, round, is_child, guardians } => {
+            let ids = round.unwrap_or_else(|| if is_child { guardians } else { Vec::new() });
+            json!(std::iter::once(child).chain(ids).collect::<Vec<_>>())
+        }
     })
 }
 
@@ -622,6 +655,29 @@ pub fn query_move(cx: &Context, q: MoveQuery) -> Result<Value, CoreError> {
             plan(cx, legacy.as_deref(), &me, &own_name, &chats, &may_join, &names, &family)
         }
         MoveQuery::Marks {} => Ok(Value::Array(marks(cx))),
+        MoveQuery::Drops { keys: all } => {
+            let mut out = vec![FAMILY_GROUPS.to_string(), FAMILY_GROUP_HOLD.to_string()];
+            out.extend(all.into_iter().filter(|k| k.starts_with(FAMILY_GROUP_PENDING_PREFIX)));
+            Ok(json!(out))
+        }
+        MoveQuery::Shares { shares } => Ok(json!(shares
+            .iter()
+            .filter(|s| s.get("kind").and_then(Value::as_str) == Some("family_group"))
+            .map(|s| s.get("id").cloned().unwrap_or(Value::Null))
+            .collect::<Vec<_>>())),
+        MoveQuery::Chat { id, name, now } => {
+            let mut o = Jv::obj();
+            o.set("id", Jv::s(&id));
+            o.set("name", Jv::s(&name));
+            o.set("avatarUrl", Jv::s(""));
+            o.set("isGroup", Jv::Bool(true));
+            o.set("lastMessage", Jv::s(""));
+            o.set("time", Jv::s(""));
+            o.set("sortKey", Jv::Num(now));
+            o.set("unreadCount", Jv::Num(0.0));
+            o.set("roomId", Jv::s(&id));
+            Ok(json!(Jv::Obj(o).text()))
+        }
     }
 }
 

@@ -125,6 +125,22 @@ function jwkText(jwk: JsonWebKey | undefined): string | undefined {
  * der, über den unterschrieben wurde. Erst der eigene Verlauf (er kommt ohne
  * Netz aus), dann die Notizen; ein Fehler hält nichts auf, wird aber gemeldet.
  */
+/** A note goes out only with a guardian, a child, a category and an action. */
+export function noteAdmits(hasIdentity: boolean, child: string, kategorie: string, aktion: string): boolean {
+  // 4456bv: the guard, the farewell's drops and the rebind's step are the core's (card 2, part `auditNotes`).
+  return notesAsk<boolean>({ q: "noteAdmits", has: !!hasIdentity, child: String(child ?? ""), kategorie: String(kategorie ?? ""), aktion: String(aktion ?? "") });
+}
+
+/** A farewell that cannot be signed without a touch: the child's held packages that go, all but its history notes. */
+export function farewellDrops(child: string, items: ReadonlyArray<{ childId: string; key: string; type: unknown }>): string[] {
+  return notesAsk<string[]>({ q: "farewellDrops", child: String(child), items: [...items] });
+}
+
+/** What one rebind step comes to: wait, done, nothing to serve, or sign. */
+export function rebindStep(next: { entries: string | null; anyOpen?: boolean; data?: string }): "wait" | "done" | "nothing" | "sign" {
+  return notesAsk<"wait" | "done" | "nothing" | "sign">({ q: "rebindStep", next });
+}
+
 export function noteGuardianAction(
   identity: GuardianActor,
   childAccountId: string,
@@ -132,7 +148,7 @@ export function noteGuardianAction(
   aktion: string,
   opts: GuardianActionNoteOptions = {},
 ): void {
-  if (!identity || !childAccountId || !kategorie || !aktion) return;
+  if (!noteAdmits(!!identity, childAccountId, kategorie, aktion)) return;
   const plan = notesAct<{ entry: string; deliveries: Package[] } | null>({
     op: "notePlan", guardian: identity.deviceId, jwk: jwkText(identity.publicKeyJwk),
     child: childAccountId, kategorie, aktion, detail: opts.detail,
@@ -435,11 +451,8 @@ export async function farewellAuditAndClear(
   // gehaltenen Notizen bleiben (sie tragen ihre Unterschrift), alles andere für
   // dieses Gerät wird geräumt, die Waisen fallen.
   if (requiresTouchToSign(identity)) {
-    for (const item of loadGuardianDeliveries()) {
-      if (item.childId !== childDeviceId) continue;
-      if ((item.message as { type?: unknown }).type === "guardian_audit_note") continue;
-      removeGuardianDelivery(childDeviceId, item.key);
-    }
+    const items = loadGuardianDeliveries().map((i) => ({ childId: i.childId, key: i.key, type: (i.message as { type?: unknown }).type }));
+    for (const key of farewellDrops(childDeviceId, items)) removeGuardianDelivery(childDeviceId, key);
     waisenVerwerfen();
     return;
   }
@@ -509,20 +522,22 @@ async function runAuditRebind(identity: GuardianActor & { publicKeyJwk?: JsonWeb
   const erledigt: string[] = [];
   for (const childId of offen) {
     const next = notesAsk<{ entries: string | null; anyOpen?: boolean; data?: string }>({ q: "rebindNext", child: childId, guardian: identity.deviceId });
-    if (next.entries === null) {
-      // Der Cache kennt das Gerät noch nicht: der Merker BLEIBT (**P16**) — es
-      // sei denn, beweisbar ist gar keine Verlaufs-Notiz mehr offen.
-      if (!next.anyOpen) erledigt.push(childId);
+    const step = rebindStep(next);
+    // „wait": the cache does not know the device yet — the mark STAYS (**P16**),
+    // unless provably no note is open any more („done"). „nothing": known,
+    // nothing open — the normal case; into the memory (1375w).
+    if (step === "wait") continue;
+    if (step === "done") {
+      erledigt.push(childId);
       continue;
     }
-    if (next.data === undefined) {
-      // Gerät bekannt, nichts offen — der Normalfall; ins Gedächtnis (1375w).
+    if (step === "nothing") {
       notesAct({ op: "rebindNothing", child: childId });
       erledigt.push(childId);
       continue;
     }
     try {
-      const signature = await signData(signer, next.data);
+      const signature = await signData(signer, next.data as string);
       send(notesAct<Package[]>({ op: "rebindMessages", targets: [childId], guardian: identity.deviceId, entries: next.entries, signature, jwk: jwkText(identity.publicKeyJwk) }));
       // Erst NACH dem erfolgreichen Einreihen ins Gedächtnis (**P16**); die
       // Waisen bleiben, bis JEDES bekannte Gerät des Kindes bedient ist (1375ad).

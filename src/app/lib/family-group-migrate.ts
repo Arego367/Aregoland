@@ -45,8 +45,6 @@ import { localKey } from "@/app/lib/local-store";
 import { actCard, queryCard, CoreCard, CoreRefused } from "@/app/lib/core/app-core";
 
 const GROUPS_KEY = "aregoland_family_groups";
-const HOLD_KEY = "aregoland_family_group_hold";
-const PENDING_PREFIX = "aregoland_family_group_pending_";
 /** The once-only marker — the core reads and writes it (`familyMove`). */
 export const MIGRATED_KEY = localKey("aregoland_family_groups_migrated_v1", {
   stays: "marker",
@@ -64,30 +62,37 @@ function readLegacyText(): string | null {
 
 function dropLegacyStorage(): void {
   try {
-    localStorage.removeItem(GROUPS_KEY);
-    localStorage.removeItem(HOLD_KEY);
-    // Die Sende-Warteschlangen je Leitung (`…_pending_<roomId>`) tragen Pakete
-    // eines Typs, den niemand mehr empfängt — sonst blieben sie bis zur nächsten
-    // Datenbereinigung liegen und würden bei jedem Wieder-Online angestoßen.
-    // Erst sammeln, dann löschen: `removeItem` mitten im Index-Lauf verschiebt
-    // die folgenden Plätze und überspringt Einträge.
-    const stale: string[] = [];
+    const keys: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (key?.startsWith(PENDING_PREFIX)) stale.push(key);
+      if (key !== null) keys.push(key);
     }
-    for (const key of stale) localStorage.removeItem(key);
+    for (const key of legacyDrops(keys)) localStorage.removeItem(key);
   } catch {
     /* Speicher nicht verfügbar → nichts abzubauen */
   }
 }
 
+/** The legacy keys the move drops: the groups, their hold, every pending record. */
+export function legacyDrops(keys: readonly string[]): string[] {
+  // 4456bv: what the move drops and the moved group's chat are the core's (card 11, part `familyMove`).
+  return moveAsk<string[]>({ q: "drops", keys: [...keys] });
+}
+
+/** The open shares of the old family kind (their ids). */
+export function familyShareIds(shares: ReadonlyArray<{ id: string; kind: unknown }>): string[] {
+  return moveAsk<string[]>({ q: "shares", shares: shares.map((s) => ({ id: s.id, kind: s.kind })) });
+}
+
+/** The chat a moved group gets. */
+export function movedGroupChat(id: string, name: string, now: number): Record<string, unknown> {
+  return JSON.parse(moveAsk<string>({ q: "chat", id: String(id), name: String(name), now })) as Record<string, unknown>;
+}
+
 /** Offene „X hat dich in die Familie aufgenommen"-Fragen (864) verfallen. */
 function dropOpenFamilyShares(): void {
   try {
-    for (const share of loadPendingShares()) {
-      if ((share.kind as string) === "family_group") removePendingShare(share.id);
-    }
+    for (const id of familyShareIds(loadPendingShares())) removePendingShare(id);
   } catch {
     /* nichts zu räumen */
   }
@@ -156,17 +161,7 @@ export function migrateFamilyGroupsToNormalGroups(
       changed = true;
     }
     if (step.chat) {
-      savePersistedChat({
-        id: step.id,
-        name: step.chat.name,
-        avatarUrl: "",
-        isGroup: true,
-        lastMessage: "",
-        time: "",
-        sortKey: Date.now(),
-        unreadCount: 0,
-        roomId: step.id,
-      });
+      savePersistedChat(movedGroupChat(step.id, step.chat.name, Date.now()) as unknown as Parameters<typeof savePersistedChat>[0]);
       changed = true;
     }
   }

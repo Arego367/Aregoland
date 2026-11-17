@@ -41,6 +41,13 @@ const NOTE: &str = "guardian_audit_note";
 
 #[derive(Debug, Clone)]
 pub enum Query {
+    /// A note goes out only with a guardian, a child, a category and an action (4456bv).
+    NoteAdmits { has: bool, child: String, kategorie: String, aktion: String },
+    /// A farewell that cannot be signed without a touch: the child's held
+    /// packages that go (`items`: childId, key, type), all but its history notes.
+    FarewellDrops { child: String, items: Vec<Value> },
+    /// What one rebind step comes to (`next`: the answer of `rebindNext`): wait, done, nothing, sign.
+    RebindStep { next: Value },
     /// TS `auditNoteDeliveryKey`.
     DeliveryKey { aktion: String, timestamp: String },
     /// TS `hasAuditRebindPending`.
@@ -83,6 +90,9 @@ impl Query {
     pub fn from_value(v: Value) -> Result<Query, String> {
         let (q, mut m) = Members::tagged(v, "q", "audit notes question")?;
         Ok(match q.as_str() {
+            "noteAdmits" => Query::NoteAdmits { has: m.bool("has")?, child: m.string("child")?, kategorie: m.string("kategorie")?, aktion: m.string("aktion")? },
+            "farewellDrops" => Query::FarewellDrops { child: m.string("child")?, items: m.list("items")? },
+            "rebindStep" => Query::RebindStep { next: m.required("next")? },
             "deliveryKey" => Query::DeliveryKey { aktion: m.string("aktion")?, timestamp: m.string("timestamp")? },
             "hasPending" => Query::HasPending,
             "rebindNext" => Query::RebindNext { child: m.string("child")?, guardian: m.string("guardian")? },
@@ -407,6 +417,16 @@ fn jwk_member(o: &mut crate::js::JsObject<Jv>, jwk: &Option<String>) {
 
 pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
     Ok(match q {
+        Query::NoteAdmits { has, child, kategorie, aktion } => json!(has && !child.is_empty() && !kategorie.is_empty() && !aktion.is_empty()),
+        Query::FarewellDrops { child, items } => json!(items
+            .iter()
+            .filter(|i| i.get("childId").and_then(Value::as_str) == Some(child.as_str()) && i.get("type").and_then(Value::as_str) != Some("guardian_audit_note"))
+            .map(|i| i.get("key").cloned().unwrap_or(Value::Null))
+            .collect::<Vec<_>>()),
+        Query::RebindStep { next } => json!(match next.get("entries") {
+            None | Some(Value::Null) => if next.get("anyOpen").and_then(Value::as_bool) == Some(true) { "wait" } else { "done" },
+            Some(_) => if next.get("data").is_none() { "nothing" } else { "sign" },
+        }),
         Query::DeliveryKey { aktion, timestamp } => json!(format!("audit:{aktion}:{timestamp}")),
         Query::HasPending => json!(!read_ids(cx, &keys::AREGOLAND_AUDIT_REBIND_PENDING).is_empty()),
         Query::Pending => json!(Jv::Arr(read_ids(cx, &keys::AREGOLAND_AUDIT_REBIND_PENDING)).text()),

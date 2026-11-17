@@ -1,0 +1,335 @@
+{
+  "about": "the last guardian and family rules left on the web (cover 4456, 4456bv)",
+  "steps": [
+    {
+      "child": "K",
+      "error": null,
+      "me": "G",
+      "myChild": true,
+      "op": "mine",
+      "ret": true
+    },
+    {
+      "child": "K",
+      "error": null,
+      "me": "",
+      "myChild": true,
+      "op": "mine",
+      "ret": false
+    },
+    {
+      "child": "",
+      "error": null,
+      "me": "G",
+      "myChild": true,
+      "op": "mine",
+      "ret": false
+    },
+    {
+      "child": "K",
+      "error": null,
+      "me": "G",
+      "myChild": false,
+      "op": "mine",
+      "ret": false
+    },
+    {
+      "d": 17,
+      "error": null,
+      "m": 11,
+      "op": "day",
+      "ret": "2026-11-17",
+      "y": 2026
+    },
+    {
+      "d": 5,
+      "error": null,
+      "m": 1,
+      "op": "day",
+      "ret": "2026-01-05",
+      "y": 2026
+    },
+    {
+      "d": 31,
+      "error": null,
+      "m": 12,
+      "op": "day",
+      "ret": "999-12-31",
+      "y": 999
+    },
+    {
+      "d": 1,
+      "error": null,
+      "m": 10,
+      "op": "day",
+      "ret": "12026-10-01",
+      "y": 12026
+    },
+    {
+      "child": "K",
+      "error": null,
+      "guardians": [
+        "X"
+      ],
+      "isChild": false,
+      "label": "a round",
+      "op": "targets",
+      "ret": [
+        "K",
+        "G1",
+        "G2"
+      ],
+      "round": [
+        "G1",
+        "G2"
+      ]
+    },
+    {
+      "child": "K",
+      "error": null,
+      "guardians": [
+        "X"
+      ],
+      "isChild": true,
+      "label": "an empty round",
+      "op": "targets",
+      "ret": [
+        "K"
+      ],
+      "round": []
+    },
+    {
+      "child": "K",
+      "error": null,
+      "guardians": [
+        "G3"
+      ],
+      "isChild": true,
+      "label": "no round, a child",
+      "op": "targets",
+      "ret": [
+        "K",
+        "G3"
+      ],
+      "round": null
+    },
+    {
+      "child": "K",
+      "error": null,
+      "guardians": [
+        "G3"
+      ],
+      "isChild": false,
+      "label": "no round, no child",
+      "op": "targets",
+      "ret": [
+        "K"
+      ],
+      "round": null
+    },
+    {
+      "error": null,
+      "keys": [],
+      "label": "none",
+      "op": "drops",
+      "ret": [
+        "aregoland_family_groups",
+        "aregoland_family_group_hold"
+      ]
+    },
+    {
+      "error": null,
+      "keys": [
+        "aregoland_family_group_pending_a",
+        "aregoland_x",
+        "aregoland_family_group_pending_",
+        "Xaregoland_family_group_pending_b",
+        "aregoland_family_groups"
+      ],
+      "label": "mixed",
+      "op": "drops",
+      "ret": [
+        "aregoland_family_groups",
+        "aregoland_family_group_hold",
+        "aregoland_family_group_pending_a",
+        "aregoland_family_group_pending_"
+      ]
+    },
+    {
+      "error": null,
+      "op": "shares",
+      "ret": [
+        "s1",
+        "s3"
+      ],
+      "shares": [
+        {
+          "id": "s1",
+          "kind": "family_group"
+        },
+        {
+          "id": "s2",
+          "kind": "contact"
+        },
+        {
+          "id": "s3",
+          "kind": "family_group"
+        },
+        {
+          "id": "s4"
+        }
+      ]
+    },
+    {
+      "error": null,
+      "id": "g1",
+      "name": "Familie Müller",
+      "now": 1794902400000,
+      "op": "chat",
+      "ret": {
+        "avatarUrl": "",
+        "id": "g1",
+        "isGroup": true,
+        "lastMessage": "",
+        "name": "Familie Müller",
+        "roomId": "g1",
+        "sortKey": 1794902400000,
+        "time": "",
+        "unreadCount": 0
+      }
+    },
+    {
+      "a": "update",
+      "child": "K",
+      "error": null,
+      "has": true,
+      "k": "fsk",
+      "op": "note",
+      "ret": true
+    },
+    {
+      "a": "update",
+      "child": "K",
+      "error": null,
+      "has": false,
+      "k": "fsk",
+      "op": "note",
+      "ret": false
+    },
+    {
+      "a": "update",
+      "child": "",
+      "error": null,
+      "has": true,
+      "k": "fsk",
+      "op": "note",
+      "ret": false
+    },
+    {
+      "a": "update",
+      "child": "K",
+      "error": null,
+      "has": true,
+      "k": "",
+      "op": "note",
+      "ret": false
+    },
+    {
+      "a": "",
+      "child": "K",
+      "error": null,
+      "has": true,
+      "k": "fsk",
+      "op": "note",
+      "ret": false
+    },
+    {
+      "child": "K",
+      "error": null,
+      "items": [
+        {
+          "childId": "K",
+          "key": "a",
+          "type": "guardian_audit_note"
+        },
+        {
+          "childId": "K",
+          "key": "b",
+          "type": "guardian_setting"
+        },
+        {
+          "childId": "X",
+          "key": "c",
+          "type": "guardian_setting"
+        },
+        {
+          "childId": "K",
+          "key": "d"
+        }
+      ],
+      "op": "farewell",
+      "ret": [
+        "b",
+        "d"
+      ]
+    },
+    {
+      "error": null,
+      "label": "unknown, open",
+      "next": {
+        "anyOpen": true,
+        "entries": null
+      },
+      "op": "rebind",
+      "ret": "wait"
+    },
+    {
+      "error": null,
+      "label": "unknown, none open",
+      "next": {
+        "anyOpen": false,
+        "entries": null
+      },
+      "op": "rebind",
+      "ret": "done"
+    },
+    {
+      "error": null,
+      "label": "unknown, no word",
+      "next": {
+        "entries": null
+      },
+      "op": "rebind",
+      "ret": "done"
+    },
+    {
+      "error": null,
+      "label": "nothing to serve",
+      "next": {
+        "entries": "[]"
+      },
+      "op": "rebind",
+      "ret": "nothing"
+    },
+    {
+      "error": null,
+      "label": "to sign",
+      "next": {
+        "data": "x",
+        "entries": "[1]"
+      },
+      "op": "rebind",
+      "ret": "sign"
+    },
+    {
+      "error": null,
+      "label": "empty data",
+      "next": {
+        "data": "",
+        "entries": "[1]"
+      },
+      "op": "rebind",
+      "ret": "sign"
+    }
+  ]
+}

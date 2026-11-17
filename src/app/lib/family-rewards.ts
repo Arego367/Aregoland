@@ -142,7 +142,7 @@ export function mintFamilyRewardOnConfirm(
   occDate?: string,
 ): FamilyRewardAward | null {
   const me = loadIdentity()?.deviceId ?? "";
-  const mine = !!me && !!childDeviceId && isMyChild(childDeviceId);
+  const mine = rewardMine(me, childDeviceId ?? "", !!childDeviceId && isMyChild(childDeviceId));
   const r = rewardsAct<{ award: string | null; told: boolean }>({
     op: "mint", child: childDeviceId ?? "", task: JSON.stringify(task ?? null) ?? "null", today: todayDay, occ: occDate ?? null, me, mine,
   });
@@ -178,7 +178,18 @@ export function familyRewardBalance(childDeviceId: string, today: string): Famil
 
 export function todayLocalDay(): string {
   const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return localDayText(d.getFullYear(), d.getMonth() + 1, d.getDate());
+}
+
+/** A local day as `YYYY-MM-DD`. */
+export function localDayText(year: number, month: number, day: number): string {
+  // 4456bv: the form, whose reward it is and where it goes are the core's (card 11, part `rewards`).
+  return rewardsAsk<string>({ q: "day", y: year, m: month, d: day });
+}
+
+/** Is a confirmed task's reward mine to mint: an own id, a child id, and the child mine. */
+export function rewardMine(me: string, child: string, myChild: boolean): boolean {
+  return rewardsAsk<boolean>({ q: "mine", me: String(me ?? ""), child: String(child ?? ""), myChild: !!myChild });
 }
 
 // ── Transport (kein Server) ──────────────────────────────────────────────────
@@ -210,10 +221,14 @@ export function initFamilyRewardSync(): void {
  */
 export function familyRewardTargets(childDeviceId: string): string[] {
   const me = loadIdentity()?.deviceId ?? "";
-  // Auf dem Verwalter-Gerät liefert die vom Kind gesendete Runde die Mit-Verwalter;
-  // ist man selbst das Kind, die eigenen Verwalter.
-  const guardianIds = getFamilyRound(childDeviceId)?.guardianIds ?? (isChildAccount() ? getVerwalter() : []);
-  return deliveryFanOut([childDeviceId, ...guardianIds], { exclude: me });
+  const round = getFamilyRound(childDeviceId)?.guardianIds ?? null;
+  const list = rewardTargetList(childDeviceId, round, round === null && isChildAccount(), round === null ? getVerwalter() : []);
+  return deliveryFanOut(list, { exclude: me });
+}
+
+/** Whom a reward goes to: the child, and the family round's guardians — or, without a round, a child account's own guardians. */
+export function rewardTargetList(child: string, round: readonly string[] | null, isChild: boolean, guardians: readonly string[]): string[] {
+  return rewardsAsk<string[]>({ q: "targets", child: String(child ?? ""), ...(round === null ? {} : { round: [...round] }), isChild: !!isChild, guardians: [...guardians] });
 }
 
 /** Award an Kind + Mit-Verwalter rundsenden (Outbox-Hook fächert auf). */
