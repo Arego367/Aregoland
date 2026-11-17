@@ -117,7 +117,7 @@ import { deviceCertHintCase } from '@/app/lib/device-cert-hint';
 import { actsForFounder, isFounderDevice } from '@/app/lib/founder-acting';
 import { proofHeaders } from '@/app/lib/proof-headers';
 import { fetchChildAccountAnchor, type ChildAccountAnchorResult } from '@/app/lib/child-account-anchor';
-import { SELF_DETERMINATION_FSK, canSelfUnlockReachability } from '@/app/lib/child-lock';
+import { isSelfDeterminedLevel, canSelfUnlockReachability } from '@/app/lib/child-lock';
 import { loadUnknownCallPolicy, loadUnknownPolicy, readUnknownCallPolicySetting, readUnknownPolicySetting, shouldDropFromUnknown, shouldDropIncomingFrom, strangerCallsAllowed } from '@/app/lib/menschen-unknown';
 import { DEFAULT_COLOR_ROW, READY_COLORS, colorOfToned, eventColorPaint, eventColorTint, inkFor, shortColorName, toEventColor, toneAndColor } from '@/app/lib/event-colors';
 import { spaceSurfacePaint } from '@/app/lib/space-text-color';
@@ -3955,7 +3955,7 @@ const requestSwitch = scenarioOf({
       return data.accept;
     });
     await ctx.step('gate', async () => {
-      const young = (await serverFsk(identity)) < SELF_DETERMINATION_FSK;
+      const young = !isSelfDeterminedLevel(await serverFsk(identity));
       // below 12 the switch is off, and „on" is what the server must refuse
       const send = young ? true : accept;
       // 4060: the same position again changes nothing, so a hung POST is asked again, signed afresh
@@ -4132,7 +4132,7 @@ const youngJoin = scenarioOf({
   async run(ctx) {
     const { identity } = getTestBridge();
     const fsk = await ctx.step('level', () => serverFsk(identity));
-    if (fsk >= SELF_DETERMINATION_FSK) return;
+    if (isSelfDeterminedLevel(fsk)) return;
     await ctx.step('refused', async () => {
       const spaceId = `testlauf-${newNonce()}`;
       const timestamp = Date.now();

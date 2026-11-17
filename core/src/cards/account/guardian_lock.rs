@@ -133,6 +133,10 @@ pub enum Query {
     ChildAccount { unsaved: bool, local: bool, server: Option<Value> },
     /// One limit at a level (`what`: locked, inPersonOnly, screened, selfUnlock).
     Limit { what: String, child: bool, level: f64, eudi: bool },
+    /// The level from which an account decides itself (4456bw: the web's copy is gone).
+    SelfLevel,
+    /// Does an account at this level decide itself (987)?
+    SelfDeterminedLevel { level: f64 },
     /// The indexes a locked child sees of `entries` (`{id, kind}`), null when not locked.
     LockKeep { locked: bool, entries: Vec<Value> },
 }
@@ -200,6 +204,8 @@ impl Query {
                 f.done()?;
                 out
             }
+            "selfLevel" => Query::SelfLevel,
+            "selfDeterminedLevel" => Query::SelfDeterminedLevel { level: m.number("level")? },
             "lockKeep" => Query::LockKeep { locked: m.bool("locked")?, entries: m.list("entries")? },
             other => return Err(format!("guardian lock question: unknown variant `{other}`")),
         };
@@ -578,6 +584,8 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
             "selfUnlock" => SELF_UNLOCK_TESTPHASE && level >= IN_PERSON_BELOW && eudi,
             other => return Err(CoreError::Format(format!("guardian lock: unknown limit `{other}`"))),
         }),
+        Query::SelfLevel => crate::jsv::jv::num_value(SELF_DETERMINATION_LEVEL),
+        Query::SelfDeterminedLevel { level } => json!(level >= SELF_DETERMINATION_LEVEL),
         Query::LockKeep { locked, entries } => {
             if !locked {
                 return Ok(Value::Null);

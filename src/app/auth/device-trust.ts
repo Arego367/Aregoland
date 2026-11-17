@@ -16,7 +16,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { loadIdentity, getEudiHash, getVerwalter, signDeviceConfirm, DEVICE_TRUSTED_KEY as TRUST_KEY } from "@/app/auth/identity";
 import { writeLocal } from "@/app/lib/local-store";
-import { isChildAccount, loadFskLevel, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
+import { isChildAccount, loadFskLevel, isSelfDeterminedLevel } from "@/app/lib/child-lock";
 import { hasConfirmedVerwalter } from "@/app/auth/identity";
 import { accountGuardianNames, joinGuardianNames } from "@/app/lib/device-hold";
 
@@ -151,7 +151,7 @@ type Translate = (key: string, opts?: Record<string, unknown>) => string;
  * Anzeige — den Riegel hält der Server (`child_device_needs_guardian`).
  */
 export function isGuardianHeldDevice(): boolean {
-  return isChildAccount() && loadFskLevel() < SELF_DETERMINATION_FSK
+  return isChildAccount() && !isSelfDeterminedLevel(loadFskLevel())
     && getVerwalter().length > 0 && hasConfirmedVerwalter();
 }
 

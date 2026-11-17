@@ -4,7 +4,7 @@ import { Camera, Copy, Check, Phone, Mail, MapPin, Link as LinkIcon, AlertTriang
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation, Trans } from "@/i18n/react";
 import { loadIdentity, loadAlId, saveAlId, changeAlIdOnServer, buildWhoamiUrl, wishAlIdOnServer, checkAlIdAvailable, AL_ID_WISH_MIN_LEN, redeemAlIdVoucherOnServer, type AlIdAvailability, type AlIdWishReason, type AlIdVoucherReason, type AlIdVoucherMuster, IDENTITY_STORAGE_KEY, setOwnDisplayName, clearOwnDisplayName } from "@/app/auth/identity";
-import { SELF_DETERMINATION_FSK, isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
+import { isSelfDeterminedLevel, isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
 import { sendChildProfileEditLive } from "@/app/lib/guardian-relay-outbox";
 import { isDeviceId } from "@/app/auth/crypto";
 import Button from "./Button";
@@ -372,7 +372,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
   // Server meldet in /whoami ohnehin schon den effektiven Wert
   // (effectiveChildSwitches); die lokale Stufe zieht hier nach, damit es auch ohne
   // Server-Antwort sofort greift (fail-open, es geht um die eigene Freiheit).
-  const canEditNickname = !isChild || fskLevel >= SELF_DETERMINATION_FSK || nickSelfEdit;
+  const canEditNickname = !isChild || isSelfDeterminedLevel(fskLevel) || nickSelfEdit;
   const [showPlatformPicker, setShowPlatformPicker] = useState(false);
   const [showAddressForm, setShowAddressForm] = useState(false);
   const [editingAddressIdx, setEditingAddressIdx] = useState<number | null>(null);

@@ -40,7 +40,9 @@ const { shouldDropContactRequestFrom, strangerCallsAllowed } =
   await import('../src/app/lib/menschen-unknown.ts');
 const { loadContactRequestPolicy } = await import('../src/app/lib/contact-request-policy.ts');
 const { hasFskFor, FSK_REQUIRED } = await import('../src/app/lib/fsk-catalog.ts');
-const { SELF_DETERMINATION_FSK } = await import('../src/app/lib/child-lock.ts');
+const { selfDeterminationLevel } = await import('../src/app/lib/child-lock.ts');
+// 4456bw: the level is the core's.
+const SELF_DETERMINATION_FSK = selfDeterminationLevel();
 
 const ME = 'aaaa1111';
 const FREUND = 'bbbb2222';      // mein Kontakt — er empfiehlt mir EMPFOHLEN

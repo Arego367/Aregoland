@@ -6,7 +6,7 @@ import { Award, Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe,
 import { motion } from "@/app/components/ui/motion";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, removeVerwalter, getVerwalter, type LinkedChild, type ChildLinkCode } from "@/app/auth/identity";
 import { revokeUnusedGuardianAnchor } from "@/app/lib/guardian-anchors";
-import { isChildSelfDetermined, SELF_DETERMINATION_FSK, isChildAccount as readIsChildAccount, loadFskLevel } from "@/app/lib/child-lock";
+import { isChildSelfDetermined, isSelfDeterminedLevel, isChildAccount as readIsChildAccount, loadFskLevel } from "@/app/lib/child-lock";
 import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { loadFsk, type GuardianFskLevel } from "@/app/auth/fsk";
 import { readLocal } from "@/app/lib/local-store";
@@ -1360,7 +1360,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // jederzeit selbst herausnehmen, egal welche Stufe — Aras 987k). Die
     // Geräte-Liste fällt seit 3023 ab 12 ganz weg (Aras 3022 Q27: kein Hinweis
     // mehr über das, was das Kind tut — „zuletzt gesehen" war einer).
-    const isSelfDetermined = childFsk >= SELF_DETERMINATION_FSK;
+    const isSelfDetermined = isSelfDeterminedLevel(childFsk);
     // 1346: Die Stufe seines Kindes setzt nur ein BESTÄTIGTES Konto (FSK 18) —
     // der Server weist alles andere ab (`guardian_not_confirmed`). Dieselbe
     // Schwelle wie bei „Kind hinzufügen" (1057m) und derselbe Umgang: die Wahl
@@ -3797,7 +3797,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   const reqGroupId = linkedChildren.find(c => c.child_id === req.childId)?.group_id ?? req.childId;
                   const childSelfDetermined = linkedChildren
                     .filter(c => (c.group_id ?? c.child_id) === reqGroupId)
-                    .some(c => (c.fsk_stufe ?? 0) >= SELF_DETERMINATION_FSK);
+                    .some(c => isSelfDeterminedLevel(c.fsk_stufe ?? 0));
                   return (
                     <div key={req.id} className="p-4 space-y-3">
                       <div className="flex items-start gap-3">
