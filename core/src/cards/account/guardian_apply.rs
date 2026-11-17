@@ -22,7 +22,10 @@
 //! no lock) is decided here (`settle`), as are the lists the guardian side
 //! offers (`lists`: the start screens, the default switches, the categories),
 //! the facts each category needs (`factNames`) and the four switches over the
-//! device's own record (`mergeNotif`).
+//! device's own record (`mergeNotif`); since 4456bp also what „safest settings" means for a
+//! child (`safeChild`: every notification switch off, no caller name, no chat
+//! preview, every push trigger card 5 names off) and the reset's order
+//! (`resetOrder`, strangers' requests blocked only from 12).
 
 use serde_json::{json, Value};
 
@@ -57,6 +60,12 @@ pub const SAFE_STATE: [(&str, &str); 8] = [
 
 /// From this level the child decides its own contacts (`SELF_DETERMINATION_FSK`).
 const SELF_DETERMINATION_FSK: f64 = 12.0;
+
+/// `SAFE_CHILD_NOTIF`'s members, in its order: every switch off.
+const SAFE_CHILD_NOTIF_FIELDS: [&str; 17] = [
+    "push", "messages", "calls", "sounds", "reminderTitle", "widgetTitles", "contact", "calendar", "task", "list", "files", "moments",
+    "family", "spaces", "reminders", "taskNudges", "requestActions",
+];
 
 const QUIET_WINDOWS_MAX: usize = 20;
 
@@ -108,6 +117,11 @@ pub enum Query {
     Settle { result: String, rejected: bool, last: Option<String> },
     /// The four switches over the device's own settings (both JSON text).
     MergeNotif { current: String, switches: String },
+    /// What „safest settings" means for a child (4456bp), JSON text; the push
+    /// triggers are card 5's names, every one off.
+    SafeChild { trigger_keys: Vec<String> },
+    /// The reset's order at an age level.
+    ResetOrder { level: f64 },
 }
 
 #[derive(Debug, Clone)]
@@ -125,6 +139,8 @@ impl Query {
             "lists" => Query::Lists,
             "factNames" => Query::FactNames { kategorie: m.string("kategorie")? },
             "settle" => Query::Settle { result: m.string("result")?, rejected: m.bool("rejected")?, last: m.opt_string("last")? },
+            "safeChild" => Query::SafeChild { trigger_keys: m.strings("triggerKeys")? },
+            "resetOrder" => Query::ResetOrder { level: m.number("level")? },
             "mergeNotif" => Query::MergeNotif { current: m.string("current")?, switches: m.string("switches")? },
             other => return Err(format!("guardian apply question: unknown variant `{other}`")),
         };
@@ -522,6 +538,34 @@ pub fn query(q: Query) -> Result<Value, CoreError> {
             } else {
                 json!({ "result": r.text(), "record": true })
             }
+        }
+        Query::SafeChild { trigger_keys } => {
+            let mut notif = Jv::obj();
+            for k in SAFE_CHILD_NOTIF_FIELDS {
+                notif.set(k, Jv::Bool(false));
+            }
+            let mut content = Jv::obj();
+            content.set("caller_name", Jv::Bool(false));
+            content.set("chat_preview", Jv::s("none"));
+            let mut triggers = Jv::obj();
+            for k in &trigger_keys {
+                triggers.set(k, Jv::Bool(false));
+            }
+            let mut o = Jv::obj();
+            o.set("notif", Jv::Obj(notif));
+            o.set("content", Jv::Obj(content));
+            o.set("triggers", Jv::Obj(triggers));
+            json!(Jv::Obj(o).text())
+        }
+        // 1) notifications off (and their notice), 2) content anonymous, 3)
+        // every push trigger off, 4) strangers' messages and calls blocked, 5)
+        // strangers' contact requests blocked — only from 12 (552k).
+        Query::ResetOrder { level } => {
+            let mut order = vec!["notif", "notifEvent", "content", "triggers", "unknown", "unknownCall"];
+            if level >= SELF_DETERMINATION_FSK {
+                order.push("requests");
+            }
+            json!(order)
         }
         Query::MergeNotif { current, switches } => {
             let bad = |w: &str| CoreError::Format(format!("guardian apply: `{w}` is no JSON text"));

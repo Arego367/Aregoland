@@ -1,0 +1,11 @@
+--- a/core/src/cards/account/guardian_mirror.rs
++++ b/core/src/cards/account/guardian_mirror.rs
+@@ -440,7 +440,7 @@
+ 
+ /// `ids === null || Array.isArray(ids)` (absent is neither).
+ fn ids_shape(ids: Option<&Value>) -> bool {
+-    matches!(ids, Some(Value::Null) | Some(Value::Array(_)))
++    matches!(ids, Some(Value::Null) | Some(Value::Array(_)) | Some(Value::String(_))) // mutant 4456bp: a text taken as a list of houses
+ }
+ 
+ /// The guards before each mirror call, as the web had them.

@@ -42,7 +42,7 @@ impl Rig {
         self.store.put(k, v.as_bytes()).unwrap();
     }
     fn payloads(&self) -> Value {
-        self.ask(json!({ "q": "payloads", "group": G, "aliases": [G], "mirrorKeys": ["language", "fsk", "world", "rewards"] }))
+        self.ask(json!({ "q": "payloads", "group": G, "aliases": [G] }))
     }
 }
 
@@ -161,7 +161,7 @@ fn marks_written_during_a_run_survive_it() {
 fn malformed_calls_are_refused_at_the_border() {
     let mut r = rig();
     assert!(r.m.query(Card::Account, json!({ "guardianDelivery": { "q": "awaiting", "devices": [G, 5] } })).is_err());
-    assert!(r.m.query(Card::Account, json!({ "guardianDelivery": { "q": "payloads", "group": G, "aliases": [G] } })).is_err());
+    assert!(r.m.query(Card::Account, json!({ "guardianDelivery": { "q": "payloads", "group": G, "aliases": [G], "mirrorKeys": ["fsk"] } })).is_err());
     assert!(r.m.query(Card::Account, json!({ "guardianDelivery": { "q": "finalRefusal", "code": 5 } })).is_err());
     assert!(r.m.act(Card::Account, json!({ "guardianDelivery": { "op": "mark", "entry": G, "x": 1 } })).is_err());
     assert!(r.m.act(Card::Account, json!({ "guardianDelivery": { "op": "settle", "pending": "all", "remaining": [] } })).is_err());

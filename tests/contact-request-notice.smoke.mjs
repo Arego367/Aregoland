@@ -95,7 +95,8 @@ const ok = (cond, label) => {
 };
 
 const { NOTIF_SETTINGS_DEFAULTS, loadNotifSettings, NOTIF_SETTINGS_KEY } = await import("../src/app/lib/notif-settings.ts");
-const { SAFE_CHILD_NOTIF } = await import("../src/app/lib/child-safe-defaults.ts");
+const { safeChildDefaults } = await import("../src/app/lib/child-safe-defaults.ts");
+const SAFE_CHILD_NOTIF = safeChildDefaults().notif;
 const { decodeNotificationTarget } = await import("../src/app/lib/notification-tap.ts");
 const notice = await import("../src/app/lib/contact-request-notice.ts");
 const i18n = (await import("../src/i18n/i18n.ts")).default;

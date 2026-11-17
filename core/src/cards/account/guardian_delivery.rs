@@ -118,7 +118,8 @@ impl Query {
             "payloads" => Query::Payloads {
                 group: m.string("group")?,
                 aliases: m.strings("aliases")?,
-                mirror_keys: m.strings("mirrorKeys")?,
+                // 4456bp: the mirror's categories are the core's own (no longer handed in).
+                mirror_keys: super::guardian_mirror::MIRROR_SETTING_KEYS.iter().map(|k| (*k).to_string()).collect(),
                 rewards: m.opt_string("rewards")?,
             },
             "deviceMark" => Query::DeviceMark { id: m.string("id")? },
@@ -135,7 +136,8 @@ impl Query {
             "heldCategories" => Query::HeldCategories {
                 group: m.string("group")?,
                 aliases: m.strings("aliases")?,
-                mirror_keys: m.strings("mirrorKeys")?,
+                // 4456bp: the mirror's categories are the core's own (no longer handed in).
+                mirror_keys: super::guardian_mirror::MIRROR_SETTING_KEYS.iter().map(|k| (*k).to_string()).collect(),
                 rewards: m.opt_string("rewards")?,
             },
             other => return Err(format!("guardian delivery question: unknown variant `{other}`")),

@@ -61,23 +61,10 @@ export const GUARDIAN_MIRROR_UPDATED_EVENT = "aregoland-guardian-mirror-updated"
  * seine eigene Ablage. (Der frühere Schalter „Anrufe" stand nie hier und ist
  * seit 4703f ganz weg.)
  */
-export const MIRROR_SETTING_KEYS = [
-  "language",
-  "start_screen",
-  "notifications",
-  "quiet_hours",
-  "room_likes",
-  // 556: upvoting questions in a house call (boolean, default ON).
-  "call_votes",
-  "world",
-  "allow_links",
-  "space_search",
-  "strangers",
-  "fsk",
-  // Aras 2944q: die Wochen-Belohnung als `{enabled, preset, scheme}` (ohne Wochen).
-  "rewards",
-] as const;
-export type MirrorSettingKey = (typeof MIRROR_SETTING_KEYS)[number];
+// 4456bp: the list is the core's (`guardianMirror` q `keys`); the type stays here.
+export type MirrorSettingKey =
+  | "language" | "start_screen" | "notifications" | "quiet_hours" | "room_likes" | "call_votes"
+  | "world" | "allow_links" | "space_search" | "strangers" | "fsk" | "rewards";
 
 // 3900s: the two stores, their stamps (`_at`, the layers under
 // `visible_spaces`), the later-stamp rule with its future guard, the child's
@@ -110,8 +97,18 @@ const POT_SPACES = definePot<SpacesItem>("child_visible_spaces");
 
 
 
+/** The categories the guardian side mirrors. */
+export function guardianMirrorKeys(): string[] {
+  return mirrorAsk<string[]>({ q: "keys" });
+}
+
+/** Is this a category the mirror holds? */
+export function isGuardianMirrorKey(key: string): boolean {
+  return isMirrorKey(key);
+}
+
 function isMirrorKey(key: string): key is MirrorSettingKey {
-  return (MIRROR_SETTING_KEYS as readonly string[]).includes(key);
+  return mirrorAsk<boolean>({ q: "isKey", key: String(key) });
 }
 
 
@@ -163,12 +160,17 @@ function notify(): void {
  * Geräte verteilen. `at` ist der Setz-Zeitpunkt — derselbe, der beim Kind
  * ankommt, wo es ihn mitsigniert bekommt.
  */
+/** Whether one mirror call goes on at all (the guards before the core's write). */
+export function mirrorAdmits(what: "write" | "adopt" | "writeSpaces" | "adoptSpaces" | "reported", a: { childId?: unknown; key?: unknown; at?: unknown; ids?: unknown; payload?: unknown }): boolean {
+  return mirrorAsk<boolean>({ q: "admits", what, args: a ?? {} });
+}
+
 export function writeGuardianSettingsMirror(
   childId: string,
   patch: Partial<Record<MirrorSettingKey, unknown>>,
   at: string = new Date().toISOString(),
 ): boolean {
-  if (!childId) return false;
+  if (!mirrorAdmits("write", { childId })) return false;
   const out = mirrorAct<{ ok: boolean; items: SettingItem[] }>({ op: "write", who: whoOf(childId), patch: JSON.stringify(patch ?? {}), at: String(at) });
   for (const item of out.items) syncUpsert(POT_SETTING, item);
   return out.ok;
@@ -181,7 +183,7 @@ export function writeGuardianSettingsMirror(
  * trägt den wirklich übernommenen Stand.
  */
 export function adoptGuardianSetting(childId: string, key: string, value: unknown, at: string): boolean {
-  if (!childId || !isMirrorKey(key) || !at) return false;
+  if (!mirrorAdmits("adopt", { childId, key, at })) return false;
   // `undefined` stays undefined (left out of the stored text), as before.
   const text = value === undefined ? undefined : JSON.stringify(value);
   return mirrorAct<boolean>({ op: "adopt", who: whoOf(childId), key, ...(text === undefined ? {} : { value: text }), at: String(at) });
@@ -219,7 +221,7 @@ export function mergeVisibleSpacesSelection(
 
 /** Eigene Verwalter-Handlung: Kalender-Layer setzen und verteilen. */
 export function writeVisibleSpacesMirror(childId: string, ids: string[] | null, at: string = new Date().toISOString()): boolean {
-  if (!childId || (ids !== null && !Array.isArray(ids))) return false;
+  if (!mirrorAdmits("writeSpaces", { childId, ids })) return false;
   if (!mirrorAct<boolean>({ op: "writeSpaces", who: whoOf(childId), ids, at: String(at) })) return false;
   syncUpsert(POT_SPACES, { childId, ids, at });
   return true;
@@ -227,7 +229,7 @@ export function writeVisibleSpacesMirror(childId: string, ids: string[] | null, 
 
 /** Kalender-Layer von außen übernehmen — LWW. */
 export function adoptVisibleSpaces(childId: string, ids: string[] | null, at: string): boolean {
-  if (!childId || (ids !== null && !Array.isArray(ids)) || !at) return false;
+  if (!mirrorAdmits("adoptSpaces", { childId, ids, at })) return false;
   return mirrorAct<boolean>({ op: "adoptSpaces", who: whoOf(childId), ids, at: String(at) });
 }
 
@@ -240,7 +242,7 @@ export function adoptVisibleSpaces(childId: string, ids: string[] | null, at: st
  * nur rückwärts gelesen. Unbekanntes oder Unlesbares bleibt draußen.
  */
 export function adoptReportedSetting(childId: string, kategorie: string, payload: string, at: string): boolean {
-  if (typeof payload !== "string") return false;
+  if (!mirrorAdmits("reported", { payload })) return false;
   // The reward is read as strictly as on the child (card 5, `applyGuardianSetting`).
   const reward = kategorie === "rewards" ? parseGuardianRewardSetting(payload) : undefined;
   const out = mirrorAct<{ pot: "spaces"; item: SpacesItem } | { pot: "setting"; item: SettingItem } | null>({
@@ -279,16 +281,20 @@ export function adoptReportedSetting(childId: string, kategorie: string, payload
  * trotzdem leer, ist das ein Lesefehler und kein „keine Kinder" — dann bleibt
  * alles stehen.
  */
+/**
+ * The ids whose mirrors stay (each linked child's group and device aliases),
+ * or `null` = touch nothing: the server has children but this device lists
+ * none yet, so an empty list is no reason to drop.
+ */
+export function mirrorKeepIds(rows: Array<{ groupId: string | null; aliases: string[] }>, serverChildCount: number): string[] | null {
+  return mirrorAsk<string[] | null>({ q: "keepIds", rows, serverChildCount });
+}
+
 export function dropMirrorsOfUnlinkedChildren(serverChildCount: number): void {
   const rows = loadLinkedChildren();
-  if (serverChildCount > 0 && !rows.length) return;
-  const keep = new Set<string>();
-  for (const row of rows) {
-    if (row.groupId) keep.add(row.groupId);
-    for (const alias of childDeviceAliases(row.childId, { groupId: row.groupId ?? null, alId: row.alId ?? null })) {
-      keep.add(alias);
-    }
-  }
+  const ids = mirrorKeepIds(rows.map((row) => ({ groupId: row.groupId ?? null, aliases: childDeviceAliases(row.childId, { groupId: row.groupId ?? null, alId: row.alId ?? null }) })), serverChildCount);
+  if (ids === null) return;
+  const keep = new Set<string>(ids);
   if (mirrorAct<boolean>({ op: "drop", keep: [...keep] })) notify();
   if (dropCallGrantsForChildren((childId) => !keep.has(childId)) > 0 && typeof window !== "undefined") {
     window.dispatchEvent(new Event(CALL_GRANTS_UPDATED_EVENT));
@@ -299,6 +305,21 @@ export function dropMirrorsOfUnlinkedChildren(serverChildCount: number): void {
 }
 
 // ── Anmeldung am Geräte-Abgleich ─────────────────────────────────────────────
+
+/** The pot id of a mirrored setting (`<child>|<key>`) or a child's spaces (`<child>`). */
+export function mirrorPotId(pot: "setting" | "spaces", item: unknown): string {
+  return mirrorAsk<string>({ q: "potId", pot, item });
+}
+
+/** The pot's time of a mirrored entry. */
+export function mirrorPotAt(item: unknown): string {
+  return mirrorAsk<string>({ q: "potAt", item });
+}
+
+/** Does an entry from a sister device have the pot's shape (before „one of my children")? */
+export function mirrorShapeOk(pot: "setting" | "spaces", item: unknown): boolean {
+  return mirrorAsk<boolean>({ q: "shapeOk", pot, item });
+}
 
 let wired = false;
 
@@ -316,11 +337,11 @@ export function initGuardianMirrorSync(): void {
 
   registerSyncPot<SettingItem>({
     pot: POT_SETTING,
-    idOf: (item) => (item?.childId && item.key ? `${item.childId}|${item.key}` : ""),
-    updatedAtOf: (item) => item?.at ?? "",
+    idOf: (item) => mirrorPotId("setting", item),
+    updatedAtOf: (item) => mirrorPotAt(item),
     // Nur für eigene Kinder: ein entferntes Kind darf über ein Geschwister-Gerät
     // nicht zurückkommen (**R6**).
-    accept: (item) => !!item && isMirrorKey(String(item.key)) && isMyChild(item.childId),
+    accept: (item) => mirrorShapeOk("setting", item) && isMyChild(item.childId),
     applyUpsert: (item) => adoptGuardianSetting(item.childId, item.key, item.value, item.at),
     applyRemove: () => false,
     readState: () => JSON.parse(mirrorAsk<string>({ q: "settingState" })) as SettingItem[],
@@ -329,9 +350,9 @@ export function initGuardianMirrorSync(): void {
 
   registerSyncPot<SpacesItem>({
     pot: POT_SPACES,
-    idOf: (item) => item?.childId ?? "",
-    updatedAtOf: (item) => item?.at ?? "",
-    accept: (item) => !!item && (item.ids === null || Array.isArray(item.ids)) && isMyChild(item.childId),
+    idOf: (item) => mirrorPotId("spaces", item),
+    updatedAtOf: (item) => mirrorPotAt(item),
+    accept: (item) => mirrorShapeOk("spaces", item) && isMyChild(item.childId),
     applyUpsert: (item) => adoptVisibleSpaces(item.childId, item.ids, item.at),
     applyRemove: () => false,
     readState: () => {

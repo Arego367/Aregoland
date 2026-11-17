@@ -48,7 +48,7 @@ import { loadChildProfiles, getChildPublicKey } from "@/app/lib/guardian-childre
 import { sendGuardianSettingToChildDevices } from "@/app/lib/guardian-settings-send";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { sendChildProfileDelivery, GUARDIAN_DELIVERIES_CHANGED_EVENT } from "@/app/lib/guardian-delivery-outbox";
-import { CHILD_GUARDIAN_SETTINGS_KEY, CHILD_VISIBLE_SPACES_KEY, MIRROR_SETTING_KEYS } from "@/app/lib/guardian-mirror";
+import { CHILD_GUARDIAN_SETTINGS_KEY, CHILD_VISIBLE_SPACES_KEY } from "@/app/lib/guardian-mirror";
 import { childDeviceAliases } from "@/app/lib/child-device-aliases";
 import { parseGuardianRewardSetting, guardianRewardPayload } from "@/app/lib/task-rewards";
 
@@ -325,7 +325,7 @@ function buildSettingPayloads(
   const reward = heldRewards !== null && heldRewards !== undefined ? parseGuardianRewardSetting(heldRewards) : null;
   return deliveryAsk({
     q: "payloads", group: childGroupId, aliases: childDeviceAliases(childGroupId),
-    mirrorKeys: [...MIRROR_SETTING_KEYS], ...(reward ? { rewards: guardianRewardPayload(reward) } : {}),
+    ...(reward ? { rewards: guardianRewardPayload(reward) } : {}),
   });
 }
 
@@ -344,7 +344,7 @@ function heldSettingCategories(childGroupId: string): string[] {
   const reward = heldRewards !== null && heldRewards !== undefined ? parseGuardianRewardSetting(heldRewards) : null;
   return deliveryAsk<string[]>({
     q: "heldCategories", group: childGroupId, aliases: childDeviceAliases(childGroupId),
-    mirrorKeys: [...MIRROR_SETTING_KEYS], ...(reward ? { rewards: guardianRewardPayload(reward) } : {}),
+    ...(reward ? { rewards: guardianRewardPayload(reward) } : {}),
   });
 }
 

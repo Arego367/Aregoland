@@ -18,7 +18,6 @@ use serde_json::{json, Value};
 
 const NOW: i64 = 1_793_383_200_000; // 2026-10-30T18:00:00.000Z
 
-const MIRROR: [&str; 12] = ["language", "start_screen", "notifications", "quiet_hours", "room_likes", "call_votes", "world", "allow_links", "space_search", "strangers", "fsk", "rewards"];
 
 fn key_of(name: &str) -> Option<LocalKey> {
     Some(match name {
@@ -72,7 +71,7 @@ impl Rig {
 /// web did (`reward`), the core only places it.
 fn payloads(r: &Rig, group: &str, reward: bool) -> Value {
     let held = r.ask(json!({ "q": "heldRewards", "group": group }));
-    let mut q = json!({ "q": "payloads", "group": group, "aliases": [group], "mirrorKeys": MIRROR });
+    let mut q = json!({ "q": "payloads", "group": group, "aliases": [group] });
     if reward && !held.is_null() {
         q["rewards"] = json!("<card 5's payload>");
     }

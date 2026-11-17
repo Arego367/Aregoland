@@ -15,6 +15,13 @@
 //! **Start module** (card 0.134.5), beside the other guardian parts: the
 //! family tab, the child's report and the device sync read it from the start.
 //!
+//! Since 4456bp also the rules the web kept around them: the categories
+//! (`keys`, `isKey`; the delivery part takes them from here too), the guard
+//! before each mirror call (`admits`), the ids whose mirrors stay when a
+//! child was unlinked — none dropped while the server has children this
+//! device does not list yet (`keepIds`), the pots' ids, times and shape checks
+//! (`potId`, `potAt`, `shapeOk`).
+//!
 //! What stays on the web: the sync engine (the pots, `syncUpsert`, the event),
 //! the child's ids and its group (`childDeviceAliases`, card 2 part 3, 3900c),
 //! the linked children, the strict reading of a reward (card 5), the FSK
@@ -48,6 +55,20 @@ pub struct Who {
 
 #[derive(Debug, Clone)]
 pub enum Query {
+    /// The categories the mirror holds (4456bp).
+    Keys,
+    /// Is this name one of them?
+    IsKey { key: String },
+    /// The guard before one mirror call (`what`: write, adopt, writeSpaces, adoptSpaces, reported).
+    Admits { what: String, args: Value },
+    /// The ids whose mirrors stay, or null while the server has children this device does not list.
+    KeepIds { rows: Vec<Value>, server_children: f64 },
+    /// The pot id of an entry (`pot`: setting or spaces).
+    PotId { pot: String, item: Value },
+    /// The pot's time of an entry (`at` as it stands, else "").
+    PotAt { item: Value },
+    /// Does a sister's entry have the pot's shape?
+    ShapeOk { pot: String, item: Value },
     /// TS `mirrorKeyFor` over a map the web holds (`map` as JSON text).
     KeyFor { map: String, who: Who },
     /// TS `mergeVisibleSpacesSelection`.
@@ -114,6 +135,13 @@ impl Query {
     pub fn from_value(v: Value) -> Result<Query, String> {
         let (q, mut m) = Members::tagged(v, "q", "guardian mirror question")?;
         let out = match q.as_str() {
+            "keys" => Query::Keys,
+            "isKey" => Query::IsKey { key: m.string("key")? },
+            "admits" => Query::Admits { what: m.string("what")?, args: m.required("args")? },
+            "keepIds" => Query::KeepIds { rows: m.list("rows")?, server_children: m.number("serverChildCount")? },
+            "potId" => Query::PotId { pot: m.string("pot")?, item: m.opt_value("item")?.unwrap_or(Value::Null) },
+            "potAt" => Query::PotAt { item: m.opt_value("item")?.unwrap_or(Value::Null) },
+            "shapeOk" => Query::ShapeOk { pot: m.string("pot")?, item: m.opt_value("item")?.unwrap_or(Value::Null) },
             "keyFor" => Query::KeyFor { map: m.string("map")?, who: who(&mut m, "who")? },
             "merge" => Query::Merge { own: m.list("own")?, offered: m.list("offered")?, held: opt_list(&mut m, "held")?, next: m.list("next")? },
             "ids" => Query::Ids,
@@ -394,8 +422,102 @@ fn same_value(a: &Jv, b: &Jv) -> bool {
     }
 }
 
+/// JS truthiness of a JSON value (`undefined` = absent = falsy).
+fn truthy(v: Option<&Value>) -> bool {
+    match v {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|f| f != 0.0 && !f.is_nan()),
+        Some(Value::String(s)) => !s.is_empty(),
+        Some(_) => true,
+    }
+}
+
+/// `isMirrorKey(k)` with `includes`: only a text can be one.
+fn names_mirror_key(k: Option<&Value>) -> bool {
+    k.and_then(Value::as_str).is_some_and(is_mirror_key)
+}
+
+/// `ids === null || Array.isArray(ids)` (absent is neither).
+fn ids_shape(ids: Option<&Value>) -> bool {
+    matches!(ids, Some(Value::Null) | Some(Value::Array(_)))
+}
+
+/// The guards before each mirror call, as the web had them.
+fn admits(what: &str, a: &Value) -> Result<bool, CoreError> {
+    let g = |k: &str| a.get(k);
+    Ok(match what {
+        "write" => truthy(g("childId")),
+        "adopt" => truthy(g("childId")) && names_mirror_key(g("key")) && truthy(g("at")),
+        "writeSpaces" => truthy(g("childId")) && ids_shape(g("ids")),
+        "adoptSpaces" => truthy(g("childId")) && ids_shape(g("ids")) && truthy(g("at")),
+        "reported" => g("payload").is_some_and(Value::is_string),
+        other => return Err(CoreError::Format(format!("guardian mirror: unknown guard `{other}`"))),
+    })
+}
+
+/// The ids whose mirrors stay: each row's group, then its aliases, once each.
+fn keep_ids(rows: &[Value], server_children: f64) -> Value {
+    if server_children > 0.0 && rows.is_empty() {
+        return Value::Null;
+    }
+    let mut keep: Vec<String> = Vec::new();
+    let mut add = |id: &str| {
+        if !keep.iter().any(|k| k == id) {
+            keep.push(id.to_string());
+        }
+    };
+    for row in rows {
+        if let Some(g) = row.get("groupId").and_then(Value::as_str).filter(|g| !g.is_empty()) {
+            add(g);
+        }
+        for alias in row.get("aliases").and_then(Value::as_array).into_iter().flatten() {
+            if let Some(a) = alias.as_str() {
+                add(a);
+            }
+        }
+    }
+    json!(keep)
+}
+
+/// `${childId}|${key}` when both are truthy (setting), `childId ?? ""` (spaces).
+fn pot_id(pot: &str, item: &Value) -> Result<Value, CoreError> {
+    let child = item.get("childId");
+    Ok(match pot {
+        "setting" => {
+            let key = item.get("key");
+            if truthy(child) && truthy(key) { json!(format!("{}|{}", crate::js::js_string(child.unwrap()), crate::js::js_string(key.unwrap()))) } else { json!("") }
+        }
+        "spaces" => match child {
+            None | Some(Value::Null) => json!(""),
+            Some(c) => c.clone(),
+        },
+        other => return Err(CoreError::Format(format!("guardian mirror: unknown pot `{other}`"))),
+    })
+}
+
+fn shape_ok(pot: &str, item: &Value) -> Result<bool, CoreError> {
+    let present = truthy(Some(item));
+    Ok(match pot {
+        // `isMirrorKey(String(item.key))`.
+        "setting" => present && is_mirror_key(&item.get("key").map_or_else(|| "undefined".to_string(), crate::js::js_string)),
+        "spaces" => present && ids_shape(item.get("ids")),
+        other => return Err(CoreError::Format(format!("guardian mirror: unknown pot `{other}`"))),
+    })
+}
+
 pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
     Ok(match q {
+        Query::Keys => json!(MIRROR_SETTING_KEYS),
+        Query::IsKey { key } => json!(MIRROR_SETTING_KEYS.contains(&key.as_str())),
+        Query::Admits { what, args } => json!(admits(&what, &args)?),
+        Query::KeepIds { rows, server_children } => keep_ids(&rows, server_children),
+        Query::PotId { pot, item } => pot_id(&pot, &item)?,
+        Query::PotAt { item } => match item.get("at") {
+            None | Some(Value::Null) => json!(""),
+            Some(a) => a.clone(),
+        },
+        Query::ShapeOk { pot, item } => json!(shape_ok(&pot, &item)?),
         Query::KeyFor { map, who } => {
             let map = match Jv::parse(&map) {
                 Some(Jv::Obj(o)) => o,
