@@ -316,7 +316,7 @@ export function WeekViewSection() {
           ariaLabel={t("daySettings.daysCount")}
           value={String(cfg.count)}
           onChange={(v) => save({ ...cfg, count: Number(v) })}
-          options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: String(n) }))}
+          options={[1, 2, 3, 4, 5, 6, 7].map((n) => ({ value: String(n), label: String(n) }))}
         />
       </div>
 

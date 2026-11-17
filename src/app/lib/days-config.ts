@@ -4,7 +4,7 @@
  * itself no longer carries a settings panel — and read by the view and the
  * home screen widget.
  *
- * 3897a: reading (whole days 1–5, real weekdays once each, the hour window
+ * 3897a: reading (whole days 1–7, 5006, real weekdays once each, the hour window
  * clamped) and writing run in the core (card 5, `core/src/cards/day/frame.rs`);
  * this file is the adapter. The change event stays here.
  */
@@ -20,7 +20,7 @@ const DAYS_CONFIG_KEY = localKey("aregoland_calendar_days_config", {
 });
 
 export interface DaysConfig {
-  count: number;          // 1–5
+  count: number;          // 1–7 (5006)
   selectedDays: number[]; // 0=Mo … 6=So (subset)
   startHour: number;      // 0–23 — untere Kante des sichtbaren Stunden-Fensters
   endHour: number;        // 1–24 — obere Kante (> startHour)

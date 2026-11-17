@@ -37,7 +37,7 @@ const dc = await import("../src/app/lib/days-config.ts");
 const K = "aregoland_calendar_days_config";
 ok(J(dc.loadDaysConfig()) === J(dc.DEFAULT_DAYS_CONFIG), "nothing stored → default (3 days, all weekdays, 0–24)");
 store.set(K, J({ count: 9.4, selectedDays: [6, 2, 2, 9, -1, 1.5, "3"], startHour: -3, endHour: 30 }));
-ok(J(dc.loadDaysConfig()) === J({ count: 5, selectedDays: [2, 6], startHour: 0, endHour: 24 }), "count clamped to 5, only real weekdays once and sorted, hours clamped");
+ok(J(dc.loadDaysConfig()) === J({ count: 7, selectedDays: [2, 6], startHour: 0, endHour: 24 }), "count clamped to 7 (5006), only real weekdays once and sorted, hours clamped");
 store.set(K, J({ count: 0, selectedDays: [], startHour: 18, endHour: 8 }));
 ok(J(dc.loadDaysConfig()) === J({ count: 1, selectedDays: [0], startHour: 0, endHour: 24 }), "no day left → Monday; end before start → whole day");
 store.set(K, J({ count: 2, selectedDays: [0, 1, 2, 3, 4], startHour: 7.6, endHour: 19 }));

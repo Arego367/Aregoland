@@ -12,7 +12,7 @@
 //!   device ids up to the first one that is the sender's own (`{need}`, with
 //!   `broken` when an entry stopped the search), the second has `proven`.
 //! * `days` — the „Tage" view `aregoland_calendar_days_config` (5.2, 3300e,
-//!   2944b #24: a whole number of days 1–5, real weekdays 0–6 once each, the
+//!   2944b #24: a whole number of days 1–7 (5006), real weekdays 0–6 once each, the
 //!   hour window clamped with its end after its start) and the home screen
 //!   widget's filter `aregoland_day_widget_filter` (1155c, read past the shelf).
 //! * `grid` — the rolling days of „Tage" (`calendar-grid.ts`, 309b): the next
@@ -246,7 +246,7 @@ pub fn days_config(cx: &Context) -> Jv {
         start = 0.0;
         end = 24.0;
     }
-    let count = if count.is_finite() { clamp_round(count, 1.0, 5.0) } else { 3.0 };
+    let count = if count.is_finite() { clamp_round(count, 1.0, 7.0) } else { 3.0 };
     let mut picked: Vec<f64> = Vec::new();
     for d in days {
         if let Jv::Num(n) = d {

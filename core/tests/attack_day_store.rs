@@ -146,6 +146,18 @@ fn a_store_nested_too_deep_is_no_list() {
     assert_eq!(call(&mut r, false, "days", "config", json!({})).unwrap()["count"], json!(3));
 }
 
+/// 5006: the „Woche" view shows 1 to 7 days side by side — 6 and 7 stand,
+/// above 7 and below 1 are cut back, half days round.
+#[test]
+fn the_days_count_is_cut_to_one_to_seven() {
+    let mut r = rig();
+    for (stored, shown) in [(json!(6), 6), (json!(7), 7), (json!(9.4), 7), (json!(6.6), 7), (json!(0), 1), (json!(-3), 1)] {
+        let cfg = json!({ "count": stored, "selectedDays": [0, 1, 2, 3, 4, 5, 6], "startHour": 0, "endHour": 24 }).to_string();
+        seed(&r, "aregoland_calendar_days_config", &cfg);
+        assert_eq!(call(&mut r, false, "days", "config", json!({})).unwrap()["count"], json!(shown), "{stored}");
+    }
+}
+
 #[test]
 fn a_refused_write_keeps_the_old_appointments_committed() {
     let mut r = rig();
