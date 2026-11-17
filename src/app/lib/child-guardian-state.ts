@@ -50,9 +50,8 @@ import { signData } from "@/app/auth/crypto";
 import { getSigningKey, getVerwalter, loadIdentity } from "@/app/auth/identity";
 import { loadContacts, updateContactDisplayName } from "@/app/auth/contacts";
 import { encryptForRecipient, decryptFromSender, isPwcv1Blob } from "@/app/lib/cross-owner-crypto";
-import { getLearnedIdentityKey, isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { getOpeningKey } from "@/app/lib/device-seal-key";
-import { getAttestedContactDevices } from "@/app/lib/contact-device-rosters";
+import { guardianDevicesKeyed } from "@/app/lib/guardian-relay-crypto";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { localKey } from "@/app/lib/local-store";
 import { getChildProfile, getChildPublicKey, isMyChild, loadChildProfiles, loadLinkedChildren } from "@/app/lib/guardian-children";
@@ -285,18 +284,7 @@ export interface GuardianRecipient { deviceId: string; jwk: JsonWebKey }
  * vom Verwalter-Gerät, das ihn bekam, über den eigenen Geräte-Abgleich.
  */
 export async function childGuardianStateRecipients(): Promise<GuardianRecipient[]> {
-  const found = new Map<string, JsonWebKey>();
-  const contacts = loadContacts();
-  for (const guardianId of getVerwalter()) {
-    if (!guardianId) continue;
-    const direct = contacts.find((c) => c.deviceId === guardianId)?.publicKeyJwk ?? getLearnedIdentityKey(guardianId);
-    if (direct && await isKeySelfCertifying(guardianId, direct)) found.set(guardianId, direct);
-    for (const device of getAttestedContactDevices(guardianId)) {
-      if (!device?.deviceId || !device.publicKeyJwk || found.has(device.deviceId)) continue;
-      if (await isKeySelfCertifying(device.deviceId, device.publicKeyJwk)) found.set(device.deviceId, device.publicKeyJwk);
-    }
-  }
-  return [...found].map(([deviceId, jwk]) => ({ deviceId, jwk }));
+  return guardianDevicesKeyed(true) as GuardianRecipient[]; // 4456ap: the core's one answer (never a held-back null without holdBack)
 }
 
 function bytesToBase64(bytes: Uint8Array): string {

@@ -159,7 +159,7 @@ import { getContactDevices } from "@/app/lib/contact-device-rosters";
 import { ownAccountDeviceCount } from "@/app/lib/account-devices";
 import { readLocal, localKey, LOCAL_SHELF_MAX_CHARS, type LocalPlacement } from "@/app/lib/local-store";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
-import { guardianRecipients, guardianRelayPayloadFits, sealForRecipients } from "@/app/lib/guardian-relay-crypto";
+import { guardianDeviceIdSet, guardianRecipients, guardianRelayPayloadFits, sealForRecipients } from "@/app/lib/guardian-relay-crypto";
 import { signChildNotice } from "@/app/lib/child-notice-signing";
 import { logGuardianOut, relayKind } from "@/app/lib/guardian-bridge-diag";
 import type { ExpiryRule } from "@/app/lib/delivery-pipeline";
@@ -813,14 +813,8 @@ export function pullFromProvenGuardianDevices(
  * guardian ids and their device rosters, key or not. A sealed entry needs no
  * key to go out, so its set is not measured against the keyed recipients.
  */
-function currentGuardianDeviceIds(): Set<string> {
-  const out = new Set<string>();
-  for (const g of getVerwalter()) {
-    if (!g) continue;
-    out.add(g);
-    for (const d of getContactDevices(g)) if (d?.deviceId) out.add(d.deviceId);
-  }
-  return out;
+export function currentGuardianDeviceIds(): Set<string> {
+  return guardianDeviceIdSet(false); // 4456ap: the core's one answer
 }
 
 /**

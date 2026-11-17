@@ -1,0 +1,4304 @@
+{
+  "about": "a child's guardian devices, the four copies (cover 4456, 4456ap)",
+  "steps": [
+    {
+      "error": null,
+      "label": "guardians 1",
+      "op": "world",
+      "ret": null
+    },
+    {
+      "error": null,
+      "label": "no key, no list",
+      "op": "state",
+      "ret": {
+        "facts": [
+          {
+            "attested": [],
+            "devices": [],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": null
+          }
+        ],
+        "out": []
+      }
+    },
+    {
+      "error": null,
+      "label": "no key, no list",
+      "op": "relay",
+      "ret": {
+        "facts": [
+          {
+            "attested": [],
+            "devices": [],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": null
+          }
+        ],
+        "out": []
+      }
+    },
+    {
+      "error": null,
+      "label": "no key, no list",
+      "op": "scope",
+      "ret": {
+        "facts": [
+          {
+            "attested": [],
+            "devices": [],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": null
+          }
+        ],
+        "out": [
+          "03040ba71fcb995e3f8d49c7"
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "no key, no list",
+      "op": "current",
+      "ret": {
+        "facts": [
+          {
+            "attested": [],
+            "devices": [],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": null
+          }
+        ],
+        "out": [
+          "03040ba71fcb995e3f8d49c7"
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "G1 a contact",
+      "op": "world",
+      "ret": null
+    },
+    {
+      "error": null,
+      "label": "a key, no list",
+      "op": "state",
+      "ret": {
+        "facts": [
+          {
+            "attested": [],
+            "devices": [],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          }
+        ],
+        "out": [
+          {
+            "deviceId": "03040ba71fcb995e3f8d49c7",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "a key, no list",
+      "op": "relay",
+      "ret": {
+        "facts": [
+          {
+            "attested": [],
+            "devices": [],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          }
+        ],
+        "out": [
+          {
+            "deviceId": "03040ba71fcb995e3f8d49c7",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "a key, no list",
+      "op": "scope",
+      "ret": {
+        "facts": [
+          {
+            "attested": [],
+            "devices": [],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          }
+        ],
+        "out": [
+          "03040ba71fcb995e3f8d49c7"
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "a key, no list",
+      "op": "current",
+      "ret": {
+        "facts": [
+          {
+            "attested": [],
+            "devices": [],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          }
+        ],
+        "out": [
+          "03040ba71fcb995e3f8d49c7"
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "G1 attested list arrives",
+      "op": "roster",
+      "ret": true
+    },
+    {
+      "error": null,
+      "label": "an attested list",
+      "op": "state",
+      "ret": {
+        "facts": [
+          {
+            "attested": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "devices": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          }
+        ],
+        "out": [
+          {
+            "deviceId": "03040ba71fcb995e3f8d49c7",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          },
+          {
+            "deviceId": "b77890bef66cbd426442e34e",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+              "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "an attested list",
+      "op": "relay",
+      "ret": {
+        "facts": [
+          {
+            "attested": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "devices": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          }
+        ],
+        "out": [
+          {
+            "deviceId": "03040ba71fcb995e3f8d49c7",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          },
+          {
+            "deviceId": "b77890bef66cbd426442e34e",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+              "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "an attested list",
+      "op": "scope",
+      "ret": {
+        "facts": [
+          {
+            "attested": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "devices": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          }
+        ],
+        "out": [
+          "03040ba71fcb995e3f8d49c7",
+          "b77890bef66cbd426442e34e"
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "an attested list",
+      "op": "current",
+      "ret": {
+        "facts": [
+          {
+            "attested": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "devices": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          }
+        ],
+        "out": [
+          "03040ba71fcb995e3f8d49c7",
+          "b77890bef66cbd426442e34e"
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "the session proof is gone",
+      "op": "proof",
+      "ret": null
+    },
+    {
+      "error": null,
+      "label": "the list, proof gone",
+      "op": "state",
+      "ret": {
+        "facts": [
+          {
+            "attested": [],
+            "devices": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          }
+        ],
+        "out": [
+          {
+            "deviceId": "03040ba71fcb995e3f8d49c7",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "the list, proof gone",
+      "op": "relay",
+      "ret": {
+        "facts": [
+          {
+            "attested": [],
+            "devices": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          }
+        ],
+        "out": [
+          {
+            "deviceId": "03040ba71fcb995e3f8d49c7",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          },
+          {
+            "deviceId": "b77890bef66cbd426442e34e",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+              "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "the list, proof gone",
+      "op": "scope",
+      "ret": {
+        "facts": [
+          {
+            "attested": [],
+            "devices": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          }
+        ],
+        "out": [
+          "03040ba71fcb995e3f8d49c7"
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "the list, proof gone",
+      "op": "current",
+      "ret": {
+        "facts": [
+          {
+            "attested": [],
+            "devices": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          }
+        ],
+        "out": [
+          "03040ba71fcb995e3f8d49c7",
+          "b77890bef66cbd426442e34e"
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "G1 list again",
+      "op": "roster",
+      "ret": true
+    },
+    {
+      "error": null,
+      "label": "guardians 4",
+      "op": "world",
+      "ret": null
+    },
+    {
+      "error": null,
+      "label": "both contacts",
+      "op": "world",
+      "ret": null
+    },
+    {
+      "error": null,
+      "label": "two guardians, one list",
+      "op": "state",
+      "ret": {
+        "facts": [
+          {
+            "attested": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "devices": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "6f0d803b47bff1d6f62a6fa4",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "",
+            "key": null
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "G-UNKNOWN",
+            "key": null
+          }
+        ],
+        "out": [
+          {
+            "deviceId": "03040ba71fcb995e3f8d49c7",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          },
+          {
+            "deviceId": "b77890bef66cbd426442e34e",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+              "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+            }
+          },
+          {
+            "deviceId": "6f0d803b47bff1d6f62a6fa4",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "two guardians, one list",
+      "op": "relay",
+      "ret": {
+        "facts": [
+          {
+            "attested": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "devices": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "6f0d803b47bff1d6f62a6fa4",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "",
+            "key": null
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "G-UNKNOWN",
+            "key": null
+          }
+        ],
+        "out": [
+          {
+            "deviceId": "03040ba71fcb995e3f8d49c7",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          },
+          {
+            "deviceId": "b77890bef66cbd426442e34e",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+              "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+            }
+          },
+          {
+            "deviceId": "6f0d803b47bff1d6f62a6fa4",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "two guardians, one list",
+      "op": "scope",
+      "ret": {
+        "facts": [
+          {
+            "attested": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "devices": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "6f0d803b47bff1d6f62a6fa4",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "",
+            "key": null
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "G-UNKNOWN",
+            "key": null
+          }
+        ],
+        "out": [
+          "03040ba71fcb995e3f8d49c7",
+          "b77890bef66cbd426442e34e",
+          "6f0d803b47bff1d6f62a6fa4",
+          "G-UNKNOWN"
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "two guardians, one list",
+      "op": "current",
+      "ret": {
+        "facts": [
+          {
+            "attested": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "devices": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "6f0d803b47bff1d6f62a6fa4",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "",
+            "key": null
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "G-UNKNOWN",
+            "key": null
+          }
+        ],
+        "out": [
+          "03040ba71fcb995e3f8d49c7",
+          "b77890bef66cbd426442e34e",
+          "6f0d803b47bff1d6f62a6fa4",
+          "G-UNKNOWN"
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "G2 list arrives",
+      "op": "roster",
+      "ret": true
+    },
+    {
+      "error": null,
+      "label": "two guardians, two lists",
+      "op": "state",
+      "ret": {
+        "facts": [
+          {
+            "attested": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "devices": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          },
+          {
+            "attested": [
+              {
+                "deviceId": "6f0d803b47bff1d6f62a6fa4",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+                  "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+                }
+              },
+              {
+                "deviceId": "09c976058e24fc6a65316dee",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+                  "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+                }
+              }
+            ],
+            "devices": [
+              {
+                "deviceId": "6f0d803b47bff1d6f62a6fa4",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+                  "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+                }
+              },
+              {
+                "deviceId": "09c976058e24fc6a65316dee",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+                  "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+                }
+              }
+            ],
+            "id": "6f0d803b47bff1d6f62a6fa4",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "",
+            "key": null
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "G-UNKNOWN",
+            "key": null
+          }
+        ],
+        "out": [
+          {
+            "deviceId": "03040ba71fcb995e3f8d49c7",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          },
+          {
+            "deviceId": "b77890bef66cbd426442e34e",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+              "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+            }
+          },
+          {
+            "deviceId": "6f0d803b47bff1d6f62a6fa4",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          },
+          {
+            "deviceId": "09c976058e24fc6a65316dee",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+              "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "two guardians, two lists",
+      "op": "relay",
+      "ret": {
+        "facts": [
+          {
+            "attested": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "devices": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          },
+          {
+            "attested": [
+              {
+                "deviceId": "6f0d803b47bff1d6f62a6fa4",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+                  "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+                }
+              },
+              {
+                "deviceId": "09c976058e24fc6a65316dee",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+                  "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+                }
+              }
+            ],
+            "devices": [
+              {
+                "deviceId": "6f0d803b47bff1d6f62a6fa4",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+                  "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+                }
+              },
+              {
+                "deviceId": "09c976058e24fc6a65316dee",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+                  "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+                }
+              }
+            ],
+            "id": "6f0d803b47bff1d6f62a6fa4",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "",
+            "key": null
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "G-UNKNOWN",
+            "key": null
+          }
+        ],
+        "out": [
+          {
+            "deviceId": "03040ba71fcb995e3f8d49c7",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          },
+          {
+            "deviceId": "b77890bef66cbd426442e34e",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+              "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+            }
+          },
+          {
+            "deviceId": "6f0d803b47bff1d6f62a6fa4",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          },
+          {
+            "deviceId": "09c976058e24fc6a65316dee",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+              "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "two guardians, two lists",
+      "op": "scope",
+      "ret": {
+        "facts": [
+          {
+            "attested": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "devices": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          },
+          {
+            "attested": [
+              {
+                "deviceId": "6f0d803b47bff1d6f62a6fa4",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+                  "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+                }
+              },
+              {
+                "deviceId": "09c976058e24fc6a65316dee",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+                  "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+                }
+              }
+            ],
+            "devices": [
+              {
+                "deviceId": "6f0d803b47bff1d6f62a6fa4",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+                  "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+                }
+              },
+              {
+                "deviceId": "09c976058e24fc6a65316dee",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+                  "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+                }
+              }
+            ],
+            "id": "6f0d803b47bff1d6f62a6fa4",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "",
+            "key": null
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "G-UNKNOWN",
+            "key": null
+          }
+        ],
+        "out": [
+          "03040ba71fcb995e3f8d49c7",
+          "b77890bef66cbd426442e34e",
+          "6f0d803b47bff1d6f62a6fa4",
+          "09c976058e24fc6a65316dee",
+          "G-UNKNOWN"
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "two guardians, two lists",
+      "op": "current",
+      "ret": {
+        "facts": [
+          {
+            "attested": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "devices": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          },
+          {
+            "attested": [
+              {
+                "deviceId": "6f0d803b47bff1d6f62a6fa4",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+                  "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+                }
+              },
+              {
+                "deviceId": "09c976058e24fc6a65316dee",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+                  "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+                }
+              }
+            ],
+            "devices": [
+              {
+                "deviceId": "6f0d803b47bff1d6f62a6fa4",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+                  "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+                }
+              },
+              {
+                "deviceId": "09c976058e24fc6a65316dee",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+                  "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+                }
+              }
+            ],
+            "id": "6f0d803b47bff1d6f62a6fa4",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "",
+            "key": null
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "G-UNKNOWN",
+            "key": null
+          }
+        ],
+        "out": [
+          "03040ba71fcb995e3f8d49c7",
+          "b77890bef66cbd426442e34e",
+          "6f0d803b47bff1d6f62a6fa4",
+          "09c976058e24fc6a65316dee",
+          "G-UNKNOWN"
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "the session proof is gone",
+      "op": "proof",
+      "ret": null
+    },
+    {
+      "error": null,
+      "label": "two lists, proof gone",
+      "op": "state",
+      "ret": {
+        "facts": [
+          {
+            "attested": [],
+            "devices": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [
+              {
+                "deviceId": "6f0d803b47bff1d6f62a6fa4",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+                  "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+                }
+              },
+              {
+                "deviceId": "09c976058e24fc6a65316dee",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+                  "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+                }
+              }
+            ],
+            "id": "6f0d803b47bff1d6f62a6fa4",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "",
+            "key": null
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "G-UNKNOWN",
+            "key": null
+          }
+        ],
+        "out": [
+          {
+            "deviceId": "03040ba71fcb995e3f8d49c7",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          },
+          {
+            "deviceId": "6f0d803b47bff1d6f62a6fa4",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "two lists, proof gone",
+      "op": "relay",
+      "ret": {
+        "facts": [
+          {
+            "attested": [],
+            "devices": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [
+              {
+                "deviceId": "6f0d803b47bff1d6f62a6fa4",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+                  "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+                }
+              },
+              {
+                "deviceId": "09c976058e24fc6a65316dee",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+                  "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+                }
+              }
+            ],
+            "id": "6f0d803b47bff1d6f62a6fa4",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "",
+            "key": null
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "G-UNKNOWN",
+            "key": null
+          }
+        ],
+        "out": [
+          {
+            "deviceId": "03040ba71fcb995e3f8d49c7",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          },
+          {
+            "deviceId": "b77890bef66cbd426442e34e",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+              "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+            }
+          },
+          {
+            "deviceId": "6f0d803b47bff1d6f62a6fa4",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          },
+          {
+            "deviceId": "09c976058e24fc6a65316dee",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+              "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "two lists, proof gone",
+      "op": "scope",
+      "ret": {
+        "facts": [
+          {
+            "attested": [],
+            "devices": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [
+              {
+                "deviceId": "6f0d803b47bff1d6f62a6fa4",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+                  "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+                }
+              },
+              {
+                "deviceId": "09c976058e24fc6a65316dee",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+                  "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+                }
+              }
+            ],
+            "id": "6f0d803b47bff1d6f62a6fa4",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "",
+            "key": null
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "G-UNKNOWN",
+            "key": null
+          }
+        ],
+        "out": [
+          "03040ba71fcb995e3f8d49c7",
+          "6f0d803b47bff1d6f62a6fa4",
+          "G-UNKNOWN"
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "two lists, proof gone",
+      "op": "current",
+      "ret": {
+        "facts": [
+          {
+            "attested": [],
+            "devices": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [
+              {
+                "deviceId": "6f0d803b47bff1d6f62a6fa4",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+                  "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+                }
+              },
+              {
+                "deviceId": "09c976058e24fc6a65316dee",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+                  "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+                }
+              }
+            ],
+            "id": "6f0d803b47bff1d6f62a6fa4",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "",
+            "key": null
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "G-UNKNOWN",
+            "key": null
+          }
+        ],
+        "out": [
+          "03040ba71fcb995e3f8d49c7",
+          "b77890bef66cbd426442e34e",
+          "6f0d803b47bff1d6f62a6fa4",
+          "09c976058e24fc6a65316dee",
+          "G-UNKNOWN"
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "a contact key that is not his",
+      "op": "world",
+      "ret": null
+    },
+    {
+      "error": null,
+      "label": "a foreign contact key",
+      "op": "state",
+      "ret": {
+        "facts": [
+          {
+            "attested": [],
+            "devices": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "JCxPhgT9cUe_uMejzhVV24k5eOXAMTazJn0kHT1AaIE",
+              "y": "q1S2sicpDwOkGvF94FvPMb3rubRqZzojUGtmovSoLto"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [
+              {
+                "deviceId": "6f0d803b47bff1d6f62a6fa4",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+                  "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+                }
+              },
+              {
+                "deviceId": "09c976058e24fc6a65316dee",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+                  "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+                }
+              }
+            ],
+            "id": "6f0d803b47bff1d6f62a6fa4",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "",
+            "key": null
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "G-UNKNOWN",
+            "key": null
+          }
+        ],
+        "out": [
+          {
+            "deviceId": "6f0d803b47bff1d6f62a6fa4",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "a foreign contact key",
+      "op": "relay",
+      "ret": {
+        "facts": [
+          {
+            "attested": [],
+            "devices": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "JCxPhgT9cUe_uMejzhVV24k5eOXAMTazJn0kHT1AaIE",
+              "y": "q1S2sicpDwOkGvF94FvPMb3rubRqZzojUGtmovSoLto"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [
+              {
+                "deviceId": "6f0d803b47bff1d6f62a6fa4",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+                  "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+                }
+              },
+              {
+                "deviceId": "09c976058e24fc6a65316dee",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+                  "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+                }
+              }
+            ],
+            "id": "6f0d803b47bff1d6f62a6fa4",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "",
+            "key": null
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "G-UNKNOWN",
+            "key": null
+          }
+        ],
+        "out": [
+          {
+            "deviceId": "03040ba71fcb995e3f8d49c7",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          },
+          {
+            "deviceId": "b77890bef66cbd426442e34e",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+              "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+            }
+          },
+          {
+            "deviceId": "6f0d803b47bff1d6f62a6fa4",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          },
+          {
+            "deviceId": "09c976058e24fc6a65316dee",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+              "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "a foreign contact key",
+      "op": "scope",
+      "ret": {
+        "facts": [
+          {
+            "attested": [],
+            "devices": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "JCxPhgT9cUe_uMejzhVV24k5eOXAMTazJn0kHT1AaIE",
+              "y": "q1S2sicpDwOkGvF94FvPMb3rubRqZzojUGtmovSoLto"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [
+              {
+                "deviceId": "6f0d803b47bff1d6f62a6fa4",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+                  "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+                }
+              },
+              {
+                "deviceId": "09c976058e24fc6a65316dee",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+                  "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+                }
+              }
+            ],
+            "id": "6f0d803b47bff1d6f62a6fa4",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "",
+            "key": null
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "G-UNKNOWN",
+            "key": null
+          }
+        ],
+        "out": [
+          "03040ba71fcb995e3f8d49c7",
+          "6f0d803b47bff1d6f62a6fa4",
+          "G-UNKNOWN"
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "a foreign contact key",
+      "op": "current",
+      "ret": {
+        "facts": [
+          {
+            "attested": [],
+            "devices": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "JCxPhgT9cUe_uMejzhVV24k5eOXAMTazJn0kHT1AaIE",
+              "y": "q1S2sicpDwOkGvF94FvPMb3rubRqZzojUGtmovSoLto"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [
+              {
+                "deviceId": "6f0d803b47bff1d6f62a6fa4",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+                  "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+                }
+              },
+              {
+                "deviceId": "09c976058e24fc6a65316dee",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+                  "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+                }
+              }
+            ],
+            "id": "6f0d803b47bff1d6f62a6fa4",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "",
+            "key": null
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "G-UNKNOWN",
+            "key": null
+          }
+        ],
+        "out": [
+          "03040ba71fcb995e3f8d49c7",
+          "b77890bef66cbd426442e34e",
+          "6f0d803b47bff1d6f62a6fa4",
+          "09c976058e24fc6a65316dee",
+          "G-UNKNOWN"
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "G1 list again",
+      "op": "roster",
+      "ret": true
+    },
+    {
+      "error": null,
+      "label": "a foreign contact key, attested list",
+      "op": "state",
+      "ret": {
+        "facts": [
+          {
+            "attested": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "devices": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "JCxPhgT9cUe_uMejzhVV24k5eOXAMTazJn0kHT1AaIE",
+              "y": "q1S2sicpDwOkGvF94FvPMb3rubRqZzojUGtmovSoLto"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [
+              {
+                "deviceId": "6f0d803b47bff1d6f62a6fa4",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+                  "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+                }
+              },
+              {
+                "deviceId": "09c976058e24fc6a65316dee",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+                  "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+                }
+              }
+            ],
+            "id": "6f0d803b47bff1d6f62a6fa4",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "",
+            "key": null
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "G-UNKNOWN",
+            "key": null
+          }
+        ],
+        "out": [
+          {
+            "deviceId": "03040ba71fcb995e3f8d49c7",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          },
+          {
+            "deviceId": "b77890bef66cbd426442e34e",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+              "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+            }
+          },
+          {
+            "deviceId": "6f0d803b47bff1d6f62a6fa4",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "a foreign contact key, attested list",
+      "op": "relay",
+      "ret": {
+        "facts": [
+          {
+            "attested": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "devices": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "JCxPhgT9cUe_uMejzhVV24k5eOXAMTazJn0kHT1AaIE",
+              "y": "q1S2sicpDwOkGvF94FvPMb3rubRqZzojUGtmovSoLto"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [
+              {
+                "deviceId": "6f0d803b47bff1d6f62a6fa4",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+                  "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+                }
+              },
+              {
+                "deviceId": "09c976058e24fc6a65316dee",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+                  "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+                }
+              }
+            ],
+            "id": "6f0d803b47bff1d6f62a6fa4",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "",
+            "key": null
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "G-UNKNOWN",
+            "key": null
+          }
+        ],
+        "out": [
+          {
+            "deviceId": "03040ba71fcb995e3f8d49c7",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+              "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+            }
+          },
+          {
+            "deviceId": "b77890bef66cbd426442e34e",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+              "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+            }
+          },
+          {
+            "deviceId": "6f0d803b47bff1d6f62a6fa4",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          },
+          {
+            "deviceId": "09c976058e24fc6a65316dee",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+              "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "a foreign contact key, attested list",
+      "op": "scope",
+      "ret": {
+        "facts": [
+          {
+            "attested": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "devices": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "JCxPhgT9cUe_uMejzhVV24k5eOXAMTazJn0kHT1AaIE",
+              "y": "q1S2sicpDwOkGvF94FvPMb3rubRqZzojUGtmovSoLto"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [
+              {
+                "deviceId": "6f0d803b47bff1d6f62a6fa4",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+                  "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+                }
+              },
+              {
+                "deviceId": "09c976058e24fc6a65316dee",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+                  "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+                }
+              }
+            ],
+            "id": "6f0d803b47bff1d6f62a6fa4",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "",
+            "key": null
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "G-UNKNOWN",
+            "key": null
+          }
+        ],
+        "out": [
+          "03040ba71fcb995e3f8d49c7",
+          "b77890bef66cbd426442e34e",
+          "6f0d803b47bff1d6f62a6fa4",
+          "G-UNKNOWN"
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "a foreign contact key, attested list",
+      "op": "current",
+      "ret": {
+        "facts": [
+          {
+            "attested": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "devices": [
+              {
+                "deviceId": "03040ba71fcb995e3f8d49c7",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-XaJhbZCXULstQlkdvDv8m4qP5Y32WE60TQGqmC8gaw",
+                  "y": "6UdR63HAmeHBR8Rw4FvEYH4pstffoagHDiNPY569LlY"
+                }
+              },
+              {
+                "deviceId": "b77890bef66cbd426442e34e",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "VRBxNQ45y2lTmQcQtgRApKrHqTRUKT9IGfLRtfSzmjo",
+                  "y": "HjqTuNLWw1fV5ZOvblCWTgd4IpXVEZ-n3FWoi-xyEwU"
+                }
+              }
+            ],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "JCxPhgT9cUe_uMejzhVV24k5eOXAMTazJn0kHT1AaIE",
+              "y": "q1S2sicpDwOkGvF94FvPMb3rubRqZzojUGtmovSoLto"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [
+              {
+                "deviceId": "6f0d803b47bff1d6f62a6fa4",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+                  "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+                }
+              },
+              {
+                "deviceId": "09c976058e24fc6a65316dee",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+                  "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+                }
+              }
+            ],
+            "id": "6f0d803b47bff1d6f62a6fa4",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "",
+            "key": null
+          },
+          {
+            "attested": [],
+            "devices": [],
+            "id": "G-UNKNOWN",
+            "key": null
+          }
+        ],
+        "out": [
+          "03040ba71fcb995e3f8d49c7",
+          "b77890bef66cbd426442e34e",
+          "6f0d803b47bff1d6f62a6fa4",
+          "09c976058e24fc6a65316dee",
+          "G-UNKNOWN"
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "no contacts",
+      "op": "world",
+      "ret": null
+    },
+    {
+      "error": null,
+      "label": "a learned key for the lone guardian",
+      "op": "learn",
+      "ret": null
+    },
+    {
+      "error": null,
+      "label": "guardians 2",
+      "op": "world",
+      "ret": null
+    },
+    {
+      "error": null,
+      "label": "a learned key, a guardian with a list",
+      "op": "state",
+      "ret": {
+        "facts": [
+          {
+            "attested": [],
+            "devices": [],
+            "id": "e2d3fcd5e80ecd9356b4afa6",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "CXFy8Jpf7ZV09kDwgSy0wYGT9bj-benNAzLjtyN4OLo",
+              "y": "ibsM4ETP5xHarAhIvFQ6e7DqcSIpdUFdaV8brdrthqI"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [
+              {
+                "deviceId": "6f0d803b47bff1d6f62a6fa4",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+                  "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+                }
+              },
+              {
+                "deviceId": "09c976058e24fc6a65316dee",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+                  "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+                }
+              }
+            ],
+            "id": "6f0d803b47bff1d6f62a6fa4",
+            "key": null
+          }
+        ],
+        "out": [
+          {
+            "deviceId": "e2d3fcd5e80ecd9356b4afa6",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "CXFy8Jpf7ZV09kDwgSy0wYGT9bj-benNAzLjtyN4OLo",
+              "y": "ibsM4ETP5xHarAhIvFQ6e7DqcSIpdUFdaV8brdrthqI"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "a learned key, a guardian with a list",
+      "op": "relay",
+      "ret": {
+        "facts": [
+          {
+            "attested": [],
+            "devices": [],
+            "id": "e2d3fcd5e80ecd9356b4afa6",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "CXFy8Jpf7ZV09kDwgSy0wYGT9bj-benNAzLjtyN4OLo",
+              "y": "ibsM4ETP5xHarAhIvFQ6e7DqcSIpdUFdaV8brdrthqI"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [
+              {
+                "deviceId": "6f0d803b47bff1d6f62a6fa4",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+                  "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+                }
+              },
+              {
+                "deviceId": "09c976058e24fc6a65316dee",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+                  "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+                }
+              }
+            ],
+            "id": "6f0d803b47bff1d6f62a6fa4",
+            "key": null
+          }
+        ],
+        "out": [
+          {
+            "deviceId": "e2d3fcd5e80ecd9356b4afa6",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "CXFy8Jpf7ZV09kDwgSy0wYGT9bj-benNAzLjtyN4OLo",
+              "y": "ibsM4ETP5xHarAhIvFQ6e7DqcSIpdUFdaV8brdrthqI"
+            }
+          },
+          {
+            "deviceId": "6f0d803b47bff1d6f62a6fa4",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+              "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+            }
+          },
+          {
+            "deviceId": "09c976058e24fc6a65316dee",
+            "jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+              "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "a learned key, a guardian with a list",
+      "op": "scope",
+      "ret": {
+        "facts": [
+          {
+            "attested": [],
+            "devices": [],
+            "id": "e2d3fcd5e80ecd9356b4afa6",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "CXFy8Jpf7ZV09kDwgSy0wYGT9bj-benNAzLjtyN4OLo",
+              "y": "ibsM4ETP5xHarAhIvFQ6e7DqcSIpdUFdaV8brdrthqI"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [
+              {
+                "deviceId": "6f0d803b47bff1d6f62a6fa4",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+                  "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+                }
+              },
+              {
+                "deviceId": "09c976058e24fc6a65316dee",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+                  "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+                }
+              }
+            ],
+            "id": "6f0d803b47bff1d6f62a6fa4",
+            "key": null
+          }
+        ],
+        "out": [
+          "e2d3fcd5e80ecd9356b4afa6",
+          "6f0d803b47bff1d6f62a6fa4"
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "a learned key, a guardian with a list",
+      "op": "current",
+      "ret": {
+        "facts": [
+          {
+            "attested": [],
+            "devices": [],
+            "id": "e2d3fcd5e80ecd9356b4afa6",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "CXFy8Jpf7ZV09kDwgSy0wYGT9bj-benNAzLjtyN4OLo",
+              "y": "ibsM4ETP5xHarAhIvFQ6e7DqcSIpdUFdaV8brdrthqI"
+            }
+          },
+          {
+            "attested": [],
+            "devices": [
+              {
+                "deviceId": "6f0d803b47bff1d6f62a6fa4",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "UlsItTb7qtIsB6dlJhAHDds32Kdi4Qp4lRQ_gB8CH88",
+                  "y": "DlruH8HjhChTqNW5Jou10gIBxWuY9f3kznqsgYjYyYk"
+                }
+              },
+              {
+                "deviceId": "09c976058e24fc6a65316dee",
+                "key": {
+                  "crv": "P-256",
+                  "ext": true,
+                  "key_ops": [
+                    "verify"
+                  ],
+                  "kty": "EC",
+                  "x": "-HZnv2HiyIH082xjHh7ue1VJ3MR71CpGp8Xk8CqWgVU",
+                  "y": "0gumSMdP_OqVi1LIYBIwfpMo5L52caB5WhLH-P4nzRE"
+                }
+              }
+            ],
+            "id": "6f0d803b47bff1d6f62a6fa4",
+            "key": null
+          }
+        ],
+        "out": [
+          "e2d3fcd5e80ecd9356b4afa6",
+          "6f0d803b47bff1d6f62a6fa4",
+          "09c976058e24fc6a65316dee"
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "guardians 1",
+      "op": "world",
+      "ret": null
+    },
+    {
+      "error": null,
+      "label": "a contact key that is not his",
+      "op": "world",
+      "ret": null
+    },
+    {
+      "error": null,
+      "label": "G1 list removed",
+      "op": "roster",
+      "ret": null
+    },
+    {
+      "error": null,
+      "label": "a foreign contact key, no list",
+      "op": "state",
+      "ret": {
+        "facts": [
+          {
+            "attested": [],
+            "devices": [],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "JCxPhgT9cUe_uMejzhVV24k5eOXAMTazJn0kHT1AaIE",
+              "y": "q1S2sicpDwOkGvF94FvPMb3rubRqZzojUGtmovSoLto"
+            }
+          }
+        ],
+        "out": []
+      }
+    },
+    {
+      "error": null,
+      "label": "a foreign contact key, no list",
+      "op": "relay",
+      "ret": {
+        "facts": [
+          {
+            "attested": [],
+            "devices": [],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "JCxPhgT9cUe_uMejzhVV24k5eOXAMTazJn0kHT1AaIE",
+              "y": "q1S2sicpDwOkGvF94FvPMb3rubRqZzojUGtmovSoLto"
+            }
+          }
+        ],
+        "out": [
+          {
+            "deviceId": "03040ba71fcb995e3f8d49c7",
+            "jwk": null
+          }
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "a foreign contact key, no list",
+      "op": "scope",
+      "ret": {
+        "facts": [
+          {
+            "attested": [],
+            "devices": [],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "JCxPhgT9cUe_uMejzhVV24k5eOXAMTazJn0kHT1AaIE",
+              "y": "q1S2sicpDwOkGvF94FvPMb3rubRqZzojUGtmovSoLto"
+            }
+          }
+        ],
+        "out": [
+          "03040ba71fcb995e3f8d49c7"
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "a foreign contact key, no list",
+      "op": "current",
+      "ret": {
+        "facts": [
+          {
+            "attested": [],
+            "devices": [],
+            "id": "03040ba71fcb995e3f8d49c7",
+            "key": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "JCxPhgT9cUe_uMejzhVV24k5eOXAMTazJn0kHT1AaIE",
+              "y": "q1S2sicpDwOkGvF94FvPMb3rubRqZzojUGtmovSoLto"
+            }
+          }
+        ],
+        "out": [
+          "03040ba71fcb995e3f8d49c7"
+        ]
+      }
+    },
+    {
+      "error": null,
+      "label": "guardians 0",
+      "op": "world",
+      "ret": null
+    },
+    {
+      "error": null,
+      "label": "no guardians",
+      "op": "state",
+      "ret": {
+        "facts": [],
+        "out": []
+      }
+    },
+    {
+      "error": null,
+      "label": "no guardians",
+      "op": "relay",
+      "ret": {
+        "facts": [],
+        "out": []
+      }
+    },
+    {
+      "error": null,
+      "label": "no guardians",
+      "op": "scope",
+      "ret": {
+        "facts": [],
+        "out": []
+      }
+    },
+    {
+      "error": null,
+      "label": "no guardians",
+      "op": "current",
+      "ret": {
+        "facts": [],
+        "out": []
+      }
+    }
+  ]
+}

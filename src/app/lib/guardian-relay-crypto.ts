@@ -48,7 +48,7 @@
 import { loadIdentity, getVerwalter } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
 import { getLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
-import { getContactDevices } from "@/app/lib/contact-device-rosters";
+import { getAttestedContactDevices, getContactDevices } from "@/app/lib/contact-device-rosters";
 import { getOpeningKey } from "@/app/lib/device-seal-key";
 import { encryptForRecipient } from "@/app/lib/cross-owner-crypto";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
@@ -136,7 +136,8 @@ function padPlaintext(json: string): Uint8Array {
 
 export interface Recipient {
   deviceId: string;
-  jwk: JsonWebKey;
+  /** 4456ap: `null` = a key that is not this device's own — never sealed for, named as failed (3642af). */
+  jwk: JsonWebKey | null;
 }
 
 /**
@@ -145,19 +146,41 @@ export interface Recipient {
  * Doppelte (zwei Verwalter-Slots desselben Menschen) fallen über die Map weg.
  */
 export function guardianRecipients(): Recipient[] {
-  const found = new Map<string, JsonWebKey>();
+  return guardianDevicesKeyed(false, true);
+}
+
+/**
+ * 4456ap — which devices are this child's guardian devices: ONE answer, the
+ * core's (`guardianRelay`, q `devices`), for the four places that ask. The web
+ * reads the facts — the anchored guardians, the key each is known by (contact
+ * or learned), the devices of his shared list and the attested ones — and the
+ * core chooses: `attested` = only devices whose list is proven in this
+ * session (the child's state, the house scope), else every listed device (the
+ * reports, the pulls, the end of a guardianship); with keys, only a key that
+ * certifies itself for its id.
+ */
+function guardianDeviceFacts(): string {
   const contacts = loadContacts();
-  for (const guardianId of getVerwalter()) {
-    if (!guardianId) continue;
-    const direct =
-      contacts.find((c) => c.deviceId === guardianId)?.publicKeyJwk ??
-      getLearnedIdentityKey(guardianId);
-    if (direct) found.set(guardianId, direct);
-    for (const device of getContactDevices(guardianId)) {
-      if (device?.deviceId && device.publicKeyJwk) found.set(device.deviceId, device.publicKeyJwk);
-    }
-  }
-  return [...found].map(([deviceId, jwk]) => ({ deviceId, jwk }));
+  const wire = (d: { deviceId?: unknown; publicKeyJwk?: unknown } | null | undefined) => ({ deviceId: d?.deviceId ?? null, key: d?.publicKeyJwk ?? null });
+  return JSON.stringify(getVerwalter().map((g) => {
+    const id = String(g ?? "");
+    return {
+      id,
+      key: (id && (contacts.find((c) => c.deviceId === id)?.publicKeyJwk ?? getLearnedIdentityKey(id))) || null,
+      devices: id ? getContactDevices(id).map(wire) : [],
+      attested: id ? getAttestedContactDevices(id).map(wire) : [],
+    };
+  }));
+}
+
+/** The guardian devices with a key that certifies itself for their id. */
+export function guardianDevicesKeyed(attested: boolean, holdBack = false): Recipient[] {
+  return JSON.parse(relayAsk<string>({ q: "devices", guardians: guardianDeviceFacts(), attested, keys: true, holdBack })) as Recipient[];
+}
+
+/** The guardian devices' ids, key or not. */
+export function guardianDeviceIdSet(attested: boolean): Set<string> {
+  return new Set(relayAsk<string[]>({ q: "devices", guardians: guardianDeviceFacts(), attested, keys: false }));
 }
 
 /**
@@ -190,6 +213,10 @@ export async function sealForRecipients(
   const sealed: string[] = [];
   const failed: string[] = [];
   for (const recipient of recipients) {
+    if (!recipient.jwk) {
+      failed.push(recipient.deviceId);
+      continue;
+    }
     try {
       const blob = await encryptForRecipient(
         recipient.deviceId,

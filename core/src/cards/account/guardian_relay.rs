@@ -21,8 +21,8 @@
 //!
 //! What stays on the web: drawing a fresh relay id (in the old order of the
 //! random draws), sealing (card 10's, with the certified seal key), signing
-//! the receipt and the own account size, the guardian list, its devices and
-//! keys, the shelf's limit, the facts of other stores the gone rule reads,
+//! the receipt and the own account size, reading the guardian list, its devices
+//! and keys (the choice among them is the core's, 4456ap), the shelf's limit, the facts of other stores the gone rule reads,
 //! the diagnosis words. Part 2b-3 (3900z) adds the driver's memory and decisions —
 //! the guardians online, the receipts awaited, the sign-ons served and their
 //! gap, the flush's plan per entry, whom to wake and for what, the end of a
@@ -31,7 +31,9 @@
 //! travels to the own devices and the pot's id and stamp, whether an entry's
 //! object is gone (per kind, over facts the web reads), whether a set of
 //! envelopes goes out, the wake tier and a wake's answer, the receipt's
-//! strings and frame, the live profile edit's FSK 12 gate.
+//! strings and frame, the live profile edit's FSK 12 gate. 4456ap: the one
+//! answer to which devices are this child's guardian devices (q `devices`),
+//! for the state, the reports, the house scope and the pulls.
 
 use std::collections::{HashMap, HashSet};
 
@@ -146,6 +148,17 @@ pub enum Query {
     WakeOutcome { result: String, catch_up: bool },
     /// The receipt's strings to sign (`null` = no receipt): `{data, sizeData}`.
     AckPlan { device: String, child: String, relay_id: String, size: f64 },
+    /// 4456ap — THE one answer to „which devices are this child's guardian
+    /// devices" (the four copies before differed). `guardians` as the web read
+    /// them: each anchored guardian with his direct key, every listed device and
+    /// the attested ones, with their keys. `attested`: only devices whose list is
+    /// proven in this session count (the state, the house scope) — else every
+    /// listed device (the reports, the pulls, the end of a guardianship). `keys`:
+    /// the devices with a key that certifies itself for their id, `{deviceId, jwk}`
+    /// — else the ids, key or not. `holdBack` (the reports, 3642af): a device
+    /// whose key does not certify itself stays in, with `jwk: null` — nothing is
+    /// sealed for it, so the entry holds back and names it instead of skipping it.
+    Devices { guardians: String, attested: bool, keys: bool, hold_back: bool },
     /// The receipt as it travels (text).
     AckFrame { device: String, child: String, relay_id: String, size: f64, signature: String, size_signature: Option<String> },
 }
@@ -232,6 +245,7 @@ impl Query {
             "flushes" => Query::Flushes { live: m.number("live")? },
             "wakes" => Query::Wakes { tier: m.string("tier")? },
             "wakeOutcome" => Query::WakeOutcome { result: m.string("result")?, catch_up: m.bool("catchUp")? },
+            "devices" => Query::Devices { guardians: m.string("guardians")?, attested: m.bool("attested")?, keys: m.bool("keys")?, hold_back: m.opt_value("holdBack")?.and_then(|v| v.as_bool()).unwrap_or(false) },
             "ackPlan" => Query::AckPlan { device: m.string("device")?, child: m.string("child")?, relay_id: m.string("relayId")?, size: m.number("size")? },
             "ackFrame" => Query::AckFrame {
                 device: m.string("device")?,
@@ -583,6 +597,7 @@ pub fn query(mem: &Relay, cx: &Context, q: Query) -> Result<Value, CoreError> {
                 json!({ "data": ack_data(&device, &child, &relay_id), "sizeData": (size > 0.0).then(|| size_data(&device, &child, &relay_id, size)) })
             }
         }
+        Query::Devices { guardians, attested, keys, hold_back } => guardian_devices(&guardians, attested, keys, hold_back)?,
         Query::AckFrame { device, child, relay_id, size, signature, size_signature } => {
             let mut o = Jv::obj();
             o.set("type", Jv::s(ACK_TYPE));
@@ -1316,4 +1331,70 @@ fn settle(mem: &mut Relay, cx: &Context, relay_id: &str, live: &[String], curren
         }
     }
     Ok(json!({ "held": if claimed > 0.0 { "held_devices_missing" } else { "held_no_account_size" }, "known": ids.len() }))
+}
+
+/// TS `childGuardianStateRecipients`, `guardianRecipients`, `guardianDeviceIds`
+/// and `currentGuardianDeviceIds` in one (4456ap). The anchored guardians first,
+/// each followed by his devices; an id once only, the first key it came with.
+/// A key counts only when it certifies itself for its id (S17 — before 4456ap
+/// the reports' copy took a contact key unchecked, so a key that was not the
+/// guardian's own got his envelope); for the reports such a device is held back
+/// and named (3642af), never sealed for and never skipped silently.
+fn guardian_devices(guardians: &str, attested: bool, keys: bool, hold_back: bool) -> Result<Value, CoreError> {
+    let Some(Jv::Arr(list)) = Jv::parse(guardians) else { return Err(CoreError::Format("guardian devices: the guardians are no list".into())) };
+    let text = |v: Option<&Jv>| v.and_then(Jv::as_str).map(lossy).unwrap_or_default();
+    let mut ids: Vec<String> = Vec::new();
+    let mut keyed: Vec<(String, Jv)> = Vec::new();
+    for g in &list {
+        let id = text(g.get("id"));
+        if id.is_empty() {
+            continue;
+        }
+        let devices: Vec<Jv> = match g.get(if attested { "attested" } else { "devices" }) {
+            Some(Jv::Arr(a)) => a.clone(),
+            _ => Vec::new(),
+        };
+        if keys {
+            let mut take = |device: String, key: Option<&Jv>| {
+                let Some(k) = key.filter(|k| k.truthy()) else { return };
+                if device.is_empty() {
+                    return;
+                }
+                let own = super::cert::self_certifying(&Jv::s(&device), k);
+                match keyed.iter_mut().find(|(d, _)| *d == device) {
+                    // A usable key replaces the held-back placeholder of the same device.
+                    Some((_, held)) => {
+                        if own && matches!(held, Jv::Null) {
+                            *held = k.clone();
+                        }
+                    }
+                    None if own => keyed.push((device, k.clone())),
+                    None if hold_back => keyed.push((device, Jv::Null)),
+                    None => {}
+                }
+            };
+            take(id.clone(), g.get("key"));
+            for d in &devices {
+                take(text(d.get("deviceId")), d.get("key"));
+            }
+        } else {
+            for device in std::iter::once(id.clone()).chain(devices.iter().map(|d| text(d.get("deviceId")))) {
+                if !device.is_empty() && !ids.contains(&device) {
+                    ids.push(device);
+                }
+            }
+        }
+    }
+    Ok(if keys {
+        // As text: each key keeps its members in the order the web gave them.
+        let out = keyed.into_iter().map(|(d, k)| {
+            let mut o = Jv::obj();
+            o.set("deviceId", Jv::s(&d));
+            o.set("jwk", k);
+            Jv::Obj(o)
+        });
+        json!(Jv::Arr(out.collect()).text())
+    } else {
+        json!(ids)
+    })
 }
