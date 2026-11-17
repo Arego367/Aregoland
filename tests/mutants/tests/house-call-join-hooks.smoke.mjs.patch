@@ -1,5 +1,11 @@
 --- a/src/app/lib/testmode/catalog.ts
 +++ b/src/app/lib/testmode/catalog.ts
-@@ -3447,1 +3447,1 @@
+@@ -7061,7 +7061,7 @@
+           const steps = callDiagnosticsTrail(since) || 'keine Anruf-Schritte aufgezeichnet';
+           return `${failed} — ${trailTail(steps, ERROR_MAX - failed.length - 3)}`;
+         };
 -        void m.join(founded.id, identity.deviceId, 'audio', houseCallE2EE(founded.id, identity.deviceId),
 +        void m.join(founded.id, identity.deviceId, 'audio', undefined, // mutant 3888: the scenario joins without hooks
+           (ws: WebSocket) => getLineProof(ws, identity, 'auth').catch(() => null) as Promise<Record<string, unknown> | null>);
+         const up = await pollFor(async () => m.getState() === 'active' || errors.length > 0 || m.getState() === 'idle', 30_000, ctx.signal);
+         if (errors.length) throw new Error(trail(`der Server ließ dieses Gerät nicht in den Haus-Anruf (${errors.join(', ')})`));
