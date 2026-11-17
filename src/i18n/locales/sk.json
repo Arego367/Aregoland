@@ -1885,7 +1885,6 @@
     "recurScopeOne": "Len tento termín",
     "recurScopeFuture": "Tento a všetky budúce",
     "recurScopeAll": "Všetky termíny série",
-    "spaceLayers": "Space Calendars",
     "layerColorPick": "Vybrať farbu pre tento kalendár",
     "layerColorReset": "Obnoviť na farbu domu",
     "requestCalendar": "Vyžiadať kalendár",
@@ -2068,24 +2067,12 @@
     }
   },
   "calendarSettings": {
-    "icsDesc": "Nahraj súbor .ics — Aregoland prevezme termíny ako tvoje vlastné. Neprebieha žiadna priebežná synchronizácia.",
-    "icsPick": "Vybrať súbor",
-    "icsExportDesc": "Stiahni si svoje termíny ako štandardný súbor kalendára — s výberom, ktoré vrstvy, aké obdobie a aké typy sa majú zahrnúť.",
-    "icsExportPick": "Vytvoriť súbor",
     "spaceLayersTitle": "Termíny domu na karte Deň",
     "widgetTitle": "Widget na ploche",
-    "widgetDesc": "Vyber, čo widget Deň zobrazuje na ploche — termíny, úlohy a zoznamy jednotlivo alebo všetko spolu. Uplynulé termíny dňa widget sám skryje.",
     "widgetEvents": "Termíny",
-    "widgetEventsHint": "Termíny a narodeniny dňa",
     "widgetTasks": "Úlohy",
-    "widgetTasksHint": "Samostatné úlohy",
     "widgetLists": "Zoznamy",
-    "widgetListsHint": "Úlohy z tvojich zoznamov",
-    "widgetAndroidNote": "Tento výber platí pre všetky widgety na ploche. Priamo vo widgete to pri Androide prepnúť nejde — preto to nastavíš tu.",
-    "rewardTitle": "Odmena",
-    "rewardDesc": "Zbieraj body za splnené úlohy. Vydržať celý týždeň ti navyše prinesie bonus. Platí rovnako pre teba aj pre dieťa.",
     "rewardEnable": "Zobraziť odmenu",
-    "rewardEnableHint": "Zobraziť body a týždennú sériu na karte Deň.",
     "rewardPresetLabel": "Príklad",
     "rewardPresetGentle": "Jemný",
     "rewardPresetGentleHint": "1 bod za úlohu, malý týždenný bonus (6 zo 7 dní).",
@@ -2098,9 +2085,7 @@
     "rewardGoalLabel": "Týždenný cieľ",
     "rewardGoalDays_one": "{{count}} deň",
     "rewardGoalDays_other": "{{count}} dní",
-    "rewardBonusLabel": "Týždenný bonus (body)",
-    "rewardNoteGoal_one": "Každá splnená úloha dá jeden bod. Kto za týždeň niečo zvládne v {{goal}} zo 7 dní, dostane navyše jeden bonusový bod.",
-    "rewardNoteGoal_other": "Každá splnená úloha dá jeden bod. Kto za týždeň niečo zvládne v {{goal}} zo 7 dní, dostane navyše bonusové body: {{count}}."
+    "rewardBonusLabel": "Týždenný bonus (body)"
   },
   "reward": {
     "points_one": "{{count}} bod",

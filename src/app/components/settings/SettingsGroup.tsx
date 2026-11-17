@@ -6,10 +6,10 @@ import SettingsCard from "../SettingsCard";
 // Structure A): a group head (the MenuGroup pattern, 0.1) and ONE card whose
 // rows are split by divide-y — no accordion, no section tiles, no explanation
 // sentences, no card inside a card. `aside` stands at the end of the head line
-// (e.g. „Zurücksetzen").
-export function Group({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+// (e.g. „Zurücksetzen"). `id` lets a gear scroll straight to the group (4947f).
+export function Group({ id, title, aside, children }: { id?: string; title: string; aside?: ReactNode; children: ReactNode }) {
   return (
-    <section>
+    <section id={id} className={id ? "scroll-mt-4" : undefined}>
       <div className="flex items-center justify-between gap-3 px-2 mb-2">
         <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider">{title}</h3>
         {aside}

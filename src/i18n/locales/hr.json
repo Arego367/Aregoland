@@ -1885,7 +1885,6 @@
     "recurScopeOne": "Samo ovaj termin",
     "recurScopeFuture": "Ovaj i sve buduće",
     "recurScopeAll": "Svi termini iz serije",
-    "spaceLayers": "Space Calendars",
     "layerColorPick": "Odaberi boju za ovaj kalendar",
     "layerColorReset": "Vrati na boju kuće",
     "requestCalendar": "Zatraži kalendar",
@@ -2068,24 +2067,12 @@
     }
   },
   "calendarSettings": {
-    "icsDesc": "Prenesi .ics datoteku — Aregoland preuzima termine kao tvoje vlastite. Ne provodi se kontinuirana sinkronizacija.",
-    "icsPick": "Odaberi datoteku",
-    "icsExportDesc": "Preuzmi svoje termine kao standardnu kalendarsku datoteku — uz odabir koji slojevi, koje razdoblje i koje vrste se uključuju.",
-    "icsExportPick": "Stvori datoteku",
     "spaceLayersTitle": "Kućni termini u Danu",
     "widgetTitle": "Widget na početnom zaslonu",
-    "widgetDesc": "Odaberi što widget Dan prikazuje na početnom zaslonu — termine, zadatke i popise pojedinačno ili sve zajedno. Widget sam skriva prošle termine tog dana.",
     "widgetEvents": "Termini",
-    "widgetEventsHint": "Termini i rođendani tog dana",
     "widgetTasks": "Zadaci",
-    "widgetTasksHint": "Samostalni zadaci",
     "widgetLists": "Popisi",
-    "widgetListsHint": "Zadaci iz tvojih popisa",
-    "widgetAndroidNote": "Ovaj odabir vrijedi za sve widgete na početnom zaslonu. Izravno prebacivanje unutar widgeta na Androidu nije moguće — zato to postavljaš ovdje.",
-    "rewardTitle": "Nagrada",
-    "rewardDesc": "Skupljaj bodove za obavljene zadatke. Ustrajnost tijekom tjedna donosi dodatni bonus. Vrijedi jednako za tebe i za dijete.",
     "rewardEnable": "Prikaži nagradu",
-    "rewardEnableHint": "Prikaži bodove i tjedni niz u Danu.",
     "rewardPresetLabel": "Primjer",
     "rewardPresetGentle": "Blago",
     "rewardPresetGentleHint": "1 bod po zadatku, mali tjedni bonus (6 od 7 dana).",
@@ -2098,9 +2085,7 @@
     "rewardGoalLabel": "Tjedni cilj",
     "rewardGoalDays_one": "{{count}} dan",
     "rewardGoalDays_other": "{{count}} dana",
-    "rewardBonusLabel": "Tjedni bonus (bodovi)",
-    "rewardNoteGoal_one": "Svaki obavljeni zadatak donosi jedan bod. Tko u tjednu nešto napravi u {{goal}} od 7 dana, dobiva još {{count}} bonus bod.",
-    "rewardNoteGoal_other": "Svaki obavljeni zadatak donosi jedan bod. Tko u tjednu nešto napravi u {{goal}} od 7 dana, dobiva još bonus bodove: {{count}}."
+    "rewardBonusLabel": "Tjedni bonus (bodovi)"
   },
   "reward": {
     "points_one": "{{count}} bod",

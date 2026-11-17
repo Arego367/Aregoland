@@ -24,7 +24,6 @@ const own = (page: Page) =>
 test('deleting an own birthday asks with „Löschen“ and removes it', async ({ page }) => {
   await mount(page);
   const bd = page.locator('#birthdays');
-  await bd.getByRole('button', { name: 'Geburtstag eintragen' }).click();
   await bd.getByLabel('Name').fill('Opa Heinz');
   await bd.getByLabel('Datum').fill('03.04.1950');
   await bd.getByRole('button', { name: 'Eintragen' }).click();

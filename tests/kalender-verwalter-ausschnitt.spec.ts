@@ -128,7 +128,6 @@ test('Kind, Gegenprobe: fehlt nichts, steht kein Grund im Kalender', async ({ pa
 test('Kind, Einstellungen: alles ausgeblendet → Grund statt „Keine Haus-Termine“', async ({ page }) => {
   await page.goto('/');
   await call(page, 'mountChild', { list: [], guardianEverywhere: true, settings: true });
-  await page.locator(HOST).getByRole('button', { name: /Haus-Termine im Alltag/ }).click();
   await expect(page.getByText('Termine aus den Häusern „Schulklasse 4b“, „Fussball Jugend“ sind für dich ausgeblendet.', { exact: false })).toBeVisible();
   await expect(page.getByText('Keine Haus-Termine', { exact: false })).toHaveCount(0);
 });
@@ -141,7 +140,6 @@ test('Kind, Einstellungen, Gegenprobe: wirklich keine Häuser → „Keine Haus-
     localStorage.setItem('aregoland_calendar_layers', '[]');
     window.dispatchEvent(new Event('aregoland-calendar-layers-changed'));
   });
-  await page.locator(HOST).getByRole('button', { name: /Haus-Termine im Alltag/ }).click();
   await expect(page.getByText('Keine Haus-Termine', { exact: false })).toBeVisible();
   await expect(page.getByText('sind für dich ausgeblendet', { exact: false })).toHaveCount(0);
 });

@@ -1888,7 +1888,6 @@
     "recurScopeOne": "Seulement ce rendez-vous",
     "recurScopeFuture": "Celui-ci et tous les suivants",
     "recurScopeAll": "Tous les rendez-vous de la série",
-    "spaceLayers": "Calendriers d'espace",
     "layerColorPick": "Choisir une couleur pour ce calendrier",
     "layerColorReset": "Rétablir la couleur de l'espace",
     "requestCalendar": "Demander le calendrier",
@@ -2071,24 +2070,12 @@
     }
   },
   "calendarSettings": {
-    "icsDesc": "Charge un fichier .ics — Aregoland reprend les rendez-vous comme les tiens. Il n'y a pas de synchronisation continue.",
-    "icsPick": "Choisir un fichier",
-    "icsExportDesc": "Télécharge tes rendez-vous en fichier de calendrier standard — en choisissant quelles couches, quelle période et quels types sont inclus.",
-    "icsExportPick": "Créer le fichier",
     "spaceLayersTitle": "Rendez-vous d'espace dans le Jour",
     "widgetTitle": "Widget d'écran d'accueil",
-    "widgetDesc": "Choisis ce que le widget Jour affiche sur l'écran d'accueil — rendez-vous, tâches et listes séparément ou tout ensemble. Le widget masque de lui-même les rendez-vous passés du jour.",
     "widgetEvents": "Rendez-vous",
-    "widgetEventsHint": "Rendez-vous et anniversaires du jour",
     "widgetTasks": "Tâches",
-    "widgetTasksHint": "Tâches isolées",
     "widgetLists": "Listes",
-    "widgetListsHint": "Tâches de tes listes",
-    "widgetAndroidNote": "Ce choix vaut pour tous les widgets de l'écran d'accueil. Basculer directement dans le widget n'est pas possible sur Android — c'est pourquoi tu le règles ici.",
-    "rewardTitle": "Récompense",
-    "rewardDesc": "Gagne des points pour les tâches accomplies. Tenir bon sur la semaine donne un bonus en plus. Vaut pareil pour toi et pour l'enfant.",
     "rewardEnable": "Afficher la récompense",
-    "rewardEnableHint": "Afficher les points et la série hebdomadaire dans le Jour.",
     "rewardPresetLabel": "Exemple",
     "rewardPresetGentle": "Doux",
     "rewardPresetGentleHint": "1 point par tâche, petit bonus hebdomadaire (6 jours sur 7).",
@@ -2101,9 +2088,7 @@
     "rewardGoalLabel": "Objectif hebdomadaire",
     "rewardGoalDays_one": "{{count}} jour",
     "rewardGoalDays_other": "{{count}} jours",
-    "rewardBonusLabel": "Bonus hebdomadaire (points)",
-    "rewardNoteGoal_one": "Chaque tâche accomplie rapporte un point. Qui réussit quelque chose {{goal}} jours sur 7 dans une semaine reçoit en plus {{count}} point bonus.",
-    "rewardNoteGoal_other": "Chaque tâche accomplie rapporte un point. Qui réussit quelque chose {{goal}} jours sur 7 dans une semaine reçoit en plus {{count}} points bonus."
+    "rewardBonusLabel": "Bonus hebdomadaire (points)"
   },
   "reward": {
     "points_one": "{{count}} point",

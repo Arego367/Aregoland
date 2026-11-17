@@ -11,7 +11,7 @@ import { test, expect, type Page } from '@playwright/test';
  *      is listed with its days and hours
  *   S3 Geburtstage: a reminder rule is added and removed; an own birthday with
  *      a wrong date is refused with the reason, a right one is stored
- *   S4 Woche planen: the switch is stored
+ *   S4 Woche planen (last row of Wochenansicht since 4947f): the switch is stored
  *
  * Runs against the dev server of THIS work folder (playwright.config.ts).
  */
@@ -57,7 +57,7 @@ test('S1 a card set off is stored; all off warns; no children card without a chi
 test('S2 count, hour window and its reset are stored; a time block is listed', async ({ page }) => {
   await mount(page, true);
   const days = page.locator('#days');
-  await days.getByRole('radiogroup', { name: 'Wie viele Tage nebeneinander?' }).getByRole('radio', { name: '5' }).click();
+  await days.getByRole('radiogroup', { name: 'Tage nebeneinander' }).getByRole('radio', { name: '5' }).click();
   await expect.poll(async () => (await stored(page)).days.count).toBe(5);
 
   await expect(days.getByRole('button', { name: 'Ganzer Tag (0–24 Uhr)' })).toHaveCount(0);
@@ -83,7 +83,6 @@ test('S3 reminders are added and removed; a wrong birthday date is refused, a ri
   await bd.getByRole('button', { name: 'Erinnerung entfernen' }).last().click();
   await expect.poll(async () => (await stored(page)).birthdays.reminders.length).toBe(before);
 
-  await bd.getByRole('button', { name: 'Geburtstag eintragen' }).click();
   await bd.getByLabel('Name').fill('Opa Heinz');
   await bd.getByLabel('Datum').fill('31.02.1950');
   await bd.getByRole('button', { name: 'Eintragen' }).click();
@@ -98,6 +97,6 @@ test('S3 reminders are added and removed; a wrong birthday date is refused, a ri
 test('S4 the week plan switch is stored', async ({ page }) => {
   await mount(page);
   const before = (await stored(page)).weekPlan;
-  await page.locator('#weekplan').getByRole('switch').click();
+  await page.locator('#days').getByRole('switch', { name: 'Wochenplanung vorschlagen' }).click();
   await expect.poll(async () => (await stored(page)).weekPlan).toBe(!before);
 });

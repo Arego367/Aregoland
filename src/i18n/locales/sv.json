@@ -1885,7 +1885,6 @@
     "recurScopeOne": "Endast detta möte",
     "recurScopeFuture": "Detta och alla framtida",
     "recurScopeAll": "Alla möten i serien",
-    "spaceLayers": "Space Calendars",
     "layerColorPick": "Välj färg för den här kalendern",
     "layerColorReset": "Återställ till husfärg",
     "requestCalendar": "Begär kalender",
@@ -2068,24 +2067,12 @@
     }
   },
   "calendarSettings": {
-    "icsDesc": "Ladda upp en .ics-fil — Aregoland importerar mötena som dina egna. Ingen löpande synkronisering sker.",
-    "icsPick": "Välj fil",
-    "icsExportDesc": "Ladda ner dina möten som en vanlig kalenderfil — med val av vilka lager, vilken tidsperiod och vilka typer som ska ingå.",
-    "icsExportPick": "Skapa fil",
     "spaceLayersTitle": "Husmöten i Dag",
     "widgetTitle": "Hemskärmswidget",
-    "widgetDesc": "Välj vad Dag-widgeten visar på hemskärmen — möten, uppgifter och listor var för sig eller allt tillsammans. Widgeten döljer automatiskt dagens tidigare möten.",
     "widgetEvents": "Möten",
-    "widgetEventsHint": "Dagens möten och födelsedagar",
     "widgetTasks": "Uppgifter",
-    "widgetTasksHint": "Fristående uppgifter",
     "widgetLists": "Listor",
-    "widgetListsHint": "Uppgifter från dina listor",
-    "widgetAndroidNote": "Det här valet gäller för alla widgetar på hemskärmen. Att växla direkt i widgeten går inte i Android — därför ställer du in det här.",
-    "rewardTitle": "Belöning",
-    "rewardDesc": "Samla poäng för avklarade uppgifter. Att hålla ut hela veckan ger en bonus på toppen. Gäller lika för dig och för barnet.",
     "rewardEnable": "Visa belöning",
-    "rewardEnableHint": "Visa poäng och veckoserie i Dag.",
     "rewardPresetLabel": "Exempel",
     "rewardPresetGentle": "Mild",
     "rewardPresetGentleHint": "1 poäng per uppgift, liten veckobonus (6 av 7 dagar).",
@@ -2098,9 +2085,7 @@
     "rewardGoalLabel": "Veckomål",
     "rewardGoalDays_one": "{{count}} dag",
     "rewardGoalDays_other": "{{count}} dagar",
-    "rewardBonusLabel": "Veckobonus (poäng)",
-    "rewardNoteGoal_one": "Varje utförd uppgift ger en poäng. Den som under en vecka klarar något på {{goal}} av 7 dagar får en bonuspoäng till.",
-    "rewardNoteGoal_other": "Varje utförd uppgift ger en poäng. Den som under en vecka klarar något på {{goal}} av 7 dagar får {{count}} bonuspoäng till."
+    "rewardBonusLabel": "Veckobonus (poäng)"
   },
   "reward": {
     "points_one": "{{count}} poäng",

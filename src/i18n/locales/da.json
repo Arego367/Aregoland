@@ -1885,7 +1885,6 @@
     "recurScopeOne": "Kun denne aftale",
     "recurScopeFuture": "Denne og alle fremtidige",
     "recurScopeAll": "Alle aftaler i serien",
-    "spaceLayers": "Space Calendars",
     "layerColorPick": "Vælg farve til denne kalender",
     "layerColorReset": "Nulstil til husets farve",
     "requestCalendar": "Anmod om kalender",
@@ -2068,24 +2067,12 @@
     }
   },
   "calendarSettings": {
-    "icsDesc": "Upload en .ics-fil — Aregoland overtager aftalerne som dine egne. Der sker ingen løbende synkronisering.",
-    "icsPick": "Vælg fil",
-    "icsExportDesc": "Hent dine aftaler som en almindelig kalenderfil — du vælger selv, hvilke lag, hvilken periode og hvilke typer der skal med.",
-    "icsExportPick": "Opret fil",
     "spaceLayersTitle": "Husaftaler i Dag",
     "widgetTitle": "Widget til startskærm",
-    "widgetDesc": "Vælg, hvad Dag-widgetten viser på startskærmen — aftaler, opgaver og lister hver for sig eller alt sammen. Widgetten skjuler selv dagens tidligere aftaler.",
     "widgetEvents": "Aftaler",
-    "widgetEventsHint": "Dagens aftaler og fødselsdage",
     "widgetTasks": "Opgaver",
-    "widgetTasksHint": "Fritstående opgaver",
     "widgetLists": "Lister",
-    "widgetListsHint": "Opgaver fra dine lister",
-    "widgetAndroidNote": "Dette valg gælder for alle widgets på startskærmen. Du kan ikke skifte direkte i widgetten på Android — derfor indstiller du det her.",
-    "rewardTitle": "Belønning",
-    "rewardDesc": "Saml point for udførte opgaver. Hvis du holder ved hele ugen, får du en bonus oveni. Gælder ens for dig og for barnet.",
     "rewardEnable": "Vis belønning",
-    "rewardEnableHint": "Vis point og ugeserie i Dag.",
     "rewardPresetLabel": "Eksempel",
     "rewardPresetGentle": "Mild",
     "rewardPresetGentleHint": "1 point pr. opgave, lille ugebonus (6 ud af 7 dage).",
@@ -2098,9 +2085,7 @@
     "rewardGoalLabel": "Ugemål",
     "rewardGoalDays_one": "{{count}} dag",
     "rewardGoalDays_other": "{{count}} dage",
-    "rewardBonusLabel": "Ugebonus (point)",
-    "rewardNoteGoal_one": "Hver udført opgave giver ét point. Den, der på en uge får noget gjort på {{goal}} ud af 7 dage, får et bonuspoint oveni.",
-    "rewardNoteGoal_other": "Hver udført opgave giver ét point. Den, der på en uge får noget gjort på {{goal}} ud af 7 dage, får {{count}} bonuspoint oveni."
+    "rewardBonusLabel": "Ugebonus (point)"
   },
   "reward": {
     "points_one": "{{count}} point",

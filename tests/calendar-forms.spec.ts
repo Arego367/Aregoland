@@ -99,8 +99,7 @@ test('A 29 February in a year without it is said and not stored', async ({ page 
   await page.goto('/');
   await call(page, 'mountCalendarWithBirthday');
   await page.getByRole('button', { name: /einstellen$/ }).first().click();
-  await page.getByRole('button', { name: /^Geburtstage/ }).click();
-  await page.getByRole('button', { name: 'Geburtstag eintragen' }).click();
+  // 4947f: the gear scrolls to „Geburtstage“; name and date stand open there.
   await page.getByLabel('Name', { exact: true }).fill('Lea');
   const date = page.getByLabel('Datum', { exact: true });
   await date.fill('29.02.2023');

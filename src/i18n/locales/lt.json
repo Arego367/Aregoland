@@ -1887,7 +1887,6 @@
     "recurScopeOne": "Tik šį susitikimą",
     "recurScopeFuture": "Šį ir visus būsimus",
     "recurScopeAll": "Visus serijos susitikimus",
-    "spaceLayers": "Erdvės",
     "layerColorPick": "Pasirinkti šio kalendoriaus spalvą",
     "layerColorReset": "Atstatyti į erdvės spalvą",
     "requestCalendar": "Prašyti kalendoriaus",
@@ -2070,24 +2069,12 @@
     }
   },
   "calendarSettings": {
-    "icsDesc": "Įkelkite .ics failą — Aregoland perima įvykius kaip jūsų nuosavus. Nuolatinė sinchronizacija nevyksta.",
-    "icsPick": "Pasirinkti failą",
-    "icsExportDesc": "Atsisiųskite savo įvykius kaip standartinį kalendoriaus failą — pasirinkdami, kurie sluoksniai, koks laikotarpis ir kokie tipai bus įtraukti.",
-    "icsExportPick": "Sukurti failą",
     "spaceLayersTitle": "Erdvių įvykiai skirtuke „Diena“",
     "widgetTitle": "Pagrindinio ekrano valdiklis",
-    "widgetDesc": "Pasirinkite, ką valdiklis „Diena“ rodo pagrindiniame ekrane — įvykius, užduotis ir sąrašus atskirai arba viską kartu. Praėjusius dienos įvykius valdiklis paslepia savaime.",
     "widgetEvents": "Įvykiai",
-    "widgetEventsHint": "Dienos įvykiai ir gimtadieniai",
     "widgetTasks": "Užduotys",
-    "widgetTasksHint": "Savarankiškos užduotys",
     "widgetLists": "Sąrašai",
-    "widgetListsHint": "Užduotys iš jūsų sąrašų",
-    "widgetAndroidNote": "Šis pasirinkimas galioja visiems pagrindinio ekrano valdikliams. Perjungti tiesiogiai pačiame valdiklyje Android sistemoje neįmanoma — todėl tai nustatote čia.",
-    "rewardTitle": "Apdovanojimas",
-    "rewardDesc": "Rinkite taškus už atliktas užduotis. Ištvermė per visą savaitę suteikia papildomą premiją. Galioja vienodai jums ir vaikui.",
     "rewardEnable": "Rodyti apdovanojimą",
-    "rewardEnableHint": "Rodyti taškus ir savaitės seriją skirtuke „Diena“.",
     "rewardPresetLabel": "Pavyzdys",
     "rewardPresetGentle": "Švelnus",
     "rewardPresetGentleHint": "1 taškas už užduotį, maža savaitės premija (6 iš 7 dienų).",
@@ -2100,9 +2087,7 @@
     "rewardGoalLabel": "Savaitės tikslas",
     "rewardGoalDays_one": "{{count}} diena",
     "rewardGoalDays_other": "{{count}} dienų",
-    "rewardBonusLabel": "Savaitės premija (taškai)",
-    "rewardNoteGoal_one": "Kiekviena atlikta užduotis duoda vieną tašką. Kas per savaitę ką nors nuveikia {{goal}} iš 7 dienų, gauna dar {{count}} premijos tašką.",
-    "rewardNoteGoal_other": "Kiekviena atlikta užduotis duoda vieną tašką. Kas per savaitę ką nors nuveikia {{goal}} iš 7 dienų, gauna dar premijos taškų: {{count}}."
+    "rewardBonusLabel": "Savaitės premija (taškai)"
   },
   "reward": {
     "points_one": "{{count}} taškas",

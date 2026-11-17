@@ -1,26 +1,27 @@
 /**
- * Settings → Alltag: the four sections the Alltag rebuild brought (3240, 3300e).
+ * Settings → Alltag: the rows of the groups the Alltag rebuild brought (3240,
+ * 3300e; 4947f groups without accordion, card 0.1.5 Structure A).
  *
  *  - „Tagesansicht" — every card of the Alltag view: Aus · Zu · Offen, and
  *    its place in the order (drag at the grip).
  *  - „Wochenansicht"   — how many days side by side, which weekdays, which
- *    hours, and the time blocks (moved here from the profile menu).
+ *    hours, the time blocks (moved here from the profile menu) and, as last
+ *    row, whether „Neue Woche – kurz planen?" offers itself.
  *  - „Geburtstage"    — show them at all, the reminders that hold for every
  *    birthday, and the birthdays entered by hand (only name and date).
- *  - „Woche planen"   — whether „Neue Woche – kurz planen?" offers itself.
- *  - „Neue Aufgabe"   — which cards the page „Neue Aufgabe" shows, and their
- *    order (3694; drag at the grip).
+ *  - „Kochen"         — Alltag uses the tile only as an option.
+ *  - „Aufgaben"       — how many tasks the card „Aufgaben" shows at once.
  *
- * Each section is the body of one accordion section of `CalendarSettingsTab`;
- * the summary in its header comes from the `…Summary` hooks below (0.1.61).
+ * Each export is the rows of one group of `CalendarSettingsTab` — they stand
+ * inside its `Group` card, split by its divide-y, never in a card of their own.
  */
-
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import {
   Building2,
   Cake,
   CalendarDays,
+  Check,
   CheckSquare,
   ChevronRight,
   GripVertical,
@@ -37,13 +38,12 @@ import ChoicePills from "../ChoicePills";
 import MultiSelect from "../MultiSelect";
 import NumberField from "../NumberField";
 import SelectField from "../SelectField";
-import SettingRow from "../SettingRow";
 import TextField from "../TextField";
-import Toggle from "../Toggle";
 import { ConfirmDialog } from "@/app/components/ui/AppDialog";
 import { SortableList, useSortableItem } from "@/app/components/ui/DragDrop";
 import { AnimatePresence } from "@/app/components/ui/motion";
 import { TimeBlockEditor } from "../TimeBlockEditor";
+import { Row, SwitchRow } from "./SettingsGroup";
 import {
   BIRTHDAY_REMINDER_MAX,
   BIRTHDAY_REMINDER_UNITS,
@@ -163,17 +163,8 @@ function useCardName(): (key: DayCardKey) => string {
   };
 }
 
-export function useDayLayoutSummary(): string {
-  const { t } = useTranslation();
-  const layout = useDayLayout();
-  const child = useHasChildren();
-  // 4698: „Aus Häusern" is no card any more — house tasks stand in „Aufgaben".
-  const keys = layout.order.filter((k) => k !== "fromSpaces" && (k !== "children" || child.has));
-  const on = keys.filter((k) => layout.cards[k] !== "off").length;
-  return t("daySettings.layoutSummary", { on, total: keys.length });
-}
-
-export function DayLayoutSection() {
+/** The rows of the group „Tagesansicht": one row per card, straight in the group card. */
+export function DayLayoutRows() {
   const { t } = useTranslation();
   const layout = useDayLayout();
   const child = useHasChildren();
@@ -192,10 +183,9 @@ export function DayLayoutSection() {
   };
 
   return (
-    <div className="p-3 space-y-3">
-      <p className="text-xs text-fg-muted leading-relaxed">{t("daySettings.layoutDesc")}</p>
+    <>
       <SortableList items={keys} onReorder={handleReorder} activation={{ distance: 5 }}>
-        <div className="space-y-2">
+        <div className="divide-y divide-line">
           {keys.map((key) => (
             <DayCardRow
               key={key}
@@ -207,9 +197,9 @@ export function DayLayoutSection() {
         </div>
       </SortableList>
       {allOff && (
-        <p className="text-xs text-warning">{t("daySettings.layoutAllOff")}</p>
+        <p className="p-3 text-xs text-warning">{t("daySettings.layoutAllOff")}</p>
       )}
-    </div>
+    </>
   );
 }
 
@@ -222,7 +212,7 @@ function DayCardRow({ cardKey, name, state }: { cardKey: DayCardKey; name: strin
     <div
       ref={setNodeRef}
       style={{ transform, transition, opacity: isDragging ? 0.5 : 1 }}
-      className="flex items-center gap-1 bg-surface-2 border border-line rounded-xl pe-2"
+      className="flex items-center gap-1 pe-3 py-1 bg-surface"
     >
       <button
         type="button"
@@ -264,41 +254,29 @@ function useTasksAtOnce(): number {
 }
 
 /** How many tasks the Alltag card „Aufgaben" shows at once; the rest scrolls inside it. */
-export function OwnTasksSection() {
+export function OwnTasksRow() {
   const { t } = useTranslation();
   const n = useTasksAtOnce();
   return (
-    <div className="p-3 space-y-2">
-      <p className="text-xs text-fg-muted">{t("daySettings.ownTasksHint")}</p>
-      <p className="text-sm font-medium text-fg">{t("kreis.tasksAtOnce")}</p>
+    <Row label={t("kreis.tasksAtOnce")}>
       <ChoicePills<string>
         ariaLabel={t("kreis.tasksAtOnce")}
         value={String(n)}
         onChange={(v) => setAlltagTasksAtOnce(Number(v))}
         options={TASKS_AT_ONCE.map((k) => ({ value: String(k), label: String(k) }))}
       />
-    </div>
+    </Row>
   );
 }
 
 // ── Wochenansicht ─────────────────────────────────────────────────────────────
 
-export function useWeekViewSummary(): string {
+/** The rows of the group „Wochenansicht"; the last one is „Wochenplanung vorschlagen" (Aras Q859). */
+export function WeekViewRows() {
   const { t } = useTranslation();
   const cfg = useDaysConfig();
   const blocks = useTimeBlocks();
-  const short = t("calendar.weekdaysShort", { returnObjects: true }) as string[];
-  return [
-    t("calendar.daysCountSummary", { count: cfg.count }),
-    compactWeekdays(cfg.selectedDays, short, t("calendar.daysEveryDay")),
-    t("daySettings.blocksCount", { count: blocks.length }),
-  ].join(" · ");
-}
-
-export function WeekViewSection() {
-  const { t } = useTranslation();
-  const cfg = useDaysConfig();
-  const blocks = useTimeBlocks();
+  const layout = useDayLayout();
   const short = t("calendar.weekdaysShort", { returnObjects: true }) as string[];
   const full = t("calendar.weekdaysFull", { returnObjects: true }) as string[];
   const [editor, setEditor] = useState<null | { adding: boolean }>(null);
@@ -307,24 +285,20 @@ export function WeekViewSection() {
   const hour = (h: number) => `${String(h).padStart(2, "0")}:00`;
 
   return (
-    <div className="p-3 space-y-4">
-      <p className="text-xs text-fg-muted leading-relaxed">{t("daySettings.weekDesc")}</p>
-
-      <div>
-        <p className="text-xs font-semibold text-fg-muted mb-1.5">{t("daySettings.daysCount")}</p>
+    <>
+      <Row label={t("daySettings.daysCount")}>
         <ChoicePills
           ariaLabel={t("daySettings.daysCount")}
           value={String(cfg.count)}
           onChange={(v) => save({ ...cfg, count: Number(v) })}
           options={[1, 2, 3, 4, 5, 6, 7].map((n) => ({ value: String(n), label: String(n) }))}
         />
-      </div>
+      </Row>
 
       {/* Mindestens ein Tag muss stehen bleiben, sonst zeigte die Ansicht nichts. */}
-      <div>
-        <p className="text-xs font-semibold text-fg-muted mb-1.5">{t("calendar.daysWhich")}</p>
+      <Row label={t("daySettings.weekdays")}>
         <MultiSelect<number>
-          ariaLabel={t("calendar.daysWhich")}
+          ariaLabel={t("daySettings.weekdays")}
           form="pills"
           requireOne
           value={cfg.selectedDays}
@@ -332,10 +306,9 @@ export function WeekViewSection() {
           options={full.map((name, i) => ({ value: i, label: name, shortLabel: short[i] }))}
           summary={compactWeekdays(cfg.selectedDays, short, t("calendar.daysEveryDay"))}
         />
-      </div>
+      </Row>
 
-      <div>
-        <p className="text-xs font-semibold text-fg-muted mb-1.5">{t("calendar.daysHours")}</p>
+      <Row label={t("calendar.daysHours")}>
         <div className="flex items-center gap-2">
           <SelectField<number>
             ariaLabel={t("calendar.from")}
@@ -356,19 +329,17 @@ export function WeekViewSection() {
           />
         </div>
         {(cfg.startHour !== 0 || cfg.endHour !== 24) && (
-          <Button variant="ghost" size="sm" className="mt-1.5 -ms-3 text-accent" onClick={() => save({ ...cfg, startHour: 0, endHour: 24 })}>
+          <Button variant="ghost" size="sm" className="-ms-3 text-accent" onClick={() => save({ ...cfg, startHour: 0, endHour: 24 })}>
             {t("calendar.daysHoursReset")}
           </Button>
         )}
-      </div>
+      </Row>
 
       {/* Zeitblöcke (3240aa): das Gerüst der Tage — sie stehen als Bänder in
           „Tage". Eine Zeile öffnet die Verwaltung (bearbeiten, ziehen,
           Urlaub, Nicht stören), der Knopf darunter legt gleich einen an. */}
-      <div>
-        <p className="text-xs font-semibold text-fg-muted">{t("calendar.timeBlocks")}</p>
-        <p className="text-xs text-fg-muted leading-relaxed mt-0.5">{t("daySettings.blocksDesc")}</p>
-        <div className="mt-2 space-y-1.5">
+      <Row label={t("calendar.timeBlocks")}>
+        <div className="space-y-1.5">
           {blocks.length === 0 && (
             <p className="text-sm text-fg-muted italic">{t("calendar.noTimeBlocks")}</p>
           )}
@@ -396,11 +367,15 @@ export function WeekViewSection() {
             </button>
           ))}
         </div>
-        {blocks.some(isCookingMealBlock) && (
-          <p className="text-xs text-fg-muted mt-2">{t("daySettings.fromCookingHint")}</p>
-        )}
-        <AddEntryButton className="mt-2" label={t("calendar.addTimeBlock")} onClick={() => setEditor({ adding: true })} />
-      </div>
+        <AddEntryButton label={t("calendar.addTimeBlock")} onClick={() => setEditor({ adding: true })} />
+      </Row>
+
+      {/* Woche planen (3300e): the nudge „Neue Woche – kurz planen?" on/off. */}
+      <SwitchRow
+        label={t("daySettings.weekPlanTitle")}
+        checked={layout.weekPlan}
+        onChange={(weekPlan) => updateDayLayout((l) => ({ ...l, weekPlan }))}
+      />
 
       <AnimatePresence>
         {editor && (
@@ -412,30 +387,22 @@ export function WeekViewSection() {
           />
         )}
       </AnimatePresence>
-    </div>
+    </>
   );
 }
 
 // ── Geburtstage ──────────────────────────────────────────────────────────────
 
-export function useBirthdaysSummary(): string {
-  const { t } = useTranslation();
-  const layout = useDayLayout();
-  const counts = useBirthdayCounts();
-  if (!layout.birthdays.show) return t("daySettings.off");
-  return t("daySettings.birthdaysSummary", { contacts: counts.fromContacts, own: counts.own.length });
-}
-
 function unitLabel(t: (k: string, o?: Record<string, unknown>) => string, unit: BirthdayReminderUnit, count: number): string {
   return t(`daySettings.unit_${unit}`, { count });
 }
 
-export function BirthdaysSection() {
+/** The rows of the group „Geburtstage"; the entry fields stand always open (4947f). */
+export function BirthdaysRows() {
   const { t, i18n } = useTranslation();
   const layout = useDayLayout();
   const counts = useBirthdayCounts();
   const rules = layout.birthdays.reminders;
-  const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [date, setDate] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -450,7 +417,7 @@ export function BirthdaysSection() {
     if (!parsed) { setError(t("daySettings.birthdayDateInvalid")); return; }
     const mmdd = `${String(parsed.month).padStart(2, "0")}-${String(parsed.day).padStart(2, "0")}`;
     if (!addOwnBirthday({ name, date: mmdd, year: parsed.year })) { setError(t("daySettings.birthdaySaveFailed")); return; }
-    setName(""); setDate(""); setError(null); setAdding(false);
+    setName(""); setDate(""); setError(null);
   };
 
   const showDate = (bd: CalendarBirthday) => {
@@ -463,124 +430,112 @@ export function BirthdaysSection() {
   };
 
   return (
-    <div className="p-3 space-y-4">
-      <p className="text-xs text-fg-muted leading-relaxed">{t("daySettings.birthdaysDesc")}</p>
-
-      <SettingRow
-        title={t("daySettings.birthdaysShow")}
-        description={t("daySettings.birthdaysShowHint")}
+    <>
+      <SwitchRow
+        label={t("daySettings.birthdaysShow")}
         checked={layout.birthdays.show}
         onChange={(show) => updateDayLayout((l) => ({ ...l, birthdays: { ...l.birthdays, show } }))}
       />
 
-      <div>
-        <p className="text-xs font-semibold text-fg-muted">{t("daySettings.remindersTitle")}</p>
+      <Row label={t("daySettings.remindersTitle")}>
         {rules.length === 0 && (
-          <p className="text-sm text-fg-muted italic mt-1">{t("daySettings.remindersNone")}</p>
+          <p className="text-sm text-fg-muted italic">{t("daySettings.remindersNone")}</p>
         )}
-        <div className="mt-1.5 space-y-1.5">
-          {rules.map((rule, i) => (
-            <div key={i} className="flex items-center gap-1">
-              <span className="text-xs text-fg whitespace-nowrap">{t("daySettings.remindBefore")}</span>
-              <NumberField
-                value={rule.count}
-                onChange={(v) => {
-                  if (v === null || v < 1 || v > 99) return;
-                  setRules(rules.map((r, j) => (j === i ? { ...r, count: Math.round(v) } : r)));
-                }}
-                ariaLabel={t("daySettings.remindCount")}
-                min={1}
-                max={99}
-                maxLength={2}
-                className="w-14 shrink-0"
-              />
-              <SelectField<BirthdayReminderUnit>
-                ariaLabel={t("daySettings.remindUnit")}
-                value={rule.unit}
-                onChange={(unit) => setRules(rules.map((r, j) => (j === i ? { ...r, unit } : r)))}
-                size="sm"
-                className="flex-1 min-w-[5.5rem]"
-                options={BIRTHDAY_REMINDER_UNITS.map((u) => ({ value: u, label: unitLabel(t, u, rule.count) }))}
-              />
-              <span className="text-xs text-fg whitespace-nowrap">{t("daySettings.remindAfter")}</span>
-              <button
-                type="button"
-                onClick={() => setRules(rules.filter((_, j) => j !== i))}
-                aria-label={t("daySettings.remindRemove")}
-                className="shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
-                <X size={16} aria-hidden="true" />
-              </button>
-            </div>
-          ))}
-        </div>
+        {rules.length > 0 && (
+          <div className="space-y-1.5">
+            {rules.map((rule, i) => (
+              <div key={i} className="flex items-center gap-1">
+                <span className="text-xs text-fg whitespace-nowrap">{t("daySettings.remindBefore")}</span>
+                <NumberField
+                  value={rule.count}
+                  onChange={(v) => {
+                    if (v === null || v < 1 || v > 99) return;
+                    setRules(rules.map((r, j) => (j === i ? { ...r, count: Math.round(v) } : r)));
+                  }}
+                  ariaLabel={t("daySettings.remindCount")}
+                  min={1}
+                  max={99}
+                  maxLength={2}
+                  className="w-14 shrink-0"
+                />
+                <SelectField<BirthdayReminderUnit>
+                  ariaLabel={t("daySettings.remindUnit")}
+                  value={rule.unit}
+                  onChange={(unit) => setRules(rules.map((r, j) => (j === i ? { ...r, unit } : r)))}
+                  size="sm"
+                  className="flex-1 min-w-[5.5rem]"
+                  options={BIRTHDAY_REMINDER_UNITS.map((u) => ({ value: u, label: unitLabel(t, u, rule.count) }))}
+                />
+                <span className="text-xs text-fg whitespace-nowrap">{t("daySettings.remindAfter")}</span>
+                <button
+                  type="button"
+                  onClick={() => setRules(rules.filter((_, j) => j !== i))}
+                  aria-label={t("daySettings.remindRemove")}
+                  className="shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
         {rules.length < BIRTHDAY_REMINDER_MAX && (
           <Button
             variant="ghost"
             size="sm"
-            className="mt-1 -ms-3 text-accent"
+            className="-ms-3 text-accent"
             onClick={() => setRules([...rules, { count: 1, unit: "days" }])}
           >
             {t("daySettings.remindAdd")}
           </Button>
         )}
-      </div>
+      </Row>
 
-      <div>
-        <p className="text-xs font-semibold text-fg-muted">{t("daySettings.ownTitle")}</p>
-        {counts.own.length === 0 && !adding && (
-          <p className="text-sm text-fg-muted italic mt-1">{t("daySettings.ownNone")}</p>
-        )}
-        <div className="mt-1.5 space-y-1.5">
-          {counts.own.map((bd) => (
-            <div key={bd.id} className="flex items-center gap-2 ps-3 rounded-xl bg-surface-2 border border-line">
-              <Cake size={15} aria-hidden="true" className="shrink-0 text-icon-pink" />
-              <span className="flex-1 min-w-0 py-2">
-                <span className="block text-sm font-medium text-fg truncate">{bd.name}</span>
-                <span className="block text-xs text-fg-muted">{showDate(bd)}</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => setRemoving(bd)}
-                aria-label={t("daySettings.ownRemove", { name: bd.name })}
-                className="shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
-                <Trash2 size={15} aria-hidden="true" />
-              </button>
-            </div>
-          ))}
-        </div>
-        {adding ? (
-          <div className="mt-2 p-3 rounded-xl border border-line bg-surface space-y-2">
-            <TextField
-              label={t("daySettings.ownName")}
-              value={name}
-              onChange={(v) => { setName(v); setError(null); }}
-              placeholder={t("daySettings.ownNamePlaceholder")}
-              autoFocus
-            />
-            <TextField
-              label={t("daySettings.ownDate")}
-              value={date}
-              onChange={(v) => { setDate(v); setError(null); }}
-              placeholder={t("daySettings.ownDatePlaceholder")}
-              inputMode="numeric"
-              error={error ?? undefined}
-            />
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" size="sm" onClick={() => { setAdding(false); setName(""); setDate(""); setError(null); }}>
-                {t("common.cancel")}
-              </Button>
-              <Button size="sm" onClick={save}>
-                {t("daySettings.ownSave")}
-              </Button>
-            </div>
+      {/* Selbst eingetragen: the list, then name + date + tick always open —
+          no „Geburtstag eintragen" button, no Abbrechen (4947f). */}
+      <Row label={t("daySettings.ownTitle")}>
+        {counts.own.length > 0 && (
+          <div className="space-y-1.5">
+            {counts.own.map((bd) => (
+              <div key={bd.id} className="flex items-center gap-2 ps-3 rounded-xl bg-surface-2 border border-line">
+                <Cake size={15} aria-hidden="true" className="shrink-0 text-icon-pink" />
+                <span className="flex-1 min-w-0 py-2">
+                  <span className="block text-sm font-medium text-fg truncate">{bd.name}</span>
+                  <span className="block text-xs text-fg-muted">{showDate(bd)}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setRemoving(bd)}
+                  aria-label={t("daySettings.ownRemove", { name: bd.name })}
+                  className="shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  <Trash2 size={15} aria-hidden="true" />
+                </button>
+              </div>
+            ))}
           </div>
-        ) : (
-          <AddEntryButton className="mt-2" label={t("daySettings.ownAdd")} onClick={() => setAdding(true)} />
         )}
-        <p className="text-xs text-fg-muted mt-2">{t("daySettings.contactsHint")}</p>
-      </div>
+        <TextField
+          ariaLabel={t("daySettings.ownName")}
+          value={name}
+          onChange={(v) => { setName(v); setError(null); }}
+          placeholder={t("daySettings.ownNamePlaceholder")}
+        />
+        <div className="flex items-start gap-2">
+          <TextField
+            className="flex-1 min-w-0"
+            ariaLabel={t("daySettings.ownDate")}
+            value={date}
+            onChange={(v) => { setDate(v); setError(null); }}
+            placeholder={t("daySettings.ownDatePlaceholder")}
+            inputMode="numeric"
+            error={error ?? undefined}
+          />
+          <Button size="icon" onClick={save} aria-label={t("daySettings.ownSave")}>
+            <Check size={20} aria-hidden="true" />
+          </Button>
+        </div>
+      </Row>
 
       <ConfirmDialog
         open={removing !== null}
@@ -593,77 +548,36 @@ export function BirthdaysSection() {
         variant="delete"
         onConfirm={() => { if (removing) removeOwnBirthday(removing.id); setRemoving(null); }}
       />
-    </div>
-  );
-}
-
-// ── Woche planen ─────────────────────────────────────────────────────────────
-
-export function useWeekPlanSummary(): string {
-  const { t } = useTranslation();
-  const layout = useDayLayout();
-  return layout.weekPlan ? t("daySettings.on") : t("daySettings.off");
-}
-
-export function WeekPlanSection() {
-  const { t } = useTranslation();
-  const layout = useDayLayout();
-  return (
-    <div className="p-3">
-      <SettingRow
-        title={t("daySettings.weekPlanTitle")}
-        description={t("daySettings.weekPlanHint")}
-        checked={layout.weekPlan}
-        onChange={(weekPlan) => updateDayLayout((l) => ({ ...l, weekPlan }))}
-      />
-    </div>
+    </>
   );
 }
 
 // ── Kochen (0.1.106) ─────────────────────────────────────────────────────────
-
-export function useCookingSummary(): string {
-  const { t } = useTranslation();
-  return useDayLayout().cooking.use ? t("daySettings.cookingOn") : t("daySettings.cookingOff");
-}
 
 /**
  * Einstellungen › Alltag › Kochen: Alltag uses Kochen only as an option.
  * „Kochen nutzen" makes the Essen card today's day of the Wochenplan; the two
  * below it only work while it is on.
  */
-export function CookingSection() {
+export function CookingRows() {
   const { t } = useTranslation();
   const { cooking } = useDayLayout();
   const set = (patch: Partial<typeof cooking>) => updateDayLayout((l) => ({ ...l, cooking: { ...l.cooking, ...patch } }));
   return (
-    <div className="p-3 space-y-3">
-      <SettingRow
-        title={t("daySettings.cookingUse")}
-        hint={t("daySettings.cookingUseHint")}
-        checked={cooking.use}
-        onChange={(use) => set({ use })}
-      />
+    <>
+      <SwitchRow label={t("daySettings.cookingUse")} checked={cooking.use} onChange={(use) => set({ use })} />
       {cooking.use && (
-        <div className="ms-4 space-y-3">
-          <SettingRow
-            title={t("daySettings.cookingSuggest")}
-            hint={t("daySettings.cookingSuggestHint")}
-            checked={cooking.suggest}
-            onChange={(suggest) => set({ suggest })}
-          />
-          <SettingRow
-            title={t("daySettings.cookingShop")}
-            hint={t("daySettings.cookingShopHint")}
-            checked={cooking.shop}
-            onChange={(shop) => set({ shop })}
-          />
-        </div>
+        <>
+          <SwitchRow label={t("daySettings.cookingSuggest")} checked={cooking.suggest} onChange={(suggest) => set({ suggest })} />
+          <SwitchRow label={t("daySettings.cookingShop")} checked={cooking.shop} onChange={(shop) => set({ shop })} />
+        </>
       )}
-      <Button variant="ghost" size="sm" className="ps-0 shrink whitespace-normal text-start" onClick={() => openCooking()}>
-        <Utensils size={14} aria-hidden="true" />
-        {t("daySettings.cookingSignpost")}
-      </Button>
-    </div>
+      <div className="px-3 py-1">
+        <Button variant="ghost" size="sm" className="ps-0 shrink whitespace-normal text-start" onClick={() => openCooking()}>
+          <Utensils size={14} aria-hidden="true" />
+          {t("daySettings.cookingSignpost")}
+        </Button>
+      </div>
+    </>
   );
 }

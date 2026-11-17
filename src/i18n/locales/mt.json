@@ -1888,7 +1888,6 @@
     "recurScopeOne": "Dan l-appuntament biss",
     "recurScopeFuture": "Dan u dawk kollha li ġejjin",
     "recurScopeAll": "L-appuntamenti kollha tas-serje",
-    "spaceLayers": "Spazji",
     "layerColorPick": "Agħżel kulur għal dan il-kalendarju",
     "layerColorReset": "Erġa’ għall-kulur tal-ispazju",
     "requestCalendar": "Itlob kalendarju",
@@ -2071,24 +2070,12 @@
     }
   },
   "calendarSettings": {
-    "icsDesc": "Ittella’ fajl .ics — Aregoland jieħu l-appuntamenti bħala tiegħek stess. Ma ssir l-ebda sinkronizzazzjoni kontinwa.",
-    "icsPick": "Agħżel fajl",
-    "icsExportDesc": "Niżżel l-appuntamenti tiegħek bħala fajl standard tal-kalendarju — bl-għażla ta’ liema saffi, liema perjodu ta’ żmien u liema tipi jiġu inklużi.",
-    "icsExportPick": "Oħloq fajl",
     "spaceLayersTitle": "Appuntamenti tal-ispazji fil-vista Jum",
     "widgetTitle": "Widget tal-iskrin prinċipali",
-    "widgetDesc": "Agħżel x’juri l-widget Jum fuq l-iskrin prinċipali — appuntamenti, kompiti u listi separatament jew kollox flimkien. L-appuntamenti tal-jum li diġà għaddew, il-widget jaħbihom waħdu.",
     "widgetEvents": "Appuntamenti",
-    "widgetEventsHint": "L-appuntamenti u l-għeluq snin tal-jum",
     "widgetTasks": "Kompiti",
-    "widgetTasksHint": "Kompiti indipendenti",
     "widgetLists": "Listi",
-    "widgetListsHint": "Kompiti mill-listi tiegħek",
-    "widgetAndroidNote": "Din l-għażla tapplika għall-widgets kollha fuq l-iskrin prinċipali. F’Android ma tistax tibdilha direttament fil-widget innifsu — għalhekk issettjaha hawn.",
-    "rewardTitle": "Premju",
-    "rewardDesc": "Iġbor punti għall-kompiti lesti. Jekk iżżomm sejjer matul il-ġimgħa kollha, tieħu bonus żejjed. Japplika l-istess għalik u għat-tifel/tifla.",
     "rewardEnable": "Uri l-premju",
-    "rewardEnableHint": "Uri l-punti u s-serje tal-ġimgħa fit-tab Jum.",
     "rewardPresetLabel": "Eżempju",
     "rewardPresetGentle": "Ħafif",
     "rewardPresetGentleHint": "Punt wieħed għal kull kompitu, bonus żgħir tal-ġimgħa (6 minn 7 ijiem).",
@@ -2101,9 +2088,7 @@
     "rewardGoalLabel": "Mira tal-ġimgħa",
     "rewardGoalDays_one": "{{count}} jum",
     "rewardGoalDays_other": "{{count}} ijiem",
-    "rewardBonusLabel": "Bonus tal-ġimgħa (punti)",
-    "rewardNoteGoal_one": "Kull kompitu lest jagħti punt wieħed. Min f’ġimgħa jagħmel xi ħaġa f’{{goal}} minn 7 ijiem jieħu punt bonus żejjed.",
-    "rewardNoteGoal_other": "Kull kompitu lest jagħti punt wieħed. Min f’ġimgħa jagħmel xi ħaġa f’{{goal}} minn 7 ijiem jieħu punti bonus żejda: {{count}}."
+    "rewardBonusLabel": "Bonus tal-ġimgħa (punti)"
   },
   "reward": {
     "points_one": "{{count}} punt",

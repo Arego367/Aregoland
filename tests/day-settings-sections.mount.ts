@@ -2,13 +2,13 @@
  * Test helper for `day-settings-sections.spec.ts` (3372f). Lives under tests/,
  * served and transformed by the Vite dev server; not in the build.
  *
- * Mounts the REAL sections of Settings → Alltag (DaySettingsSections.tsx) —
- * each under its own heading so the spec can scope to it — and reads back what
+ * Mounts the REAL group rows of Settings → Alltag (DaySettingsSections.tsx,
+ * 4947f) — each under its own heading so the spec can scope to it — and reads back what
  * they stored through the real stores.
  */
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { BirthdaysSection, DayLayoutSection, WeekViewSection, WeekPlanSection } from '@/app/components/settings/DaySettingsSections';
+import { BirthdaysRows, DayLayoutRows, WeekViewRows } from '@/app/components/settings/DaySettingsSections';
 import { loadDayLayout } from '@/app/lib/day-layout';
 import { loadDaysConfig } from '@/app/lib/days-config';
 import { persistTimeBlockList } from '@/app/lib/time-blocks-store';
@@ -36,10 +36,9 @@ export async function mountDaySettings(withBlock: boolean): Promise<void> {
   document.body.appendChild(host);
   const part = (id: string, el: React.ReactElement) => React.createElement('section', { id, 'aria-label': id }, el);
   createRoot(host).render(React.createElement(React.Fragment, null,
-    part('layout', React.createElement(DayLayoutSection)),
-    part('days', React.createElement(WeekViewSection)),
-    part('birthdays', React.createElement(BirthdaysSection)),
-    part('weekplan', React.createElement(WeekPlanSection)),
+    part('layout', React.createElement(DayLayoutRows)),
+    part('days', React.createElement(WeekViewRows)),
+    part('birthdays', React.createElement(BirthdaysRows)),
   ));
   await new Promise((r) => setTimeout(r, 300));
 }

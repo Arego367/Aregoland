@@ -1888,7 +1888,6 @@
     "recurScopeOne": "Ainult see kohtumine",
     "recurScopeFuture": "See ja kõik tulevased",
     "recurScopeAll": "Kõik seeria kohtumised",
-    "spaceLayers": "Majad",
     "layerColorPick": "Vali selle kalendri värv",
     "layerColorReset": "Lähtesta maja värvile",
     "requestCalendar": "Küsi kalendrit",
@@ -2071,24 +2070,12 @@
     }
   },
   "calendarSettings": {
-    "icsDesc": "Laadi üles .ics-fail — Aregoland võtab kohtumised üle sinu enda omadena. Pidevat sünkroonimist ei toimu.",
-    "icsPick": "Vali fail",
-    "icsExportDesc": "Laadi oma kohtumised alla standardse kalendrifailina — vali, millised kihid, milline ajavahemik ja millised tüübid kaasa tulevad.",
-    "icsExportPick": "Loo fail",
     "spaceLayersTitle": "Majade kohtumised Päevas",
     "widgetTitle": "Avakuva vidin",
-    "widgetDesc": "Vali, mida Päeva vidin avakuval näitab — kohtumisi, ülesandeid ja loendeid eraldi või kõike koos. Selle päeva möödunud kohtumised peidab vidin ise ära.",
     "widgetEvents": "Kohtumised",
-    "widgetEventsHint": "Päeva kohtumised ja sünnipäevad",
     "widgetTasks": "Ülesanded",
-    "widgetTasksHint": "Iseseisvad ülesanded",
     "widgetLists": "Loendid",
-    "widgetListsHint": "Ülesanded sinu loenditest",
-    "widgetAndroidNote": "See valik kehtib kõigi avakuva vidinate kohta. Androidil ei saa otse vidinas ümber lülitada — seepärast seadistad selle siin.",
-    "rewardTitle": "Preemia",
-    "rewardDesc": "Kogu punkte tehtud ülesannete eest. Nädala jooksul vastupidamine annab lisaks boonuse. Kehtib nii sulle kui ka lapsele ühtemoodi.",
     "rewardEnable": "Näita preemiat",
-    "rewardEnableHint": "Näita punkte ja nädalaseeriat Päevas.",
     "rewardPresetLabel": "Näide",
     "rewardPresetGentle": "Leebe",
     "rewardPresetGentleHint": "1 punkt ülesande kohta, väike nädalaboonus (6 päeva 7-st).",
@@ -2101,9 +2088,7 @@
     "rewardGoalLabel": "Nädalaeesmärk",
     "rewardGoalDays_one": "{{count}} päev",
     "rewardGoalDays_other": "{{count}} päeva",
-    "rewardBonusLabel": "Nädalaboonus (punktid)",
-    "rewardNoteGoal_one": "Iga tehtud ülesanne annab ühe punkti. Kes saab nädala jooksul midagi tehtud {{goal}} päeval 7-st, saab lisaks ühe boonuspunkti.",
-    "rewardNoteGoal_other": "Iga tehtud ülesanne annab ühe punkti. Kes saab nädala jooksul midagi tehtud {{goal}} päeval 7-st, saab lisaks {{count}} boonuspunkti."
+    "rewardBonusLabel": "Nädalaboonus (punktid)"
   },
   "reward": {
     "points_one": "{{count}} punkt",

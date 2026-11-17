@@ -1888,7 +1888,6 @@
     "recurScopeOne": "Solo esta cita",
     "recurScopeFuture": "Esta y todas las futuras",
     "recurScopeAll": "Todas las citas de la serie",
-    "spaceLayers": "Calendarios de espacio",
     "layerColorPick": "Elegir color para este calendario",
     "layerColorReset": "Restablecer al color del espacio",
     "requestCalendar": "Solicitar el calendario",
@@ -2071,24 +2070,12 @@
     }
   },
   "calendarSettings": {
-    "icsDesc": "Sube un archivo .ics — Aregoland adopta las citas como propias. No hay una sincronización continua.",
-    "icsPick": "Elegir archivo",
-    "icsExportDesc": "Descarga tus citas como archivo de calendario estándar — eligiendo qué capas, qué periodo y qué tipos se incluyen.",
-    "icsExportPick": "Crear archivo",
     "spaceLayersTitle": "Citas del espacio en el Día",
     "widgetTitle": "Widget de la pantalla de inicio",
-    "widgetDesc": "Elige qué muestra el widget del Día en la pantalla de inicio — citas, tareas y listas por separado o todo junto. El widget oculta por sí mismo las citas ya pasadas del día.",
     "widgetEvents": "Citas",
-    "widgetEventsHint": "Citas y cumpleaños del día",
     "widgetTasks": "Tareas",
-    "widgetTasksHint": "Tareas sueltas",
     "widgetLists": "Listas",
-    "widgetListsHint": "Tareas de tus listas",
-    "widgetAndroidNote": "Esta selección vale para todos los widgets de la pantalla de inicio. En Android no se puede cambiar directamente en el widget, por eso se configura aquí.",
-    "rewardTitle": "Recompensa",
-    "rewardDesc": "Reúne puntos por las tareas completadas. Mantener el ritmo durante la semana da un bono extra. Vale igual para ti y para el niño.",
     "rewardEnable": "Mostrar la recompensa",
-    "rewardEnableHint": "Mostrar los puntos y la racha semanal en el Día.",
     "rewardPresetLabel": "Ejemplo",
     "rewardPresetGentle": "Suave",
     "rewardPresetGentleHint": "1 punto por tarea, pequeño bono semanal (6 de 7 días).",
@@ -2101,9 +2088,7 @@
     "rewardGoalLabel": "Objetivo semanal",
     "rewardGoalDays_one": "{{count}} día",
     "rewardGoalDays_other": "{{count}} días",
-    "rewardBonusLabel": "Bono semanal (puntos)",
-    "rewardNoteGoal_one": "Cada tarea hecha da un punto. Quien en una semana logra algo en {{goal}} de 7 días recibe además un punto extra.",
-    "rewardNoteGoal_other": "Cada tarea hecha da un punto. Quien en una semana logra algo en {{goal}} de 7 días recibe además {{count}} puntos extra."
+    "rewardBonusLabel": "Bono semanal (puntos)"
   },
   "reward": {
     "points_one": "{{count}} punto",

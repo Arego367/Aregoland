@@ -1888,7 +1888,6 @@
     "recurScopeOne": "Csak ezt a találkozót",
     "recurScopeFuture": "Ezt és az összes jövőbelit",
     "recurScopeAll": "A sorozat összes találkozóját",
-    "spaceLayers": "Terek",
     "layerColorPick": "Szín választása ehhez a naptárhoz",
     "layerColorReset": "Visszaállítás a tér színére",
     "requestCalendar": "Naptár kérése",
@@ -2071,24 +2070,12 @@
     }
   },
   "calendarSettings": {
-    "icsDesc": "Tölts fel egy .ics-fájlt — az Aregoland sajátodként veszi át a találkozókat. Folyamatos szinkronizálás nem történik.",
-    "icsPick": "Fájl kiválasztása",
-    "icsExportDesc": "Töltsd le a találkozóidat szabványos naptárfájlként — megválaszthatod, mely rétegek, milyen időszak és mely típusok kerüljenek bele.",
-    "icsExportPick": "Fájl létrehozása",
     "spaceLayersTitle": "A terek találkozói a Nap lapon",
     "widgetTitle": "Kezdőképernyő-widget",
-    "widgetDesc": "Válaszd ki, mit mutasson a Nap widget a kezdőképernyőn — találkozókat, feladatokat és listákat külön-külön, vagy mindent együtt. A nap már elmúlt találkozóit a widget magától elrejti.",
     "widgetEvents": "Találkozók",
-    "widgetEventsHint": "A nap találkozói és születésnapjai",
     "widgetTasks": "Feladatok",
-    "widgetTasksHint": "Önálló feladatok",
     "widgetLists": "Listák",
-    "widgetListsHint": "A listáid feladatai",
-    "widgetAndroidNote": "Ez a választás a kezdőképernyő összes widgetjére érvényes. Androidon nem lehet közvetlenül a widgetben átkapcsolni — ezért itt állítod be.",
-    "rewardTitle": "Jutalom",
-    "rewardDesc": "Gyűjts pontokat az elvégzett feladatokért. Ha a héten végig kitartasz, bónuszt kapsz rá. Rád és a gyermekre egyaránt érvényes.",
     "rewardEnable": "Jutalom megjelenítése",
-    "rewardEnableHint": "Pontok és heti sorozat megjelenítése a Nap lapon.",
     "rewardPresetLabel": "Példa",
     "rewardPresetGentle": "Szelíd",
     "rewardPresetGentleHint": "1 pont feladatonként, kis heti bónusz (7 napból 6).",
@@ -2101,9 +2088,7 @@
     "rewardGoalLabel": "Heti cél",
     "rewardGoalDays_one": "{{count}} nap",
     "rewardGoalDays_other": "{{count}} nap",
-    "rewardBonusLabel": "Heti bónusz (pont)",
-    "rewardNoteGoal_one": "Minden elvégzett feladat egy pontot ér. Aki egy héten a 7 napból {{goal}} napon elvégez valamit, kap mellé egy bónuszpontot.",
-    "rewardNoteGoal_other": "Minden elvégzett feladat egy pontot ér. Aki egy héten a 7 napból {{goal}} napon elvégez valamit, kap mellé {{count}} bónuszpontot."
+    "rewardBonusLabel": "Heti bónusz (pont)"
   },
   "reward": {
     "points_one": "{{count}} pont",

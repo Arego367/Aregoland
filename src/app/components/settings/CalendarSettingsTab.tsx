@@ -1,36 +1,30 @@
 /**
  * CalendarSettingsTab — Sub-Seite „Alltag" in den Einstellungen.
  *
- * Akkordeon-Sektionen rund um den Alltag (0.1.61: alle zu, immer nur eine
- * offen, jede sagt im Kopf, was eingestellt ist):
- *   Belohnung, eigene Dauer-Vorschläge, Kalender-Prioritäten, Haus-Termine im
- *   Alltag, Tagesansicht, Wochenansicht (mit den Zeitblöcken), Geburtstage,
- *   Woche planen, Homescreen-Widget, .ics importieren, .ics exportieren.
- *
- * 3300e: „Tagesansicht", „Wochenansicht", „Geburtstage" und „Woche planen"
- * kamen mit dem Alltag-Umbau dazu (`DaySettingsSections.tsx`); „Sachen
- * standardmäßig zu/auf" ist weg — das steht jetzt pro Karte in
- * „Tagesansicht". Das Zahnrad in der Alltag-Leiste öffnet diese Seite mit
- * dem Abschnitt seiner Ansicht schon offen (`initialSection`).
+ * 4947f (Fassung 2, card 0.1.5 Structure A): no accordion, seven groups —
+ * each a group head and ONE card whose rows are split by divide-y, no
+ * explanation sentences:
+ *   Aufgaben (Aufgaben auf einmal, Belohnung), Termine (eigene Dauer-
+ *   Vorschläge, gespeicherte Labels, Haus-Termine im Alltag, .ics importieren
+ *   und exportieren), Tagesansicht, Wochenansicht (mit den Zeitblöcken und
+ *   „Wochenplanung vorschlagen"), Geburtstage, Kochen, Homescreen-Widget.
+ * The rows of Tagesansicht, Wochenansicht, Geburtstage, Kochen and „Aufgaben
+ * auf einmal" come from `DaySettingsSections.tsx`. The gear in the Alltag bar
+ * opens this page scrolled to the group of its view (`initialSection`).
  *
  * 1174: Layer-Picker-Panel aus dem Alltag-Header (Stack-Icon zwischen Plus und
- * Heute) ist mit dieser Aufgabe in Sektion 2 umgezogen — Reduktion Header-Lärm.
- *
- * Akkordeon-Pattern aus 1115: nur eine Sektion gleichzeitig offen.
+ * Heute) ist mit dieser Aufgabe nach „Haus-Termine im Alltag" umgezogen.
  */
 
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useTranslation } from "@/i18n/react";
 import { AnimatePresence } from "@/app/components/ui/motion";
-import { Upload, Download, Layers, Trash2, LayoutGrid, Award, Timer, Plus, LayoutList, CalendarDays, Cake, CalendarRange, Utensils, Tag, ListTodo } from "lucide-react";
+import { Upload, Download, Trash2, Timer, Check } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
-import CollapsibleSection from "../CollapsibleSection";
-import SectionTile from "../SectionTile";
-import RadioCardGroup from "../RadioCardGroup";
 import ChoicePills from "../ChoicePills";
 import SettingRow from "../SettingRow";
-import SettingsCard from "../SettingsCard";
+import { Group, Row, SwitchRow } from "./SettingsGroup";
 import NoticeBox from "../NoticeBox";
 import GuardianHiddenSpacesNotice from "../GuardianHiddenSpacesNotice";
 import GuardianLockNotice from "../GuardianLockNotice";
@@ -50,9 +44,7 @@ import {
   loadRewardConfig,
   saveRewardConfig,
   REWARD_EVENT,
-  REWARD_PRESETS,
   type RewardConfig,
-  type RewardPreset,
 } from "@/app/lib/task-rewards";
 import {
   DAY_PREFERENCES_EVENT,
@@ -61,17 +53,11 @@ import {
   type DayWidgetFilter,
 } from "@/app/lib/day-preferences";
 import {
-  BirthdaysSection,
-  DayLayoutSection,
-  OwnTasksSection,
-  WeekViewSection,
-  WeekPlanSection,
-  useBirthdaysSummary,
-  useDayLayoutSummary,
-  useWeekViewSummary,
-  useWeekPlanSummary,
-  CookingSection,
-  useCookingSummary,
+  BirthdaysRows,
+  CookingRows,
+  DayLayoutRows,
+  OwnTasksRow,
+  WeekViewRows,
 } from "./DaySettingsSections";
 import IcsImportModal from "@/app/components/IcsImportModal";
 import IcsExportModal from "@/app/components/IcsExportModal";
@@ -101,10 +87,8 @@ function loadLayersLocal(): CalendarLayer[] {
 }
 
 
-/** The sections a gear (Alltag bar, „Neue Aufgabe") or a birthday can open directly. */
+/** The groups a gear (Alltag bar, „Neue Aufgabe") or a birthday scrolls to directly. */
 export type CalendarSettingsSection = "dayView" | "weekView" | "birthdays" | "cooking";
-
-type SectionKey = "ownTasks" | "spaceLayers" | "ics" | "icsExport" | "widget" | "rewards" | "durationPresets" | "eventLabels" | "dayView" | "weekView" | "birthdays" | "weekPlan" | "cooking" | null;
 
 interface Props {
   onBack: () => void;
@@ -114,25 +98,17 @@ interface Props {
   onOpenHelp?: () => void;
   /** Passed along by the settings sub-pages; this page has no search of its own. */
   onOpenSearch?: () => void;
-  /** Opened from the Alltag bar: this section stands open already (0.1.61). */
+  /** Opened from the Alltag bar: the page stands scrolled to this group (4947f). */
   initialSection?: CalendarSettingsSection | null;
 }
 
 export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, initialSection = null }: Props) {
   const { t } = useTranslation();
-  const [openSection, setOpenSection] = useState<SectionKey>(initialSection);
-  // Die geöffnete Sektion ins Bild holen, wenn das Zahnrad hierher führte.
+  // Das Zahnrad führte hierher: die Gruppe seiner Ansicht ins Bild holen.
   useEffect(() => {
     if (!initialSection) return;
     document.getElementById(`calendar-settings-${initialSection}`)?.scrollIntoView({ block: "start" });
   }, [initialSection]);
-  const dayLayoutSummary = useDayLayoutSummary();
-  const weekViewSummary = useWeekViewSummary();
-  const birthdaysSummary = useBirthdaysSummary();
-  const weekPlanSummary = useWeekPlanSummary();
-  const cookingSummary = useCookingSummary();
-  const toggleSection = (key: Exclude<SectionKey, null>) =>
-    setOpenSection(prev => (prev === key ? null : key));
 
   const [storedLayers, setLayers] = useState<CalendarLayer[]>(loadLayersLocal);
   // Was der Verwalter ausblendet, fehlt nur in der Liste — der Speicher behält
@@ -188,9 +164,6 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
   // Gespeicherte Labels (3693, 0.1.32 „Auswählen und Verwalten getrennt"): the
   // appointment's label field offers them as suggestions, removed is here.
   const [eventLabels, setEventLabels] = useState<CalendarLabel[]>(() => loadLabels());
-  useEffect(() => {
-    if (openSection === 'eventLabels') setEventLabels(loadLabels());
-  }, [openSection]);
 
   const applyReward = (next: RewardConfig) => {
     if (rewardLocked) return;
@@ -198,21 +171,11 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
     setRewardConfig(next);
   };
   const setRewardEnabled = (on: boolean) => applyReward({ ...rewardConfig, enabled: on });
-  const setRewardPreset = (preset: RewardPreset) => {
-    if (preset === "custom") {
-      const base = rewardConfig.scheme;
-      // Beim Wechsel auf „Eigene" einen sinnvollen Bonus mitnehmen (nicht 0 —
-      // das ist „Nur Punkte"), das Wochenziel bleibt.
-      applyReward({
-        enabled: rewardConfig.enabled,
-        preset: "custom",
-        scheme: { weeklyBonus: base.weeklyBonus > 0 ? base.weeklyBonus : 10, weeklyGoalDays: base.weeklyGoalDays },
-      });
-    } else {
-      applyReward({ enabled: rewardConfig.enabled, preset, scheme: REWARD_PRESETS[preset] });
-    }
-  };
-  const setRewardCustom = (patch: Partial<RewardConfig["scheme"]>) =>
+  // Aras Q858 (4947): the named kinds Sanft · Ansporn · Nur Punkte · Eigene
+  // are gone from this page — goal and bonus stand open. A stored named kind
+  // keeps its values and simply shows as them („Nur Punkte" = bonus 0); a
+  // change stores the values as „custom".
+  const setRewardScheme = (patch: Partial<RewardConfig["scheme"]>) =>
     applyReward({ enabled: rewardConfig.enabled, preset: "custom", scheme: { ...rewardConfig.scheme, ...patch } });
   // Pillen-Optionen um den aktuellen Wert ergänzen — ein per Geräte-Abgleich
   // eingetroffener Wert außerhalb des Standard-Satzes (z. B. aus einem anderen
@@ -309,114 +272,56 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
       />
 
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
-        <div className="space-y-4 max-w-lg mx-auto">
+        <div className="space-y-6 max-w-lg mx-auto">
 
-          {/* Eigene Aufgaben (4698, 0.1.119): how many tasks the card „Aufgaben"
-              shows at once — the list is that high, the rest scrolls inside. */}
-          <AccordionSection
-            id="calendar-settings-ownTasks"
-            icon={<SectionTile icon={ListTodo} tone="blue" />}
-            title={t('daySettings.ownTasksTitle')}
-            isOpen={openSection === 'ownTasks'}
-            onToggle={() => toggleSection('ownTasks')}
-          >
-            <OwnTasksSection />
-          </AccordionSection>
-
-          {/* Belohnung (5.60): Punkte für erledigte Aufgaben + Wochen-Serie.
-              Oben ein paar fertige Beispiele zum Antippen; „Eigene" klappt die
-              Feinheiten (Wochenziel + Bonus) auf. Für Kind wie für einen selbst. */}
-          <AccordionSection
-            icon={<SectionTile icon={Award} tone="amber" />}
-            title={t('calendarSettings.rewardTitle')}
-            isOpen={openSection === 'rewards'}
-            onToggle={() => toggleSection('rewards')}
-          >
-            <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted leading-relaxed">{t('calendarSettings.rewardDesc')}</p>
-              <SettingsCard padding="none" className="divide-y divide-line">
-                <div className="p-3">
-                  <SettingRow
-                    title={t('calendarSettings.rewardEnable')}
-                    description={t('calendarSettings.rewardEnableHint')}
-                    checked={rewardConfig.enabled}
-                    onChange={setRewardEnabled}
-                    disabled={rewardLocked}
-                  />
-                </div>
-              </SettingsCard>
-              {rewardConfig.enabled && (
-                <>
-                  <RadioCardGroup<RewardPreset>
-                    ariaLabel={t('calendarSettings.rewardPresetLabel')}
-                    value={rewardConfig.preset}
-                    onChange={setRewardPreset}
-                    disabled={rewardLocked}
-                    options={[
-                      { value: 'gentle', label: t('calendarSettings.rewardPresetGentle'), description: t('calendarSettings.rewardPresetGentleHint') },
-                      { value: 'push', label: t('calendarSettings.rewardPresetPush'), description: t('calendarSettings.rewardPresetPushHint') },
-                      { value: 'pointsOnly', label: t('calendarSettings.rewardPresetPointsOnly'), description: t('calendarSettings.rewardPresetPointsOnlyHint') },
-                      { value: 'custom', label: t('calendarSettings.rewardPresetCustom'), description: t('calendarSettings.rewardPresetCustomHint') },
-                    ]}
-                  />
-                  {rewardConfig.preset === 'custom' && (
-                    <SettingsCard padding="sm" className="space-y-3">
-                      <div>
-                        <p className="text-xs font-medium text-fg mb-1.5">{t('calendarSettings.rewardGoalLabel')}</p>
-                        <ChoicePills<string>
-                          ariaLabel={t('calendarSettings.rewardGoalLabel')}
-                          value={String(rewardConfig.scheme.weeklyGoalDays)}
-                          onChange={(v) => setRewardCustom({ weeklyGoalDays: Number(v) })}
-                          disabled={rewardLocked}
-                          options={rewardPill([4, 5, 6, 7], rewardConfig.scheme.weeklyGoalDays, (n) => t('calendarSettings.rewardGoalDays', { count: n }))}
-                        />
-                      </div>
-                      <div>
-                        <p className="text-xs font-medium text-fg mb-1.5">{t('calendarSettings.rewardBonusLabel')}</p>
-                        <ChoicePills<string>
-                          ariaLabel={t('calendarSettings.rewardBonusLabel')}
-                          value={String(rewardConfig.scheme.weeklyBonus)}
-                          onChange={(v) => setRewardCustom({ weeklyBonus: Number(v) })}
-                          disabled={rewardLocked}
-                          options={rewardPill([5, 10, 20, 40], rewardConfig.scheme.weeklyBonus, (n) => String(n))}
-                        />
-                      </div>
-                    </SettingsCard>
-                  )}
-                  <NoticeBox tone="info">
-                    {/* 2944aj: the note names the goal and bonus actually set — on a child
-                        account the guardian picks them, so a fixed „6 von 7" was wrong. */}
-                    <span className="text-xs leading-relaxed">
-                      {rewardConfig.scheme.weeklyBonus > 0
-                        ? t('calendarSettings.rewardNoteGoal', { count: rewardConfig.scheme.weeklyBonus, goal: rewardConfig.scheme.weeklyGoalDays })
-                        : t('calendarSettings.rewardNoteNoBonus')}
-                    </span>
-                  </NoticeBox>
-                </>
-              )}
+          {/* AUFGABEN (4698, 5.60): how many tasks the card „Aufgaben" shows
+              at once, and the reward — points for done tasks + the week streak. */}
+          <Group id="calendar-settings-ownTasks" title={t('calendarSettings.groupTasks')}>
+            <OwnTasksRow />
+            <SwitchRow
+              label={t('calendarSettings.rewardEnable')}
+              checked={rewardConfig.enabled}
+              onChange={setRewardEnabled}
+              disabled={rewardLocked}
+            >
               {/* Aras 2944q: auf einem Kind-Konto zeigt der Kasten, dass der
                   Verwalter die Belohnung einstellt (und wer). */}
               <GuardianLockNotice kategorie="rewards" />
-            </div>
-          </AccordionSection>
+            </SwitchRow>
+            {rewardConfig.enabled && (
+              <>
+                <Row label={t('calendarSettings.rewardGoalLabel')}>
+                  <ChoicePills<string>
+                    ariaLabel={t('calendarSettings.rewardGoalLabel')}
+                    value={String(rewardConfig.scheme.weeklyGoalDays)}
+                    onChange={(v) => setRewardScheme({ weeklyGoalDays: Number(v) })}
+                    disabled={rewardLocked}
+                    options={rewardPill([4, 5, 6, 7], rewardConfig.scheme.weeklyGoalDays, (n) => t('calendarSettings.rewardGoalDays', { count: n }))}
+                  />
+                </Row>
+                <Row label={t('calendarSettings.rewardBonusLabel')}>
+                  <ChoicePills<string>
+                    ariaLabel={t('calendarSettings.rewardBonusLabel')}
+                    value={String(rewardConfig.scheme.weeklyBonus)}
+                    onChange={(v) => setRewardScheme({ weeklyBonus: Number(v) })}
+                    disabled={rewardLocked}
+                    options={rewardPill([0, 5, 10, 20, 40], rewardConfig.scheme.weeklyBonus, (n) => String(n))}
+                  />
+                </Row>
+              </>
+            )}
+          </Group>
 
-          {/* Eigene Dauer-Vorschläge (0.1.32): früher hingen Anlegen und
-              Löschen mitten in der Auswahl-Liste am Termin — ein Löschen-Kreuz
-              in einer Auswahl trifft man beim Tippen versehentlich. Verwalten
-              gehört auf die Einstellungs-Seite, gewählt wird im Termin. */}
-          <AccordionSection
-            icon={<SectionTile icon={Timer} tone="teal" />}
-            title={t('settings.durationPresets')}
-            isOpen={openSection === 'durationPresets'}
-            onToggle={() => toggleSection('durationPresets')}
-          >
-            <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted leading-relaxed">{t('settings.durationPresetsDesc')}</p>
-              <SettingsCard padding="none" className="divide-y divide-line">
+          {/* TERMINE */}
+          <Group title={t('calendarSettings.groupEvents')}>
+            {/* Eigene Dauer-Vorschläge (0.1.32): the field in the appointment
+                only PICKS; creating (field + tick) and deleting are here. */}
+            <Row label={t('settings.durationPresets')}>
+              <div className="divide-y divide-line">
                 {durationPresets.map((mins) => {
                   const builtin = BUILTIN_DURATION_MINUTES.includes(mins);
                   return (
-                    <div key={mins} className="flex items-center gap-3 p-3">
+                    <div key={mins} className="flex items-center gap-3 min-h-[44px]">
                       <Timer size={16} aria-hidden="true" className="shrink-0 text-fg-muted" />
                       <span className="flex-1 min-w-0 text-sm text-fg">{fmtDuration(mins)}</span>
                       {builtin ? (
@@ -436,7 +341,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                     </div>
                   );
                 })}
-              </SettingsCard>
+              </div>
               <div className="flex items-center gap-2">
                 <NumberField
                   className="flex-1 min-w-0"
@@ -454,30 +359,19 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                   size="icon"
                   aria-label={t('settings.durationPresetAdd')}
                 >
-                  <Plus size={20} aria-hidden="true" />
+                  <Check size={20} aria-hidden="true" />
                 </Button>
               </div>
-            </div>
-          </AccordionSection>
+            </Row>
 
-          {/* Gespeicherte Labels (3693): früher Schildchen mit Löschen-Kreuz
-              mitten im Termin — gelöscht wird jetzt hier, gebaut wie die
-              Dauer-Vorschläge darüber. Angelegt wird ein Label im Termin. */}
-          <AccordionSection
-            icon={<SectionTile icon={Tag} tone="violet" />}
-            title={t('calendar.savedLabels')}
-            summary={eventLabels.length > 0 ? String(eventLabels.length) : undefined}
-            isOpen={openSection === 'eventLabels'}
-            onToggle={() => toggleSection('eventLabels')}
-          >
-            <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted leading-relaxed">{t('settings.eventLabelsDesc')}</p>
+            {/* Gespeicherte Labels (3693): created in the appointment, removed here. */}
+            <Row label={t('calendar.savedLabels')}>
               {eventLabels.length === 0 ? (
                 <p className="text-xs text-fg-muted italic">{t('settings.eventLabelsEmpty')}</p>
               ) : (
-                <SettingsCard padding="none" className="divide-y divide-line">
+                <div className="divide-y divide-line">
                   {eventLabels.map((l) => (
-                    <div key={l.id} className="flex items-center gap-3 p-3">
+                    <div key={l.id} className="flex items-center gap-3 min-h-[44px]">
                       <span
                         aria-hidden="true"
                         className={`w-3 h-3 rounded-full shrink-0 ${PALETTE_SOLID_CLASS[toPaletteTone(l.color)]}`}
@@ -493,21 +387,12 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                       </button>
                     </div>
                   ))}
-                </SettingsCard>
+                </div>
               )}
-            </div>
-          </AccordionSection>
+            </Row>
 
-          {/* 2. Räume-Termine im Alltag (1174) — Layer-Picker aus dem Alltag-Header umgezogen */}
-          <AccordionSection
-            icon={<SectionTile icon={Layers} tone="blue" />}
-            title={t('calendarSettings.spaceLayersTitle')}
-            summary={subsEnded ? t('calendarSettings.subsEndedSummary') : undefined}
-            isOpen={openSection === 'spaceLayers'}
-            onToggle={() => toggleSection('spaceLayers')}
-          >
-            <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted leading-relaxed">{t('calendarSettings.spaceLayersDesc')}</p>
+            {/* Haus-Termine im Alltag (1174) — der Layer-Picker aus dem Alltag-Header. */}
+            <Row label={t('calendarSettings.spaceLayersTitle')}>
               {subsEnded && (
                 <NoticeBox tone="info">
                   <p>{t('calendarSettings.subsEndedNotice')}</p>
@@ -527,200 +412,100 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
               {layers.length === 0 ? (
                 hiddenSpaceCount === 0 && <p className="text-xs text-fg-muted italic">{t('calendarSettings.spaceLayersEmpty')}</p>
               ) : (
-                <div className="space-y-3">
-                  {layers.length > 0 && (
-                    <div className="space-y-1.5">
-                      <div className="text-xs font-bold text-fg-muted uppercase tracking-wider">{t('calendar.spaceLayers')}</div>
-                      <SettingsCard padding="none" className="divide-y divide-line">
-                        {layers.map((layer) => {
-                          const effectiveColor = toEventColor(layer.colorOverride ?? layer.color);
-                          const dot = eventColorSurface(effectiveColor);
-                          const pickerOpen = layerColorPickerId === layer.spaceId;
-                          return (
-                            <div key={layer.spaceId} className="p-3 space-y-2">
-                              <div className="flex items-center gap-3">
-                                <button
-                                  type="button"
-                                  onClick={() => setLayerColorPickerId(pickerOpen ? null : layer.spaceId)}
-                                  aria-label={t('calendar.layerColorPick')}
-                                  aria-expanded={pickerOpen}
-                                  title={t('calendar.layerColorPick')}
-                                  className="shrink-0 w-11 h-11 flex items-center justify-center rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                                >
-                                  <span
-                                    className={`w-5 h-5 rounded-full ${dot.className} ${layer.colorOverride !== undefined ? "ring-2 ring-accent ring-offset-2 ring-offset-background" : ""}`}
-                                    style={dot.style}
-                                    aria-hidden="true"
-                                  />
-                                </button>
-                                <SettingRow
-                                  className="flex-1"
-                                  title={layer.spaceName}
-                                  checked={layer.visible}
-                                  onChange={() => toggleLayerVisibility(layer.spaceId)}
-                                />
-                              </div>
-                              {pickerOpen && (
-                                <div className="px-3 py-2 bg-surface-2 rounded-xl flex items-center gap-2 flex-wrap">
-                                  <EventColorField
-                                    value={effectiveColor}
-                                    onChange={(color) => setLayerColorOverride(layer.spaceId, color)}
-                                    previewTitle={layer.spaceName}
-                                    ariaLabel={t('calendar.layerColorPick')}
-                                  />
-                                  {layer.colorOverride !== undefined && (
-                                    <button
-                                      type="button"
-                                      onClick={() => setLayerColorOverride(layer.spaceId, undefined)}
-                                      className="ms-auto min-h-[44px] text-xs text-fg-muted hover:text-fg px-3 rounded-lg bg-surface hover:brightness-110 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                                    >
-                                      {t('calendar.layerColorReset')}
-                                    </button>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </SettingsCard>
-                    </div>
-                  )}
+                <div className="divide-y divide-line">
+                  {layers.map((layer) => {
+                    const effectiveColor = toEventColor(layer.colorOverride ?? layer.color);
+                    const dot = eventColorSurface(effectiveColor);
+                    const pickerOpen = layerColorPickerId === layer.spaceId;
+                    return (
+                      <div key={layer.spaceId} className="py-1 space-y-2">
+                        <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => setLayerColorPickerId(pickerOpen ? null : layer.spaceId)}
+                            aria-label={t('calendar.layerColorPick')}
+                            aria-expanded={pickerOpen}
+                            title={t('calendar.layerColorPick')}
+                            className="shrink-0 w-11 h-11 flex items-center justify-center rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                          >
+                            <span
+                              className={`w-5 h-5 rounded-full ${dot.className} ${layer.colorOverride !== undefined ? "ring-2 ring-accent ring-offset-2 ring-offset-background" : ""}`}
+                              style={dot.style}
+                              aria-hidden="true"
+                            />
+                          </button>
+                          <SettingRow
+                            className="flex-1"
+                            title={layer.spaceName}
+                            checked={layer.visible}
+                            onChange={() => toggleLayerVisibility(layer.spaceId)}
+                          />
+                        </div>
+                        {pickerOpen && (
+                          <div className="px-3 py-2 bg-surface-2 rounded-xl flex items-center gap-2 flex-wrap">
+                            <EventColorField
+                              value={effectiveColor}
+                              onChange={(color) => setLayerColorOverride(layer.spaceId, color)}
+                              previewTitle={layer.spaceName}
+                              ariaLabel={t('calendar.layerColorPick')}
+                            />
+                            {layer.colorOverride !== undefined && (
+                              <button
+                                type="button"
+                                onClick={() => setLayerColorOverride(layer.spaceId, undefined)}
+                                className="ms-auto min-h-[44px] text-xs text-fg-muted hover:text-fg px-3 rounded-lg bg-surface hover:brightness-110 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                              >
+                                {t('calendar.layerColorReset')}
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
-            </div>
-          </AccordionSection>
+            </Row>
 
-          {/* Tagesansicht (3300e): jede Karte Aus · Zu · Offen, Reihenfolge per Ziehen. */}
-          <AccordionSection
-            id="calendar-settings-dayView"
-            icon={<SectionTile icon={LayoutList} tone="cyan" />}
-            title={t('daySettings.layoutTitle')}
-            summary={dayLayoutSummary}
-            isOpen={openSection === 'dayView'}
-            onToggle={() => toggleSection('dayView')}
-          >
-            <DayLayoutSection />
-          </AccordionSection>
-
-          {/* Wochenansicht (3300d/e): Tage, Wochentage, Stunden, Zeitblöcke. */}
-          <AccordionSection
-            id="calendar-settings-weekView"
-            icon={<SectionTile icon={CalendarDays} tone="violet" />}
-            title={t('daySettings.weekTitle')}
-            summary={weekViewSummary}
-            isOpen={openSection === 'weekView'}
-            onToggle={() => toggleSection('weekView')}
-          >
-            <WeekViewSection />
-          </AccordionSection>
-
-          {/* Geburtstage (3300f): zeigen, Erinnerungen, selbst eingetragen. */}
-          <AccordionSection
-            id="calendar-settings-birthdays"
-            icon={<SectionTile icon={Cake} tone="pink" />}
-            title={t('daySettings.birthdaysTitle')}
-            summary={birthdaysSummary}
-            isOpen={openSection === 'birthdays'}
-            onToggle={() => toggleSection('birthdays')}
-          >
-            <BirthdaysSection />
-          </AccordionSection>
-
-          {/* Woche planen (3300e): der Impuls „Neue Woche – kurz planen?" an/aus. */}
-          <AccordionSection
-            icon={<SectionTile icon={CalendarRange} tone="blue" />}
-            title={t('daySettings.weekPlanSection')}
-            summary={weekPlanSummary}
-            isOpen={openSection === 'weekPlan'}
-            onToggle={() => toggleSection('weekPlan')}
-          >
-            <WeekPlanSection />
-          </AccordionSection>
-
-          {/* Kochen (0.1.106): Alltag uses the tile only as an option. */}
-          <AccordionSection
-            id="calendar-settings-cooking"
-            icon={<SectionTile icon={Utensils} tone="amber" />}
-            title={t('daySettings.cookingTitle')}
-            summary={cookingSummary}
-            isOpen={openSection === 'cooking'}
-            onToggle={() => toggleSection('cooking')}
-          >
-            <CookingSection />
-          </AccordionSection>
-
-          {/* 4. Homescreen-Widget — was das „Heute"-Widget zeigt (Forgejo #58) */}
-          <AccordionSection
-            icon={<SectionTile icon={LayoutGrid} tone="amber" />}
-            title={t('calendarSettings.widgetTitle')}
-            isOpen={openSection === 'widget'}
-            onToggle={() => toggleSection('widget')}
-          >
-            <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted leading-relaxed">{t('calendarSettings.widgetDesc')}</p>
-              <SettingsCard padding="none" className="divide-y divide-line">
-                <div className="p-3">
-                  <SettingRow
-                    title={t('calendarSettings.widgetEvents')}
-                    description={t('calendarSettings.widgetEventsHint')}
-                    checked={widgetFilter.events}
-                    onChange={(next) => setWidgetKind('events', next)}
-                  />
-                </div>
-                <div className="p-3">
-                  <SettingRow
-                    title={t('calendarSettings.widgetTasks')}
-                    description={t('calendarSettings.widgetTasksHint')}
-                    checked={widgetFilter.tasks}
-                    onChange={(next) => setWidgetKind('tasks', next)}
-                  />
-                </div>
-                <div className="p-3">
-                  <SettingRow
-                    title={t('calendarSettings.widgetLists')}
-                    description={t('calendarSettings.widgetListsHint')}
-                    checked={widgetFilter.lists}
-                    onChange={(next) => setWidgetKind('lists', next)}
-                  />
-                </div>
-              </SettingsCard>
-              <NoticeBox tone="info">
-                <span className="text-xs leading-relaxed">{t('calendarSettings.widgetAndroidNote')}</span>
-              </NoticeBox>
-            </div>
-          </AccordionSection>
-
-          {/* 5. Aus Datei importieren (.ics) */}
-          <AccordionSection
-            icon={<SectionTile icon={Upload} tone="green" />}
-            title={t('calendar.icsImportMenu')}
-            isOpen={openSection === 'ics'}
-            onToggle={() => toggleSection('ics')}
-          >
-            <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted leading-relaxed">{t('calendarSettings.icsDesc')}</p>
+            {/* .ics (1118c): the two buttons open today's windows. */}
+            <div className="p-3 space-y-2">
               <Button onClick={() => setShowIcsImport(true)} block>
                 <Upload size={16} aria-hidden="true" />
-                {t('calendarSettings.icsPick')}
+                {t('calendar.icsImportMenu')}
               </Button>
-            </div>
-          </AccordionSection>
-
-          {/* 6. In Datei exportieren (.ics) — 1118c */}
-          <AccordionSection
-            icon={<SectionTile icon={Download} tone="teal" />}
-            title={t('calendar.icsExportMenu')}
-            isOpen={openSection === 'icsExport'}
-            onToggle={() => toggleSection('icsExport')}
-          >
-            <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted leading-relaxed">{t('calendarSettings.icsExportDesc')}</p>
               <Button onClick={() => setShowIcsExport(true)} block>
-                <Download size={16} />
-                {t('calendarSettings.icsExportPick')}
+                <Download size={16} aria-hidden="true" />
+                {t('calendar.icsExportMenu')}
               </Button>
             </div>
-          </AccordionSection>
+          </Group>
+
+          {/* Tagesansicht (3300e): jede Karte Aus · Zu · Offen, Reihenfolge per Ziehen. */}
+          <Group id="calendar-settings-dayView" title={t('daySettings.layoutTitle')}>
+            <DayLayoutRows />
+          </Group>
+
+          {/* Wochenansicht (3300d/e): Tage, Wochentage, Stunden, Zeitblöcke, Woche planen. */}
+          <Group id="calendar-settings-weekView" title={t('daySettings.weekTitle')}>
+            <WeekViewRows />
+          </Group>
+
+          {/* Geburtstage (3300f): zeigen, Erinnerungen, selbst eingetragen. */}
+          <Group id="calendar-settings-birthdays" title={t('daySettings.birthdaysTitle')}>
+            <BirthdaysRows />
+          </Group>
+
+          {/* Kochen (0.1.106): Alltag uses the tile only as an option. */}
+          <Group id="calendar-settings-cooking" title={t('daySettings.cookingTitle')}>
+            <CookingRows />
+          </Group>
+
+          {/* Homescreen-Widget — was das „Heute"-Widget zeigt (Forgejo #58). */}
+          <Group title={t('calendarSettings.widgetTitle')}>
+            <SwitchRow label={t('calendarSettings.widgetEvents')} checked={widgetFilter.events} onChange={(next) => setWidgetKind('events', next)} />
+            <SwitchRow label={t('calendarSettings.widgetTasks')} checked={widgetFilter.tasks} onChange={(next) => setWidgetKind('tasks', next)} />
+            <SwitchRow label={t('calendarSettings.widgetLists')} checked={widgetFilter.lists} onChange={(next) => setWidgetKind('lists', next)} />
+          </Group>
 
         </div>
       </div>
@@ -743,35 +528,6 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
           <IcsExportModal onClose={() => setShowIcsExport(false)} />
         )}
       </AnimatePresence>
-    </div>
-  );
-}
-
-// Aufgabe 1338: nutzt jetzt CollapsibleSection (variant="card").
-// 0.1.61 (3240u): der Kopf darf sagen, was eingestellt ist (`summary`).
-function AccordionSection({
-  id, icon, title, summary, isOpen, onToggle, children,
-}: {
-  id?: string;
-  icon: React.ReactNode;
-  title: string;
-  summary?: string;
-  isOpen: boolean;
-  onToggle: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <div id={id} className="scroll-mt-4">
-      <CollapsibleSection
-        variant="card"
-        title={title}
-        subtitle={summary}
-        leading={icon}
-        isOpen={isOpen}
-        onToggle={onToggle}
-      >
-        {children}
-      </CollapsibleSection>
     </div>
   );
 }

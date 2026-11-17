@@ -82,7 +82,6 @@ test('Gegenprobe ohne Verwalter-Liste: Termin sichtbar, Speicher gleich', async 
 test('Einstellungen: ausgeblendete Häuser fehlen in der Liste, der Speicher nicht', async ({ page }) => {
   await page.goto('/');
   await call(page, 'mountSettings', ['sp-1']);
-  await page.getByRole('button', { name: /Haus-Termine im Alltag/ }).click();
   await expect(page.getByText('Schulklasse 4b').first()).toBeVisible();
   // Die Zeile fehlt — der Name selbst darf stehen: seit 1774 nennt der Grund
   // über der Liste genau das ausgeblendete Haus.

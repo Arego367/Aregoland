@@ -1885,7 +1885,6 @@
     "recurScopeOne": "Samo ta termin",
     "recurScopeFuture": "Ta in vsi prihodnji",
     "recurScopeAll": "Vsi termini v seriji",
-    "spaceLayers": "Space Calendars",
     "layerColorPick": "Izberi barvo za ta koledar",
     "layerColorReset": "Ponastavi na barvo hiše",
     "requestCalendar": "Zaprosi za koledar",
@@ -2068,24 +2067,12 @@
     }
   },
   "calendarSettings": {
-    "icsDesc": "Naloži datoteko .ics — Aregoland prevzame termine kot tvoje lastne. Ne gre za stalno sinhronizacijo.",
-    "icsPick": "Izberi datoteko",
-    "icsExportDesc": "Prenesi svoje termine kot standardno koledarsko datoteko — z izbiro, katere plasti, katero obdobje in katere vrste naj bodo vključene.",
-    "icsExportPick": "Ustvari datoteko",
     "spaceLayersTitle": "Hišni termini v Dnevu",
     "widgetTitle": "Gradnik za začetni zaslon",
-    "widgetDesc": "Izberi, kaj gradnik Dan prikaže na začetnem zaslonu — termine, naloge in sezname posamezno ali vse skupaj. Pretekle termine dneva gradnik samodejno skrije.",
     "widgetEvents": "Termini",
-    "widgetEventsHint": "Termini in rojstni dnevi tega dne",
     "widgetTasks": "Naloge",
-    "widgetTasksHint": "Samostojne naloge",
     "widgetLists": "Seznami",
-    "widgetListsHint": "Naloge iz tvojih seznamov",
-    "widgetAndroidNote": "Ta izbira velja za vse gradnike na začetnem zaslonu. Neposredno preklapljanje v gradniku pri Androidu ni mogoče — zato to nastaviš tukaj.",
-    "rewardTitle": "Nagrada",
-    "rewardDesc": "Zbiraj točke za opravljene naloge. Vztrajanje čez teden prinese še dodaten bonus. Velja enako zate in za otroka.",
     "rewardEnable": "Prikaži nagrado",
-    "rewardEnableHint": "Prikaži točke in tedenski niz v Dnevu.",
     "rewardPresetLabel": "Primer",
     "rewardPresetGentle": "Blago",
     "rewardPresetGentleHint": "1 točka na nalogo, majhen tedenski bonus (6 od 7 dni).",
@@ -2098,9 +2085,7 @@
     "rewardGoalLabel": "Tedenski cilj",
     "rewardGoalDays_one": "{{count}} dan",
     "rewardGoalDays_other": "{{count}} dni",
-    "rewardBonusLabel": "Tedenski bonus (točke)",
-    "rewardNoteGoal_one": "Vsaka opravljena naloga prinese eno točko. Kdor v tednu nekaj naredi na {{goal}} od 7 dni, dobi še {{count}} bonus točko.",
-    "rewardNoteGoal_other": "Vsaka opravljena naloga prinese eno točko. Kdor v tednu nekaj naredi na {{goal}} od 7 dni, dobi še bonus točke: {{count}}."
+    "rewardBonusLabel": "Tedenski bonus (točke)"
   },
   "reward": {
     "points_one": "{{count}} točka",

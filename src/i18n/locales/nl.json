@@ -1885,7 +1885,6 @@
     "recurScopeOne": "Alleen deze afspraak",
     "recurScopeFuture": "Deze en alle toekomstige",
     "recurScopeAll": "Alle afspraken van de reeks",
-    "spaceLayers": "Space-kalenders",
     "layerColorPick": "Kleur voor deze kalender kiezen",
     "layerColorReset": "Terugzetten naar huiskleur",
     "requestCalendar": "Kalender aanvragen",
@@ -2068,24 +2067,12 @@
     }
   },
   "calendarSettings": {
-    "icsDesc": "Upload een .ics-bestand — Aregoland neemt de afspraken over als jouw eigen afspraken. Er vindt geen doorlopende synchronisatie plaats.",
-    "icsPick": "Bestand kiezen",
-    "icsExportDesc": "Download je afspraken als standaard kalenderbestand — met keuze welke lagen, welke periode en welke types worden meegenomen.",
-    "icsExportPick": "Bestand maken",
     "spaceLayersTitle": "Huisafspraken in Dag",
     "widgetTitle": "Startscherm-widget",
-    "widgetDesc": "Kies wat de Dag-widget op het startscherm laat zien — afspraken, taken en lijsten apart of alles samen. Afgelopen afspraken van de dag verbergt de widget vanzelf.",
     "widgetEvents": "Afspraken",
-    "widgetEventsHint": "Afspraken en verjaardagen van de dag",
     "widgetTasks": "Taken",
-    "widgetTasksHint": "Losstaande taken",
     "widgetLists": "Lijsten",
-    "widgetListsHint": "Taken uit je lijsten",
-    "widgetAndroidNote": "Deze keuze geldt voor alle widgets op het startscherm. Direct in de widget omschakelen kan bij Android niet — daarom stel je het hier in.",
-    "rewardTitle": "Beloning",
-    "rewardDesc": "Verzamel punten voor voltooide taken. Volhouden gedurende de week levert een extra bonus op. Geldt gelijk voor jou en voor het kind.",
     "rewardEnable": "Beloning tonen",
-    "rewardEnableHint": "Punten en weekreeks in Dag tonen.",
     "rewardPresetLabel": "Voorbeeld",
     "rewardPresetGentle": "Zacht",
     "rewardPresetGentleHint": "1 punt per taak, kleine weekbonus (6 van de 7 dagen).",
@@ -2098,9 +2085,7 @@
     "rewardGoalLabel": "Weekdoel",
     "rewardGoalDays_one": "{{count}} dag",
     "rewardGoalDays_other": "{{count}} dagen",
-    "rewardBonusLabel": "Weekbonus (punten)",
-    "rewardNoteGoal_one": "Elke voltooide taak levert één punt op. Wie in een week op {{goal}} van de 7 dagen iets voor elkaar krijgt, krijgt er een bonuspunt bij.",
-    "rewardNoteGoal_other": "Elke voltooide taak levert één punt op. Wie in een week op {{goal}} van de 7 dagen iets voor elkaar krijgt, krijgt er {{count}} bonuspunten bij."
+    "rewardBonusLabel": "Weekbonus (punten)"
   },
   "reward": {
     "points_one": "{{count}} punt",

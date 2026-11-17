@@ -2006,7 +2006,6 @@
     "recurScopeOne": "This event only",
     "recurScopeFuture": "This and all future ones",
     "recurScopeAll": "All events in the series",
-    "spaceLayers": "Space Calendars",
     "layerColorPick": "Pick a colour for this calendar",
     "layerColorReset": "Reset to Space colour",
     "requestCalendar": "Request calendar",
@@ -2189,24 +2188,12 @@
     }
   },
   "calendarSettings": {
-    "icsDesc": "Upload an .ics file — Aregoland takes the events on as your own. There's no ongoing syncing.",
-    "icsPick": "Choose file",
-    "icsExportDesc": "Download your events as a standard calendar file — and choose which layers, which time range and which types come along.",
-    "icsExportPick": "Create file",
     "spaceLayersTitle": "Space events in the Day view",
     "widgetTitle": "Home screen widget",
-    "widgetDesc": "Choose what the Day widget on your home screen shows — events, tasks and lists on their own or all together. The widget hides today's past events on its own.",
     "widgetEvents": "Events",
-    "widgetEventsHint": "Today's events and birthdays",
     "widgetTasks": "Tasks",
-    "widgetTasksHint": "Standalone tasks",
     "widgetLists": "Lists",
-    "widgetListsHint": "Tasks from your lists",
-    "widgetAndroidNote": "This choice applies to every widget on your home screen. Android can't switch it inside the widget itself — so you set it here.",
-    "rewardTitle": "Reward",
-    "rewardDesc": "Collect points for completed tasks. Sticking with it through the week adds a bonus on top. The same for you and for your child.",
     "rewardEnable": "Show reward",
-    "rewardEnableHint": "Show points and your weekly streak in Day.",
     "rewardPresetLabel": "Example",
     "rewardPresetGentle": "Gentle",
     "rewardPresetGentleHint": "1 point per task, small weekly bonus (6 of 7 days).",
@@ -2219,9 +2206,7 @@
     "rewardGoalLabel": "Weekly goal",
     "rewardGoalDays_one": "{{count}} day",
     "rewardGoalDays_other": "{{count}} days",
-    "rewardBonusLabel": "Weekly bonus (points)",
-    "rewardNoteGoal_one": "Every completed task gives one point. Anyone who gets something done on {{goal}} of 7 days in a week gets a bonus point on top.",
-    "rewardNoteGoal_other": "Every completed task gives one point. Anyone who gets something done on {{goal}} of 7 days in a week gets {{count}} bonus points on top."
+    "rewardBonusLabel": "Weekly bonus (points)"
   },
   "reward": {
     "points_one": "{{count}} point",

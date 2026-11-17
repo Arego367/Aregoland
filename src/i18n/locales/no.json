@@ -1885,7 +1885,6 @@
     "recurScopeOne": "Bare denne avtalen",
     "recurScopeFuture": "Denne og alle fremtidige",
     "recurScopeAll": "Alle avtaler i serien",
-    "spaceLayers": "Space Calendars",
     "layerColorPick": "Velg farge for denne kalenderen",
     "layerColorReset": "Tilbakestill til husfarge",
     "requestCalendar": "Be om kalender",
@@ -2068,24 +2067,12 @@
     }
   },
   "calendarSettings": {
-    "icsDesc": "Last opp en .ics-fil — Aregoland tar over avtalene som dine egne. Det skjer ingen løpende synkronisering.",
-    "icsPick": "Velg fil",
-    "icsExportDesc": "Last ned avtalene dine som en vanlig kalenderfil — med valg av hvilke lag, hvilken periode og hvilke typer som skal være med.",
-    "icsExportPick": "Opprett fil",
     "spaceLayersTitle": "Hus-avtaler i Dag",
     "widgetTitle": "Widget på startskjermen",
-    "widgetDesc": "Velg hva Dag-widgeten på startskjermen skal vise — avtaler, oppgaver og lister hver for seg eller alt sammen. Widgeten skjuler automatisk dagens avtaler som allerede har vært.",
     "widgetEvents": "Avtaler",
-    "widgetEventsHint": "Dagens avtaler og bursdager",
     "widgetTasks": "Oppgaver",
-    "widgetTasksHint": "Frittstående oppgaver",
     "widgetLists": "Lister",
-    "widgetListsHint": "Oppgaver fra listene dine",
-    "widgetAndroidNote": "Dette valget gjelder for alle widgeter på startskjermen. Å bytte direkte i widgeten går ikke på Android — derfor stiller du inn det her.",
-    "rewardTitle": "Belønning",
-    "rewardDesc": "Samle poeng for fullførte oppgaver. Å holde ut hele uken gir en bonus på toppen. Gjelder likt for deg og for barnet.",
     "rewardEnable": "Vis belønning",
-    "rewardEnableHint": "Vis poeng og ukesrekke i Dag.",
     "rewardPresetLabel": "Eksempel",
     "rewardPresetGentle": "Skånsom",
     "rewardPresetGentleHint": "1 poeng per oppgave, liten ukesbonus (6 av 7 dager).",
@@ -2098,9 +2085,7 @@
     "rewardGoalLabel": "Ukemål",
     "rewardGoalDays_one": "{{count}} dag",
     "rewardGoalDays_other": "{{count}} dager",
-    "rewardBonusLabel": "Ukesbonus (poeng)",
-    "rewardNoteGoal_one": "Hver fullførte oppgave gir ett poeng. Den som får til noe på {{goal}} av 7 dager i løpet av en uke, får et bonuspoeng i tillegg.",
-    "rewardNoteGoal_other": "Hver fullførte oppgave gir ett poeng. Den som får til noe på {{goal}} av 7 dager i løpet av en uke, får {{count}} bonuspoeng i tillegg."
+    "rewardBonusLabel": "Ukesbonus (poeng)"
   },
   "reward": {
     "points_one": "{{count}} poeng",

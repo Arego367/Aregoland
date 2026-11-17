@@ -1885,7 +1885,6 @@
     "recurScopeOne": "Tylko ten termin",
     "recurScopeFuture": "Ten i wszystkie przyszłe",
     "recurScopeAll": "Wszystkie terminy z serii",
-    "spaceLayers": "Space Calendars",
     "layerColorPick": "Wybierz kolor dla tego kalendarza",
     "layerColorReset": "Przywróć kolor domu",
     "requestCalendar": "Poproś o kalendarz",
@@ -2068,24 +2067,12 @@
     }
   },
   "calendarSettings": {
-    "icsDesc": "Prześlij plik .ics — Aregoland przejmie terminy jako Twoje własne. Nie odbywa się przy tym bieżąca synchronizacja.",
-    "icsPick": "Wybierz plik",
-    "icsExportDesc": "Pobierz swoje terminy jako standardowy plik kalendarza — z wyborem, które warstwy, jaki okres i jakie typy mają zostać uwzględnione.",
-    "icsExportPick": "Utwórz plik",
     "spaceLayersTitle": "Terminy z domów w karcie Dzień",
     "widgetTitle": "Widżet ekranu głównego",
-    "widgetDesc": "Wybierz, co widżet Dzień pokazuje na ekranie głównym — terminy, zadania i listy osobno albo wszystko razem. Minione terminy danego dnia widżet ukrywa automatycznie.",
     "widgetEvents": "Terminy",
-    "widgetEventsHint": "Terminy i urodziny danego dnia",
     "widgetTasks": "Zadania",
-    "widgetTasksHint": "Samodzielne zadania",
     "widgetLists": "Listy",
-    "widgetListsHint": "Zadania z Twoich list",
-    "widgetAndroidNote": "Ten wybór dotyczy wszystkich widżetów na ekranie głównym. Przełączanie bezpośrednio w widżecie nie działa w Androidzie — dlatego ustawiasz to tutaj.",
-    "rewardTitle": "Nagroda",
-    "rewardDesc": "Zbieraj punkty za wykonane zadania. Wytrwałość przez cały tydzień daje dodatkowy bonus. Dotyczy tak samo Ciebie i dziecka.",
     "rewardEnable": "Pokazuj nagrodę",
-    "rewardEnableHint": "Pokazuj punkty i tygodniową serię w karcie Dzień.",
     "rewardPresetLabel": "Przykład",
     "rewardPresetGentle": "Łagodnie",
     "rewardPresetGentleHint": "1 punkt za zadanie, mały bonus tygodniowy (6 z 7 dni).",
@@ -2098,9 +2085,7 @@
     "rewardGoalLabel": "Cel tygodniowy",
     "rewardGoalDays_one": "{{count}} dzień",
     "rewardGoalDays_other": "{{count}} dni",
-    "rewardBonusLabel": "Bonus tygodniowy (punkty)",
-    "rewardNoteGoal_one": "Każde wykonane zadanie daje jeden punkt. Kto w tygodniu coś zrobi w {{goal}} z 7 dni, dostaje dodatkowo jeden punkt bonusowy.",
-    "rewardNoteGoal_other": "Każde wykonane zadanie daje jeden punkt. Kto w tygodniu coś zrobi w {{goal}} z 7 dni, dostaje dodatkowo punkty bonusowe: {{count}}."
+    "rewardBonusLabel": "Bonus tygodniowy (punkty)"
   },
   "reward": {
     "points_one": "{{count}} punkt",

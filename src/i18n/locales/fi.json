@@ -1888,7 +1888,6 @@
     "recurScopeOne": "Vain tämän tapaamisen",
     "recurScopeFuture": "Tämän ja kaikki tulevat",
     "recurScopeAll": "Kaikki sarjan tapaamiset",
-    "spaceLayers": "Tilat",
     "layerColorPick": "Valitse tämän kalenterin väri",
     "layerColorReset": "Palauta tilan väriin",
     "requestCalendar": "Pyydä kalenteria",
@@ -2071,24 +2070,12 @@
     }
   },
   "calendarSettings": {
-    "icsDesc": "Lataa .ics-tiedosto — Aregoland tuo tapaamiset omiksesi. Jatkuvaa synkronointia ei tapahdu.",
-    "icsPick": "Valitse tiedosto",
-    "icsExportDesc": "Lataa tapaamisesi vakiomuotoisena kalenteritiedostona — voit valita, mitkä tasot, ajanjakson ja tyypit otetaan mukaan.",
-    "icsExportPick": "Luo tiedosto",
     "spaceLayersTitle": "Tilojen tapaamiset Päivässä",
     "widgetTitle": "Aloitusnäytön widget",
-    "widgetDesc": "Valitse, mitä Päivä-widget näyttää aloitusnäytöllä — tapaamiset, tehtävät ja listat erikseen tai kaikki yhdessä. Widget piilottaa päivän menneet tapaamiset automaattisesti.",
     "widgetEvents": "Tapaamiset",
-    "widgetEventsHint": "Päivän tapaamiset ja syntymäpäivät",
     "widgetTasks": "Tehtävät",
-    "widgetTasksHint": "Itsenäiset tehtävät",
     "widgetLists": "Listat",
-    "widgetListsHint": "Tehtävät listoiltasi",
-    "widgetAndroidNote": "Tämä valinta koskee kaikkia aloitusnäytön widgetejä. Androidilla ei voi vaihtaa suoraan widgetissä — siksi asetat sen täällä.",
-    "rewardTitle": "Palkinto",
-    "rewardDesc": "Kerää pisteitä tehdyistä tehtävistä. Sinnikkyys koko viikon ajan tuo lisäksi bonuksen. Koskee sinua ja lasta samalla tavalla.",
     "rewardEnable": "Näytä palkinto",
-    "rewardEnableHint": "Näytä pisteet ja viikkoputki Päivässä.",
     "rewardPresetLabel": "Esimerkki",
     "rewardPresetGentle": "Lempeä",
     "rewardPresetGentleHint": "1 piste per tehtävä, pieni viikkobonus (6/7 päivää).",
@@ -2101,9 +2088,7 @@
     "rewardGoalLabel": "Viikkotavoite",
     "rewardGoalDays_one": "{{count}} päivä",
     "rewardGoalDays_other": "{{count}} päivää",
-    "rewardBonusLabel": "Viikkobonus (pisteet)",
-    "rewardNoteGoal_one": "Jokainen tehty tehtävä antaa yhden pisteen. Kuka saa viikon aikana jotain aikaan {{goal}} päivänä seitsemästä, saa lisäksi yhden bonuspisteen.",
-    "rewardNoteGoal_other": "Jokainen tehty tehtävä antaa yhden pisteen. Kuka saa viikon aikana jotain aikaan {{goal}} päivänä seitsemästä, saa lisäksi {{count}} bonuspistettä."
+    "rewardBonusLabel": "Viikkobonus (pisteet)"
   },
   "reward": {
     "points_one": "{{count}} piste",

@@ -1887,7 +1887,6 @@
     "recurScopeOne": "Tikai šo tikšanos",
     "recurScopeFuture": "Šo un visas turpmākās",
     "recurScopeAll": "Visas sērijas tikšanās",
-    "spaceLayers": "Mājas",
     "layerColorPick": "Izvēlēties krāsu šim kalendāram",
     "layerColorReset": "Atiestatīt uz mājas krāsu",
     "requestCalendar": "Pieprasīt kalendāru",
@@ -2070,24 +2069,12 @@
     }
   },
   "calendarSettings": {
-    "icsDesc": "Augšupielādē .ics failu — Aregoland pārņems tikšanās kā tavas paša. Nepārtraukta sinhronizācija nenotiek.",
-    "icsPick": "Izvēlēties failu",
-    "icsExportDesc": "Lejupielādē savas tikšanās kā standarta kalendāra failu — ar iespēju izvēlēties, kuri slāņi, kāds laika periods un kādi veidi tiks iekļauti.",
-    "icsExportPick": "Izveidot failu",
     "spaceLayersTitle": "Mājas tikšanās Dienā",
     "widgetTitle": "Sākuma ekrāna logrīks",
-    "widgetDesc": "Izvēlies, ko Dienas logrīks rāda sākuma ekrānā — tikšanās, uzdevumus un sarakstus atsevišķi vai visu kopā. Pagājušās dienas tikšanās logrīks pats paslēpj.",
     "widgetEvents": "Tikšanās",
-    "widgetEventsHint": "Dienas tikšanās un dzimšanas dienas",
     "widgetTasks": "Uzdevumi",
-    "widgetTasksHint": "Patstāvīgi uzdevumi",
     "widgetLists": "Saraksti",
-    "widgetListsHint": "Uzdevumi no taviem sarakstiem",
-    "widgetAndroidNote": "Šī izvēle attiecas uz visiem logrīkiem sākuma ekrānā. Android ierīcēs tieši logrīkā pārslēgt nevar — tāpēc to iestati šeit.",
-    "rewardTitle": "Balva",
-    "rewardDesc": "Krāj punktus par paveiktiem uzdevumiem. Izturība visas nedēļas garumā dod bonusu klāt. Attiecas vienādi uz tevi un uz bērnu.",
     "rewardEnable": "Rādīt balvu",
-    "rewardEnableHint": "Rādīt punktus un nedēļas sēriju sadaļā Diena.",
     "rewardPresetLabel": "Piemērs",
     "rewardPresetGentle": "Maigs",
     "rewardPresetGentleHint": "1 punkts par uzdevumu, neliels nedēļas bonuss (6 no 7 dienām).",
@@ -2100,9 +2087,7 @@
     "rewardGoalLabel": "Nedēļas mērķis",
     "rewardGoalDays_one": "{{count}} diena",
     "rewardGoalDays_other": "{{count}} dienas",
-    "rewardBonusLabel": "Nedēļas bonuss (punkti)",
-    "rewardNoteGoal_one": "Katrs izpildīts uzdevums dod vienu punktu. Kas nedēļā kaut ko paveic {{goal}} no 7 dienām, saņem vēl {{count}} bonusa punktu.",
-    "rewardNoteGoal_other": "Katrs izpildīts uzdevums dod vienu punktu. Kas nedēļā kaut ko paveic {{goal}} no 7 dienām, saņem vēl bonusa punktus: {{count}}."
+    "rewardBonusLabel": "Nedēļas bonuss (punkti)"
   },
   "reward": {
     "points_one": "{{count}} punkts",

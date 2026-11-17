@@ -1888,7 +1888,6 @@
     "recurScopeOne": "Solo questo appuntamento",
     "recurScopeFuture": "Questo e tutti i futuri",
     "recurScopeAll": "Tutti gli appuntamenti della serie",
-    "spaceLayers": "Calendari spazio",
     "layerColorPick": "Scegli un colore per questo calendario",
     "layerColorReset": "Ripristina il colore dello spazio",
     "requestCalendar": "Richiedi il calendario",
@@ -2071,24 +2070,12 @@
     }
   },
   "calendarSettings": {
-    "icsDesc": "Carica un file .ics — Aregoland acquisisce gli appuntamenti come tuoi. Non avviene alcuna sincronizzazione continua.",
-    "icsPick": "Scegli un file",
-    "icsExportDesc": "Scarica i tuoi appuntamenti come file di calendario standard — scegliendo quali livelli, quale periodo e quali tipi includere.",
-    "icsExportPick": "Crea il file",
     "spaceLayersTitle": "Appuntamenti dello spazio nella Giornata",
     "widgetTitle": "Widget della schermata Home",
-    "widgetDesc": "Scegli cosa mostra il widget Giornata nella schermata Home — appuntamenti, attività ed elenchi singolarmente o tutto insieme. Gli appuntamenti passati del giorno il widget li nasconde da solo.",
     "widgetEvents": "Appuntamenti",
-    "widgetEventsHint": "Appuntamenti e compleanni del giorno",
     "widgetTasks": "Attività",
-    "widgetTasksHint": "Attività a sé stanti",
     "widgetLists": "Elenchi",
-    "widgetListsHint": "Attività dai tuoi elenchi",
-    "widgetAndroidNote": "Questa scelta vale per tutti i widget nella schermata Home. Cambiarla direttamente nel widget non è possibile su Android — perciò la imposti qui.",
-    "rewardTitle": "Ricompensa",
-    "rewardDesc": "Raccogli punti per le attività completate. Tenere duro per tutta la settimana dà un bonus in più. Vale allo stesso modo per te e per il bambino.",
     "rewardEnable": "Mostra la ricompensa",
-    "rewardEnableHint": "Mostra i punti e la serie settimanale nella Giornata.",
     "rewardPresetLabel": "Esempio",
     "rewardPresetGentle": "Delicato",
     "rewardPresetGentleHint": "1 punto per attività, piccolo bonus settimanale (6 giorni su 7).",
@@ -2101,9 +2088,7 @@
     "rewardGoalLabel": "Obiettivo settimanale",
     "rewardGoalDays_one": "{{count}} giorno",
     "rewardGoalDays_other": "{{count}} giorni",
-    "rewardBonusLabel": "Bonus settimanale (punti)",
-    "rewardNoteGoal_one": "Ogni attività completata vale un punto. Chi in una settimana riesce a fare qualcosa in {{goal}} giorni su 7 riceve in più un punto bonus.",
-    "rewardNoteGoal_other": "Ogni attività completata vale un punto. Chi in una settimana riesce a fare qualcosa in {{goal}} giorni su 7 riceve in più {{count}} punti bonus."
+    "rewardBonusLabel": "Bonus settimanale (punti)"
   },
   "reward": {
     "points_one": "{{count}} punto",
