@@ -156,7 +156,8 @@ export function childAuditEntryId(
   aktion: string,
   timestamp: string,
 ): string {
-  return `${guardianId}|${kategorie}|${aktion}|${timestamp}`;
+  // 4456bu: the id form, the guard, who may write and the pot are the core's (part `guardianAudit`).
+  return auditAsk<string>({ q: "entryId", guardian: String(guardianId), kategorie: String(kategorie), aktion: String(aktion), timestamp: String(timestamp) });
 }
 
 // ── Schreibseite ────────────────────────────────────────────────────────────
@@ -183,7 +184,7 @@ export function recordVerifiedGuardianAction(
   aktion: string,
   timestamp: string,
 ): void {
-  if (!guardianId || !kategorie || !aktion) return;
+  if (!auditAdmits(guardianId, kategorie, aktion)) return;
   spread(auditAct({ op: "recordVerified", guardian: guardianId, kategorie, aktion, timestamp: String(timestamp) }));
 }
 
@@ -266,7 +267,7 @@ export async function acceptGuardianAuditNote(
   const text = JSON.stringify(payload);
   const check = auditAsk<{ refused?: AuditNoteRefusal; guardianId: string; fallback: string | null }>({ q: "noteCheck", me, payload: text });
   if (check.refused) return refuse(check.refused);
-  if (!isMyGuardianDevice(check.guardianId) && !wasEverVerwalter(check.guardianId)) return refuse("not-a-guardian");
+  if (!auditWriterMay(isMyGuardianDevice(check.guardianId), wasEverVerwalter(check.guardianId))) return refuse("not-a-guardian");
   const jwk = await senderKey(check, resolveKey);
   if (!jwk) return refuse("no-key");
   const out = auditAct<{ refused?: AuditNoteRefusal; inserted?: boolean; entry?: string }>({ op: "noteAccept", me, payload: text, jwk: JSON.stringify(jwk) });
@@ -311,7 +312,7 @@ export async function acceptGuardianAuditRebind(
   const text = JSON.stringify(payload);
   const check = auditAsk<{ refused?: string; guardianId: string; fallback: string | null }>({ q: "rebindCheck", me, payload: text });
   if (check.refused) return refuse(check.refused);
-  if (!isMyGuardianDevice(check.guardianId) && !wasEverVerwalter(check.guardianId)) return refuse("not-a-guardian");
+  if (!auditWriterMay(isMyGuardianDevice(check.guardianId), wasEverVerwalter(check.guardianId))) return refuse("not-a-guardian");
   const jwk = await senderKey(check, resolveKey);
   if (!jwk) return refuse("no-key");
   const out = auditAct<{ refused?: string; inserted?: string[] }>({ op: "rebindAccept", me, payload: text, jwk: JSON.stringify(jwk) });
@@ -321,6 +322,24 @@ export async function acceptGuardianAuditRebind(
 }
 
 // ── Registrierung am Verteiler ──────────────────────────────────────────────
+
+/** A guardian's action is noted only with an id, a category and an action. */
+export function auditAdmits(guardianId: string, kategorie: string, aktion: string): boolean {
+  return auditAsk<boolean>({ q: "admits", guardian: String(guardianId ?? ""), kategorie: String(kategorie ?? ""), aktion: String(aktion ?? "") });
+}
+
+/** Who may write a child's history: a guardian of it now, or one it ever had. */
+export function auditWriterMay(current: boolean, former: boolean): boolean {
+  return auditAsk<boolean>({ q: "writerMay", current: !!current, former: !!former });
+}
+
+/** The pot id and time of a history entry. */
+export function childAuditPotId(e: ChildGuardianAuditEntry): string {
+  return auditAsk<string>({ q: "potId", entry: e ?? null });
+}
+export function childAuditPotAt(e: ChildGuardianAuditEntry): string {
+  return auditAsk<string>({ q: "potAt", entry: e ?? null });
+}
 
 let wired = false;
 
@@ -336,8 +355,8 @@ export function initChildGuardianAuditSync(): void {
   registerJsonArrayPot<ChildGuardianAuditEntry>({
     pot: POT_CHILD_AUDIT,
     storageKey: CHILD_GUARDIAN_AUDIT_KEY,
-    idOf: (e) => String(e.id ?? ""),
-    updatedAtOf: (e) => e.zeitstempel ?? "",
+    idOf: (e) => childAuditPotId(e),
+    updatedAtOf: (e) => childAuditPotAt(e),
     changeEvents: [CHILD_AUDIT_UPDATED_EVENT],
     accept: (e) => auditAsk<boolean>({ q: "childValid", entry: JSON.stringify(e ?? null) }),
   });

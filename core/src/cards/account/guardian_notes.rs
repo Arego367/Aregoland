@@ -33,8 +33,21 @@ use crate::viewmodel::{Context, CoreError};
 
 use super::guardian_relay;
 
+/// The longest id the guardian queue takes (`MAX_ID_LEN` of `parent-inbox.ts`).
+const BITTE_ID_MAX: usize = 64;
+
 #[derive(Debug, Clone)]
 pub enum Query {
+    /// Does an id fit the guardian queue (4456bu)?
+    BitteFits { id: String },
+    /// What one contact ask comes to (`f`: deviceId, displayName, alId, sent, waits).
+    BittePlan { f: Value },
+    /// An ask's id.
+    BitteId { device: String },
+    /// The asks already answered: approved, or a contact already (`contacts`: their ids).
+    BitteAnswered { contacts: Vec<String>, norm: HashMap<String, Option<String>> },
+    /// A child's key: the contact's when it holds one, else the learned one (both JSON text or absent).
+    ChildKey { contact: Option<String>, learned: Option<String> },
     /// The guardian ids this device witnessed for a child (4456bt): itself, its
     /// own devices, the family round's and the consented ones under the child
     /// (`keys[0]`) and its proven aliases.
@@ -118,6 +131,11 @@ impl Query {
                     })
                     .collect::<Result<_, String>>()?,
             },
+            "bitteFits" => Query::BitteFits { id: m.string("id")? },
+            "bittePlan" => Query::BittePlan { f: m.required("f")? },
+            "bitteId" => Query::BitteId { device: m.string("device")? },
+            "bitteAnswered" => Query::BitteAnswered { contacts: m.strings("contacts")?, norm: norm(&mut m)? },
+            "childKey" => Query::ChildKey { contact: m.opt_string("contact")?, learned: m.opt_string("learned")? },
             "witnessed" => Query::Witnessed { f: m.required("f")? },
             "claimCandidates" => Query::ClaimCandidates { claimed: m.list("claimed")? },
             "split" => Query::Split { known: m.strings("known")?, server: m.required("server")? },
@@ -369,6 +387,41 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
             let mut list: Vec<String> = entries.iter().map(|(k, a, t)| format!("{k}.{a}@{t}")).collect();
             js_sort(&mut list);
             json!(list.join("|"))
+        }
+        Query::BitteFits { id } => json!(!id.is_empty() && id.encode_utf16().count() <= BITTE_ID_MAX),
+        Query::BittePlan { f } => {
+            let device: Vec<u16> = f.get("deviceId").and_then(Value::as_str).unwrap_or("").encode_utf16().collect();
+            let sent = f.get("sent").and_then(Value::as_str).unwrap_or("");
+            let waits = f.get("waits").and_then(Value::as_bool) == Some(true);
+            let name = match f.get("displayName") {
+                None | Some(Value::Null) => String::new(),
+                Some(v) => crate::js::js_string(v),
+            };
+            let mut bitte = Jv::obj();
+            bitte.set("kind", Jv::s("contact"));
+            bitte.set("deviceId", Jv::Str(device.clone()));
+            bitte.set("displayName", Jv::s(&name));
+            if let Some(al) = f.get("alId").and_then(Value::as_str).filter(|a| !a.is_empty()) {
+                bitte.set("alId", Jv::s(al));
+            }
+            let mut payload = Jv::obj();
+            payload.set("t", Jv::s("contact_scan_request"));
+            payload.set("from_device_id", Jv::Str(device[..device.len().min(BITTE_ID_MAX)].to_vec()));
+            json!({ "record": waits || sent == "silent", "relayless": sent == "silent", "payload": Jv::Obj(payload).text(), "bitte": Jv::Obj(bitte).text() })
+        }
+        Query::BitteId { device } => json!(format!("contact:{device}")),
+        Query::BitteAnswered { contacts, norm } => {
+            let approved = super::guardian_lock::approved_texts(cx);
+            let ids: Vec<String> = bitten(cx, &norm)
+                .iter()
+                .filter_map(|b| b.get("deviceId").and_then(Jv::as_str).map(lossy))
+                .filter(|d| approved.contains(d) || contacts.contains(d))
+                .collect();
+            json!(ids)
+        }
+        Query::ChildKey { contact, learned } => {
+            let parse = |t: Option<String>| t.and_then(|t| Jv::parse(&t)).filter(Jv::truthy);
+            parse(contact).or_else(|| learned.and_then(|t| Jv::parse(&t))).map_or(Value::Null, |k| json!(k.text()))
         }
         Query::Witnessed { f } => {
             let text = |v: Option<&Value>| v.and_then(Value::as_str).unwrap_or("").to_string();

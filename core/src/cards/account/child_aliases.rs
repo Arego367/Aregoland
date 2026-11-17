@@ -36,6 +36,11 @@ const MAX_ENTRIES: usize = 150;
 
 #[derive(Debug, Clone)]
 pub enum Query {
+    /// TS `childAliasMap` (4456bu): each text child id once, its aliases (with
+    /// its group and AL-ID unless `plain`), as JSON text.
+    AliasMap { rows: Vec<Value>, plain: bool },
+    /// TS `rawChildRows`: the server's rows with a text child id, as JSON text.
+    RawRows { raw: Value },
     /// The first of `aliases` under which a value stands (`held`), or null (4456bt).
     FirstWithValue { aliases: Vec<String>, held: Vec<String> },
     /// A cloud notice's id: the given one, else `cloud_<now in base 36>_<rand>`.
@@ -72,6 +77,8 @@ impl Query {
             "memory" => Query::Memory,
             "memoryItems" => Query::MemoryItems { ids: m.strings("ids")? },
             "cloudChildren" => Query::CloudChildren,
+            "aliasMap" => Query::AliasMap { rows: m.list("rows")?, plain: m.bool("plain")? },
+            "rawRows" => Query::RawRows { raw: m.opt_value("raw")?.unwrap_or(Value::Null) },
             "firstWithValue" => Query::FirstWithValue { aliases: m.strings("aliases")?, held: m.strings("held")? },
             "cloudId" => Query::CloudId { given: m.opt_string("given")?, now: m.number("now")?, rand: m.string("rand")? },
             "cloudLog" => Query::CloudLog { self_determined: m.strings("selfDetermined")? },
@@ -510,6 +517,37 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
                 }
             }
             json!(out)
+        }
+        Query::AliasMap { rows, plain } => {
+            let mut out = JsObject::new();
+            for r in &rows {
+                let Some(child) = r.get("childId").and_then(Value::as_str) else { continue };
+                if out.contains(child) {
+                    continue;
+                }
+                // `typeof hint.groupId === "string"` — only a text is handed on.
+                let text = |k: &str| if plain { None } else { r.get(k).and_then(Value::as_str) };
+                let list = aliases(cx, child, text("groupId"), text("alId"));
+                out.set(child, Jv::Arr(list.iter().map(|a| Jv::s(a)).collect()));
+            }
+            json!(Jv::Obj(out).text())
+        }
+        Query::RawRows { raw } => {
+            let mut out = Vec::new();
+            for r in raw.as_array().into_iter().flatten() {
+                let Some(child) = r.get("child_id").and_then(Value::as_str).filter(|c| !c.is_empty()) else { continue };
+                let mut o = JsObject::new();
+                o.set("childId", Jv::s(child));
+                // `group_id` / `al_id` as they stand; absent ones stay out, as `undefined` does.
+                if let Some(g) = r.get("group_id") {
+                    o.set("groupId", Jv::from_value(g));
+                }
+                if let Some(a) = r.get("al_id") {
+                    o.set("alId", Jv::from_value(a));
+                }
+                out.push(Jv::Obj(o));
+            }
+            json!(Jv::Arr(out).text())
         }
         Query::FirstWithValue { aliases, held } => aliases.into_iter().find(|a| held.contains(a)).map_or(Value::Null, Value::String),
         Query::CloudId { given, now, rand } => json!(given.unwrap_or_else(|| format!("cloud_{}_{}", base36(now), rand))),

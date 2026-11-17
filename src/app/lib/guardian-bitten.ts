@@ -92,7 +92,8 @@ export function bittenSaved(r: SaveAnswer): boolean {
 
 /** The identity of a Bitte — one per person. */
 export function guardianBitteId(b: Pick<ContactBitte, "kind" | "deviceId">): string {
-  return `contact:${b.deviceId}`;
+  // 4456bu: the id form is the core's.
+  return notesAsk<string>({ q: "bitteId", device: String(b.deviceId) });
 }
 
 // (3900t: `parse` runs in the core.)

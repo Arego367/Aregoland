@@ -1,0 +1,11 @@
+--- a/core/src/cards/account/guardian_notes.rs
++++ b/core/src/cards/account/guardian_notes.rs
+@@ -406,7 +406,7 @@
+             }
+             let mut payload = Jv::obj();
+             payload.set("t", Jv::s("contact_scan_request"));
+-            payload.set("from_device_id", Jv::Str(device[..device.len().min(BITTE_ID_MAX)].to_vec()));
++            payload.set("from_device_id", Jv::Str(device.clone())); // mutant 4456bu: the payload carries the whole id
+             json!({ "record": waits || sent == "silent", "relayless": sent == "silent", "payload": Jv::Obj(payload).text(), "bitte": Jv::Obj(bitte).text() })
+         }
+         Query::BitteId { device } => json!(format!("contact:{device}")),

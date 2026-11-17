@@ -45,6 +45,15 @@ const MAX_GUARDIAN: usize = 200;
 
 #[derive(Debug, Clone)]
 pub enum Query {
+    /// A history entry's id `<guardian>|<category>|<action>|<time>` (4456bu).
+    EntryId { guardian: String, kategorie: String, aktion: String, timestamp: String },
+    /// An action is noted only with an id, a category and an action.
+    Admits { guardian: String, kategorie: String, aktion: String },
+    /// Who may write a child's history: a guardian of it now, or one it ever had.
+    WriterMay { current: bool, former: bool },
+    /// The pot id (`String(id ?? "")`) and time (`zeitstempel ?? ""`) of an entry.
+    PotId { entry: Value },
+    PotAt { entry: Value },
     /// TS `loadChildGuardianAudit`, as JSON text.
     ChildLog,
     /// TS `loadChildGuardianAuditNewestFirst`, as JSON text.
@@ -89,6 +98,11 @@ impl Query {
             "noteCheck" => Query::NoteCheck { me: m.string("me")?, payload: m.string("payload")? },
             "rebindCheck" => Query::RebindCheck { me: m.string("me")?, payload: m.string("payload")? },
             "labelKey" => Query::LabelKey { kategorie: m.string("kategorie")?, aktion: m.string("aktion")? },
+            "entryId" => Query::EntryId { guardian: m.string("guardian")?, kategorie: m.string("kategorie")?, aktion: m.string("aktion")?, timestamp: m.string("timestamp")? },
+            "admits" => Query::Admits { guardian: m.string("guardian")?, kategorie: m.string("kategorie")?, aktion: m.string("aktion")? },
+            "writerMay" => Query::WriterMay { current: m.bool("current")?, former: m.bool("former")? },
+            "potId" => Query::PotId { entry: m.required("entry")? },
+            "potAt" => Query::PotAt { entry: m.required("entry")? },
             "childValid" => Query::ChildValid { entry: m.string("entry")? },
             other => return Err(format!("guardian audit question: unknown variant `{other}`")),
         })
@@ -476,6 +490,17 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
             }
         }
         Query::LabelKey { kategorie, aktion } => json!(label_key(&kategorie, &aktion)),
+        Query::EntryId { guardian, kategorie, aktion, timestamp } => json!(format!("{guardian}|{kategorie}|{aktion}|{timestamp}")),
+        Query::Admits { guardian, kategorie, aktion } => json!(!guardian.is_empty() && !kategorie.is_empty() && !aktion.is_empty()),
+        Query::WriterMay { current, former } => json!(current || former),
+        Query::PotId { entry } => json!(match entry.get("id") {
+            None | Some(Value::Null) => String::new(),
+            Some(v) => crate::js::js_string(v),
+        }),
+        Query::PotAt { entry } => match entry.get("zeitstempel") {
+            None | Some(Value::Null) => json!(""),
+            Some(v) => v.clone(),
+        },
         Query::ChildValid { entry } => json!(Jv::parse(&entry).is_some_and(|e| child_valid(&e))),
     })
 }

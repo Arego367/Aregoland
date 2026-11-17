@@ -340,6 +340,11 @@ fn max_call(io: &Io, child_loose: bool) -> Value {
 }
 
 /// TS `loadVerwalterApproved`: the texts of a stored list.
+/// The approved contacts as texts (4456bu: the asks already answered).
+pub(crate) fn approved_texts(cx: &Context) -> Vec<String> {
+    approved(&Io::new(cx)).iter().map(|s| lossy(s)).collect()
+}
+
 fn approved(io: &Io) -> Vec<U16> {
     let Some(raw) = io.get(&keys::AREGOLAND_GUARDIAN_APPROVED).filter(|r| !r.is_empty()) else { return Vec::new() };
     match Jv::parse(&raw) {

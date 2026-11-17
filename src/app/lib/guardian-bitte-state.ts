@@ -18,7 +18,7 @@ import { loadContacts } from "@/app/auth/contacts";
 import { normalizeAlId } from "@/app/auth/identity";
 import { loadVerwalterApproved } from "@/app/lib/child-lock";
 import { currentGuardianRelay, flushGuardianRelayOutbox, loadGuardianRelays } from "@/app/lib/guardian-relay-outbox";
-import { actCard, CoreCard } from "@/app/lib/core/app-core";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import {
   MAX_ID_LEN,
   guardianRelayWaits,
@@ -49,14 +49,20 @@ export type GuardianBitteSign = Extract<SendingState, "in-delivery" | "delivered
  * Records the Bitte after the request was queued. What the queue refused is not
  * recorded — then the reason stands at the door, as before (2158).
  */
-function record(
-  sent: GuardianRelaySent,
-  payload: Record<string, unknown>,
-  bitte: Omit<ContactBitte, "relayId" | "askedAt">,
-): void {
-  if (!guardianRelayWaits(sent) && sent !== "silent") return;
-  const relayId = sent === "silent" ? "" : (currentGuardianRelay(payload)?.relayId ?? "");
-  addGuardianBitte({ ...bitte, relayId, askedAt: Date.now() });
+/** What one contact ask comes to: whether it is kept as an ask (waiting or silent), without a relay id when silent, its relay payload and its entry. */
+export function bittePlan(f: { deviceId: string; displayName: unknown; alId: string | null; sent: string; waits: boolean }): {
+  record: boolean;
+  relayless: boolean;
+  payload: Record<string, unknown>;
+  bitte: Omit<ContactBitte, "relayId" | "askedAt">;
+} {
+  // 4456bu: the ask's rules are the core's (card 2, part `guardianNotes`).
+  const out = notesAsk<{ record: boolean; relayless: boolean; payload: string; bitte: string }>({ q: "bittePlan", f });
+  return { record: out.record, relayless: out.relayless, payload: JSON.parse(out.payload), bitte: JSON.parse(out.bitte) };
+}
+
+function notesAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { guardianNotes: question });
 }
 
 /**
@@ -66,7 +72,10 @@ function record(
  * waiting after the child took it back. No real device or space id is that
  * long; such a value comes from a forged QR, and it is refused, not cut.
  */
-const fitsQueue = (id: string): boolean => !!id && id.length <= MAX_ID_LEN;
+/** Does an id fit the guardian queue (non-empty, at most `MAX_ID_LEN`)? */
+export function bitteFits(id: string): boolean {
+  return notesAsk<boolean>({ q: "bitteFits", id: String(id ?? "") });
+}
 
 /** A contact scanned on the spot, asked of the guardians. */
 export function askGuardiansForContact(req: {
@@ -75,21 +84,15 @@ export function askGuardiansForContact(req: {
   fromPublicKeyJwk?: JsonWebKey;
   alId?: string;
 }): GuardianRelaySent {
-  if (!fitsQueue(req.fromDeviceId)) return "refused";
+  if (!bitteFits(req.fromDeviceId)) return "refused";
   // 2786e: the AL-ID comes from the scanned QR — kept only in the shape an
   // AL-ID has, else not at all (the row then shows the name alone).
   const alId = normalizeAlId(req.alId);
   const sent = requestContactApproval(req);
-  record(
-    sent,
-    { t: "contact_scan_request", from_device_id: req.fromDeviceId.slice(0, MAX_ID_LEN) },
-    {
-      kind: "contact",
-      deviceId: req.fromDeviceId,
-      displayName: String(req.fromDisplayName ?? ""),
-      ...(alId ? { alId } : {}),
-    },
-  );
+  const plan = bittePlan({ deviceId: req.fromDeviceId, displayName: req.fromDisplayName, alId, sent, waits: guardianRelayWaits(sent) });
+  if (!plan.record) return sent;
+  const relayId = plan.relayless ? "" : (currentGuardianRelay(plan.payload)?.relayId ?? "");
+  addGuardianBitte({ ...plan.bitte, relayId, askedAt: Date.now() });
   return sent;
 }
 
@@ -101,8 +104,9 @@ export function askGuardiansForContact(req: {
  * goes — the thing itself took its place (0.1.73): the person stands in
  * Menschen.
  */
-function answered(b: ContactBitte): boolean {
-  return loadVerwalterApproved().includes(b.deviceId) || loadContacts().some((c) => c.deviceId === b.deviceId);
+/** The asks already answered: the contact approved, or already a contact (`contacts`: their device ids). */
+export function bitteAnsweredIds(contacts: readonly string[]): string[] {
+  return notesAsk<string[]>({ q: "bitteAnswered", contacts: [...contacts], norm: bittenAlIdNorm() });
 }
 
 export interface OpenGuardianBitte {
@@ -118,7 +122,7 @@ export function openGuardianBitten(): OpenGuardianBitte[] {
   // 3900t: the core walks the requests and asks the relay store itself; who has
   // been answered is read here (approved list, contacts).
   const norm = bittenAlIdNorm();
-  const answeredIds = loadGuardianBitten().filter(answered).map((b) => b.deviceId);
+  const answeredIds = bitteAnsweredIds(loadContacts().map((c) => c.deviceId));
   type Out = { open: { bitte: string; sign: GuardianBitteSign }[]; saved: Parameters<typeof bittenSaved>[0] };
   const ask = () => actCard<Out>(CoreCard.Account, { guardianNotes: { op: "open", answered: answeredIds, norm } });
   let out: Out;

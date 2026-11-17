@@ -21,6 +21,7 @@ import { loadIdentity } from '@/app/auth/identity';
 import i18n from '@/i18n/i18n';
 import { readLocal, localKey } from "@/app/lib/local-store";
 import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
  *  fragt genau ueber diesen Schluessel ab (`0 App Module.md` 0.48). Darum als
@@ -252,20 +253,13 @@ export function childAliasMap(
   rows: ReadonlyArray<{ childId: string; groupId?: string | null; alId?: string | null }>,
   plain = false,
 ): Record<string, string[]> {
-  const out: Record<string, string[]> = {};
-  for (const r of rows) {
-    if (typeof r.childId !== 'string' || r.childId in out) continue;
-    out[r.childId] = plain ? childDeviceAliases(r.childId) : childDeviceAliases(r.childId, { groupId: r.groupId, alId: r.alId });
-  }
-  return out;
+  // 4456bu: the map and the raw rows are the core's (card 2, part `childAliases`).
+  return JSON.parse(queryCard<string>(CoreCard.Account, { childAliases: { q: "aliasMap", rows: [...rows], plain } })) as Record<string, string[]>;
 }
 
 /** The server rows as {@link childAliasMap} takes them (`child_id`, `group_id`, `al_id`). */
 export function rawChildRows(rawList: unknown): Array<{ childId: string; groupId?: string | null; alId?: string | null }> {
-  if (!Array.isArray(rawList)) return [];
-  return (rawList as RawLinkedChild[])
-    .filter((r) => !!r && typeof r.child_id === 'string' && !!r.child_id)
-    .map((r) => ({ childId: r.child_id as string, groupId: r.group_id, alId: r.al_id }));
+  return JSON.parse(queryCard<string>(CoreCard.Account, { childAliases: { q: "rawRows", raw: rawList ?? null } })) as Array<{ childId: string; groupId?: string | null; alId?: string | null }>;
 }
 
 /** Cached `linked_children`-Liste (roh gelesen). Leer wenn nichts gecacht oder Kind-Konto. */
@@ -354,6 +348,13 @@ export function getChildDisplayName(childId: string): string {
  */
 export function getChildPublicKey(childId: string): JsonWebKey | null {
   const contact = loadContacts().find((x) => x.deviceId === childId);
-  if (contact?.publicKeyJwk) return contact.publicKeyJwk;
-  return getLearnedIdentityKey(childId);
+  return childKeyPick(contact?.publicKeyJwk ?? null, getLearnedIdentityKey(childId));
+}
+
+/** A child's key: the contact's when it holds one, else the learned one. */
+export function childKeyPick(contactKey: JsonWebKey | null, learnedKey: JsonWebKey | null): JsonWebKey | null {
+  const out = queryCard<string | null>(CoreCard.Account, {
+    guardianNotes: { q: "childKey", ...(contactKey ? { contact: JSON.stringify(contactKey) } : {}), ...(learnedKey ? { learned: JSON.stringify(learnedKey) } : {}) },
+  });
+  return out === null ? null : (JSON.parse(out) as JsonWebKey);
 }
