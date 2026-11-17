@@ -3,7 +3,7 @@
 // The iPhone's calls.accept went red 26.10. with „kein Anruf-Push an den
 // Server gegangen (20 s gewartet)" and nothing else: between opening the chat
 // and the ring push the call start has several ways out (line locked, calls
-// off, absence dialog, reception down, all targets refusing, already dialling,
+// off — gone with 4703f, absence dialog, reception down, all targets refusing, already dialling,
 // no identity, nothing to wake) and the pending call in App can go stale —
 // each was silent. Now each writes „Anruf nicht gestartet: <why>" into the call
 // diagnostics, and the rung step's red carries that trail.
@@ -40,7 +40,8 @@ for (let i = 0; i < before.length; i++) {
   const near = before.slice(Math.max(0, i - 4), i).join("\n");
   ok(near.includes("held("), `T1 way out at initiateCall line ${i + 1} writes held()`);
 }
-ok(returns >= 6, `T1 the ways out were found (${returns})`);
+// 4703f removed the „calls off" way out with the call switch — five remain.
+ok(returns >= 5, `T1 the ways out were found (${returns})`);
 
 const ring = chat.slice(ringAt, chat.indexOf("for (const tgt of targets)", ringAt));
 ok(/held\(!how \?/.test(ring), "T2 no wake rule or no target is named");
