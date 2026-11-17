@@ -1014,8 +1014,6 @@
     "appSettings": "Ustawienia aplikacji",
     "appearanceSection": "Wygląd",
     "desktopUpdate": {
-      "title": "Aktualizacja aplikacji",
-      "intro": "Utrzymuje aplikację na komputerze w najnowszej wersji. Aktualizacje są podpisane — sfałszowane wersje są odrzucane.",
       "versionLabel": "Zainstalowana wersja",
       "versionUnknown": "nieznana",
       "check": "Szukaj aktualizacji",
@@ -1026,10 +1024,7 @@
       "installing": "Trwa instalacja …",
       "checkError": "Nie udało się teraz sprawdzić aktualizacji. Sprawdź swoje połączenie z internetem.",
       "autoCheck": "Automatycznie szukaj aktualizacji",
-      "autoCheckDesc": "Sprawdza w tle przy uruchamianiu i powiadamia, gdy dostępna jest nowa wersja.",
-      "autoInstall": "Instaluj aktualizacje w pełni automatycznie",
-      "autoInstallDesc": "Pobiera znalezione aktualizacje bez pytania, instaluje je i uruchamia aplikację ponownie.",
-      "uacHint": "Podczas instalacji system Windows raz zapyta «Czy chcesz zezwolić tej aplikacji na wprowadzanie zmian?» — to normalne."
+      "autoInstall": "Instaluj aktualizacje w pełni automatycznie"
     },
     "callDiagnostics": {
       "title": "Diagnostyka połączeń",
@@ -1174,7 +1169,6 @@
     "deleteProfileBtn": "Usuń",
     "localDeleteBtn": "Wyczyść",
     "startScreen": "Ekran startowy",
-    "startScreenDesc": "Określa, który widok jest wyświetlany jako pierwszy po uruchomieniu aplikacji.",
     "dashboardDefault": "Panel główny (domyślny)",
     "appearance": "Wygląd",
     "appearanceSystem": "Jak w urządzeniu",
@@ -1303,7 +1297,6 @@
     "themeColorGreen": "Zielony",
     "themeColorWarm": "Ciepły",
     "language": "Język",
-    "languageDesc": "W jakim języku wyświetlana jest aplikacja. Dotyczy tego urządzenia.",
     "contactRequestPolicySyncFailed": "Nie udało się zapisać — spróbuj ponownie za chwilę",
     "rejectTemplateDefaultBadge": "Domyślny",
     "rejectTemplateAdd": "Dodaj szablon",
@@ -1363,19 +1356,12 @@
     "lastName": "Last name",
     "nickname": "Nickname",
     "storageLimit": {
-      "title": "Limit pamięci",
-      "intro": "Wpisz, ile miejsca Aregoland może maksymalnie zajmować na tym urządzeniu. Gdy zaczyna brakować miejsca, aplikacja ostrzega i przestaje zapisywać nowe duże pliki multimedialne (zdjęcia, filmy) podwójnie na tym urządzeniu.",
       "unlimited": "Bez ograniczeń",
       "unit": "GB",
       "fieldAria": "Maksymalne miejsce w gigabajtach",
-      "fieldHint": "Zostaw puste = bez ograniczeń (domyślnie).",
-      "usageOfLimit": "Zajęto {{used}} z {{limit}}",
-      "usageUnlimited": "Zajęto {{used}}",
       "usageUnknown": "Trwa ustalanie zajętości …",
-      "quotaNote": "Twoje urządzenie przydziela Aregoland najwyżej {{quota}}.",
       "warnBox": "Twój limit pamięci jest prawie osiągnięty. Nowe duże pliki multimedialne nie są już zapisywane podwójnie na tym urządzeniu — pozostają zabezpieczone w Twojej chmurze i są wczytywane w razie potrzeby.",
-      "warnToast": "Limit pamięci prawie osiągnięty — nowe duże pliki multimedialne nie są już zapisywane podwójnie lokalnie.",
-      "note": "Nic nie jest usuwane. Dotyczy to tylko dodatkowych lokalnych kopii plików, które i tak znajdują się w Twojej chmurze."
+      "warnToast": "Limit pamięci prawie osiągnięty — nowe duże pliki multimedialne nie są już zapisywane podwójnie lokalnie."
     },
     "storageChats": "Czaty i wiadomości",
     "storageProfile": "Dane profilu",
@@ -1729,14 +1715,9 @@
     "nestManualFailed_other": "Nie udało się umieścić plików w Nest ({{count}}: {{names}}) — na tym urządzeniu zabrakło miejsca albo nie udało się ich odczytać. Spróbuj ponownie."
   },
   "startScreen": {
-    "tilesTitle": "Kafelki pulpitu",
-    "tilesDesc": "Określ, które kafelki mają być widoczne na pulpicie i w jakiej kolejności. Przełącznik ustawia widoczny/ukryty, uchwyt do przeciągania zmienia kolejność.",
     "tilesReset": "Przywróć domyślne",
-    "weatherTitle": "Wyświetlanie pogody",
-    "weatherDesc": "Określ, które wartości pogodowe chcesz widzieć i w jakiej kolejności. Przełącznik ustawia widoczny/ukryty, uchwyt do przeciągania zmienia kolejność.",
     "weatherReset": "Przywróć domyślne",
     "weatherHeaderHoursTitle": "Podgląd w nagłówku",
-    "weatherHeaderHoursDesc": "Obok wyświetlania pogody u góry strony głównej może pojawić się mały podgląd nadchodzących godzin. Tutaj wybierasz, ile godzin — albo «Wyłączone», jeśli żadnych nie chcesz.",
     "weatherHeaderHoursOff": "Wyłączone",
     "weatherHeaderHoursValue_one": "{{count}} godzina",
     "weatherHeaderHoursValue_other": "{{count}} godzin",

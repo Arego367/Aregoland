@@ -1015,8 +1015,6 @@
     "appSettings": "Impostazioni app",
     "appearanceSection": "Aspetto",
     "desktopUpdate": {
-      "title": "Aggiornamento dell'app",
-      "intro": "Mantiene aggiornata l'app desktop. Gli aggiornamenti sono firmati — le versioni falsificate vengono rifiutate.",
       "versionLabel": "Versione installata",
       "versionUnknown": "sconosciuta",
       "check": "Cerca aggiornamenti",
@@ -1027,10 +1025,7 @@
       "installing": "Installazione in corso …",
       "checkError": "Non è stato possibile cercare aggiornamenti al momento. Controlla la tua connessione a Internet.",
       "autoCheck": "Cerca aggiornamenti automaticamente",
-      "autoCheckDesc": "Controlla in background all'avvio e avvisa quando è pronta una nuova versione.",
-      "autoInstall": "Installa gli aggiornamenti in modo totalmente automatico",
-      "autoInstallDesc": "Scarica e installa gli aggiornamenti trovati senza chiedere e riavvia l'app.",
-      "uacHint": "Durante l'installazione, Windows chiede una volta «Vuoi consentire a questa app di apportare modifiche?» — è normale."
+      "autoInstall": "Installa gli aggiornamenti in modo totalmente automatico"
     },
     "callDiagnostics": {
       "title": "Diagnostica delle chiamate",
@@ -1175,7 +1170,6 @@
     "deleteProfileBtn": "Elimina",
     "localDeleteBtn": "Svuota",
     "startScreen": "Schermata iniziale",
-    "startScreenDesc": "Definisce quale vista viene mostrata per prima all'avvio dell'app.",
     "dashboardDefault": "Dashboard (predefinito)",
     "appearance": "Aspetto",
     "appearanceSystem": "Come il dispositivo",
@@ -1304,7 +1298,6 @@
     "themeColorGreen": "Verde",
     "themeColorWarm": "Caldo",
     "language": "Lingua",
-    "languageDesc": "In quale lingua è mostrata l'app. Vale per questo dispositivo.",
     "contactRequestPolicySyncFailed": "Non è stato possibile salvare — riprova tra poco",
     "rejectTemplateDefaultBadge": "Predefinito",
     "rejectTemplateAdd": "Aggiungi un modello",
@@ -1364,19 +1357,12 @@
     "lastName": "Cognome",
     "nickname": "Soprannome",
     "storageLimit": {
-      "title": "Limite di memoria",
-      "intro": "Stabilisci quanto spazio Aregoland può occupare al massimo su questo dispositivo. Quando lo spazio si riduce, l'app avvisa e non salva più in doppia copia i nuovi media grandi (foto, video) su questo dispositivo.",
       "unlimited": "Illimitato",
       "unit": "GB",
       "fieldAria": "Spazio massimo in gigabyte",
-      "fieldHint": "Lascia vuoto = Illimitato (predefinito).",
-      "usageOfLimit": "{{used}} di {{limit}} occupato",
-      "usageUnlimited": "{{used}} occupato",
       "usageUnknown": "Calcolo dell'occupazione …",
-      "quotaNote": "Il tuo dispositivo concede ad Aregoland al massimo {{quota}}.",
       "warnBox": "Il tuo limite di memoria è quasi raggiunto. I nuovi media grandi non vengono più salvati in doppia copia su questo dispositivo — restano salvati nel tuo cloud e vengono caricati all'occorrenza.",
-      "warnToast": "Limite di memoria quasi raggiunto — i nuovi media grandi non vengono più salvati in doppia copia in locale.",
-      "note": "Non viene eliminato niente. Sono interessate solo le copie locali aggiuntive di file che sono comunque nel tuo cloud."
+      "warnToast": "Limite di memoria quasi raggiunto — i nuovi media grandi non vengono più salvati in doppia copia in locale."
     },
     "storageChats": "Chat e messaggi",
     "storageProfile": "Dati del profilo",
@@ -1732,14 +1718,9 @@
     "nestManualFailed_other": "Non è stato possibile mettere {{count}} file nel Nest ({{names}}) — su questo dispositivo non c’era spazio oppure non è stato possibile leggerli. Riprova."
   },
   "startScreen": {
-    "tilesTitle": "Riquadri della dashboard",
-    "tilesDesc": "Stabilisci quali riquadri vengono mostrati sulla dashboard e in che ordine. L'interruttore imposta visibile/nascosto, la maniglia per trascinare cambia l'ordine.",
     "tilesReset": "Ripristina i valori predefiniti",
-    "weatherTitle": "Visualizzazione meteo",
-    "weatherDesc": "Stabilisci quali valori meteo vuoi vedere e in che ordine. L'interruttore imposta visibile/nascosto, la maniglia per trascinare cambia l'ordine.",
     "weatherReset": "Ripristina i valori predefiniti",
     "weatherHeaderHoursTitle": "Anteprima in alto",
-    "weatherHeaderHoursDesc": "Accanto alla visualizzazione meteo in alto nella schermata iniziale può esserci una piccola anteprima delle prossime ore. Qui scegli quante ore – oppure «Spento», se non ne vuoi.",
     "weatherHeaderHoursOff": "Spento",
     "weatherHeaderHoursValue_one": "{{count}} ora",
     "weatherHeaderHoursValue_other": "{{count}} ore",

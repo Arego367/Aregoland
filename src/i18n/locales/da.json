@@ -1014,8 +1014,6 @@
     "appSettings": "App-indstillinger",
     "appearanceSection": "Udseende",
     "desktopUpdate": {
-      "title": "App-opdatering",
-      "intro": "Holder Desktop-appen opdateret. Opdateringer er signerede — forfalskede versioner bliver afvist.",
       "versionLabel": "Installeret version",
       "versionUnknown": "ukendt",
       "check": "Søg efter opdateringer",
@@ -1026,10 +1024,7 @@
       "installing": "Installerer …",
       "checkError": "Kunne ikke søge efter opdateringer lige nu. Tjek din internetforbindelse.",
       "autoCheck": "Søg automatisk efter opdateringer",
-      "autoCheckDesc": "Tjekker i baggrunden ved start og gør opmærksom på det, når en ny version er klar.",
-      "autoInstall": "Installer opdateringer helt automatisk",
-      "autoInstallDesc": "Henter fundne opdateringer uden at spørge, installerer dem og genstarter appen.",
-      "uacHint": "Under installationen spørger Windows én gang «Vil du tillade, at denne app foretager ændringer?» — det er normalt."
+      "autoInstall": "Installer opdateringer helt automatisk"
     },
     "callDiagnostics": {
       "title": "Opkalds-diagnose",
@@ -1174,7 +1169,6 @@
     "deleteProfileBtn": "Slet",
     "localDeleteBtn": "Ryd",
     "startScreen": "Startskærm",
-    "startScreenDesc": "Bestemmer hvilken visning der vises først, når appen startes.",
     "dashboardDefault": "Dashboard (standard)",
     "appearance": "Udseende",
     "appearanceSystem": "Som enheden",
@@ -1303,7 +1297,6 @@
     "themeColorGreen": "Grøn",
     "themeColorWarm": "Varm",
     "language": "Sprog",
-    "languageDesc": "På hvilket sprog appen vises. Gælder for denne enhed.",
     "contactRequestPolicySyncFailed": "Kunne ikke gemmes — prøv venligst igen om lidt",
     "rejectTemplateDefaultBadge": "Standard",
     "rejectTemplateAdd": "Tilføj skabelon",
@@ -1363,19 +1356,12 @@
     "lastName": "Last name",
     "nickname": "Nickname",
     "storageLimit": {
-      "title": "Lagerplads-grænse",
-      "intro": "Bestem, hvor meget plads Aregoland højst må bruge på denne enhed. Bliver det trangt, advarer appen og gemmer ikke længere nye store medier (fotos, videoer) dobbelt på denne enhed.",
       "unlimited": "Ubegrænset",
       "unit": "GB",
       "fieldAria": "Maksimal plads i gigabyte",
-      "fieldHint": "Lad stå tomt = Ubegrænset (standard).",
-      "usageOfLimit": "{{used}} af {{limit}} brugt",
-      "usageUnlimited": "{{used}} brugt",
       "usageUnknown": "Forbrug beregnes …",
-      "quotaNote": "Din enhed giver Aregoland højst {{quota}}.",
       "warnBox": "Din lagerplads-grænse er næsten nået. Nye store medier gemmes ikke længere dobbelt på denne enhed — de forbliver sikret i din sky og hentes ved behov.",
-      "warnToast": "Lagerplads-grænse næsten nået — nye store medier gemmes ikke længere dobbelt lokalt.",
-      "note": "Der slettes ikke noget. Kun ekstra lokale kopier af filer, der alligevel ligger i din sky, er berørt."
+      "warnToast": "Lagerplads-grænse næsten nået — nye store medier gemmes ikke længere dobbelt lokalt."
     },
     "storageChats": "Chats & beskeder",
     "storageProfile": "Profildata",
@@ -1729,14 +1715,9 @@
     "nestManualFailed_other": "{{count}} filer kunne ikke lægges i Nestet ({{names}}) — der var ikke plads på denne enhed, eller de kunne ikke læses. Prøv igen."
   },
   "startScreen": {
-    "tilesTitle": "Dashboard-fliser",
-    "tilesDesc": "Bestem, hvilke fliser der vises på dashboardet, og i hvilken rækkefølge. Kontakten viser/skjuler, håndtaget til at trække ændrer rækkefølgen.",
     "tilesReset": "Nulstil til standard",
-    "weatherTitle": "Vejrvisning",
-    "weatherDesc": "Bestem, hvilke vejrværdier du vil se, og i hvilken rækkefølge. Kontakten viser/skjuler, håndtaget til at trække ændrer rækkefølgen.",
     "weatherReset": "Nulstil til standard",
     "weatherHeaderHoursTitle": "Forhåndsvisning i toppen",
-    "weatherHeaderHoursDesc": "Ved siden af vejrvisningen øverst på startsiden kan der stå en lille forhåndsvisning af de næste timer. Her vælger du, hvor mange timer – eller «Fra», hvis du ikke vil have nogen.",
     "weatherHeaderHoursOff": "Fra",
     "weatherHeaderHoursValue_one": "{{count}} time",
     "weatherHeaderHoursValue_other": "{{count}} timer",

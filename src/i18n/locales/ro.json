@@ -1113,8 +1113,6 @@
     "appSettings": "Setări aplicație",
     "appearanceSection": "Aspect",
     "desktopUpdate": {
-      "title": "Actualizare aplicație",
-      "intro": "Menține aplicația de desktop la zi. Actualizările sunt semnate — versiunile falsificate sunt respinse.",
       "versionLabel": "Versiune instalată",
       "versionUnknown": "necunoscută",
       "check": "Caută actualizări",
@@ -1125,20 +1123,12 @@
       "installing": "Se instalează …",
       "checkError": "Nu am putut căuta actualizări acum. Verifică-ți conexiunea la internet.",
       "autoCheck": "Caută automat actualizări",
-      "autoCheckDesc": "Verifică în fundal la pornire și te anunță când e gata o versiune nouă.",
       "autoInstall": "Instalează actualizările complet automat",
-      "autoInstallDesc": "Descarcă și instalează actualizările găsite fără să întrebe, apoi repornește aplicația.",
-      "uacHint": "La instalare, Windows întreabă o dată « Vrei să permiți acestei aplicații să facă modificări? » — e normal.",
       "checkErrorOffline": "Ești offline chiar acum. Pentru căutarea de actualizări, aplicația are nevoie de internet."
     },
     "desktopBackground": {
-      "title": "Rulare în fundal",
-      "intro": "Aregoland poate continua să ruleze după ce îl închizi — atunci notificările tale ajung la tine chiar și când nu e nicio fereastră deschisă. Tu decizi dacă are voie să facă asta.",
       "startWithSystem": "Pornește odată cu PC-ul",
-      "startWithSystemDesc": "Aregoland pornește automat când pornești PC-ul.",
       "closeToTray": "Lasă în fundal la închidere",
-      "closeToTrayDesc": "X-ul închide doar fereastra. Aregoland continuă să ruleze și rămâne ca o pictogramă mică jos, lângă ceas. Dacă este dezactivat, X chiar închide aplicația.",
-      "hint": "Dacă închizi Aregoland complet (pictograma de lângă ceas → Închide), nu mai vine nicio notificare — exact ca la un telefon oprit. Fereastra o aduci înapoi oricând prin pictograma de lângă ceas.",
       "failed": "Nu a funcționat — setarea a rămas neschimbată."
     },
     "callDiagnostics": {
@@ -1311,7 +1301,6 @@
     "deleteProfileBtn": "Șterge",
     "localDeleteBtn": "Golește",
     "startScreen": "Ecran de start",
-    "startScreenDesc": "Stabilește care vizualizare este afișată prima la pornirea aplicației.",
     "dashboardDefault": "Prezentare generală",
     "appearance": "Aspect",
     "appearanceSystem": "Ca dispozitivul",
@@ -1440,7 +1429,6 @@
     "themeColorGreen": "Verde",
     "themeColorWarm": "Cald",
     "language": "Limbă",
-    "languageDesc": "În ce limbă este afișată aplicația. Valabil pentru acest dispozitiv.",
     "contactRequestPolicySyncFailed": "Nu s-a putut salva — te rugăm să încerci din nou imediat",
     "rejectTemplateDefaultBadge": "Standard",
     "rejectTemplateAdd": "Adaugă șablon",
@@ -1553,20 +1541,13 @@
     "lastName": "Nume de familie",
     "nickname": "Poreclă",
     "storageLimit": {
-      "title": "Limită de stocare",
-      "intro": "Stabilește cât spațiu poate ocupa cel mult Aregoland pe acest dispozitiv. Dacă devine strâmt, aplicația avertizează și nu mai depune dublu pe acest dispozitiv fișierele media noi și mari (poze, videoclipuri).",
       "unlimited": "Nelimitat",
       "unit": "GB",
       "fieldAria": "Spațiu maxim în gigabytes",
-      "fieldHint": "Lasă gol = Nelimitat (implicit).",
-      "usageOfLimit": "{{used}} din {{limit}} ocupat",
-      "usageUnlimited": "{{used}} ocupat",
       "usageUnknown": "Se determină ocuparea …",
-      "quotaNote": "Dispozitivul tău acordă Aregoland cel mult {{quota}}.",
       "warnBox": "Limita ta de stocare este aproape atinsă. Fișierele media noi și mari nu mai sunt salvate dublu pe acest dispozitiv — rămân salvate în norul tău și sunt încărcate la nevoie.",
       "warnToast": "Limită de stocare aproape atinsă — fișierele media noi și mari nu mai sunt depuse dublu local.",
-      "tightNoConsentToast": "Spațiul de pe acest dispozitiv devine strâmt. Aregoland nu elimină nimic de la sine. Eliberează tu însuți spațiu — sau permite asta aplicației la Nor → Dispozitive → acest dispozitiv → « Permite eliberarea de spațiu ».",
-      "note": "Nu se șterge nimic. Sunt afectate doar copiile locale suplimentare ale fișierelor care oricum se află în norul tău."
+      "tightNoConsentToast": "Spațiul de pe acest dispozitiv devine strâmt. Aregoland nu elimină nimic de la sine. Eliberează tu însuți spațiu — sau permite asta aplicației la Nor → Dispozitive → acest dispozitiv → « Permite eliberarea de spațiu »."
     },
     "storageChats": "Conversații și mesaje",
     "storageProfile": "Date profil",
@@ -2167,14 +2148,9 @@
     "nestManualFailed_other": "Fișierele nu au putut fi puse în Nest ({{count}}: {{names}}) — pe acest dispozitiv nu era loc sau nu au putut fi citite. Încearcă din nou."
   },
   "startScreen": {
-    "tilesTitle": "Panouri dashboard",
-    "tilesDesc": "Stabilește ce panouri apar pe dashboard și în ce ordine. Comutatorul setează vizibil/ascuns, mânerul de tras schimbă ordinea.",
     "tilesReset": "Resetează la valorile implicite",
-    "weatherTitle": "Afișare vreme",
-    "weatherDesc": "Stabilește ce valori meteo vrei să vezi și în ce ordine. Comutatorul setează vizibil/ascuns, mânerul de tras schimbă ordinea.",
     "weatherReset": "Resetează la valorile implicite",
     "weatherHeaderHoursTitle": "Previzualizare în antet",
-    "weatherHeaderHoursDesc": "Lângă afișarea vremii din partea de sus a paginii de start poate apărea o mică previzualizare a orelor următoare. Aici alegi câte ore – sau «Oprit», dacă nu vrei niciuna.",
     "weatherHeaderHoursOff": "Oprit",
     "weatherHeaderHoursValue_one": "{{count}} oră",
     "weatherHeaderHoursValue_other": "{{count}} ore",
