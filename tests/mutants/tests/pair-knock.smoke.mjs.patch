@@ -1,12 +1,11 @@
-diff --git a/src/app/lib/pair-knock.ts b/src/app/lib/pair-knock.ts
 --- a/src/app/lib/pair-knock.ts
 +++ b/src/app/lib/pair-knock.ts
-@@ -65,7 +65,7 @@
-   if (typeof peer !== "string" || !isDeviceId(peer) || !me || peer === me) return "ignored";
-   // An explicitly blocked sender stays unheard — exactly as his packets are
+@@ -76,7 +76,7 @@
    // dropped before decrypting.
--  if (isBlocked(peer)) return "ignored";
-+  if (false && isBlocked(peer)) return "ignored";
-   const roomId = deriveRoomId(me, peer);
-   const timer = knockOpened.get(roomId);
-   if (timer !== undefined) {
+   const verdict = deliveryAsk<KnockVerdict>({
+     q: "knockVerdict",
+-    blocked: isBlocked(sender),
++    blocked: false && isBlocked(sender), // mutant: a blocked sender's knock is heard
+     held: timer !== undefined,
+     connected: line.hasConnection(roomId),
+     kept: keptAnyway(roomId, sender, me),

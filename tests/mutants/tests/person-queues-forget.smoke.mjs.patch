@@ -1,11 +1,11 @@
 --- a/src/app/auth/contacts.ts
 +++ b/src/app/auth/contacts.ts
-@@ -301,7 +301,7 @@
-   // 1:1-Beziehung, nicht einen gemeinsamen Kreis — der schickt weiter an seine
-   // Mitglieder (`buildGroupRecipients` liest die Mitglieder-Liste, nicht die
-   // Kontakte). Eine Warteschlange endet mit der Beziehung, der sie dient.
--  forgetTarget(deviceId, isCircleOrder);
-+  forgetTarget(deviceId, (o) => isCircleOrder(o) || o.family === 'file'); // mutant 4352i: the pot keeps the direct file
+@@ -304,7 +304,7 @@
+   // 4896: and a house's relay orders (a carried leave, a house copy for the
+   // member's cloud) stay too — they serve the house, not the 1:1 relation, and
+   // a carried copy's order gone reads as delivered on every own device.
+-  forgetTarget(deviceId, (o) => isCircleOrder(o) || (o.family === "relay" && ["space-file-copy", "space-leave"].includes(String((o.order as { source?: unknown })?.source))));
++  forgetTarget(deviceId, (o) => isCircleOrder(o) || (o.family === "relay" && ["space-file-copy", "space-leave"].includes(String((o.order as { source?: unknown })?.source))) || o.family === "file"); // mutant 4352i: the pot keeps the direct file
    forgetPersonQueues(deviceId);
    // 3534f: and the 1:1 sessions with that device (Olm) — what it still sends on
    // its old session is not read any more. Lazy: no WebAssembly, no cycle.

@@ -1,11 +1,11 @@
 --- a/src/app/lib/p2p-manager.ts
 +++ b/src/app/lib/p2p-manager.ts
-@@ -5955,7 +5955,7 @@
-         // acknowledged in it (1816), so nothing of mine reaches the stranger.
-         // Dropped, every group message to a co-member who is no contact kept
-         // its clock for good: since 2943bv strangers are off by default.
--        if (dropUnknownNonGroup && !isGroupTraffic(text) && !GROUP_RECEIPT_FRAMES.has(msg.t)) return;
-+        if (dropUnknownNonGroup && !isGroupTraffic(text)) return;
- 
-         // 1477: Der Konto-Beleg eines Zweitgeräts — hier aufgenommen und NICHT
-         // in den zwölf Gruppen-Handlern darunter (**S12**), damit auch der
+@@ -696,7 +696,7 @@
+  * One function, so the test mode asks exactly the filter's rule.
+  */
+ export function coMemberFramePasses(envelopeType: unknown, text: string): boolean {
+-  return isGroupTraffic(text) || GROUP_RECEIPT_FRAMES.has(envelopeType)
++  return isGroupTraffic(text) // mutant: a co-member's receipts are dropped again
+     || GROUP_MEMBER_CALENDAR_FRAMES.has(envelopeType) || GROUP_AREA_FRAMES.has(envelopeType)
+     || HOUSE_MEMBER_FRAMES.has(envelopeType);
+ }

@@ -1,11 +1,10 @@
-diff --git a/src/app/hooks/use-p2p-handlers.ts b/src/app/hooks/use-p2p-handlers.ts
 --- a/src/app/hooks/use-p2p-handlers.ts
 +++ b/src/app/hooks/use-p2p-handlers.ts
-@@ -3251,7 +3251,6 @@
-     // cancel or ask in another member's name (`bookingRelayFromPeer`).
-     // 3005x: and taken only by the identity whose room it came over.
-     manager.onBookingRelay((roomId, msg) => {
--      if (!bookingRelayFromPeer(msg, roomTaskSender(roomId))) return;
-       handleBookingRelay(msg, ownIdentityForRoom(roomId)?.deviceId ?? null).catch(() => {});
+@@ -4077,7 +4077,6 @@
+     manager.onBookingRelay(async (roomId, msg) => {
+       if (!cardsReady()) await whenCards();
+       const peer = roomTaskSender(roomId);
+-      if (!bookingRelayFromPeer(msg, peer) && !houseRelaySpeaksFor(bookingRelayActor(msg), peer)) return notYetFiled(SENDER_UNPROVEN_WHY);
+       await handleBookingRelay(msg, ownIdentityForRoom(roomId)?.deviceId ?? null);
+       return FILED;
      });
- 

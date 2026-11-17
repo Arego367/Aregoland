@@ -1,11 +1,11 @@
 --- a/src/app/lib/group-fanout.ts
 +++ b/src/app/lib/group-fanout.ts
-@@ -122,7 +122,7 @@
+@@ -133,7 +133,7 @@
    // ein frischer und viel besser als gar kein Ereignis. Für den Austritt ist
    // genau das die Zusage aus `removeGroupForMe`: er scheitert nie am Versand.
    try { await refreshOwnFounderProof(groupId); } catch { /* siehe oben */ }
 -  if (recipients.length === 0) return;
 +  if (recipients.length === 0 || loadGroupMembers(groupId).length === 0) return;
-   const base = {
-     _t: 'group_event' as const,
-     groupId,
+   // The plan reads the group's members and meta now, after the proof above
+   // (1380): the list in a `group_announce` must fit the proof beside it.
+   const sends = groupEventSends(me, groupId, partial, recipients, new Date().toISOString(), loadGroupMembers(groupId), groupWireMeta(groupId), MAY_CARRY);
