@@ -1606,6 +1606,8 @@
     "offloadInSync": "Всё синхронизировано",
     "offloadCleanableTitle_one": "{{count}} файл ({{size}}) можно очистить",
     "offloadCleanableTitle_other": "{{count}} файлов ({{size}}) можно очистить",
+    "offloadNeedsUploadDesc_one": "{{count}} файл ({{size}}) ещё не в облаке — сначала он будет загружен.",
+    "offloadNeedsUploadDesc_other": "{{count}} файлов ({{size}}) ещё не в облаке — сначала они будут загружены.",
     "offloadRecheck": "Проверить заново",
     "offloadCleanAction": "Очистить",
     "offloadCleaningProgress": "Очистка {{done}}/{{total}} …",

@@ -1607,6 +1607,8 @@
     "offloadInSync": "Όλα συγχρονισμένα",
     "offloadCleanableTitle_one": "{{count}} αρχείο ({{size}}) μπορεί να εκκαθαριστεί",
     "offloadCleanableTitle_other": "{{count}} αρχεία ({{size}}) μπορούν να εκκαθαριστούν",
+    "offloadNeedsUploadDesc_one": "{{count}} αρχείο ({{size}}) δεν είναι ακόμη στο σύννεφο — θα μεταφορτωθεί πρώτα.",
+    "offloadNeedsUploadDesc_other": "{{count}} αρχεία ({{size}}) δεν είναι ακόμη στο σύννεφο — θα μεταφορτωθούν πρώτα.",
     "offloadRecheck": "Νέος έλεγχος",
     "offloadCleanAction": "Εκκαθάριση",
     "offloadCleaningProgress": "Εκκαθάριση {{done}}/{{total}} …",

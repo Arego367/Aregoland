@@ -1605,6 +1605,8 @@
     "offloadInSync": "Allt i synk",
     "offloadCleanableTitle_one": "{{count}} fil ({{size}}) kan rensas",
     "offloadCleanableTitle_other": "{{count}} filer ({{size}}) kan rensas",
+    "offloadNeedsUploadDesc_one": "{{count}} fil ({{size}}) är ännu inte i molnet — den laddas upp först.",
+    "offloadNeedsUploadDesc_other": "{{count}} filer ({{size}}) är ännu inte i molnet — de laddas upp först.",
     "offloadRecheck": "Kontrollera igen",
     "offloadCleanAction": "Rensa",
     "offloadCleaningProgress": "Rensar {{done}}/{{total}} …",

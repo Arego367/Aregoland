@@ -1605,6 +1605,8 @@
     "offloadInSync": "Sve usklađeno",
     "offloadCleanableTitle_one": "{{count}} datoteka ({{size}}) može se očistiti",
     "offloadCleanableTitle_other": "{{count}} datoteka ({{size}}) može se očistiti",
+    "offloadNeedsUploadDesc_one": "{{count}} datoteka ({{size}}) još nije u oblaku — najprije će se prenijeti.",
+    "offloadNeedsUploadDesc_other": "{{count}} datoteka ({{size}}) još nije u oblaku — najprije će se prenijeti.",
     "offloadRecheck": "Provjeri ponovno",
     "offloadCleanAction": "Očisti",
     "offloadCleaningProgress": "Čistim {{done}}/{{total}} …",

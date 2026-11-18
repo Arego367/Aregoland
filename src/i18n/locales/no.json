@@ -1605,6 +1605,8 @@
     "offloadInSync": "Alt i synk",
     "offloadCleanableTitle_one": "{{count}} fil ({{size}}) kan ryddes opp",
     "offloadCleanableTitle_other": "{{count}} filer ({{size}}) kan ryddes opp",
+    "offloadNeedsUploadDesc_one": "{{count}} fil ({{size}}) er ikke i Skyen ennå — den lastes opp først.",
+    "offloadNeedsUploadDesc_other": "{{count}} filer ({{size}}) er ikke i Skyen ennå — de lastes opp først.",
     "offloadRecheck": "Sjekk på nytt",
     "offloadCleanAction": "Rydd opp",
     "offloadCleaningProgress": "Rydder opp {{done}}/{{total}} …",

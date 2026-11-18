@@ -1607,6 +1607,8 @@
     "offloadInSync": "كل شيء متزامن",
     "offloadCleanableTitle_one": "يمكن تنظيف {{count}} ملف ({{size}})",
     "offloadCleanableTitle_other": "يمكن تنظيف {{count}} ملف ({{size}})",
+    "offloadNeedsUploadDesc_one": "{{count}} ملف لم يصل إلى السحابة بعد — سيتم رفعه أولاً ({{size}}).",
+    "offloadNeedsUploadDesc_other": "{{count}} ملف لم يصل إلى السحابة بعد — سيتم رفعه أولاً ({{size}}).",
     "offloadRecheck": "إعادة التحقق",
     "offloadCleanAction": "تنظيف",
     "offloadCleaningProgress": "جارٍ التنظيف {{done}}/{{total}} …",

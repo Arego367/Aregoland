@@ -1605,6 +1605,8 @@
     "offloadInSync": "Wszystko zsynchronizowane",
     "offloadCleanableTitle_one": "{{count}} plik ({{size}}) można uporządkować",
     "offloadCleanableTitle_other": "{{count}} plików ({{size}}) można uporządkować",
+    "offloadNeedsUploadDesc_one": "{{count}} plik ({{size}}) nie znajduje się jeszcze w chmurze — zostanie najpierw przesłany.",
+    "offloadNeedsUploadDesc_other": "{{count}} plików ({{size}}) nie znajduje się jeszcze w chmurze — zostaną najpierw przesłane.",
     "offloadRecheck": "Sprawdź ponownie",
     "offloadCleanAction": "Porządkuj",
     "offloadCleaningProgress": "Porządkowanie {{done}}/{{total}}…",

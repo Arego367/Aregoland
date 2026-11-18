@@ -1605,6 +1605,8 @@
     "offloadInSync": "Alles in gelijke stand",
     "offloadCleanableTitle_one": "{{count}} bestand ({{size}}) kan worden opgeruimd",
     "offloadCleanableTitle_other": "{{count}} bestanden ({{size}}) kunnen worden opgeruimd",
+    "offloadNeedsUploadDesc_one": "{{count}} bestand ({{size}}) staat nog niet in de Wolk — het wordt eerst geüpload.",
+    "offloadNeedsUploadDesc_other": "{{count}} bestanden ({{size}}) staan nog niet in de Wolk — ze worden eerst geüpload.",
     "offloadRecheck": "Opnieuw controleren",
     "offloadCleanAction": "Opruimen",
     "offloadCleaningProgress": "Opruimen {{done}}/{{total}}…",

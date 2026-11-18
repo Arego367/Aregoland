@@ -1605,6 +1605,8 @@
     "offloadInSync": "Всичко в синхрон",
     "offloadCleanableTitle_one": "{{count}} файл ({{size}}) може да бъде изчистен",
     "offloadCleanableTitle_other": "{{count}} файла ({{size}}) могат да бъдат изчистени",
+    "offloadNeedsUploadDesc_one": "{{count}} файл ({{size}}) все още не е в Облака — първо ще бъде качен.",
+    "offloadNeedsUploadDesc_other": "{{count}} файла ({{size}}) все още не са в Облака — първо ще бъдат качени.",
     "offloadRecheck": "Нова проверка",
     "offloadCleanAction": "Изчистване",
     "offloadCleaningProgress": "Изчистване {{done}}/{{total}} …",

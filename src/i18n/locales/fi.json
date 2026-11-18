@@ -1607,6 +1607,8 @@
     "offloadInSync": "Kaikki tahdissa",
     "offloadCleanableTitle_one": "{{count}} tiedosto ({{size}}) voidaan siivota",
     "offloadCleanableTitle_other": "{{count}} tiedostoa ({{size}}) voidaan siivota",
+    "offloadNeedsUploadDesc_one": "{{count}} tiedosto ({{size}}) ei ole vielä pilvessä — se ladataan ensin sinne.",
+    "offloadNeedsUploadDesc_other": "{{count}} tiedostoa ({{size}}) ei ole vielä pilvessä — ne ladataan ensin sinne.",
     "offloadRecheck": "Tarkista uudelleen",
     "offloadCleanAction": "Siivoa",
     "offloadCleaningProgress": "Siivotaan {{done}}/{{total}} …",

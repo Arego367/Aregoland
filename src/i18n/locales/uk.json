@@ -1606,6 +1606,8 @@
     "offloadInSync": "Усе в синхронному стані",
     "offloadCleanableTitle_one": "{{count}} файл ({{size}}) можна очистити",
     "offloadCleanableTitle_other": "{{count}} файлів ({{size}}) можна очистити",
+    "offloadNeedsUploadDesc_one": "{{count}} файл ({{size}}) ще не в Хмарі — спочатку його буде вивантажено.",
+    "offloadNeedsUploadDesc_other": "{{count}} файлів ({{size}}) ще не в Хмарі — спочатку їх буде вивантажено.",
     "offloadRecheck": "Перевірити знову",
     "offloadCleanAction": "Очистити",
     "offloadCleaningProgress": "Очищення {{done}}/{{total}} …",

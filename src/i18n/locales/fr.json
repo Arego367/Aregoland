@@ -1607,6 +1607,8 @@
     "offloadInSync": "Tout au même niveau",
     "offloadCleanableTitle_one": "{{count}} fichier ({{size}}) peut être nettoyé",
     "offloadCleanableTitle_other": "{{count}} fichiers ({{size}}) peuvent être nettoyés",
+    "offloadNeedsUploadDesc_one": "{{count}} fichier ({{size}}) n'est pas encore dans le Nuage — il est d'abord téléversé.",
+    "offloadNeedsUploadDesc_other": "{{count}} fichiers ({{size}}) ne sont pas encore dans le Nuage — ils sont d'abord téléversés.",
     "offloadRecheck": "Vérifier à nouveau",
     "offloadCleanAction": "Nettoyer",
     "offloadCleaningProgress": "Nettoyage {{done}}/{{total}} …",

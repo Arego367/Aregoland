@@ -1678,6 +1678,8 @@
     "offloadInSync": "Everything in sync",
     "offloadCleanableTitle_one": "{{count}} file ({{size}}) can be cleaned up",
     "offloadCleanableTitle_other": "{{count}} files ({{size}}) can be cleaned up",
+    "offloadNeedsUploadDesc_one": "{{count}} file ({{size}}) isn't in the Cloud yet — it's uploaded first.",
+    "offloadNeedsUploadDesc_other": "{{count}} files ({{size}}) aren't in the Cloud yet — they're uploaded first.",
     "offloadRecheck": "Check again",
     "offloadCleanAction": "Clean up",
     "offloadCleaningProgress": "Cleaning up {{done}}/{{total}} …",

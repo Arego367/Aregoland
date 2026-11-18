@@ -1607,6 +1607,8 @@
     "offloadInSync": "Tutto allineato",
     "offloadCleanableTitle_one": "{{count}} file ({{size}}) può essere pulito",
     "offloadCleanableTitle_other": "{{count}} file ({{size}}) possono essere puliti",
+    "offloadNeedsUploadDesc_one": "{{count}} file ({{size}}) non è ancora nella Nuvola — viene prima caricato.",
+    "offloadNeedsUploadDesc_other": "{{count}} file ({{size}}) non sono ancora nella Nuvola — vengono prima caricati.",
     "offloadRecheck": "Verifica di nuovo",
     "offloadCleanAction": "Pulisci",
     "offloadCleaningProgress": "Pulizia {{done}}/{{total}} …",

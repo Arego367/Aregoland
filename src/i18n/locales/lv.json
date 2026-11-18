@@ -1606,6 +1606,8 @@
     "offloadInSync": "Viss sinhronizēts",
     "offloadCleanableTitle_one": "{{count}} failu ({{size}}) var attīrīt",
     "offloadCleanableTitle_other": "{{count}} failus ({{size}}) var attīrīt",
+    "offloadNeedsUploadDesc_one": "{{count}} fails ({{size}}) vēl nav mākonī — tas vispirms tiks augšupielādēts.",
+    "offloadNeedsUploadDesc_other": "{{count}} faili ({{size}}) vēl nav mākonī — tie vispirms tiks augšupielādēti.",
     "offloadRecheck": "Pārbaudīt no jauna",
     "offloadCleanAction": "Attīrīt",
     "offloadCleaningProgress": "Attīra {{done}}/{{total}} …",

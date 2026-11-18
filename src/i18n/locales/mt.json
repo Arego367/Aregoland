@@ -1607,6 +1607,8 @@
     "offloadInSync": "Kollox sinkronizzat",
     "offloadCleanableTitle_one": "Fajl wieħed ({{size}}) jista’ jitnaddaf",
     "offloadCleanableTitle_other": "{{count}} fajls ({{size}}) jistgħu jitnaddfu",
+    "offloadNeedsUploadDesc_one": "Fajl wieħed ({{size}}) għadu mhux fis-sħaba — jittella’ l-ewwel.",
+    "offloadNeedsUploadDesc_other": "{{count}} fajls ({{size}}) għadhom mhux fis-sħaba — jittellgħu l-ewwel.",
     "offloadRecheck": "Iċċekkja mill-ġdid",
     "offloadCleanAction": "Naddaf",
     "offloadCleaningProgress": "Qed jitnaddaf {{done}}/{{total}} …",

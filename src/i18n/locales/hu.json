@@ -1607,6 +1607,8 @@
     "offloadInSync": "Minden szinkronban",
     "offloadCleanableTitle_one": "{{count}} fájl ({{size}}) megtisztítható",
     "offloadCleanableTitle_other": "{{count}} fájl ({{size}}) megtisztítható",
+    "offloadNeedsUploadDesc_one": "{{count}} fájl ({{size}}) még nincs a felhőben — előbb feltöltjük.",
+    "offloadNeedsUploadDesc_other": "{{count}} fájl ({{size}}) még nincs a felhőben — előbb feltöltjük őket.",
     "offloadRecheck": "Újraellenőrzés",
     "offloadCleanAction": "Tisztítás",
     "offloadCleaningProgress": "Tisztítás: {{done}}/{{total}} …",

@@ -1867,6 +1867,8 @@
     "offloadInSync": "Totul sincronizat",
     "offloadCleanableTitle_one": "{{count}} fișier ({{size}}) poate fi curățat",
     "offloadCleanableTitle_other": "{{count}} fișiere ({{size}}) pot fi curățate",
+    "offloadNeedsUploadDesc_one": "{{count}} fișier ({{size}}) nu este încă în Nor — va fi mai întâi încărcat.",
+    "offloadNeedsUploadDesc_other": "{{count}} fișiere ({{size}}) nu sunt încă în Nor — vor fi mai întâi încărcate.",
     "offloadRecheck": "Verifică din nou",
     "offloadCleanAction": "Curăță",
     "offloadCleaningProgress": "Se curăță {{done}}/{{total}}…",

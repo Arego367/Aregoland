@@ -8,7 +8,8 @@
  * berührt; hart löschen bleibt Handarbeit (siehe cloud-offload-engine).
  *
  * 4952g (sheet Wolke-Einstellungen-Fassung2-4952): an open settings group —
- * row 1 the state (icon + title only, no sentence under it), row 2 „Neu
+ * row 1 the state (icon + title; 4952j: the „upload first" and „not
+ * checkable" lines are states and stay, explanation sentences went), row 2 „Neu
  * prüfen" + „Bereinigen" with the messages after cleaning. Checked once when
  * the page opens; nothing runs silently in the background after that.
  */
@@ -85,27 +86,45 @@ export default function OffloadCleanupCard({ t }: Props): JSX.Element {
     }
   }, [status, refresh, t]);
 
-  // Der Stand als EINE Zeile: Bild + Titel, kein Satz darunter (4952g).
-  const state = ((): { icon: JSX.Element; tone: string; title: string } => {
+  // Der Stand als EINE Zeile: Bild + Titel, keine Erklärsätze (4952g). 4952j:
+  // „erst hochladen" und „nicht prüfbar" SIND Stände — sie stehen als Zeile da.
+  const state = ((): { icon: JSX.Element; tone: string; title: string; lines: string[] } => {
     if (!status || (!loadedOnce && loading)) {
-      return { icon: <Loader2 size={20} className="animate-spin" aria-hidden="true" />, tone: "text-fg-muted", title: t("settings.offloadChecking") };
+      return { icon: <Loader2 size={20} className="animate-spin" aria-hidden="true" />, tone: "text-fg-muted", title: t("settings.offloadChecking"), lines: [] };
     }
     if (status.eligibleCount === 0) {
-      return { icon: <PackageOpen size={20} aria-hidden="true" />, tone: "text-fg-muted", title: t("settings.offloadNoneTitle") };
+      return { icon: <PackageOpen size={20} aria-hidden="true" />, tone: "text-fg-muted", title: t("settings.offloadNoneTitle"), lines: [] };
     }
+    // 2949 (J F8): Was beim Anbieter nicht prüfbar ist, bleibt hier — das sagt die
+    // Zeile dazu, statt es als „wird zuerst hochgeladen" ewig offen zu zeigen.
+    const unverifiable = status.unverifiableCount > 0
+      ? [t("settings.offloadUnverifiableDesc", { count: status.unverifiableCount })]
+      : [];
+    const needsUpload = t("settings.offloadNeedsUploadDesc", { count: status.needsUploadCount, size: formatBytes(status.needsUploadBytes) });
     if (status.cleanableCount === 0 && status.needsUploadCount === 0) {
-      return { icon: <CheckCircle2 size={20} aria-hidden="true" />, tone: "text-accent", title: t("settings.offloadInSync") };
+      return { icon: <CheckCircle2 size={20} aria-hidden="true" />, tone: "text-accent", title: t("settings.offloadInSync"), lines: unverifiable };
     }
-    return status.cleanableCount > 0
-      ? { icon: <PackageOpen size={20} aria-hidden="true" />, tone: "text-accent", title: t("settings.offloadCleanableTitle", { count: status.cleanableCount, size: formatBytes(status.cleanableBytes) }) }
-      : { icon: <Clock size={20} aria-hidden="true" />, tone: "text-warning", title: t("settings.offloadCleanableTitle", { count: status.cleanableCount, size: formatBytes(status.cleanableBytes) }) };
+    if (status.cleanableCount === 0) {
+      return { icon: <Clock size={20} aria-hidden="true" />, tone: "text-warning", title: needsUpload, lines: unverifiable };
+    }
+    return {
+      icon: <PackageOpen size={20} aria-hidden="true" />,
+      tone: "text-accent",
+      title: t("settings.offloadCleanableTitle", { count: status.cleanableCount, size: formatBytes(status.cleanableBytes) }),
+      lines: [...(status.needsUploadCount > 0 ? [needsUpload] : []), ...unverifiable],
+    };
   })();
 
   return (
     <Group title={t("settings.offloadCardTitle")}>
-      <div className="p-3 flex items-center gap-3" data-testid="offload-state">
+      <div className="p-3 flex items-start gap-3" data-testid="offload-state">
         <span className={`shrink-0 ${state.tone}`}>{state.icon}</span>
-        <p className="text-sm font-medium text-fg">{state.title}</p>
+        <div className="min-w-0 space-y-1">
+          <p className="text-sm font-medium text-fg">{state.title}</p>
+          {state.lines.map((line) => (
+            <p key={line} className="text-xs text-fg-muted leading-snug">{line}</p>
+          ))}
+        </div>
       </div>
 
       <div className="p-3 space-y-3">

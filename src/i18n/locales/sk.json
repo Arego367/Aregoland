@@ -1605,6 +1605,8 @@
     "offloadInSync": "Všetko v zhode",
     "offloadCleanableTitle_one": "{{count}} súbor ({{size}}) sa dá vyčistiť",
     "offloadCleanableTitle_other": "{{count}} súborov ({{size}}) sa dá vyčistiť",
+    "offloadNeedsUploadDesc_one": "{{count}} súbor ({{size}}) ešte nie je v Cloude — najprv sa nahrá.",
+    "offloadNeedsUploadDesc_other": "{{count}} súborov ({{size}}) ešte nie je v Cloude — najprv sa nahrajú.",
     "offloadRecheck": "Skontrolovať znova",
     "offloadCleanAction": "Vyčistiť",
     "offloadCleaningProgress": "Čistím {{done}}/{{total}} …",

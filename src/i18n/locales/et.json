@@ -1607,6 +1607,8 @@
     "offloadInSync": "Kõik ühtlustatud",
     "offloadCleanableTitle_one": "{{count}} faili ({{size}}) saab koristada",
     "offloadCleanableTitle_other": "{{count}} faili ({{size}}) saab koristada",
+    "offloadNeedsUploadDesc_one": "{{count}} fail ({{size}}) ei ole veel pilves — see laaditakse esmalt üles.",
+    "offloadNeedsUploadDesc_other": "{{count}} faili ({{size}}) ei ole veel pilves — need laaditakse esmalt üles.",
     "offloadRecheck": "Kontrolli uuesti",
     "offloadCleanAction": "Korista",
     "offloadCleaningProgress": "Koristan {{done}}/{{total}} …",

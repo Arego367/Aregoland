@@ -1606,6 +1606,8 @@
     "offloadInSync": "Viskas suderinta",
     "offloadCleanableTitle_one": "{{count}} failą ({{size}}) galima išvalyti",
     "offloadCleanableTitle_other": "{{count}} failus ({{size}}) galima išvalyti",
+    "offloadNeedsUploadDesc_one": "{{count}} failas ({{size}}) dar nėra debesyje — jis bus pirmiausia įkeltas.",
+    "offloadNeedsUploadDesc_other": "{{count}} failai ({{size}}) dar nėra debesyje — jie bus pirmiausia įkelti.",
     "offloadRecheck": "Tikrinti iš naujo",
     "offloadCleanAction": "Išvalyti",
     "offloadCleaningProgress": "Valoma {{done}}/{{total}} …",
