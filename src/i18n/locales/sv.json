@@ -2023,15 +2023,12 @@
     "hourShort": "tim"
   },
   "hausSettings": {
-    "intro": "För varje hus där du är medlem ställer du här in dina personliga alternativ: om huset visas i din personlista, hur du blir aviserad och – som grundare eller administratör – om din enhet hjälper till att vidarebefordra i husets nätverk.",
     "empty": "Du är ännu inte medlem i något hus.",
     "attachmentStorage": {
       "label": "Bilagelagring",
-      "loading": "Lagringsmappar laddas …",
       "configuredSubtitle": "Inställd – bilagor går direkt",
       "clear": "Koppla loss",
       "clearAria": "Koppla loss det här husets bilagelagring",
-      "noEligibleFolder": "Ingen lämplig mapp hittades. Skapa först en mapp UTAN rumskoppling i husets moln och ange en egen lagring där (S3 eller WebDAV). Därefter visas den här för val.",
       "pickLabel": "Välj mapp som bilagelagring",
       "designate": "Utse",
       "designateAria": "Utse {{name}} som bilagelagring",
@@ -3056,8 +3053,7 @@
       "title": "Mina belöningar",
       "points": "Poäng",
       "stars": "Stjärnor",
-      "streak": "Dagar",
-      "starsHint": "{{perStar}} poäng ger en stjärna."
+      "streak": "Dagar"
     },
     "taskTemplates": {
       "heading": "Mallar ({{count}})",
@@ -3276,9 +3272,7 @@
     "sendAnyway": "Skicka ändå",
     "perm_allowNetworkHelper": "Tillåt nätverkshjälpare",
     "networkHelperActive": "Nätverkshjälpare aktiv",
-    "networkHelperDesc": "Du hjälper som nätverkshjälpare att distribuera meddelanden och samtal stabilt i Spacen.",
     "useMobileData": "Använd mobildata",
-    "useMobileDataDesc": "Vara aktiv som nätverkshjälpare även med mobildata",
     "mobileDataDetected": "Du är ansluten via mobildata. Nätverkshjälparen har inaktiverats för att spara din datamängd. Aktivera \"Använd mobildata\" om du har obegränsat abonnemang.",
     "createSpacePremiumHint": "Hus är premium: 1 € per månad per hus. De första 7 dagarna är gratis — därefter fyller du på 1 € i husinställningarna. Utan påfyllning löper en karens på 7 dagar, sedan spärras huset och raderas 30 dagar senare.",
     "createSpaceMenuHint": "Välj en mall eller skapa ett eget hus.",
@@ -3312,7 +3306,6 @@
     "roomSubOverlayHint": "Du kan inte posta eller ringa här så länge huset är spärrat.",
     "roomSubListGrace": "Husabonnemang löper ut",
     "roomSubListSuspended": "Hus spärrat",
-    "networkHelperProfileHint": "Som nätverkshjälpare hjälper du andra medlemmar att vara direkt uppkopplade. Ingen ser dina meddelanden och filer — allt förblir krypterat.",
     "guestHint": "Gäst = standard för alla utan tilldelad roll",
     "writeRequiresRead": "Skriva kräver läsa",
     "tab_world": "Världen",
@@ -3461,14 +3454,11 @@
     "caldavFeedHowToTitle": "Så prenumererar du på flödet",
     "caldavFeedHowToBody": "Apple Kalender: Arkiv → Ny kalenderprenumeration, klistra in adressen.\nGoogle Calendar: + bredvid «Fler kalendrar» → Via URL, klistra in adressen.\nThunderbird: Ny kalender → På nätverket → iCalendar (ICS), klistra in adressen.\nTredjepartsappen uppdaterar kalendern automatiskt med jämna mellanrum.",
     "menschenShowInList": "Visa i huvudlistan",
-    "menschenShowInListDesc": "Aktivitet i det här huset visas mellan personer och grupper i människolistan.",
     "unseenDotLabel": "Något nytt",
     "menschenNotifAll": "Alla",
     "menschenNotifMentions": "Bara omnämnanden",
-    "menschenNotifMentionsDesc": "Bara det viktiga hör av sig: när du blir omnämnd, vid nyheter och vid sådant för moderatorer. Vanlig chatt förblir tyst (den olästa-pricken fortsätter).",
     "menschenNotifMuted": "Tyst",
     "menschenHideCalls": "Dölj samtalsknappar",
-    "menschenHideCallsDesc": "I människolistan visas inga samtals- och videoknappar för medlemmar i det här huset. Det går fortfarande att ringa via detaljskärmen.",
     "selfExcludeChannel": "Uteslut mig från denna kanal",
     "reIncludeChannel": "Inkludera mig igen i denna kanal",
     "excludedChannels": "Uteslutna kanaler",

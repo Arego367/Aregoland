@@ -2023,15 +2023,12 @@
     "hourShort": "godz."
   },
   "hausSettings": {
-    "intro": "Dla każdego domu, którego jesteś członkiem, ustawiasz tutaj swoje osobiste opcje: czy dom pojawia się na Twojej liście osób, jak jesteś powiadamiany oraz — jako założyciel lub administrator — czy Twoje urządzenie pomaga w przekazywaniu w sieci domu.",
     "empty": "Nie jesteś jeszcze członkiem żadnego domu.",
     "attachmentStorage": {
       "label": "Magazyn załączników",
-      "loading": "Trwa ładowanie folderów magazynu…",
       "configuredSubtitle": "Skonfigurowano — załączniki przesyłane bezpośrednio",
       "clear": "Odłącz",
       "clearAria": "Odłącz magazyn załączników tego domu",
-      "noEligibleFolder": "Nie znaleziono odpowiedniego folderu. Najpierw utwórz w chmurze domu folder BEZ przypisania do pokoju i skonfiguruj tam własny magazyn (S3 lub WebDAV). Potem pojawi się tutaj do wyboru.",
       "pickLabel": "Wybierz folder jako magazyn załączników",
       "designate": "Ustaw",
       "designateAria": "Ustaw {{name}} jako magazyn załączników",
@@ -3056,8 +3053,7 @@
       "title": "Moje nagrody",
       "points": "Punkty",
       "stars": "Gwiazdki",
-      "streak": "Dni",
-      "starsHint": "Za każde {{perStar}} punktów jedna gwiazdka."
+      "streak": "Dni"
     },
     "taskTemplates": {
       "heading": "Szablony ({{count}})",
@@ -3276,9 +3272,7 @@
     "sendAnyway": "Wyślij mimo to",
     "perm_allowNetworkHelper": "Zezwól na asystenta sieci",
     "networkHelperActive": "Asystent sieci aktywny",
-    "networkHelperDesc": "Pomagasz jako asystent sieci w stabilnej dystrybucji wiadomości i połączeń w przestrzeni.",
     "useMobileData": "Używaj danych mobilnych",
-    "useMobileDataDesc": "Pozostań aktywny jako asystent sieci również przy danych mobilnych",
     "mobileDataDetected": "Jesteś połączony przez dane mobilne. Asystent sieci został wyłączony, aby oszczędzać Twój pakiet danych. Włącz \"Używaj danych mobilnych\", jeśli masz pakiet bez limitu.",
     "createSpacePremiumHint": "Domy są Premium: 1 € miesięcznie za dom. Pierwsze 7 dni jest bezpłatne — potem doładowujesz 1 € w ustawieniach domu. Bez doładowania biegnie 7-dniowy okres karencji, po którym dom zostaje zablokowany, a 30 dni później usunięty.",
     "createSpaceMenuHint": "Wybierz szablon albo utwórz własny dom.",
@@ -3312,7 +3306,6 @@
     "roomSubOverlayHint": "Nie możesz tu publikować ani dzwonić, dopóki dom jest zablokowany.",
     "roomSubListGrace": "Abonament domu wygasa",
     "roomSubListSuspended": "Dom zablokowany",
-    "networkHelperProfileHint": "Jako asystent sieci pomagasz innym członkom pozostać bezpośrednio połączonym. Nikt nie widzi Twoich wiadomości i plików — wszystko pozostaje zaszyfrowane.",
     "guestHint": "Gość = domyślnie dla wszystkich bez przypisanej roli",
     "writeRequiresRead": "Zapis wymaga odczytu",
     "tab_world": "Świat",
@@ -3461,14 +3454,11 @@
     "caldavFeedHowToTitle": "Jak zasubskrybować kanał",
     "caldavFeedHowToBody": "Apple Kalendarz: Plik → Nowa subskrypcja kalendarza, wklej adres.\nGoogle Calendar: + obok «Inne kalendarze» → Z adresu URL, wklej adres.\nThunderbird: Nowy kalendarz → W sieci → iCalendar (ICS), wklej adres.\nAplikacja innej firmy aktualizuje kalendarz samodzielnie w regularnych odstępach czasu.",
     "menschenShowInList": "Pokaż na liście głównej",
-    "menschenShowInListDesc": "Aktywność tego domu pojawia się między osobami i grupami na liście Ludzie.",
     "unseenDotLabel": "Coś nowego",
     "menschenNotifAll": "Wszystkie",
     "menschenNotifMentions": "Tylko wzmianki",
-    "menschenNotifMentionsDesc": "Powiadamia Cię tylko to, co ważne: wzmianki o Tobie, aktualności i sprawy dla moderatorów. Zwykły czat pozostaje cichy (licznik nieprzeczytanych działa dalej).",
     "menschenNotifMuted": "Wyciszone",
     "menschenHideCalls": "Ukryj przyciski połączeń",
-    "menschenHideCallsDesc": "Na liście Ludzie nie są pokazywane przyciski połączeń i wideo dla członków tego domu. Dzwonienie jest nadal możliwe przez ekran szczegółów.",
     "selfExcludeChannel": "Wyklucz mnie z tego kanału",
     "reIncludeChannel": "Ponownie dołącz mnie do tego kanału",
     "excludedChannels": "Wykluczone kanały",

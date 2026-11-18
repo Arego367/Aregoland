@@ -2023,15 +2023,12 @@
     "hourShort": "h"
   },
   "hausSettings": {
-    "intro": "Za svaku kuću u kojoj si član, ovdje postavljaš svoje osobne opcije: hoće li se kuća pojaviti na tvom popisu ljudi, kako ćeš biti obaviješten/a i — kao osnivač ili administrator — hoće li tvoj uređaj pomagati u prosljeđivanju u kućnoj mreži.",
     "empty": "Još nisi član nijedne kuće.",
     "attachmentStorage": {
       "label": "Pohrana privitaka",
-      "loading": "Mape pohrane se učitavaju …",
       "configuredSubtitle": "Postavljeno — privici idu izravno",
       "clear": "Ukloni",
       "clearAria": "Ukloni pohranu privitaka ove kuće",
-      "noEligibleFolder": "Nije pronađena odgovarajuća mapa. Prvo u kućnom oblaku stvori mapu BEZ dodjele sobi i tamo postavi vlastitu pohranu (S3 ili WebDAV). Nakon toga će se pojaviti ovdje za odabir.",
       "pickLabel": "Odaberi mapu kao pohranu privitaka",
       "designate": "Postavi",
       "designateAria": "Postavi {{name}} kao pohranu privitaka",
@@ -3056,8 +3053,7 @@
       "title": "Moje nagrade",
       "points": "Bodovi",
       "stars": "Zvjezdice",
-      "streak": "Dani",
-      "starsHint": "Svakih {{perStar}} bodova donosi jednu zvjezdicu."
+      "streak": "Dani"
     },
     "taskTemplates": {
       "heading": "Predlošci ({{count}})",
@@ -3276,9 +3272,7 @@
     "sendAnyway": "Svejedno pošalji",
     "perm_allowNetworkHelper": "Dopusti mrežnog pomoćnika",
     "networkHelperActive": "Mrežni pomoćnik aktivan",
-    "networkHelperDesc": "Pomažeš kao mrežni pomoćnik stabilno distribuirati poruke i pozive u Spaceu.",
     "useMobileData": "Koristi mobilne podatke",
-    "useMobileDataDesc": "Budi aktivan kao mrežni pomoćnik i s mobilnim podacima",
     "mobileDataDetected": "Spojen/spojena si na mobilne podatke. Mrežni pomoćnik je deaktiviran kako bi se uštedjeli tvoji podaci. Aktiviraj \"Koristi mobilne podatke\" ako imaš flat tarifu.",
     "createSpacePremiumHint": "Kuće su Premium: 1 € mjesečno po kući. Prvih 7 dana besplatno je — nakon toga u postavkama kuće uplaćuješ 1 €. Bez uplate slijedi razdoblje odgode od 7 dana, zatim se kuća zaključava, a 30 dana kasnije briše.",
     "createSpaceMenuHint": "Odaberi predložak ili stvori vlastitu kuću.",
@@ -3312,7 +3306,6 @@
     "roomSubOverlayHint": "Ovdje ne možeš objavljivati ni zvati dok je kuća zaključana.",
     "roomSubListGrace": "Pretplata na kuću ističe",
     "roomSubListSuspended": "Kuća zaključana",
-    "networkHelperProfileHint": "Kao mrežni pomoćnik pomažeš drugim članovima ostati izravno povezani. Tvoje poruke i datoteke pritom nitko ne vidi — sve ostaje šifrirano.",
     "guestHint": "Gost = Zadano za sve bez dodijeljene uloge",
     "writeRequiresRead": "Pisanje zahtijeva čitanje",
     "tab_world": "Svijet",
@@ -3461,14 +3454,11 @@
     "caldavFeedHowToTitle": "Ovako se pretplaćuješ na feed",
     "caldavFeedHowToBody": "Apple Kalendar: Datoteka → Nova pretplata na kalendar, umetni adresu.\nGoogle Calendar: + pored «Ostali kalendari» → Putem URL-a, umetni adresu.\nThunderbird: Novi kalendar → Na mreži → iCalendar (ICS), umetni adresu.\nApp treće strane samostalno redovito ažurira kalendar.",
     "menschenShowInList": "Prikaži na glavnom popisu",
-    "menschenShowInListDesc": "Aktivnost ove kuće pojavljuje se među osobama i grupama na popisu Ljudi.",
     "unseenDotLabel": "Nešto novo",
     "menschenNotifAll": "Sve",
     "menschenNotifMentions": "Samo spominjanja",
-    "menschenNotifMentionsDesc": "Javlja se samo ono što je važno: kad te netko spomene, kod novosti i kod stvari za moderatore. Normalni chat ostaje tih (točkica za nepročitano i dalje radi).",
     "menschenNotifMuted": "Utišano",
     "menschenHideCalls": "Sakrij gumbe za poziv",
-    "menschenHideCallsDesc": "Na popisu Ljudi za članove ove kuće ne prikazuju se gumbi za poziv i video. Pozivanje je i dalje moguće putem ekrana s pojedinostima.",
     "selfExcludeChannel": "Isključi me iz ovog kanala",
     "reIncludeChannel": "Ponovno me uključi u ovaj kanal",
     "excludedChannels": "Isključeni kanali",

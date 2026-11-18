@@ -2025,15 +2025,12 @@
     "hourShort": "h"
   },
   "hausSettings": {
-    "intro": "Katrai mājai, kurā esi dalībnieks, šeit iestati savas personīgās opcijas: vai māja parādās tavā cilvēku sarakstā, kā tiec informēts un – ja esi dibinātājs vai administrators – vai tava ierīce palīdz pārsūtīt datus mājas tīklā.",
     "empty": "Tu vēl neesi dalībnieks nevienā mājā.",
     "attachmentStorage": {
       "label": "Pielikumu krātuve",
-      "loading": "Krātuves mapes tiek ielādētas …",
       "configuredSubtitle": "Iestatīts – pielikumi tiek pārsūtīti tieši",
       "clear": "Atsaistīt",
       "clearAria": "Atsaistīt šīs mājas pielikumu krātuvi",
-      "noEligibleFolder": "Nav atrasta piemērota mape. Vispirms mājas mākonī izveido mapi BEZ istabas piesaistes un tur pievieno savu krātuvi (S3 vai WebDAV). Pēc tam tā parādīsies šeit izvēlei.",
       "pickLabel": "Izvēlēties mapi kā pielikumu krātuvi",
       "designate": "Noteikt",
       "designateAria": "Noteikt {{name}} kā pielikumu krātuvi",
@@ -3059,8 +3056,7 @@
       "title": "Manas atlīdzības",
       "points": "Punkti",
       "stars": "Zvaigznes",
-      "streak": "Dienas",
-      "starsHint": "Katri {{perStar}} punkti dod vienu zvaigzni."
+      "streak": "Dienas"
     },
     "taskTemplates": {
       "heading": "Veidnes ({{count}})",
@@ -3279,9 +3275,7 @@
     "sendAnyway": "Sūtīt tāpat",
     "perm_allowNetworkHelper": "Atļaut tīkla palīgu",
     "networkHelperActive": "Tīkla palīgs aktīvs",
-    "networkHelperDesc": "Tu palīdzi kā tīkla palīgs stabili pārsūtīt ziņas un zvanus mājā.",
     "useMobileData": "Izmantot mobilos datus",
-    "useMobileDataDesc": "Būt aktīvam kā tīkla palīgam arī ar mobilajiem datiem",
     "mobileDataDetected": "Tu esi pieslēdzies ar mobilajiem datiem. Tīkla palīgs deaktivēts, lai taupītu tavu datu apjomu. Aktivizē \"Izmantot mobilos datus\", ja tev ir neierobežots tarifs.",
     "createSpacePremiumHint": "Mājas ir Premium: 1 € mēnesī par māju. Pirmās 7 dienas ir bez maksas — pēc tam mājas iestatījumos uzlādē 1 €. Bez uzlādes sākas 7 dienu karences periods, tad māja tiek bloķēta un 30 dienas vēlāk dzēsta.",
     "createSpaceMenuHint": "Izvēlies veidni vai izveido savu māju.",
@@ -3315,7 +3309,6 @@
     "roomSubOverlayHint": "Kamēr māja ir bloķēta, šeit nevari ne publicēt, ne zvanīt.",
     "roomSubListGrace": "Mājas abonements beidzas",
     "roomSubListSuspended": "Māja bloķēta",
-    "networkHelperProfileHint": "Kā tīkla palīgs tu palīdzi citiem dalībniekiem būt tieši savienotiem. Tavas ziņas un failus neviens neredz — viss paliek šifrēts.",
     "guestHint": "Viesis = noklusējums visiem bez piešķirtas lomas",
     "writeRequiresRead": "Rakstīšana prasa lasīšanu",
     "tab_world": "Pasaule",
@@ -3464,14 +3457,11 @@
     "caldavFeedHowToTitle": "Kā abonēt plūsmu",
     "caldavFeedHowToBody": "Apple Kalendārs: Fails → Jauns kalendāra abonements, ievieto adresi.\nGoogle Calendar: + blakus „Citi kalendāri“ → Pēc URL, ievieto adresi.\nThunderbird: Jauns kalendārs → Tīklā → iCalendar (ICS), ievieto adresi.\nTrešās puses lietotne kalendāru atjaunina pati regulāros intervālos.",
     "menschenShowInList": "Rādīt galvenajā sarakstā",
-    "menschenShowInListDesc": "Šīs mājas aktivitāte parādās starp personām un grupām Cilvēku sarakstā.",
     "unseenDotLabel": "Ir kas jauns",
     "menschenNotifAll": "Visi",
     "menschenNotifMentions": "Tikai pieminējumi",
-    "menschenNotifMentionsDesc": "Ziņo tikai svarīgais: pieminējumi, jaunumi un lietas moderatoriem. Parasta tērzēšana paliek klusa (nelasīto punkts turpina darboties).",
     "menschenNotifMuted": "Kluss",
     "menschenHideCalls": "Slēpt zvanu pogas",
-    "menschenHideCallsDesc": "Cilvēku sarakstā šīs mājas dalībniekiem netiek rādītas zvanu un video pogas. Zvanīt joprojām var no detalizētā ekrāna.",
     "selfExcludeChannel": "Izslēgt sevi no šī kanāla",
     "reIncludeChannel": "Atkārtoti iekļaut sevi šajā kanālā",
     "excludedChannels": "Izslēgtie kanāli",

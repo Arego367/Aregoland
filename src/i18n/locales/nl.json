@@ -2023,15 +2023,12 @@
     "hourShort": "uur"
   },
   "hausSettings": {
-    "intro": "Per huis waar je lid van bent, stel je hier je persoonlijke opties in: of het huis in je personenlijst verschijnt, hoe je meldingen krijgt en – als oprichter of beheerder – of je apparaat meehelpt met doorsturen in het huisnetwerk.",
     "empty": "Je bent nog geen lid van een huis.",
     "attachmentStorage": {
       "label": "Bijlage-opslag",
-      "loading": "Opslagmappen worden geladen …",
       "configuredSubtitle": "Ingericht – bijlagen gaan rechtstreeks",
       "clear": "Loskoppelen",
       "clearAria": "Bijlage-opslag van dit huis loskoppelen",
-      "noEligibleFolder": "Geen passende map gevonden. Maak eerst in de huiswolk een map ZONDER kamertoewijzing aan en koppel daar een eigen opslag aan (S3 of WebDAV). Daarna verschijnt hij hier ter keuze.",
       "pickLabel": "Map als bijlage-opslag kiezen",
       "designate": "Vastleggen",
       "designateAria": "{{name}} als bijlage-opslag vastleggen",
@@ -3056,8 +3053,7 @@
       "title": "Mijn beloningen",
       "points": "Punten",
       "stars": "Sterren",
-      "streak": "Dagen",
-      "starsHint": "Elke {{perStar}} punten geeft een ster."
+      "streak": "Dagen"
     },
     "taskTemplates": {
       "heading": "Sjablonen ({{count}})",
@@ -3276,9 +3272,7 @@
     "sendAnyway": "Toch versturen",
     "perm_allowNetworkHelper": "Netwerk-helper toestaan",
     "networkHelperActive": "Netwerk-helper actief",
-    "networkHelperDesc": "Je helpt als netwerk-helper om berichten en oproepen stabiel te verspreiden in de Space.",
     "useMobileData": "Mobiele data gebruiken",
-    "useMobileDataDesc": "Ook met mobiele data actief als netwerk-helper",
     "mobileDataDetected": "Je bent verbonden via mobiele data. Netwerk-helper is uitgeschakeld om je databundel te sparen. Schakel \"Mobiele data gebruiken\" in als je een onbeperkt abonnement hebt.",
     "createSpacePremiumHint": "Huizen zijn premium: 1 € per maand per huis. De eerste 7 dagen zijn gratis — daarna laad je in de huisinstellingen 1 € op. Zonder oplading loopt een respijtperiode van 7 dagen, daarna wordt het huis geblokkeerd en 30 dagen later verwijderd.",
     "createSpaceMenuHint": "Kies een sjabloon of maak een eigen huis.",
@@ -3312,7 +3306,6 @@
     "roomSubOverlayHint": "Je kunt hier niet posten of bellen zolang het huis geblokkeerd is.",
     "roomSubListGrace": "Huis-abonnement loopt af",
     "roomSubListSuspended": "Huis geblokkeerd",
-    "networkHelperProfileHint": "Als netwerk-helper help je andere leden direct verbonden te blijven. Niemand ziet je berichten en bestanden — alles blijft versleuteld.",
     "guestHint": "Gast = standaard voor iedereen zonder toegewezen rol",
     "writeRequiresRead": "Schrijven vereist lezen",
     "tab_world": "Wereld",
@@ -3461,14 +3454,11 @@
     "caldavFeedHowToTitle": "Zo abonneer je je op de feed",
     "caldavFeedHowToBody": "Apple Kalender: Archief → Nieuw agenda-abonnement, adres invoegen.\nGoogle Calendar: + naast «Andere agenda's» → Via URL, adres invoegen.\nThunderbird: Nieuwe agenda → Op het netwerk → iCalendar (ICS), adres invoegen.\nDe app van derden werkt de agenda zelfstandig op regelmatige tijden bij.",
     "menschenShowInList": "In hoofdlijst tonen",
-    "menschenShowInListDesc": "Activiteit van dit huis verschijnt tussen personen en groepen in de mensen-lijst.",
     "unseenDotLabel": "Iets nieuws",
     "menschenNotifAll": "Alle",
     "menschenNotifMentions": "Alleen vermeldingen",
-    "menschenNotifMentionsDesc": "Alleen het belangrijkste meldt zich: als je vermeld wordt, bij nieuws en bij zaken voor moderators. Gewone chat blijft stil (de ongelezen-stip loopt door).",
     "menschenNotifMuted": "Gedempt",
     "menschenHideCalls": "Oproepknoppen verbergen",
-    "menschenHideCallsDesc": "In de mensen-lijst worden voor leden van dit huis geen bel- en videoknoppen getoond. Bellen kan nog steeds via het detailscherm.",
     "selfExcludeChannel": "Mezelf uitsluiten van dit kanaal",
     "reIncludeChannel": "Mezelf weer opnemen in dit kanaal",
     "excludedChannels": "Uitgesloten kanalen",

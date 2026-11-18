@@ -2023,15 +2023,12 @@
     "hourShort": "h"
   },
   "hausSettings": {
-    "intro": "Pro každý dům, jehož jsi členem, si tady nastavíš své osobní možnosti: zda se dům zobrazuje ve tvém seznamu lidí, jak budeš dostávat oznámení a – jako zakladatel nebo správce – zda tvé zařízení pomáhá jako síťový pomocník v síti domu.",
     "empty": "Zatím nejsi členem žádného domu.",
     "attachmentStorage": {
       "label": "Úložiště příloh",
-      "loading": "Načítají se složky úložiště …",
       "configuredSubtitle": "Nastaveno – přílohy jdou přímo",
       "clear": "Zrušit",
       "clearAria": "Zrušit úložiště příloh tohoto domu",
-      "noEligibleFolder": "Nebyla nalezena žádná vhodná složka. V cloudu domu nejprve vytvoř složku BEZ přiřazení k místnosti a nastav v ní vlastní úložiště (S3 nebo WebDAV). Poté se zde zobrazí k výběru.",
       "pickLabel": "Vybrat složku jako úložiště příloh",
       "designate": "Nastavit",
       "designateAria": "Nastavit {{name}} jako úložiště příloh",
@@ -3056,8 +3053,7 @@
       "title": "Moje odměny",
       "points": "Body",
       "stars": "Hvězdy",
-      "streak": "Dny",
-      "starsHint": "Každých {{perStar}} bodů dává jednu hvězdu."
+      "streak": "Dny"
     },
     "taskTemplates": {
       "heading": "Šablony ({{count}})",
@@ -3276,9 +3272,7 @@
     "sendAnyway": "Přesto odeslat",
     "perm_allowNetworkHelper": "Povolit síťového pomocníka",
     "networkHelperActive": "Síťový pomocník aktivní",
-    "networkHelperDesc": "Pomáháš jako síťový pomocník stabilně distribuovat zprávy a hovory ve Space.",
     "useMobileData": "Používat mobilní data",
-    "useMobileDataDesc": "Být aktivní jako síťový pomocník i přes mobilní data",
     "mobileDataDetected": "Jsi připojen/a přes mobilní data. Síťový pomocník byl deaktivován, aby se šetřil datový objem. Aktivuj \"Používat mobilní data\", pokud máš paušál.",
     "createSpacePremiumHint": "Domy jsou prémiové: 1 € za měsíc za dům. Prvních 7 dní je zdarma — poté si v nastavení domu dobiješ 1 €. Bez dobití běží 7denní lhůta, poté se dům zablokuje a o 30 dní později se smaže.",
     "createSpaceMenuHint": "Zvol šablonu, nebo vytvoř vlastní dům.",
@@ -3312,7 +3306,6 @@
     "roomSubOverlayHint": "Dokud je dům zablokován, nemůžeš zde přispívat ani volat.",
     "roomSubListGrace": "Předplatné domu končí",
     "roomSubListSuspended": "Dům zablokován",
-    "networkHelperProfileHint": "Jako síťový pomocník pomáháš ostatním členům zůstat přímo připojeni. Tvé zprávy a soubory přitom nikdo nevidí — vše zůstává šifrované.",
     "guestHint": "Host = výchozí pro všechny bez přiřazené role",
     "writeRequiresRead": "Zápis vyžaduje čtení",
     "tab_world": "Svět",
@@ -3461,14 +3454,11 @@
     "caldavFeedHowToTitle": "Jak si předplatit kanál",
     "caldavFeedHowToBody": "Apple Kalendář: Soubor → Nové předplatné kalendáře, vlož adresu.\nGoogle Calendar: + vedle «Další kalendáře» → Pomocí URL, vlož adresu.\nThunderbird: Nový kalendář → V síti → iCalendar (ICS), vlož adresu.\nAplikace třetí strany aktualizuje kalendář samostatně v pravidelných intervalech.",
     "menschenShowInList": "Zobrazit v hlavním seznamu",
-    "menschenShowInListDesc": "Aktivita tohoto domu se zobrazuje mezi osobami a skupinami v seznamu lidí.",
     "unseenDotLabel": "Něco nového",
     "menschenNotifAll": "Vše",
     "menschenNotifMentions": "Jen zmínky",
-    "menschenNotifMentionsDesc": "Ozve se jen to důležité: když tě někdo zmíní, při novinkách a při věcech pro moderátory. Normální chat zůstává tichý (tečka nepřečtených běží dál).",
     "menschenNotifMuted": "Ztlumeno",
     "menschenHideCalls": "Skrýt tlačítka hovorů",
-    "menschenHideCallsDesc": "V seznamu lidí se pro členy tohoto domu nezobrazují tlačítka hovoru a videa. Volat lze dál přes obrazovku s detailem.",
     "selfExcludeChannel": "Vyloučit se z tohoto kanálu",
     "reIncludeChannel": "Znovu se zahrnout do tohoto kanálu",
     "excludedChannels": "Vyloučené kanály",

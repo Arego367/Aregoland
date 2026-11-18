@@ -2025,15 +2025,12 @@
     "hourShort": "val"
   },
   "hausSettings": {
-    "intro": "Kiekvienai erdvei, kurios esate narys, čia nustatote savo asmenines parinktis: ar erdvė rodoma jūsų Žmonių sąraše, kaip jus pasiekia pranešimai ir – jei esate įkūrėjas ar administratorius – ar jūsų įrenginys padeda persiųsti duomenis erdvės tinkle.",
     "empty": "Kol kas nesate jokios erdvės narys.",
     "attachmentStorage": {
       "label": "Priedų saugykla",
-      "loading": "Kraunami saugyklos aplankai…",
       "configuredSubtitle": "Sukonfigūruota – priedai keliauja tiesiai",
       "clear": "Atsieti",
       "clearAria": "Atsieti šios erdvės priedų saugyklą",
-      "noEligibleFolder": "Tinkamo aplanko nerasta. Erdvės debesyje pirmiausia sukurkite aplanką BE kambario priskyrimo ir jame nurodykite savo saugyklą (S3 arba WebDAV). Tada jis atsiras čia pasirinkimui.",
       "pickLabel": "Pasirinkti aplanką kaip priedų saugyklą",
       "designate": "Nustatyti",
       "designateAria": "Nustatyti {{name}} kaip priedų saugyklą",
@@ -3059,8 +3056,7 @@
       "title": "Mano apdovanojimai",
       "points": "Taškai",
       "stars": "Žvaigždutės",
-      "streak": "Dienos",
-      "starsHint": "Kas {{perStar}} taškų suteikia vieną žvaigždutę."
+      "streak": "Dienos"
     },
     "taskTemplates": {
       "heading": "Šablonai ({{count}})",
@@ -3279,9 +3275,7 @@
     "sendAnyway": "Vis tiek siųsti",
     "perm_allowNetworkHelper": "Leisti tinklo pagalbininką",
     "networkHelperActive": "Tinklo pagalbininkas aktyvus",
-    "networkHelperDesc": "Jūs padedate kaip tinklo pagalbininkas stabiliai perduoti žinutes ir skambučius erdvėje.",
     "useMobileData": "Naudoti mobiliuosius duomenis",
-    "useMobileDataDesc": "Būti aktyviu tinklo pagalbininku ir su mobiliais duomenimis",
     "mobileDataDetected": "Esate prisijungę per mobiliuosius duomenis. Tinklo pagalbininkas buvo išjungtas, kad taupytų jūsų duomenų limitą. Įjunkite \"Naudoti mobiliuosius duomenis\" jei turite neribotą planą.",
     "createSpacePremiumHint": "Erdvės yra Premium: 1 € per mėnesį už Erdvę. Pirmosios 7 dienos nemokamos — vėliau Erdvės nustatymuose įkraunate 1 €. Neįkrovus prasideda 7 dienų atidėjimo laikotarpis, tada Erdvė užblokuojama, o po 30 dienų — ištrinama.",
     "createSpaceMenuHint": "Pasirinkite šabloną arba sukurkite savo Erdvę.",
@@ -3315,7 +3309,6 @@
     "roomSubOverlayHint": "Kol erdvė užblokuota, čia negalite nei rašyti, nei skambinti.",
     "roomSubListGrace": "Erdvės prenumerata baigiasi",
     "roomSubListSuspended": "Erdvė užblokuota",
-    "networkHelperProfileHint": "Kaip tinklo pagalbininkas padedate kitiems nariams likti tiesiogiai prisijungusiems. Jūsų žinučių ir failų niekas nemato — viskas lieka užšifruota.",
     "guestHint": "Svečias = standartinis visiems be priskirtos rolės",
     "writeRequiresRead": "Rašymas reikalauja skaitymo",
     "tab_world": "Pasaulis",
@@ -3464,14 +3457,11 @@
     "caldavFeedHowToTitle": "Kaip užsiprenumeruoti srautą",
     "caldavFeedHowToBody": "Apple Kalendorius: Failas → Nauja kalendoriaus prenumerata, įklijuokite adresą.\nGoogle Calendar: + prie „Kiti kalendoriai\" → Iš URL, įklijuokite adresą.\nThunderbird: Naujas kalendorius → Tinkle → iCalendar (ICS), įklijuokite adresą.\nTrečiosios šalies programėlė kalendorių atnaujina savarankiškai reguliariais intervalais.",
     "menschenShowInList": "Rodyti pagrindiniame sąraše",
-    "menschenShowInListDesc": "Šios erdvės veikla rodoma tarp asmenų ir grupių sąraše „Žmonės\".",
     "unseenDotLabel": "Kažkas naujo",
     "menschenNotifAll": "Visi",
     "menschenNotifMentions": "Tik paminėjimai",
-    "menschenNotifMentionsDesc": "Praneša jums tik tai, kas svarbu: kai esate paminėti, kai yra naujienų ir kai yra dalykų moderatoriams. Įprastas pokalbis lieka tylus (neperskaitytų taškas toliau veikia).",
     "menschenNotifMuted": "Nutildyta",
     "menschenHideCalls": "Slėpti skambučio mygtukus",
-    "menschenHideCallsDesc": "Sąraše „Žmonės\" šios erdvės nariams nerodomi skambučio ir vaizdo skambučio mygtukai. Skambinti vis tiek galima per išsamios informacijos ekraną.",
     "selfExcludeChannel": "Pašalinti save iš šio kanalo",
     "reIncludeChannel": "Vėl įtraukti save į šį kanalą",
     "excludedChannels": "Pašalinti kanalai",

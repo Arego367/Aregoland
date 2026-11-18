@@ -167,77 +167,54 @@ export default function SpaceAttachmentStorageSection({
     ? (eligible.find((f) => f.id === currentFolderId)?.name ?? currentFolderId)
     : null;
 
+  // 4950f: no sentences here; the part shows only when a folder is set („Lösen")
+  // or folders can be set („Festlegen") — otherwise nothing of it. The rows are
+  // rows of the house page's card (a fragment: each is a divide-y row there).
+  // An error after an action keeps the part standing so it can be read.
+  if (loading || (!currentFolderId && eligible.length === 0 && !error)) return null;
+
   return (
     <>
-      <div className="h-px bg-line my-1" />
-      <div className="space-y-2">
-        <div className="flex items-center gap-2">
-          <HardDrive size={16} className="text-fg-muted shrink-0" aria-hidden="true" />
-          <p className="text-sm font-medium text-fg">{t("hausSettings.attachmentStorage.label")}</p>
-        </div>
-        <p className="text-xs text-fg-muted leading-relaxed">
-          {t("hausSettings.attachmentStorage.descOwn")}
-        </p>
-
-        {/* live-region-ok: „Lädt" steht schon beim Öffnen da (Anfangszustand) und verschwindet nur. */}
-        {loading ? (
-          <p className="text-xs text-fg-muted" aria-live="polite">
-            {t("hausSettings.attachmentStorage.loading")}
-          </p>
-        ) : currentFolderId ? (
-          <>
-            <ActionRow
-              icon={<HardDrive size={18} aria-hidden="true" />}
-              iconTone="accent"
-              title={currentName ?? ""}
-              subtitle={t("hausSettings.attachmentStorage.configuredSubtitle")}
-              actionLabel={t("hausSettings.attachmentStorage.clear")}
-              actionAriaLabel={t("hausSettings.attachmentStorage.clearAria")}
-              actionVariant="danger"
-              onAction={() => void clear()}
-              disabled={busy != null}
-              className="bg-surface-2 rounded-lg"
-            />
-            <NoticeBox tone="accent">
-              {t("hausSettings.attachmentStorage.activeOwn")}
-            </NoticeBox>
-          </>
-        ) : (
-          <>
-            <NoticeBox tone="info">
-              {t("hausSettings.attachmentStorage.noStorage")}
-            </NoticeBox>
-            {eligible.length === 0 ? (
-              <NoticeBox tone="warning">
-                {t(isNativeHttpAvailable()
-                  ? "hausSettings.attachmentStorage.noEligibleFolder"
-                  : "hausSettings.attachmentStorage.noEligibleFolderBrowser")}
-              </NoticeBox>
-            ) : (
-              <ul className="space-y-1.5" aria-label={t("hausSettings.attachmentStorage.pickLabel")}>
-                {eligible.map((f) => (
-                  <li key={f.id}>
-                    <ActionRow
-                      icon={<HardDrive size={18} aria-hidden="true" />}
-                      title={f.name}
-                      actionLabel={t("hausSettings.attachmentStorage.designate")}
-                      actionAriaLabel={t("hausSettings.attachmentStorage.designateAria", { name: f.name })}
-                      onAction={() => void designate(f.id)}
-                      disabled={busy != null}
-                      className="bg-surface-2 rounded-lg"
-                    />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
-        )}
-
-        {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
-        <LiveRegion tone="assertive">
-          {error && <NoticeBox tone="danger">{error}</NoticeBox>}
-        </LiveRegion>
+      <div className="flex items-center gap-2 p-3">
+        <HardDrive size={16} className="text-fg-muted shrink-0" aria-hidden="true" />
+        <h4 className="text-xs font-bold text-fg-muted uppercase tracking-wider">{t("hausSettings.attachmentStorage.label")}</h4>
       </div>
+
+      {currentFolderId ? (
+        <ActionRow
+          icon={<HardDrive size={18} aria-hidden="true" />}
+          iconTone="accent"
+          title={currentName ?? ""}
+          subtitle={t("hausSettings.attachmentStorage.configuredSubtitle")}
+          actionLabel={t("hausSettings.attachmentStorage.clear")}
+          actionAriaLabel={t("hausSettings.attachmentStorage.clearAria")}
+          actionVariant="danger"
+          onAction={() => void clear()}
+          disabled={busy != null}
+          className="p-3"
+        />
+      ) : eligible.length > 0 ? (
+        <ul className="divide-y divide-line" aria-label={t("hausSettings.attachmentStorage.pickLabel")}>
+          {eligible.map((f) => (
+            <li key={f.id}>
+              <ActionRow
+                icon={<HardDrive size={18} aria-hidden="true" />}
+                title={f.name}
+                actionLabel={t("hausSettings.attachmentStorage.designate")}
+                actionAriaLabel={t("hausSettings.attachmentStorage.designateAria", { name: f.name })}
+                onAction={() => void designate(f.id)}
+                disabled={busy != null}
+                className="p-3"
+              />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+      <LiveRegion tone="assertive" className="p-3">
+        {error && <NoticeBox tone="danger">{error}</NoticeBox>}
+      </LiveRegion>
     </>
   );
 }

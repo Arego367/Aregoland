@@ -1,19 +1,20 @@
 /**
  * HausSettingsTab — Sub-Seite „Haus" in den Einstellungen.
  *
- * Liste aller Häuser, in denen der Nutzer Mitglied ist. Pro Haus-Eintrag öffnet
- * ein Akkordeon mit den persönlichen Profil-Einstellungen für dieses Haus
+ * Liste aller Häuser, in denen der Nutzer Mitglied ist. Ein Haus antippen öffnet
+ * seine eigene Seite mit den persönlichen Einstellungen für dieses Haus
  * (Anzeige in der Menschen-Liste, Benachrichtigungen, Netzwerk-Helfer).
  *
  * Zentrale Pflege der Pro-Nutzer-pro-Haus-Einstellungen — einen eigenen
  * Profil-Tab im Haus-Detail (`SpacesScreen.tsx`) gibt es nicht mehr (Card 6.41).
  *
- * Akkordeon-Pattern aus 2.4.30 (Alltag).
+ * 4950f (Fassung 2): settings-page groups (SettingsGroup, 4936p) — no accordion,
+ * no section tiles, no explanation sentences; the house is its own page.
  */
 
 import { useState, useEffect } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Home, Bell, BellOff, AtSign, Lock, LogOut } from "lucide-react";
+import { Home, LogOut, ChevronRight } from "lucide-react";
 import { loadIdentity } from "@/app/auth/identity";
 import { areChildCallVotesBlocked, areChildRoomLikesBlocked, isChildAccount } from "@/app/lib/child-lock";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
@@ -35,7 +36,7 @@ import {
 // 939: Netz-Erkennung liegt zentral — dieselbe Antwort wie beim Schalter „Auch
 // im Mobilfunk hochladen" in der Wolke, damit sich beide gleich verhalten.
 import { isOnCellular, subscribeNetworkType } from "@/app/lib/network-type";
-import { getRewardBalance, POINTS_PER_STAR } from "@/app/lib/room-tasks";
+import { getRewardBalance } from "@/app/lib/room-tasks";
 import { hausDeviceId } from "@/app/lib/identities/haus-identity";
 import { startSpaceLeave } from "@/app/lib/space-leave-sync";
 import { purgeSpaceData } from "@/app/lib/space-purge";
@@ -43,23 +44,17 @@ import Button from "../Button";
 import { ConfirmDialog } from "../ui/AppDialog";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import SpaceDeviceCertBanner from "./SpaceDeviceCertBanner";
-import CollapsibleSection from "../CollapsibleSection";
 import SettingsCard from "../SettingsCard";
-import SettingRow from "../SettingRow";
 import NoticeBox from "../NoticeBox";
-import RadioCardGroup from "../RadioCardGroup";
+import ChoicePills from "../ChoicePills";
 import GuardianLockNotice from "../GuardianLockNotice";
 import { useGuardianLock } from "@/app/hooks/use-guardian-lock";
-import SectionTile from "../SectionTile";
-import { TransferPrioritySection } from "./TransferSettingsTab";
+import { TransferPriorityBody } from "./TransferSettingsTab";
+import { Group, SwitchRow } from "./SettingsGroup";
 import { spaceSurfacePaint } from "@/app/lib/space-text-color";
 import SpaceAttachmentStorageSection from "./SpaceAttachmentStorageSection";
 
 const SPACES_KEY = "aregoland_spaces";
-/** Akkordeon-Schlüssel der Verwalter-Karte (Struktur A: eine Karte offen). */
-const GUARDIAN_LIKES_KEY = "__guardianRoomLikes";
-/** 556: accordion key of the "upvote questions in a call" guardian card. */
-const GUARDIAN_CALL_VOTES_KEY = "__guardianCallVotes";
 
 interface MinimalSpaceMember {
   deviceId: string;
@@ -135,15 +130,32 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
   const meIn = (spaceId: string) => hausDeviceId(spaceId) ?? myId;
   const mySpaces = spaces.filter(s => s.members?.some(m => memberHasDevice(m, meIn(s.id))));
 
+  const headerProps = { onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp };
+
+  // 4950f: the house is its own page (AppHeader with the house name; the back
+  // arrow returns to the list). A house that went away (left, removed) falls
+  // back to the list by itself.
+  const openSpace = openSpaceId ? mySpaces.find(s => s.id === openSpaceId) : undefined;
+  if (openSpace) {
+    const me = openSpace.members.find(m => memberHasDevice(m, meIn(openSpace.id)));
+    return (
+      <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
+        <AppHeader title={openSpace.name} onBack={() => setOpenSpaceId(null)} {...headerProps} />
+        <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
+          <div className="space-y-4 max-w-lg mx-auto">
+            <HouseEditor key={openSpace.id} space={openSpace} me={me} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
         title={t('dashboard.spacesLabel')}
         onBack={onBack}
-        onOpenProfile={onOpenProfile}
-        onOpenQRCode={onOpenQRCode}
-        onOpenSettings={onOpenSettings}
-        onOpenHelp={onOpenHelp}
+        {...headerProps}
       />
 
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
@@ -152,71 +164,37 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
             Haus. Rendert nichts, solange nichts fehlt. */}
         <SpaceDeviceCertBanner />
         <div className="space-y-4 max-w-lg mx-auto">
-          <p className="text-xs text-fg-muted leading-relaxed px-1">
-            {t('hausSettings.intro')}
-          </p>
-
-          {/* 989: „Gefällt mir" im Haus liegt beim Kind ganz beim Verwalter
-              (552h, DSA Art. 28 — ab Werk zu, bis er freigibt). Bisher wirkte
-              das unsichtbar: der Knopf war einfach weg. Jetzt steht der Schalter
-              sichtbar da — gesperrt, mit Hinweis, wer ihn gesetzt hat. Gilt fürs
-              ganze Konto, darum über der Häuser-Liste. */}
-          {roomLikesLock.locked && (
-            <CollapsibleSection
-              variant="card"
-              title={t('settings.guardianLock.roomLikesRow')}
-              leading={<SectionTile icon={Lock} tone="amber" />}
-              isOpen={openSpaceId === GUARDIAN_LIKES_KEY}
-              onToggle={() => setOpenSpaceId(openSpaceId === GUARDIAN_LIKES_KEY ? null : GUARDIAN_LIKES_KEY)}
-            >
-              <div className="p-3 space-y-3">
-                <SettingRow
-                  title={t('settings.guardianLock.roomLikesRow')}
-                  description={t('settings.guardianLock.roomLikesRowDesc')}
+          {/* 989 / 556: „Gefällt mir" im Haus and upvoting questions in a call
+              lie with the guardian for a child (552h, DSA Art. 28). The switch
+              stands visibly there — locked, with who set it. Valid for the whole
+              account, so above the house list (4950f: group „Alle Häuser",
+              only while a lock stands). */}
+          {(roomLikesLock.locked || callVotesLock.locked) && (
+            <Group title={t('hausSettings.groupAllHouses')}>
+              {roomLikesLock.locked && (
+                <SwitchRow
+                  label={t('settings.guardianLock.roomLikesRow')}
                   checked={!likesBlocked}
                   onChange={() => {}}
                   disabled
-                />
-                {/* Kein Ansage-Rahmen nötig (1745u): dieser Abschnitt erscheint nur mit
-                    der Sperre und ist zugeklappt — der Hinweis wird beim Aufklappen
-                    gelesen, nicht mitten in der Sitzung eingeblendet. */}
-                <GuardianLockNotice kategorie="room_likes" />
-              </div>
-            </CollapsibleSection>
-          )}
-
-          {/* 556: same card for upvoting questions in a house call — shown only
-              while the guardian has it turned off (default on, no hint then). */}
-          {callVotesLock.locked && (
-            <CollapsibleSection
-              variant="card"
-              title={t('settings.guardianLock.callVotesRow')}
-              leading={<SectionTile icon={Lock} tone="amber" />}
-              isOpen={openSpaceId === GUARDIAN_CALL_VOTES_KEY}
-              onToggle={() => setOpenSpaceId(openSpaceId === GUARDIAN_CALL_VOTES_KEY ? null : GUARDIAN_CALL_VOTES_KEY)}
-            >
-              <div className="p-3 space-y-3">
-                <SettingRow
-                  title={t('settings.guardianLock.callVotesRow')}
-                  description={t('settings.guardianLock.callVotesRowDesc')}
+                >
+                  {/* No announcement frame (1745u): the row appears only with the
+                      lock, it is read on opening, not shown mid-session. */}
+                  <GuardianLockNotice kategorie="room_likes" />
+                </SwitchRow>
+              )}
+              {callVotesLock.locked && (
+                <SwitchRow
+                  label={t('settings.guardianLock.callVotesRow')}
                   checked={!callVotesBlocked}
                   onChange={() => {}}
                   disabled
-                />
-                <GuardianLockNotice kategorie="call_votes" />
-              </div>
-            </CollapsibleSection>
+                >
+                  <GuardianLockNotice kategorie="call_votes" />
+                </SwitchRow>
+              )}
+            </Group>
           )}
-
-          {/* 894 (0.36) — Vorrang der Haus-Anhänge in der Übertragungs-Schleuse.
-              Gilt fürs ganze Konto (nicht je Haus), darum über der Häuser-Liste
-              — wie der Verwalter-Hinweis darüber. Tempo für alles zusammen liegt
-              in den App-Einstellungen. */}
-          <TransferPrioritySection
-            kinds={["community"]}
-            openSection={openSpaceId}
-            onToggle={(key) => setOpenSpaceId(openSpaceId === key ? null : key)}
-          />
 
           {mySpaces.length === 0 ? (
             <SettingsCard padding="xl" className="text-center">
@@ -224,34 +202,34 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
               <p className="text-sm text-fg-muted">{t('hausSettings.empty')}</p>
             </SettingsCard>
           ) : (
-            mySpaces.map(space => {
-              const me = space.members.find(m => memberHasDevice(m, meIn(space.id)));
-              const isOpen = openSpaceId === space.id;
-              const initial = (space.name[0] ?? "?").toUpperCase();
-              return (
-                <HouseAccordion
+            <Group title={t('hausSettings.groupHouses')}>
+              {mySpaces.map(space => (
+                <HouseRow
                   key={space.id}
-                  initial={initial}
+                  initial={(space.name[0] ?? "?").toUpperCase()}
                   color={space.color}
                   title={space.name}
-                  isOpen={isOpen}
-                  onToggle={() => setOpenSpaceId(isOpen ? null : space.id)}
-                >
-                  <HouseEditor
-                    space={space}
-                    me={me}
-                  />
-                </HouseAccordion>
-              );
-            })
+                  onOpen={() => setOpenSpaceId(space.id)}
+                />
+              ))}
+            </Group>
           )}
+
+          {/* 894 (0.36) — Vorrang der Haus-Anhänge in der Übertragungs-Schleuse.
+              Gilt fürs ganze Konto (nicht je Haus). 4950f: the shared body
+              without its intro and with this page's own label. */}
+          <Group title={t('hausSettings.groupTransfer')}>
+            <div className="p-3">
+              <TransferPriorityBody kinds={["community"]} intro={false} labelFor={() => t('hausSettings.transferRow')} />
+            </div>
+          </Group>
         </div>
       </div>
     </div>
   );
 }
 
-// ── Per-Space-Editor (Inhalt im aufgeklappten Akkordeon) ────────────────────
+// ── Seite eines Hauses ──────────────────────────────────────────────────────
 
 function HouseEditor({
   space,
@@ -262,10 +240,8 @@ function HouseEditor({
 }) {
   const { t } = useTranslation();
 
-  // 1294-Erweiterung (CEO 2026-05-22): die vier Pro-Nutzer-pro-Haus-Toggles
-  // aus dem heutigen Block „In Menschen-Liste" im Haus-Settings-Tab leben
-  // jetzt zentral pro Haus. Storage `aregoland_room_floating` bleibt gleich
-  // — nur die UI-Heimat wechselt.
+  // 1294-Erweiterung (CEO 2026-05-22): die Pro-Nutzer-pro-Haus-Toggles leben
+  // zentral pro Haus. Storage `aregoland_room_floating`.
   const [floating, setFloating] = useState<RoomFloatingSettings>(() => getRoomFloatingSettings(space.id));
   const patchFloating = (patch: Partial<RoomFloatingSettings>) => {
     const next = setRoomFloatingSettings(space.id, patch);
@@ -302,86 +278,68 @@ function HouseEditor({
     setHelper(getHelperConfig(space.id));
   };
 
-  // Eigene Belohnungs-Karte (6.34f, Card 2.4.33): das Kind sieht seine eigene
+  // Eigene Belohnungen (6.34f, Card 2.4.33): das Kind sieht seine eigene
   // Punkte/Sterne/Streak-Bilanz für dieses Haus. 3404: Sichtbar für das eigene
-  // Kind-Konto (`isChildAccount`) — der Kind-Status eines Mitglieds steht in
-  // keinem Haus mehr. Eltern sehen die Bilanz ihres Kindes im Alltag (6.34d).
+  // Kind-Konto (`isChildAccount`). Eltern sehen die Bilanz ihres Kindes im Alltag (6.34d).
   const myBalance = me && isChildAccount() ? getRewardBalance(space.id, me.deviceId) : null;
 
   return (
-    <div className="p-4 space-y-4">
-      {/* 3382ce: the grey tip line pointed to „the tab with the house name“
-          inside the house — there is no such tab; these settings live only
-          here (Einstellungen → Haus). */}
-      {/* Meine Belohnungen — Eigen-Sicht des Kindes (6.34f) */}
+    <SettingsCard padding="none" className="divide-y divide-line">
+      {/* Meine Belohnungen — Eigen-Sicht des Kindes (6.34f); 4950f: a small
+          sub-head and the three values as a grid, no inner boxes. */}
       {myBalance && (
-        <NoticeBox tone="warning" icon={<span className="text-base">⭐</span>}>
-          <h3 className="text-sm font-semibold mb-2.5">{t('spaces.rewards.title')}</h3>
+        <div className="p-3 space-y-2">
+          <h4 className="text-xs font-bold text-fg-muted uppercase tracking-wider">{t('spaces.rewards.title')}</h4>
           <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="bg-surface-2 rounded-lg px-1 py-2" aria-label={`${myBalance.stars} ${t('spaces.rewards.stars')}`}>
+            <div aria-label={`${myBalance.stars} ${t('spaces.rewards.stars')}`}>
               <div className="text-lg font-bold"><span aria-hidden="true">⭐ </span>{myBalance.stars}</div>
               <div className="text-[10px] text-fg-muted uppercase" aria-hidden="true">{t('spaces.rewards.stars')}</div>
             </div>
-            <div className="bg-surface-2 rounded-lg px-1 py-2" aria-label={`${myBalance.points} ${t('spaces.rewards.points')}`}>
+            <div aria-label={`${myBalance.points} ${t('spaces.rewards.points')}`}>
               <div className="text-lg font-bold">{myBalance.points}</div>
               <div className="text-[10px] text-fg-muted uppercase" aria-hidden="true">{t('spaces.rewards.points')}</div>
             </div>
-            <div className="bg-surface-2 rounded-lg px-1 py-2" aria-label={`${myBalance.streak} ${t('spaces.rewards.streak')}`}>
+            <div aria-label={`${myBalance.streak} ${t('spaces.rewards.streak')}`}>
               <div className="text-lg font-bold"><span aria-hidden="true">🔥 </span>{myBalance.streak}</div>
               <div className="text-[10px] text-fg-muted uppercase" aria-hidden="true">{t('spaces.rewards.streak')}</div>
             </div>
           </div>
-          <p className="text-fg-muted mt-2.5 leading-relaxed">
-            {t('spaces.rewards.starsHint', { perStar: POINTS_PER_STAR })}
-          </p>
-        </NoticeBox>
+        </div>
       )}
 
-      {/* Pro-Nutzer-Anzeige-Optionen (umgezogen aus Haus-Settings → Menschen) */}
-
-      {/* 1. In Hauptliste zeigen */}
-      <SettingRow
-        title={t('spaces.menschenShowInList')}
-        description={t('spaces.menschenShowInListDesc')}
+      <SwitchRow
+        label={t('spaces.menschenShowInList')}
         checked={floating.showInMenschen}
         onChange={(next) => patchFloating({ showInMenschen: next })}
       />
 
-      {/* 2. Benachrichtigungen-Modus */}
-      <div className="space-y-1.5">
-        <p className="text-xs text-fg-muted">{t('spaces.menschenNotifications')}</p>
-        <RadioCardGroup<RoomNotificationsMode>
+      {/* 873i: Standard „Nur Erwähnungen" — nur Wichtiges meldet/weckt. */}
+      <div className="p-3 space-y-2">
+        <p className="text-sm font-medium text-fg">{t('spaces.menschenNotifications')}</p>
+        <ChoicePills<RoomNotificationsMode>
           ariaLabel={t('spaces.menschenNotifications')}
           value={floating.notifications}
           onChange={(next) => patchFloating({ notifications: next })}
           options={[
-            { value: "all", label: t('spaces.menschenNotifAll'), description: t('spaces.menschenNotifAllDesc'), icon: <Bell size={18} aria-hidden="true" /> },
-            // 873i: Standard — nur Wichtiges (Erwähnung, News, Moderator-Ereignisse)
-            // meldet/weckt; der normale Chat bleibt still (nur Ungelesen-Punkt).
-            { value: "mentions", label: t('spaces.menschenNotifMentions'), description: t('spaces.menschenNotifMentionsDesc'), icon: <AtSign size={18} aria-hidden="true" /> },
-            { value: "muted", label: t('spaces.menschenNotifMuted'), description: t('spaces.menschenNotifMutedDesc'), icon: <BellOff size={18} aria-hidden="true" /> },
+            { value: "all", label: t('spaces.menschenNotifAll') },
+            { value: "mentions", label: t('spaces.menschenNotifMentions') },
+            { value: "muted", label: t('spaces.menschenNotifMuted') },
           ]}
         />
       </div>
 
-      {/* 3. Anruf-Knoepfe verbergen */}
-      <SettingRow
-        title={t('spaces.menschenHideCalls')}
-        description={t('spaces.menschenHideCallsDesc')}
+      <SwitchRow
+        label={t('spaces.menschenHideCalls')}
         checked={floating.hideCallButtons}
         onChange={(next) => patchFloating({ hideCallButtons: next })}
       />
 
-      {/* 3a. Haus-Look für mich abschalten (0 App Module.md 0.1.54 Ebene 3,
-          6.86). Nur bei Häusern, die überhaupt einen Look gesetzt haben — ein
-          Schalter ohne Wirkung ist schlimmer als keiner. Rein lokal, pro Haus:
-          Haus A darf gefallen und Haus B nicht, und das Haus erfährt nichts
-          davon. „An" heißt hier „ich behalte mein eigenes Aussehen" — also
-          genau der gespeicherte „Haus-Look aus"-Merker, keine Umkehrung. */}
+      {/* Haus-Look für mich abschalten (0.1.54 Ebene 3, 6.86). Nur bei Häusern,
+          die überhaupt einen Look gesetzt haben. „An" heißt „ich behalte mein
+          eigenes Aussehen" — genau der gespeicherte „Haus-Look aus"-Merker. */}
       {hasLook && (
-        <SettingRow
-          title={t('hausSettings.lookOwn')}
-          description={t('hausSettings.lookOwnDesc')}
+        <SwitchRow
+          label={t('hausSettings.lookOwn')}
           checked={lookOff}
           onChange={(next) => {
             setSpaceLookOff(space.id, next);
@@ -390,47 +348,42 @@ function HouseEditor({
         />
       )}
 
-      {/* 4. Netzwerk-Helfer (Aufgabe 50, Card 2.4.22) — nur Gründer/Admins */}
+      {/* Netzwerk-Helfer (Aufgabe 50, Card 2.4.22) — nur Gründer/Admins */}
       {isFounderOrAdmin && (
-        <>
-          <div className="h-px bg-line my-1" />
-          <SettingRow
-            title={t('spaces.networkHelperActive')}
-            description={t('spaces.networkHelperDesc')}
-            checked={helper.enabled}
-            onChange={toggleHelper}
-          />
-
-          {helper.enabled && (
-            <SettingRow
-              title={t('spaces.useMobileData')}
-              description={t('spaces.useMobileDataDesc')}
-              checked={helper.mobileData}
-              onChange={toggleHelperMobile}
-            />
-          )}
-
-          {helper.enabled && onCellular && !helper.mobileData && (
+        <SwitchRow
+          label={t('spaces.networkHelperActive')}
+          checked={helper.enabled}
+          onChange={toggleHelper}
+        />
+      )}
+      {isFounderOrAdmin && helper.enabled && (
+        <SwitchRow
+          label={t('spaces.useMobileData')}
+          checked={helper.mobileData}
+          onChange={toggleHelperMobile}
+        >
+          {onCellular && !helper.mobileData && (
             <NoticeBox tone="warning">{t('spaces.mobileDataDetected')}</NoticeBox>
           )}
-
-          <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.networkHelperProfileHint')}</p>
-
-          {/* Anhang-Speicher des Hauses festlegen (Modell 2, 536k) — Verwalter-
-              Aktion: ein raumloser Haus-Wolke-Ordner als Ziel der Aufgaben-
-              Anhänge, des Haus-Bilds und der Emojis — ohne ihn gehen sie nicht
-              (3475: Aregoland speichert nichts von Häusern). */}
-          <SpaceAttachmentStorageSection
-            spaceId={space.id}
-            memberDeviceIds={space.members.map((m) => m.deviceId).filter(Boolean)}
-          />
-        </>
+        </SwitchRow>
       )}
 
-      {/* 5. Haus verlassen (3386) — ganz unten */}
-      <div className="h-px bg-line my-1" />
-      <LeaveHouse space={space} me={me} />
-    </div>
+      {/* Anhang-Speicher des Hauses festlegen (Modell 2, 536k) — Verwalter-
+          Aktion: ein raumloser Haus-Wolke-Ordner als Ziel der Aufgaben-
+          Anhänge, des Haus-Bilds und der Emojis (3475). 4950f: shows only
+          when a folder is set or one can be set. */}
+      {isFounderOrAdmin && (
+        <SpaceAttachmentStorageSection
+          spaceId={space.id}
+          memberDeviceIds={space.members.map((m) => m.deviceId).filter(Boolean)}
+        />
+      )}
+
+      {/* Haus verlassen (3386) — ganz unten */}
+      <div className="p-3">
+        <LeaveHouse space={space} me={me} />
+      </div>
+    </SettingsCard>
   );
 }
 
@@ -497,58 +450,40 @@ function LeaveHouse({ space, me }: { space: MinimalSpace; me: MinimalSpaceMember
   );
 }
 
-// ── Akkordeon-Zeile pro Haus ────────────────────────────────────────────────
+// ── Zeile pro Haus ──────────────────────────────────────────────────────────
 
 // 434d: Die Haus-Kachel zeigt KEIN festes Icon, sondern den Anfangsbuchstaben
-// des Hauses — daher kein generischer `<SectionTile icon=…>`, sondern eine
-// voll-deckende Palette-Kachel im gleichen 40×40-Stil mit dem Initial als
-// Glyph. Die frühere harte `bg-gradient-to-br from-X to-Y`-Fläche ist durch
-// einen Palette-Ton ersetzt; der Ton wird aus der gespeicherten Haus-Farbe
-// abgeleitet, damit die Häuser optisch unterscheidbar bleiben (Auto-Kontrast
-// statt fester Hex-Verläufe).
-// 4319: die Fläche zeichnet `spaceSurfacePaint` (space-text-color.ts) — ein
-// Ton über seine Klasse, eine freie Haus-Farbe über `style`, die Aufschrift
-// darauf weiß bzw. bei freier Farbe Schwarz oder Weiß nach Kontrast.
-
-// Aufgabe 1338: HouseAccordion ist jetzt ein duenner Wrapper auf
-// CollapsibleSection (variant="card"). Das Tile-Icon links wird als
-// `leading`-Slot vom Aufrufer reingegeben.
-function HouseAccordion({
+// des Hauses auf einer voll-deckenden Palette-Kachel (40×40). 4319: die Fläche
+// zeichnet `spaceSurfacePaint` (space-text-color.ts) — ein Ton über seine
+// Klasse, eine freie Haus-Farbe über `style`, die Aufschrift nach Kontrast.
+// 4950f: a plain row (tile + name + chevron) that opens the house page.
+function HouseRow({
   initial,
   color,
   title,
-  subtitle,
-  isOpen,
-  onToggle,
-  children,
+  onOpen,
 }: {
   initial: string;
   color?: string;
   title: string;
-  subtitle?: string;
-  isOpen: boolean;
-  onToggle: () => void;
-  children: React.ReactNode;
+  onOpen: () => void;
 }) {
-  const tile = (
-    <div
-      className={`w-10 h-10 rounded-xl ${spaceSurfacePaint(color, undefined).className} flex items-center justify-center text-base font-bold`}
-      style={spaceSurfacePaint(color, undefined).style}
-      aria-hidden="true"
-    >
-      {initial}
-    </div>
-  );
+  const paint = spaceSurfacePaint(color, undefined);
   return (
-    <CollapsibleSection
-      variant="card"
-      title={title}
-      subtitle={subtitle}
-      leading={tile}
-      isOpen={isOpen}
-      onToggle={onToggle}
+    <button
+      type="button"
+      onClick={onOpen}
+      className="w-full flex items-center gap-3 p-3 text-start hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset min-h-[44px]"
     >
-      {children}
-    </CollapsibleSection>
+      <div
+        className={`w-10 h-10 rounded-xl shrink-0 ${paint.className} flex items-center justify-center text-base font-bold`}
+        style={paint.style}
+        aria-hidden="true"
+      >
+        {initial}
+      </div>
+      <span className="flex-1 min-w-0 truncate text-sm font-medium text-fg">{title}</span>
+      <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
+    </button>
   );
 }

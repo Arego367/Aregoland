@@ -2023,15 +2023,12 @@
     "hourShort": "h"
   },
   "hausSettings": {
-    "intro": "Za vsako hišo, katere član si, tukaj nastaviš svoje osebne možnosti: ali se hiša prikaže na tvojem seznamu ljudi, kako boš obveščen in – kot ustanovitelj ali skrbnik – ali tvoja naprava pomaga pri posredovanju v omrežju hiše.",
     "empty": "Še nisi član nobene hiše.",
     "attachmentStorage": {
       "label": "Shramba za priloge",
-      "loading": "Mape shrambe se nalagajo …",
       "configuredSubtitle": "Nastavljeno – priloge gredo neposredno",
       "clear": "Prekliči",
       "clearAria": "Prekliči shrambo za priloge te hiše",
-      "noEligibleFolder": "Ni bilo najdene ustrezne mape. V hišnem oblaku najprej ustvari mapo, ki ni dodeljena nobeni sobi, in vanjo nastavi lastno shrambo (S3 ali WebDAV). Nato se bo tukaj pojavila za izbiro.",
       "pickLabel": "Izberi mapo kot shrambo za priloge",
       "designate": "Določi",
       "designateAria": "Določi {{name}} kot shrambo za priloge",
@@ -3056,8 +3053,7 @@
       "title": "Moje nagrade",
       "points": "Točke",
       "stars": "Zvezdice",
-      "streak": "Dnevi",
-      "starsHint": "Vsakih {{perStar}} točk da eno zvezdico."
+      "streak": "Dnevi"
     },
     "taskTemplates": {
       "heading": "Predloge ({{count}})",
@@ -3276,9 +3272,7 @@
     "sendAnyway": "Vseeno pošlji",
     "perm_allowNetworkHelper": "Dovoli omrežnega pomočnika",
     "networkHelperActive": "Omrežni pomočnik aktiven",
-    "networkHelperDesc": "Pomagaš kot omrežni pomočnik pri stabilni distribuciji sporočil in klicev v prostoru.",
     "useMobileData": "Uporabi mobilne podatke",
-    "useMobileDataDesc": "Bodi aktiven kot omrežni pomočnik tudi z mobilnimi podatki",
     "mobileDataDetected": "Povezan si z mobilnimi podatki. Omrežni pomočnik je bil deaktiviran, da prihraniš podatkovni paket. Aktiviraj \"Uporabi mobilne podatke\", če imaš neomejeni paket.",
     "createSpacePremiumHint": "Hiše so plačljive (Premium): 1 € na mesec na hišo. Prvih 7 dni je brezplačnih — nato v nastavitvah hiše naložiš 1 €. Brez dobitja teče 7-dnevni odlog, nato se hiša zaklene in 30 dni pozneje izbriše.",
     "createSpaceMenuHint": "Izberi predlogo ali ustvari lastno hišo.",
@@ -3312,7 +3306,6 @@
     "roomSubOverlayHint": "Dokler je hiša zaklenjena, tukaj ne moreš objavljati ali klicati.",
     "roomSubListGrace": "Naročnina hiše poteče",
     "roomSubListSuspended": "Hiša zaklenjena",
-    "networkHelperProfileHint": "Kot omrežni pomočnik pomagaš drugim članom ostati neposredno povezanim. Tvojih sporočil in datotek pri tem nihče ne vidi — vse ostane šifrirano.",
     "guestHint": "Gost = privzeto za vse brez dodeljene vloge",
     "writeRequiresRead": "Pisanje zahteva branje",
     "tab_world": "Svet",
@@ -3461,14 +3454,11 @@
     "caldavFeedHowToTitle": "Tako se naročiš na vir",
     "caldavFeedHowToBody": "Apple Koledar: Datoteka → Nova naročnina na koledar, prilepi naslov.\nGoogle Calendar: + poleg «Drugi koledarji» → Prek URL-ja, prilepi naslov.\nThunderbird: Nov koledar → V omrežju → iCalendar (ICS), prilepi naslov.\nAplikacija tretjega ponudnika koledar samodejno posodablja v rednih presledkih.",
     "menschenShowInList": "Pokaži na glavnem seznamu",
-    "menschenShowInListDesc": "Dejavnost te hiše se pojavi med osebami in skupinami na seznamu Ljudje.",
     "unseenDotLabel": "Nekaj novega",
     "menschenNotifAll": "Vsi",
     "menschenNotifMentions": "Samo omembe",
-    "menschenNotifMentionsDesc": "Oglasi se samo tisto, kar je pomembno: ko si omenjen/-a, pri novicah in pri stvareh za moderatorje. Navaden klepet ostane tih (pika neprebranih pa teče naprej).",
     "menschenNotifMuted": "Nemo",
     "menschenHideCalls": "Skrij gumbe za klic",
-    "menschenHideCallsDesc": "Na seznamu Ljudje za člane te hiše niso prikazani gumbi za klic in video. Klicanje je še naprej mogoče prek zaslona s podrobnostmi.",
     "selfExcludeChannel": "Izključi me iz tega kanala",
     "reIncludeChannel": "Ponovno me vključi v ta kanal",
     "excludedChannels": "Izključeni kanali",

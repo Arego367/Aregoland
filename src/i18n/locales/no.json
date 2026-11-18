@@ -2023,15 +2023,12 @@
     "hourShort": "t"
   },
   "hausSettings": {
-    "intro": "Her stiller du inn dine personlige valg for hvert hus du er medlem i: om huset vises i personlisten din, hvordan du blir varslet, og – som grunnlegger eller administrator – om enheten din hjelper til med videresending i husets nettverk.",
     "empty": "Du er ennå ikke medlem i noe hus.",
     "attachmentStorage": {
       "label": "Vedleggslagring",
-      "loading": "Laster lagringsmapper …",
       "configuredSubtitle": "Satt opp – vedlegg går direkte",
       "clear": "Løsne",
       "clearAria": "Løsne vedleggslagring for dette huset",
-      "noEligibleFolder": "Fant ingen egnet mappe. Opprett først en mappe UTEN romtilknytning i hus-skyen, og legg inn en egen lagring der (S3 eller WebDAV). Deretter vises den her som et valg.",
       "pickLabel": "Velg mappe som vedleggslagring",
       "designate": "Angi",
       "designateAria": "Angi {{name}} som vedleggslagring",
@@ -3056,8 +3053,7 @@
       "title": "Mine belønninger",
       "points": "Poeng",
       "stars": "Stjerner",
-      "streak": "dager",
-      "starsHint": "Hver {{perStar}} poeng gir en stjerne."
+      "streak": "dager"
     },
     "taskTemplates": {
       "heading": "Maler ({{count}})",
@@ -3276,9 +3272,7 @@
     "sendAnyway": "Send likevel",
     "perm_allowNetworkHelper": "Tillat nettverkshjelper",
     "networkHelperActive": "Nettverkshjelper aktiv",
-    "networkHelperDesc": "Du hjelper som nettverkshjelper med å distribuere meldinger og samtaler stabilt i Space.",
     "useMobileData": "Bruk mobildata",
-    "useMobileDataDesc": "Vær aktiv som nettverkshjelper også med mobildata",
     "mobileDataDetected": "Du er tilkoblet med mobildata. Nettverkshjelper er deaktivert for å spare datakvoten din. Aktiver «Bruk mobildata» hvis du har flatrate.",
     "createSpacePremiumHint": "Hus er premium: 1 € per måned per hus. De første 7 dagene er gratis — deretter fyller du på 1 € i husinnstillingene. Uten påfylling løper det en karenstid på 7 dager, så blir huset sperret og slettet 30 dager senere.",
     "createSpaceMenuHint": "Velg en mal eller opprett ditt eget hus.",
@@ -3312,7 +3306,6 @@
     "roomSubOverlayHint": "Du kan ikke poste eller ringe her så lenge huset er sperret.",
     "roomSubListGrace": "Husabonnementet utløper",
     "roomSubListSuspended": "Hus sperret",
-    "networkHelperProfileHint": "Som nettverkshjelper hjelper du andre medlemmer med å holde direkte tilkobling. Meldingene og filene dine ser ingen — alt forblir kryptert.",
     "guestHint": "Gjest = Standard for alle uten tildelt rolle",
     "writeRequiresRead": "Skriving forutsetter lesing",
     "tab_world": "Verden",
@@ -3461,14 +3454,11 @@
     "caldavFeedHowToTitle": "Slik abonnerer du på feeden",
     "caldavFeedHowToBody": "Apple Kalender: Arkiv → Nytt kalenderabonnement, lim inn adressen.\nGoogle Calendar: + ved siden av «Flere kalendere» → Via URL, lim inn adressen.\nThunderbird: Ny kalender → På nettverket → iCalendar (ICS), lim inn adressen.\nTredjepartsappen oppdaterer kalenderen selv med jevne mellomrom.",
     "menschenShowInList": "Vis i hovedlisten",
-    "menschenShowInListDesc": "Aktivitet fra dette huset vises mellom personer og grupper i personer-listen.",
     "unseenDotLabel": "Noe nytt",
     "menschenNotifAll": "Alle",
     "menschenNotifMentions": "Bare omtaler",
-    "menschenNotifMentionsDesc": "Bare det viktige varsler deg: når du blir omtalt, ved nyheter og ved saker for moderatorer. Vanlig chat forblir stille (uleste-prikken fortsetter).",
     "menschenNotifMuted": "Lydløs",
     "menschenHideCalls": "Skjul samtaleknapper",
-    "menschenHideCallsDesc": "I personer-listen vises ingen ring- og videoknapper for medlemmer av dette huset. Du kan fortsatt ringe via detaljskjermen.",
     "selfExcludeChannel": "Ekskluder meg fra denne kanalen",
     "reIncludeChannel": "Inkluder meg igjen i denne kanalen",
     "excludedChannels": "Ekskluderte kanaler",

@@ -59,6 +59,12 @@ async function shownText(page: Page): Promise<string> {
 
 /** Öffnet eine Struktur-A-Karte über ihren Aufklapp-Knopf (nur eine ist offen). */
 async function openCard(page: Page, title: string): Promise<void> {
+  // 4950f: Haus has no collapsible cards any more — the locked switch stands
+  // open in the group „Alle Häuser".
+  if (title === '„Gefällt mir“ im Haus') {
+    await expect(page.locator(HOST).getByRole('switch', { name: title })).toBeVisible();
+    return;
+  }
   const header = page.locator(`${HOST} button[aria-expanded]`, { hasText: title }).first();
   if ((await header.getAttribute('aria-expanded')) !== 'true') await header.click();
   await expect(header).toHaveAttribute('aria-expanded', 'true');
@@ -213,7 +219,11 @@ test.describe('Verwalter-Sperre — Flächen ohne bisherigen Schalter', () => {
       expect(text).not.toContain('guardian-mama-1');
 
       // Was in der Karte steht, ist zu sehen — aber nicht zu bedienen.
-      const controls = page.locator(`${HOST} [role="switch"]:visible, ${HOST} [role="radio"]:visible`);
+      // 4950f: Haus shows its groups open — the transfer pills beside the
+      // locked group are the child's own, so only the locked switches count.
+      const controls = c.screen === 'haus'
+        ? page.locator(`${HOST} [role="switch"]:visible`)
+        : page.locator(`${HOST} [role="switch"]:visible, ${HOST} [role="radio"]:visible`);
       const total = await controls.count();
       expect(total).toBeGreaterThan(0);
       for (let i = 0; i < total; i++) await expect(controls.nth(i)).toBeDisabled();
@@ -222,7 +232,9 @@ test.describe('Verwalter-Sperre — Flächen ohne bisherigen Schalter', () => {
     test(`${c.screen}: nicht gesetzt → die Karte gibt es gar nicht`, async ({ page }) => {
       await mount(page, { screen: c.screen, child: true, locked: false });
       const text = await shownText(page);
-      expect(text).not.toContain('Eingestellt von');
+      // 4950f: in Haus the row stands open by default (see below), with its
+      // notice — so the name check holds for the other screens only.
+      if (c.screen !== 'haus') expect(text).not.toContain('Eingestellt von');
       // Ausnahme Haus: „Gefällt mir" ist ab Werk zu, bis der Verwalter freigibt
       // (552h) — die Karte steht dort auch ohne Zustellung, mit dem allgemeinen
       // Hinweis. Für die Welt darf ohne Vorgabe nichts erscheinen.

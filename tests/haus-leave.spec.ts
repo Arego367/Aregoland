@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 /**
- * 3386 b — „Haus verlassen" at the bottom of Einstellungen → Haus → [Haus].
+ * 3386 b — „Haus verlassen" at the bottom of Einstellungen → Haus → [Haus] (own page since 4950f).
  *
  *   1. A guest: the button opens the two-stage delete confirmation (0.1.8);
  *      cancelling on stage 2 changes nothing. Confirmed: the signed leave
@@ -22,9 +22,9 @@ async function mount(page: Page, founder: boolean): Promise<string> {
     const m = await import('/tests/haus-leave.mount.ts');
     return m.mountHausLeave({ founder: f });
   }, founder);
-  const header = page.locator(`${HOST} button[aria-expanded]`, { hasText: NAME }).first();
-  await header.click();
-  await expect(header).toHaveAttribute('aria-expanded', 'true');
+  // 4950f: the house is a row in „Häuser"; tapping it opens its own page.
+  await page.locator(HOST).getByRole('button', { name: NAME }).click();
+  await expect(page.locator(`${HOST} h1`, { hasText: NAME })).toBeVisible();
   return myId;
 }
 
