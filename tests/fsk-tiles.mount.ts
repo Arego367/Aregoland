@@ -48,6 +48,10 @@ export async function mountStartScreenSettings(fskLevel: number): Promise<void> 
 
   const host = document.createElement('div');
   host.id = 'start-screen-host';
+  // 5024: the body is a fixed, clipped shell (app-lock.css) and #root fills
+  // it, so a host appended after #root lies below the viewport where nothing
+  // can scroll it in. The host is its own scrolling layer over the page.
+  host.style.cssText = 'position:fixed;inset:0;overflow:auto;z-index:1;background:#fff';
   document.body.appendChild(host);
 
   // 4937l: the KACHELN group is always open — the list stands in the DOM

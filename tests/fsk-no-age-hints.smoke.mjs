@@ -81,6 +81,12 @@ const SPRACHE_ERLAUBT = {
     'Einstufung des eigenen Hauses nach dem Gründer-Wechsel, nur für den Gründer. '
     + 'Dieselbe Zahl steht zwei Zeilen darüber als Klartext-Stand, und der Antrag '
     + 'liegt direkt darunter — es ist verborgen nichts da, wonach zu fragen wäre.',
+  // 5024: Der amtliche Datenschutz-Text (Spaces-Datenschutz, Satz S4P1d aus
+  // 4999b) sagt dem Verwalter, wohin Post von Unbekannten an sein Kind geht.
+  // Er erklärt einen Schutz und was dabei das Gerät verlässt — eine Pflicht-
+  // Angabe, kein Hinweis auf eine verborgene Funktion.
+  'spaces.officialPrivacyS4P1d':
+    'Datenschutz-Erklärung für Verwalter: erklärt einen Schutz und welche Daten wohin gehen, keine verborgene Funktion.',
 };
 
 function* alleStrings(o, pre = '') {
