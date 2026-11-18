@@ -1,0 +1,11 @@
+--- a/core/src/cards/people/crisis.rs
++++ b/core/src/cards/people/crisis.rs
+@@ -43,7 +43,7 @@
+     }
+     let padded = format!(" {text} ");
+     let sub = SUBSTRINGS.iter().any(|term| match term.strip_suffix('|') {
+-        Some(words) => padded.contains(&format!(" {words} ")),
++        Some(words) => text.contains(words), // mutant 4458i: a whole-phrase term fires inside a harmless word
+         None => text.contains(term),
+     });
+     sub || text.split(' ').any(|t| TOKENS.contains(&t))

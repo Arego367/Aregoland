@@ -50,6 +50,10 @@
 //! notify tier, the guardian's children cache and child profiles). The circle
 //! groups' store is card 11's (CEO 3882aj).
 //!
+//! Crisis, visibility, link (4458i): [`crisis`] (the crisis words of a
+//! search, [`crisis_terms`]), [`visibility`] (the profile visibility per
+//! field), [`link`] (a linked contact's chat and pair room).
+//!
 //! The contact-added notice (4458h): [`added`] — own peers, the claim, one
 //! announcement per person and session (kept in this view model).
 //!
@@ -88,9 +92,12 @@ pub mod blocked;
 pub mod categories;
 pub mod chats;
 pub mod consent;
+pub mod crisis;
+pub mod crisis_terms;
 pub mod contacts;
 pub mod family;
 pub mod history;
+pub mod link;
 pub mod history_restore;
 pub mod js;
 pub mod marks;
@@ -110,6 +117,7 @@ pub mod search;
 pub mod shares;
 pub mod sweep;
 pub mod time;
+pub mod visibility;
 pub mod wire;
 
 /// Card 4 holds nothing in memory but the session's contact-added marks
@@ -151,6 +159,7 @@ pub enum PeopleAction {
     Consent(consent::Action),
     Absence(absence::Action),
     Added(added::Action),
+    Visibility(visibility::Action),
 }
 
 #[derive(Debug, Clone)]
@@ -186,6 +195,9 @@ pub enum PeopleQuery {
     OwnName(own_name::Query),
     Absence(absence::Query),
     Added(added::Query),
+    Crisis(crisis::Query),
+    Visibility(visibility::Query),
+    Link(link::Query),
 }
 
 impl ViewModel for People {
@@ -232,6 +244,9 @@ impl ViewModel for People {
             PeopleQuery::OwnName(q) => own_name::query(q),
             PeopleQuery::Absence(q) => absence::query(cx, q),
             PeopleQuery::Added(q) => added::query(q),
+            PeopleQuery::Crisis(q) => crisis::query(q),
+            PeopleQuery::Visibility(q) => visibility::query(cx, q),
+            PeopleQuery::Link(q) => link::query(cx, q),
         }
     }
 
@@ -260,6 +275,7 @@ impl ViewModel for People {
             PeopleAction::Consent(a) => consent::act(cx, a)?,
             PeopleAction::Absence(a) => absence::act(cx, a)?,
             PeopleAction::Added(a) => added::act(&mut self.announced, a)?,
+            PeopleAction::Visibility(a) => visibility::act(cx, a)?,
         };
         cx.changes.changed(Card::People);
         Ok(done)
@@ -480,6 +496,7 @@ fn read_action(v: Value) -> Result<PeopleAction, String> {
         ("menschen", "applyUnknown") => PeopleAction::Menschen(menschen::MenschenAction::ApplyUnknown { value: m.string("value")? }),
         ("menschen", "setUnknownCalls") => PeopleAction::Menschen(menschen::MenschenAction::SetUnknownCalls { value: m.string("value")? }),
         ("menschen", "applyUnknownCalls") => PeopleAction::Menschen(menschen::MenschenAction::ApplyUnknownCalls { value: m.string("value")? }),
+        ("visibility", o) => PeopleAction::Visibility(visibility::action_of(o, &mut m)?),
         ("added", o) => PeopleAction::Added(added::action_of(o, &mut m)?),
         ("absence", o) => PeopleAction::Absence(absence::action_of(o, &mut m)?),
         ("consent", o) => PeopleAction::Consent(consent::action_of(o, &mut m)?),
@@ -702,6 +719,9 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("wire", "parse") => PeopleQuery::Wire(wire::WireQuery::Parse { raw: m.string("raw")? }),
         ("wire", "imageSrc") => PeopleQuery::Wire(wire::WireQuery::ImageSrc { head: m.string("head")? }),
         ("persons", "traces") => PeopleQuery::Persons(persons::PersonsQuery::Traces { calls: m.string("calls")? }),
+        ("crisis", o) => PeopleQuery::Crisis(crisis::query_of(o, &mut m)?),
+        ("visibility", o) => PeopleQuery::Visibility(visibility::query_of(o, &mut m)?),
+        ("link", o) => PeopleQuery::Link(link::query_of(o, &mut m)?),
         ("added", o) => PeopleQuery::Added(added::query_of(o, &mut m)?),
         ("absence", o) => PeopleQuery::Absence(absence::query_of(o, &mut m)?),
         ("ownName", o) => PeopleQuery::OwnName(own_name::query_of(o, &mut m)?),

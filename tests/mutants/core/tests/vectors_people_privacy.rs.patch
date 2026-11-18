@@ -1,0 +1,11 @@
+--- a/core/src/cards/people/visibility.rs
++++ b/core/src/cards/people/visibility.rs
+@@ -139,7 +139,7 @@
+             out.set(f, Jv::s("custom"));
+             let kept: Vec<Jv> = cats_list(a.get(&cats))?.into_iter().filter(|c| in_b.iter().any(|x| js::same(Some(x), Some(c)))).collect();
+             out.set(&cats, Jv::Arr(kept));
+-        } else if matches!((rank(la), rank(lb)), (Some(x), Some(y)) if x <= y) {
++        } else if matches!((rank(la), rank(lb)), (Some(x), Some(y)) if x >= y) { // mutant 4458i: the freer level wins the first sync
+             put(&mut out, f, la);
+             put(&mut out, &cats, a.get(&cats));
+         } else {

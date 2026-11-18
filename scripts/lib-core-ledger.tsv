@@ -67,13 +67,11 @@ src/app/lib/cloud-file-sync.ts	GLUE	0	platform: cloud file events
 src/app/lib/cloud-offload-engine.ts	ADAPTER	0	hands on: plan via cloud-offload (core)
 src/app/lib/column-frame.ts	VIEW	0	screens: column frame layout of a wide window (4873, 0.1.120), its widths stay on this device
 src/app/lib/contact-accept.ts	GLUE	0	platform: contact code accept orchestration
-src/app/lib/contact-link.ts	MIXED	30	to move: ensure chat/pair room for linked contacts, backfill
 src/app/lib/contact-request-answer-route.ts	GLUE	0	platform: SW-to-app message routing
 src/app/lib/contact-request-notice.ts	GLUE	0	platform: SW notification + answer bridge
 src/app/lib/cooking-labels.ts	VIEW	0	screens: labels
 src/app/lib/cooking-nav.ts	GLUE	0	platform: window events
 src/app/lib/cooking.ts	LOGIC	150	to move: recipe filter/allergen fit, servings scaling, shop grouping
-src/app/lib/crisis-help.ts	LOGIC	60	to move: crisis-term detection and redirect (mostly word list)
 src/app/lib/date-field-format.ts	VIEW	0	screens: date input masks
 src/app/lib/day-wake-notice.ts	GLUE	0	platform: posts the Alltag wake notice through the Android shell (words: push-triggers)
 src/app/lib/delivery-diag.ts	TEST	0	test mode: delivery probe diagnostics
@@ -247,7 +245,6 @@ src/app/lib/picked-file-type.ts	GLUE	0	platform: mime fallback
 src/app/lib/playground-host.ts	GLUE	0	platform: host check
 src/app/lib/pocket-money.ts	GLUE	0	platform: types, door keys, amount format, sync-pot wiring; rules in core pocketMoney/credit (4456)
 src/app/lib/privacy-consent.ts	GLUE	0	platform: consent flag
-src/app/lib/privacy-visibility.ts	MIXED	50	to move: strictest-wins merge, incoming validation
 src/app/lib/profile-avatar.ts	VIEW	0	screens: avatar/initials
 src/app/lib/profile-share-guard.ts	LOGIC	50	to move: who may send profile_share; which AL-ID accepted
 src/app/lib/profiles.ts	LOGIC	500	to move: multi-profile switch/snapshot moves, create/join/delete, identity keys

@@ -22,11 +22,16 @@
  *
  * Eiserne Regel: rein lokal + P2P. Der Chat-Eintrag liegt auf dem Gerät, der
  * Room-Beitritt ist Signaling (Vermitteln) — kein Server-Speicher, kein Index.
+ *
+ * 4458i: der Plan steht im Kern (Karte 4, Teil `link`,
+ * `core/src/cards/people/link.rs`): wann ein Chat entsteht, wie er aussieht,
+ * der Pair-Room, wer beim Start nachgezogen wird. Hier bleiben die Uhrzeit,
+ * das Ablegen über den Chat-Speicher (sein Ereignis) und die Meldung.
  */
 import { clockStamp } from "@/app/lib/clock-format";
-import { deriveRoomId } from "@/app/auth/share";
-import { loadPersistedChats, savePersistedChat, getContactStatus } from "@/app/lib/chats";
-import { loadContacts, isBlocked } from "@/app/auth/contacts";
+import { savePersistedChat, type PersistedChat } from "@/app/lib/chats";
+import { loadContacts } from "@/app/auth/contacts";
+import { peopleAsk } from "@/app/lib/core/people-core";
 
 /** Ein frisch verknüpfter Kontakt hat seinen Pair-Room — der Hörer verbindet ihn. */
 export const CONTACT_LINKED_EVENT = "aregoland-contact-linked";
@@ -39,28 +44,18 @@ export function ensureContactChat(
   myDeviceId: string,
   contact: { deviceId: string; displayName?: string },
 ): string | null {
-  if (!myDeviceId || !contact?.deviceId || contact.deviceId === myDeviceId) return null;
-  const roomId = deriveRoomId(myDeviceId, contact.deviceId);
-  if (!loadPersistedChats().some((c) => c.id === contact.deviceId)) {
-    const now = new Date();
-    savePersistedChat({
-      id: contact.deviceId,
-      name: contact.displayName ?? "",
-      avatarUrl: "",
-      isGroup: false,
-      lastMessage: "",
-      time: clockStamp(now),
-      sortKey: now.getTime(),
-      unreadCount: 0,
-      roomId,
-    });
-  }
+  const now = new Date();
+  const plan = peopleAsk<{ room: string | null; chat?: string | null }>("link", {
+    q: "ensure", me: myDeviceId ?? "", contact: JSON.stringify(contact ?? null) ?? "null", stamp: clockStamp(now), now: now.getTime(),
+  });
+  if (!plan.room) return null;
+  if (plan.chat) savePersistedChat(JSON.parse(plan.chat) as PersistedChat);
   if (typeof window !== "undefined") {
     try {
-      window.dispatchEvent(new CustomEvent(CONTACT_LINKED_EVENT, { detail: { roomId } }));
+      window.dispatchEvent(new CustomEvent(CONTACT_LINKED_EVENT, { detail: { roomId: plan.room } }));
     } catch { /* noop */ }
   }
-  return roomId;
+  return plan.room;
 }
 
 /**
@@ -74,19 +69,10 @@ export function ensureContactChat(
  */
 export function backfillContactChats(myDeviceId: string): number {
   if (!myDeviceId) return 0;
-  const known = new Set(loadPersistedChats().map((c) => c.id));
+  const contacts = loadContacts();
   let added = 0;
-  for (const c of loadContacts()) {
-    if (known.has(c.deviceId) || c.deviceId === myDeviceId) continue;
-    // 2955ey: a contact that came over the device sync carries NO status — the
-    // status stays on the device that paired (`chats.ts`, `stays: "cache"`). The
-    // second device of an account therefore never joined a pair room: a call
-    // (4.56: every device of the person rings) and every message to it stayed
-    // with the first device. Only an explicit `pending`/`removed` is kept out.
-    const status = getContactStatus(c.deviceId);
-    if (status === "pending" || status === "removed") continue;
-    if (isBlocked(c.deviceId)) continue;
-    if (ensureContactChat(myDeviceId, c)) added++;
+  for (const i of peopleAsk<number[]>("link", { q: "backfill", me: myDeviceId, contacts: JSON.stringify(contacts) })) {
+    if (ensureContactChat(myDeviceId, contacts[i])) added++;
   }
   return added;
 }

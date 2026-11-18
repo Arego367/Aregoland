@@ -7,8 +7,15 @@
  * der Einstellungs-Seite selbst und je Gerät: wer auf dem Handy seine Adresse
  * auf „niemand" stellte, fand am Tablet den alten Stand. Der Topf
  * `setting_privacy_visibility` steht in `settings-sync.ts`.
+ *
+ * 4458i: die Regeln stehen im Kern (Karte 4, Teil `visibility`,
+ * `core/src/cards/people/visibility.rs`, Startmodul): die Voreinstellung, das
+ * Lesen, das Zusammenführen beim ersten Abgleich, das Übernehmen eines
+ * fremden Werts, wer welches Feld sieht. Hier bleiben die Schlüssel, die
+ * Listen der Felder (die Vektoren halten sie dem Kern gleich) und das Ereignis.
  */
-import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 
 export const PRIVACY_VISIBILITY_KEY = localKey("aregoland_privacy_visibility", { travels: "pot", pot: "setting_privacy_visibility" });
 
@@ -30,14 +37,11 @@ export interface PrivacyVisibility {
 
 const FIELDS = ["personal", "address", "contact", "social"] as const;
 type Field = (typeof FIELDS)[number];
+// (the rank none < custom < all and the defaults are the core's)
 
 // 4936q (Aras 4936e „Profil Sichtbarkeit mach es als Standard eingeschaltet
-// alle auf Kontakte"): every field defaults to „Alle Kontakte". Until then
-// address and contact stood on „Nur Listen" with „Familie". It also reaches
-// everyone who never chose — and opens nothing that leaves the device: the
-// shared profile carries only the „personal" group (`buildMyProfileShare`);
-// address, contact details and social links are sent to no contact at all.
-const DEFAULTS: PrivacyVisibility = { personal: "all", address: "all", contact: "all", social: "all" };
+// alle auf Kontakte"): every field defaults to „Alle Kontakte" — in the core.
+// Only the „personal" group leaves the device (`buildMyProfileShare`).
 
 /**
  * 4988 (Aras Q867 „Zeilen verschwinden"): the fields whose choice can act —
@@ -49,78 +53,40 @@ const DEFAULTS: PrivacyVisibility = { personal: "all", address: "all", contact: 
  */
 export const VISIBILITY_FIELDS_SENT: readonly Field[] = ["personal"];
 
+function loaded(): { vis: PrivacyVisibility; setting: PrivacyVisibility | null } {
+  return JSON.parse(peopleAsk<string>("visibility", { q: "load" })) as { vis: PrivacyVisibility; setting: PrivacyVisibility | null };
+}
+
 export function loadPrivacyVisibility(): PrivacyVisibility {
-  try { return { ...DEFAULTS, ...JSON.parse(readLocal(PRIVACY_VISIBILITY_KEY) ?? "{}") }; }
-  catch { return DEFAULTS; }
+  return loaded().vis;
 }
 
 /** Der Stand, wie er hier liegt — `null`: auf diesem Gerät nie gesetzt. */
 export function readPrivacyVisibilitySetting(): PrivacyVisibility | null {
-  return readLocal(PRIVACY_VISIBILITY_KEY) === null ? null : loadPrivacyVisibility();
+  return loaded().setting;
+}
+
+function changed(): void {
+  try { window.dispatchEvent(new Event(PRIVACY_VISIBILITY_CHANGED_EVENT)); } catch { /* SSR */ }
 }
 
 export function savePrivacyVisibility(next: PrivacyVisibility): boolean {
-  const ok = writeLocal(PRIVACY_VISIBILITY_KEY, JSON.stringify(next));
-  try { window.dispatchEvent(new Event(PRIVACY_VISIBILITY_CHANGED_EVENT)); } catch { /* SSR */ }
+  const ok = peopleAct<{ ok: boolean }>("visibility", { op: "save", next: JSON.stringify(next) }).ok;
+  changed();
   return ok;
-}
-
-const RANK: Record<VisLevel, number> = { none: 0, custom: 1, all: 2 };
-
-function isLevel(v: unknown): v is VisLevel {
-  return v === "all" || v === "custom" || v === "none";
 }
 
 /**
  * Zusammenführen beim ERSTEN Abgleich: je Feld gewinnt die engere Stufe, und
- * stehen beide auf „eigene Liste", sieht nur, wer auf BEIDEN Listen steht. Die
- * Regel zeigt nie mehr als vorher, nur weniger — lockern kann der Mensch selbst.
- * Beide Geräte rechnen dasselbe aus, sonst tauschten sie ihre Stände weiter hin
- * und her.
+ * stehen beide auf „eigene Liste", sieht nur, wer auf BEIDEN Listen steht (im Kern).
  */
 export function mergePrivacyVisibility(a: PrivacyVisibility, b: PrivacyVisibility): PrivacyVisibility {
-  const out: PrivacyVisibility = { ...a };
-  for (const f of FIELDS) {
-    const catsKey = `${f}Cats` as `${Field}Cats`;
-    const la = a[f], lb = b[f];
-    if (la === "custom" && lb === "custom") {
-      const inB = new Set(b[catsKey] ?? []);
-      out[f] = "custom";
-      out[catsKey] = (a[catsKey] ?? []).filter((c) => inB.has(c));
-    } else if (RANK[la] <= RANK[lb]) {
-      out[f] = la;
-      out[catsKey] = a[catsKey];
-    } else {
-      out[f] = lb;
-      out[catsKey] = b[catsKey];
-    }
-  }
-  return out;
+  return JSON.parse(peopleAsk<string>("visibility", { q: "merge", a: JSON.stringify(a), b: JSON.stringify(b) })) as PrivacyVisibility;
 }
 
-/** Fremden Wert lesen; ein Feld, zu dem er nichts sagt, behält den LOKALEN Stand. */
-function readIncoming(value: unknown, local: PrivacyVisibility): PrivacyVisibility | null {
-  if (!value || typeof value !== "object") return null;
-  const raw = value as Record<string, unknown>;
-  const out: PrivacyVisibility = { ...local };
-  for (const f of FIELDS) {
-    if (isLevel(raw[f])) out[f] = raw[f];
-    const catsKey = `${f}Cats` as `${Field}Cats`;
-    const cats = raw[catsKey];
-    if (Array.isArray(cats)) out[catsKey] = cats.filter((c): c is string => typeof c === "string");
-  }
-  return out;
-}
-
-/** Empfangsseite des Topfes — beim ersten Abgleich schützend zusammengeführt. */
+/** Empfangsseite des Topfes — beim ersten Abgleich schützend zusammengeführt (im Kern). */
 export function internalApplyPrivacyVisibility(value: unknown): void {
-  const local = loadPrivacyVisibility();
-  const incoming = readIncoming(value, local);
-  if (!incoming) return;
-  const everSynced = !!readLocal(PRIVACY_VISIBILITY_SYNC_AT_KEY);
-  const next = everSynced || readPrivacyVisibilitySetting() === null ? incoming : mergePrivacyVisibility(local, incoming);
-  if (JSON.stringify(next) === JSON.stringify(readPrivacyVisibilitySetting())) return;
-  savePrivacyVisibility(next);
+  if (peopleAct<{ changed: boolean }>("visibility", { op: "apply", value: JSON.stringify(value === undefined ? null : value) ?? "null" }).changed) changed();
 }
 
 // ── Durchsetzung je Empfänger (2943, Audit K MED 2) ──────────────────────────
@@ -150,11 +116,7 @@ export const NEW_CONTACT_CATEGORIES: readonly string[] = ["friends"];
 export function isFieldVisibleTo(
   field: ProfileVisField,
   categories: readonly string[],
-  vis: PrivacyVisibility = loadPrivacyVisibility(),
+  vis?: PrivacyVisibility,
 ): boolean {
-  const level = vis[field];
-  if (level === "all") return true;
-  if (level !== "custom") return false;
-  const allowed = vis[`${field}Cats` as `${Field}Cats`] ?? [];
-  return categories.some((c) => allowed.includes(c));
+  return peopleAsk<boolean>("visibility", { q: "visible", field, categories: JSON.stringify(categories), vis: vis === undefined ? "null" : JSON.stringify(vis) });
 }
