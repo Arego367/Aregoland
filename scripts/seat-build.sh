@@ -30,7 +30,9 @@
 #                      the core's modules REBUILT on this commit
 #                      (scripts/core-wasm.sh, write mode) and packed as
 #                      aregoland-core-wasm-<short>.zip: every file core-wasm.sh
-#                      writes, flat. No tests, no comparison. The Türsteher's
+#                      writes, flat, and vectors/testmode.json read from the
+#                      rebuilt test-mode module as vectors-testmode.json
+#                      (4953p). No tests, no comparison. The Türsteher's
 #                      way past two core changes that both rebuilt one module
 #                      (4167): CC commits the zip's files onto the
 #                      candidate; a seat may ask for it too
@@ -150,16 +152,22 @@ kind_wasm_write() {
 		( cd "$REPO_ROOT/core" && cargo install wasm-bindgen-cli --version "$want" --locked ) || return 1
 	fi
 	"$REPO_ROOT/scripts/core-wasm.sh" || return 1
+	# 4953p — the scenario table lives in the test-mode module, and
+	# vectors/testmode.json is read from it: rebuilt with the modules, carried
+	# in the zip as `vectors-testmode.json` (CC lays it in place with them).
+	local vector="$OUT/.vectors-testmode.json"
+	( cd "$REPO_ROOT" && pnpm install --frozen-lockfile >/dev/null && pnpm exec tsx scripts/native-shared/testmode-vector.ts "$vector" ) || return 1
 	local zip="$OUT/.core-wasm.zip"
-	python3 -I - "$REPO_ROOT/src/app/lib/core/wasm" "$zip" <<'PY' || return 1
+	python3 -I - "$REPO_ROOT/src/app/lib/core/wasm" "$zip" "$vector" <<'PY' || return 1
 import os, sys, zipfile
-src, out = sys.argv[1], sys.argv[2]
+src, out, vector = sys.argv[1], sys.argv[2], sys.argv[3]
 names = sorted(n for n in os.listdir(src) if (n.startswith("aregoland_") or n in ("MANIFEST.json", "THIRD-PARTY.md", "THIRD-PARTY.json")) and os.path.isfile(os.path.join(src, n)) and not os.path.islink(os.path.join(src, n)))
 if "MANIFEST.json" not in names: sys.exit("no MANIFEST.json written")
 with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:
     for n in names:
         z.write(os.path.join(src, n), n)
-print("[core-wasm] packed %d files" % len(names))
+    z.write(vector, "vectors-testmode.json")
+print("[core-wasm] packed %d files and vectors-testmode.json" % len(names))
 PY
 	ablegen wasm-write "$zip" "aregoland-core-wasm-$SHORT.zip"
 }
