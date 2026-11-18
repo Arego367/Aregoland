@@ -69,7 +69,7 @@ import type { CalendarEvent, TimeBlock } from '@/app/types';
 import { resolvePeerName } from '@/app/lib/app-helpers';
 import { loadCallLog } from '@/app/lib/calls';
 import { CHAT_CALL_PIECE_WAIT_MS, chunkPhase } from '@/app/lib/chunk-phase';
-import { callDiagnosticsTrail, callKeyLinesSince, iceTallySince, trailTail } from '@/app/lib/call-diagnostics';
+import { callDiagnosticsTrail, callKeyLinesSince, getCallDiagnosticsText, iceTallySince, isCallDiagnosticsEnabled, logCallDiag, setCallDiagnosticsEnabled, trailTail } from '@/app/lib/call-diagnostics';
 import { announceGaveUpText, callErrorText, houseInviteText, type AnnounceWaits, isTestHouseName, readTrailText, testHouseName } from '@/app/lib/testmode/test-text';
 import { fetchOrder } from '@/app/lib/testmode/roles-api';
 import { orderStands } from '@/app/lib/testmode/order';
@@ -101,7 +101,7 @@ import { getChatMediaBlob } from '@/app/lib/chat-media';
 import { nestRestKeys, nestRestNewSecret, nestRestOpenMeta, nestRestOpenObject, nestRestSealMeta, nestRestSealObject, nestRestUnwrap, nestRestWrap } from '@/app/lib/nest/nest-rest-crypto';
 import { getAccountSecret } from '@/app/auth/account-secret';
 import { forgetFolderState, newFolderId, syncFolderOnce, type FolderShell, type SyncedFolder } from '@/app/lib/nest/folder-sync';
-import { readCallAudioRoutes, nativeSetCallAudioMode, hasTauriAndroidShell, getShellInfo, getTauriPushWakeKey, hasNativeHardwareKeyApi, isMissingNativeCommand, nativeDeleteHardwareKey, nativeGenerateHardwareKey, nativeNotificationPermissionState, nativeReverseGeocode, nativeSignWithHardwareKey } from '@/app/lib/native/bridge';
+import { readCallAudioRoutes, nativeSetCallAudioMode, hasTauriAndroidShell, getShellInfo, getTauriPushWakeKey, hasNativeHardwareKeyApi, invokeNativePlugin, isMissingNativeCommand, nativeDeleteHardwareKey, nativeGenerateHardwareKey, nativeNotificationPermissionState, nativeReverseGeocode, nativeSignWithHardwareKey } from '@/app/lib/native/bridge';
 import { notifCapability, refreshShellNotifPermission } from '@/app/lib/notif-capability';
 import { decideNotif, type NotifCategory } from '@/app/lib/notif-gate';
 import { loadNotifSettings } from '@/app/lib/notif-settings';
@@ -6145,6 +6145,80 @@ const diagnostics = scenarioOf({
 });
 
 /**
+ * 4998 (card 4.54): the call diagnostics switch on this device. The switch
+ * round-trips; a line logged while it is on stands in the text, one logged
+ * while it is off does not; on an Android phone the shell's own call store
+ * (CallDiagStore) is empty right after the switch went off. Before switching,
+ * the shell's lines are fetched into the recording, so the device keeps what
+ * it had (switching on again sets the cut-off „ab jetzt"). The switch is put
+ * back as it was; the lines it leaves are marked `testlauf`.
+ */
+const callDiagnosticsSwitch = scenarioOf({
+  id: 'connection.call-diagnostics',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    const before = isCallDiagnosticsEnabled();
+    // The shell hands its whole store over on every drain (event callNativeDiag).
+    const drainNative = async (): Promise<unknown> => {
+      let got: unknown = undefined;
+      const take = (e: Event) => { got = (e as CustomEvent<{ entries?: unknown }>).detail?.entries; };
+      window.addEventListener('aregolandnative:call-native-diag', take);
+      try {
+        await invokeNativePlugin<void>('drain_pending_call_events');
+        for (let i = 0; i < 20 && got === undefined; i++) await new Promise((r) => setTimeout(r, 50));
+      } finally {
+        window.removeEventListener('aregolandnative:call-native-diag', take);
+      }
+      return got;
+    };
+    const android = hasTauriAndroidShell();
+    // Keep what the shell holds: it lands in the recording before the switch moves.
+    if (android) await drainNative().catch(() => undefined);
+    try {
+      await ctx.step('switch', async () => {
+        setCallDiagnosticsEnabled(!before);
+        if (isCallDiagnosticsEnabled() !== !before) throw new Error(`switched to ${!before}, it reads ${isCallDiagnosticsEnabled()}`);
+        setCallDiagnosticsEnabled(before);
+        if (isCallDiagnosticsEnabled() !== before) throw new Error('the switch did not come back as it was');
+      });
+      const since = Date.now() - 1;
+      const on = newNonce();
+      await ctx.step('line', async () => {
+        setCallDiagnosticsEnabled(true);
+        logCallDiag('testlauf', `nonce=${on}`);
+        if (!getCallDiagnosticsText(since).includes(on)) throw new Error('a line logged while on is not in the text');
+      });
+      const off = newNonce();
+      await ctx.step('off', async () => {
+        setCallDiagnosticsEnabled(false);
+        logCallDiag('testlauf', `nonce=${off}`);
+        if (getCallDiagnosticsText(since).includes(off)) throw new Error('a line logged while off stands in the text');
+      });
+      if (!android) {
+        ctx.skip('native', 'no Android shell — only it has its own call store');
+        return;
+      }
+      await ctx.step('native', async () => {
+        // The switch is off here (step off); say it to the shell and wait for its answer.
+        try {
+          await invokeNativePlugin<void>('set_call_diag', { on: false });
+        } catch (err) {
+          if (isMissingNativeCommand(err)) { ctx.skip('native', 'this shell has no set_call_diag yet (older build)'); return; }
+          throw err;
+        }
+        const raw = await drainNative();
+        if (raw === undefined) throw new Error('the shell sent no call store on drain');
+        const entries = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (!Array.isArray(entries)) throw new Error('the shell sent no list');
+        if (entries.length > 0) throw new Error(`the call store still holds ${entries.length} line(s) after the switch went off`);
+      });
+    } finally {
+      setCallDiagnosticsEnabled(before);
+    }
+  },
+});
+
+/**
  * 3723e (card 2.3): Hilfe's requests on this device's engine — the support
  * rules moved into the core's cards module (0.134.4). The module loads; the
  * device's own list reads; an answer is sorted in (new and unread, both rows of
@@ -8554,6 +8628,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   p2pFrames,
   meshPieces,
   diagnostics,
+  callDiagnosticsSwitch,
   helpRequests,
   moneyPrices,
   moneyGiroCode,

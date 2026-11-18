@@ -26027,6 +26027,12 @@
             "t": 900
           },
           {
+            "id": "connection.call-diagnostics",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.silent-keystore",
             "s": "4.*",
             "st": "vorn",
@@ -26697,6 +26703,12 @@
             "t": 900
           },
           {
+            "id": "connection.call-diagnostics",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.silent-keystore",
             "s": "4.*",
             "st": "vorn",
@@ -27354,6 +27366,12 @@
           },
           {
             "id": "connection.seal-cert",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.call-diagnostics",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -28008,6 +28026,12 @@
             "t": 900
           },
           {
+            "id": "connection.call-diagnostics",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.silent-keystore",
             "s": "4.*",
             "st": "vorn",
@@ -28664,6 +28688,12 @@
             "t": 900
           },
           {
+            "id": "connection.call-diagnostics",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.silent-keystore",
             "s": "4.*",
             "st": "vorn",
@@ -29270,6 +29300,7 @@
           "connection.p2p-frames",
           "connection.mesh-pieces",
           "connection.diagnostics",
+          "connection.call-diagnostics",
           "connection.help-requests",
           "connection.money-prices",
           "connection.money-girocode",
@@ -29403,6 +29434,7 @@
           "connection.p2p-frames",
           "connection.mesh-pieces",
           "connection.diagnostics",
+          "connection.call-diagnostics",
           "connection.help-requests",
           "connection.money-prices",
           "connection.money-girocode",
@@ -29536,6 +29568,7 @@
           "connection.p2p-frames",
           "connection.mesh-pieces",
           "connection.diagnostics",
+          "connection.call-diagnostics",
           "connection.help-requests",
           "connection.money-prices",
           "connection.money-girocode",
@@ -29680,6 +29713,7 @@
           "connection.p2p-frames",
           "connection.mesh-pieces",
           "connection.diagnostics",
+          "connection.call-diagnostics",
           "connection.help-requests",
           "connection.money-prices",
           "connection.money-girocode",
@@ -29835,6 +29869,7 @@
           "connection.p2p-frames",
           "connection.mesh-pieces",
           "connection.diagnostics",
+          "connection.call-diagnostics",
           "connection.help-requests",
           "connection.money-prices",
           "connection.money-girocode",
@@ -31719,6 +31754,20 @@
         "text",
         "mask",
         "auto"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.call-diagnostics",
+      "needs": [],
+      "sections": [
+        "4.54"
+      ],
+      "steps": [
+        "switch",
+        "line",
+        "off",
+        "native"
       ]
     },
     {

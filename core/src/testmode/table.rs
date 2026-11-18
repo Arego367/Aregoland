@@ -84,6 +84,8 @@ pub const SCENARIOS: &[Row] = &[
     // 7d under 2.10, 0.133): split, put back together, guards, a room dropped.
     row("connection.mesh-pieces", "connection", &[], &["2.10", "0.133"], &["split", "join", "refuse", "drop"], None),
     row("connection.diagnostics", "connection", &[], &["2.3.6"], &["switch", "line", "text", "mask", "auto"], None),
+    // 4998: the call diagnostics switch; on Android also the shell's own call store emptied when off.
+    row("connection.call-diagnostics", "connection", &[], &["4.54"], &["switch", "line", "off", "native"], None),
     row("connection.help-requests", "connection", &[], &["2.3"], &["core", "list", "merge", "status", "files"], None),
     row("connection.money-prices", "connection", &[], &["9.9", "0.1.16"], &["plans", "button"], None),
     row("connection.money-girocode", "connection", &[], &["9.*", "9.3", "9.4"], &["build", "own", "foreign", "none"], None),
