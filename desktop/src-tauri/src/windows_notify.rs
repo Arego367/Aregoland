@@ -105,7 +105,16 @@ pub fn enable<R: tauri::Runtime>(app: &tauri::App<R>) {
             }
             let web = args.Notification()?;
             match show(&handle, &app_id, &web) {
-                Ok(()) => args.SetHandled(true)?,
+                Ok(()) => {
+                    // 5035d: Handled first — WebView2 refuses ReportShown while
+                    // Handled is FALSE, and without ReportShown it refuses
+                    // ReportClicked/ReportClosed too (ERROR_INVALID_STATE): the
+                    // page's onclick never ran (measured on the Windows laptop).
+                    args.SetHandled(true)?;
+                    if let Err(err) = web.ReportShown() {
+                        eprintln!("[aregoland] notifications: shown not reported ({err})");
+                    }
+                }
                 Err(err) => eprintln!("[aregoland] notifications: own toast failed, WebView2 shows it ({err})"),
             }
             Ok(())
@@ -119,7 +128,8 @@ pub fn enable<R: tauri::Runtime>(app: &tauri::App<R>) {
     }
 }
 
-/// Shows `web` as a toast and wires it back to the page. Main thread only.
+/// Shows `web` as a toast and wires it back to the page. Main thread only. The
+/// caller sets Handled and then reports shown (in that order, see enable).
 unsafe fn show<R: tauri::Runtime>(
     handle: &tauri::AppHandle<R>,
     app_id: &str,
@@ -154,7 +164,9 @@ unsafe fn show<R: tauri::Runtime>(
                 let _ = window.set_focus();
             }
             if let Some(shown) = take(id) {
-                let _ = shown.web.ReportClicked();
+                if let Err(err) = shown.web.ReportClicked() {
+                    eprintln!("[aregoland] notifications: click not reported ({err})");
+                }
             }
         });
         Ok(())
@@ -187,7 +199,6 @@ unsafe fn show<R: tauri::Runtime>(
     )?;
 
     notifier.Show(&toast)?;
-    let _ = web.ReportShown();
 
     SHOWN.with(|r| {
         let mut r = r.borrow_mut();
