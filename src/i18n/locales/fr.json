@@ -2319,10 +2319,8 @@
     "daysAgo_one": "il y a {{count}} jour",
     "daysAgo_other": "il y a {{count}} jours",
     "settingsDisplayMode": "Mode d'affichage",
-    "settingsDisplayModeHint": "Par défaut pour tous les filtres et listes qui n'ont pas leur propre mode d'affichage.",
     "settingsStartEntity": "Départ à l'ouverture",
-    "settingsStartEntityOff": "Désactivé — montre d'abord la sélection",
-    "settingsStartEntityHint": "À l'ouverture du Monde, sauter directement à ce filtre ou cette liste."
+    "settingsStartEntityOff": "Désactivé — montre d'abord la sélection"
   },
   "cloud": {
     "title": "Nuage",

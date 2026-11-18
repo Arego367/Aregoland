@@ -2317,10 +2317,8 @@
     "daysAgo_one": "prieš {{count}} dieną",
     "daysAgo_other": "prieš {{count}} dienų",
     "settingsDisplayMode": "Rodymo forma",
-    "settingsDisplayModeHint": "Numatytoji reikšmė visiems filtrams ir sąrašams, kurie neturi nustatytos savo rodymo formos.",
     "settingsStartEntity": "Pradžia atidarius",
-    "settingsStartEntityOff": "Išjungta — pirmiausia rodomas pasirinkimas",
-    "settingsStartEntityHint": "Atidarius Pasaulį, iš karto pereiti į šį filtrą arba šį sąrašą."
+    "settingsStartEntityOff": "Išjungta — pirmiausia rodomas pasirinkimas"
   },
   "cloud": {
     "title": "Dokumentai",

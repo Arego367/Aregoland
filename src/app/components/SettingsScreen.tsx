@@ -64,8 +64,9 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
   const [cloudInitialView, setCloudInitialView] = useState<{ view: "main" | "cloud-scope"; nonce: number } | null>(null);
   // 1490bq: Kreis opened from the gear in „Alle Momente" — „Momente aufbewahren" open; `nonce` as key like above.
   const [kreisInitial, setKreisInitial] = useState<{ section: "keep"; nonce: number } | null>(null);
-  // 385j: Entdecken opened from its own gear — „Kategorien" open, and back
-  // leaves Settings straight to Entdecken instead of the settings menu.
+  // 385j: Entdecken opened from its own gear — back leaves Settings straight
+  // to Entdecken instead of the settings menu (4951f: the page has no closed
+  // section left to open).
   const [discoverInitial, setDiscoverInitial] = useState<{ section: "categories"; nonce: number } | null>(null);
   // 4936n: Menschen opened from the gear on the Menschen list — back leaves
   // Settings straight to the list instead of the settings menu.
@@ -190,7 +191,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
   else if (moduleOpen && moduleSubmenuId === "cloud") page = <CloudSettingsTab key={cloudInitialView?.nonce ?? "cloud"} initialView={cloudInitialView?.view} onBack={goMain} onResetAccount={onResetAccount} {...subHeaderProps} />;
   else if (moduleOpen && moduleSubmenuId === "spaces") page = <HausSettingsTab onBack={goMain} {...subHeaderProps} />;
   else if (moduleOpen && moduleSubmenuId === "world") page = <WorldSettingsTab onBack={goMain} {...subHeaderProps} />;
-  else if (moduleOpen && moduleSubmenuId === "discover") page = <DiscoverSettingsTab key={discoverInitial?.nonce ?? "discover"} initialSection={discoverInitial?.section} onBack={discoverInitial ? onBack : goMain} {...subHeaderProps} />;
+  else if (moduleOpen && moduleSubmenuId === "discover") page = <DiscoverSettingsTab key={discoverInitial?.nonce ?? "discover"} onBack={discoverInitial ? onBack : goMain} {...subHeaderProps} />;
   else if (moduleOpen && moduleSubmenuId) page = <ModulePlaceholderTab moduleId={moduleSubmenuId} onBack={goMain} t={t} {...subHeaderProps} />;
 
   // The row whose page stands open in the column beside the list (0.1.120).

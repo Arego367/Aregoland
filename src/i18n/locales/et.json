@@ -2318,10 +2318,8 @@
     "daysAgo_one": "{{count}} päev tagasi",
     "daysAgo_other": "{{count}} päeva tagasi",
     "settingsDisplayMode": "Kuvamisviis",
-    "settingsDisplayModeHint": "Vaikeväärtus kõigile filtritele ja loenditele, millel pole enda kuvamisviisi määratud.",
     "settingsStartEntity": "Algvaade avamisel",
-    "settingsStartEntityOff": "Väljas — näita kõigepealt valikut",
-    "settingsStartEntityHint": "Maailma avamisel liigud otse sellele filtrile või loendile."
+    "settingsStartEntityOff": "Väljas — näita kõigepealt valikut"
   },
   "cloud": {
     "title": "Dokumendid",

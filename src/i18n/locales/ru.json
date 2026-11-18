@@ -2317,10 +2317,8 @@
     "daysAgo_one": "{{count}} день назад",
     "daysAgo_other": "{{count}} дней назад",
     "settingsDisplayMode": "Вид отображения",
-    "settingsDisplayModeHint": "Значение по умолчанию для всех фильтров и списков, для которых не задан свой вид отображения.",
     "settingsStartEntity": "Начальный экран",
-    "settingsStartEntityOff": "Выкл. — сначала показывать экран выбора",
-    "settingsStartEntityHint": "При открытии Мира сразу переходить к этому фильтру или списку."
+    "settingsStartEntityOff": "Выкл. — сначала показывать экран выбора"
   },
   "cloud": {
     "title": "Документы",

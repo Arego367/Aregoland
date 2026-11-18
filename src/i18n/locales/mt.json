@@ -2319,10 +2319,8 @@
     "daysAgo_one": "{{count}} jum ilu",
     "daysAgo_other": "{{count}} ijiem ilu",
     "settingsDisplayMode": "Mod ta’ wiri",
-    "settingsDisplayModeHint": "Standard għall-filtri u l-listi kollha li m’għandhomx mod ta’ wiri tagħhom stess.",
     "settingsStartEntity": "Skrin tal-bidu meta tiftaħ",
-    "settingsStartEntityOff": "Mitfi — uri l-għażla l-ewwel",
-    "settingsStartEntityHint": "Meta tiftaħ Dinja, aqbeż dritt għal dan il-filtru jew din il-lista."
+    "settingsStartEntityOff": "Mitfi — uri l-għażla l-ewwel"
   },
   "cloud": {
     "title": "Sħaba",

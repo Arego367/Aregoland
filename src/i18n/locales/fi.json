@@ -2319,10 +2319,8 @@
     "daysAgo_one": "{{count}} päivä sitten",
     "daysAgo_other": "{{count}} päivää sitten",
     "settingsDisplayMode": "Näyttötapa",
-    "settingsDisplayModeHint": "Oletus kaikille suodattimille ja listoille, joille ei ole asetettu omaa näyttötapaa.",
     "settingsStartEntity": "Aloitus avattaessa",
-    "settingsStartEntityOff": "Pois — näytä ensin valinta",
-    "settingsStartEntityHint": "Kun avaat Maailman, pääset suoraan tähän suodattimeen tai listaan."
+    "settingsStartEntityOff": "Pois — näytä ensin valinta"
   },
   "cloud": {
     "title": "Pilvi",

@@ -2315,10 +2315,8 @@
     "daysAgo_one": "för {{count}} dag sedan",
     "daysAgo_other": "för {{count}} dagar sedan",
     "settingsDisplayMode": "Visningsläge",
-    "settingsDisplayModeHint": "Standard för alla filter och listor som inte har ett eget visningsläge.",
     "settingsStartEntity": "Start vid öppning",
-    "settingsStartEntityOff": "Av — visa valet först",
-    "settingsStartEntityHint": "Hoppa direkt till det här filtret eller den här listan när du öppnar Värld."
+    "settingsStartEntityOff": "Av — visa valet först"
   },
   "cloud": {
     "title": "Dokument",

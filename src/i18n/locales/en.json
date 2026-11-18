@@ -2436,10 +2436,8 @@
     "daysAgo_one": "{{count}} day ago",
     "daysAgo_other": "{{count}} days ago",
     "settingsDisplayMode": "Display style",
-    "settingsDisplayModeHint": "Default for all filters and lists that don't have their own display style set.",
     "settingsStartEntity": "Start screen on open",
-    "settingsStartEntityOff": "Off — show the picker first",
-    "settingsStartEntityHint": "Jump straight to this filter or list when you open World."
+    "settingsStartEntityOff": "Off — show the picker first"
   },
   "cloud": {
     "title": "Documents",

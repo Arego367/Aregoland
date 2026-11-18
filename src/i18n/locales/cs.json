@@ -2315,10 +2315,8 @@
     "daysAgo_one": "před {{count}} dnem",
     "daysAgo_other": "před {{count}} dny",
     "settingsDisplayMode": "Způsob zobrazení",
-    "settingsDisplayModeHint": "Výchozí nastavení pro všechny filtry a seznamy, které nemají vlastní způsob zobrazení.",
     "settingsStartEntity": "Start při otevření",
-    "settingsStartEntityOff": "Vypnuto — nejprve zobrazit výběr",
-    "settingsStartEntityHint": "Při otevření Světa přejít rovnou na tento filtr nebo tento seznam."
+    "settingsStartEntityOff": "Vypnuto — nejprve zobrazit výběr"
   },
   "cloud": {
     "title": "Dokumenty",

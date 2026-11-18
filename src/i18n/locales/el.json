@@ -2319,10 +2319,8 @@
     "daysAgo_one": "πριν {{count}} μέρα",
     "daysAgo_other": "πριν {{count}} μέρες",
     "settingsDisplayMode": "Μορφή εμφάνισης",
-    "settingsDisplayModeHint": "Προεπιλογή για όλα τα φίλτρα και τις λίστες που δεν έχουν δική τους μορφή εμφάνισης.",
     "settingsStartEntity": "Έναρξη κατά το άνοιγμα",
-    "settingsStartEntityOff": "Ανενεργό — να εμφανίζεται πρώτα η οθόνη επιλογής",
-    "settingsStartEntityHint": "Με το άνοιγμα του Κόσμου να πηγαίνεις κατευθείαν σε αυτό το φίλτρο ή σε αυτή τη λίστα."
+    "settingsStartEntityOff": "Ανενεργό — να εμφανίζεται πρώτα η οθόνη επιλογής"
   },
   "cloud": {
     "title": "Σύννεφο",

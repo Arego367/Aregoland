@@ -2315,10 +2315,8 @@
     "daysAgo_one": "pred {{count}} dnem",
     "daysAgo_other": "pred {{count}} dnevi",
     "settingsDisplayMode": "Način prikaza",
-    "settingsDisplayModeHint": "Privzeto za vse filtre in sezname, ki nimajo nastavljenega lastnega načina prikaza.",
     "settingsStartEntity": "Zagon ob odpiranju",
-    "settingsStartEntityOff": "Izklopljeno — najprej pokaži izbiro",
-    "settingsStartEntityHint": "Ob odpiranju Sveta skoči neposredno na ta filter ali ta seznam."
+    "settingsStartEntityOff": "Izklopljeno — najprej pokaži izbiro"
   },
   "cloud": {
     "title": "Dokumenti",

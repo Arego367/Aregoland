@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "@/i18n/react";
-import { GripVertical, HeartHandshake } from "lucide-react";
+import { GripVertical } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
-import CollapsibleSection from "../CollapsibleSection";
-import SectionTile from "../SectionTile";
 import Toggle from "../Toggle";
+import { Group } from "./SettingsGroup";
 import { SortableList, useSortableItem, moveItem } from "@/app/components/ui/DragDrop";
 import { PALETTE_SOFT_CLASS, PALETTE_TEXT_CLASS } from "@/app/lib/palette-color";
 import {
@@ -18,8 +17,6 @@ import {
   type DiscoverCategoryPref,
 } from "@/app/lib/discover-categories";
 
-export type DiscoverSettingsSection = "categories";
-
 interface DiscoverSettingsTabProps {
   onBack: () => void;
   onOpenProfile: () => void;
@@ -27,8 +24,6 @@ interface DiscoverSettingsTabProps {
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
   onOpenSearch: () => void;
-  /** 385j: the gear on Entdecken opens the page with „Kategorien" open. */
-  initialSection?: DiscoverSettingsSection;
 }
 
 // Same drag feel as the start screen lists: pointer after 6 px, finger after a
@@ -37,9 +32,8 @@ const dragActivation = { distance: 6 };
 const dragTouchActivation = { delay: 200, tolerance: 5 };
 
 /** 385j: Einstellungen › Entdecken — which categories show, in which order. All may be off. */
-export default function DiscoverSettingsTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, initialSection }: DiscoverSettingsTabProps) {
+export default function DiscoverSettingsTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: DiscoverSettingsTabProps) {
   const { t } = useTranslation();
-  const [openSection, setOpenSection] = useState<DiscoverSettingsSection | null>(initialSection ?? null);
   const [prefs, setPrefs] = useState<DiscoverCategoryPref[]>(() => loadDiscoverCategoryPrefs());
   useEffect(() => {
     const refresh = () => setPrefs(loadDiscoverCategoryPrefs());
@@ -75,47 +69,40 @@ export default function DiscoverSettingsTab({ onBack, onOpenProfile, onOpenQRCod
 
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-lg mx-auto space-y-4">
-          <CollapsibleSection
-            variant="card"
+          {/* 4951f: like the Kacheln group of App Einstellungen — the rows stand
+              straight in the card, „Auf Standard zurücksetzen" in the head. */}
+          <Group
             title={t("discover.categories")}
-            leading={<SectionTile icon={HeartHandshake} tone="indigo" />}
-            isOpen={openSection === "categories"}
-            onToggle={() => setOpenSection((cur) => (cur === "categories" ? null : "categories"))}
-          >
-            <div className="p-4 space-y-3">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-xs text-fg-muted leading-relaxed flex-1">{t("discover.categoriesDesc")}</p>
-                {!isDefaultDiscoverCategoryPrefs(prefs) && (
-                  <button
-                    type="button"
-                    onClick={reset}
-                    className="shrink-0 text-xs text-fg-muted hover:text-fg px-2 py-1 rounded-lg hover:bg-surface-2 transition-colors focus-visible:ring-2 focus-visible:ring-accent min-h-[44px]"
-                  >
-                    {t("discover.categoriesReset")}
-                  </button>
-                )}
-              </div>
-              <SortableList
-                items={prefs.map((p) => p.id)}
-                onReorder={(from, to) => update(moveItem(prefs, from, to))}
-                activation={dragActivation}
-                touchActivation={dragTouchActivation}
+            aside={!isDefaultDiscoverCategoryPrefs(prefs) ? (
+              <button
+                type="button"
+                onClick={reset}
+                className="shrink-0 text-xs text-fg-muted hover:text-fg px-2 rounded-lg hover:bg-surface-2 transition-colors focus-visible:ring-2 focus-visible:ring-accent min-h-[44px] -my-3"
               >
-                <ul className="space-y-2">
-                  {prefs.map((pref) => (
-                    <CategoryRow key={pref.id} pref={pref} onToggle={() => toggle(pref.id)} />
-                  ))}
-                </ul>
-              </SortableList>
-            </div>
-          </CollapsibleSection>
+                {t("discover.categoriesReset")}
+              </button>
+            ) : undefined}
+          >
+            <SortableList
+              items={prefs.map((p) => p.id)}
+              onReorder={(from, to) => update(moveItem(prefs, from, to))}
+              activation={dragActivation}
+              touchActivation={dragTouchActivation}
+            >
+              <ul aria-label={t("discover.categories")} className="divide-y divide-line">
+                {prefs.map((pref) => (
+                  <CategoryRow key={pref.id} pref={pref} onToggle={() => toggle(pref.id)} />
+                ))}
+              </ul>
+            </SortableList>
+          </Group>
         </div>
       </div>
     </div>
   );
 }
 
-/** A row in the WeatherValueRow form: grip, soft tile in the category's tone, name, switch. */
+/** A row of the KATEGORIEN card (4951f): grip, soft tile in the category's tone, name, switch — no border of its own, the card's divider splits. */
 function CategoryRow({ pref, onToggle }: { pref: DiscoverCategoryPref; onToggle: () => void }) {
   const { t } = useTranslation();
   const { setNodeRef, handleProps, transform, transition, isDragging } = useSortableItem(pref.id);
@@ -132,7 +119,7 @@ function CategoryRow({ pref, onToggle }: { pref: DiscoverCategoryPref; onToggle:
     <li
       ref={setNodeRef}
       style={style}
-      className={`flex items-center gap-2 px-2 py-2 rounded-xl border border-line min-h-[56px] ${
+      className={`flex items-center gap-2 px-3 py-1 min-h-[56px] ${
         isDragging ? "bg-surface-2" : "bg-surface"
       }`}
     >

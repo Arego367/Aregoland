@@ -2319,10 +2319,8 @@
     "daysAgo_one": "hace {{count}} día",
     "daysAgo_other": "hace {{count}} días",
     "settingsDisplayMode": "Forma de mostrar",
-    "settingsDisplayModeHint": "Predeterminado para todos los filtros y listas que no tengan una forma de mostrar propia.",
     "settingsStartEntity": "Inicio al abrir",
-    "settingsStartEntityOff": "Desactivado — muestra primero la selección",
-    "settingsStartEntityHint": "Al abrir el Mundo, saltar directamente a este filtro o esta lista."
+    "settingsStartEntityOff": "Desactivado — muestra primero la selección"
   },
   "cloud": {
     "title": "Documentos",

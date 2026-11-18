@@ -2315,10 +2315,8 @@
     "daysAgo_one": "{{count}} dzień temu",
     "daysAgo_other": "{{count}} dni temu",
     "settingsDisplayMode": "Forma wyświetlania",
-    "settingsDisplayModeHint": "Domyślna forma dla wszystkich filtrów i list, które nie mają ustawionej własnej formy wyświetlania.",
     "settingsStartEntity": "Start przy otwieraniu",
-    "settingsStartEntityOff": "Wyłączone — najpierw pokazuje wybór",
-    "settingsStartEntityHint": "Otwarcie Świata przenosi od razu do tego filtra lub tej listy."
+    "settingsStartEntityOff": "Wyłączone — najpierw pokazuje wybór"
   },
   "cloud": {
     "title": "Dokumenty",

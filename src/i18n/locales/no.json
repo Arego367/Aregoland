@@ -2315,10 +2315,8 @@
     "daysAgo_one": "for {{count}} dag siden",
     "daysAgo_other": "for {{count}} dager siden",
     "settingsDisplayMode": "Visningsform",
-    "settingsDisplayModeHint": "Standard for alle filter og lister som ikke har satt egen visningsform.",
     "settingsStartEntity": "Start ved åpning",
-    "settingsStartEntityOff": "Av — vis utvalget først",
-    "settingsStartEntityHint": "Hopp direkte til dette filteret eller denne listen når du åpner Verden."
+    "settingsStartEntityOff": "Av — vis utvalget først"
   },
   "cloud": {
     "title": "Dokumenter",

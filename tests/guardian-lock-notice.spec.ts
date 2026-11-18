@@ -65,6 +65,11 @@ async function openCard(page: Page, title: string): Promise<void> {
     await expect(page.locator(HOST).getByRole('switch', { name: title })).toBeVisible();
     return;
   }
+  // 4951f: Welt neither — the locked group „Welt" stands open above ALLGEMEIN.
+  if (title === 'Welt') {
+    await seeGroup(page, title);
+    return;
+  }
   const header = page.locator(`${HOST} button[aria-expanded]`, { hasText: title }).first();
   if ((await header.getAttribute('aria-expanded')) !== 'true') await header.click();
   await expect(header).toHaveAttribute('aria-expanded', 'true');
@@ -221,9 +226,13 @@ test.describe('Verwalter-Sperre — Flächen ohne bisherigen Schalter', () => {
       // Was in der Karte steht, ist zu sehen — aber nicht zu bedienen.
       // 4950f: Haus shows its groups open — the transfer pills beside the
       // locked group are the child's own, so only the locked switches count.
+      // 4951f: Welt shows ALLGEMEIN open below the locked group — the child's
+      // own choices there stay usable, so only the locked group counts.
       const controls = c.screen === 'haus'
         ? page.locator(`${HOST} [role="switch"]:visible`)
-        : page.locator(`${HOST} [role="switch"]:visible, ${HOST} [role="radio"]:visible`);
+        : c.screen === 'world'
+          ? page.locator(`${HOST} #world-settings-guardian [role="radio"]:visible`)
+          : page.locator(`${HOST} [role="switch"]:visible, ${HOST} [role="radio"]:visible`);
       const total = await controls.count();
       expect(total).toBeGreaterThan(0);
       for (let i = 0; i < total; i++) await expect(controls.nth(i)).toBeDisabled();

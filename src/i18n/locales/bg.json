@@ -2315,10 +2315,8 @@
     "daysAgo_one": "преди {{count}} ден",
     "daysAgo_other": "преди {{count}} дни",
     "settingsDisplayMode": "Форма на показване",
-    "settingsDisplayModeHint": "По подразбиране за всички филтри и списъци, които нямат зададена собствена форма на показване.",
     "settingsStartEntity": "Начало при отваряне",
-    "settingsStartEntityOff": "Изключено — първо показвай избора",
-    "settingsStartEntityHint": "При отваряне на Свят да преминава директно към този филтър или този списък."
+    "settingsStartEntityOff": "Изключено — първо показвай избора"
   },
   "cloud": {
     "title": "Документи",

@@ -2319,10 +2319,8 @@
     "daysAgo_one": "{{count}} napja",
     "daysAgo_other": "{{count}} napja",
     "settingsDisplayMode": "Megjelenítési mód",
-    "settingsDisplayModeHint": "Alapértelmezés minden olyan szűrőhöz és listához, amelynek nincs saját megjelenítési módja.",
     "settingsStartEntity": "Indulás megnyitáskor",
-    "settingsStartEntityOff": "Ki — előbb a választás jelenjen meg",
-    "settingsStartEntityHint": "A Világ megnyitásakor rögtön erre a szűrőre vagy listára ugrik."
+    "settingsStartEntityOff": "Ki — előbb a választás jelenjen meg"
   },
   "cloud": {
     "title": "Felhő",

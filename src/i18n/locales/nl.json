@@ -2315,10 +2315,8 @@
     "daysAgo_one": "{{count}} dag geleden",
     "daysAgo_other": "{{count}} dagen geleden",
     "settingsDisplayMode": "Weergavevorm",
-    "settingsDisplayModeHint": "Standaard voor alle filters en lijsten die geen eigen weergavevorm hebben ingesteld.",
     "settingsStartEntity": "Start bij openen",
-    "settingsStartEntityOff": "Uit — toon eerst de keuze",
-    "settingsStartEntityHint": "Bij het openen van Wereld direct naar deze filter of lijst springen."
+    "settingsStartEntityOff": "Uit — toon eerst de keuze"
   },
   "cloud": {
     "title": "Documenten",

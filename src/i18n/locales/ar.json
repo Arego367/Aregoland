@@ -2319,10 +2319,8 @@
     "daysAgo_one": "قبل {{count}} يوم",
     "daysAgo_other": "قبل {{count}} أيام",
     "settingsDisplayMode": "شكل العرض",
-    "settingsDisplayModeHint": "الإعداد الافتراضي لكل الفلاتر والقوائم التي لم تحدد شكل عرض خاصاً بها.",
     "settingsStartEntity": "البداية عند الفتح",
-    "settingsStartEntityOff": "معطّل — اعرض الاختيار أولاً",
-    "settingsStartEntityHint": "الانتقال مباشرة إلى هذا الفلتر أو هذه القائمة عند فتح العالم."
+    "settingsStartEntityOff": "معطّل — اعرض الاختيار أولاً"
   },
   "cloud": {
     "title": "السحابة",

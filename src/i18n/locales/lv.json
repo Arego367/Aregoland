@@ -2317,10 +2317,8 @@
     "daysAgo_one": "pirms {{count}} dienas",
     "daysAgo_other": "pirms {{count}} dienām",
     "settingsDisplayMode": "Attēlošanas veids",
-    "settingsDisplayModeHint": "Noklusējuma vērtība visiem filtriem un sarakstiem, kuriem nav iestatīts savs attēlošanas veids.",
     "settingsStartEntity": "Sākums atverot",
-    "settingsStartEntityOff": "Izslēgts — vispirms rādīt izvēli",
-    "settingsStartEntityHint": "Atverot Pasauli, uzreiz pāriet uz šo filtru vai šo sarakstu."
+    "settingsStartEntityOff": "Izslēgts — vispirms rādīt izvēli"
   },
   "cloud": {
     "title": "Dokumenti",
