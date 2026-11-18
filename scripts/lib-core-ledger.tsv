@@ -107,7 +107,7 @@ src/app/lib/file-order-fetch.ts	GLUE	0	platform: byte-mesh fetch rounds (event/t
 src/app/lib/file-start-tap.ts	MIXED	12	to move: tap redemption screen rules, mime category
 src/app/lib/founder-record-resign.ts	GLUE	0	platform: re-sign orchestration (class unsure)
 src/app/lib/fsk-actions.ts	MIXED	30	to move: activation anchors, guardian link request
-src/app/lib/gdpr-export.ts	MIXED	450	to move: export archive (media refs, analysis, text files, names), import validation/exclusions, import apply
+src/app/lib/gdpr-export.ts	MIXED	300	to move: import validation/exclusions, import apply
 src/app/lib/german-holidays.ts	LOGIC	80	to move: German state holidays, Easter computation
 src/app/lib/gossip.ts	LOGIC	400	to move: version conflict (version>role>time), backfill/gap sketches, hop gate, throttles
 src/app/lib/group-area-sync.ts	GLUE	0	platform: sync wiring table

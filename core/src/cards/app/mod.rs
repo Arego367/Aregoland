@@ -46,6 +46,8 @@ pub mod line_mux;
 pub mod reports;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod data_export;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod export_archive;
 pub mod diag;
 // The Nest send gate (3835m, CEO 3835g): a start-module part; card 10 (cards
 // module) reads a placement through its `placement_for`, so it is built in both.

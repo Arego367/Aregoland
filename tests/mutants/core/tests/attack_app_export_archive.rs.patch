@@ -1,0 +1,14 @@
+diff --git a/core/src/cards/app/export_archive.rs b/core/src/cards/app/export_archive.rs
+--- a/core/src/cards/app/export_archive.rs
++++ b/core/src/cards/app/export_archive.rs
+@@ -360,9 +360,7 @@
+         if kind.is_some_and(|k| k.is_str("photo")) && !photos {
+             continue;
+         }
+-        if kind.is_some_and(|k| k.is_str("voice")) && !voice {
+-            continue;
+-        }
++        // mutant 4457t: a deselected voice note goes in all the same
+         let id = tpl(m.get("ref").and_then(|r| r.get("mediaId")));
+         out.push(json!({ "index": n, "path": format!("medien/{id}.{}", tpl(m.get("ext"))) }));
+     }

@@ -29,6 +29,10 @@ import { appStateLabel } from "@/app/lib/app-state";
 import { writeLocal, movedLocalKey } from "@/app/lib/local-store";
 import { listBindings, listIdentities } from "@/app/lib/identities/registry";
 import {
+  analysisOf, archivePlanOf, auskunftOf, chatRefsOf, folderNameOf, gapTextOf, missingTextOf, omissionTextOf, otherRefsOf,
+  unavailableTextOf, type LoadedMedia,
+} from "@/app/lib/gdpr-export-archive";
+import {
   EXPORT_KEYS, GDPR_EXPORT_OMISSIONS, collectGdprExport as collectPart, exportReady, serverGapOf, stripPrivateJwksDeep,
   type GdprExportOmission,
 } from "@/app/lib/gdpr-export-collect";
@@ -283,48 +287,11 @@ interface ChatMediaRef {
  * übersprungen: der Export soll nicht an einer korrupten Zeile scheitern.
  */
 function collectChatMediaRefs(sources: readonly GdprPartSource[] = [ACTIVE_PART]): ChatMediaRef[] {
-  const refs: ChatMediaRef[] = [];
-  const seen = new Set<string>();
-  const push = (r: ChatMediaRef) => {
-    if (r.mediaId && !seen.has(r.mediaId)) { seen.add(r.mediaId); refs.push(r); }
-  };
-
-  // 2941at: one media store serves every profile on the device (chat-media.ts
-  // knows no profile), so the parts of one archive share one `medien/` folder.
-  for (const src of sources) {
-    for (const key of src.keys()) {
-      if (!key.startsWith("aregoland_msg_")) continue;
-      const container = key.slice("aregoland_msg_".length);
-      try {
-        const msgs = JSON.parse(src.get(key) ?? "[]");
-        if (!Array.isArray(msgs)) continue;
-        for (const m of msgs) {
-          if (m?.mediaId) push({
-            mediaId: m.mediaId, origin: "direct", container,
-            timestamp: m.timestamp, type: m.type, fileMime: m.fileMime, fileName: m.fileName,
-          });
-        }
-      } catch { /* korrupter Verlauf — überspringen */ }
-    }
-
-    try {
-      const raw = src.get("aregoland_space_chats");
-      if (raw) {
-        const all = JSON.parse(raw) as Record<string, unknown>;
-        for (const [container, msgs] of Object.entries(all)) {
-          if (!Array.isArray(msgs)) continue;
-          for (const m of msgs) {
-            if (m?.mediaId) push({
-              mediaId: m.mediaId, origin: "space", container,
-              timestamp: m.timestamp, type: m.type, fileMime: m.fileMime, fileName: m.fileName,
-            });
-          }
-        }
-      }
-    } catch { /* korrupt — überspringen */ }
-  }
-
-  return refs;
+  // 4457t: the rules are the core's; this reads each part's histories and house chats.
+  return chatRefsOf<ChatMediaRef>(sources.map((src) => ({
+    msgs: src.keys().filter((k) => k.startsWith("aregoland_msg_")).map((k) => [k, src.get(k) ?? "[]"] as [string, string]),
+    space: src.get("aregoland_space_chats"),
+  })));
 }
 
 /**
@@ -333,29 +300,12 @@ function collectChatMediaRefs(sources: readonly GdprPartSource[] = [ACTIVE_PART]
  * these refs the archive left them out silently.
  */
 async function collectOtherMediaRefs(seen: Set<string>): Promise<ChatMediaRef[]> {
-  const refs: ChatMediaRef[] = [];
-  const push = (r: ChatMediaRef) => {
-    if (r.mediaId && !seen.has(r.mediaId)) { seen.add(r.mediaId); refs.push(r); }
-  };
-  const fromMoments = (list: unknown) => {
-    if (!Array.isArray(list)) return;
-    for (const m of list) {
-      if (typeof m?.mediaId === "string") push({ mediaId: m.mediaId, origin: "moment", container: String(m.id ?? ""), timestamp: m.createdAt, type: m.mediaKind === "video" ? "video" : "image" });
-    }
-  };
-  try { fromMoments(JSON.parse(localStorage.getItem("aregoland_moments") ?? "[]")); } catch { /* korrupt — überspringen */ }
+  let archived: string | null = null;
   // 3005: only the active profile's archived moments — their media, not the device's.
-  try { fromMoments(await readArchivedMomentsOfActiveProfile()); } catch { /* Archiv nicht lesbar — steht in kreis_archiv */ }
-  try {
-    const entries = JSON.parse(localStorage.getItem("aregoland_diary_entries") ?? "[]");
-    if (Array.isArray(entries)) {
-      for (const e of entries) {
-        for (const id of Array.isArray(e?.photos) ? e.photos : []) if (typeof id === "string") push({ mediaId: id, origin: "diary", container: String(e.id ?? ""), timestamp: e.createdAt, type: "image" });
-        for (const id of Array.isArray(e?.voices) ? e.voices : []) if (typeof id === "string") push({ mediaId: id, origin: "diary", container: String(e.id ?? ""), timestamp: e.createdAt, type: "audio" });
-      }
-    }
-  } catch { /* korrupt — überspringen */ }
-  return refs;
+  try { archived = JSON.stringify(await readArchivedMomentsOfActiveProfile()); } catch { /* Archiv nicht lesbar — steht in kreis_archiv */ }
+  return otherRefsOf<ChatMediaRef>({
+    seen: [...seen], moments: localStorage.getItem("aregoland_moments"), archived, diary: localStorage.getItem("aregoland_diary_entries"),
+  });
 }
 
 /**
@@ -384,17 +334,6 @@ async function loadMediaForRef(ref: ChatMediaRef): Promise<{ kind: ChatMediaKind
   }
 }
 
-/** Länge der dekodierten Bytes eines Base64-DataURL — ohne wirklich zu dekodieren. */
-function base64DataUrlByteLength(dataUrl: string): number {
-  const comma = dataUrl.indexOf(",");
-  const b64 = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
-  const len = b64.length;
-  if (len === 0) return 0;
-  let pad = 0;
-  if (b64.endsWith("==")) pad = 2; else if (b64.endsWith("=")) pad = 1;
-  return Math.floor((len * 3) / 4) - pad;
-}
-
 /** Dekodiert einen Base64-DataURL in seine rohen Bytes. */
 function dataUrlToBytes(dataUrl: string): Uint8Array {
   const comma = dataUrl.indexOf(",");
@@ -403,43 +342,6 @@ function dataUrlToBytes(dataUrl: string): Uint8Array {
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
-}
-
-const MIME_EXT: Record<string, string> = {
-  "image/jpeg": "jpg", "image/jpg": "jpg", "image/png": "png", "image/gif": "gif",
-  "image/webp": "webp", "image/heic": "heic", "image/heif": "heif", "image/bmp": "bmp",
-  "image/svg+xml": "svg", "image/avif": "avif",
-  "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov",
-  "video/x-matroska": "mkv", "video/3gpp": "3gp", "video/mpeg": "mpeg",
-  "audio/webm": "weba", "audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/mp4": "m4a",
-  "audio/aac": "aac", "audio/wav": "wav", "audio/x-wav": "wav", "audio/wave": "wav",
-  "audio/flac": "flac",
-  "application/pdf": "pdf", "application/zip": "zip", "text/plain": "txt",
-};
-
-/** MIME aus dem DataURL-Kopf (`data:<mime>;base64,…`). */
-function mimeOfDataUrl(dataUrl: string): string {
-  const m = /^data:([^;,]+)/.exec(dataUrl);
-  return m ? m[1].toLowerCase() : "";
-}
-
-/** Datei-Endung für ein Medium: erst über den MIME, dann über den Original-Namen, sonst „bin". */
-function extForMedia(dataUrl: string, fileName?: string): string {
-  const mime = mimeOfDataUrl(dataUrl);
-  if (MIME_EXT[mime]) return MIME_EXT[mime];
-  if (fileName) {
-    const dot = fileName.lastIndexOf(".");
-    if (dot > 0 && dot < fileName.length - 1) {
-      const ext = fileName.slice(dot + 1).toLowerCase().replace(/[^a-z0-9]/g, "");
-      if (ext) return ext.slice(0, 8);
-    }
-  }
-  const slash = mime.indexOf("/");
-  if (slash >= 0) {
-    const sub = mime.slice(slash + 1).replace(/[^a-z0-9]/g, "");
-    if (sub) return sub.slice(0, 8);
-  }
-  return "bin";
 }
 
 export interface GdprMediaKindStat { count: number; bytes: number; }
@@ -460,211 +362,42 @@ export interface GdprMediaAnalysis {
   missingRefs: ChatMediaRef[];
 }
 
-const emptyStat = (): GdprMediaKindStat => ({ count: 0, bytes: 0 });
-
 /**
  * Sieht nach, was tatsächlich exportiert würde: läuft die Medien-Verweise ab,
- * schlägt jeden in der Medien-Datenbank nach und zählt Anzahl/Größe je Art
- * (Fotos & Videos / Sprachnachrichten / Anhänge). Lädt dafür jedes Medium
- * EINMAL, misst die Größe und verwirft die Bytes wieder — der Speicher bleibt
- * bei EINEM Medium, auch bei tausenden. Für die Vorab-Auswahl vor dem Export.
+ * schlägt jeden in der Medien-Datenbank nach und misst ihn (ohne zu dekodieren)
+ * — der Speicher bleibt bei EINEM Medium. 4457t: counting, sizes and endings
+ * are the core's; this loads each medium once and hands its measures in.
  */
 export async function analyzeGdprMedia(sources: readonly GdprPartSource[] = [ACTIVE_PART]): Promise<GdprMediaAnalysis> {
+  await exportReady();
   const chatRefs = collectChatMediaRefs(sources);
   // 2912w: photos/files outside chats live in the active profile's stores only.
   const refs = sources.includes(ACTIVE_PART)
     ? [...chatRefs, ...(await collectOtherMediaRefs(new Set(chatRefs.map((r) => r.mediaId))))]
     : chatRefs;
-  const present: PresentMedia[] = [];
-  const missingRefs: ChatMediaRef[] = [];
-  const stat: Record<ChatMediaKind, GdprMediaKindStat> = {
-    photo: emptyStat(), voice: emptyStat(), file: emptyStat(),
-  };
-
+  const results: Array<LoadedMedia | null> = [];
   for (const ref of refs) {
     let media: { kind: ChatMediaKind; dataUrl: string } | null;
     try {
       media = await loadMediaForRef(ref);
     } catch {
-      // Datenbank nicht lesbar — wir können den Bestand nicht beurteilen und
-      // sagen das ehrlich, statt alles fälschlich als „fehlend" zu führen.
-      return {
-        photo: emptyStat(), voice: emptyStat(), file: emptyStat(),
-        missing: 0, mediaUnavailable: true, present: [], missingRefs: [],
-      };
+      // Datenbank nicht lesbar — ehrlich gesagt, statt alles als „fehlend" zu führen.
+      return analysisOf<GdprMediaAnalysis>(refs, "unavailable");
     }
-    if (!media) { missingRefs.push(ref); continue; }
-    const sizeBytes = base64DataUrlByteLength(media.dataUrl);
-    const ext = extForMedia(media.dataUrl, ref.fileName);
-    present.push({ ref, kind: media.kind, ext, sizeBytes });
-    stat[media.kind].count++;
-    stat[media.kind].bytes += sizeBytes;
+    results.push(media
+      ? { kind: media.kind, comma: media.dataUrl.indexOf(","), length: media.dataUrl.length, tail: media.dataUrl.slice(-2), head: media.dataUrl.slice(0, 512) }
+      : null);
   }
-
-  return {
-    photo: stat.photo, voice: stat.voice, file: stat.file,
-    missing: missingRefs.length, mediaUnavailable: false, present, missingRefs,
-  };
+  return analysisOf<GdprMediaAnalysis>(refs, results);
 }
 
-function formatMediaTimestamp(ts?: string): string {
-  if (!ts) return "unbekanntes Datum";
-  const d = new Date(ts);
-  if (Number.isNaN(d.getTime())) return ts;
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-
-function missingKindLabel(ref: ChatMediaRef): string {
-  const kind = chatMediaKindOf(ref.type, ref.fileMime);
-  if (kind === "photo") return "Foto oder Video";
-  if (kind === "voice") return "Sprachnachricht";
-  return ref.fileName ? `Datei „${ref.fileName}"` : "Datei";
-}
-
-/** Alltagsdeutsche Liste der Medien, deren Bytes nicht (mehr) da sind. */
+/** `fehlende-medien.txt` (4457t: the text is the core's; the device's clock reads each time). */
 function renderMissingList(missing: ChatMediaRef[]): string {
-  const lines = missing.map((r) => {
-    const wo = r.origin === "space" ? "Haus-Chat" : r.origin === "moment" ? "Kreis-Moment" : r.origin === "diary" ? "Tagebuch" : "Direktnachricht";
-    return `- ${missingKindLabel(r)} vom ${formatMediaTimestamp(r.timestamp)} (${wo}) — Verweis ${r.mediaId}: Inhalt konnte nicht beigelegt werden (nicht mehr abrufbar).`;
-  });
-  return [
-    "Fehlende Medien",
-    "===============",
-    "",
-    "Zu den folgenden Nachrichten gehörte ein Foto, ein Video oder eine",
-    "Sprachnachricht, deren Inhalt auf diesem Gerät nicht mehr abrufbar war",
-    "(gelöscht, verdrängt oder beschädigt). Der Verweis steht weiterhin in deinen",
-    "Daten (daten.json) — die Datei selbst konnte nicht beigelegt werden. Damit",
-    "steht schwarz auf weiß, was fehlt; nichts wurde stillschweigend weggelassen.",
-    "",
-    `Anzahl: ${missing.length}`,
-    "",
-    ...lines,
-    "",
-  ].join("\n");
-}
-
-/** Wie eine fehlende Kategorie im Klartext heißt. */
-const GAP_CATEGORY_LABEL: Record<string, string> = {
-  server_konto: "Deine Konto-Daten vom Server",
-};
-
-/** Was der Nutzer tun kann, je nachdem woran es lag. */
-function gapReasonText(gap: GdprExportGap): string {
-  switch (gap.reason) {
-    case "signature_failed":
-      return (
-        "Das Bestätigen mit Fingerabdruck, Gesicht oder Geräte-Schlüssel hat nicht " +
-        "geklappt (abgebrochen oder zu lange gewartet). Starte den Export noch " +
-        "einmal und bestätige, wenn dein Gerät danach fragt."
-      );
-    case "unreachable":
-      return (
-        "Der Server war nicht erreichbar. Prüfe deine Verbindung und starte den " +
-        "Export später noch einmal."
-      );
-    case "server_error":
-      return (
-        `Der Server hat mit einem Fehler geantwortet${gap.status ? ` (Code ${gap.status})` : ""}. ` +
-        "Starte den Export später noch einmal. Bleibt es dabei, melde dich über " +
-        "Hilfe & Support."
-      );    case "not_on_this_device":
-      return (
-        "Dieses Profil ist auf diesem Gerät noch nicht eingerichtet, darum kann " +
-        "dieses Gerät seine Angaben beim Server nicht abfragen. Starte den Export " +
-        "auf einem Gerät, auf dem du das Profil schon benutzt."
-      );
-  }
-}
-
-/**
- * Hinweis fürs Archiv, wenn ein Server-Teil nicht geholt werden konnte (1178).
- * Gleiche Linie wie `fehlende-medien.txt`: Ein Export, der eine Kategorie still
- * weglässt, sieht vollständig aus und ist es nicht — bei einer Auskunft ist das
- * der schlimmere Fehler. Also steht hier schwarz auf weiß, was fehlt und warum.
- */
-function renderGapList(gaps: GdprExportGap[]): string {
-  const lines: string[] = [];
-  for (const gap of gaps) {
-    // `Object.hasOwn`, nicht der nackte Zugriff: ein Kategorie-Name wie
-    // „__proto__" träfe sonst die Prototyp-Kette und schriebe „[object Object]"
-    // ins Archiv, statt in den Rückfall zu laufen.
-    const label = Object.hasOwn(GAP_CATEGORY_LABEL, gap.category)
-      ? GAP_CATEGORY_LABEL[gap.category]
-      : gap.category;
-    lines.push(`- ${label} (${gap.category})`);
-    lines.push(`  ${gapReasonText(gap)}`);
-    lines.push("");
-  }
-  return [
-    "Fehlende Daten",
-    "==============",
-    "",
-    "Zu deinem Export gehören auch Angaben, die auf dem Server liegen. Die",
-    "folgenden konnten diesmal nicht geholt werden — sie fehlen also in",
-    "daten.json. Damit steht schwarz auf weiß, was fehlt; nichts wurde",
-    "stillschweigend weggelassen.",
-    "",
-    `Anzahl: ${gaps.length}`,
-    "",
-    ...lines,
-    "Fehlten zusätzlich Fotos, Videos oder Sprachnachrichten, steht das in",
-    "fehlende-medien.txt.",
-    "",
-  ].join("\n");
-}
-
-/**
- * 1726 — Was bewusst nicht im Archiv steht, im Klartext. Der Gegenpol zu
- * `fehlende-daten.txt`: dort steht, was schiefging, hier steht, was wir
- * entschieden haben. Beides gehört ins Archiv, denn wer es öffnet, sieht sonst
- * ein vollständig aussehendes Archiv und hat keinen Weg, den Unterschied zu
- * bemerken.
- */
-function renderOmissionList(omissions: GdprExportOmission[]): string {
-  const lines: string[] = [];
-  for (const om of omissions) {
-    const art = om.scope === "key"
-      ? "gar nicht im Archiv"
-      : "im Archiv, aber ohne einzelne Angaben";
-    lines.push(`- ${om.key} — ${art}`);
-    lines.push(`  ${om.reason}`);
-    lines.push("");
-  }
-  return [
-    "Nicht im Export",
-    "===============",
-    "",
-    "Das Folgende steht bewusst nicht (oder nicht vollständig) in diesem Archiv.",
-    "Kein Fehler — zu jedem Punkt steht der Grund dabei. Es steht hier, damit du",
-    "weißt, was in dieser Datei NICHT steht; nichts wurde stillschweigend",
-    "weggelassen.",
-    "",
-    "Anders als bei fehlenden Daten hilft ein zweiter Versuch hier nicht — die",
-    "Entscheidung fällt jedes Mal gleich aus.",
-    "",
-    `Anzahl: ${omissions.length}`,
-    "",
-    ...lines,
-    "Ging beim Export zusätzlich etwas schief, steht das in fehlende-daten.txt",
-    "und fehlende-medien.txt.",
-    "",
-  ].join("\n");
-}
-
-/** Hinweis fürs Archiv, wenn der Medien-Speicher beim Export gar nicht lesbar war. */
-function renderMediaUnavailableNote(): string {
-  return [
-    "Chat-Medien nicht lesbar",
-    "========================",
-    "",
-    "Deine Fotos, Videos und Sprachnachrichten liegen in einem eigenen Speicher",
-    "auf diesem Gerät. Dieser Speicher war beim Export nicht lesbar, darum konnten",
-    "die Medien nicht beigelegt werden. Die Verweise stehen weiterhin in deinen",
-    "Daten (daten.json). Versuche den Export später noch einmal.",
-    "",
-  ].join("\n");
+  return missingTextOf(missing, missing.map((r) => chatMediaKindOf(r.type, r.fileMime)), missing.map((r) => {
+    if (!r.timestamp) return { ms: null, offset: null };
+    const d = new Date(r.timestamp);
+    return Number.isNaN(d.getTime()) ? { ms: null, offset: null } : { ms: d.getTime(), offset: d.getTimezoneOffset() };
+  }));
 }
 
 export interface GdprMediaSelection {
@@ -689,43 +422,7 @@ export interface GdprMediaSelection {
  * die Datei nicht, statt eine leere Hülle beizulegen.
  */
 function renderAuskunft(exportData: GdprExportResult): string | null {
-  const server = exportData.categories.find((c) => c.category === "server_konto")?.data as
-    | { auskunft?: Record<string, unknown> } | undefined;
-  const a = server?.auskunft;
-  if (!a || typeof a !== "object") return null;
-
-  const zeilen: string[] = ["Auskunft nach Art. 15 DSGVO", "=========================", ""];
-  const absatz = (titel: string, wert: unknown): void => {
-    if (wert === undefined || wert === null) return;
-    zeilen.push(titel, "-".repeat(titel.length));
-    if (Array.isArray(wert)) {
-      for (const e of wert) {
-        if (typeof e === "string") zeilen.push(`- ${e}`);
-        else if (e && typeof e === "object") {
-          const o = e as { gruppe?: string; beschreibung?: string; zeilen?: number };
-          const anzahl = typeof o.zeilen === "number" ? ` (${o.zeilen})` : "";
-          zeilen.push(`- ${o.gruppe ?? ""}${anzahl}: ${o.beschreibung ?? ""}`);
-        }
-      }
-    } else {
-      zeilen.push(String(wert));
-    }
-    zeilen.push("");
-  };
-
-  absatz("Worum es geht", a.was_das_ist);
-  absatz("Verantwortlicher", a.verantwortlicher);
-  absatz("Zwecke der Verarbeitung", a.zwecke);
-  absatz("Kategorien der Daten (in Klammern: wie viele Zeilen)", a.kategorien);
-  absatz("Kategorien ohne Werte", a.kategorien_ohne_werte);
-  absatz("Empfänger", a.empfaenger);
-  absatz("Speicherdauer", a.speicherdauer);
-  absatz("Deine Rechte", a.deine_rechte);
-  absatz("Beschwerderecht", a.beschwerderecht);
-  absatz("Herkunft der Daten", a.herkunft);
-  absatz("Automatisierte Entscheidungen", a.automatisierte_entscheidungen);
-  zeilen.push("Die Daten selbst stehen in daten.json, deine Medien im Ordner medien/.");
-  return zeilen.join("\n");
+  return auskunftOf(exportData);
 }
 
 /**
@@ -754,13 +451,13 @@ function addPartFiles(zip: ZipWriter, base: string, exportData: GdprExportResult
   // 1178: Was vom Server nicht zu holen war, wird benannt — VOR dem
   // Medien-Ausstieg unten, sonst verschwindet der Hinweis genau dann, wenn
   // ohnehin schon etwas schiefgeht.
-  if (exportData.gaps?.length) zip.addText(`${base}fehlende-daten.txt`, renderGapList(exportData.gaps));
+  if (exportData.gaps?.length) zip.addText(`${base}fehlende-daten.txt`, gapTextOf(exportData.gaps));
 
   // 1726: Was bewusst weggelassen wurde — ebenfalls VOR dem Medien-Ausstieg
   // unten, aus demselben Grund: der Hinweis darf nicht genau dann verschwinden,
   // wenn ohnehin schon etwas schiefgeht.
   if (exportData.omissions?.length) {
-    zip.addText(`${base}nicht-im-export.txt`, renderOmissionList(exportData.omissions));
+    zip.addText(`${base}nicht-im-export.txt`, omissionTextOf(exportData.omissions));
   }
 }
 
@@ -770,6 +467,7 @@ export async function buildGdprArchive(
   selection: GdprMediaSelection,
   others: readonly GdprOtherPart[] = [],
 ): Promise<Blob> {
+  await exportReady();
   const zip = new ZipWriter(new Date());
   // `null` = the active profile was deselected in the rescue (2941at); the
   // root then carries only the media of the parts that were chosen.
@@ -779,18 +477,18 @@ export async function buildGdprArchive(
   // Medien-Speicher war beim Analysieren nicht lesbar: daten.json + eine ehrliche
   // Notiz, statt still ein medienloses Archiv.
   if (analysis.mediaUnavailable) {
-    zip.addText("medien-nicht-lesbar.txt", renderMediaUnavailableNote());
+    zip.addText("medien-nicht-lesbar.txt", unavailableTextOf());
     return zip.finish();
   }
 
   const missing: ChatMediaRef[] = [...analysis.missingRefs];
-  for (const m of analysis.present) {
-    if (m.kind === "photo" && !selection.photos) continue; // abgewählt
-    if (m.kind === "voice" && !selection.voice) continue; // abgewählt
+  // 4457t: which media go in under which name is the core's (the choice per kind).
+  for (const { index, path } of archivePlanOf(analysis.present, selection)) {
+    const m = analysis.present[index];
     try {
       const media = await loadMediaForRef(m.ref);
       if (!media) { missing.push(m.ref); continue; } // zwischen Analyse und Bau verschwunden
-      zip.addFile(`medien/${m.ref.mediaId}.${m.ext}`, dataUrlToBytes(media.dataUrl));
+      zip.addFile(path, dataUrlToBytes(media.dataUrl));
     } catch {
       // Ein DB-Fehler ODER kaputtes Base64 (atob wirft) bei EINEM Medium darf den
       // ganzen Export nicht abreißen — es wandert sichtbar in die Fehl-Liste, der
@@ -827,8 +525,7 @@ export interface GdprOtherChoice {
 
 /** A part's folder in the archive: `profil-<n>-<name>/`. */
 function partFolderName(index: number, name: string): string {
-  const safe = name.normalize("NFC").replace(/[^\p{L}\p{N}_-]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 24);
-  return `profil-${index}${safe ? `-${safe}` : ""}/`;
+  return folderNameOf(index, name);
 }
 
 /**
