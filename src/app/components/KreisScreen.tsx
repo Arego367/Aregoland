@@ -123,6 +123,7 @@ import {
   DialogTitle,
 } from "./ui/AppDialog";
 import InlineError from "./InlineError";
+import GroupCallLiveCard, { GroupCallLiveLine } from "./GroupCallLiveCard";
 import LiveRegion from "./LiveRegion";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { MOMENTS_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
@@ -504,6 +505,12 @@ interface KreisScreenProps {
     args: { memberDeviceIds: string[]; contextName: string; mediaType: "audio" | "video"; groupId?: string },
     onLateReason: (reason: string) => void,
   ) => string | null;
+  /**
+   * 5042 (11.12): join the group's call that runs without me („Beitreten").
+   * `withCamera` false in a video call = „Nur mit Ton". `null` = joining,
+   * else the reason, shown on the card.
+   */
+  onJoinGroupCall: (groupId: string, withCamera: boolean) => string | null;
   /** „Gruppe entfernen" (11.26): `left`-Event an die Mitglieder + die eine
    *  Aufräum-Stelle. App.tsx hält beides, weil der Fanout dort lebt. */
   onRemoveGroup: (groupId: string) => void;
@@ -564,7 +571,7 @@ const EMPTY_CIRCLE_GROUP_LINES: { lines: Map<string, CircleSendingLine[]>; nextC
 /** 4699aj: the area page open when Kreis was left for Alltag (one per app run). */
 let rememberedAreaPage: { groupId: string; area: GroupAreaKey } | null = null;
 
-export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenKreisSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onRetryInvite, onOpenGroupProfile, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onOpenFamily, onLinkGuardian, onStartGroupCall, onRemoveGroup, onGroupMetaUpdated, initialOpenGroupId = null, onInitialOpenGroupConsumed, initialOpenKids = false, onInitialOpenKidsConsumed, initialFoodOffer = null, onInitialFoodOfferConsumed, initialRecipeShare = null, onInitialRecipeShareConsumed, initialBringList = null, onInitialBringListConsumed, onOpenGroupChange }: KreisScreenProps) {
+export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenKreisSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onRetryInvite, onOpenGroupProfile, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onOpenFamily, onLinkGuardian, onStartGroupCall, onJoinGroupCall, onRemoveGroup, onGroupMetaUpdated, initialOpenGroupId = null, onInitialOpenGroupConsumed, initialOpenKids = false, onInitialOpenKidsConsumed, initialFoodOffer = null, onInitialFoodOfferConsumed, initialRecipeShare = null, onInitialRecipeShareConsumed, initialBringList = null, onInitialBringListConsumed, onOpenGroupChange }: KreisScreenProps) {
   const { t } = useTranslation();
   // 3110: „Kinder" / „Deine Familie" öffnet als eigenes Fenster.
   const [kidsWindowOpen, setKidsWindowOpen] = useState(false);
@@ -2354,6 +2361,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         {/* 1490bc (0.1.105, Q218): Anruf und Videoanruf stehen links neben
             „Chat öffnen" statt im Kopf — weich im Akzent, der Chat füllt den
             Rest. Der Chat-Kopf behält seine Knöpfe (0.1.1, Ausnahme 3). */}
+        {/* 5042 (11.2): a call runs in the group without me — the card with
+            the way in stands above the call row. */}
+        {!ended && <GroupCallLiveCard groupId={chat.id} onJoin={(withCamera) => onJoinGroupCall(chat.id, withCamera)} />}
         <div className="flex items-center gap-2">
           {!ended && (
             <>
@@ -6286,10 +6296,12 @@ function InitialBubble({ name, tone, size = "md" }: { name: string; tone: string
  * Karte davor, damit „+ Gruppe"/„+ Kind" (0.1.49 `form="card"`) darunter
  * gleich hoch stehen.
  */
-function KreisRowCard({ leading, title, subtitle, mark, onOpen, current = false }: {
+function KreisRowCard({ leading, title, subtitle, extra, mark, onOpen, current = false }: {
   leading: ReactNode;
   title: string;
   subtitle?: string;
+  /** 5042: a further line under the subtitle (a group's running call). */
+  extra?: ReactNode;
   /** 3454: a feature badge before the chevron („Neu"). */
   mark?: ReactNode;
   onOpen: () => void;
@@ -6307,6 +6319,7 @@ function KreisRowCard({ leading, title, subtitle, mark, onOpen, current = false 
       <span className="flex-1 min-w-0">
         <span className="block font-medium text-fg truncate">{title}</span>
         {subtitle && <span className="block text-xs text-fg-muted truncate">{subtitle}</span>}
+        {extra}
       </span>
       {mark && <span className="shrink-0">{mark}</span>}
       <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
@@ -6338,6 +6351,8 @@ function GroupCard({ chat, news, onOpen, current = false }: { chat: PersistedCha
     <KreisRowCard
       title={chat.name}
       subtitle={subtitle}
+      // 5042 (11.1): „Anruf läuft" while the group's call runs without me.
+      extra={<GroupCallLiveLine groupId={chat.id} />}
       mark={news?.length ? <NewsBadge /> : undefined}
       onOpen={onOpen}
       current={current}

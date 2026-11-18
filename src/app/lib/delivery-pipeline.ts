@@ -1558,7 +1558,7 @@ const RULE_WHY: Record<DeliveryKind, RuleWhy> = {
       why: "BEIDES nebeneinander: der native Anruf-Push für das gesperrte Gerät, und zusätzlich der gewöhnliche Weckruf für die Web-Seite. Der zweite unterliegt der 20-s-Drossel, der erste nicht — dieselbe Sendung hat damit zwei Fehlerbilder.",
     },
     durability: {
-      why: "Live-only, ausdrücklich ohne Warteschlange (`sendGroupCallRing`). Wiederholt wird nur innerhalb des Klingel-Fensters.",
+      why: "Live-only, ausdrücklich ohne Warteschlange (`sendGroupCallRing`). Wiederholt wird nur innerhalb des Klingel-Fensters. 5042: dieselbe Zeile trägt `sendGroupCallLive` — „ein Anruf läuft, diese Geräte sind drin\" an die Mitglieder, die nicht drin sind; nur Kennungen, kein Name, alle 20 s wiederholt, solange der Anruf läuft, nie aufgehoben. Beim Empfänger lebt es nur im Speicher und verfällt ohne Wiederholung nach 60 s.",
     },
     mirror: {
       why: "Wie beim 1:1-Anruf: kein Topf am Geräte-Abgleich.",

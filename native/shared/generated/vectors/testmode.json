@@ -26495,6 +26495,10 @@
             "st": "reihe"
           },
           {
+            "id": "calls.group-live",
+            "st": "reihe"
+          },
+          {
             "id": "location.gps-place-name",
             "st": "reihe"
           },
@@ -27174,6 +27178,10 @@
           },
           {
             "id": "calls.notif-permission",
+            "st": "reihe"
+          },
+          {
+            "id": "calls.group-live",
             "st": "reihe"
           },
           {
@@ -27896,6 +27904,10 @@
           },
           {
             "id": "calls.notif-permission",
+            "st": "reihe"
+          },
+          {
+            "id": "calls.group-live",
             "st": "reihe"
           },
           {
@@ -28582,6 +28594,10 @@
             "st": "reihe"
           },
           {
+            "id": "calls.group-live",
+            "st": "reihe"
+          },
+          {
             "id": "location.gps-place-name",
             "st": "reihe"
           },
@@ -29250,6 +29266,10 @@
             "st": "reihe"
           },
           {
+            "id": "calls.group-live",
+            "st": "reihe"
+          },
+          {
             "id": "location.gps-place-name",
             "st": "reihe"
           },
@@ -29420,6 +29440,7 @@
           "calls.audio-route",
           "calls.camera-switch",
           "calls.screen-share",
+          "calls.group-live",
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.timetable-chain",
@@ -29556,6 +29577,7 @@
           "calls.audio-route",
           "calls.camera-switch",
           "calls.screen-share",
+          "calls.group-live",
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.timetable-chain",
@@ -29699,6 +29721,7 @@
           "calls.audio-route",
           "calls.camera-switch",
           "calls.screen-share",
+          "calls.group-live",
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.timetable-chain",
@@ -29847,6 +29870,7 @@
           "calls.audio-route",
           "calls.camera-switch",
           "calls.screen-share",
+          "calls.group-live",
           "calls.accept",
           "calls.reject",
           "calls.video-accept",
@@ -30004,6 +30028,7 @@
           "calls.audio-route",
           "calls.camera-switch",
           "calls.screen-share",
+          "calls.group-live",
           "calls.accept",
           "calls.reject",
           "calls.video-accept",
@@ -32310,6 +32335,24 @@
         "share",
         "seen",
         "stop"
+      ]
+    },
+    {
+      "category": "calls",
+      "id": "calls.group-live",
+      "needs": [],
+      "sections": [
+        "11.12",
+        "11.1",
+        "11.2"
+      ],
+      "steps": [
+        "notice",
+        "names",
+        "full",
+        "mine",
+        "ended",
+        "stale"
       ]
     },
     {

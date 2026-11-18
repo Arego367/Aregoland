@@ -293,6 +293,11 @@ export class SpaceCallManager {
    * Server-Neustart, egal welcher Teilnehmer zuerst re-joint.
    */
   private allowedDeviceIds: string[] | null = null;
+  /**
+   * 5042: joined a running video call „Nur mit Ton" — no camera of mine, but
+   * the others' pictures come: my offers carry a receive-only video line.
+   */
+  private receiveVideo = false;
   /** 2956: admissions waiting for the server's answer, by request id. */
   private pendingAdmissions = new Map<string, (a: GuestAdmission) => void>();
   private ws: WebSocket | null = null;
@@ -628,7 +633,7 @@ export class SpaceCallManager {
     mediaType: CallMediaType,
     e2ee?: SpaceCallE2EE,
     authProvider?: CallAuthProvider,
-    opts?: { allowedDeviceIds?: string[] },
+    opts?: { allowedDeviceIds?: string[]; receiveVideo?: boolean },
   ): Promise<void> {
     if (this.state !== 'idle') {
       console.warn('[SpaceCallManager] join ignoriert — State:', this.state);
@@ -648,6 +653,7 @@ export class SpaceCallManager {
     this.e2ee = e2ee;
     this.authProvider = authProvider ?? null;
     this.allowedDeviceIds = opts?.allowedDeviceIds ?? null;
+    this.receiveVideo = opts?.receiveVideo === true;
     this.act({ e: 'join', spaceId, deviceId, mediaType, e2ee: !!this.e2ee });
 
     if (this.e2ee) {
@@ -1113,6 +1119,11 @@ export class SpaceCallManager {
     const localStream = this.media.getStream();
     if (localStream) {
       localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+    }
+    // 5042: without a camera of mine the offer would have no video line, and
+    // the others' cameras could not come to me.
+    if (this.receiveVideo && !localStream?.getVideoTracks().length) {
+      pc.addTransceiver('video', { direction: 'recvonly' });
     }
 
     // E2EE: per-Peer keying ueber Insertable Streams

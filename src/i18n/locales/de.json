@@ -8898,7 +8898,17 @@
     "busy": "Es läuft schon ein Anruf. Beende ihn zuerst, dann geht der neue.",
     "fallbackName": "Gruppe",
     "ringFailed": "Niemand ließ sich anklingeln: Die geschützte Verbindung zu den Geräten kam nicht zustande. Versuch es gleich noch einmal.",
-    "noTargets": "In dieser Gruppe ist niemand, bei dem es klingeln kann — es fehlen die anderen Mitglieder."
+    "noTargets": "In dieser Gruppe ist niemand, bei dem es klingeln kann — es fehlen die anderen Mitglieder.",
+    "live": {
+      "title": "Anruf läuft",
+      "titleVideo": "Videoanruf läuft",
+      "whoOne": "{{a}} ist im Anruf.",
+      "whoTwo": "{{a}} und {{b}} sind im Anruf.",
+      "whoMore": "{{a}}, {{b}} und {{n}} weitere sind im Anruf.",
+      "join": "Beitreten",
+      "joinVideo": "Mit Video beitreten",
+      "joinAudio": "Nur mit Ton beitreten"
+    }
   },
   "securityGate": {
     "offlineTitle": "Keine Internet-Verbindung",
@@ -10024,6 +10034,17 @@
             "call": "Anrufen",
             "rung": "Anruf-Push vom Server angenommen",
             "talked": "Gespräch kommt zustande"
+          }
+        },
+        "group-live": {
+          "title": "Gruppenanruf läuft – Karte zum Beitreten",
+          "steps": {
+            "notice": "Meldung „Anruf läuft“ aufgenommen",
+            "names": "Wer drin ist (1, 2, mehr)",
+            "full": "Voll bei 8",
+            "mine": "Eigener Anruf zeigt keine Karte",
+            "ended": "Letzter legt auf – Karte weg",
+            "stale": "Ohne Wiederholung nach 60 s weg"
           }
         }
       },

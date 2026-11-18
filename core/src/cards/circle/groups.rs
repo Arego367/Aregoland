@@ -51,8 +51,8 @@ pub const FUTURE_TOLERANCE_MS: f64 = 5.0 * 60.0 * 1000.0;
 const NO_NAME: &str = "";
 
 /// The inner `_t` of the decrypted packets that are group traffic (4.12, 3509ae).
-const GROUP_TRAFFIC_TYPES: [&str; 7] =
-    ["group_msg", "group_file_start", "group_file_chunk", "group_event", "group_call_ring", "group_call_cancel", "group_call_key"];
+const GROUP_TRAFFIC_TYPES: [&str; 8] =
+    ["group_msg", "group_file_start", "group_file_chunk", "group_event", "group_call_ring", "group_call_cancel", "group_call_key", "group_call_live"];
 
 /// The names a plain object or array answers through its prototype.
 const PROTO_NAMES: [&str; 12] = [

@@ -145,6 +145,7 @@ export const SEND_WAY_KINDS = {
   sendAbsenceRelay: ['absence'],
   sendGroupCallRing: ['group-call'],
   sendGroupCallCancel: ['group-call'],
+  sendGroupCallLive: ['group-call'],
   // 2943 (G MED 8): the attachment blob (11.20, group and task scope) belongs to
   // the group-area row; the outbox resends it through the resend door, the
   // first live send takes a one-shot `before-door` pass.
@@ -1547,6 +1548,29 @@ export interface GroupCallRingMessage {
   groupId?: string;
 }
 
+/**
+ * 5042 (11.12): a group call runs — told by one of its participants to the
+ * group's members who are not in it, over the sealed 1:1 line, so the group
+ * shows „Anruf läuft" with „Beitreten". Live only like the ring (row
+ * `group-call`): repeated while the call runs, never queued; the receiver
+ * keeps it in memory only and drops it when no repeat comes. It carries ids,
+ * never a name — the receiver names the participants from its own member
+ * list. `ended` = the last one hung up.
+ */
+export interface GroupCallLiveMessage {
+  _t: 'group_call_live';
+  groupId: string;
+  callSpaceId: string;
+  callType: 'audio' | 'video';
+  senderDeviceId: string;
+  /** The devices in the call now (the sender among them). */
+  participantDeviceIds: string[];
+  /** The call's allowlist as the caller set it — what a late joiner hands over. */
+  memberDeviceIds: string[];
+  ended?: true;
+  ts: string;
+}
+
 /** Der Rufende hat aufgelegt, bevor angenommen wurde — Klingeln beenden. */
 export interface GroupCallCancelMessage {
   _t: 'group_call_cancel';
@@ -2506,6 +2530,7 @@ export class P2PManager {
   private momentReactCb: ((roomId: string, msg: MomentReactMessage) => ReceiptResult) | null = null;
   private groupCallRingCb: ((roomId: string, msg: GroupCallRingMessage) => void) | null = null;
   private groupCallCancelCb: ((roomId: string, msg: GroupCallCancelMessage) => void) | null = null;
+  private groupCallLiveCb: ((roomId: string, msg: GroupCallLiveMessage) => void) | null = null;
   private groupCallKeyCb: ((roomId: string, msg: GroupCallKeyMessage) => void) | null = null;
   private pocketMoneyConfigCb: ((roomId: string, msg: PocketMoneyConfigMessage) => ReceiptResult) | null = null;
   private groupAreaConfigCb: ((roomId: string, msg: GroupAreaConfigMessage) => ReceiptResult) | null = null;
@@ -2944,6 +2969,7 @@ export class P2PManager {
   onMomentReact(cb: (roomId: string, msg: MomentReactMessage) => ReceiptResult) { this.momentReactCb = cb; }
   onGroupCallRing(cb: (roomId: string, msg: GroupCallRingMessage) => void) { this.groupCallRingCb = cb; }
   onGroupCallCancel(cb: (roomId: string, msg: GroupCallCancelMessage) => void) { this.groupCallCancelCb = cb; }
+  onGroupCallLive(cb: (roomId: string, msg: GroupCallLiveMessage) => void) { this.groupCallLiveCb = cb; }
   onGroupCallKey(cb: (roomId: string, msg: GroupCallKeyMessage) => void) { this.groupCallKeyCb = cb; }
   onPocketMoneyConfig(cb: (roomId: string, msg: PocketMoneyConfigMessage) => ReceiptResult) { this.pocketMoneyConfigCb = cb; }
   onGroupAreaConfig(cb: (roomId: string, msg: GroupAreaConfigMessage) => ReceiptResult) { this.groupAreaConfigCb = cb; }
@@ -4892,6 +4918,24 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'group_call_cancel');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /**
+   * 5042: tells a group member's device that a group call runs (or ended).
+   * Ids only, no name; fail-closed like the ring — on an unverified line it
+   * does not go out, the next repeat tries again.
+   */
+  async sendGroupCallLive(room: SendRoom, msg: GroupCallLiveMessage): Promise<boolean> {
+    const roomId = this.ausweis(room, 'sendGroupCallLive');
+    if (roomId === null) return false;
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'group_call_live');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -7570,6 +7614,11 @@ export class P2PManager {
           try {
             const cancel = JSON.parse(text) as GroupCallCancelMessage;
             if (cancel._t === 'group_call_cancel') this.groupCallCancelCb?.(c.roomId, cancel);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'group_call_live') {
+          try {
+            const live = JSON.parse(text) as GroupCallLiveMessage;
+            if (live._t === 'group_call_live') this.groupCallLiveCb?.(c.roomId, live);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'group_call_key') {
           try {

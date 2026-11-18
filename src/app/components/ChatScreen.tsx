@@ -65,6 +65,7 @@ import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 import { resolveCanonicalRoomId, getPeerIdFromRoomId, resolveGroupSenderName, localContactNickname, resolvePeerLabel } from "@/app/lib/app-helpers";
 import { notifyCallHandledElsewhere, CALL_HANDLED_ELSEWHERE_EVENT, type CallHandledElsewhereDetail } from "@/app/lib/call-ring-sync";
 import Button from "./Button";
+import GroupCallLiveCard from "./GroupCallLiveCard";
 import TextField from "./TextField";
 import AppHeader from "./AppHeader";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
@@ -119,6 +120,12 @@ interface ChatScreenProps {
    * endet (1966ae: der Empfang stellt sich als ausgefallen heraus).
    */
   onStartGroupCall?: (type: CallType, onLateReason: (reason: string) => void) => string | null;
+  /**
+   * 5042 (11.12): in a group chat, the group's call that runs without me —
+   * its card with „Beitreten" stands at the top of the chat. `onJoin` answers
+   * `null` (joining) or the reason why not.
+   */
+  runningGroupCall?: { groupId: string; onJoin: (withCamera: boolean) => string | null };
   chatId: string;
   chatName: string;
   chatAvatar: string;
@@ -684,7 +691,7 @@ function getInitials(name: string): string {
 }
 
 export default function ChatScreen({
-  chatId, chatName, chatAvatar, isGroup, roomId, onBack, onDeleteContact, onLastMessage, onStartGroupCall,
+  chatId, chatName, chatAvatar, isGroup, roomId, onBack, onDeleteContact, onLastMessage, onStartGroupCall, runningGroupCall,
   chatLockReason, p2pStatus, p2pError, sendP2PMessage, sendP2PFile,
   sendP2PEdit, sendP2PDelete, sendP2PChatClear,
   registerMessageHandler, unregisterMessageHandler,
@@ -3097,6 +3104,8 @@ export default function ChatScreen({
           Sprachausgabe: sichtbar ist das X an der Blase selbst. */}
       <LiveRegion tone="polite" className="sr-only">{sendingAnnouncement}</LiveRegion>
       <LiveRegion tone="polite" className="px-4 pt-3">
+        {/* 5042: a call runs in this group without me — the same card as in the group window. */}
+        {isGroup && runningGroupCall && <GroupCallLiveCard groupId={runningGroupCall.groupId} onJoin={runningGroupCall.onJoin} />}
         {restoreRequest && (
           <NoticeBox tone="accent" icon={<History size={16} />}>
             <p className="font-semibold mb-1">{t('chat.restore.requestTitle')}</p>

@@ -45,6 +45,8 @@ export interface IncomingCallInfo {
      * joins that call only, never the house.
      */
     houseGuest?: true;
+    /** 5042: the group the call is for — the accepted call tells its members it runs. */
+    groupId?: string;
   };
   /**
    * Aufbau-Modus (739): Der Nutzer hat den Anruf bereits an der NATIVEN

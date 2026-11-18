@@ -30,6 +30,8 @@ interface StatusCardProps {
   description?: string;
   /** Optionaler Knopf/Inhalt rechts (z.B. „Jetzt prüfen"). */
   action?: ReactNode;
+  /** 5042: optional line under the description (e.g. why the action is off). */
+  children?: ReactNode;
   className?: string;
 }
 
@@ -45,6 +47,7 @@ export default function StatusCard({
   description,
   action,
   className,
+  children,
 }: StatusCardProps) {
   const s = TONE[tone];
   return (
@@ -53,6 +56,7 @@ export default function StatusCard({
       <div className="flex-1 min-w-0">
         <div className="text-sm font-semibold text-fg">{title}</div>
         {description && <div className="text-xs text-fg-muted mt-1 leading-relaxed">{description}</div>}
+        {children}
       </div>
       {action && <div className="shrink-0">{action}</div>}
     </div>

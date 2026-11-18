@@ -208,6 +208,8 @@ import { computeOwnFamilyRound } from "@/app/lib/family-round";
 import { migrateFamilyGroupsToNormalGroups } from "@/app/lib/family-group-migrate";
 import { SpaceCallManager, type SpaceCallState, type SpaceCallParticipant, type CallMediaType } from "@/app/lib/space-call-manager";
 import { generateGroupCallSpaceId, buildGroupCallE2EE, cleanupGroupCallKeys, MAX_GROUP_CALL_MEMBERS } from "@/app/lib/group-call";
+import { groupCallLiveMessage, groupCallLiveTeller, groupCallLiveSendTo, groupCallLiveTimes, groupCallLiveOf, groupCallLiveFull, setOwnGroupCallSpace } from "@/app/lib/group-call-live";
+import { ownDeviceIds } from "@/app/lib/tasks";
 import type { GroupCallRingMessage, GroupCallKeyMessage } from "@/app/lib/p2p-manager";
 import { getLineProof } from "@/app/auth/ownership-proof";
 import { buildDeliveryIndex, deliveryFanOut } from "@/app/lib/delivery-targets";
@@ -2891,10 +2893,70 @@ export default function App() {
   // 35-s cancel, which would otherwise end its pre-armed accept.
   const groupCallRingAgainRef = useRef<((room: string) => void) | null>(null);
   const groupCallAcceptPendingRef = useRef<Set<string>>(new Set());
+  /**
+   * 5042 (11.12): the running group call told to the group's members who are
+   * not in it („Anruf läuft", „Beitreten"). The group and the allowlist the
+   * call runs under, the other devices in it as last reported (`null` until
+   * the first report), how many were with me when I began to leave, the
+   * repeat timer and the fan-out whose rooms the notices go through.
+   */
+  const groupCallGroupIdRef = useRef<string | null>(null);
+  const groupCallAllowRef = useRef<string[]>([]);
+  const groupCallOthersRef = useRef<string[]>([]);
+  const groupCallOthersAtLeaveRef = useRef<number | null>(null);
+  const groupCallLiveTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const groupCallLiveFanoutRef = useRef<DirectFanout | null>(null);
+  const groupCallLiveToldRef = useRef<Set<string>>(new Set());
+  const groupCallLiveStateRef = useRef<SpaceCallState>("idle");
+  /** The call's kind — a video call stays one when I joined it „Nur mit Ton". */
+  const groupCallKindRef = useRef<CallMediaType>("audio");
+  /**
+   * Who may say „it is over": the one who started it, or one who saw others in
+   * it — never a joiner whose join failed before it saw anybody (the call may
+   * well run on; without repeats it goes from the cards after 60 s anyway).
+   */
+  const groupCallLiveMayEndRef = useRef(false);
+
+  /**
+   * 5042: tell the group's members who are not in my group call that it runs
+   * (or, `ended`, that it is over). Only the teller the core picks sends a
+   * running notice; the end goes from whoever was the last one in. Live only
+   * over the `group-call` row — a line that is not ready misses this notice
+   * and gets the next.
+   */
+  const tellGroupCallLive = useCallback((ended: boolean) => {
+    const callSpaceId = groupCallSpaceIdRef.current;
+    const groupId = groupCallGroupIdRef.current;
+    const me = groupCallSelfRef.current ?? loadIdentity();
+    if (!callSpaceId || !groupId || !me || groupCallAsHouseGuestRef.current) return;
+    const inside = ended ? [] : [me.deviceId, ...groupCallOthersRef.current];
+    if (!ended && !groupCallLiveTeller(me.deviceId, inside)) return;
+    let fanout = groupCallLiveFanoutRef.current;
+    if (!fanout) {
+      fanout = openDirectFanout("group-call", { fromDeviceId: me.deviceId, anchors: loadGroupMembers(groupId).map((m) => m.deviceId) });
+      groupCallLiveFanoutRef.current = fanout;
+      for (const t of fanout.targets) manager.connect(t.roomId);
+    }
+    const to = new Set(groupCallLiveSendTo(fanout.targets.map((t) => t.deviceId), groupCallAllowRef.current, inside, me.deviceId));
+    const msg = groupCallLiveMessage({
+      groupId, callSpaceId, callType: groupCallKindRef.current, senderDeviceId: me.deviceId,
+      participantDeviceIds: inside, memberDeviceIds: groupCallAllowRef.current, ended,
+    });
+    for (const t of fanout.targets) {
+      if (!to.has(t.deviceId)) continue;
+      void manager.sendGroupCallLive(t.room, msg).then((sent) => { if (sent) groupCallLiveToldRef.current.add(t.deviceId); });
+    }
+  }, [manager]);
+  const tellGroupCallLiveRef = useRef(tellGroupCallLive);
+  tellGroupCallLiveRef.current = tellGroupCallLive;
 
   useEffect(() => {
     const mgr = new SpaceCallManager({
       onStateChange: (st) => {
+        // 5042: how many were with me when I began to leave — the last one out
+        // tells the group the call is over.
+        if (st === "leaving" && groupCallOthersAtLeaveRef.current === null) groupCallOthersAtLeaveRef.current = groupCallOthersRef.current.length;
+        groupCallLiveStateRef.current = st;
         // Ein neuer Anruf-Zustand räumt die alte Absage weg — ihr Grund ist mit
         // dem vorigen Versuch vorbei (0.1.56: sie bleibt, bis er weg ist).
         if (st === "joining" || st === "idle") setGroupCallError(null);
@@ -2909,6 +2971,20 @@ export default function App() {
         // before this side ever held it; the bridge keeps it while another call
         // (1:1, house) still runs.
         nativeNotifyCallEnded("group");
+        // 5042: the group's „Anruf läuft" — the last one out says it is over.
+        if (groupCallLiveTimerRef.current) clearInterval(groupCallLiveTimerRef.current);
+        groupCallLiveTimerRef.current = null;
+        const othersLeft = groupCallOthersAtLeaveRef.current ?? groupCallOthersRef.current.length;
+        if (othersLeft === 0 && groupCallLiveMayEndRef.current) tellGroupCallLiveRef.current(true);
+        groupCallLiveMayEndRef.current = false;
+        groupCallLiveFanoutRef.current?.close();
+        groupCallLiveFanoutRef.current = null;
+        groupCallLiveToldRef.current = new Set();
+        groupCallGroupIdRef.current = null;
+        groupCallAllowRef.current = [];
+        groupCallOthersRef.current = [];
+        groupCallOthersAtLeaveRef.current = null;
+        setOwnGroupCallSpace(null);
         // Call zu Ende (aufgelegt, Fehler, gekickt): Klingeln bei Nie-
         // Beigetretenen beenden (nur der Initiator hat geklingelt) und die
         // flüchtigen Call-Schlüssel lokal wegräumen.
@@ -2957,6 +3033,16 @@ export default function App() {
       onParticipantsChange: (parts) => {
         setGroupCallParticipants(parts);
         for (const part of parts) groupCallJoinedRef.current.add(part.deviceId);
+        // 5042: who is in it changed — the teller (maybe a new one) tells at once.
+        const liveSt = groupCallLiveStateRef.current;
+        if (liveSt !== "leaving" && liveSt !== "idle") {
+          const meNow = groupCallSelfRef.current ?? loadIdentity();
+          const others = parts.map((p) => p.deviceId).filter((id) => id !== meNow?.deviceId);
+          const before = groupCallOthersRef.current;
+          groupCallOthersRef.current = others;
+          if (others.length > 0) groupCallLiveMayEndRef.current = true;
+          if (others.length !== before.length || others.some((id) => !before.includes(id))) tellGroupCallLiveRef.current(false);
+        }
         // 2956an: a guest meets the members only over the call's key line.
         if (groupCallAsHouseGuestRef.current) noteHouseCallLinePeers(parts.map((p) => p.deviceId));
         // Nimmt ein Gerät einer Person an, verstummen die nativen Klingel-
@@ -3092,7 +3178,7 @@ export default function App() {
   // Rückgabe: `null` = läuft, sonst der GRUND, warum nicht. Wer den Beitritt
   // ausgelöst hat, zeigt ihn an seiner Stelle — die Bibliothek blendet nichts
   // mehr selbst ein (`0 App Module.md` 0.1.56).
-  const beginGroupCall = useCallback((args: { callSpaceId: string; memberDeviceIds: string[]; contextName: string; mediaType: CallMediaType; houseGuest?: boolean; self?: UserIdentity | null }): string | null => {
+  const beginGroupCall = useCallback((args: { callSpaceId: string; memberDeviceIds: string[]; contextName: string; mediaType: CallMediaType; houseGuest?: boolean; self?: UserIdentity | null; groupId?: string; callKind?: CallMediaType; receiveVideo?: boolean }): string | null => {
     const me = args.self ?? identity ?? loadIdentity();
     const mgr = groupCallManagerRef.current;
     if (!me || !mgr || mgr.getState() !== "idle") return i18n.t("groupCall.busy");
@@ -3131,11 +3217,29 @@ export default function App() {
       return null;
     }
     const allow = Array.from(new Set([...args.memberDeviceIds, me.deviceId]));
+    // 5042: the group's members not in it learn that it runs — told now and
+    // every repeat while it runs (only the teller sends, `tellGroupCallLive`).
+    groupCallGroupIdRef.current = args.groupId ?? null;
+    groupCallAllowRef.current = allow;
+    groupCallOthersRef.current = [];
+    groupCallOthersAtLeaveRef.current = null;
+    groupCallKindRef.current = args.callKind ?? args.mediaType;
+    groupCallLiveMayEndRef.current = false;
+    setOwnGroupCallSpace(args.callSpaceId);
+    if (groupCallLiveTimerRef.current) clearInterval(groupCallLiveTimerRef.current);
+    groupCallLiveTimerRef.current = null;
+    if (args.groupId) {
+      const callSpaceId = args.callSpaceId;
+      groupCallLiveTimerRef.current = setInterval(() => {
+        if (groupCallSpaceIdRef.current !== callSpaceId) return;
+        tellGroupCallLiveRef.current(false);
+      }, groupCallLiveTimes().repeatMs);
+    }
     // Join nur ANSTOSSEN, nicht auswarten: das Klingeln (Ring + System-Push)
     // soll sofort losgehen, nicht erst nach Signaling-Handshake. Scheitert der
     // Join (Mikro verweigert, Netz), räumt der idle-Pfad die schon
     // angeklingelten Geräte über cancel + cancel-Push automatisch ab.
-    void mgr.join(args.callSpaceId, me.deviceId, args.mediaType, e2ee, groupCallAuthProvider(me), { allowedDeviceIds: allow });
+    void mgr.join(args.callSpaceId, me.deviceId, args.mediaType, e2ee, groupCallAuthProvider(me), { allowedDeviceIds: allow, receiveVideo: args.receiveVideo === true });
     return null;
   }, [identity, groupCallAuthProvider, sendGroupCallKeyWithRetry]);
 
@@ -3203,8 +3307,11 @@ export default function App() {
     // and a stale device id in my member list looks exactly like that.
     logCallDiag('Gruppen-Klingeln startet', `ziele=${ziele.map((t) => shortId(t.deviceId)).join(',')} gruppe=${shortId(args.groupId ?? '')}`);
     const allDeviceIds = [...ziele.map((t) => t.deviceId), me.deviceId];
-    const abgelehnt = beginGroupCall({ callSpaceId, memberDeviceIds: allDeviceIds, contextName: args.contextName, mediaType: args.mediaType, self });
+    const abgelehnt = beginGroupCall({ callSpaceId, memberDeviceIds: allDeviceIds, contextName: args.contextName, mediaType: args.mediaType, self, groupId: args.groupId });
     if (abgelehnt) { klingelFanout.close(); return abgelehnt; }
+    // 5042: the starter tells the group at once — the call runs from now on.
+    groupCallLiveMayEndRef.current = true;
+    tellGroupCallLiveRef.current(false);
     groupCallLateReasonRef.current = onLateReason ?? null;
     groupCallFanoutRef.current?.close();
     groupCallFanoutRef.current = klingelFanout;
@@ -3311,6 +3418,34 @@ export default function App() {
     }, 35_000);
     return null;
   }, [identity, manager, beginGroupCall]);
+
+  /**
+   * 5042 (11.12): join a group call that runs without me — „Beitreten" on the
+   * card in the group, its chat or (by the group) the Kreis list. The call's
+   * room and allowlist come from the notice of one in it; the server lets me
+   * in when the caller's allowlist names this device. `withCamera` false in a
+   * video call = „Nur mit Ton": no camera, the others' pictures still come.
+   * Answers `null` (joining) or the reason why not, shown on the card (0.1.56).
+   */
+  const joinRunningGroupCall = useCallback((groupId: string, withCamera: boolean): string | null => {
+    const rec = groupCallLiveOf(groupId, ownDeviceIds());
+    if (!rec) return null;
+    if (groupCallLiveFull(rec.participantDeviceIds.length)) return i18n.t("spaceCall.error_call_full");
+    if (groupMembershipEnded(groupId)) return i18n.t("kreis.membershipEnded");
+    const self = kreisIdentity(groupId);
+    if (!self) return i18n.t("groupCall.busy");
+    const video = rec.callType === "video";
+    return beginGroupCall({
+      callSpaceId: rec.callSpaceId,
+      memberDeviceIds: rec.memberDeviceIds,
+      contextName: loadGroupMeta(groupId)?.name ?? i18n.t("groupCall.fallbackName"),
+      mediaType: video && withCamera ? "video" : "audio",
+      callKind: rec.callType,
+      receiveVideo: video && !withCamera,
+      self,
+      groupId,
+    });
+  }, [beginGroupCall]);
 
   // 5019: „accepted, my line is coming" from a device my group call rang
   // (push-call-accept / native callaccept — the same event the 1:1 chat hears).
@@ -3920,6 +4055,8 @@ export default function App() {
         houseGuest: gc.houseGuest === true,
         // 3301 (H5c): answered as the identity the ring came to (its room).
         self: ownIdentityForRoom(anruf.roomId),
+        // 5042: an answered group call tells its group it runs, like the caller.
+        ...(gc.groupId ? { groupId: gc.groupId } : {}),
       });
       if (grund) {
         // Das Banner bleibt STEHEN und trägt den Grund unter seinen Knöpfen
@@ -4748,6 +4885,9 @@ export default function App() {
                 groupId: activeChatData.id,
               }, onLateReason);
             }}
+            runningGroupCall={activeChatData.isGroup && !groupMembershipEnded(activeChatData.id)
+              ? { groupId: activeChatData.id, onJoin: (withCamera) => joinRunningGroupCall(activeChatData.id, withCamera) }
+              : undefined}
             // 4873m: in the Menschen frame „Zurück" also closes the contact details to its right (0.1.120).
             onBack={() => { if (chatInMenschen) setContactDetail(null); leaveChat(); }}
             onDeleteContact={(contactId) => {
@@ -5588,6 +5728,7 @@ export default function App() {
             initialOpenKids={kreisInitialOpenKids}
             onInitialOpenKidsConsumed={() => setKreisInitialOpenKids(false)}
             onStartGroupCall={startGroupCall}
+            onJoinGroupCall={joinRunningGroupCall}
             onGroupMetaUpdated={publishGroupMeta}
             onRemoveGroup={(groupId) => {
               // Derselbe Weg wie „Gruppe verlassen" im Gruppen-Profil (4.15):

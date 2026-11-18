@@ -236,6 +236,7 @@ import { childAliasSet } from "@/app/lib/child-device-aliases";
 import { applyIncomingFamilyRound, getFamilyRound, flushFamilyRoundPendingQueue, removeFamilyRoundByAckIds } from "@/app/lib/family-round";
 import { isUnknownSender, loadUnknownPolicy, shouldDropIncomingFrom } from "@/app/lib/menschen-unknown";
 import { groupRingRefusal } from "@/app/lib/group-call-ring-gate";
+import { readGroupCallLive, fileGroupCallLive } from "@/app/lib/group-call-live";
 import { isChatMuted } from "@/app/lib/chat-mute";
 import { isHouseCallLinePeer } from "@/app/lib/house-call-guest";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
@@ -559,6 +560,8 @@ export interface IncomingCallInfo {
     initiatorDeviceId: string;
     /** 2956: guest ring into a running house call (0.1.93). */
     houseGuest?: true;
+    /** 5042: the group the call is for — the accepted call tells its members it runs. */
+    groupId?: string;
   };
 }
 
@@ -3354,6 +3357,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           contextName: msg.contextName,
           initiatorDeviceId: msg.senderDeviceId,
           ...(houseGuest ? { houseGuest: true as const } : {}),
+          ...(!houseGuest && typeof msg.groupId === 'string' && msg.groupId ? { groupId: msg.groupId } : {}),
         },
       });
       // Empfänger-seitiges Ring-Ende: ohne Annahme verschwindet das Banner nach
@@ -3381,6 +3385,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         }
         return null;
       });
+    });
+    // 5042 (11.12): a group call runs in a group of mine, told by one in it.
+    // Only from a member of exactly that group, for a group that is really
+    // mine (the ring's gate) — held in memory only, gone without a repeat.
+    manager.onGroupCallLive((roomId, msg) => {
+      const me = ownIdentityForRoom(roomId);
+      if (!me) return;
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
+      if (groupRingRefusal(msg.groupId, peerId, me.deviceId)) return;
+      const rec = readGroupCallLive(msg, me.deviceId);
+      if (rec) fileGroupCallLive(rec);
     });
     manager.onGroupCallKey((roomId, msg) => {
       const me = ownIdentityForRoom(roomId);

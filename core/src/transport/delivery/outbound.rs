@@ -40,6 +40,7 @@ pub const OUTBOUND: &[(&str, &str)] = &[
     ("budget_item", "{\"row\":\"group-area\"}"),
     ("group_call_ring", "{\"row\":\"group-call\"}"),
     ("group_call_cancel", "{\"row\":\"group-call\"}"),
+    ("group_call_live", "{\"row\":\"group-call\"}"),
     ("task_status_update", "{\"row\":\"task-status\"}"),
     ("task_list_item_status", "{\"row\":\"task-list-item-status\"}"),
     ("task_invite_decline", "{\"row\":\"task-decline\"}"),

@@ -102,6 +102,8 @@ const OUTBOUND_WHY: Record<OutboundKey, RuleWhy> = {
   budget_item: {},
   group_call_ring: {},
   group_call_cancel: {},
+  // 5042: a running group call told to the members not in it — live only, like the ring.
+  group_call_live: {},
   // The twelve with their transport at the feature (1874): the row answers
   // both questions; that the send goes through their queue is Level 2 / S4.
   task_status_update: {},

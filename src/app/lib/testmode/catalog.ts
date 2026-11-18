@@ -3464,6 +3464,79 @@ const screenShare = scenarioOf({
 });
 
 /**
+ * 5042 (card 11 11.12, 11.1, 11.2): a running group call seen by the
+ * members not in it. One page plays both sides of the notice: a
+ * `group_call_live` as the receive handler files it, the card's reading of it
+ * (who is in it, full at eight), my own call hiding it, the last one's end and
+ * a record nobody repeated. A test group id of its own — the real cards never
+ * show it; every record it filed goes again with its end.
+ */
+const groupLive = scenarioOf({
+  id: 'calls.group-live',
+  timeoutMs: 30_000,
+  async run(ctx) {
+    const live = await import('@/app/lib/group-call-live');
+    const groupId = `testlauf-gruppe-${Date.now().toString(36)}`;
+    const callSpaceId = 'group:5042aaaabbbbccccddddeeee';
+    const ME = 'testlauf-ich';
+    const notice = (over: Record<string, unknown> = {}) => ({
+      _t: 'group_call_live', groupId, callSpaceId, callType: 'video', senderDeviceId: 'testlauf-b',
+      participantDeviceIds: ['testlauf-b', 'testlauf-c'], memberDeviceIds: ['testlauf-b', 'testlauf-c', ME],
+      ts: new Date().toISOString(), ...over,
+    });
+    const end = () => {
+      const rec = live.readGroupCallLive(notice({ ended: true, participantDeviceIds: [] }), ME);
+      if (rec) live.fileGroupCallLive(rec);
+    };
+    try {
+      await ctx.step('notice', async () => {
+        const rec = live.readGroupCallLive(notice(), ME);
+        if (!rec) throw new Error('die Meldung wurde nicht aufgenommen');
+        live.fileGroupCallLive(rec);
+        const shown = live.groupCallLiveOf(groupId);
+        if (shown?.callSpaceId !== callSpaceId || shown.callType !== 'video') throw new Error('die Gruppe zeigt den Anruf nicht');
+        if (live.readGroupCallLive(notice({ memberDeviceIds: ['testlauf-b'] }), ME)) throw new Error('eine Meldung für ein Gerät außerhalb der Liste wurde aufgenommen');
+        if (live.readGroupCallLive(notice({ senderDeviceId: 'testlauf-x' }), ME)) throw new Error('eine Meldung von einem, der nicht drin ist, wurde aufgenommen');
+        if (live.readGroupCallLive(notice({ ts: new Date(Date.now() - 60_000).toISOString() }), ME)) throw new Error('eine alte Meldung wurde aufgenommen');
+      });
+      await ctx.step('names', async () => {
+        const one = live.groupCallLiveWho(['Karin']);
+        const two = live.groupCallLiveWho(['Emma', 'Karin']);
+        const more = live.groupCallLiveWho(['Emma', 'Karin', 'Jan', 'Ole', 'Mia']);
+        if (one.key !== 'one' || two.key !== 'two' || more.key !== 'more' || more.count !== 3) {
+          throw new Error(`falsche Sätze: ${JSON.stringify([one, two, more])}`);
+        }
+      });
+      await ctx.step('full', async () => {
+        if (!live.groupCallLiveFull(8)) throw new Error('acht im Anruf gilt nicht als voll');
+        if (live.groupCallLiveFull(7)) throw new Error('sieben im Anruf gilt schon als voll');
+      });
+      await ctx.step('mine', async () => {
+        const before = live.ownGroupCallSpace();
+        live.setOwnGroupCallSpace(callSpaceId);
+        const hidden = live.groupCallLiveOf(groupId) === null;
+        live.setOwnGroupCallSpace(before);
+        if (!hidden) throw new Error('im eigenen Anruf stand die Karte trotzdem');
+        if (live.groupCallLiveOf(groupId, new Set(['testlauf-c'])) !== null) throw new Error('mein anderes Gerät ist drin, und die Karte stand trotzdem');
+      });
+      await ctx.step('ended', async () => {
+        end();
+        if (live.groupCallLiveOf(groupId) !== null) throw new Error('nach dem Auflegen des Letzten stand die Karte noch');
+      });
+      await ctx.step('stale', async () => {
+        const then = Date.now() - 61_000;
+        const rec = live.readGroupCallLive(notice({ ts: new Date(then).toISOString() }), ME, then);
+        if (!rec) throw new Error('die Meldung wurde nicht aufgenommen');
+        live.fileGroupCallLive(rec);
+        if (live.groupCallLiveOf(groupId) !== null) throw new Error('eine Meldung ohne Wiederholung seit 61 s stand noch');
+      });
+    } finally {
+      end();
+    }
+  },
+});
+
+/**
  * 3461cq: in an app shell, the test world's page reaches the shell's own app
  * store (the IPC through the test-world capability). Reports the boot
  * restore's failure text and the command's own error, so a refusal is read
@@ -8773,6 +8846,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   audioRoute,
   cameraSwitch,
   screenShare,
+  groupLive,
   nativeHandover,
   gpsPlaceName,
   hardwareKey,

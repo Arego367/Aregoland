@@ -29,7 +29,7 @@ export const INTERNAL_CONTROL_TYPES: ReadonlySet<string> = new Set([
   'moment_start', 'moment_chunk', 'moment_revoke', 'moment_react', 'moment_comment',
   // 1490af: the receiver's hold and its later ask for a moment's medium.
   'moment_media_hold', 'moment_media_request',
-  'group_call_ring', 'group_call_cancel', 'group_call_key',
+  'group_call_ring', 'group_call_cancel', 'group_call_key', 'group_call_live',
   'pocket_money_config', 'pocket_money_entry', 'pocket_money_request',
   'family_reward',
   'family_round',

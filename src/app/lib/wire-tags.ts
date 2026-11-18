@@ -66,6 +66,7 @@ export type WireTag =
   | "moment_media_request"
   | "group_call_ring"
   | "group_call_cancel"
+  | "group_call_live"
   | "group_call_key"
   | "pocket_money_config"
   | "pocket_money_entry"

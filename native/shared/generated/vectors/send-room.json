@@ -187,6 +187,12 @@
       }
     },
     {
+      "key": "group_call_live",
+      "rule": {
+        "row": "group-call"
+      }
+    },
+    {
       "key": "task_status_update",
       "rule": {
         "row": "task-status"
