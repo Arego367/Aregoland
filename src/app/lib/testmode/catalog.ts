@@ -62,7 +62,8 @@ import { loadDayWidgetFilter } from '@/app/lib/day-preferences';
 import { birthdayAges, birthdayDateInYear, birthdayReminderDate, daysInMonth, parseBirthdayDE } from '@/app/lib/calendar-birthdays';
 import { isContactBirthday, shownBirthdays } from '@/app/lib/calendar-birthday-sources';
 import { calendarSubsEndedNoticePending, endInAppCalendarSubscriptions, SUBS_ENDED_EVENT } from '@/app/lib/calendar-subscriptions';
-import { loadDayLayout } from '@/app/lib/day-layout';
+import { BIRTHDAY_REMINDER_MAX, loadDayLayout } from '@/app/lib/day-layout';
+import { loadRewardConfig, REWARD_MAX_WEEKLY_BONUS, REWARD_PRESETS } from '@/app/lib/task-rewards';
 import { definePot, potTravels, snapshotPots } from '@/app/lib/sync-engine';
 import { loadLabels, removeLabel, saveLabels } from '@/app/lib/calendar-labels';
 import { formatDurationClock, formatDurationWords } from '@/app/lib/duration-presets';
@@ -196,7 +197,7 @@ import { calendarEventToHouseInput, houseEventToCalendarEvent } from '@/app/comp
 import { houseTaskFields, houseTaskOwn } from '@/app/components/house-task-split';
 import type { TaskEditorPatch } from '@/app/components/TaskEditorModal';
 import { loadRoomTaskOwn, setRoomTaskOwn } from '@/app/lib/room-tasks';
-import { alltagTasksAtOnce, eventShownInAlltag, groupEventPlace, groupTaskPlace, houseTaskStage, loadTaskPlaces, setAlltagTasksAtOnce, setGroupEventPlace, setGroupTaskPlace, setHouseTaskStage, TASK_PLACES_EVENT, TASK_PLACES_KEY } from '@/app/lib/task-places';
+import { alltagTasksAtOnce, eventShownInAlltag, groupEventPlace, groupTaskPlace, houseTaskStage, loadTaskPlaces, setAlltagTasksAtOnce, setGroupEventPlace, setGroupTaskPlace, setHouseTaskStage, TASK_PLACES_EVENT, TASK_PLACES_KEY, TASKS_AT_ONCE } from '@/app/lib/task-places';
 import { rawStoreSize } from '@/app/lib/vault/local-vault';
 import { ACCENT_L, FREE_ACCENT_L, accentPaint, accentPatch, loadTheme, saveTheme, themesEqual } from '@/app/lib/theme';
 import { appCoreStarted, cardsReady, CoreCard, queryCard, whenCards } from '@/app/lib/core/app-core';
@@ -2392,6 +2393,75 @@ const weekDays = scenarioOf({
     } finally {
       saveDaysConfig(before);
     }
+  },
+});
+
+/**
+ * 4947j (card 5 5.71, 5.60): Einstellungen › Alltag as read on this device —
+ * since 4947f seven groups without accordion. `tasks`: „Aufgaben auf einmal"
+ * is one of its pills; `reward`: the reward reads as „Wochenziel" + „Wochen-
+ * Bonus" (a stored example shows its values, „Nur Punkte" = bonus 0); `layout`:
+ * the Tagesansicht rows and „Wochenplanung vorschlagen" (now the last row of
+ * Wochenansicht) read; `week`: the Wochenansicht values are in range; `widget`:
+ * the three switches read; `words`: the group heads and renamed rows have their
+ * text, and the dropped explanations are gone. Nothing is set.
+ */
+const alltagSettings = scenarioOf({
+  id: 'calendar.alltag-settings',
+  timeoutMs: 10_000,
+  async run(ctx) {
+    await whenCards();
+    await ctx.step('tasks', async () => {
+      const n = alltagTasksAtOnce();
+      if (!TASKS_AT_ONCE.includes(n)) throw new Error(`„Aufgaben auf einmal“ liest ${n}, keine der Pillen ${TASKS_AT_ONCE.join(', ')}`);
+    });
+    await ctx.step('reward', async () => {
+      const c = loadRewardConfig();
+      if (typeof c.enabled !== 'boolean') throw new Error('„Belohnung anzeigen“ liest keinen Schalter');
+      const { weeklyGoalDays: goal, weeklyBonus: bonus } = c.scheme;
+      if (!Number.isInteger(goal) || goal < 1 || goal > 7) throw new Error(`Wochenziel ${goal} liegt nicht in 1–7`);
+      if (!Number.isInteger(bonus) || bonus < 0 || bonus > REWARD_MAX_WEEKLY_BONUS) throw new Error(`Wochen-Bonus ${bonus} liegt nicht in 0–${REWARD_MAX_WEEKLY_BONUS}`);
+      if (c.preset !== 'custom') {
+        const p = REWARD_PRESETS[c.preset];
+        if (p.weeklyGoalDays !== goal || p.weeklyBonus !== bonus) throw new Error(`das Beispiel ${c.preset} zeigt ${goal}/${bonus} statt seiner Werte ${p.weeklyGoalDays}/${p.weeklyBonus}`);
+      }
+      if (REWARD_PRESETS.pointsOnly.weeklyBonus !== 0) throw new Error('„Nur Punkte“ zeigt sich nicht als Bonus 0');
+    });
+    await ctx.step('layout', async () => {
+      const l = loadDayLayout();
+      const states = ['off', 'closed', 'open'];
+      const bad = l.order.filter((k) => !states.includes(l.cards[k]));
+      if (bad.length) throw new Error(`Karten ohne Aus · Zu · Offen: ${bad.join(', ')}`);
+      if (typeof l.weekPlan !== 'boolean') throw new Error('„Wochenplanung vorschlagen“ liest keinen Schalter');
+      if (typeof l.birthdays.show !== 'boolean') throw new Error('„Geburtstage in Alltag zeigen“ liest keinen Schalter');
+      if (l.birthdays.reminders.length > BIRTHDAY_REMINDER_MAX) throw new Error(`${l.birthdays.reminders.length} Erinnerungen, mehr als ${BIRTHDAY_REMINDER_MAX}`);
+    });
+    await ctx.step('week', async () => {
+      const d = loadDaysConfig();
+      if (!(d.count >= 1 && d.count <= 7)) throw new Error(`„Tage nebeneinander“ liest ${d.count}`);
+      if (d.selectedDays.length === 0) throw new Error('„Wochentage“ ist leer');
+      if (!(d.startHour >= 0 && d.startHour < d.endHour && d.endHour <= 24)) throw new Error(`„Sichtbare Stunden“ ${d.startHour}–${d.endHour}`);
+    });
+    await ctx.step('widget', async () => {
+      const w = loadDayWidgetFilter();
+      for (const k of ['events', 'tasks', 'lists'] as const) {
+        if (typeof w[k] !== 'boolean') throw new Error(`Widget-Schalter ${k} liest ${String(w[k])}`);
+      }
+    });
+    await ctx.step('words', async () => {
+      for (const key of [
+        'calendarSettings.groupTasks', 'calendarSettings.groupEvents', 'daySettings.layoutTitle', 'daySettings.weekTitle',
+        'daySettings.birthdaysTitle', 'daySettings.cookingTitle', 'calendarSettings.widgetTitle', 'kreis.tasksAtOnce',
+        'calendarSettings.rewardEnable', 'calendarSettings.rewardGoalLabel', 'calendarSettings.rewardBonusLabel',
+        'daySettings.daysCount', 'daySettings.weekdays', 'daySettings.weekPlanTitle', 'calendar.icsImportMenu', 'calendar.icsExportMenu',
+      ]) {
+        const text = i18n.t(key);
+        if (!text || text === key) throw new Error(`kein Text für ${key}`);
+      }
+      for (const key of ['daySettings.weekPlanSection', 'calendarSettings.widgetAndroidNote', 'daySettings.contactsHint', 'calendarSettings.rewardDesc', 'daySettings.ownAdd']) {
+        if (i18n.exists(key)) throw new Error(`der weggefallene Text ${key} steht noch`);
+      }
+    });
   },
 });
 
@@ -9199,6 +9269,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   alltagBar,
   alltagPills,
   weekDays,
+  alltagSettings,
   alltagWheel,
   roomTasksCalendar,
   series,

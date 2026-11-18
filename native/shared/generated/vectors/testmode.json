@@ -26419,6 +26419,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.alltag-settings",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.wheel",
             "st": "reihe"
           },
@@ -27118,6 +27122,10 @@
           },
           {
             "id": "calendar.week-days",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.alltag-settings",
             "st": "reihe"
           },
           {
@@ -27855,6 +27863,10 @@
           },
           {
             "id": "calendar.week-days",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.alltag-settings",
             "st": "reihe"
           },
           {
@@ -28562,6 +28574,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.alltag-settings",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.wheel",
             "st": "reihe"
           },
@@ -29248,6 +29264,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.alltag-settings",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.wheel",
             "st": "reihe"
           },
@@ -29491,6 +29511,7 @@
           "calendar.bar",
           "calendar.pills",
           "calendar.week-days",
+          "calendar.alltag-settings",
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
@@ -29629,6 +29650,7 @@
           "calendar.bar",
           "calendar.pills",
           "calendar.week-days",
+          "calendar.alltag-settings",
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
@@ -29775,6 +29797,7 @@
           "calendar.bar",
           "calendar.pills",
           "calendar.week-days",
+          "calendar.alltag-settings",
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
@@ -29924,6 +29947,7 @@
           "calendar.bar",
           "calendar.pills",
           "calendar.week-days",
+          "calendar.alltag-settings",
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
@@ -30085,6 +30109,7 @@
           "calendar.bar",
           "calendar.pills",
           "calendar.week-days",
+          "calendar.alltag-settings",
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
@@ -33427,6 +33452,23 @@
         "count",
         "rolling",
         "paging"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.alltag-settings",
+      "needs": [],
+      "sections": [
+        "5.71",
+        "5.60"
+      ],
+      "steps": [
+        "tasks",
+        "reward",
+        "layout",
+        "week",
+        "widget",
+        "words"
       ]
     },
     {

@@ -9916,6 +9916,17 @@
             "accent": "Freie Akzentfarbe nimmt nur den Farbton",
             "look": "Haus-Look reicht nur #RRGGBB weiter"
           }
+        },
+        "alltag-settings": {
+          "title": "Alltag-Einstellungen lesen",
+          "steps": {
+            "tasks": "Aufgaben auf einmal",
+            "reward": "Belohnung als Wochenziel und Bonus",
+            "layout": "Tagesansicht und Wochenplanung",
+            "week": "Wochenansicht",
+            "widget": "Homescreen-Widget",
+            "words": "Texte der Gruppen"
+          }
         }
       },
       "house": {
