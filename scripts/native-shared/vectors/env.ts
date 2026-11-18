@@ -204,6 +204,7 @@ function makeIndexedDB() {
             get: (k: unknown) => wrap(() => def.rows.get(k)),
             getAll: () => wrap(() => [...def.rows.values()]),
             getAllKeys: () => wrap(() => [...def.rows.keys()]),
+            getKey: (k: unknown) => wrap(() => (def.rows.has(k) ? k : undefined)),
             put: (v: unknown, k?: unknown) => wrap(() => { const key = keyOf(v, k); def.rows.set(key, v); return key; }),
             add: (v: unknown, k?: unknown) => wrap(() => {
               const key = keyOf(v, k);

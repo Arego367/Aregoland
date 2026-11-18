@@ -307,6 +307,7 @@ pub fn query(q: Query) -> Result<Value, CoreError> {
         "strip" => Value::String(strip(&i.get("value").cloned().unwrap_or(Jv::Null)).text()),
         "serverGap" => server_gap(&i),
         q if q.starts_with("archive") => super::export_archive::query(q, &i)?,
+        q if q.starts_with("import") => super::data_import::query(q, &i)?,
         other => return Err(bad(&format!("unknown question `{other}`"))),
     })
 }

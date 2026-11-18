@@ -51,6 +51,8 @@ pub mod reports;
 pub mod data_export;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod export_archive;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod data_import;
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
 pub mod echo;
 pub mod diag;

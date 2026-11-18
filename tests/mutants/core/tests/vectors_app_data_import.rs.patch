@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/data_import.rs
++++ b/core/src/cards/app/data_import.rs
+@@ -279,7 +279,7 @@
+         };
+         let r = refs.iter().find(|r| r.get("mediaId").and_then(Jv::as_str) == Some(id.as_slice()));
+         let kind = r.and_then(|r| r.get("kind")).cloned().unwrap_or_else(|| Jv::s(kind_from_ext(&ext)));
+-        let origin = r.and_then(|r| r.get("origin")).cloned().unwrap_or_else(|| Jv::s("direct"));
++        let origin = r.and_then(|r| r.get("origin")).cloned().unwrap_or_else(|| Jv::s("space")); // mutant 4457f: an orphan medium taken as a house chat's
+         let mime = match r.and_then(|r| r.get("fileMime")) {
+             Some(m @ Jv::Str(_)) => m.clone(),
+             _ => Jv::s(ext_mime(&ext).unwrap_or("application/octet-stream")),

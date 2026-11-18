@@ -14,8 +14,6 @@ import { todayLocal } from "@/app/lib/calendar-grid";
 import { signData } from "@/app/auth/crypto";
 import {
   getChatMedia,
-  putChatMedia,
-  hasChatMedia,
   chatMediaKindOf,
   type ChatMediaKind,
   type ChatMediaOrigin,
@@ -24,16 +22,15 @@ import { getMomentMedia } from "@/app/lib/moment-media";
 import { momentSmallId, readArchivedMomentsOfActiveProfile } from "@/app/lib/moments";
 import { getDiaryMedia } from "@/app/lib/diary-media";
 import { ZipWriter } from "@/app/lib/zip-writer";
-import { looksLikeZip, listZipEntries, readStoredEntry, type ZipEntry } from "@/app/lib/zip-reader";
+import { whenCards } from "@/app/lib/core/app-core";
 import { appStateLabel } from "@/app/lib/app-state";
-import { writeLocal, movedLocalKey } from "@/app/lib/local-store";
 import { listBindings, listIdentities } from "@/app/lib/identities/registry";
 import {
   analysisOf, archivePlanOf, auskunftOf, chatRefsOf, folderNameOf, gapTextOf, missingTextOf, omissionTextOf, otherRefsOf,
   unavailableTextOf, type LoadedMedia,
 } from "@/app/lib/gdpr-export-archive";
 import {
-  EXPORT_KEYS, GDPR_EXPORT_OMISSIONS, collectGdprExport as collectPart, exportReady, serverGapOf, stripPrivateJwksDeep,
+  EXPORT_KEYS, GDPR_EXPORT_OMISSIONS, collectGdprExport as collectPart, serverGapOf, stripPrivateJwksDeep,
   type GdprExportOmission,
 } from "@/app/lib/gdpr-export-collect";
 
@@ -223,7 +220,7 @@ export async function collectGdprExportFull(
   identity: UserIdentity | null,
   src: GdprPartSource = ACTIVE_PART,
 ): Promise<GdprExportResult> {
-  await exportReady(); // the export's rules are in the cards module (card 0.134.5)
+  await whenCards(); // the export's rules are in the cards module (card 0.134.5)
   const base = collectGdprExport(src);
   // The moment archive (IndexedDB) belongs to the profile active on this device.
   const withArchive = src === ACTIVE_PART;
@@ -369,7 +366,7 @@ export interface GdprMediaAnalysis {
  * are the core's; this loads each medium once and hands its measures in.
  */
 export async function analyzeGdprMedia(sources: readonly GdprPartSource[] = [ACTIVE_PART]): Promise<GdprMediaAnalysis> {
-  await exportReady();
+  await whenCards();
   const chatRefs = collectChatMediaRefs(sources);
   // 2912w: photos/files outside chats live in the active profile's stores only.
   const refs = sources.includes(ACTIVE_PART)
@@ -467,7 +464,7 @@ export async function buildGdprArchive(
   selection: GdprMediaSelection,
   others: readonly GdprOtherPart[] = [],
 ): Promise<Blob> {
-  await exportReady();
+  await whenCards();
   const zip = new ZipWriter(new Date());
   // `null` = the active profile was deselected in the rescue (2941at); the
   // root then carries only the media of the parts that were chosen.
@@ -541,7 +538,7 @@ function partFolderName(index: number, name: string): string {
  * The one active on this page is the active part already.
  */
 export async function collectIdentityParts(firstIndex: number): Promise<GdprOtherPart[]> {
-  await exportReady(); // the private-key strip is the core's (cards module)
+  await whenCards(); // the private-key strip is the core's (cards module)
   const active = activeSignalIdentityId();
   const bindings = listBindings();
   const parts: GdprOtherPart[] = [];
@@ -603,548 +600,8 @@ export async function downloadGdprArchive(
   downloadBlob(blob, `aregoland-datenexport-${date}.zip`);
 }
 
-// ── ARE-308 Phase 4: GDPR Re-Import ─────────────────────────────────────────
-
-/** Validiert, ob eine JSON-Datei ein gültiger GDPR-Export ist. */
-export function validateGdprImport(data: unknown): data is GdprExportResult {
-  if (typeof data !== 'object' || data === null) return false;
-  const obj = data as Record<string, unknown>;
-  if (typeof obj.exportDate !== 'string') return false;
-  if (!Array.isArray(obj.categories)) return false;
-  return obj.categories.every(
-    (c: unknown) => typeof c === 'object' && c !== null && 'category' in c && 'data' in c,
-  );
-}
-
-/** Mapping GDPR-Kategorien → localStorage-Keys. */
-const GDPR_KEY_MAP: Record<string, string[]> = {
-  // 1347h: spiegelt die Export-Liste oben — was exportiert wird, muss sich auch
-  // wieder einspielen lassen, sonst fehlt nach dem Rückspielen genau die
-  // Zuordnung, an der Profil und Taschengeld der Kinder hängen.
-  // `aregoland_identity` fehlt hier mit Absicht — der Grund steht in
-  // GDPR_IMPORT_EXCLUDED, damit der Ausschluss dem Menschen gegenüber begründet
-  // dasteht und nicht wie ein vergessener Eintrag aussieht.
-  profil: ['aregoland_profile', 'aregoland_child_profiles', 'aregoland_child_alias_memory'],
-  kontakte: ['aregoland_contacts', 'aregoland_contact_status', 'aregoland_blocked', 'aregoland_blocked_labels', 'aregoland_contact_categories', 'aregoland_contact_categories_at'],
-  // 1726: Die sechs neuen Kalender-Schlüssel spiegeln die Export-Liste — sonst
-  // käme der Termin zurück und sein Etikett, seine Ebene und sein Zeitblock
-  // nicht, und der Mensch hielte einen halben Kalender für einen ganzen.
-  kalender: [
-    'aregoland_calendar_events', 'aregoland_calendar_time_blocks', 'aregoland_calendar_labels',
-    'aregoland_calendar_birthdays', 'aregoland_calendar_days_config', 'aregoland_calendar_layers',
-    'aregoland_calendar_event_defaults',
-  ],
-  // 1726: Was seit dieser Aufgabe zusätzlich in der Auskunft steht, kommt auch
-  // zurück — dieselbe Antwort, die der ECHTE Wiederherstellungs-Weg schon gibt
-  // (`cloud-backup-engine.ts`, CATEGORY_SOURCES). Zwei Wege mit verschiedenen
-  // Antworten wären zwei Wahrheiten.
-  aufgaben: ['aregoland_tasks', 'aregoland_task_lists'],
-  tagebuch: ['aregoland_diary_entries', 'aregoland_diary_settings'],
-  tresor: ['aregoland_passwords', 'aregoland_vault_cards', 'aregoland_vault_filters', 'aregoland_vault_filter_menu', 'aregoland_vault_passkeys'],
-  kochen: ['aregoland_recipes', 'aregoland_cooking_settings'],
-  kreis: ['aregoland_moments'],
-  taschengeld: [
-    'aregoland_pocket_money_config', 'aregoland_pocket_money_ledger', 'aregoland_pocket_money_requests',
-  ],
-  wolke: [
-    'aregoland_cloud_index_folders', 'aregoland_cloud_index_files', 'aregoland_cloud_index_versions',
-    'aregoland_cloud_index_tags', 'aregoland_cloud_index_settings', 'aregoland_cloud_index_providers',
-  ],
-  welt: [
-    'aregoland_world_filters', 'aregoland_world_lists', 'aregoland_world_seen', 'aregoland_world_settings',
-  ],
-  spaces: ['aregoland_spaces', 'aregoland_spaces_order', 'aregoland_deleted_spaces', 'aregoland_space_deaths', 'aregoland_space_appearance', 'aregoland_space_custom_emojis', 'aregoland_space_image_refs', 'aregoland_space_chats', 'aregoland_space_versions'],
-  chats: ['aregoland_chats'],
-  einstellungen: ['aregoland_tabs', 'aregoland_language', 'aregoland_dark_mode', 'aregoland_start_screen', 'aregoland_notifications', 'aregoland_privacy_visibility'],
-  // 1272: Nachgezogen — die Kategorie steht seit 1375j im Export, hier fehlte
-  // sie. Beim Rückspielen fiel der Verwalter-Verlauf damit still durch, obwohl
-  // ihn der ECHTE Wiederherstellungs-Weg längst zurückholt (`restore-choice.ts`,
-  // Gruppe `basics`: `guardian_audit` + `child_guardian_audit`, nicht abwählbar).
-  // Zwei Wiederherstellungs-Wege mit verschiedenen Antworten wären zwei
-  // Wahrheiten; die Antwort stand schon fest, sie war nur hier nicht eingetragen.
-  verwalter_verlauf: ['aregoland_child_guardian_audit', 'aregoland_guardian_audit_detail'],
-  // 1272: Von den drei Beitritts-Schlüsseln kommt NUR die Marke zurück. Warum
-  // die beiden anderen nicht, steht in GDPR_IMPORT_EXCLUDED — und zwar dort und
-  // nicht als Lücke hier, denn eine Antwort, die es nur als Abwesenheit gibt,
-  // ist von einem Versehen nicht zu unterscheiden (genau so ist der
-  // Verwalter-Verlauf oben zwei Aufgaben lang liegen geblieben).
-  //
-  // Die Marke MUSS zurück: seit 1157 ist sie der einzige Beleg, dass dieses
-  // Gerät selbst gefragt hat, und ohne sie verwirft der Empfangs-Riegel eine
-  // eintreffende Zusage des Gründers still. Aus demselben Grund liegt sie in der
-  // Cloud-Sicherung (1211). Und eine ALTE Marke hängt niemanden mehr fest: der
-  // Abgleich aus 1220 (`reconcilePendingRequests`, läuft beim Öffnen der
-  // Haus-Suche) stempelt sie mit `closed_at`, dann steht an der Kachel der Grund
-  // statt des Abzeichens und der Beitreten-Knopf ist wieder da (**P14**).
-  beitritte: ['aregoland_pending_join_requests'],
-};
-
-/**
- * 1272 — Was in der Auskunft steht, aber NICHT zurückgespielt wird, und warum.
- *
- * Der Export ist eine Auskunft (Art. 15): er zeigt alles, was auf dem Gerät über
- * diesen Menschen liegt. Der Import ist etwas anderes — er macht Daten wieder
- * WIRKSAM. Beides fällt bei den meisten Schlüsseln zusammen; bei denen hier
- * nicht, und dann gilt der Export.
- *
- * Der Text ist für Menschen: er landet in {@link GdprImportResult.excludedKeys}
- * und ist das, was eine Oberfläche (heute gibt es keine) hinschreiben würde.
- * Ohne ihn wäre „nicht zurückgespielt" ein stilles Weglassen — dieselbe Bauform,
- * die auf der Export-Seite als `gaps`/`fehlende-daten.txt` ausdrücklich
- * ausgeschlossen ist.
- */
-export const GDPR_IMPORT_EXCLUDED: Record<string, string> = {
-  // 1714n: Die Identität ist im Export ABSICHTLICH entkernt — `sanitizeExport`
-  // lässt über IDENTITY_EXPORT_ALLOWLIST nur nicht-geheime Felder durch, und
-  // `stripPrivateJwksDeep` wirft jeden privaten JWK weg (**S3**). Was in der
-  // Datei steht, trägt darum nur noch `key_ops: ["verify"]`.
-  //
-  // Zurückgeschrieben überbügelte diese Hülle die ECHTE Identität des Geräts,
-  // und danach kam die App nicht mehr hoch: weißer Schirm, 0 Elemente im DOM,
-  // `software_identity_missing_private_key` — ein Neuladen heilt es nicht, der
-  // Zustand liegt ja im Speicher. Gemessen vom Tester als Gegenprobenpaar,
-  // dasselbe Archiv, ein Unterschied: mit Identität 0 Elemente, ohne Identität
-  // 6 Kacheln, und die Kontakte kamen in BEIDEN Läufen zurück. Es hing allein
-  // an diesem Schlüssel.
-  //
-  // Nur die Felder ohne Schlüsselbezug zu übernehmen wäre der schlechtere
-  // Griff: `displayName` steht ohnehin in `aregoland_profile` (kommt zurück),
-  // und alles Übrige — deviceId, publicKeyJwk, credentialId, keystoreAlias —
-  // beschreibt genau das Schlüsselpaar, das nicht mitkommt. Eine halb
-  // übernommene Identität wäre wieder eine, deren öffentliche Seite nicht zu
-  // ihrer privaten passt, nur leiser.
-  //
-  // Die Auskunft behält sie: was auf dem Gerät über diesen Menschen liegt,
-  // gehört hinein (Art. 15). Der Import macht Daten wieder WIRKSAM — hier
-  // fallen die beiden auseinander, und dann gilt der Export.
-  aregoland_identity:
-    'Deine Konto-Identität steht in der Auskunft, wird aber nicht zurückgespielt. ' +
-    'Der Export lässt deinen privaten Schlüssel bewusst weg — er darf dein Gerät ' +
-    'nicht verlassen. Zurückgeschrieben würde diese Hülle die echte Identität ' +
-    'dieses Geräts überschreiben, und danach ließe sich dein Konto hier gar nicht ' +
-    'mehr aufschließen. Dein Konto holst du dir stattdessen über „Vorhandenes ' +
-    'Konto hinzufügen" auf dieses Gerät oder aus deiner Cloud-Sicherung zurück.',
-  // 1726f: Die beiden Konto-Anker kommen NICHT aus einer Datei zurück. Beides
-  // sind Werte, die dort gelesen werden, wo sie hinterlegt sind — der Anker am
-  // Server (`eudi_identity_link`), die AL-ID in der Registry, die sie fortlaufend
-  // vergibt; das Gerät hält von der AL-ID ausdrücklich „nur eine Kopie lokal vor"
-  // (`identity.ts`). Aus einer Datei zurückgeschrieben wäre beides eine
-  // Behauptung des Aufrufers über sich selbst (**S17**), und beim Anker wäre es
-  // dieselbe Bruchart wie bei der Identität (1714n): eine fremde oder veraltete
-  // Kennung überschreibt die echte, und danach findet das Gerät sein eigenes
-  // Konto nicht mehr.
-  //
-  // Verloren geht nichts. Der Anker kommt über die Konto-Rettung bzw. die
-  // Geräte-Kopplung zurück (`RecoveryVault.eudi_hash`), die AL-ID beim nächsten
-  // Server-Kontakt über `/whoami`. Dieselbe Trennung fährt auch die Sicherung:
-  // dort kommen die Anker ausschließlich aus dem `account`-Paket
-  // (`RESTORE_ACCOUNT_ONLY_KEYS`), nie aus einem Kategorie-Paket.
-  //
-  // 1726n: Der Anker steht seitdem gar nicht mehr im Export
-  // (GDPR_EXPORT_OMISSIONS, `scope: "key"`). Der Eintrag hier bleibt trotzdem,
-  // und sein Satz auch — er wird nur noch bei einem Archiv AUS DER ZEIT DAVOR
-  // gelesen, und in dem steht der Anker wirklich drin. Ihn zu streichen hieße,
-  // eine alte Datei still zu übergehen; ihn umzuschreiben hieße, dem Menschen
-  // über das Archiv in seiner Hand etwas Falsches zu sagen.
-  aregoland_eudi_hash:
-    'Dein Konto-Anker steht in der Auskunft, wird aber nicht zurückgespielt. Er ist ' +
-    'die Marke, an der deine Geräte als EIN Konto zusammenfinden — aus einer Datei ' +
-    'eingesetzt würde er die echte Marke dieses Geräts überschreiben, und danach ' +
-    'fände es dein Konto nicht mehr. Er kommt von selbst wieder, wenn du dein Konto ' +
-    'auf ein Gerät zurückholst.',
-  aregoland_al_id:
-    'Deine Aregoland-ID steht in der Auskunft, wird aber nicht zurückgespielt. Sie ' +
-    'wird dir zugeteilt und liegt hier nur als Kopie; dein Gerät holt sie sich beim ' +
-    'nächsten Kontakt zum Server von selbst wieder.',
-  // 1726: Die FSK-Stufe steht in der Auskunft (sie ist die folgenreichste
-  // Angabe, die die App über diesen Menschen führt), kommt aber NICHT aus einer
-  // Datei zurück. Der Unterschied ist der von **S17**: was ein Aufrufer über
-  // sich behauptet, gilt nicht — die Stufe wird dort gelesen, wo sie hinterlegt
-  // ist, sonst hat er sie sich selbst gegeben. Ein DSGVO-Archiv ist ein
-  // unverschlüsseltes ZIP im Download-Ordner; wer es zurückspielen darf, darf
-  // die Zeile vorher ändern.
-  //
-  // Der Schaden ist gemessen, nicht ausgedacht: derselbe Rückfall über den
-  // Sicherungs-Weg liess `aregoland_fsk` von 6 auf 16 springen, nachdem der
-  // Verwalter die Stufe gerade gesenkt hatte (Befund des Prüfers, 1629u). Dort
-  // brauchte es dafür ein aufgehobenes altes Paket — hier genügte ein Texteditor.
-  //
-  // Verloren geht nichts: die Stufe hängt am Konto-Anker, nicht an dieser Datei.
-  // Auf einem neuen Gerät steht sie nach dem Anmelden wieder da.
-  aregoland_fsk:
-    'Deine Schutzstufe steht in der Auskunft, wird aber nicht zurückgespielt. Sie ' +
-    'gehört zu deinem Konto, nicht zu dieser Datei — sonst könnte sie jeder ändern, ' +
-    'der die Datei öffnet. Auf einem neuen Gerät ist sie nach dem Anmelden von ' +
-    'selbst wieder da.',
-  // 1726: Dieselbe Linie, andere Seite: die Kind-Einstellungen stellt der
-  // VERWALTER zu (`child-lock.ts`, `applyGuardianSetting`) — sichtbare Räume,
-  // Anrufe erlaubt. Aus der eigenen Datei zurückgeschrieben wäre das die
-  // Entscheidung eines anderen Menschen, die dieser hier über sich selbst neu
-  // setzt. Sie kommt beim nächsten Zustellen des Verwalters ohnehin wieder.
-  aregoland_child_settings:
-    'Die Einstellungen, die deine Verwalter für dich gesetzt haben, stehen in der ' +
-    'Auskunft, werden aber nicht zurückgespielt. Sie kommen von ihnen, nicht aus ' +
-    'dieser Datei — dein Gerät bekommt sie von selbst wieder zugestellt.',
-  // Eine Bitte sagt, wohin dieses Konto GERADE will — sie ist ein Zustand, kein
-  // Bestand. Aus einer Sicherung eingespielt behauptete sie das über ein Haus,
-  // an dem längst niemand mehr auf eine Antwort wartet; sie stünde also als
-  // Aussage über jetzt da und wäre falsch.
-  //
-  // **Bis 1515 stand hier ein schwererer Grund, und der ist weggefallen:** die
-  // Bitte hing das Kind DAUERHAFT fest (Abzeichen statt Beitreten-Knopf, ohne
-  // Frist und ohne Rückweg, und sie sperrte sogar den 1220-Ausweg für dieselbe
-  // Kachel aus). Das gibt es nicht mehr — sie läuft nach
-  // `SPACE_JOIN_WISH_UNANSWERED_MS` in einen Grund an der Kachel und lässt sich
-  // zurückziehen. Die Entscheidung bleibt trotzdem: der Grund oben trägt sie
-  // allein, und verloren geht nichts, was ein Tipp nicht wiederholt.
-  aregoland_child_space_join_wish:
-    'Deine offenen Bitten an deine Verwalter stehen in der Auskunft, werden aber ' +
-    'nicht zurückgespielt. Eine Bitte sagt, wohin du GERADE willst — eine alte aus ' +
-    'einer Sicherung würde das über ein Haus behaupten, an dem niemand mehr auf ' +
-    'dich wartet. Frag dort einfach neu an.',
-  // Die gehaltene Zusage ist Quarantäne, kein Bestand: sie liegt genau deshalb
-  // da, weil noch NICHT feststeht, ob sie echt ist (der Inbox-Relay
-  // authentifiziert den Absender nicht). Zurückgespielt wird sie wieder scharf
-  // und löst beim nächsten Zustimmen des Verwalters ein Haus aus dem Inhalt
-  // aus, den sie mitbringt. Sie hat aus demselben Grund eine eigene Frist
-  // (30 Tage ab `held_at`) und liegt bewusst nicht in der Cloud-Sicherung
-  // (`cloud-backup-engine.ts`) — zwei Wiederherstellungs-Wege mit
-  // verschiedenen Antworten wären zwei Wahrheiten.
-  aregoland_held_join_responses:
-    'Zurückgehaltene Beitritts-Zusagen stehen in der Auskunft, werden aber nicht ' +
-    'zurückgespielt. Sie warten auf die Zustimmung deines Verwalters und verfallen ' +
-    'nach 30 Tagen; aus einer Datei wieder eingesetzt könnten sie dich in ein Haus ' +
-    'bringen, das du so nie angefragt hast.',
-};
-
-/**
- * 1272 — Schlüssel, die exportiert werden, für die aber niemand entschieden hat,
- * ob sie zurückkommen. Leer heißt: zu jedem Schlüssel im Export gibt es eine
- * Antwort — entweder in {@link GDPR_KEY_MAP} oder in {@link GDPR_IMPORT_EXCLUDED}.
- *
- * Abgeleitet statt gepflegt: eine dritte, handgeschriebene Liste wäre beim
- * nächsten neuen Schlüssel falsch. Genau das ist hier passiert — der
- * Verwalter-Verlauf kam 1375j in den Export und blieb auf der Import-Seite
- * liegen, ohne dass irgendwo etwas rot wurde.
- *
- * `server_konto` steht bewusst nicht in dieser Rechnung: es ist keine
- * EXPORT_KEYS-Kategorie, sondern kommt zur Laufzeit vom Server dazu, und es
- * gehört nicht in den Gerätespeicher. Es fällt sichtbar als ganze Kategorie in
- * `skippedCategories`, nicht unbemerkt zwischen den Schlüsseln einer Kategorie,
- * die als wiederhergestellt gilt.
- */
-export function gdprUnhandledExportKeys(): string[] {
-  const restorable = new Set(Object.values(GDPR_KEY_MAP).flat());
-  return EXPORT_KEYS.flatMap(e => e.keys).filter(
-    k => !restorable.has(k) && !Object.hasOwn(GDPR_IMPORT_EXCLUDED, k),
-  );
-}
-
-/** Ein Schlüssel aus der Datei, der absichtlich nicht zurückgeschrieben wurde. */
-export interface GdprImportExclusion {
-  key: string;
-  /** Der Grund aus {@link GDPR_IMPORT_EXCLUDED} — für Menschen lesbar. */
-  reason: string;
-}
-
-export interface GdprImportResult {
-  restoredCategories: string[];
-  restoredKeys: number;
-  skippedCategories: string[];
-  /**
-   * Schlüssel, die in der Datei standen und absichtlich nicht zurückgeschrieben
-   * wurden. Nur die tatsächlich vorhandenen — was gar nicht in der Datei stand,
-   * fehlt auch niemandem.
-   */
-  excludedKeys: GdprImportExclusion[];
-}
-
-/**
- * Importiert Daten aus einem GDPR-Export zurück in localStorage.
- *
- * Die Konto-Identität kommt dabei NICHT zurück — sie steht mit Grund in
- * {@link GDPR_IMPORT_EXCLUDED} (1714n). Der Export entkernt sie (**S3**), und
- * eine entkernte Identität über die echte zu schreiben macht das Konto auf
- * diesem Gerät unbrauchbar. Alles andere aus der Datei wird wirksam.
- */
-export function importGdprExport(data: GdprExportResult): GdprImportResult {
-  const restoredCategories: string[] = [];
-  const skippedCategories: string[] = [];
-  const excludedKeys: GdprImportExclusion[] = [];
-  let restoredKeys = 0;
-
-  for (const cat of data.categories) {
-    if (typeof cat.data !== 'object' || cat.data === null) {
-      skippedCategories.push(cat.category);
-      continue;
-    }
-
-    const catData = cat.data as Record<string, unknown>;
-    // `Object.hasOwn`, nicht der nackte Zugriff — gleiche Begründung wie bei
-    // GAP_CATEGORY_LABEL oben: eine Kategorie namens `constructor` träfe sonst
-    // die Prototyp-Kette, und die Schleife darunter liefe auf etwas los, das
-    // keine Schlüssel-Liste ist. Der Import einer fremden Datei darf daran nicht
-    // abbrechen.
-    const knownKeys = Object.hasOwn(GDPR_KEY_MAP, cat.category) ? GDPR_KEY_MAP[cat.category] : undefined;
-    let restored = false;
-
-    // 1272: Erst sagen, was NICHT zurückkommt. Das sind Schlüssel, die sehr wohl
-    // in der Auskunft stehen — sie fehlen dem Menschen also nicht, sie wirken nur
-    // nicht wieder. Der Unterschied gehört ausgesprochen, sonst sieht ein
-    // absichtlicher Ausschluss aus wie ein vergessener Eintrag.
-    for (const key of Object.keys(catData)) {
-      if (Object.hasOwn(GDPR_IMPORT_EXCLUDED, key)) {
-        excludedKeys.push({ key, reason: GDPR_IMPORT_EXCLUDED[key] });
-      }
-    }
-
-    if (knownKeys) {
-      // Bekannte Kategorie: nur erlaubte Keys wiederherstellen
-      for (const key of knownKeys) {
-        if (key in catData && catData[key] != null) {
-          const val = catData[key];
-          // Ein Umzug aus der eigenen Auskunft (1685): nur Schlüssel aus der Liste
-          // der bekannten Kategorie-Schlüssel, ihre Reichweite steht dort, wo sie
-          // deklariert sind.
-          writeLocal(movedLocalKey(key), typeof val === 'string' ? val : JSON.stringify(val));
-          restoredKeys++;
-          restored = true;
-        }
-      }
-    }
-
-    // Prefix-basierte Keys (z.B. aregoland_msg_*)
-    if (cat.category === 'chats') {
-      for (const [key, val] of Object.entries(catData)) {
-        if (key.startsWith('aregoland_msg_') && val != null) {
-          writeLocal(movedLocalKey(key), typeof val === 'string' ? val : JSON.stringify(val));
-          restoredKeys++;
-          restored = true;
-        }
-      }
-    }
-
-    if (restored) {
-      restoredCategories.push(cat.category);
-    } else {
-      skippedCategories.push(cat.category);
-    }
-  }
-
-  return { restoredCategories, restoredKeys, skippedCategories, excludedKeys };
-}
-
-/** Liest und parst eine GDPR-Export JSON-Datei. */
-export function readGdprFile(jsonString: string): GdprExportResult | null {
-  try {
-    const data = JSON.parse(jsonString);
-    if (validateGdprImport(data)) return data;
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-// ── 832c: Rückspielen mit Medien ─────────────────────────────────────────────
-//
-// Gegenstück zum ZIP-Export: das Archiv wird gelesen, die Bytes aus `medien/`
-// wandern ZUERST zurück in die Medien-Datenbank, DANN werden die Nachrichten
-// geschrieben — sonst zeigen die Nachrichten kurz auf Medien, die es noch nicht
-// gibt (genau die leeren Blasen aus dem Befund). Ein altes reines JSON wird am
-// Datei-Typ erkannt und wie bisher behandelt (dann eben ohne Medien).
-
-/** Reverse zu MIME_EXT — die kanonische MIME-Art je Endung, für den DataURL-Kopf. */
-const EXT_MIME: Record<string, string> = {
-  jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif",
-  webp: "image/webp", heic: "image/heic", heif: "image/heif", bmp: "image/bmp",
-  svg: "image/svg+xml", avif: "image/avif",
-  mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime",
-  mkv: "video/x-matroska", "3gp": "video/3gpp", mpeg: "video/mpeg",
-  weba: "audio/webm", ogg: "audio/ogg", mp3: "audio/mpeg", m4a: "audio/mp4",
-  aac: "audio/aac", wav: "audio/wav", flac: "audio/flac",
-  pdf: "application/pdf", zip: "application/zip", txt: "text/plain",
-};
-
-/** Art eines Mediums allein aus der Endung — Rückfall, wenn keine Nachricht darauf zeigt. */
-function kindFromExt(ext: string): ChatMediaKind {
-  const mime = EXT_MIME[ext.toLowerCase()] ?? "";
-  if (mime.startsWith("image/") || mime.startsWith("video/")) return "photo";
-  if (mime.startsWith("audio/")) return "voice";
-  return "file";
-}
-
-/** Bytes → Base64 (blockweise, damit auch große Medien den Stack nicht sprengen). */
-function bytesToBase64(bytes: Uint8Array): string {
-  let bin = "";
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  return btoa(bin);
-}
-
-interface ImportedRef { kind: ChatMediaKind; origin: ChatMediaOrigin; fileMime?: string; }
-
-/**
- * Baut aus den EXPORTIERTEN Nachrichten (daten.json) die Zuordnung
- * mediaId → Art/Herkunft/MIME. Die Herkunft steckt nicht im Archiv-Pfad, sondern
- * darin, WELCHE Nachricht das Medium trägt: ein 1:1-/Gruppen-Verlauf ist
- * „direct", ein Haus-Chat „space". Der MIME macht die zurückgeschriebene DataURL
- * wieder anzeigbar.
- */
-function collectRefsFromExport(data: GdprExportResult): Map<string, ImportedRef> {
-  const map = new Map<string, ImportedRef>();
-  const take = (msgs: unknown, origin: ChatMediaOrigin) => {
-    if (!Array.isArray(msgs)) return;
-    for (const m of msgs as Array<Record<string, unknown>>) {
-      const id = m?.mediaId;
-      if (typeof id === "string" && !map.has(id)) {
-        const type = typeof m.type === "string" ? m.type : undefined;
-        const fileMime = typeof m.fileMime === "string" ? m.fileMime : undefined;
-        map.set(id, { kind: chatMediaKindOf(type, fileMime), origin, fileMime });
-      }
-    }
-  };
-  for (const cat of data.categories) {
-    if (typeof cat.data !== "object" || cat.data === null) continue;
-    const d = cat.data as Record<string, unknown>;
-    if (cat.category === "spaces") {
-      const sc = d["aregoland_space_chats"];
-      if (sc && typeof sc === "object") {
-        for (const msgs of Object.values(sc as Record<string, unknown>)) take(msgs, "space");
-      }
-    }
-    if (cat.category === "chats") {
-      for (const [key, val] of Object.entries(d)) {
-        if (key.startsWith("aregoland_msg_")) take(val, "direct");
-      }
-    }
-  }
-  return map;
-}
-
-export interface GdprArchiveImportResult extends GdprImportResult {
-  /** true = ZIP-Archiv (neu, mit Medien), false = reine JSON-Datei (alt). */
-  fromArchive: boolean;
-  /** Wie viele Medien-Bytes zurückgeschrieben wurden. */
-  restoredMedia: number;
-  /** Verweise ohne Inhalt nach dem Rückspielen, je Art. */
-  missingPhotos: number;
-  missingVoice: number;
-  missingFiles: number;
-}
-
-/**
- * Schreibt die Bytes aus dem `medien/`-Ordner zurück in die Medien-Datenbank.
- * Art/Herkunft/MIME kommen aus der Nachricht, die das Medium trägt (`refs`);
- * fehlt der Verweis (verwaistes Medium im Archiv), wird die Art aus der Endung
- * geraten und „direct" angenommen. Gibt die Zahl der zurückgeschriebenen Medien.
- */
-async function restoreArchiveMedia(
-  bytes: Uint8Array,
-  entries: ZipEntry[],
-  refs: Map<string, ImportedRef>,
-): Promise<number> {
-  let restored = 0;
-  for (const entry of entries) {
-    if (!entry.name.startsWith("medien/")) continue;
-    const rest = entry.name.slice("medien/".length);
-    if (!rest || rest.endsWith("/")) continue; // Ordner-Eintrag, kein Medium
-    const dot = rest.lastIndexOf(".");
-    const mediaId = dot > 0 ? rest.slice(0, dot) : rest;
-    const ext = dot > 0 ? rest.slice(dot + 1) : "";
-    if (!mediaId) continue;
-    let data: Uint8Array;
-    try {
-      data = readStoredEntry(bytes, entry);
-    } catch {
-      continue; // fremd komprimiert o.Ä. — nicht lesbar, zählt später als „fehlt"
-    }
-    const ref = refs.get(mediaId);
-    const kind = ref?.kind ?? kindFromExt(ext);
-    const origin = ref?.origin ?? "direct";
-    const mime = ref?.fileMime ?? EXT_MIME[ext.toLowerCase()] ?? "application/octet-stream";
-    const dataUrl = `data:${mime};base64,${bytesToBase64(data)}`;
-    try {
-      await putChatMedia({ id: mediaId, kind, origin, dataUrl, storedAt: new Date().toISOString() });
-      restored++;
-    } catch {
-      // Ein Medium, das sich nicht ablegen lässt, darf den Import nicht abreißen.
-    }
-  }
-  return restored;
-}
-
-/**
- * Zählt nach dem Rückspielen, zu wie vielen Verweisen KEINE Bytes im Speicher
- * liegen — je Art. `hasChatMedia` fragt gezielt, ohne die Bytes zu laden.
- */
-async function countMissingMedia(
-  refs: Map<string, ImportedRef>,
-): Promise<{ photos: number; voice: number; files: number }> {
-  let photos = 0, voice = 0, files = 0;
-  for (const [id, ref] of refs) {
-    let present = false;
-    try { present = await hasChatMedia(id); } catch { present = false; }
-    if (present) continue;
-    if (ref.kind === "photo") photos++;
-    else if (ref.kind === "voice") voice++;
-    else files++;
-  }
-  return { photos, voice, files };
-}
-
-/**
- * Spielt ein ZIP-Archiv zurück: erst die Medien-Bytes aus `medien/` in die
- * Medien-Datenbank, DANN die Nachrichten. `daten.json` muss enthalten sein.
- */
-async function importGdprArchive(bytes: Uint8Array): Promise<GdprArchiveImportResult> {
-  const entries = listZipEntries(bytes);
-  const datenEntry = entries.find((e) => e.name === "daten.json");
-  if (!datenEntry) throw new Error("gdpr_import_no_daten");
-  const data = readGdprFile(new TextDecoder().decode(readStoredEntry(bytes, datenEntry)));
-  if (!data) throw new Error("gdpr_import_invalid");
-
-  const refs = collectRefsFromExport(data);
-  // Reihenfolge ist die ganze Sicherheit: erst die Bytes …
-  const restoredMedia = await restoreArchiveMedia(bytes, entries, refs);
-  // … dann die Nachrichten, die auf sie zeigen.
-  const base = importGdprExport(data);
-  const missing = await countMissingMedia(refs);
-
-  return {
-    ...base,
-    fromArchive: true,
-    restoredMedia,
-    missingPhotos: missing.photos,
-    missingVoice: missing.voice,
-    missingFiles: missing.files,
-  };
-}
-
-/**
- * Spielt einen DSGVO-Export zurück. Erkennt am Datei-Typ, ob ein ZIP-Archiv
- * (neu, mit Medien) oder eine reine JSON-Datei (alt, ohne Medien) reinkommt.
- * Auch beim alten Format wird gezählt, zu wie vielen Verweisen keine Bytes da
- * sind — der Nutzer erfährt hinterher, was ohne Inhalt ankam.
- */
-export async function importGdprData(input: ArrayBuffer | Uint8Array): Promise<GdprArchiveImportResult> {
-  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
-  if (looksLikeZip(bytes)) return importGdprArchive(bytes);
-
-  // Altes Format: reine JSON-Datei ohne Medien.
-  const data = readGdprFile(new TextDecoder().decode(bytes));
-  if (!data) throw new Error("gdpr_import_invalid");
-  const refs = collectRefsFromExport(data);
-  const base = importGdprExport(data);
-  const missing = await countMissingMedia(refs);
-  return {
-    ...base,
-    fromArchive: false,
-    restoredMedia: 0,
-    missingPhotos: missing.photos,
-    missingVoice: missing.voice,
-    missingFiles: missing.files,
-  };
-}
-
+// ── ARE-308 Phase 4: GDPR Re-Import — `gdpr-export-import.ts` (4457f: its rules on the core) ──
+export {
+  validateGdprImport, GDPR_IMPORT_EXCLUDED, gdprUnhandledExportKeys, importGdprExport, readGdprFile, importGdprData,
+  type GdprImportExclusion, type GdprImportResult, type GdprArchiveImportResult,
+} from "@/app/lib/gdpr-export-import";
