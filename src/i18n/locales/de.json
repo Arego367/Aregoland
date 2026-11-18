@@ -9158,6 +9158,14 @@
             "remove": "Liste und Filter wieder löschen"
           }
         },
+        "world-settings": {
+          "title": "Welt-Einstellungen lesen",
+          "steps": {
+            "display": "Anzeigeform gültig",
+            "start": "Auswahl für den Start",
+            "words": "Texte der Seite"
+          }
+        },
         "column-frame": {
           "title": "Spalten auf einem breiten Fenster",
           "steps": {
