@@ -192,12 +192,19 @@ renew_safari() {
 # geworden."; „Erneut versuchen" hung again in the same web process, only
 # Safari ended and started anew cured it. Every pair room with safari-mac
 # stood red for 50 minutes meanwhile.
+# 5081: and a Safari that is gone — on 18.11 macOS ran out of application
+# memory („Dein System hat keinen Programmspeicher mehr.") at about 19:04 UTC
+# and Safari ended; with no Safari process the round above never fired, and
+# safari-mac stayed silent 80 minutes until it was started by hand. Silent
+# SILENT_MIN minutes with no Safari at all = Safari started, same bound.
 safari_round() {
 	local net n now last app silent why=
 	net=$(net_pid "$SAFARI_BUNDLE")
 	app=$(safari_pid)
 	silent=$(silent_minutes "$SAFARI_ROLE")
-	if [ -n "$app" ] && [ -n "$silent" ] && [ "$silent" -ge "$SILENT_MIN" ] && [ "$(app_minutes "$app")" -ge "$SILENT_MIN" ]; then
+	if [ -z "$app" ] && [ -n "$silent" ] && [ "$silent" -ge "$SILENT_MIN" ]; then
+		why="$SAFARI_ROLE sent no result for $silent min and Safari is not running"
+	elif [ -n "$app" ] && [ -n "$silent" ] && [ "$silent" -ge "$SILENT_MIN" ] && [ "$(app_minutes "$app")" -ge "$SILENT_MIN" ]; then
 		why="$SAFARI_ROLE sent no result for $silent min"
 	else
 		[ -n "$net" ] || return 0
