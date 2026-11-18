@@ -1467,12 +1467,18 @@ async function announceCall(signal: AbortSignal, p: Partner, calls: TestCalls, s
         waits.unanswered++;
       }
       // Took the partner's call meanwhile (it announced to us first): ours waits.
-      if (hasReceipt(p.deviceId, nonce) && !armedForIncomingCall()) return nonce;
+      // 5066: taking it clears the arming — the call it took still runs here
+      // (`serving`, a group call watched up to 150 s), so that waits ours too.
+      const servingHere = servingPartnerCall();
+      if (hasReceipt(p.deviceId, nonce) && !servingHere) return nonce;
       if (hasReceipt(p.deviceId, busyNonce(nonce))) {
         waits.partnerBusy++;
         if (hasReceipt(p.deviceId, pausedNonce(nonce))) waits.partnerPaused++;
       }
-      else if (hasReceipt(p.deviceId, nonce)) { waits.armedHere++; placed = true; }
+      else if (hasReceipt(p.deviceId, nonce)) {
+        if (armedForIncomingCall()) waits.armedHere++; else waits.inCallHere++;
+        placed = true;
+      }
       setOwnCall(placed ? 'waiting' : null, p.deviceId);
     } else {
       if (armed) waits.armedHere++;
@@ -1621,7 +1627,8 @@ const groupCallAccept = scenarioOf({
         await ctx.step('call', async () => {
           calls.leave();
           const refused = groupCall.start([p.deviceId], 'audio');
-          if (refused) throw new Error(`der Gruppen-Anruf ging nicht los: ${refused}`);
+          // 5066: what ran here then — the refusal alone („Es läuft schon ein Anruf") does not say.
+          if (refused) throw new Error(`der Gruppen-Anruf ging nicht los: ${refused} (hier: ${groupCall.now()?.state ?? 'kein Gruppen-Anruf'}${calls.inCall() ? ', Anruf läuft' : ''}${servingPartnerCall() ? ', Partner-Anruf in Arbeit' : ''})`);
         });
         await ctx.step('rung', async () => {
           await waitFor(() => rings.length > 0, [WAKEUP_SENT_EVENT], 20_000, ctx.signal, 'kein Anruf-Push an den Server gegangen');
