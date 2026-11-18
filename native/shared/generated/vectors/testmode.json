@@ -26411,6 +26411,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.week-days",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.wheel",
             "st": "reihe"
           },
@@ -27097,6 +27101,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.week-days",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.wheel",
             "st": "reihe"
           },
@@ -27816,6 +27824,10 @@
           },
           {
             "id": "calendar.pills",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.week-days",
             "st": "reihe"
           },
           {
@@ -28502,6 +28514,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.week-days",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.wheel",
             "st": "reihe"
           },
@@ -29174,6 +29190,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.week-days",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.wheel",
             "st": "reihe"
           },
@@ -29415,6 +29435,7 @@
           "calendar.viewers",
           "calendar.bar",
           "calendar.pills",
+          "calendar.week-days",
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
@@ -29551,6 +29572,7 @@
           "calendar.viewers",
           "calendar.bar",
           "calendar.pills",
+          "calendar.week-days",
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
@@ -29695,6 +29717,7 @@
           "calendar.viewers",
           "calendar.bar",
           "calendar.pills",
+          "calendar.week-days",
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
@@ -29842,6 +29865,7 @@
           "calendar.viewers",
           "calendar.bar",
           "calendar.pills",
+          "calendar.week-days",
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
@@ -30000,6 +30024,7 @@
           "calendar.viewers",
           "calendar.bar",
           "calendar.pills",
+          "calendar.week-days",
           "calendar.wheel",
           "calendar.room-tasks",
           "calendar.series",
@@ -33310,6 +33335,20 @@
       "steps": [
         "month",
         "week"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.week-days",
+      "needs": [],
+      "sections": [
+        "5.71",
+        "5.2"
+      ],
+      "steps": [
+        "count",
+        "rolling",
+        "paging"
       ]
     },
     {
