@@ -53,6 +53,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.fsk-level", "connection", &[], &["2.4.13", "2.4.13a"], &["server", "device", "onboarding", "levels", "choose", "kept"], None),
     // 4937u: App Einstellungen and Wolke › Speicher/Übertragen as read on this device — nothing set.
     row("connection.app-settings", "connection", &[], &["2.4.4", "2.4.26", "2.4.50", "2.4.51", "0.36"], &["language", "storage", "ask", "transfer", "words"], None),
+    // 4944i: Einstellungen › Sicherheit as read on this device — nothing switched.
+    row("connection.security-settings", "connection", &[], &["2.4.44", "2.4.46", "2.8", "2.8.6"], &["locks", "key", "links", "words"], None),
     row("connection.wake-self", "connection", &["push"], &["2.4.48", "2.4.10", "4.68"], &["enabled", "send", "arrived"], None),
     row("connection.wake-sealed", "connection", &["push"], &["4.125"], &["key", "send", "arrived"], None),
     row("connection.wake-stranger", "connection", &[], &["4.117"], &["target", "send", "answer"], Some(30.0 * MINUTE)),

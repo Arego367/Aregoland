@@ -9582,6 +9582,15 @@
             "words": "Texte der Gruppen"
           }
         },
+        "security-settings": {
+          "title": "Sicherheits-Einstellungen lesen",
+          "steps": {
+            "locks": "Sperren und Zeiten",
+            "key": "Hinweis zum Geräte-Schlüssel",
+            "links": "Links anklickbar machen",
+            "words": "Texte der Gruppen"
+          }
+        },
         "pair-rooms": {
           "title": "Partner erreichbar",
           "steps": {
