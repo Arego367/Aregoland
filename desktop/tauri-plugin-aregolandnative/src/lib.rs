@@ -132,6 +132,9 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::ack_notification_target,
             commands::leave_app,
             commands::restart_app,
+            commands::screen_capture_start,
+            commands::screen_capture_frame,
+            commands::screen_capture_stop,
             // Ohne diese beiden schlaegt jede addPluginListener-Anmeldung fehl
             // und die Brücke Hülle→WebView ist komplett tot (siehe commands.rs).
             commands::register_listener,

@@ -62,6 +62,12 @@ export interface ShellInfo {
    * phone app: the row asks to close and reopen the app instead.
    */
   selfRestart?: boolean;
+  /**
+   * 5059: the phone app captures the screen itself for calls (MediaProjection,
+   * `screen_capture_start`) — the WebView has no `getDisplayMedia`. Missing =
+   * a shell without it: the call screens hide the button (screen-capture.ts).
+   */
+  screenCapture?: boolean;
 }
 
 export type HardwareSecurityLevel = 'STRONGBOX' | 'TEE' | 'SOFTWARE' | 'UNKNOWN';

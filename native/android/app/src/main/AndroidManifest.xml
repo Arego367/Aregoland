@@ -17,6 +17,9 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 5059: screen share in calls — the projection lives in a foreground
+         service of type mediaProjection (ScreenShareService), Android 14+. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
 
     <!-- The test build names the app the file picker resolves to (cover sheet
          3338); without these the package filter of Android 11+ hides it. -->
@@ -51,5 +54,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- 5059: holds the screen share's MediaProjection while a call shares the screen. -->
+        <service
+            android:name=".ScreenShareService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
     </application>
 </manifest>

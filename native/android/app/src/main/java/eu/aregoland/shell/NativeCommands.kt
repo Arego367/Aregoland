@@ -535,6 +535,10 @@ class NativeCommands(private val activity: MainActivity, private val events: She
                 call.resolve()
             }
             "leave_app" -> { activity.runOnUiThread { activity.leaveApp() }; call.resolve() }
+            // 5059: screen share in calls — the system dialog, then the pictures one by one (ScreenCapture).
+            "screen_capture_start" -> activity.screenCapture.start(call)
+            "screen_capture_frame" -> activity.screenCapture.frame(call, call.str("token"), call.long("after"))
+            "screen_capture_stop" -> { activity.screenCapture.stop(call.str("token")); call.resolve() }
             // 4193u: „Jetzt neu starten" — the same as the plugin: a fresh task, then this process ends.
             "restart_app" -> {
                 val component = activity.packageManager.getLaunchIntentForPackage(activity.packageName)?.component
@@ -633,6 +637,8 @@ class NativeCommands(private val activity: MainActivity, private val events: She
             .put("rootDetected", rooted)
             .put("certPinning", true)
             .put("playIntegrityAvailable", false)
+            // 5059: this shell shares the screen in calls (ScreenCapture) — the page's door asks this.
+            .put("screenCapture", true)
     }
 
 

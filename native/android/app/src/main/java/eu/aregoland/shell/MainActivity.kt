@@ -53,6 +53,10 @@ class MainActivity : Activity() {
     private var nextRequestCode = FIRST_PERMISSION_REQUEST
     private val permissionWaiters = HashMap<Int, () -> Unit>()
     private val folderWaiters = HashMap<Int, (Uri?) -> Unit>()
+    private val resultWaiters = HashMap<Int, (Int, Intent?) -> Unit>()
+
+    /** 5059: the screen share of calls (MediaProjection → the page). */
+    val screenCapture = ScreenCapture(this)
     private var fileCallback: ValueCallback<Array<Uri>>? = null
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -101,7 +105,7 @@ class MainActivity : Activity() {
             mediaPlaybackRequiresUserGesture = false
             setSupportMultipleWindows(false)
         }
-        view.webViewClient = ShellClient(bundle, regal, hub, nativeCommands)
+        view.webViewClient = ShellClient(bundle, regal, screenCapture, hub, nativeCommands)
         view.webChromeClient = ShellChrome()
         // 3653d: the test app's view can be read over the cable, its screen stays on.
         AppVariant.onWebViewMade(this, view)
@@ -187,6 +191,8 @@ class MainActivity : Activity() {
         // 3536d: the other half — who ended the activity (finish, a config change, or the system).
         CallDiagStore.log(this, "activity:destroy", "finishing=$isFinishing config=$isChangingConfigurations")
         onBackInvokedDispatcher.unregisterOnBackInvokedCallback(backToPage)
+        // 5059: the page that shared goes with the activity — so does its share.
+        screenCapture.stopAll()
         native?.stop()
         shellWebView?.destroy()
         shellWebView = null
@@ -240,9 +246,30 @@ class MainActivity : Activity() {
         }
     }
 
+    /**
+     * 5059: a system screen that answers with a result (the screen share's
+     * consent dialog); [then] gets its result code and data on the UI thread.
+     */
+    fun askForResult(intent: Intent, then: (Int, Intent?) -> Unit) {
+        runOnUiThread {
+            val code = nextRequestCode++
+            resultWaiters[code] = then
+            try {
+                startActivityForResult(intent, code)
+            } catch (e: ActivityNotFoundException) {
+                resultWaiters.remove(code)
+                then(RESULT_CANCELED, null)
+            }
+        }
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        resultWaiters.remove(requestCode)?.let { then ->
+            then(resultCode, data)
+            return
+        }
         folderWaiters.remove(requestCode)?.let { then ->
             val tree = data?.data
             then(if (resultCode == RESULT_OK) tree else null)
@@ -269,6 +296,7 @@ class MainActivity : Activity() {
     private inner class ShellClient(
         private val bundle: BundleAssets,
         private val regal: RegalStream,
+        private val screen: ScreenCapture,
         private val hub: ShellEvents,
         private val nativeCommands: NativeCommands,
     ) : WebViewClient() {
@@ -302,6 +330,8 @@ class MainActivity : Activity() {
             super.onPageStarted(view, url, favicon)
             hub.pageStarted()
             nativeCommands.pageStarted()
+            // 5059: a new page holds no share token — the old page's share ends.
+            screen.stopAll()
         }
 
         /**

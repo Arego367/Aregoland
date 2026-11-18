@@ -531,6 +531,30 @@ pub(crate) fn leave_app<R: Runtime>(app: AppHandle<R>) -> Result<()> {
     app.aregolandnative().leave_app()
 }
 
+/// 5059: screen share in calls (cards 4.135 / 6.25) — only the Kotlin shell
+/// (native/android) captures the screen (MediaProjection); its shell info says
+/// `screenCapture`. The Tauri app does not, so the page never asks it; asked
+/// anyway, it answers „unavailable".
+#[tauri::command]
+pub(crate) fn screen_capture_start<R: Runtime>(app: AppHandle<R>) -> Result<serde_json::Value> {
+    let _ = app;
+    Err(crate::Error::Other("screen_capture_unavailable".into()))
+}
+
+/// 5059: the next picture of the capture [`screen_capture_start`] opened — none here.
+#[tauri::command]
+pub(crate) fn screen_capture_frame<R: Runtime>(app: AppHandle<R>, token: String, after: f64) -> Result<serde_json::Value> {
+    let _ = (app, token, after);
+    Err(crate::Error::Other("screen_capture_ended".into()))
+}
+
+/// 5059: ends the capture [`screen_capture_start`] opened — nothing to end here.
+#[tauri::command]
+pub(crate) fn screen_capture_stop<R: Runtime>(app: AppHandle<R>, token: String) -> Result<()> {
+    let _ = (app, token);
+    Ok(())
+}
+
 /// 4193u: „Jetzt neu starten" on the phone — the process ends and the app
 /// starts anew, so it serves the content bundle the downloader staged (the
 /// running process stays pinned to the one it started with). Desktop -> no-op.

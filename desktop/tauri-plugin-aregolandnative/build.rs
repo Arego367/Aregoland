@@ -71,6 +71,10 @@ const COMMANDS: &[&str] = &[
     // 3529: the device back on the start page leaves the app (moveTaskToBack).
     "leave_app",
     "restart_app",
+    // 5059: screen share in calls — the Kotlin shell's MediaProjection (the Tauri app answers „unavailable").
+    "screen_capture_start",
+    "screen_capture_frame",
+    "screen_capture_stop",
     "register_listener",
     "remove_listener",
     "set_call_audio_mode",

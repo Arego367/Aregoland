@@ -43,6 +43,7 @@ import { checkSupportFiles } from '@/app/lib/support-message';
 import { loadSupportTickets, mergeAnswers, supportTicketStatus, supportWaitingSince, type SupportAnswer, type SupportTicket } from '@/app/lib/support-tickets';
 import { fetchOutsideChallenge, sendOutsideMessage } from '@/app/lib/support-outside-net';
 import { getTestBridge } from '@/app/lib/testmode/app-bridge';
+import { isScreenShareSupported, streamFromFrames } from '@/app/lib/screen-capture';
 import { callAudioControl, legacyCallAudioRoutes, videoCallWantsSpeaker } from '@/app/lib/call-audio-route';
 import { sendContactRequest } from '@/app/lib/contact-pairing';
 import { isAccountUnverified } from '@/app/lib/child-lock';
@@ -3363,21 +3364,38 @@ const cameraSwitch = scenarioOf({
  */
 const SCREEN_SHARE_WAIT_MS = 15_000;
 
-/** 5043 — a moving drawn picture as the test's „screen" (a picker needs a person). */
-function drawnScreen(): { stream: MediaStream; stop: () => void } {
+/**
+ * 5043 — a moving drawn picture as the test's „screen" (a picker needs a
+ * person). 5059: it goes the Android app's way — JPEG pictures one by one
+ * through `streamFromFrames`, the door's own turn of pictures into a track —
+ * so every device checks that path too; `sourceEnded` says whether stopping
+ * the track reached the source (in the app: the shell's capture).
+ */
+function drawnScreen(): { stream: MediaStream; stop: () => void; sourceEnded: () => boolean } {
   const canvas = document.createElement('canvas');
   canvas.width = 320;
   canvas.height = 180;
   const g = canvas.getContext('2d');
-  let n = 0;
-  const tick = setInterval(() => {
-    if (!g) return;
-    n = (n + 1) % 360;
-    g.fillStyle = `hsl(${n}, 60%, 50%)`;
-    g.fillRect(0, 0, canvas.width, canvas.height);
-  }, 100);
-  const stream = canvas.captureStream(10);
-  return { stream, stop: () => { clearInterval(tick); stream.getTracks().forEach((t) => t.stop()); } };
+  let ended = false;
+  const stream = streamFromFrames({
+    width: canvas.width,
+    height: canvas.height,
+    async next(after) {
+      if (ended) return 'ended';
+      await new Promise((r) => setTimeout(r, 100));
+      if (!g) return null;
+      g.fillStyle = `hsl(${(after * 7) % 360}, 60%, 50%)`;
+      g.fillRect(0, 0, canvas.width, canvas.height);
+      const picture = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.7));
+      return picture ? { n: after + 1, picture } : null;
+    },
+    end() { ended = true; },
+  });
+  return {
+    stream,
+    stop: () => { stream.getTracks().forEach((t) => t.stop()); },
+    sourceEnded: () => ended,
+  };
 }
 
 const screenShare = scenarioOf({
@@ -3421,6 +3439,8 @@ const screenShare = scenarioOf({
         }
       });
       await ctx.step('share', async () => {
+        // 5059: a shell that captures the screen itself offers the button (the door says yes).
+        if (getShellInfo()?.screenCapture && !isScreenShareSupported()) throw new Error('die App kann den Bildschirm aufnehmen, die Tür sagt aber „nicht möglich"');
         const on = await a.startScreenShare(async () => drawn.stream);
         if (loadFskLevel() < 16) {
           if (on || a.isScreenSharing()) throw new Error(`unter FSK 16 (Stufe ${loadFskLevel()}) ging das Teilen an`);
@@ -3448,6 +3468,7 @@ const screenShare = scenarioOf({
         await a.stopScreenShare();
         if (a.isScreenSharing()) throw new Error('das Teilen ging nicht aus');
         if (drawn.stream.getVideoTracks().some((t) => t.readyState === 'live')) throw new Error('die Aufnahme lief nach „Teilen beenden" weiter');
+        if (!drawn.sourceEnded()) throw new Error('die Bildquelle lief nach „Teilen beenden" weiter (in der App: die Aufnahme der Hülle)');
         const gone = await pollFor(async () => !b.getRemoteScreenStream(), SCREEN_SHARE_WAIT_MS, ctx.signal);
         if (!bothActive()) throw new Error(`der Anruf endete beim Beenden (A ${a.getState()}, B ${b.getState()})`);
         if (!gone) throw new Error('bei der Gegenseite blieb der Bildschirm stehen');
