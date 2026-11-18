@@ -22,6 +22,17 @@
  * Rein lokal pro Gerät (wie `contact-requests.ts`) — kein Sync, kein P2P. Wird
  * das Objekt über den Geräte-Sync von einem anderen eigenen Gerät nachgezogen,
  * räumt `reconcilePendingShares()` die offene Abfrage wieder ab.
+ *
+ * 4458e: the rules run in the core (card 4, part `consent`,
+ * `core/src/cards/people/consent.rs`, start module): the gate's order, the
+ * parked questions and their caps, the decline notes, the guardian doors, a
+ * child's invitation to its guardian, a withdrawal, a person's held shares,
+ * the group areas and their group ids, which share of a reconcile is taken
+ * over. The gate asks this file for what other cards know when it needs it
+ * (`{need}`) — the sender's proof, the own account, the child lock, the
+ * group's members, the sender's name — and for what the feature knows (its
+ * handler's `isKnown`, `accumulate`). What stays here: the feature handlers
+ * and their calls, the events, the question's text (i18n).
  */
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import { getVerwalter, loadIdentity } from "@/app/auth/identity";
@@ -29,9 +40,18 @@ import { isGuardianAnchored } from "@/app/lib/guardian-anchors";
 import { getContactDevices } from "@/app/lib/contact-device-rosters";
 import { isSenderAccountBound, isSenderAccountProven } from "@/app/lib/task-invitations";
 import { isChildLocked, isChildAccount } from "@/app/lib/child-lock";
-import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { resolveKnownShareableName, resolvePeerLabel } from "@/app/lib/app-helpers";
+import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
+
+function ask<T>(q: string, args: Record<string, unknown> = {}): T {
+  return peopleAsk<T>("consent", { q, ...args });
+}
+
+function act<T>(op: string, args: Record<string, unknown> = {}): T {
+  return peopleAct<T>("consent", { op, ...args });
+}
 
 /** Feature-Kennung des Geteilten. */
 export type ShareKind =
@@ -68,7 +88,7 @@ export interface PendingShare {
 
 /** Die Kennung einer Freigabe — eine Stelle, damit Aufrufer sie sicher treffen. */
 export function shareIdOf(kind: ShareKind, objectId: string): string {
-  return `${kind}:${objectId}`;
+  return ask<string>("id", { kind, objectId });
 }
 
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
@@ -79,15 +99,11 @@ export const PENDING_SHARES_KEY = localKey("aregoland_pending_shares", {
   travels: "sender",
   how: "Der Teilende stellt Freigaben jedem meiner Geräte zu.",
 });
-const PENDING_KEY = PENDING_SHARES_KEY;
-const DECLINED_KEY = localKey("aregoland_declined_shares", {
+localKey("aregoland_declined_shares", {
   stays: "unserved",
   why: "Das Ablehnen einer Freigabe merkt sich nur dieses Gerät; die anderen fragen erneut.",
 });
-/** Deckel der Ablehn-Notizen (FIFO); alte Notizen laufen aus, ein viel späterer Re-Share kommt wieder durch. */
-const DECLINED_CAP = 500;
-/** 2950d: eine Notiz unter den jüngsten so vielen wird beim Treffer nicht umgeschrieben. */
-const DECLINED_REFRESH_TAIL = 50;
+// The decline notes' cap (500, FIFO) and refresh (not among the newest 50, 2950d) stand in the core.
 
 export const PENDING_SHARES_EVENT = "aregoland-pending-shares-changed";
 /** Ein neu geparktes Share (für die Sofort-Einblendung als Toast mit Zulassen/Ablehnen). */
@@ -143,98 +159,53 @@ function emitChanged(): void {
 }
 
 export function loadPendingShares(): PendingShare[] {
-  return readLocalList<PendingShare>(PENDING_KEY);
+  return JSON.parse(ask<string>("list")) as PendingShare[];
 }
 
 /**
- * 1445: `false` = die offenen Freigaben liegen nicht dauerhaft so da. Eine
- * eingegangene Freigabe, die still verschwindet, wird dem Menschen nie
- * vorgelegt — er sieht nicht einmal, dass ihm jemand etwas geschickt hat. Der
- * abgelehnte Stand bleibt darum diese Sitzung über lesbar (Nachhol-Brett in
- * `local-store.ts`).
+ * 1445: a parked question that silently disappears is never put before the
+ * person; the refused list stays readable this session (the shelf in
+ * `local-store.ts`). The core writes; this file sends the change event.
  */
-function savePendingShares(list: PendingShare[]): boolean {
-  const ok = writeLocalList(PENDING_KEY, list);
-  emitChanged();
-  return ok;
+function saved(r: { saved: boolean }): void {
+  if (r.saved) emitChanged();
 }
 
 export function getPendingShare(id: string): PendingShare | undefined {
-  return loadPendingShares().find((s) => s.id === id);
+  return (JSON.parse(ask<string>("get", { id })) as PendingShare | null) ?? undefined;
 }
 
 /**
  * Offene Freigaben, deren Absender zum selben Konto wie `personDeviceId` gehört,
- * älteste zuerst. Die Menschen-Liste führt ein Multi-Gerät-Konto unter EINER
- * Vertreter-ID; teilt der Kontakt von einem anderen seiner Geräte, stimmt die
- * rohe `fromDeviceId` nicht mit der angetippten Zeilen-ID überein — darum
- * konto-gebunden matchen.
+ * älteste zuerst (die Menschen-Liste führt ein Multi-Gerät-Konto unter EINER
+ * Vertreter-ID). Ob ein Absender konto-gebunden ist, sagt `task-invitations.ts`.
  */
 export function pendingSharesFromPerson(personDeviceId: string): PendingShare[] {
-  return loadPendingShares()
-    .filter((s) => s.fromDeviceId === personDeviceId || isSenderAccountBound(s.fromDeviceId, personDeviceId))
-    .sort((a, b) => a.receivedAt - b.receivedAt);
+  const bound = loadPendingShares().map((s) => s.fromDeviceId === personDeviceId || isSenderAccountBound(s.fromDeviceId, personDeviceId));
+  return JSON.parse(ask<string>("fromPerson", { person: personDeviceId, bound })) as PendingShare[];
 }
 
 /**
- * 2076bf: the sharer withdrew something that still waits here for „Annehmen" —
- * a cancelled appointment, a withdrawn task or list whose invitation the consent
- * gate held. Only the sharer's own account may withdraw it: the held entry's
- * sender must be proven by the AUTHENTICATED line peer, never by a claimed id.
- * The entry goes (it is not a decline — nothing was refused, so no note is kept),
- * and `true` tells the caller the withdrawal is filed, so its receipt may go.
- *
- * Without this the withdrawal found no invitation, the receipt was held back for
- * good, the sender showed „Absage in Zustellung" for the whole deadline — and the
- * recipient could still accept the cancelled thing (measured at 2076bf).
+ * 2076bf: the sharer withdrew something that still waits here for „Annehmen".
+ * Only the sharer's own account may withdraw it — the held entry's sender
+ * proven by the AUTHENTICATED line peer. The entry goes (no decline note), and
+ * `true` tells the caller the withdrawal is filed, so its receipt may go.
  */
 export function withdrawHeldShare(kind: ShareKind, objectId: string, transportPeerId: string | null): boolean {
-  if (!transportPeerId) return false;
-  const id = shareIdOf(kind, objectId);
-  const held = getPendingShare(id);
-  if (!held) return false;
-  if (!isSenderAccountProven(held.fromDeviceId, transportPeerId)) return false;
-  removePendingShare(id);
-  return true;
+  const answers: Record<string, unknown> = {};
+  for (let round = 0; round < 3; round++) {
+    const r = act<{ done?: boolean; saved?: boolean; need?: string; from?: string }>("withdraw", { kind, objectId, peer: transportPeerId, answers: JSON.stringify(answers) });
+    if (!r.need) {
+      if (r.saved) emitChanged();
+      return !!r.done;
+    }
+    answers.proven = isSenderAccountProven(r.from as string, transportPeerId);
+  }
+  throw new Error("share consent: the core kept asking");
 }
 
 export function removePendingShare(id: string): void {
-  const before = loadPendingShares();
-  const after = before.filter((s) => s.id !== id);
-  if (after.length === before.length) return;
-  savePendingShares(after);
-}
-
-function loadDeclined(): string[] {
-  return readLocalList<string>(DECLINED_KEY);
-}
-
-/**
- * Wurde das schon abgelehnt? Ein Treffer FRISCHT die Notiz auf (2950d): sie
- * rückt ans Ende des Deckels. Vorher lief eine Ablehnung nach 500 weiteren
- * einfach aus — auch die gegen einen Absender, der dieselbe Freigabe immer
- * wieder schickt, und der stand dann wieder als Abfrage da. Jetzt läuft nur
- * aus, was niemand mehr anbietet.
- */
-function hasDeclined(id: string): boolean {
-  const list = loadDeclined();
-  const at = list.indexOf(id);
-  if (at < 0) return false;
-  // Nur umschreiben, wenn die Notiz im älteren Teil liegt — ein Absender, der
-  // im Sekundentakt nachschickt, löst keinen Schreibvorgang je Paket aus.
-  if (at < list.length - DECLINED_REFRESH_TAIL) addDeclined(id);
-  return true;
-}
-
-function addDeclined(id: string): void {
-  const list = loadDeclined().filter((x) => x !== id);
-  list.push(id);
-  // FIFO-Deckel — die ältesten Notizen fallen zuerst weg.
-  //
-  // 1445: Scheitert das Merken, ist die Folge dieselbe wie beim Herausfallen aus
-  // dem Deckel — dieselbe Freigabe wird dem Menschen noch einmal vorgelegt. Das
-  // ist die harmlose Richtung, und der Aufrufer könnte damit nichts anfangen.
-  writeLocalList(DECLINED_KEY, list.slice(-DECLINED_CAP));
+  saved(act<{ saved: boolean }>("remove", { id }));
 }
 
 // ── Verwalter-Ausnahme ───────────────────────────────────────────────────────
@@ -249,9 +220,8 @@ function addDeclined(id: string): void {
  * gebunden an die verankerte Verwalter-ID.
  */
 export function isSenderMyGuardian(senderDeviceId: string, peerId: string | null): boolean {
-  if (!isChildAccount()) return false;
+  void senderDeviceId; // the claimed id alone never counts (below)
   const guardians = getVerwalter();
-  if (guardians.length === 0) return false;
   // KANAL-GEBUNDEN: ein anerkannter (verankerter) Verwalter muss zum
   // AUTHENTIFIZIERTEN Transport-Peer gehören. Der im Paket behauptete
   // `senderDeviceId` allein genügt NICHT — sonst könnte ein Fremder, der die
@@ -307,7 +277,16 @@ export function isSenderMyGuardian(senderDeviceId: string, peerId: string | null
   //    Glück, keine Reparatur.
   // Wer hier aufräumt, zählt also DREI Träger, nicht einen — und keiner davon
   // rechtfertigt, diese Zeile zu lockern.
-  return guardians.some((gid) => isGuardianAnchored(gid) && isSenderAccountProven(gid, peerId));
+  //
+  // 4458e: the rule (a child account, an anchored guardian id proven to be
+  // the peer) is the core's; this side hands in each guardian's anchor and
+  // proof. It stays `isSenderAccountProven`, never the bound version.
+  return ask<boolean>("guardian", { child: isChildAccount(), guardians: guardianFacts(guardians, peerId) });
+}
+
+/** Each guardian id with its anchor and its proof against `other`. */
+function guardianFacts(guardians: string[], other: string | null): string {
+  return JSON.stringify(guardians.map((id) => ({ id, anchored: isGuardianAnchored(id), proven: isSenderAccountProven(id, other) })));
 }
 
 /**
@@ -327,7 +306,8 @@ export function isSenderMyGuardian(senderDeviceId: string, peerId: string | null
  */
 export function isMyGuardianDevice(signerDeviceId: string): boolean {
   if (!signerDeviceId) return false;
-  return getVerwalter().includes(signerDeviceId) || isSenderMyGuardian(signerDeviceId, signerDeviceId);
+  const guardians = getVerwalter();
+  return ask<boolean>("device", { signer: signerDeviceId, child: isChildAccount(), guardians: guardianFacts(guardians, signerDeviceId) });
 }
 
 /**
@@ -340,11 +320,8 @@ export function isMyGuardianDevice(signerDeviceId: string): boolean {
  */
 export function isClaimedGuardianDevice(deviceId: string): boolean {
   if (!deviceId) return false;
-  for (const g of getVerwalter()) {
-    if (g === deviceId) return true;
-    if (getContactDevices(g).some((d) => d?.deviceId === deviceId)) return true;
-  }
-  return false;
+  const rosters = getVerwalter().map((g) => [g, getContactDevices(g).map((d) => d?.deviceId ?? null)]);
+  return ask<boolean>("claimed", { id: deviceId, rosters: JSON.stringify(rosters) });
 }
 
 // ── Gruppen-Ausnahme (3212j) ─────────────────────────────────────────────────
@@ -355,90 +332,39 @@ export function isClaimedGuardianDevice(deviceId: string): boolean {
  * Shares between people (task, task_list, shopping_list) stay gated, and so
  * does a calendar invitation from a fellow member (4175, {@link groupMemberShareAnswer}).
  */
-const GROUP_AREA_KINDS: ReadonlySet<ShareKind> = new Set<ShareKind>(["pinboard", "poll", "bring_list", "food_offer", "timetable", "cost", "budget"]);
-
-/** The group a group-area payload belongs to — each kind carries it where its handler reads it. */
-function groupIdOfPayload(kind: ShareKind, payload: unknown): string | null {
-  const p = payload as {
-    items?: { entry?: { groupId?: unknown }; item?: { groupId?: unknown } }[];
-    list?: { groupId?: unknown }; offer?: { groupId?: unknown }; poll?: { groupId?: unknown }; plan?: { groupId?: unknown };
-  } | null;
-  if (!p) return null;
-  const gid = kind === "pinboard" ? p.items?.[0]?.entry?.groupId
-    : kind === "cost" || kind === "budget" ? p.items?.[0]?.item?.groupId
-    : kind === "bring_list" ? p.list?.groupId
-    : kind === "food_offer" ? p.offer?.groupId
-    : kind === "poll" ? p.poll?.groupId
-    : kind === "timetable" ? p.plan?.groupId
-    : undefined;
-  return typeof gid === "string" && gid ? gid : null;
-}
-
-/**
- * 4175 (Aras 4175b, 4175e): which shares a fellow group member's word carries
- * straight in — the six group areas, and nothing else. A Termin invitation is
- * no group area: it lands in MY calendar, so it asks „Annehmen" first at every
- * age, from a member as from anybody (4113 had let it in on membership; Aras
- * took that back — the protection comes at the invitation, not after it). A
- * child under 12 is not asked at all: the child lock drops it in front, and
- * only the own guardian's invitation goes in. The gate asks it through
- * {@link isGroupAreaFromMember}; the test mode's `calendar.group-invite`
- * drives it, so nothing is written into the device's groups.
- */
 export function groupMemberShareAnswer(kind: ShareKind, senderIsMember: boolean): "apply" | "ask" {
-  return senderIsMember && GROUP_AREA_KINDS.has(kind) ? "apply" : "ask";
+  return ask<"apply" | "ask">("memberAnswer", { kind, member: senderIsMember });
 }
 
-/**
- * Is this a group-area share from a member of that group, as THIS device's
- * member list says? The same member check the area handlers run
- * (`isBringSenderMember` & co.): the sender's device, or a device proven to be
- * of the same account.
- */
-function isGroupAreaFromMember(kind: ShareKind, payload: unknown, fromDeviceId: string): boolean {
-  if (groupMemberShareAnswer(kind, true) !== "apply") return false;
-  const gid = groupIdOfPayload(kind, payload);
-  if (!gid) return false;
-  return loadGroupMembers(gid).some(
-    (m) => m.deviceId === fromDeviceId || isSenderAccountProven(m.deviceId, fromDeviceId),
-  );
+/** The members of a group with their proofs against `fromDeviceId` — what the core asks for a group area. */
+function membersAnswer(gid: string, fromDeviceId: string): { gid: string; list: { deviceId: string; proven: boolean }[] } {
+  return { gid, list: loadGroupMembers(gid).map((m) => ({ deviceId: m.deviceId, proven: isSenderAccountProven(m.deviceId, fromDeviceId) })) };
 }
 
 /**
  * 4175 (Aras 4175e): a child under 12 is not asked — but an appointment
  * invitation it would drop goes to its guardian instead, when one is linked
  * and the child has not declined it here before. Asked only AFTER the gate
- * said `dropped` (so its own guardian's invitation, its own account and a
- * known one already went in). Without a guardian it stays dropped.
+ * said `dropped`. Without a guardian it stays dropped.
  */
 export function childInviteGoesToGuardian(kind: ShareKind, objectId: string): boolean {
-  return kind === "calendar" && isChildLocked() && !hasDeclined(shareIdOf(kind, objectId)) && getVerwalter().length > 0;
+  return act<boolean>("toGuardian", { kind, objectId, locked: isChildLocked(), guardians: getVerwalter().length });
 }
 
 // ── Das Gate ─────────────────────────────────────────────────────────────────
 
 export type GateResult = "apply" | "held" | "dropped";
 
-/** 2943: Deckel der geparkten Abfragen — je Absender und insgesamt. */
-const MAX_PENDING_PER_SENDER = 10;
-const MAX_PENDING_TOTAL = 100;
-
 /**
  * Entscheidet beim Empfang, ob das Geteilte sofort übernommen (`apply`),
- * geparkt (`held`) oder still verworfen (`dropped`) wird.
- *
- * - `apply` — schon bekannt (Update auf Angenommenes) ODER vom eigenen Verwalter
- *   ODER (3212j) ein Gruppen-Bereich von einem Mitglied dieser Gruppe.
- *   Eine Termin-Einladung eines Gruppen-Mitglieds fragt (4175).
- * - `dropped` — schon einmal abgelehnt (Ablehn-Notiz) ODER gesperrtes Kind
- *   (FSK unter 12) von einem Nicht-Verwalter: ein gesperrtes Kind kann keine
- *   Abfrage beantworten und bekommt Geteiltes nur vom Verwalter (wie bei
- *   Kontakt-Empfehlungen heute).
- * - `held` — sonst: geparkt, erscheint erst nach „Annehmen".
+ * geparkt (`held`) oder still verworfen (`dropped`) wird — die Reihenfolge
+ * steht im Kern (`consent.rs`): bekannt von einem bewiesenen Absender, eigenes
+ * Konto, eigener Verwalter, Ablehn-Notiz, Kindersperre, Gruppen-Bereich eines
+ * Mitglieds (3212j; ein Termin fragt, 4175), Serien-Stück, die geparkte Frage
+ * (nur derselbe Absender ergänzt), die Deckel (10 je Absender, 100 insgesamt).
  *
  * Voraussetzung: der Aufrufer hat Absender-Bindung + Feature-Mitgliedschaft
- * bereits geprüft (wie bisher vor `applyReceived*`), damit kein gefälschtes
- * Paket geparkt wird.
+ * bereits geprüft, damit kein gefälschtes Paket geparkt wird.
  */
 export function gateIncomingShare(input: {
   kind: ShareKind;
@@ -448,89 +374,38 @@ export function gateIncomingShare(input: {
   /** Konkreter Name (z.B. Listen-Titel); leer bei Tafel-Features. */
   title: string;
   payload: unknown;
-  /**
-   * 3005t: a piece split from a calendar series this person took up
-   * (`seriesInvitationOf`). It goes in without asking — but only after the
-   * decline note and the child lock, like a group area below.
-   */
+  /** 3005t: a piece split from a calendar series this person took up (`seriesInvitationOf`). */
   seriesPiece?: boolean;
 }): GateResult {
   const handler = handlers.get(input.kind);
-  const id = shareIdOf(input.kind, input.objectId);
-
-  // 2943 (H MED 9): sender check BEFORE the "already known" shortcut. The
-  // shortcut used to apply ANY payload that names a known object — whoever
-  // sent it. It now only carries a sender whose claimed id is proven to be the
-  // authenticated transport peer (same device or proven same account). An
-  // unproven sender falls through to the normal gate below (own account,
-  // guardian, declined, child lock, park for consent) instead of being applied.
-  const senderProven = !!input.peerId && isSenderAccountProven(input.fromDeviceId, input.peerId);
-  if (senderProven && handler && handler.isKnown(input.payload)) return "apply";
-  // Vom eigenen Konto (verknüpftes Zweitgerät) nie fragen. Maßgeblich ist der
-  // AUTHENTIFIZIERTE Transport-Peer, NICHT der behauptete `fromDeviceId` — sonst
-  // löste ein Angreifer, der schlicht die eigene Geräte-ID einträgt, den Bypass aus.
-  const myId = loadIdentity()?.deviceId;
-  if (myId && input.peerId && isSenderAccountProven(myId, input.peerId)) return "apply";
-  // Verwalter → eigenes Kind: „sofort rein" gilt absolut — VOR der Ablehn-Notiz, damit
-  // eine frühere Ablehnung (z.B. der Gruppen-Tafel) einen Verwalter-Beitrag nicht blockt.
-  if (isSenderMyGuardian(input.fromDeviceId, input.peerId)) return "apply";
-  if (hasDeclined(id)) return "dropped";
-  if (isChildLocked()) return "dropped";
-  // 3212j: a group area from a member of that group goes straight in — after the
-  // decline note (a no stays a no) and the child lock (a child under 12 gets
-  // shared things from its guardian only), and only for a proven sender.
-  if (senderProven && isGroupAreaFromMember(input.kind, input.payload, input.fromDeviceId)) return "apply";
-
-  if (senderProven && input.seriesPiece && input.kind === "calendar") return "apply";
-
-  const list = loadPendingShares();
-  const idx = list.findIndex((s) => s.id === id);
-  if (idx >= 0) {
-    // Re-Announce/Folge-Element derselben Sache: Inhalt frisch, aber die
-    // Identität (wer, wann, welcher Titel) bleibt beim ERSTEN Teilen. Inkrementelle
-    // Features (Kosten/Pinnwand/Budget) mischen den neuen Payload dazu, statt ihn zu
-    // ersetzen — sonst ginge jedes Element bis auf das letzte verloren.
-    const prev = list[idx];
-    // 2943: nur DERSELBE Absender ergänzt seine geparkte Abfrage. Ein anderer
-    // ersetzte sonst den Inhalt, während die Abfrage weiter den Namen des
-    // ersten zeigt — „Annehmen" übernähme etwas, das niemand so angeboten hat.
-    if (prev.fromDeviceId !== input.fromDeviceId) return "dropped";
-    const mergedPayload = handler?.accumulate
-      ? handler.accumulate(prev.payload, input.payload)
-      : input.payload;
-    list[idx] = { ...prev, payload: mergedPayload };
-    savePendingShares(list);
-    return "held";
+  const answers: Record<string, unknown> = {};
+  const now = Date.now();
+  for (let round = 0; round < 10; round++) {
+    const r = act<{ result?: GateResult; saved?: boolean; added?: string | null; need?: string; gid?: string; prev?: string }>("gate", {
+      input: JSON.stringify(input), answers: JSON.stringify(answers), now,
+    });
+    if (r.result) {
+      if (r.saved) emitChanged();
+      // 2943: eine Einblendung je Absender, solange von ihm schon etwas wartet.
+      if (r.added && typeof window !== "undefined") {
+        try { window.dispatchEvent(new CustomEvent(PENDING_SHARE_ADDED_EVENT, { detail: JSON.parse(r.added) })); } catch { /* noop */ }
+      }
+      return r.result;
+    }
+    switch (r.need) {
+      case "proven": answers.proven = isSenderAccountProven(input.fromDeviceId, input.peerId); break;
+      case "known": answers.known = !!handler && handler.isKnown(input.payload); break;
+      case "own": { const myId = loadIdentity()?.deviceId; answers.own = !!(myId && input.peerId && isSenderAccountProven(myId, input.peerId)); break; }
+      case "guardian": answers.guardian = isSenderMyGuardian(input.fromDeviceId, input.peerId); break;
+      case "locked": answers.locked = isChildLocked(); break;
+      case "members": answers.members = membersAnswer(r.gid as string, input.fromDeviceId); break;
+      case "merge": answers.merge = handler?.accumulate ? JSON.stringify(handler.accumulate(JSON.parse(r.prev as string), input.payload)) : null; break;
+      // Ein Schnappschuss ohne meinen Spitznamen; angezeigt wird beim Rendern (0.1.60).
+      case "name": answers.name = resolveKnownShareableName(input.fromDeviceId) ?? NO_NAME; break;
+      default: throw new Error(`share consent: unknown question ${String(r.need)}`);
+    }
   }
-
-  // 2943: Die Warteschlange hat einen Deckel — je Absender und insgesamt. Ohne
-  // ihn konnte ein Kontakt beliebig viele Abfragen parken (und je eine
-  // Einblendung auslösen). Was darüber liegt, wird still verworfen, wie eine
-  // Ablehnung; die geparkten bleiben unberührt.
-  const fromSender = list.filter((s) => s.fromDeviceId === input.fromDeviceId).length;
-  if (fromSender >= MAX_PENDING_PER_SENDER || list.length >= MAX_PENDING_TOTAL) return "dropped";
-
-  const record: PendingShare = {
-    id,
-    kind: input.kind,
-    objectId: input.objectId,
-    fromDeviceId: input.fromDeviceId,
-    // Ein Schnappschuss ohne meinen Spitznamen; angezeigt wird beim Rendern
-    // (`pendingShareText`), damit mein Spitzname und ein später gelernter Name
-    // greifen (0.1.60).
-    fromName: resolveKnownShareableName(input.fromDeviceId) ?? NO_NAME,
-    title: input.title,
-    receivedAt: Date.now(),
-    payload: input.payload,
-  };
-  list.push(record);
-  savePendingShares(list);
-  // 2943: eine Einblendung je Absender, solange von ihm schon etwas wartet —
-  // die weiteren stehen im Dialog, nicht als Toast-Kette.
-  if (typeof window !== "undefined" && fromSender === 0) {
-    try { window.dispatchEvent(new CustomEvent(PENDING_SHARE_ADDED_EVENT, { detail: record })); } catch { /* noop */ }
-  }
-  return "held";
+  throw new Error("share consent: the core kept asking");
 }
 
 /**
@@ -573,8 +448,7 @@ export function acceptPendingShare(id: string): boolean {
 export function declinePendingShare(id: string): void {
   const share = getPendingShare(id);
   if (share) handlers.get(share.kind)?.onDecline?.(share.payload);
-  addDeclined(id);
-  removePendingShare(id);
+  saved(act<{ saved: boolean }>("decline", { id }));
 }
 
 /**
@@ -596,15 +470,24 @@ export function reconcilePendingShares(): void {
   for (const s of list) {
     const handler = handlers.get(s.kind);
     // 3212j: a group area parked before the group exception, from a sender who is
-    // a member of that group now, is taken over like a known one — no toast, the
-    // question just goes. Its sender was line-checked when it was parked.
+    // a member of that group now, is taken over like a known one (the core decides).
     // 4175: a calendar invitation is no group area — it stays a question.
-    if (handler && (handler.isKnown(s.payload) || (!locked && isGroupAreaFromMember(s.kind, s.payload, s.fromDeviceId)))) {
-      handler.apply(s.payload, s);
+    const answers: Record<string, unknown> = {};
+    let take = false;
+    for (let round = 0; ; round++) {
+      if (round > 3) throw new Error("share consent: the core kept asking");
+      const r = ask<{ apply?: boolean; need?: string; gid?: string }>("reconcileOne", { share: JSON.stringify(s), handled: !!handler, locked, answers: JSON.stringify(answers) });
+      if (r.need === "known") { answers.known = handler!.isKnown(s.payload); continue; }
+      if (r.need === "members") { answers.members = membersAnswer(r.gid as string, s.fromDeviceId); continue; }
+      take = !!r.apply;
+      break;
+    }
+    if (take) {
+      handler!.apply(s.payload, s);
       changed = true;
     } else {
       keep.push(s);
     }
   }
-  if (changed) savePendingShares(keep);
+  if (changed) saved(act<{ saved: boolean }>("save", { list: JSON.stringify(keep) }));
 }

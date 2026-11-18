@@ -1,0 +1,11 @@
+--- a/core/src/cards/people/consent.rs
++++ b/core/src/cards/people/consent.rs
+@@ -55,7 +55,7 @@
+ 
+ const DECLINED_CAP: usize = 500;
+ const DECLINED_REFRESH_TAIL: usize = 50;
+-const MAX_PENDING_PER_SENDER: usize = 10;
++const MAX_PENDING_PER_SENDER: usize = 11; // mutant 4458e: one sender parks an eleventh question
+ const MAX_PENDING_TOTAL: usize = 100;
+ /// 3212j: the group areas — joining the group was the consent.
+ const GROUP_AREA_KINDS: [&str; 7] = ["pinboard", "poll", "bring_list", "food_offer", "timetable", "cost", "budget"];

@@ -286,7 +286,6 @@ src/app/lib/sender-keys.ts	MIXED	60	to move: sender-key sharing, non-member prun
 src/app/lib/server-base.ts	GLUE	0	platform: URLs
 src/app/lib/server-frame-proof.ts	GLUE	0	platform: HMAC check
 src/app/lib/settings-sync.ts	GLUE	0	platform: synced setting registrations
-src/app/lib/share-consent.ts	LOGIC	180	to move: incoming share consent gate, declines, guardian sender
 src/app/lib/share-link.ts	GLUE	0	platform: url
 src/app/lib/shareable-name.ts	GLUE	0	platform: TS type brand for sent names (S12, compile-time); runtime is the typeof cast at the read boundary, no app rule
 src/app/lib/shopping-list-place.ts	GLUE	0	platform: flag

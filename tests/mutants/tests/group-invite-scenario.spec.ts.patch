@@ -1,12 +1,12 @@
-diff --git a/src/app/lib/share-consent.ts b/src/app/lib/share-consent.ts
---- a/src/app/lib/share-consent.ts
-+++ b/src/app/lib/share-consent.ts
-@@ -386,7 +386,7 @@
-  * drives it, so nothing is written into the device's groups.
-  */
- export function groupMemberShareAnswer(kind: ShareKind, senderIsMember: boolean): "apply" | "ask" {
--  return senderIsMember && GROUP_AREA_KINDS.has(kind) ? "apply" : "ask";
-+  return senderIsMember && (GROUP_AREA_KINDS.has(kind) || kind === "calendar") ? "apply" : "ask"; // mutant 4175: a member's Termin goes straight in again
+diff --git a/core/src/cards/people/consent.rs b/core/src/cards/people/consent.rs
+--- a/core/src/cards/people/consent.rs
++++ b/core/src/cards/people/consent.rs
+@@ -207,7 +207,7 @@
  }
  
- /**
+ pub fn group_member_answer(kind: &str, member: bool) -> &'static str {
+-    if member && GROUP_AREA_KINDS.contains(&kind) {
++    if member && (GROUP_AREA_KINDS.contains(&kind) || kind == "calendar") { // mutant 4175: a member's Termin goes straight in again
+         "apply"
+     } else {
+         "ask"
