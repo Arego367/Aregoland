@@ -120,6 +120,20 @@ enum NotifShared {
 
     static func clearScreenLink() { SecItemDelete(query(screenLinkKey) as CFDictionary) }
 
+    private static let screenEndKey = "screen.end"
+
+    /// 5060h: why the extension ended its last broadcast — a short content-free
+    /// code (`no-link`, `connect-failed`, `app-closed` …), read by the app
+    /// into the call diagnostics; the extension has no console a check can read.
+    static func saveScreenEnd(_ reason: String) { write(screenEndKey, reason) }
+
+    /// The extension's last end reason, once — reading removes it.
+    static func takeScreenEnd() -> String? {
+        let reason = read(screenEndKey)
+        if reason != nil { SecItemDelete(query(screenEndKey) as CFDictionary) }
+        return reason
+    }
+
     /// The German of notif-text-table.ts — what shows until the page handed its language over.
     private static let german: [String: String] = [
         "wakeup_text_message": "Neue Nachricht",

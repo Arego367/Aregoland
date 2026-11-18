@@ -25,6 +25,7 @@
  */
 
 import { getShellInfo, invokeNativePlugin, isNativeShell } from '@/app/lib/native/bridge';
+import { logCallDiag } from '@/app/lib/call-diagnostics';
 
 /** 5059: does this app's shell capture the screen itself (the Android app)? */
 function nativeScreenCapture(): boolean {
@@ -105,7 +106,13 @@ async function openNativeScreenCapture(): Promise<MediaStream> {
       try {
         got = await invokeNativePlugin<{ n: number; jpegB64: string } | null>('screen_capture_frame', { token: opened.token, after });
       } catch (err) {
-        if (String(err instanceof Error ? err.message : err).includes(NATIVE_ENDED)) return 'ended';
+        const text = String(err instanceof Error ? err.message : err);
+        if (text.includes(NATIVE_ENDED)) {
+          // 5060h: the shell says why (the system's stop, the extension's own
+          // reason) — content-free codes, into the call diagnostics.
+          logCallDiag('Bildschirm teilen: Quelle beendet', text.slice(text.indexOf(NATIVE_ENDED) + NATIVE_ENDED.length).trim() || undefined);
+          return 'ended';
+        }
         throw err;
       }
       if (!got) return null;

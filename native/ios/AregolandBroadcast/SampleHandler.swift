@@ -38,7 +38,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         guard let link = NotifShared.screenLink(),
               let port = NWEndpoint.Port(rawValue: link.port) else {
             // Started from Control Center, not from a call: nobody waits for it.
-            end()
+            end("no-link")
             return
         }
         let conn = NWConnection(host: .ipv4(.loopback), port: port, using: .tcp)
@@ -48,11 +48,16 @@ final class SampleHandler: RPBroadcastSampleHandler {
             switch state {
             case .ready:
                 self.send(Data(link.token.utf8)) { ok in
-                    if ok { self.ready = true } else { self.end() }
+                    if ok { self.ready = true } else { self.end("token-send-failed") }
                 }
                 self.watchClose(conn)
-            case .failed, .cancelled:
-                self.end()
+            case .failed(let error):
+                self.end("connect-failed \(error.debugDescription.prefix(80))")
+            case .waiting(let error):
+                // Nobody listens on the port (the app gave the share up): no retry.
+                self.end("connect-waiting \(error.debugDescription.prefix(80))")
+            case .cancelled:
+                self.end("line-cancelled")
             default:
                 break
             }
@@ -62,6 +67,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
 
     override func broadcastFinished() {
         queue.async {
+            if !self.ended { NotifShared.saveScreenEnd("system-stop") }
             self.ended = true
             self.connection?.cancel()
             self.connection = nil
@@ -93,7 +99,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
             send(jpeg) { [weak self] ok in
                 guard let self else { return }
                 self.sending = false
-                if !ok { self.end() }
+                if !ok { self.end("send-failed") }
             }
         }
     }
@@ -111,17 +117,20 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private func watchClose(_ conn: NWConnection) {
         conn.receive(minimumIncompleteLength: 1, maximumLength: 64) { [weak self] _, _, isComplete, error in
             guard let self else { return }
-            if isComplete || error != nil { self.end() } else { self.watchClose(conn) }
+            if isComplete || error != nil { self.end("app-closed") } else { self.watchClose(conn) }
         }
     }
 
     /// On [queue] (or before the connection exists): the broadcast ends — the
-    /// app ended the share, or there is no share to send to. The system shows
+    /// app ended the share, or there is no share to send to. [why] goes into
+    /// the shared keychain (NotifShared.saveScreenEnd); the app puts it into
+    /// the call diagnostics (5060h). The system shows
     /// its own note with the reason; the reason is „Teilen beenden" in the
     /// person's language (the texts the page handed over, NotifShared).
-    private func end() {
+    private func end(_ why: String) {
         if ended { return }
         ended = true
+        NotifShared.saveScreenEnd(why)
         connection?.cancel()
         connection = nil
         let reason = NotifShared.text("screen_share_stop")

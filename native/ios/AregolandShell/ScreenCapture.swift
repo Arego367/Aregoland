@@ -51,6 +51,10 @@ final class ScreenCapture {
     private static let maxMessage = 8 * 1024 * 1024
     /// After the sheet closed, this long for the extension to come (its countdown is 3 s).
     private static let graceSeconds = 10.0
+    /// The broadcast runs (isCaptured): this long for the extension to connect.
+    private static let connectSeconds = 15.0
+    /// No sheet was ever seen: this long before the wait counts as the person's no.
+    private static let unseenSheetSeconds = 30.0
 
     private let queue = DispatchQueue(label: "eu.aregoland.screen-capture")
 
@@ -59,6 +63,8 @@ final class ScreenCapture {
     private var token: String?
     private var frame: Data?
     private var frameNo: Int64 = 0
+    /// 5060h: why the last share ended, for the page's refusal (content-free).
+    private var endReason: String?
 
     // ── [queue] only ─────────────────────────────────────────────────────────
     private var listener: NWListener?
@@ -73,6 +79,7 @@ final class ScreenCapture {
     func start() async throws -> [String: Any] {
         if let running = lock.withLock({ token }) { return answer(running) }
         let newToken = Self.newToken()
+        _ = NotifShared.takeScreenEnd() // a reason of an earlier broadcast is not this one's
         let port = try await openListener(for: newToken)
         NotifShared.saveScreenLink(port: port, token: newToken)
         do {
@@ -146,20 +153,55 @@ final class ScreenCapture {
         let startedAt = Date()
         var sawSheet = false
         var closedAt: Date?
+        var capturedAt: Date?
+        print("AregoScreen sheet asked, presented before: \(before != nil)")
         while true {
             try? await Task.sleep(nanoseconds: 300_000_000)
             let state = await withCheckedContinuation { (c: CheckedContinuation<(waiting: Bool, running: Bool), Never>) in
                 queue.async { c.resume(returning: (self.waitingToken == shareToken, self.lock.withLock { self.token } == shareToken)) }
             }
             if state.running || !state.waiting { return }
-            let open = Self.topPresented(window) !== before
-            if open { sawSheet = true; closedAt = nil }
-            else if sawSheet, closedAt == nil { closedAt = Date() }
-            let elapsed = Date().timeIntervalSince(startedAt)
-            if !sawSheet && elapsed > 5 { giveUp(shareToken, "screen_capture_failed"); return }
-            if let closedAt, Date().timeIntervalSince(closedAt) > Self.graceSeconds { giveUp(shareToken, Self.cancelled); return }
-            if elapsed > 180 { giveUp(shareToken, Self.cancelled); return }
+            // 5060h: the sheet is not always a presented controller of our own
+            // window — any presented controller, another window or the app not
+            // active counts as „open"; the broadcast itself shows as isCaptured.
+            let open = Self.sheetOpen(window, before: before)
+            if open {
+                if !sawSheet { print("AregoScreen sheet seen") }
+                sawSheet = true
+                closedAt = nil
+            } else if sawSheet, closedAt == nil {
+                closedAt = Date()
+                print("AregoScreen sheet closed")
+            }
+            if UIScreen.main.isCaptured, capturedAt == nil {
+                capturedAt = Date()
+                print("AregoScreen captured")
+            }
+            let now = Date()
+            if let capturedAt {
+                // The broadcast runs: the extension must come soon.
+                if now.timeIntervalSince(capturedAt) > Self.connectSeconds {
+                    giveUp(shareToken, "screen_capture_failed: extension did not connect"); return
+                }
+                continue
+            }
+            if let closedAt, now.timeIntervalSince(closedAt) > Self.graceSeconds { giveUp(shareToken, Self.cancelled); return }
+            // Never saw the sheet: no early end — the person may still be in it.
+            if !sawSheet, now.timeIntervalSince(startedAt) > Self.unseenSheetSeconds {
+                giveUp(shareToken, Self.cancelled); return
+            }
+            if now.timeIntervalSince(startedAt) > 180 { giveUp(shareToken, Self.cancelled); return }
         }
+    }
+
+    @MainActor
+    private static func sheetOpen(_ window: UIWindow, before: UIViewController?) -> Bool {
+        if topPresented(window) !== before { return true }
+        if UIApplication.shared.applicationState != .active { return true }
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
+        if windows.contains(where: { $0 !== window && !$0.isHidden && $0.rootViewController?.presentedViewController != nil }) { return true }
+        if let key = windows.first(where: { $0.isKeyWindow }), key !== window { return true }
+        return false
     }
 
     private func giveUp(_ shareToken: String, _ reason: String) {
@@ -168,7 +210,12 @@ final class ScreenCapture {
             let w = self.waiter
             self.waiter = nil
             self.stopNow()
-            w?.resume(throwing: CommandError(reason))
+            // 5060h: the extension's own reason, when it came and ended — into the
+            // refusal, which the call screen writes to the call diagnostics.
+            var full = reason
+            if let ext = NotifShared.takeScreenEnd() { full += " (extension: \(ext))" }
+            print("AregoScreen give up: \(full)")
+            w?.resume(throwing: CommandError(full))
         }
     }
 
@@ -179,7 +226,7 @@ final class ScreenCapture {
         conn.stateUpdateHandler = { [weak self] state in
             switch state {
             case .failed, .cancelled:
-                self?.queue.async { if self?.line === conn { self?.stopNow() } }
+                self?.queue.async { if self?.line === conn { self?.stopNow(Self.lineEnded()) } }
             default:
                 break
             }
@@ -189,10 +236,16 @@ final class ScreenCapture {
         queue.asyncAfter(deadline: .now() + 5) { [weak self] in if self?.line !== conn { conn.cancel() } }
         readMessage(conn) { [weak self] first in
             guard let self, let first, let expected = self.waitingToken, self.line == nil,
-                  Self.same(first, Data(expected.utf8)) else { conn.cancel(); return }
+                  Self.same(first, Data(expected.utf8)) else {
+                print("AregoScreen connection refused (no or wrong token, \(first?.count ?? -1) bytes)")
+                conn.cancel()
+                return
+            }
+            print("AregoScreen extension connected")
             self.line = conn
             self.waitingToken = nil
             self.lock.withLock {
+                self.endReason = nil
                 self.token = expected
                 self.frame = nil
                 self.frameNo = 0
@@ -207,7 +260,7 @@ final class ScreenCapture {
     private func readFrames(_ conn: NWConnection) {
         readMessage(conn) { [weak self] picture in
             guard let self, self.line === conn else { return }
-            guard let picture else { self.stopNow(); return }
+            guard let picture else { self.stopNow(Self.lineEnded()); return }
             self.lock.withLock {
                 self.frame = picture
                 self.frameNo += 1
@@ -234,8 +287,8 @@ final class ScreenCapture {
     func frame(token asked: String, after: Int64) async throws -> [String: Any]? {
         let deadline = Date().addingTimeInterval(Self.waitSeconds)
         while true {
-            let (running, picture, n) = lock.withLock { (token, frame, frameNo) }
-            guard let running, running == asked else { throw CommandError(Self.ended) }
+            let (running, picture, n, why) = lock.withLock { (token, frame, frameNo, endReason) }
+            guard let running, running == asked else { throw CommandError(Self.ended + (why.map { " " + $0 } ?? "")) }
             if let picture, n > after { return ["n": n, "jpegB64": picture.base64EncodedString()] }
             if Date() >= deadline { return nil }
             try? await Task.sleep(nanoseconds: 40_000_000)
@@ -252,10 +305,11 @@ final class ScreenCapture {
         queue.async { self.stopNow() }
     }
 
-    /// On [queue].
-    private func stopNow() {
+    /// On [queue]. [why]: what ended a running share (into the page's refusal).
+    private func stopNow(_ why: String? = nil) {
         let had = lock.withLock { () -> Bool in
             let was = token != nil
+            if was { endReason = why }
             token = nil
             frame = nil
             return was
@@ -267,10 +321,18 @@ final class ScreenCapture {
         waitingToken = nil
         if let w = waiter { waiter = nil; w.resume(throwing: CommandError(Self.cancelled)) }
         NotifShared.clearScreenLink()
-        if had { print("AregoScreen stop") }
+        if had { print("AregoScreen stop \(why ?? "by page")") }
     }
 
     // MARK: helpers
+
+    /// The line from the extension ended: its own reason, if it gave one.
+    private static func lineEnded() -> String {
+        // The extension writes its reason just before it closes; give it a moment.
+        if let ext = NotifShared.takeScreenEnd() { return "extension: \(ext)" }
+        Thread.sleep(forTimeInterval: 0.2)
+        return NotifShared.takeScreenEnd().map { "extension: \($0)" } ?? "line closed"
+    }
 
     private func answer(_ t: String) -> [String: Any] {
         let size = Self.captureSize()
