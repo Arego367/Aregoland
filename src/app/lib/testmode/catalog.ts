@@ -7156,10 +7156,11 @@ const securitySettings = scenarioOf({
         'appLock.settingsGroupTitle', 'settings.securityLockOfflineGroupTitle', 'settings.unlockSecretTitle',
         'settings.linksGroupTitle', 'appLock.settingsAutoIdleAfterTimeRow', 'settings.selfLockTitle', 'settings.allowLinksRow',
       ]) {
-        const text = i18n.t(key);
-        if (!text || text === key) throw new Error(`no text for ${key}`);
+        // `t` never hands back the bare key: a missing one is humanized
+        // („Self lock notice"), so only `exists` tells there and gone apart.
+        if (!i18n.exists(key) || !i18n.t(key)) throw new Error(`no text for ${key}`);
       }
-      if (i18n.t('settings.selfLockNotice') !== 'settings.selfLockNotice') throw new Error('the dropped notice „Zum Aufheben …" is back');
+      if (i18n.exists('settings.selfLockNotice')) throw new Error('the dropped notice „Zum Aufheben …" is back');
     });
   },
 });
