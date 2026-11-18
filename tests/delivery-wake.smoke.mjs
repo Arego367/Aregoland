@@ -681,7 +681,10 @@ const kotlinCode = (text) => {
     logDiag: () => {},
     getSignalingMux: () => ({ wake: () => {} }),
     flushAllPending: (why) => flushed.push(why),
+    // 4892ag: the wake the scenario chat.background-fetch reads
+    noteWakeDelivery: (kind) => noted.push(kind),
   };
+  const noted = [];
   const wakeRun = wake.node ? drive(wake.text, wakeScope, { strict: true, name: HOOK }).value : () => {};
   wakeRun('native', 'deliver'); now += 1_000;
   wakeRun('native', 'deliver');
@@ -695,6 +698,8 @@ const kotlinCode = (text) => {
   ok(afterPace === 2, `19c the wake-back has its own short pace: after 3 s it runs again (${afterPace})`);
   ok(flushed.length === 3,
     `19c the ordinary wakeup keeps its own, longer pace and is not used up by the wake-back (${flushed.length})`);
+  ok(noted.join(',') === 'deliver,deliver,message',
+    `19c only a wake that passes its pace is noted for the scenario (4892ag: ${noted.join(',')})`);
 
   // 19d/e: both entry doors hand the routing on.
   const handedOn = [];
