@@ -26,7 +26,7 @@
  * UNABHÄNGIG — er ist genau dafür da, im echten Build etwas in der Hand zu haben.
  */
 
-import { getShellInfo, isNativeShell, nativeSetCallDiag } from "@/app/lib/native/bridge";
+import { getShellInfo, isNativeShell, nativeDeviceLog, nativeSetCallDiag } from "@/app/lib/native/bridge";
 import { nativeFreshnessLine } from "@/app/lib/version-sync";
 import { pcEditionLabel } from "@/app/lib/edition-version";
 import { appStateLabel } from "@/app/lib/app-state";
@@ -162,6 +162,12 @@ export function logCallDiag(ev: string, detail?: string): void {
   buffer.push({ t: Date.now(), ev, d: detail });
   if (buffer.length > MAX_ENTRIES) buffer = buffer.slice(-MAX_ENTRIES);
   scheduleWrite();
+  // 5060z: the same line on the phone shell's device log (`AregoPage call …` —
+  // the iPhone's console, Android's logcat), so a device check reads a call's
+  // course over the cable: the recording itself lies sealed in the device
+  // vault and cannot be read off the device. Only while the person switched
+  // the recording on; content-free like the recording (same text).
+  nativeDeviceLog(`call ${ev}${detail ? ` ${detail}` : ""}`);
 }
 
 /** Mitschnitt leeren (Knopf „Diagnose leeren"). */
