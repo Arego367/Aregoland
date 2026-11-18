@@ -15,8 +15,11 @@
 //! nobody answers its permission request (wry answers none), so a call could
 //! never take the microphone; the shell grants exactly those two kinds —
 //! user media and the device list — for its own embedded bundle, which asks
-//! only when the person starts or answers a call. Every other request keeps
-//! WebKit's default.
+//! only when the person starts or answers a call. It grants the page's request
+//! for system notifications as well (5020: unanswered, WebKit refused it, and
+//! no notification appeared while the app was open); WebKit shows them through
+//! the desktop's notification service. Every other request keeps WebKit's
+//! default.
 //!
 //! With the system WebKit (a `cargo run` on a desktop without our build) the
 //! setting is simply without effect: the page sees no `RTCPeerConnection`.
@@ -63,7 +66,7 @@ use tauri::Manager;
 use webkit2gtk::glib;
 use webkit2gtk::glib::prelude::*;
 use webkit2gtk::{
-    DeviceInfoPermissionRequest, PermissionRequestExt, SettingsExt, UserMediaPermissionRequest,
+    DeviceInfoPermissionRequest, NotificationPermissionRequest, PermissionRequestExt, SettingsExt, UserMediaPermissionRequest,
     MediaCaptureState, WebProcessTerminationReason, WebViewExt,
 };
 
@@ -157,7 +160,10 @@ pub fn enable<R: tauri::Runtime>(app: &tauri::App<R>) {
             None => eprintln!("[aregoland] WebRTC: the web view has no settings"),
         }
         view.connect_permission_request(|_, request| {
-            if request.is::<UserMediaPermissionRequest>() || request.is::<DeviceInfoPermissionRequest>() {
+            if request.is::<UserMediaPermissionRequest>()
+                || request.is::<DeviceInfoPermissionRequest>()
+                || request.is::<NotificationPermissionRequest>()
+            {
                 request.allow();
                 return true;
             }
