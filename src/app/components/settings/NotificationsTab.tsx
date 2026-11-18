@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { BellRing, Moon, ShieldAlert, PhoneCall, Send, CheckCircle2, BatteryWarning, AlertTriangle, Hourglass } from "lucide-react";
+import { BellRing, ShieldAlert, PhoneCall, CheckCircle2, BatteryWarning } from "lucide-react";
 import { isChildAccount } from "@/app/lib/child-lock";
 import {
   hasTauriAndroidShell,
@@ -14,8 +14,6 @@ import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 import SettingRow from "../SettingRow";
-import ActionRow from "../ActionRow";
-import StatusCard from "../StatusCard";
 import NoticeBox from "../NoticeBox";
 import GuardianLockNotice from "../GuardianLockNotice";
 import SelectField, { type SelectOption } from "../SelectField";
@@ -47,35 +45,13 @@ import {
   loadQuietHours,
   saveQuietHours,
   loadGuardianQuietHours,
-  isQuietHoursActive,
   type QuietHoursSettings,
 } from "@/app/lib/quiet-hours";
-import {
-  sendTestNotification,
-  onTestNotificationArrived,
-  testKindLabel,
-  enabledTestKinds,
-  TEST_NOTIFICATION_DELAY_MS,
-} from "@/app/lib/test-notification";
 import QuietHoursEditor from "./QuietHoursEditor";
 import StorageFailureNotice from "../StorageFailureNotice";
 import { NOTIFICATIONS_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import { isNativeShell } from "@/app/lib/native/bridge";
-import { askNotificationPermissionOnUse, askSystemNotificationPermission } from "@/app/lib/notif-permission-ask";
-
-/**
- * Zustand des Selbst-Tests (Knopf „Test-Benachrichtigung senden").
- *  idle → sending (Server fragen) → armed (Countdown, jetzt Handy sperren) →
- *  sent (raus, schau aufs Handy). `arrived` meldet der Rückweg, wenn der Test
- *  bei OFFENER App ankommt — dann zeigt das Handy bewusst keine System-Meldung.
- */
-type TestState =
-  | { phase: "idle" }
-  | { phase: "sending" }
-  | { phase: "armed"; kind: string; secondsLeft: number }
-  | { phase: "sent"; kind: string }
-  | { phase: "arrived"; kind: string; appVisible: boolean }
-  | { phase: "error"; reason: string };
+import { askSystemNotificationPermission } from "@/app/lib/notif-permission-ask";
 
 interface NotificationsTabProps {
   onBack: () => void;
@@ -154,58 +130,6 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
-  // ── Test-Benachrichtigung ─────────────────────────────────────────────────
-  // Schickt eine ECHTE Meldung an das eigene Gerät (Weckruf über den Server und
-  // zurück). Der Server wartet ein paar Sekunden, damit der Nutzer die App
-  // zumachen/das Handy sperren kann — genau der Fall, den sonst niemand allein
-  // prüfen kann.
-  const [test, setTest] = useState<TestState>({ phase: "idle" });
-  // Countdown nur zur Anzeige — gewartet wird beim Server. Läuft er ab, ist die
-  // Meldung raus; ein hier verschluckter Tick verzögert also höchstens den Text.
-  useEffect(() => {
-    if (test.phase !== "armed") return;
-    if (test.secondsLeft <= 0) {
-      setTest({ phase: "sent", kind: test.kind });
-      return;
-    }
-    const id = setTimeout(
-      () => setTest({ phase: "armed", kind: test.kind, secondsLeft: test.secondsLeft - 1 }),
-      1000,
-    );
-    return () => clearTimeout(id);
-  }, [test]);
-  // Rückweg: kommt der Test an, während die App offen ist, gibt es (richtiger-
-  // weise) keine System-Meldung — dann sagt es die Seite.
-  useEffect(
-    () => onTestNotificationArrived((kind, appVisible) => setTest({ phase: "arrived", kind, appVisible })),
-    [],
-  );
-  // Solange ein Test unterwegs ist, bleibt der Knopf gesperrt (kein Doppel-Test,
-  // und der Server lässt ohnehin nur 3 pro Minute durch).
-  const testRunning = test.phase === "sending" || test.phase === "armed";
-  const testableKinds = enabledTestKinds(notif);
-  const quietNow = isQuietHoursActive();
-  const runTest = async () => {
-    // 3412: der Test ist eine Nutzung — ohne Erlaubnis käme er nie an.
-    askNotificationPermissionOnUse();
-    setTest({ phase: "sending" });
-    const result = await sendTestNotification();
-    if (!result.ok || !result.kind) {
-      setTest({ phase: "error", reason: result.reason ?? "unknown" });
-      return;
-    }
-    setTest({
-      phase: "armed",
-      kind: result.kind,
-      secondsLeft: Math.round((result.delayMs ?? TEST_NOTIFICATION_DELAY_MS) / 1000),
-    });
-  };
-  const testErrorText = (reason: string) =>
-    reason === "no_tokens"
-      ? t("settings.notifTestErrorNoTokens")
-      : reason === "rate_limit"
-        ? t("settings.notifTestErrorRateLimit")
-        : t("settings.notifTestErrorGeneric", { reason });
   // 459h (Aras): Das Hochstellen der Chat-Vorschau (Absender/Inhalt zeigen, läuft
   // über Google) ist ein Opt-in NUR für FSK-18-verifizierte Konten. Alle anderen
   // sehen die Auswahl gar nicht — sie bleiben auf der zuverlässig-anonymen
@@ -528,89 +452,6 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
                   {t("settings.notifBatteryDone")}
                 </NoticeBox>
               </div>
-            )}
-          </NotifGroup>
-
-          {/* Test-Benachrichtigung: schickt eine ECHTE Meldung an das eigene
-              Gerät — denselben Weg wie eine normale (Weckruf über den Server
-              und zurück). Mit Vorlauf, damit der Nutzer das Handy sperren und
-              den Sperrbildschirm prüfen kann. 4943g: no description, no
-              subtitle under the row. */}
-          <NotifGroup title={t("settings.notifTestTitle")}>
-            <ActionRow
-              icon={<Send size={18} aria-hidden="true" />}
-              iconTone="accent"
-              title={t("settings.notifTestRowTitle")}
-              wrapTitle
-              actionLabel={testRunning ? t("settings.notifTestActionRunning") : t("settings.notifTestAction")}
-              actionAriaLabel={t("settings.notifTestActionAria")}
-              actionVariant="primary"
-              onAction={() => { void runTest(); }}
-              disabled={!masterOn || testableKinds.length === 0 || testRunning}
-              // 4943g: no line under the row — the notice below says why it is off.
-            />
-
-            {/* Stand des Tests. `aria-live`, damit Screenreader den Wechsel
-                (Countdown → raus → angekommen) vorlesen, ohne dass der Nutzer
-                suchen muss. */}
-            <div aria-live="polite" className="p-3 empty:sr-only">
-              {test.phase === "armed" && (
-                <StatusCard
-                  tone="accent"
-                  icon={<Hourglass size={18} aria-hidden="true" />}
-                  title={t("settings.notifTestArmedTitle")}
-                  description={t("settings.notifTestArmedDesc", {
-                    seconds: test.secondsLeft,
-                    type: testKindLabel(test.kind),
-                  })}
-                />
-              )}
-              {test.phase === "sent" && (
-                <StatusCard
-                  tone="accent"
-                  icon={<BellRing size={18} aria-hidden="true" />}
-                  title={t("settings.notifTestSentTitle")}
-                  description={t("settings.notifTestSentDesc", { type: testKindLabel(test.kind) })}
-                />
-              )}
-              {test.phase === "arrived" && (
-                <StatusCard
-                  tone="accent"
-                  icon={<CheckCircle2 size={18} aria-hidden="true" />}
-                  title={t("settings.notifTestArrivedTitle")}
-                  description={
-                    test.appVisible
-                      ? t("settings.notifTestArrivedDesc", { type: testKindLabel(test.kind) })
-                      : t("settings.notifTestArrivedClosedDesc", { type: testKindLabel(test.kind) })
-                  }
-                />
-              )}
-              {test.phase === "error" && (
-                <StatusCard
-                  tone="danger"
-                  icon={<AlertTriangle size={18} aria-hidden="true" />}
-                  title={t("settings.notifTestErrorTitle")}
-                  description={testErrorText(test.reason)}
-                />
-              )}
-            </div>
-
-            {/* Die drei Fälle, in denen ein Test NICHTS zeigen würde — vorher
-                sagen, statt den Nutzer raten zu lassen, ob etwas kaputt ist. */}
-            {(!masterOn || testableKinds.length === 0 || quietNow) && (
-            <div className="p-3 space-y-3">
-              {!masterOn && (
-                <NoticeBox tone="warning">{t("settings.notifTestPushOff")}</NoticeBox>
-              )}
-              {masterOn && testableKinds.length === 0 && (
-                <NoticeBox tone="warning">{t("settings.notifTestAllOffNotifyOn")}</NoticeBox>
-              )}
-              {masterOn && quietNow && (
-                <NoticeBox tone="info" icon={<Moon size={16} aria-hidden="true" />}>
-                  {t("settings.notifTestQuietHint")}
-                </NoticeBox>
-              )}
-            </div>
             )}
           </NotifGroup>
 

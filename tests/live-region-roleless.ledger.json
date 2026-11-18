@@ -399,24 +399,6 @@
       "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
     },
     {
-      "file": "src/app/components/settings/NotificationsTab.tsx",
-      "key": "de8dd00769bf",
-      "snippet": "!masterOn && ( <NoticeBox tone=\"warning\">{t(\"settings.notifTestPushOff\")}</NoticeBox> )",
-      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
-    },
-    {
-      "file": "src/app/components/settings/NotificationsTab.tsx",
-      "key": "dc9a90835e06",
-      "snippet": "masterOn && testableKinds.length === 0 && ( <NoticeBox tone=\"warning\">{t(\"settings.notifTestAllOffNotifyOn\")}</NoticeBox> )",
-      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
-    },
-    {
-      "file": "src/app/components/settings/NotificationsTab.tsx",
-      "key": "7e13cf93c045",
-      "snippet": "masterOn && quietNow && ( <NoticeBox tone=\"info\" icon={<Moon size={16} aria-hidden=\"true\" />}> {t(\"settings.notifTestQuietHint\")} </NoticeB…",
-      "why": "Stock before the ledger: counted under the cap since 1745 (measured on 2daaa5d2), not looked at one by one — no decision recorded yet."
-    },
-    {
       "file": "src/app/components/settings/ProbeSection.tsx",
       "key": "6288443d3bdf",
       "snippet": "!enabled && ( <NoticeBox tone=\"info\" icon={<Info size={14} aria-hidden=\"true\" />}> {t(\"settings.diagnostics.common.offNotice\")} </NoticeBox…",
