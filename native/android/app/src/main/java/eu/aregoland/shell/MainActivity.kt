@@ -123,7 +123,15 @@ class MainActivity : Activity() {
         BootCover.show(this, frame, view)
 
         nativeCommands.start(intent)
-        if (savedInstanceState == null || view.restoreState(savedInstanceState) == null) {
+        // 4937ab (card 0 P146): restore the page only when the process ran on
+        // (a recreated activity). After Android killed the process the saved
+        // state would bring the old session back — sessionStorage with the
+        // run mark of 4872 included — and the page would take the cold start
+        // for a reload inside the run and reopen the last place (the open
+        // chat). A new process starts the page fresh: it opens „App öffnet mit".
+        val restored = savedInstanceState != null && !firstInProcess &&
+            view.restoreState(savedInstanceState) != null
+        if (!restored) {
             view.loadUrl(AppVariant.START_URL)
         }
         // POST_NOTIFICATIONS is not asked here (3412): the page asks through
