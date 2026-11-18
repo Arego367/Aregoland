@@ -13,7 +13,9 @@ import WebKit
 /// extension decides by: `set_notif_texts`, `set_quiet_hours`, `set_notif_prefs`
 /// (3375ac), and the call commands of CallKit (3375cm): `set_call_contacts`,
 /// `drain_pending_call_events`, `notify_call_ended`, `notify_call_screen_visible`,
-/// `cancel_incoming_call_notification`, `set_incoming_caller_name`; and on both
+/// `cancel_incoming_call_notification`, `set_incoming_caller_name`, the screen
+/// share `screen_capture_start`/`screen_capture_frame`/`screen_capture_stop`
+/// (5060, ScreenCapture.swift); and on both
 /// the mirror seal `mirror_seal`/`mirror_open` (N4, 3501); on the Mac only, the
 /// folder hands `folder_*` of the Windows/Linux shell (4238, FolderHands.swift) —
 /// desktop host commands, which a phone shell does not answer.
@@ -122,6 +124,14 @@ final class IpcHandler: NSObject, WKScriptMessageHandlerWithReply {
         case "plugin:aregolandnative|set_muted_chats":
             NotifShared.saveMutedChats(try str(args, "mutedJson"))
             return nil
+        // 5060: screen share in calls — a ReplayKit broadcast of the whole screen (ScreenCapture.swift).
+        case "plugin:aregolandnative|screen_capture_start":
+            return try await ScreenCapture.shared.start()
+        case "plugin:aregolandnative|screen_capture_frame":
+            return try await ScreenCapture.shared.frame(token: try str(args, "token"), after: Int64(args["after"] as? Int ?? 0))
+        case "plugin:aregolandnative|screen_capture_stop":
+            ScreenCapture.shared.stop(token: try str(args, "token"))
+            return nil
         #endif
         // N4 (3501, card 0.13/0.132): the seal of the IndexedDB mirror and the
         // handover file, a keychain key (MirrorSealKey.swift).
@@ -194,6 +204,8 @@ final class IpcHandler: NSObject, WKScriptMessageHandlerWithReply {
             "hardwareKeystore": false,
             // 3630k: the system's network type (NetworkPath.swift).
             "networkType": NetworkPath.shared.type,
+            // 5060: the shell captures the screen itself (ScreenCapture.swift, screen-capture.ts).
+            "screenCapture": true,
         ]
         #else
         return nil

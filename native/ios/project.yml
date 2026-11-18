@@ -32,6 +32,9 @@ targets:
       # the notification extension (3375ac) — iPhone/iPad only
       - target: AregolandNotifications
         destinationFilters: [iOS]
+      # the screen share's broadcast (5060) — iPhone/iPad only
+      - target: AregolandBroadcast
+        destinationFilters: [iOS]
     preBuildScripts:
       - name: Embed web bundle
         script: '"${SRCROOT}/scripts/embed-web-bundle.sh"'
@@ -103,6 +106,8 @@ targets:
     dependencies:
       - target: AregolandTestNotifications
         destinationFilters: [iOS]
+      - target: AregolandTestBroadcast
+        destinationFilters: [iOS]
     preBuildScripts:
       - name: Embed web bundle
         script: '"${SRCROOT}/scripts/embed-web-bundle.sh"'
@@ -150,6 +155,48 @@ targets:
         INFOPLIST_FILE: AregolandNotifications/Info.plist
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_ENTITLEMENTS: AregolandNotifications/AregolandNotifications.entitlements
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+  AregolandBroadcast:
+    # 5060 (cards 4.135 / 6.25): the Broadcast Upload Extension of the screen
+    # share — the whole screen, across apps, to the app over the loopback
+    # (AregolandBroadcast/SampleHandler.swift, AregolandShell/ScreenCapture.swift).
+    # Its id is the app's + `.broadcast` (the app preselects it so). The port
+    # and token come through the shared keychain group, not an App Group.
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: AregolandBroadcast
+        excludes: ["*.entitlements"]
+      - path: AregolandShared
+    settings:
+      base:
+        PRODUCT_NAME: AregolandBroadcast
+        PRODUCT_BUNDLE_IDENTIFIER: eu.aregoland.app.broadcast
+        AREGOLAND_DISPLAY_NAME: Aregoland
+        AREGOLAND_SHARED_GROUP: eu.aregoland.shared
+        INFOPLIST_FILE: AregolandBroadcast/Info.plist
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_ENTITLEMENTS: AregolandBroadcast/AregolandBroadcast.entitlements
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+  AregolandTestBroadcast:
+    # The test app's broadcast (5060): the store one's code under the test app's ids.
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: AregolandBroadcast
+        excludes: ["*.entitlements"]
+      - path: AregolandShared
+    settings:
+      base:
+        PRODUCT_NAME: AregolandTestBroadcast
+        PRODUCT_BUNDLE_IDENTIFIER: eu.aregoland.app.test.broadcast
+        AREGOLAND_DISPLAY_NAME: Aregoland Test
+        AREGOLAND_SHARED_GROUP: eu.aregoland.test.shared
+        INFOPLIST_FILE: AregolandBroadcast/Info.plist
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_ENTITLEMENTS: AregolandBroadcast/AregolandBroadcast.entitlements
         TARGETED_DEVICE_FAMILY: "1,2"
         SKIP_INSTALL: YES
   AregolandUITests:

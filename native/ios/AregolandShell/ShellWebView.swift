@@ -102,6 +102,9 @@ final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
     /// A new document in the main frame: the old one's listeners are gone.
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         ShellEvents.shared.pageStarted()
+        #if os(iOS)
+        ScreenCapture.shared.stopAll() // 5060: what the old page shared ends
+        #endif
     }
 
     /// 3567: the system ends the page's process (memory, a long time in the

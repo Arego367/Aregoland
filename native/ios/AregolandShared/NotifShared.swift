@@ -101,6 +101,25 @@ enum NotifShared {
     /// 3495cd: `{"keys":[…]}` — the pair rooms and group ids of the muted chats.
     static func saveMutedChats(_ json: String) { write(mutedKey, json) }
 
+    // MARK: the screen share link (5060)
+
+    private static let screenLinkKey = "screen.link"
+
+    /// 5060: where the broadcast extension hands its pictures — the app's
+    /// loopback port and the one-time token of the share it waits for, as
+    /// `port:token`. Written by the app just before the system's broadcast
+    /// sheet opens, removed when the share ends; never leaves the device.
+    static func saveScreenLink(port: UInt16, token: String) { write(screenLinkKey, "\(port):\(token)") }
+
+    static func screenLink() -> (port: UInt16, token: String)? {
+        guard let raw = read(screenLinkKey), let colon = raw.firstIndex(of: ":"),
+              let port = UInt16(raw[..<colon]) else { return nil }
+        let token = String(raw[raw.index(after: colon)...])
+        return token.isEmpty ? nil : (port, token)
+    }
+
+    static func clearScreenLink() { SecItemDelete(query(screenLinkKey) as CFDictionary) }
+
     /// The German of notif-text-table.ts — what shows until the page handed its language over.
     private static let german: [String: String] = [
         "wakeup_text_message": "Neue Nachricht",
@@ -119,6 +138,7 @@ enum NotifShared {
         "wakeup_test_body": "Nur ein Test · %1$s",
         "call_incoming_title": "Eingehender Anruf",
         "call_incoming_title_video": "Eingehender Videoanruf",
+        "screen_share_stop": "Teilen beenden",
     ]
 
     static func text(_ key: String) -> String {

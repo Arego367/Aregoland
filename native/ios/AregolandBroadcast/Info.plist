@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>$(AREGOLAND_DISPLAY_NAME)</string>
+	<!-- 5060: the screen share's broadcast (SampleHandler.swift). -->
+	<key>NSExtension</key>
+	<dict>
+		<key>NSExtensionPointIdentifier</key>
+		<string>com.apple.broadcast-services-upload</string>
+		<key>NSExtensionPrincipalClass</key>
+		<string>$(PRODUCT_MODULE_NAME).SampleHandler</string>
+		<key>RPBroadcastProcessMode</key>
+		<string>RPBroadcastProcessModeSampleBuffer</string>
+	</dict>
+	<!-- The keychain group the app hands its port and token through (NotifShared.screenLink). -->
+	<key>AregolandKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)$(AREGOLAND_SHARED_GROUP)</string>
+</dict>
+</plist>
