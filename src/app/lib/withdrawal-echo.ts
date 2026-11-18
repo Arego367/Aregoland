@@ -19,15 +19,22 @@
  * there is no sign where the device does not know, and a struck-through object
  * with no sign would say nothing true. A fresh snapshot gets a short grace for
  * that, because the withdrawal is parked a moment AFTER the tap.
+ *
+ * 4458h: the rules run in the core (card 0, part `echo`,
+ * `core/src/cards/app/echo.rs`, start module): the snapshots read raw, a new
+ * one replacing the older, which are shown and which go, the next change,
+ * where a withdrawn free task stands. This file hands in each snapshot's
+ * state from the sending ledger and sends the change event.
  */
 
-import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { readWithdrawalState } from "@/app/lib/sending-read";
 import type { SendingState } from "@/app/lib/sending-state";
 import type { TaskInviteRevokeMessage, TaskListInviteRevokeMessage } from "@/app/lib/p2p-manager";
 import type { CalendarEvent } from "@/app/types";
 
-const ECHO_KEY = localKey("aregoland_withdrawal_echo", {
+localKey("aregoland_withdrawal_echo", {
   stays: "transport",
   why: "Snapshot of an object this device deleted, kept only while the withdrawal it sent is on its way. Another own device learns the deletion over the object's own sync and shows no Nachklang — no sign where a device does not know (0.1.68).",
 });
@@ -36,9 +43,10 @@ const ECHO_KEY = localKey("aregoland_withdrawal_echo", {
 export const WITHDRAWAL_ECHO_CHANGED = "aregoland-withdrawal-echo-changed";
 
 /**
- * How long a snapshot waits for its withdrawal to be parked. The withdrawal
- * goes through the delivery door a moment after the tap; until then the ledger
- * knows nothing, and that must not read as „gone".
+ * How long a snapshot waits for its withdrawal to be parked (the core's
+ * `GRACE_MS`; the vectors hold both equal). The withdrawal goes through the
+ * delivery door a moment after the tap; until then the ledger knows nothing,
+ * and that must not read as „gone".
  */
 export const ECHO_GRACE_MS = 60_000;
 
@@ -78,33 +86,18 @@ export type WithdrawalEcho = EventEcho | TaskEcho | TaskListEcho;
 /** A snapshot with its state — only ever „in-delivery" or „not-delivered". */
 export type ShownEcho<T extends WithdrawalEcho = WithdrawalEcho> = T & { state: Extract<SendingState, "in-delivery" | "not-delivered">; endedTargets: string[] };
 
-function isEcho(x: unknown): x is WithdrawalEcho {
-  const e = x as WithdrawalEcho | null;
-  return !!e && typeof e.id === "string" && typeof e.title === "string" && typeof e.at === "number"
-    && (e.object === "event" || e.object === "task" || e.object === "task-list");
-}
-
 export function loadWithdrawalEchoes(): WithdrawalEcho[] {
-  try {
-    const raw = readLocal(ECHO_KEY);
-    const parsed: unknown = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed.filter(isEcho) : [];
-  } catch {
-    return [];
-  }
+  return JSON.parse(queryCard<string>(CoreCard.App, { echo: { q: "load" } })) as WithdrawalEcho[];
 }
 
-function save(echoes: WithdrawalEcho[]): void {
-  if (!writeLocal(ECHO_KEY, JSON.stringify(echoes))) return;
-  if (typeof window !== "undefined") {
-    try { window.dispatchEvent(new Event(WITHDRAWAL_ECHO_CHANGED)); } catch { /* no window */ }
-  }
+function changed(saved: boolean): void {
+  if (!saved || typeof window === "undefined") return;
+  try { window.dispatchEvent(new Event(WITHDRAWAL_ECHO_CHANGED)); } catch { /* no window */ }
 }
 
 /** Keep a snapshot of an object whose withdrawal is being sent. Replaces an older one of the same object. */
 export function noteWithdrawalEcho(echo: WithdrawalEcho): void {
-  const rest = loadWithdrawalEchoes().filter((e) => !(e.object === echo.object && e.id === echo.id));
-  save([...rest, echo]);
+  changed(actCard<{ saved: boolean }>(CoreCard.App, { echo: { op: "note", echo: JSON.stringify(echo) } }).saved);
 }
 
 /**
@@ -113,26 +106,10 @@ export function noteWithdrawalEcho(echo: WithdrawalEcho): void {
  * grace). `nextChangeAt`: the next moment the answer changes by the clock alone.
  */
 export function readShownEchoes(now: number = Date.now()): { echoes: ShownEcho[]; nextChangeAt: number | null } {
-  const all = loadWithdrawalEchoes();
-  const shown: ShownEcho[] = [];
-  const keep: WithdrawalEcho[] = [];
-  let nextChangeAt: number | null = null;
-  const sooner = (t: number | null) => {
-    if (t !== null) nextChangeAt = nextChangeAt === null ? t : Math.min(nextChangeAt, t);
-  };
-  for (const echo of all) {
-    const read = readWithdrawalState(echo.object, echo.id, now);
-    sooner(read.nextChangeAt);
-    if (read.state === "in-delivery" || read.state === "not-delivered") {
-      shown.push({ ...echo, state: read.state, endedTargets: read.endedTargets });
-      keep.push(echo);
-    } else if (read.state === null && now - echo.at < ECHO_GRACE_MS) {
-      keep.push(echo); // not parked yet — no sign, but not gone either
-      sooner(echo.at + ECHO_GRACE_MS);
-    }
-  }
-  if (keep.length !== all.length) save(keep);
-  return { echoes: shown, nextChangeAt };
+  const states = loadWithdrawalEchoes().map((e) => readWithdrawalState(e.object, e.id, now));
+  const r = actCard<{ shown: string; saved: boolean }>(CoreCard.App, { echo: { op: "shown", states: JSON.stringify(states), now } });
+  changed(r.saved);
+  return JSON.parse(r.shown) as { echoes: ShownEcho[]; nextChangeAt: number | null };
 }
 
 /**
@@ -152,8 +129,5 @@ export function withdrawnFreeTaskStandsOn(
   today: string,
   liveListIds?: ReadonlySet<string>,
 ): boolean {
-  if (echo.listId && (!liveListIds || liveListIds.has(echo.listId))) return false;
-  const isToday = day === today;
-  if (echo.recurring) return isToday;
-  return isToday ? (!echo.dueDate || echo.dueDate <= day) : echo.dueDate === day;
+  return queryCard<boolean>(CoreCard.App, { echo: { q: "stands", echo: JSON.stringify(echo), day, today, live: liveListIds ? [...liveListIds] : null } });
 }

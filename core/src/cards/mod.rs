@@ -61,7 +61,7 @@ fn start_cards() -> Vec<Box<dyn JsonFace>> {
         Box::new(app::App::default()),
         Box::new(dashboard::Dashboard::default()),
         Box::new(account::Account::default()),
-        Box::new(people::People),
+        Box::new(people::People::default()),
     ];
     // Card 6 (3901b): not in the MLS module, which compiles this list but
     // registers no card — so that module stays byte for byte.

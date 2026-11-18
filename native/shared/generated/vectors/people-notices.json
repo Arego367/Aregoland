@@ -1,0 +1,2455 @@
+{
+  "about": "notices and echo: the withdrawal echo, the forced AL-ID notices, the contact-added notice (cover 4458, 4458h)",
+  "steps": [
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_withdrawal_echo",
+      "now": 1794992400000,
+      "op": "raw",
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "value": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "now": 1794992400000,
+      "op": "echoLoad",
+      "ret": [],
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      }
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_withdrawal_echo",
+      "now": 1794992400000,
+      "op": "raw",
+      "ret": null,
+      "stores": {
+        "echo": "kaputt",
+        "forced": null,
+        "spaces": null
+      },
+      "value": "kaputt"
+    },
+    {
+      "error": null,
+      "events": [],
+      "now": 1794992400000,
+      "op": "echoLoad",
+      "ret": [],
+      "stores": {
+        "echo": "kaputt",
+        "forced": null,
+        "spaces": null
+      }
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_withdrawal_echo",
+      "now": 1794992400000,
+      "op": "raw",
+      "ret": null,
+      "stores": {
+        "echo": "{}",
+        "forced": null,
+        "spaces": null
+      },
+      "value": "{}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "now": 1794992400000,
+      "op": "echoLoad",
+      "ret": [],
+      "stores": {
+        "echo": "{}",
+        "forced": null,
+        "spaces": null
+      }
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_withdrawal_echo",
+      "now": 1794992400000,
+      "op": "raw",
+      "ret": null,
+      "stores": {
+        "echo": "[null,5,{\"id\":\"x\"},{\"id\":\"a\",\"title\":\"T\",\"at\":1,\"object\":\"event\"},{\"id\":\"b\",\"title\":\"T\",\"at\":\"1\",\"object\":\"task\"},{\"id\":\"c\",\"title\":\"T\",\"at\":2,\"object\":\"other\"},{\"id\":\"d\",\"title\":7,\"at\":2,\"object\":\"task-list\"}]",
+        "forced": null,
+        "spaces": null
+      },
+      "value": "[null,5,{\"id\":\"x\"},{\"id\":\"a\",\"title\":\"T\",\"at\":1,\"object\":\"event\"},{\"id\":\"b\",\"title\":\"T\",\"at\":\"1\",\"object\":\"task\"},{\"id\":\"c\",\"title\":\"T\",\"at\":2,\"object\":\"other\"},{\"id\":\"d\",\"title\":7,\"at\":2,\"object\":\"task-list\"}]"
+    },
+    {
+      "error": null,
+      "events": [],
+      "now": 1794992400000,
+      "op": "echoLoad",
+      "ret": [
+        {
+          "at": 1,
+          "id": "a",
+          "object": "event",
+          "title": "T"
+        }
+      ],
+      "stores": {
+        "echo": "[null,5,{\"id\":\"x\"},{\"id\":\"a\",\"title\":\"T\",\"at\":1,\"object\":\"event\"},{\"id\":\"b\",\"title\":\"T\",\"at\":\"1\",\"object\":\"task\"},{\"id\":\"c\",\"title\":\"T\",\"at\":2,\"object\":\"other\"},{\"id\":\"d\",\"title\":7,\"at\":2,\"object\":\"task-list\"}]",
+        "forced": null,
+        "spaces": null
+      }
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_withdrawal_echo",
+      "now": 1794992400000,
+      "op": "raw",
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "value": null
+    },
+    {
+      "echo": {
+        "at": 1794992400000,
+        "cancel": {
+          "deletedAt": "2026-11-18T09:00:00.000Z",
+          "eventId": "e1",
+          "origin": "deleted"
+        },
+        "date": "2026-11-20",
+        "duration": 60,
+        "id": "e1",
+        "object": "event",
+        "startTime": "10:00",
+        "title": "Fest"
+      },
+      "error": null,
+      "events": [
+        "aregoland-withdrawal-echo-changed",
+        "aregoland-local-store-changed"
+      ],
+      "now": 1794992400000,
+      "op": "echoNote",
+      "ret": null,
+      "stores": {
+        "echo": "[{\"object\":\"event\",\"id\":\"e1\",\"title\":\"Fest\",\"at\":1794992400000,\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"duration\":60,\"cancel\":{\"eventId\":\"e1\",\"origin\":\"deleted\",\"deletedAt\":\"2026-11-18T09:00:00.000Z\"}}]",
+        "forced": null,
+        "spaces": null
+      }
+    },
+    {
+      "echo": {
+        "at": 1794992400000,
+        "id": "t1",
+        "msg": {
+          "taskId": "t1",
+          "type": "task_invite_revoke"
+        },
+        "object": "task",
+        "recurring": false,
+        "title": "Aufgabe"
+      },
+      "error": null,
+      "events": [
+        "aregoland-withdrawal-echo-changed",
+        "aregoland-local-store-changed"
+      ],
+      "now": 1794992400000,
+      "op": "echoNote",
+      "ret": null,
+      "stores": {
+        "echo": "[{\"object\":\"event\",\"id\":\"e1\",\"title\":\"Fest\",\"at\":1794992400000,\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"duration\":60,\"cancel\":{\"eventId\":\"e1\",\"origin\":\"deleted\",\"deletedAt\":\"2026-11-18T09:00:00.000Z\"}},{\"object\":\"task\",\"id\":\"t1\",\"title\":\"Aufgabe\",\"at\":1794992400000,\"recurring\":false,\"msg\":{\"type\":\"task_invite_revoke\",\"taskId\":\"t1\"}}]",
+        "forced": null,
+        "spaces": null
+      }
+    },
+    {
+      "echo": {
+        "at": 1794992280000,
+        "id": "l1",
+        "msg": {
+          "listId": "l1",
+          "type": "task_list_invite_revoke"
+        },
+        "object": "task-list",
+        "title": "Liste"
+      },
+      "error": null,
+      "events": [
+        "aregoland-withdrawal-echo-changed",
+        "aregoland-local-store-changed"
+      ],
+      "now": 1794992400000,
+      "op": "echoNote",
+      "ret": null,
+      "stores": {
+        "echo": "[{\"object\":\"event\",\"id\":\"e1\",\"title\":\"Fest\",\"at\":1794992400000,\"date\":\"2026-11-20\",\"startTime\":\"10:00\",\"duration\":60,\"cancel\":{\"eventId\":\"e1\",\"origin\":\"deleted\",\"deletedAt\":\"2026-11-18T09:00:00.000Z\"}},{\"object\":\"task\",\"id\":\"t1\",\"title\":\"Aufgabe\",\"at\":1794992400000,\"recurring\":false,\"msg\":{\"type\":\"task_invite_revoke\",\"taskId\":\"t1\"}},{\"object\":\"task-list\",\"id\":\"l1\",\"title\":\"Liste\",\"at\":1794992280000,\"msg\":{\"type\":\"task_list_invite_revoke\",\"listId\":\"l1\"}}]",
+        "forced": null,
+        "spaces": null
+      }
+    },
+    {
+      "echo": {
+        "at": 1794992400000,
+        "cancel": {
+          "deletedAt": "2026-11-18T09:00:00.000Z",
+          "eventId": "e1",
+          "origin": "deleted"
+        },
+        "date": "2026-11-21",
+        "duration": 30,
+        "id": "e1",
+        "object": "event",
+        "startTime": "11:00",
+        "title": "Fest (neu)"
+      },
+      "error": null,
+      "events": [
+        "aregoland-withdrawal-echo-changed",
+        "aregoland-local-store-changed"
+      ],
+      "now": 1794992400000,
+      "op": "echoNote",
+      "ret": null,
+      "stores": {
+        "echo": "[{\"object\":\"task\",\"id\":\"t1\",\"title\":\"Aufgabe\",\"at\":1794992400000,\"recurring\":false,\"msg\":{\"type\":\"task_invite_revoke\",\"taskId\":\"t1\"}},{\"object\":\"task-list\",\"id\":\"l1\",\"title\":\"Liste\",\"at\":1794992280000,\"msg\":{\"type\":\"task_list_invite_revoke\",\"listId\":\"l1\"}},{\"object\":\"event\",\"id\":\"e1\",\"title\":\"Fest (neu)\",\"at\":1794992400000,\"date\":\"2026-11-21\",\"startTime\":\"11:00\",\"duration\":30,\"cancel\":{\"eventId\":\"e1\",\"origin\":\"deleted\",\"deletedAt\":\"2026-11-18T09:00:00.000Z\"}}]",
+        "forced": null,
+        "spaces": null
+      }
+    },
+    {
+      "echo": {
+        "at": 1794992400000,
+        "id": "e1",
+        "msg": {
+          "taskId": "e1",
+          "type": "task_invite_revoke"
+        },
+        "object": "task",
+        "recurring": true,
+        "title": "Gleiche Id, andere Art"
+      },
+      "error": null,
+      "events": [
+        "aregoland-withdrawal-echo-changed",
+        "aregoland-local-store-changed"
+      ],
+      "now": 1794992400000,
+      "op": "echoNote",
+      "ret": null,
+      "stores": {
+        "echo": "[{\"object\":\"task\",\"id\":\"t1\",\"title\":\"Aufgabe\",\"at\":1794992400000,\"recurring\":false,\"msg\":{\"type\":\"task_invite_revoke\",\"taskId\":\"t1\"}},{\"object\":\"task-list\",\"id\":\"l1\",\"title\":\"Liste\",\"at\":1794992280000,\"msg\":{\"type\":\"task_list_invite_revoke\",\"listId\":\"l1\"}},{\"object\":\"event\",\"id\":\"e1\",\"title\":\"Fest (neu)\",\"at\":1794992400000,\"date\":\"2026-11-21\",\"startTime\":\"11:00\",\"duration\":30,\"cancel\":{\"eventId\":\"e1\",\"origin\":\"deleted\",\"deletedAt\":\"2026-11-18T09:00:00.000Z\"}},{\"object\":\"task\",\"id\":\"e1\",\"title\":\"Gleiche Id, andere Art\",\"at\":1794992400000,\"recurring\":true,\"msg\":{\"type\":\"task_invite_revoke\",\"taskId\":\"e1\"}}]",
+        "forced": null,
+        "spaces": null
+      }
+    },
+    {
+      "error": null,
+      "events": [
+        "aregoland-delivery-queue-changed",
+        "aregoland-local-store-changed"
+      ],
+      "label": "the cancellation of e1 is on its way",
+      "now": 1794992400000,
+      "op": "enqueue",
+      "ret": true,
+      "stores": {
+        "echo": "[{\"object\":\"task\",\"id\":\"t1\",\"title\":\"Aufgabe\",\"at\":1794992400000,\"recurring\":false,\"msg\":{\"type\":\"task_invite_revoke\",\"taskId\":\"t1\"}},{\"object\":\"task-list\",\"id\":\"l1\",\"title\":\"Liste\",\"at\":1794992280000,\"msg\":{\"type\":\"task_list_invite_revoke\",\"listId\":\"l1\"}},{\"object\":\"event\",\"id\":\"e1\",\"title\":\"Fest (neu)\",\"at\":1794992400000,\"date\":\"2026-11-21\",\"startTime\":\"11:00\",\"duration\":30,\"cancel\":{\"eventId\":\"e1\",\"origin\":\"deleted\",\"deletedAt\":\"2026-11-18T09:00:00.000Z\"}},{\"object\":\"task\",\"id\":\"e1\",\"title\":\"Gleiche Id, andere Art\",\"at\":1794992400000,\"recurring\":true,\"msg\":{\"type\":\"task_invite_revoke\",\"taskId\":\"e1\"}}]",
+        "forced": null,
+        "spaces": null
+      }
+    },
+    {
+      "error": null,
+      "events": [
+        "aregoland-withdrawal-echo-changed",
+        "aregoland-local-store-changed"
+      ],
+      "facts": {
+        "states": [
+          {
+            "endedTargets": [],
+            "nextChangeAt": null,
+            "recipients": 0,
+            "state": null
+          },
+          {
+            "endedTargets": [],
+            "nextChangeAt": null,
+            "recipients": 0,
+            "state": null
+          },
+          {
+            "endedTargets": [],
+            "nextChangeAt": 1795597200000,
+            "recipients": 0,
+            "state": "in-delivery"
+          },
+          {
+            "endedTargets": [],
+            "nextChangeAt": null,
+            "recipients": 0,
+            "state": null
+          }
+        ]
+      },
+      "label": "e1 in delivery, t1 within the grace, l1 past it",
+      "now": 1794992400000,
+      "op": "echoShown",
+      "ret": {
+        "echoes": [
+          {
+            "at": 1794992400000,
+            "cancel": {
+              "deletedAt": "2026-11-18T09:00:00.000Z",
+              "eventId": "e1",
+              "origin": "deleted"
+            },
+            "date": "2026-11-21",
+            "duration": 30,
+            "endedTargets": [],
+            "id": "e1",
+            "object": "event",
+            "startTime": "11:00",
+            "state": "in-delivery",
+            "title": "Fest (neu)"
+          }
+        ],
+        "nextChangeAt": 1794992460000
+      },
+      "stores": {
+        "echo": "[{\"object\":\"task\",\"id\":\"t1\",\"title\":\"Aufgabe\",\"at\":1794992400000,\"recurring\":false,\"msg\":{\"type\":\"task_invite_revoke\",\"taskId\":\"t1\"}},{\"object\":\"event\",\"id\":\"e1\",\"title\":\"Fest (neu)\",\"at\":1794992400000,\"date\":\"2026-11-21\",\"startTime\":\"11:00\",\"duration\":30,\"cancel\":{\"eventId\":\"e1\",\"origin\":\"deleted\",\"deletedAt\":\"2026-11-18T09:00:00.000Z\"}},{\"object\":\"task\",\"id\":\"e1\",\"title\":\"Gleiche Id, andere Art\",\"at\":1794992400000,\"recurring\":true,\"msg\":{\"type\":\"task_invite_revoke\",\"taskId\":\"e1\"}}]",
+        "forced": null,
+        "spaces": null
+      }
+    },
+    {
+      "error": null,
+      "events": [],
+      "ms": 30000,
+      "now": 1794992430000,
+      "op": "clock",
+      "ret": null,
+      "stores": {
+        "echo": "[{\"object\":\"task\",\"id\":\"t1\",\"title\":\"Aufgabe\",\"at\":1794992400000,\"recurring\":false,\"msg\":{\"type\":\"task_invite_revoke\",\"taskId\":\"t1\"}},{\"object\":\"event\",\"id\":\"e1\",\"title\":\"Fest (neu)\",\"at\":1794992400000,\"date\":\"2026-11-21\",\"startTime\":\"11:00\",\"duration\":30,\"cancel\":{\"eventId\":\"e1\",\"origin\":\"deleted\",\"deletedAt\":\"2026-11-18T09:00:00.000Z\"}},{\"object\":\"task\",\"id\":\"e1\",\"title\":\"Gleiche Id, andere Art\",\"at\":1794992400000,\"recurring\":true,\"msg\":{\"type\":\"task_invite_revoke\",\"taskId\":\"e1\"}}]",
+        "forced": null,
+        "spaces": null
+      }
+    },
+    {
+      "error": null,
+      "events": [],
+      "facts": {
+        "states": [
+          {
+            "endedTargets": [],
+            "nextChangeAt": null,
+            "recipients": 0,
+            "state": null
+          },
+          {
+            "endedTargets": [],
+            "nextChangeAt": 1795597200000,
+            "recipients": 0,
+            "state": "in-delivery"
+          },
+          {
+            "endedTargets": [],
+            "nextChangeAt": null,
+            "recipients": 0,
+            "state": null
+          }
+        ]
+      },
+      "label": "half a minute later",
+      "now": 1794992430000,
+      "op": "echoShown",
+      "ret": {
+        "echoes": [
+          {
+            "at": 1794992400000,
+            "cancel": {
+              "deletedAt": "2026-11-18T09:00:00.000Z",
+              "eventId": "e1",
+              "origin": "deleted"
+            },
+            "date": "2026-11-21",
+            "duration": 30,
+            "endedTargets": [],
+            "id": "e1",
+            "object": "event",
+            "startTime": "11:00",
+            "state": "in-delivery",
+            "title": "Fest (neu)"
+          }
+        ],
+        "nextChangeAt": 1794992460000
+      },
+      "stores": {
+        "echo": "[{\"object\":\"task\",\"id\":\"t1\",\"title\":\"Aufgabe\",\"at\":1794992400000,\"recurring\":false,\"msg\":{\"type\":\"task_invite_revoke\",\"taskId\":\"t1\"}},{\"object\":\"event\",\"id\":\"e1\",\"title\":\"Fest (neu)\",\"at\":1794992400000,\"date\":\"2026-11-21\",\"startTime\":\"11:00\",\"duration\":30,\"cancel\":{\"eventId\":\"e1\",\"origin\":\"deleted\",\"deletedAt\":\"2026-11-18T09:00:00.000Z\"}},{\"object\":\"task\",\"id\":\"e1\",\"title\":\"Gleiche Id, andere Art\",\"at\":1794992400000,\"recurring\":true,\"msg\":{\"type\":\"task_invite_revoke\",\"taskId\":\"e1\"}}]",
+        "forced": null,
+        "spaces": null
+      }
+    },
+    {
+      "error": null,
+      "events": [],
+      "ms": 40000,
+      "now": 1794992470000,
+      "op": "clock",
+      "ret": null,
+      "stores": {
+        "echo": "[{\"object\":\"task\",\"id\":\"t1\",\"title\":\"Aufgabe\",\"at\":1794992400000,\"recurring\":false,\"msg\":{\"type\":\"task_invite_revoke\",\"taskId\":\"t1\"}},{\"object\":\"event\",\"id\":\"e1\",\"title\":\"Fest (neu)\",\"at\":1794992400000,\"date\":\"2026-11-21\",\"startTime\":\"11:00\",\"duration\":30,\"cancel\":{\"eventId\":\"e1\",\"origin\":\"deleted\",\"deletedAt\":\"2026-11-18T09:00:00.000Z\"}},{\"object\":\"task\",\"id\":\"e1\",\"title\":\"Gleiche Id, andere Art\",\"at\":1794992400000,\"recurring\":true,\"msg\":{\"type\":\"task_invite_revoke\",\"taskId\":\"e1\"}}]",
+        "forced": null,
+        "spaces": null
+      }
+    },
+    {
+      "error": null,
+      "events": [
+        "aregoland-withdrawal-echo-changed",
+        "aregoland-local-store-changed"
+      ],
+      "facts": {
+        "states": [
+          {
+            "endedTargets": [],
+            "nextChangeAt": null,
+            "recipients": 0,
+            "state": null
+          },
+          {
+            "endedTargets": [],
+            "nextChangeAt": 1795597200000,
+            "recipients": 0,
+            "state": "in-delivery"
+          },
+          {
+            "endedTargets": [],
+            "nextChangeAt": null,
+            "recipients": 0,
+            "state": null
+          }
+        ]
+      },
+      "label": "the grace ran out",
+      "now": 1794992470000,
+      "op": "echoShown",
+      "ret": {
+        "echoes": [
+          {
+            "at": 1794992400000,
+            "cancel": {
+              "deletedAt": "2026-11-18T09:00:00.000Z",
+              "eventId": "e1",
+              "origin": "deleted"
+            },
+            "date": "2026-11-21",
+            "duration": 30,
+            "endedTargets": [],
+            "id": "e1",
+            "object": "event",
+            "startTime": "11:00",
+            "state": "in-delivery",
+            "title": "Fest (neu)"
+          }
+        ],
+        "nextChangeAt": 1795597200000
+      },
+      "stores": {
+        "echo": "[{\"object\":\"event\",\"id\":\"e1\",\"title\":\"Fest (neu)\",\"at\":1794992400000,\"date\":\"2026-11-21\",\"startTime\":\"11:00\",\"duration\":30,\"cancel\":{\"eventId\":\"e1\",\"origin\":\"deleted\",\"deletedAt\":\"2026-11-18T09:00:00.000Z\"}}]",
+        "forced": null,
+        "spaces": null
+      }
+    },
+    {
+      "error": null,
+      "events": [],
+      "now": 1794992470000,
+      "op": "echoLoad",
+      "ret": [
+        {
+          "at": 1794992400000,
+          "cancel": {
+            "deletedAt": "2026-11-18T09:00:00.000Z",
+            "eventId": "e1",
+            "origin": "deleted"
+          },
+          "date": "2026-11-21",
+          "duration": 30,
+          "id": "e1",
+          "object": "event",
+          "startTime": "11:00",
+          "title": "Fest (neu)"
+        }
+      ],
+      "stores": {
+        "echo": "[{\"object\":\"event\",\"id\":\"e1\",\"title\":\"Fest (neu)\",\"at\":1794992400000,\"date\":\"2026-11-21\",\"startTime\":\"11:00\",\"duration\":30,\"cancel\":{\"eventId\":\"e1\",\"origin\":\"deleted\",\"deletedAt\":\"2026-11-18T09:00:00.000Z\"}}]",
+        "forced": null,
+        "spaces": null
+      }
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_withdrawal_echo",
+      "now": 1794992470000,
+      "op": "raw",
+      "ret": null,
+      "stores": {
+        "echo": "kaputt",
+        "forced": null,
+        "spaces": null
+      },
+      "value": "kaputt"
+    },
+    {
+      "error": null,
+      "events": [],
+      "facts": {
+        "states": []
+      },
+      "label": "a broken store",
+      "now": 1794992470000,
+      "op": "echoShown",
+      "ret": {
+        "echoes": [],
+        "nextChangeAt": null
+      },
+      "stores": {
+        "echo": "kaputt",
+        "forced": null,
+        "spaces": null
+      }
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_withdrawal_echo",
+      "now": 1794992470000,
+      "op": "raw",
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "value": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "facts": {
+        "states": []
+      },
+      "label": "nothing stored",
+      "now": 1794992470000,
+      "op": "echoShown",
+      "ret": {
+        "echoes": [],
+        "nextChangeAt": null
+      },
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      }
+    },
+    {
+      "day": "2026-11-18",
+      "echo": {
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": null,
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": true,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-18",
+      "echo": {
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": [
+        "L1"
+      ],
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": true,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-20",
+      "echo": {
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": null,
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-20",
+      "echo": {
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": [
+        "L1"
+      ],
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-17",
+      "echo": {
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": null,
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-17",
+      "echo": {
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": [
+        "L1"
+      ],
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-18",
+      "echo": {
+        "dueDate": "2026-11-17",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": null,
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": true,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-18",
+      "echo": {
+        "dueDate": "2026-11-17",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": [
+        "L1"
+      ],
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": true,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-20",
+      "echo": {
+        "dueDate": "2026-11-17",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": null,
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-20",
+      "echo": {
+        "dueDate": "2026-11-17",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": [
+        "L1"
+      ],
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-17",
+      "echo": {
+        "dueDate": "2026-11-17",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": null,
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": true,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-17",
+      "echo": {
+        "dueDate": "2026-11-17",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": [
+        "L1"
+      ],
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": true,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-18",
+      "echo": {
+        "dueDate": "2026-11-18",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": null,
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": true,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-18",
+      "echo": {
+        "dueDate": "2026-11-18",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": [
+        "L1"
+      ],
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": true,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-20",
+      "echo": {
+        "dueDate": "2026-11-18",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": null,
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-20",
+      "echo": {
+        "dueDate": "2026-11-18",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": [
+        "L1"
+      ],
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-17",
+      "echo": {
+        "dueDate": "2026-11-18",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": null,
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-17",
+      "echo": {
+        "dueDate": "2026-11-18",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": [
+        "L1"
+      ],
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-18",
+      "echo": {
+        "dueDate": "2026-11-20",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": null,
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-18",
+      "echo": {
+        "dueDate": "2026-11-20",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": [
+        "L1"
+      ],
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-20",
+      "echo": {
+        "dueDate": "2026-11-20",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": null,
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": true,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-20",
+      "echo": {
+        "dueDate": "2026-11-20",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": [
+        "L1"
+      ],
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": true,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-17",
+      "echo": {
+        "dueDate": "2026-11-20",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": null,
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-17",
+      "echo": {
+        "dueDate": "2026-11-20",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": [
+        "L1"
+      ],
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-18",
+      "echo": {
+        "recurring": true
+      },
+      "error": null,
+      "events": [],
+      "live": null,
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": true,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-18",
+      "echo": {
+        "recurring": true
+      },
+      "error": null,
+      "events": [],
+      "live": [
+        "L1"
+      ],
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": true,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-20",
+      "echo": {
+        "recurring": true
+      },
+      "error": null,
+      "events": [],
+      "live": null,
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-20",
+      "echo": {
+        "recurring": true
+      },
+      "error": null,
+      "events": [],
+      "live": [
+        "L1"
+      ],
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-17",
+      "echo": {
+        "recurring": true
+      },
+      "error": null,
+      "events": [],
+      "live": null,
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-17",
+      "echo": {
+        "recurring": true
+      },
+      "error": null,
+      "events": [],
+      "live": [
+        "L1"
+      ],
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-18",
+      "echo": {
+        "listId": "L1",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": null,
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-18",
+      "echo": {
+        "listId": "L1",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": [
+        "L1"
+      ],
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-20",
+      "echo": {
+        "listId": "L1",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": null,
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-20",
+      "echo": {
+        "listId": "L1",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": [
+        "L1"
+      ],
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-17",
+      "echo": {
+        "listId": "L1",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": null,
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-17",
+      "echo": {
+        "listId": "L1",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": [
+        "L1"
+      ],
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-18",
+      "echo": {
+        "dueDate": "2026-11-20",
+        "listId": "L2",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": null,
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-18",
+      "echo": {
+        "dueDate": "2026-11-20",
+        "listId": "L2",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": [
+        "L1"
+      ],
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-20",
+      "echo": {
+        "dueDate": "2026-11-20",
+        "listId": "L2",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": null,
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-20",
+      "echo": {
+        "dueDate": "2026-11-20",
+        "listId": "L2",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": [
+        "L1"
+      ],
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": true,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-17",
+      "echo": {
+        "dueDate": "2026-11-20",
+        "listId": "L2",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": null,
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "day": "2026-11-17",
+      "echo": {
+        "dueDate": "2026-11-20",
+        "listId": "L2",
+        "recurring": false
+      },
+      "error": null,
+      "events": [],
+      "live": [
+        "L1"
+      ],
+      "now": 1794992470000,
+      "op": "stands",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "nothing",
+      "now": 1794992470000,
+      "op": "forcedPending",
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      }
+    },
+    {
+      "alId": null,
+      "error": null,
+      "events": [],
+      "label": "refused",
+      "now": 1794992470000,
+      "op": "forcedNote",
+      "raw": null,
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      }
+    },
+    {
+      "alId": null,
+      "error": null,
+      "events": [],
+      "label": "refused",
+      "now": 1794992470000,
+      "op": "forcedNote",
+      "raw": "x",
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      }
+    },
+    {
+      "alId": null,
+      "error": null,
+      "events": [],
+      "label": "refused",
+      "now": 1794992470000,
+      "op": "forcedNote",
+      "raw": {},
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      }
+    },
+    {
+      "alId": null,
+      "error": null,
+      "events": [],
+      "label": "refused",
+      "now": 1794992470000,
+      "op": "forcedNote",
+      "raw": {
+        "at": "x",
+        "word": ""
+      },
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      }
+    },
+    {
+      "alId": null,
+      "error": null,
+      "events": [],
+      "label": "refused",
+      "now": 1794992470000,
+      "op": "forcedNote",
+      "raw": {
+        "word": "FUCK"
+      },
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      }
+    },
+    {
+      "alId": null,
+      "error": null,
+      "events": [],
+      "label": "refused",
+      "now": 1794992470000,
+      "op": "forcedNote",
+      "raw": {
+        "at": "2026-11-18T08:00:00.000Z",
+        "word": 5
+      },
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      }
+    },
+    {
+      "alId": null,
+      "error": null,
+      "events": [],
+      "label": "refused",
+      "now": 1794992470000,
+      "op": "forcedNote",
+      "raw": {
+        "at": "",
+        "word": "FUCK"
+      },
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": null,
+        "spaces": null
+      }
+    },
+    {
+      "alId": "AL-NEU1",
+      "error": null,
+      "events": [
+        "aregoland-al-id-forced",
+        "aregoland-local-store-changed"
+      ],
+      "label": "a blocked word",
+      "now": 1794992470000,
+      "op": "forcedNote",
+      "raw": {
+        "at": "2026-11-18T08:00:00.000Z",
+        "extra": 1,
+        "lang": "en",
+        "meaning": "ein Schimpfwort",
+        "note": 7,
+        "word": "FUCK"
+      },
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": "{\"word\":\"FUCK\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"lang\":\"en\",\"meaning\":\"ein Schimpfwort\",\"alId\":\"AL-NEU1\",\"seen\":false}",
+        "spaces": null
+      }
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "it is pending",
+      "now": 1794992470000,
+      "op": "forcedPending",
+      "ret": {
+        "alId": "AL-NEU1",
+        "at": "2026-11-18T08:00:00.000Z",
+        "kind": "blocked",
+        "lang": "en",
+        "meaning": "ein Schimpfwort",
+        "seen": false,
+        "word": "FUCK"
+      },
+      "stores": {
+        "echo": null,
+        "forced": "{\"word\":\"FUCK\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"lang\":\"en\",\"meaning\":\"ein Schimpfwort\",\"alId\":\"AL-NEU1\",\"seen\":false}",
+        "spaces": null
+      }
+    },
+    {
+      "alId": "AL-NEU2",
+      "error": null,
+      "events": [
+        "aregoland-al-id-forced",
+        "aregoland-local-store-changed"
+      ],
+      "label": "the same again keeps it pending",
+      "now": 1794992470000,
+      "op": "forcedNote",
+      "raw": {
+        "at": "2026-11-18T08:00:00.000Z",
+        "lang": "en",
+        "word": "FUCK"
+      },
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": "{\"word\":\"FUCK\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"lang\":\"en\",\"alId\":\"AL-NEU2\",\"seen\":false}",
+        "spaces": null
+      }
+    },
+    {
+      "error": null,
+      "events": [
+        "aregoland-local-store-changed"
+      ],
+      "now": 1794992470000,
+      "op": "forcedDismiss",
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": "{\"word\":\"FUCK\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"lang\":\"en\",\"alId\":\"AL-NEU2\",\"seen\":true}",
+        "spaces": null
+      }
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "dismissed",
+      "now": 1794992470000,
+      "op": "forcedPending",
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": "{\"word\":\"FUCK\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"lang\":\"en\",\"alId\":\"AL-NEU2\",\"seen\":true}",
+        "spaces": null
+      }
+    },
+    {
+      "alId": null,
+      "error": null,
+      "events": [
+        "aregoland-local-store-changed"
+      ],
+      "label": "the same after dismissing: no event, stays seen",
+      "now": 1794992470000,
+      "op": "forcedNote",
+      "raw": {
+        "at": "2026-11-18T08:00:00.000Z",
+        "kind": "reserved",
+        "word": "FUCK"
+      },
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": "{\"word\":\"FUCK\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"reserved\",\"seen\":true}",
+        "spaces": null
+      }
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "still dismissed",
+      "now": 1794992470000,
+      "op": "forcedPending",
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": "{\"word\":\"FUCK\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"reserved\",\"seen\":true}",
+        "spaces": null
+      }
+    },
+    {
+      "alId": "AL-NEU3",
+      "error": null,
+      "events": [
+        "aregoland-al-id-forced",
+        "aregoland-local-store-changed"
+      ],
+      "label": "a new one",
+      "now": 1794992470000,
+      "op": "forcedNote",
+      "raw": {
+        "at": "2026-11-19T08:00:00.000Z",
+        "kind": "reserved",
+        "lang": "",
+        "note": "geschützt",
+        "word": "AREGO"
+      },
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": "{\"word\":\"AREGO\",\"at\":\"2026-11-19T08:00:00.000Z\",\"kind\":\"reserved\",\"note\":\"geschützt\",\"alId\":\"AL-NEU3\",\"seen\":false}",
+        "spaces": null
+      }
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "the new one",
+      "now": 1794992470000,
+      "op": "forcedPending",
+      "ret": {
+        "alId": "AL-NEU3",
+        "at": "2026-11-19T08:00:00.000Z",
+        "kind": "reserved",
+        "note": "geschützt",
+        "seen": false,
+        "word": "AREGO"
+      },
+      "stores": {
+        "echo": null,
+        "forced": "{\"word\":\"AREGO\",\"at\":\"2026-11-19T08:00:00.000Z\",\"kind\":\"reserved\",\"note\":\"geschützt\",\"alId\":\"AL-NEU3\",\"seen\":false}",
+        "spaces": null
+      }
+    },
+    {
+      "alId": null,
+      "error": null,
+      "events": [
+        "aregoland-al-id-forced",
+        "aregoland-local-store-changed"
+      ],
+      "label": "assigned is no account kind",
+      "now": 1794992470000,
+      "op": "forcedNote",
+      "raw": {
+        "at": "2026-11-20T08:00:00.000Z",
+        "kind": "assigned",
+        "word": "X"
+      },
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": "{\"word\":\"X\",\"at\":\"2026-11-20T08:00:00.000Z\",\"kind\":\"blocked\",\"seen\":false}",
+        "spaces": null
+      }
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_al_id_forced",
+      "now": 1794992470000,
+      "op": "raw",
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": "{\"at\":\"x\"}",
+        "spaces": null
+      },
+      "value": "{\"at\":\"x\"}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "a stored one without a word",
+      "now": 1794992470000,
+      "op": "forcedPending",
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": "{\"at\":\"x\"}",
+        "spaces": null
+      }
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "nothing readable to dismiss",
+      "now": 1794992470000,
+      "op": "forcedDismiss",
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": "{\"at\":\"x\"}",
+        "spaces": null
+      }
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_al_id_forced",
+      "now": 1794992470000,
+      "op": "raw",
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": null
+      },
+      "value": "kaputt"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "a broken store",
+      "now": 1794992470000,
+      "op": "forcedPending",
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": null
+      }
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "nothing",
+      "now": 1794992470000,
+      "op": "spacePending",
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": null
+      }
+    },
+    {
+      "alId": null,
+      "error": null,
+      "events": [],
+      "label": "no house",
+      "name": "Haus",
+      "now": 1794992470000,
+      "op": "spaceNote",
+      "raw": {
+        "at": "a",
+        "word": "X"
+      },
+      "ret": null,
+      "spaceId": "",
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": null
+      }
+    },
+    {
+      "alId": null,
+      "error": null,
+      "events": [],
+      "label": "no word",
+      "name": "Haus",
+      "now": 1794992470000,
+      "op": "spaceNote",
+      "raw": {
+        "at": "2026-11-18T08:00:00.000Z"
+      },
+      "ret": null,
+      "spaceId": "S1",
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": null
+      }
+    },
+    {
+      "alId": "AL-H-1",
+      "error": null,
+      "events": [
+        "aregoland-space-al-id-forced",
+        "aregoland-local-store-changed"
+      ],
+      "label": "assigned needs no word",
+      "name": "Schule",
+      "now": 1794992470000,
+      "op": "spaceNote",
+      "raw": {
+        "at": "2026-11-18T08:00:00.000Z",
+        "kind": "assigned"
+      },
+      "ret": null,
+      "spaceId": "S1",
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S1\":{\"spaceId\":\"S1\",\"spaceName\":\"Schule\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"assigned\",\"alId\":\"AL-H-1\",\"seen\":false}}"
+      }
+    },
+    {
+      "alId": null,
+      "error": null,
+      "events": [
+        "aregoland-space-al-id-forced",
+        "aregoland-local-store-changed"
+      ],
+      "label": "a blocked word for S2",
+      "name": null,
+      "now": 1794992470000,
+      "op": "spaceNote",
+      "raw": {
+        "at": "2026-11-18T08:00:00.000Z",
+        "meaning": "m",
+        "note": "",
+        "word": "FUCK"
+      },
+      "ret": null,
+      "spaceId": "S2",
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S1\":{\"spaceId\":\"S1\",\"spaceName\":\"Schule\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"assigned\",\"alId\":\"AL-H-1\",\"seen\":false},\"S2\":{\"spaceId\":\"S2\",\"word\":\"FUCK\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"meaning\":\"m\",\"seen\":false}}"
+      }
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "the first pending",
+      "now": 1794992470000,
+      "op": "spacePending",
+      "ret": {
+        "alId": "AL-H-1",
+        "at": "2026-11-18T08:00:00.000Z",
+        "kind": "assigned",
+        "seen": false,
+        "spaceId": "S1",
+        "spaceName": "Schule"
+      },
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S1\":{\"spaceId\":\"S1\",\"spaceName\":\"Schule\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"assigned\",\"alId\":\"AL-H-1\",\"seen\":false},\"S2\":{\"spaceId\":\"S2\",\"word\":\"FUCK\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"meaning\":\"m\",\"seen\":false}}"
+      }
+    },
+    {
+      "error": null,
+      "events": [
+        "aregoland-local-store-changed"
+      ],
+      "now": 1794992470000,
+      "op": "spaceDismiss",
+      "ret": null,
+      "spaceId": "S1",
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S1\":{\"spaceId\":\"S1\",\"spaceName\":\"Schule\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"assigned\",\"alId\":\"AL-H-1\",\"seen\":true},\"S2\":{\"spaceId\":\"S2\",\"word\":\"FUCK\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"meaning\":\"m\",\"seen\":false}}"
+      }
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "the second after the first",
+      "now": 1794992470000,
+      "op": "spacePending",
+      "ret": {
+        "at": "2026-11-18T08:00:00.000Z",
+        "kind": "blocked",
+        "meaning": "m",
+        "seen": false,
+        "spaceId": "S2",
+        "word": "FUCK"
+      },
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S1\":{\"spaceId\":\"S1\",\"spaceName\":\"Schule\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"assigned\",\"alId\":\"AL-H-1\",\"seen\":true},\"S2\":{\"spaceId\":\"S2\",\"word\":\"FUCK\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"meaning\":\"m\",\"seen\":false}}"
+      }
+    },
+    {
+      "alId": "AL-H-2",
+      "error": null,
+      "events": [
+        "aregoland-local-store-changed"
+      ],
+      "label": "S1 again: no event, stays seen",
+      "name": "Schule neu",
+      "now": 1794992470000,
+      "op": "spaceNote",
+      "raw": {
+        "at": "2026-11-18T08:00:00.000Z",
+        "kind": "assigned"
+      },
+      "ret": null,
+      "spaceId": "S1",
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S1\":{\"spaceId\":\"S1\",\"spaceName\":\"Schule neu\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"assigned\",\"alId\":\"AL-H-2\",\"seen\":true},\"S2\":{\"spaceId\":\"S2\",\"word\":\"FUCK\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"meaning\":\"m\",\"seen\":false}}"
+      }
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "unknown house",
+      "now": 1794992470000,
+      "op": "spaceDismiss",
+      "ret": null,
+      "spaceId": "S9",
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S1\":{\"spaceId\":\"S1\",\"spaceName\":\"Schule neu\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"assigned\",\"alId\":\"AL-H-2\",\"seen\":true},\"S2\":{\"spaceId\":\"S2\",\"word\":\"FUCK\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"meaning\":\"m\",\"seen\":false}}"
+      }
+    },
+    {
+      "error": null,
+      "events": [
+        "aregoland-local-store-changed"
+      ],
+      "now": 1794992470000,
+      "op": "spaceForget",
+      "ret": null,
+      "spaceId": "S2",
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S1\":{\"spaceId\":\"S1\",\"spaceName\":\"Schule neu\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"assigned\",\"alId\":\"AL-H-2\",\"seen\":true}}"
+      }
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "unknown",
+      "now": 1794992470000,
+      "op": "spaceForget",
+      "ret": null,
+      "spaceId": "S9",
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S1\":{\"spaceId\":\"S1\",\"spaceName\":\"Schule neu\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"assigned\",\"alId\":\"AL-H-2\",\"seen\":true}}"
+      }
+    },
+    {
+      "error": null,
+      "events": [
+        "aregoland-local-store-changed"
+      ],
+      "label": "a prototype name",
+      "now": 1794992470000,
+      "op": "spaceForget",
+      "ret": null,
+      "spaceId": "toString",
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S1\":{\"spaceId\":\"S1\",\"spaceName\":\"Schule neu\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"assigned\",\"alId\":\"AL-H-2\",\"seen\":true}}"
+      }
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "empty",
+      "now": 1794992470000,
+      "op": "spaceForget",
+      "ret": null,
+      "spaceId": "",
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S1\":{\"spaceId\":\"S1\",\"spaceName\":\"Schule neu\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"assigned\",\"alId\":\"AL-H-2\",\"seen\":true}}"
+      }
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "only S1, seen",
+      "now": 1794992470000,
+      "op": "spacePending",
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S1\":{\"spaceId\":\"S1\",\"spaceName\":\"Schule neu\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"assigned\",\"alId\":\"AL-H-2\",\"seen\":true}}"
+      }
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_space_al_id_forced",
+      "now": 1794992470000,
+      "op": "raw",
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "[1]"
+      },
+      "value": "[1]"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "a list is no store",
+      "now": 1794992470000,
+      "op": "spacePending",
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "[1]"
+      }
+    },
+    {
+      "alId": null,
+      "error": null,
+      "events": [
+        "aregoland-space-al-id-forced",
+        "aregoland-local-store-changed"
+      ],
+      "label": "over a broken store",
+      "name": "Neu",
+      "now": 1794992470000,
+      "op": "spaceNote",
+      "raw": {
+        "at": "2026-11-18T08:00:00.000Z",
+        "word": "W"
+      },
+      "ret": null,
+      "spaceId": "S3",
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S3\":{\"spaceId\":\"S3\",\"spaceName\":\"Neu\",\"word\":\"W\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"seen\":false}}"
+      }
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_identity",
+      "now": 1794992470000,
+      "op": "raw",
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S3\":{\"spaceId\":\"S3\",\"spaceName\":\"Neu\",\"word\":\"W\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"seen\":false}}"
+      },
+      "value": "{\"deviceId\":\"ME\",\"displayName\":\"Ich\",\"publicKeyJwk\":{},\"privateKeyJwk\":{},\"is_child\":false,\"guardians\":[]}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_contacts",
+      "now": 1794992470000,
+      "op": "raw",
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S3\":{\"spaceId\":\"S3\",\"spaceName\":\"Neu\",\"word\":\"W\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"seen\":false}}"
+      },
+      "value": "[{\"deviceId\":\"A1\",\"displayName\":\"Anna\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-11-01T08:00:00.000Z\"}]"
+    },
+    {
+      "deviceId": "",
+      "error": null,
+      "events": [],
+      "facts": {
+        "identity": false,
+        "identityDevice": false,
+        "known": false,
+        "roster": []
+      },
+      "now": 1794992470000,
+      "op": "ownPeer",
+      "ret": true,
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S3\":{\"spaceId\":\"S3\",\"spaceName\":\"Neu\",\"word\":\"W\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"seen\":false}}"
+      }
+    },
+    {
+      "deviceId": "ME",
+      "error": null,
+      "events": [],
+      "facts": {
+        "identity": true,
+        "identityDevice": false,
+        "known": false,
+        "roster": []
+      },
+      "now": 1794992470000,
+      "op": "ownPeer",
+      "ret": true,
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S3\":{\"spaceId\":\"S3\",\"spaceName\":\"Neu\",\"word\":\"W\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"seen\":false}}"
+      }
+    },
+    {
+      "deviceId": "A1",
+      "error": null,
+      "events": [],
+      "facts": {
+        "identity": false,
+        "identityDevice": false,
+        "known": true,
+        "roster": []
+      },
+      "now": 1794992470000,
+      "op": "ownPeer",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S3\":{\"spaceId\":\"S3\",\"spaceName\":\"Neu\",\"word\":\"W\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"seen\":false}}"
+      }
+    },
+    {
+      "deviceId": "B1",
+      "error": null,
+      "events": [],
+      "facts": {
+        "identity": false,
+        "identityDevice": false,
+        "known": false,
+        "roster": []
+      },
+      "now": 1794992470000,
+      "op": "ownPeer",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S3\":{\"spaceId\":\"S3\",\"spaceName\":\"Neu\",\"word\":\"W\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"seen\":false}}"
+      }
+    },
+    {
+      "deviceId": "A1",
+      "error": null,
+      "events": [],
+      "facts": {
+        "identity": false,
+        "identityDevice": false,
+        "known": true,
+        "roster": []
+      },
+      "furtherId": null,
+      "now": 1794992470000,
+      "op": "claim",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S3\":{\"spaceId\":\"S3\",\"spaceName\":\"Neu\",\"word\":\"W\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"seen\":false}}"
+      }
+    },
+    {
+      "deviceId": "ME",
+      "error": null,
+      "events": [],
+      "facts": {
+        "identity": true,
+        "identityDevice": false,
+        "known": false,
+        "roster": []
+      },
+      "furtherId": null,
+      "now": 1794992470000,
+      "op": "claim",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S3\":{\"spaceId\":\"S3\",\"spaceName\":\"Neu\",\"word\":\"W\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"seen\":false}}"
+      }
+    },
+    {
+      "deviceId": "",
+      "error": null,
+      "events": [],
+      "facts": {
+        "identity": false,
+        "identityDevice": false,
+        "known": false,
+        "roster": []
+      },
+      "furtherId": null,
+      "now": 1794992470000,
+      "op": "claim",
+      "ret": false,
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S3\":{\"spaceId\":\"S3\",\"spaceName\":\"Neu\",\"word\":\"W\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"seen\":false}}"
+      }
+    },
+    {
+      "deviceId": "B1",
+      "error": null,
+      "events": [],
+      "facts": {
+        "identity": false,
+        "identityDevice": false,
+        "known": false,
+        "roster": []
+      },
+      "furtherId": null,
+      "now": 1794992470000,
+      "op": "claim",
+      "ret": true,
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S3\":{\"spaceId\":\"S3\",\"spaceName\":\"Neu\",\"word\":\"W\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"seen\":false}}"
+      }
+    },
+    {
+      "deviceId": "B1",
+      "error": null,
+      "events": [],
+      "furtherId": null,
+      "now": 1794992470000,
+      "op": "show",
+      "ret": [
+        {
+          "text": "Now contact toast",
+          "type": "info"
+        }
+      ],
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S3\":{\"spaceId\":\"S3\",\"spaceName\":\"Neu\",\"word\":\"W\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"seen\":false}}"
+      }
+    },
+    {
+      "deviceId": "B1",
+      "error": null,
+      "events": [],
+      "furtherId": null,
+      "now": 1794992470000,
+      "op": "show",
+      "ret": [],
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S3\":{\"spaceId\":\"S3\",\"spaceName\":\"Neu\",\"word\":\"W\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"seen\":false}}"
+      }
+    },
+    {
+      "deviceId": "B1",
+      "error": null,
+      "events": [],
+      "facts": {
+        "identity": false,
+        "identityDevice": false,
+        "known": false,
+        "roster": []
+      },
+      "furtherId": null,
+      "now": 1794992470000,
+      "op": "claim",
+      "ret": true,
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S3\":{\"spaceId\":\"S3\",\"spaceName\":\"Neu\",\"word\":\"W\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"seen\":false}}"
+      }
+    },
+    {
+      "deviceId": "B1",
+      "error": null,
+      "events": [],
+      "furtherId": null,
+      "now": 1794992470000,
+      "op": "show",
+      "ret": [
+        {
+          "text": "Now contact toast",
+          "type": "info"
+        }
+      ],
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S3\":{\"spaceId\":\"S3\",\"spaceName\":\"Neu\",\"word\":\"W\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"seen\":false}}"
+      }
+    },
+    {
+      "deviceId": "B1",
+      "error": null,
+      "events": [],
+      "facts": {
+        "identity": false,
+        "identityDevice": false,
+        "known": false,
+        "roster": []
+      },
+      "furtherId": "IDX",
+      "now": 1794992470000,
+      "op": "claim",
+      "ret": true,
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S3\":{\"spaceId\":\"S3\",\"spaceName\":\"Neu\",\"word\":\"W\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"seen\":false}}"
+      }
+    },
+    {
+      "deviceId": "B1",
+      "error": null,
+      "events": [],
+      "furtherId": "IDX",
+      "now": 1794992470000,
+      "op": "show",
+      "ret": [
+        {
+          "text": "Now contact toast",
+          "type": "info"
+        }
+      ],
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S3\":{\"spaceId\":\"S3\",\"spaceName\":\"Neu\",\"word\":\"W\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"seen\":false}}"
+      }
+    },
+    {
+      "deviceId": "B1",
+      "error": null,
+      "events": [],
+      "furtherId": "IDX",
+      "now": 1794992470000,
+      "op": "show",
+      "ret": [],
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S3\":{\"spaceId\":\"S3\",\"spaceName\":\"Neu\",\"word\":\"W\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"seen\":false}}"
+      }
+    },
+    {
+      "error": null,
+      "events": [],
+      "now": 1794992470000,
+      "op": "reset",
+      "ret": null,
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S3\":{\"spaceId\":\"S3\",\"spaceName\":\"Neu\",\"word\":\"W\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"seen\":false}}"
+      }
+    },
+    {
+      "deviceId": "B1",
+      "error": null,
+      "events": [],
+      "furtherId": null,
+      "now": 1794992470000,
+      "op": "show",
+      "ret": [
+        {
+          "text": "Now contact toast",
+          "type": "info"
+        }
+      ],
+      "stores": {
+        "echo": null,
+        "forced": "kaputt",
+        "spaces": "{\"S3\":{\"spaceId\":\"S3\",\"spaceName\":\"Neu\",\"word\":\"W\",\"at\":\"2026-11-18T08:00:00.000Z\",\"kind\":\"blocked\",\"seen\":false}}"
+      }
+    }
+  ]
+}

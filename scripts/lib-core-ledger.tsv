@@ -4,7 +4,6 @@
 src/app/lib/account-existence.ts	GLUE	0	platform: GET /whoami status lookup
 src/app/lib/account-farewell.ts	GLUE	0	platform: farewell channel registry + timeout
 src/app/lib/account-proof-fp-sync.ts	GLUE	0	platform: sync-pot wiring; replace rule lives in auth/account-proof-fp
-src/app/lib/al-id-forced-notice.ts	MIXED	60	to move: validate received forced-AL-ID notice, seen dedupe, per-house notices
 src/app/lib/allergens.ts	LOGIC	60	to move: EU allergen word-list matching of ingredient names
 src/app/lib/allow-links-sync.ts	GLUE	0	platform: sync-engine wiring
 src/app/lib/app-helpers.ts	MIXED	200	to move: sender-name resolution order, canonical room id, group recipients, child-lock stranger routing
@@ -68,7 +67,6 @@ src/app/lib/cloud-file-sync.ts	GLUE	0	platform: cloud file events
 src/app/lib/cloud-offload-engine.ts	ADAPTER	0	hands on: plan via cloud-offload (core)
 src/app/lib/column-frame.ts	VIEW	0	screens: column frame layout of a wide window (4873, 0.1.120), its widths stay on this device
 src/app/lib/contact-accept.ts	GLUE	0	platform: contact code accept orchestration
-src/app/lib/contact-added-notice.ts	MIXED	20	to move: once-per-person notice, own-device exclusion
 src/app/lib/contact-link.ts	MIXED	30	to move: ensure chat/pair room for linked contacts, backfill
 src/app/lib/contact-request-answer-route.ts	GLUE	0	platform: SW-to-app message routing
 src/app/lib/contact-request-notice.ts	GLUE	0	platform: SW notification + answer bridge
@@ -375,7 +373,6 @@ src/app/lib/wake-marks.ts	TEST	0	test mode: in-memory marks of the wake path for
 src/app/lib/web-push.ts	GLUE	0	platform: push subscription
 src/app/lib/week-plan.ts	LOGIC	60	to move: week start, handled weeks, impulse due, copy meals
 src/app/lib/wire-tags.ts	GLUE	0	platform: tag declarations (class unsure)
-src/app/lib/withdrawal-echo.ts	LOGIC	90	to move: withdrawal snapshot, grace, shown state
 src/app/lib/world-items-fsk0.ts	VIEW	0	screens: mock content
 src/app/lib/world-items-fsk12.ts	VIEW	0	screens: mock content
 src/app/lib/world-items-fsk6.ts	VIEW	0	screens: mock content

@@ -1,11 +1,12 @@
---- a/src/app/lib/contact-added-notice.ts
-+++ b/src/app/lib/contact-added-notice.ts
-@@ -80,7 +80,7 @@
- ): void {
-   const key = keyOf(deviceId, opts.furtherId);
-   if (announced.has(key)) return;
--  announced.add(key);
-+  // announced.add(key); // mutant 3328: no session mark — resent copies announce again
-   const decision = decideNotif("contact", { senderDeviceId: deviceId });
-   if (!decision.show) return;
-   const text = i18n.t("contactRequest.nowContactToast", { name });
+diff --git a/core/src/cards/people/added.rs b/core/src/cards/people/added.rs
+--- a/core/src/cards/people/added.rs
++++ b/core/src/cards/people/added.rs
+@@ -86,7 +86,7 @@
+             if announced.contains(&k) {
+                 return Ok(json!(false));
+             }
+-            announced.push(k);
++            let _ = k; // mutant 3328: no session mark — resent copies announce again
+             json!(true)
+         }
+         Action::Reset {} => {

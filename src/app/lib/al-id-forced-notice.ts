@@ -14,9 +14,29 @@
  * wäre sonst eine für immer verlorene Erklärung). Dass sie gezeigt und gelesen
  * wurde, merkt sich deshalb das GERÄT. Nebeneffekt, der so gewollt ist: ein
  * zweites Gerät desselben Menschen zeigt sie ebenfalls einmal.
+ *
+ * 4458h: die Regeln stehen im Kern (Karte 2, Teil `alIdForced`,
+ * `core/src/cards/account/al_id_forced.rs`, Startmodul): was eine Meldung
+ * braucht, welche dieselbe ist und ihren Gelesen-Stand behält, welche offen
+ * ist, Abhaken, das Vergessen eines geschlossenen Hauses. Hier bleiben die
+ * Schlüssel-Erklärungen und die Ereignisse, an denen die Dialoge hängen.
  */
 
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
+
+function ask<T>(q: string): T {
+  return queryCard<T>(CoreCard.Account, { alIdForced: { q } });
+}
+
+function act<T>(op: string, args: Record<string, unknown> = {}): T {
+  return actCard<T>(CoreCard.Account, { alIdForced: { op, ...args } });
+}
+
+/** A value as it crosses: JSON text, `undefined` as `null`. */
+function j(v: unknown): string {
+  return JSON.stringify(v === undefined ? null : v) ?? "null";
+}
 export type ForcedAlIdNotice = {
   /** Das getroffene Wort, lesbar (`FUCK`, `AREGO`). Fehlt bei `assigned` — dort wurde nichts getroffen. */
   word?: string;
@@ -52,25 +72,6 @@ export const AL_ID_FORCED_KEY = localKey("aregoland_al_id_forced", {
 /** Feuert, sobald eine NEUE Meldung eingetroffen ist (der Dialog hängt daran). */
 export const AL_ID_FORCED_EVENT = "aregoland-al-id-forced";
 
-const read = (): ForcedAlIdNotice | null => {
-  try {
-    const raw = localStorage.getItem(AL_ID_FORCED_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as ForcedAlIdNotice;
-    if (!parsed || typeof parsed.word !== "string" || typeof parsed.at !== "string") return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-};
-
-const write = (notice: ForcedAlIdNotice | null): void => {
-  try {
-    if (notice) writeLocal(AL_ID_FORCED_KEY, JSON.stringify(notice));
-    else localStorage.removeItem(AL_ID_FORCED_KEY);
-  } catch { /* Speicher voll/gesperrt — dann eben nur diese Sitzung */ }
-};
-
 /**
  * Nimmt entgegen, was an Zwangstausch-Meldung mitkam (oder nichts) — seit 2941h
  * aus der nachgewiesenen `/whoami`-Antwort, nicht mehr aus dem relayfähigen `auth_ok`.
@@ -82,33 +83,13 @@ const write = (notice: ForcedAlIdNotice | null): void => {
  * überholte stehen.
  */
 export const noteForcedAlIdNotice = (raw: unknown, alId?: string | null): void => {
-  if (!raw || typeof raw !== "object") return;
-  const incoming = raw as Partial<ForcedAlIdNotice>;
-  if (typeof incoming.word !== "string" || !incoming.word) return;
-  if (typeof incoming.at !== "string" || !incoming.at) return;
-
-  const next: ForcedAlIdNotice = {
-    word: incoming.word,
-    at: incoming.at,
-    kind: incoming.kind === "reserved" ? "reserved" : "blocked",
-    ...(typeof incoming.lang === "string" && incoming.lang ? { lang: incoming.lang } : {}),
-    ...(typeof incoming.meaning === "string" && incoming.meaning ? { meaning: incoming.meaning } : {}),
-    ...(typeof incoming.note === "string" && incoming.note ? { note: incoming.note } : {}),
-    ...(alId ? { alId } : {}),
-  };
-
-  const stored = read();
-  const dieselbe = stored && stored.word === next.word && stored.at === next.at;
-  write({ ...next, seen: dieselbe ? stored.seen === true : false });
-  if (dieselbe && stored.seen === true) return; // schon abgehakt — kein Aufschrecken
+  if (!act<{ event: boolean }>("note", { raw: j(raw), alId: j(alId) }).event) return; // nichts Neues — kein Aufschrecken
   try { window.dispatchEvent(new CustomEvent(AL_ID_FORCED_EVENT)); } catch { /* SSR/Test */ }
 };
 
 /** Die Meldung, die noch gezeigt werden muss — oder `null`. */
-export const loadPendingForcedAlIdNotice = (): ForcedAlIdNotice | null => {
-  const stored = read();
-  return stored && stored.seen !== true ? stored : null;
-};
+export const loadPendingForcedAlIdNotice = (): ForcedAlIdNotice | null =>
+  JSON.parse(ask<string>("pending")) as ForcedAlIdNotice | null;
 
 /**
  * Abgehakt: der Mensch hat sie gelesen und weggeklickt.
@@ -118,9 +99,7 @@ export const loadPendingForcedAlIdNotice = (): ForcedAlIdNotice | null => {
  * nächsten Anmelden wieder da.
  */
 export const dismissForcedAlIdNotice = (): void => {
-  const stored = read();
-  if (!stored) return;
-  write({ ...stored, seen: true });
+  act("dismiss");
 };
 
 // ── Dasselbe für ein HAUS (1099d) ──────────────────────────────────────────
@@ -151,22 +130,6 @@ export const SPACE_AL_ID_FORCED_KEY = localKey("aregoland_space_al_id_forced", {
 /** Feuert, sobald für ein Haus eine NEUE Meldung eingetroffen ist. */
 export const SPACE_AL_ID_FORCED_EVENT = "aregoland-space-al-id-forced";
 
-const readSpaces = (): Record<string, ForcedSpaceAlIdNotice> => {
-  try {
-    const raw = localStorage.getItem(SPACE_AL_ID_FORCED_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
-};
-
-const writeSpaces = (alle: Record<string, ForcedSpaceAlIdNotice>): void => {
-  try { writeLocal(SPACE_AL_ID_FORCED_KEY, JSON.stringify(alle)); }
-  catch { /* Speicher voll/gesperrt — dann eben nur diese Sitzung */ }
-};
-
 /**
  * Nimmt entgegen, was in der `POST /spaces`-Antwort an Zwangstausch-Meldung
  * mitkam (oder nichts). Gleiche Regel wie beim Konto: dieselbe Meldung (gleiches
@@ -179,34 +142,7 @@ export const noteForcedSpaceAlIdNotice = (
   raw: unknown,
   alId?: string | null,
 ): void => {
-  if (!spaceId) return;
-  if (!raw || typeof raw !== "object") return;
-  const incoming = raw as Partial<ForcedAlIdNotice>;
-  if (typeof incoming.at !== "string" || !incoming.at) return;
-  // 1100m: `assigned` kommt OHNE Wort — dort wurde nichts getroffen, sondern die
-  // Adresse gesetzt. Alle übrigen Arten hängen an einem Wort; ohne das gäbe es
-  // nichts zu erzählen, und eine Meldung ohne Inhalt wäre nur ein Schreck.
-  const zugeteilt = incoming.kind === "assigned";
-  if (!zugeteilt && (typeof incoming.word !== "string" || !incoming.word)) return;
-
-  const next: ForcedSpaceAlIdNotice = {
-    spaceId,
-    ...(spaceName ? { spaceName } : {}),
-    ...(typeof incoming.word === "string" && incoming.word ? { word: incoming.word } : {}),
-    at: incoming.at,
-    kind: zugeteilt ? "assigned" : (incoming.kind === "reserved" ? "reserved" : "blocked"),
-    ...(typeof incoming.lang === "string" && incoming.lang ? { lang: incoming.lang } : {}),
-    ...(typeof incoming.meaning === "string" && incoming.meaning ? { meaning: incoming.meaning } : {}),
-    ...(typeof incoming.note === "string" && incoming.note ? { note: incoming.note } : {}),
-    ...(alId ? { alId } : {}),
-  };
-
-  const alle = readSpaces();
-  const stored = alle[spaceId];
-  const dieselbe = stored && stored.word === next.word && stored.at === next.at;
-  alle[spaceId] = { ...next, seen: dieselbe ? stored.seen === true : false };
-  writeSpaces(alle);
-  if (dieselbe && stored.seen === true) return; // schon abgehakt — kein Aufschrecken
+  if (!act<{ event: boolean }>("spaceNote", { spaceId, spaceName: j(spaceName), raw: j(raw), alId: j(alId) }).event) return;
   try { window.dispatchEvent(new CustomEvent(SPACE_AL_ID_FORCED_EVENT)); } catch { /* SSR/Test */ }
 };
 
@@ -217,24 +153,13 @@ export const noteForcedSpaceAlIdNotice = (
  * zweite, nachdem er die erste abgehakt hat. Zwei Erklärungen übereinander wären
  * keine.
  */
-export const loadPendingForcedSpaceAlIdNotice = (): ForcedSpaceAlIdNotice | null => {
-  const alle = readSpaces();
-  for (const key of Object.keys(alle)) {
-    const n = alle[key];
-    // 1100m: `assigned` trägt kein Wort — geprüft wird darum nur, was jede
-    // Meldung hat: den Zeitpunkt.
-    if (n && n.seen !== true && typeof n.at === "string") return n;
-  }
-  return null;
-};
+export const loadPendingForcedSpaceAlIdNotice = (): ForcedSpaceAlIdNotice | null =>
+  // 1100m: `assigned` trägt kein Wort — geprüft wird nur der Zeitpunkt (im Kern).
+  JSON.parse(ask<string>("spacePending")) as ForcedSpaceAlIdNotice | null;
 
 /** Abgehakt — gleiche Begründung wie beim Konto: bleibt mit `seen` liegen. */
 export const dismissForcedSpaceAlIdNotice = (spaceId: string): void => {
-  const alle = readSpaces();
-  const stored = alle[spaceId];
-  if (!stored) return;
-  alle[spaceId] = { ...stored, seen: true };
-  writeSpaces(alle);
+  act("spaceDismiss", { spaceId });
 };
 
 /**
@@ -251,9 +176,5 @@ export const dismissForcedSpaceAlIdNotice = (spaceId: string): void => {
  * `space_id` und wüchse sonst mit jedem geschlossenen Haus weiter.
  */
 export const forgetForcedSpaceAlIdNotice = (spaceId: string): void => {
-  if (!spaceId) return;
-  const alle = readSpaces();
-  if (!(spaceId in alle)) return;
-  delete alle[spaceId];
-  writeSpaces(alle);
+  act("spaceForget", { spaceId });
 };

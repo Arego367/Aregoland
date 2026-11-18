@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/echo.rs
++++ b/core/src/cards/app/echo.rs
+@@ -92,7 +92,7 @@
+                     keep.push(echo.clone());
+                 } else if matches!(state, None | Some(Jv::Null)) {
+                     let at = js::number(echo.get("at"));
+-                    if now - at < GRACE_MS {
++                    if now - at <= GRACE_MS * 2.0 { // mutant 4458h: the grace lasts two minutes
+                         keep.push(echo.clone());
+                         sooner(Some(at + GRACE_MS));
+                     }

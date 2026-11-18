@@ -11,6 +11,9 @@
 //! parts, the web routes a part by its key (`CARDS_MODULE_APP_PARTS` in
 //! `app-core.ts`); native builds carry all parts in one card.
 //!
+//! The withdrawal echo (4458h, start module): [`echo`] — the Nachklang's
+//! snapshots, what is shown, where a withdrawn free task stands.
+//!
 //! Across the border an action, a question and an answer name their part:
 //! `{"fsk": {"op": "self", "level": 12}}`, `{"fsk": {"q": "has", "feature":
 //! "tile:discover"}}`.
@@ -48,6 +51,8 @@ pub mod reports;
 pub mod data_export;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod export_archive;
+#[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+pub mod echo;
 pub mod diag;
 // The Nest send gate (3835m, CEO 3835g): a start-module part; card 10 (cards
 // module) reads a placement through its `placement_for`, so it is built in both.
@@ -107,6 +112,8 @@ pub enum AppAction {
     Notif(notif::NotifAction),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Delivery(Value),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    Echo(Value),
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -132,6 +139,8 @@ pub enum AppQuery {
     Line(line::LineQuery),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Delivery(Value),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    Echo(Value),
 }
 
 impl ViewModel for App {
@@ -176,6 +185,8 @@ impl ViewModel for App {
             AppQuery::Line(q) => line::Line.query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppQuery::Delivery(q) => self.delivery.query(cx, &q),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            AppQuery::Echo(q) => echo::handle(cx, &q, false),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AppQuery::Reports(q) => self.reports.query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -202,6 +213,8 @@ impl ViewModel for App {
             AppAction::Delivery(_) => unreachable!("answered above"),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppAction::Diag(a) => self.diag.act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            AppAction::Echo(a) => echo::handle(cx, &a, true)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AppAction::Reports(a) => serde_json::to_value(self.reports.act(cx, a)?).map_err(|e| CoreError::Format(e.to_string()))?,
         };

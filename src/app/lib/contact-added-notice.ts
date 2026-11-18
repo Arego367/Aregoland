@@ -23,6 +23,11 @@
  * after the contact is saved —, so copies that overlap the first one still
  * stay silent (the first to get through announces), a failed copy takes
  * nothing, and a person no longer in the list at a frame's start is new again.
+ *
+ * 4458h: the rules and the session's marks are the core's (card 4, part
+ * `added`, `core/src/cards/people/added.rs`); this file hands in whether a
+ * device is an own identity's, the roster, whether the person is a contact,
+ * and keeps the notification gate, the toast and the system notification.
  */
 
 import i18n from "@/i18n/i18n";
@@ -34,17 +39,16 @@ import { decideNotif } from "@/app/lib/notif-gate";
 import { postAppNotification, appIsInForeground } from "@/app/lib/app-notification";
 import { targetForChat, deliverNotificationTarget } from "@/app/lib/notification-tap";
 import type { AppToastInfo } from "@/app/lib/app-toast";
-
-/** Adds announced in this session, by `<furtherId>|<deviceId>`. */
-const announced = new Set<string>();
-const keyOf = (deviceId: string, furtherId?: string | null): string => `${furtherId ?? ""}|${deviceId}`;
+import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 
 /** Is `deviceId` me — this device, a device of my account or one of my identities? */
 export function isOwnContactPeer(deviceId: string): boolean {
-  if (!deviceId) return true;
-  if (ownIdentityForDevice(deviceId)) return true;
-  if (isOwnIdentityDevice(deviceId)) return true;
-  return getAccountRoster().some((d) => d?.deviceId === deviceId);
+  return peopleAsk<boolean>("added", {
+    q: "ownPeer", deviceId,
+    identity: !!deviceId && !!ownIdentityForDevice(deviceId),
+    identityDevice: !!deviceId && isOwnIdentityDevice(deviceId),
+    roster: deviceId ? getAccountRoster().map((d) => d?.deviceId ?? null) : [],
+  });
 }
 
 /**
@@ -54,17 +58,12 @@ export function isOwnContactPeer(deviceId: string): boolean {
  * the own further identity the frame is for (3301).
  */
 export function claimContactAddedNotice(deviceId: string, furtherId?: string | null): boolean {
-  if (isOwnContactPeer(deviceId)) return false;
-  const known = furtherId
+  const own = isOwnContactPeer(deviceId);
+  const known = !own && (furtherId
     ? !!findIdentityContact(furtherId, deviceId)
-    : loadContacts().some((c) => c.deviceId === deviceId);
-  if (known) return false;
-  // Not in the list now: an add announced earlier was undone since (removed,
-  // or it never got stored) — this one is new again. An announcement is only
-  // ever made after the contact is saved, so an overlapping copy of the SAME
-  // add cannot get here after it.
-  announced.delete(keyOf(deviceId, furtherId));
-  return true;
+    : loadContacts().some((c) => c.deviceId === deviceId));
+  // Not in the list now: an add announced earlier was undone since — the core drops its mark.
+  return peopleAct<boolean>("added", { op: "claim", deviceId, furtherId: furtherId ?? null, own, known });
 }
 
 /**
@@ -78,9 +77,7 @@ export function showContactAddedNotice(
   setToast: (toast: AppToastInfo | null) => void,
   opts: { systemNotification?: boolean; furtherId?: string | null } = {},
 ): void {
-  const key = keyOf(deviceId, opts.furtherId);
-  if (announced.has(key)) return;
-  announced.add(key);
+  if (!peopleAct<boolean>("added", { op: "announce", deviceId, furtherId: opts.furtherId ?? null })) return;
   const decision = decideNotif("contact", { senderDeviceId: deviceId });
   if (!decision.show) return;
   const text = i18n.t("contactRequest.nowContactToast", { name });
@@ -103,5 +100,5 @@ export function showContactAddedNotice(
 
 /** Test seam: forget the session's announcements. */
 export function resetContactAddedNoticeClaims(): void {
-  announced.clear();
+  peopleAct("added", { op: "reset" });
 }
