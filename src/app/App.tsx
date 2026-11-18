@@ -240,6 +240,7 @@ import { initPhotoBackupManager } from "@/app/lib/photo-backup-manager";
 import { initNestCaptureManager } from "@/app/lib/nest/nest-capture-manager";
 import { flushNativeColdStartCalls, suppressSystemIncomingCallUi, nativeSetWeatherWidgetLocation, nativeNotifyCallScreenVisible, nativeNotifyCallEnded } from "@/app/lib/native/bridge";
 import { noteCallRoom } from "@/app/lib/signal/call-room-token";
+import { loadOwnSenderKey } from "@/app/lib/sender-keys";
 // 956: Akku-Ausnahme — einmal fragen, damit Android die App nicht schlafen legt
 // und wartende Nachrichten liegen bleiben.
 import { scheduleBatteryExemptionAsk } from "@/app/lib/battery-exemption";
@@ -3044,13 +3045,33 @@ export default function App() {
     if (!me) return;
     const rid = deriveRoomId(me.deviceId, peerDeviceId);
     let attempts = 0;
+    let repeats = 0;
+    // 5019: a key that went out is not a key that arrived. The 1:1 line takes
+    // it and may drop it in the next second (18.11: the lines flapped right as
+    // the call began) — with no key the other side cannot open my offer, my
+    // candidates or my frames: everyone stood in the call and nobody heard
+    // anybody. In my own group call it goes again until the line to that
+    // participant stands (both sides then opened each other's sealed
+    // candidates), at most for about a minute; a received key is filed again
+    // under the same record, so a repeat changes nothing there.
+    const peerConnected = () => ownCall && (groupCallManagerRef.current?.isPeerConnected(peerDeviceId) ?? false);
+    // A rotated key (someone left) has its own sender; the old one must not
+    // overwrite it over there.
+    const stale = () => repeats > 0 && loadOwnSenderKey(msg.channelId)?.keyBase64 !== msg.keyBase64;
     const tryOnce = () => {
       if (!stillActive()) return; // Call vorbei
+      if (peerConnected() || stale()) return;
       manager.connect(rid);
       void manager.sendGroupCallKey(rid, msg).then((sent) => {
-        if (sent) return;
+        if (sent) {
+          if (repeats === 0) logCallDiag('Gruppen-Anruf Schlüssel gesendet', `an=${shortId(peerDeviceId)} versuch=${attempts + 1}`);
+          repeats += 1;
+          if (ownCall && repeats < 15) setTimeout(tryOnce, 4000);
+          return;
+        }
         attempts += 1;
         if (attempts < 10) setTimeout(tryOnce, 2500);
+        else logCallDiag('Gruppen-Anruf Schlüssel nicht gesendet', `an=${shortId(peerDeviceId)} leitung=${manager.getCallChannelSecurity(rid) ?? 'keine'}`);
       });
     };
     tryOnce();

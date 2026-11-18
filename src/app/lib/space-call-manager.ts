@@ -328,6 +328,8 @@ export class SpaceCallManager {
   // Each entry carries its arrival time; a flush drops what is older than
   // `SEALED_SIGNAL_MAX_AGE_MS`, so a signal no key will ever open dies there.
   private pendingSealedSignals: { msg: any; at: number }[] = [];
+  /** 5019: senders whose missing key was already named in the diagnostics. */
+  private keyWaitLogged = new Set<string>();
 
   // ICE candidates that arrive before the peer entry exists (the offer is
   // still being unsealed / the PC built — offer and candidates are sealed and
@@ -378,6 +380,15 @@ export class SpaceCallManager {
     return typeof navigator !== 'undefined'
       && !!navigator.mediaDevices
       && typeof navigator.mediaDevices.getDisplayMedia === 'function';
+  }
+
+  /**
+   * 5019: does the mesh line to this participant stand (ICE connected)? Both
+   * sides then opened each other's sealed candidates, so each holds the
+   * other's call key — the group call's key sender stops repeating there.
+   */
+  isPeerConnected(deviceId: string): boolean {
+    return this.meshPeers.get(deviceId)?.pc.connectionState === 'connected';
   }
 
   getParticipants(): SpaceCallParticipant[] {
@@ -456,6 +467,14 @@ export class SpaceCallManager {
 
   /** 448bs: einen versiegelten SDP/ICE-Block puffern, bis der Sender-Key da ist. */
   private bufferSealedSignal(msg: any): void {
+    // 5019: the sender's call key is missing (or old) here — while it is, no
+    // line to it can stand and nothing of it is heard or seen. Once per sender
+    // and call into the call diagnostics; short ids only.
+    const from = typeof msg?.fromId === 'string' ? msg.fromId : '';
+    if (from && !this.keyWaitLogged.has(from)) {
+      this.keyWaitLogged.add(from);
+      logCallDiag('Haus-Anruf wartet auf Schlüssel', `von=${from.slice(0, 12)}…`);
+    }
     this.pendingSealedSignals = sealedSignalBuffer(this.pendingSealedSignals, msg, Date.now()) as { msg: any; at: number }[];
   }
 
@@ -1070,6 +1089,7 @@ export class SpaceCallManager {
     }
     this.meshPeers.clear();
     this.earlyIce.clear();
+    this.keyWaitLogged.clear();
   }
 
   // ── Mesh: SDP Handling ────────────────────────────────────────────────
@@ -1332,6 +1352,7 @@ export class SpaceCallManager {
 
     pc.ontrack = ({ track, receiver, streams }) => {
       console.log(`[SpaceCallManager] Mesh ontrack von ${deviceId}:`, track.kind, track.label);
+      logCallDiag('Haus-Anruf Spur da', `von=${deviceId.slice(0, 12)}… art=${track.kind}`);
 
       // 4893: a track that comes again (its line sends again after camera off)
       // is the one we hold — no second worker, no second place.
@@ -1390,6 +1411,11 @@ export class SpaceCallManager {
     pc.onconnectionstatechange = () => {
       const s = pc.connectionState;
       console.log(`[SpaceCallManager] Mesh PC ${deviceId} connectionState:`, s);
+      // 5019: whether the line to each participant stood — the 18.11 calls had
+      // everyone signed in and nobody heard anybody, and nothing said why.
+      if (s === 'connected' || s === 'failed' || s === 'disconnected') {
+        logCallDiag('Haus-Anruf Leitung zu Teilnehmer', `an=${deviceId.slice(0, 12)}… ${s}`);
+      }
       if (s === 'disconnected' || s === 'failed') {
         // Peer-Verbindung verloren — aufraeumen
         this.terminatePeerWorkers(meshPeer);
@@ -1894,6 +1920,7 @@ export class SpaceCallManager {
     }
     this.meshPeers.clear();
     this.earlyIce.clear();
+    this.keyWaitLogged.clear();
     this.sdpChains.clear();
 
     // SFU aufraeumen (Aufgabe 529)
