@@ -18,10 +18,17 @@ import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { schreiben as writeLocaleList } from '../gen-locales';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const out = process.argv[2];
 if (!out) throw new Error('usage: tsx scripts/native-shared/testmode-vector.ts <out-file>');
+
+// 4951m: the writer imports the catalog and through it src/i18n/locale-loader.ts,
+// which reads the gitignored src/i18n/locales.generated.ts. A fresh tree (the
+// seat build's wasm-write, scripts/seat-build.sh — whose driver is main's, so
+// this file is where the step can live) has none: make it first.
+writeLocaleList(path.resolve(HERE, '../..'));
 
 const tsx = path.join(HERE, '../../node_modules/.bin/tsx');
 const value: unknown = JSON.parse(execFileSync(tsx, [path.join(HERE, 'vectors/isolated.ts'), 'testmode'], { encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024 }));
