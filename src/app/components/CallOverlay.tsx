@@ -26,7 +26,7 @@ import { setCallAnnouncement } from '@/app/lib/call-announcement';
 import { testCallsSilent } from '@/app/lib/test-app';
 import type { CallRecordingState, CallRecordingActions } from '@/app/hooks/useCallRecording';
 import { loadFsk } from '@/app/auth/fsk';
-import { isScreenShareSupported } from '@/app/lib/screen-capture';
+import { isScreenShareSupported, ownShareHintOnly } from '@/app/lib/screen-capture';
 
 // 'ended' wird vom call-manager nach Hangup gesetzt; das Overlay rendert in
 // diesem State weiter, bis der Eltern-Container es ausblendet.
@@ -97,6 +97,8 @@ interface CallOverlayProps {
   instant?: boolean;
   /** 5043: the own screen share runs (the button shows „Teilen beenden"). */
   isScreenSharing?: boolean;
+  /** 5043: the own shared screen — big on the computer, only a hint in the phone app. */
+  ownScreenStream?: MediaStream | null;
   /** 5043: the other side's shared screen — shown big with „{{name}} teilt den Bildschirm". */
   remoteScreenStream?: MediaStream | null;
   /** 5043: „Bildschirm teilen" / „Teilen beenden" — from FSK 16, where the device can share. */
@@ -270,6 +272,7 @@ export default function CallOverlay({
   instant = false,
   locked = false,
   isScreenSharing = false,
+  ownScreenStream = null,
   remoteScreenStream = null,
   onToggleScreenShare,
 }: CallOverlayProps) {
@@ -304,14 +307,21 @@ export default function CallOverlay({
   // stummgeschaltet und nie display:none — beides hatte auf der Android-System-
   // WebView den Ton verschluckt (siehe Effekt + Render unten).
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
-  // 5043: the other side's screen — a muted <video> of its own (the sound
-  // stays on the one above).
-  const bindRemoteScreen = useCallback((el: HTMLVideoElement | null) => {
-    if (el && el.srcObject !== remoteScreenStream) {
-      el.srcObject = remoteScreenStream;
-      if (remoteScreenStream) void el.play().catch(() => {});
+  // 5043: the screen shown big — the other side's, or on the computer the
+  // own one. The phone app shows the own one never big (designer 5043n).
+  const ownScreenBig = isScreenSharing && !!ownScreenStream && !ownShareHintOnly();
+  const bigScreen = callState !== 'active' ? null
+    : remoteScreenStream ? { stream: remoteScreenStream, own: false }
+    : ownScreenBig ? { stream: ownScreenStream!, own: true }
+    : null;
+  const bigScreenStream = bigScreen?.stream ?? null;
+  // A muted <video> of its own (the call's sound stays on the one above).
+  const bindBigScreen = useCallback((el: HTMLVideoElement | null) => {
+    if (el && el.srcObject !== bigScreenStream) {
+      el.srcObject = bigScreenStream;
+      if (bigScreenStream) void el.play().catch(() => {});
     }
-  }, [remoteScreenStream]);
+  }, [bigScreenStream]);
   const containerRef = useRef<HTMLDivElement>(null);
   // 3489fg: a test device's call starts with its microphone muted.
   const [isMuted, setIsMuted] = useState(() => testCallsSilent());
@@ -522,10 +532,9 @@ export default function CallOverlay({
   // 1057m), and only where the device can share (3548b) — as in the group call.
   const screenShareOffered = !!onToggleScreenShare && callState === 'active'
     && (loadFsk()?.level ?? 0) >= 16 && isScreenShareSupported();
-  const remoteScreenShown = callState === 'active' && !!remoteScreenStream;
-  // 5043: while sharing, the own screen is not shown big — a hint at the top
-  // (the group call's badge); the other side stays as it is.
-  const ownShareBadge = callState === 'active' && isScreenSharing ? (
+  // 5043: in the phone app, while sharing, the own screen is not shown big —
+  // a hint at the top (the group call's badge); the other side stays as it is.
+  const ownShareBadge = callState === 'active' && isScreenSharing && ownShareHintOnly() ? (
     <span className="relative inline-flex items-center gap-2 bg-accent backdrop-blur-sm rounded-lg px-3 py-1">
       <Monitor size={14} className="text-fg" aria-hidden="true" />
       <span className="text-xs text-fg font-medium">{t('call.screenShareActive')}</span>
@@ -596,11 +605,13 @@ export default function CallOverlay({
       )}
 
       {/* 5043: the other side shares its screen — big, as in the group call
-          („{{name}} teilt den Bildschirm"); behind a lock without the name. */}
-      {remoteScreenShown && (
+          („{{name}} teilt den Bildschirm"); behind a lock without the name.
+          On the computer the own shared screen stands here the same way,
+          „Bildschirm wird geteilt". */}
+      {bigScreen && (
         <div className="absolute inset-x-2 top-[calc(5.5rem_+_env(safe-area-inset-top))] bottom-[calc(10rem_+_env(safe-area-inset-bottom))] z-[5] bg-background rounded-xl overflow-hidden border-2 border-accent/30">
           <video
-            ref={bindRemoteScreen}
+            ref={bindBigScreen}
             autoPlay
             playsInline
             muted
@@ -609,7 +620,9 @@ export default function CallOverlay({
           <div className="absolute top-3 start-3 bg-accent backdrop-blur-sm rounded-lg px-3 py-1 flex items-center gap-2">
             <Monitor size={14} className="text-fg" aria-hidden="true" />
             <span className="text-xs text-fg font-medium">
-              {t('call.screenShareRemote', { name: nameZeigen ? contactName : t('call.unknownCaller') })}
+              {bigScreen.own
+                ? t('call.screenShareActive')
+                : t('call.screenShareRemote', { name: nameZeigen ? contactName : t('call.unknownCaller') })}
             </span>
           </div>
         </div>

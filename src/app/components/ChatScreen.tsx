@@ -1235,7 +1235,7 @@ export default function ChatScreen({
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [cameraUnavailable, setCameraUnavailable] = useState(false);
   // 5043: screen share in the 1:1 call — ours running, and the other side's screen.
-  const [screenSharing, setScreenSharing] = useState(false);
+  const [ownScreenStream, setOwnScreenStream] = useState<MediaStream | null>(null);
   const [remoteScreenStream, setRemoteScreenStream] = useState<MediaStream | null>(null);
 
   // Stable refs für die Anruf-Anbindung — der Orchestrator wird EINMAL gebaut und
@@ -1315,8 +1315,8 @@ export default function ChatScreen({
       setRemoteStream(remote);
       setCameraUnavailable(camUnavail);
     });
-    cm.onScreenShareChange((sharing, remoteScreen) => {
-      setScreenSharing(sharing);
+    cm.onScreenShareChange((ownScreen, remoteScreen) => {
+      setOwnScreenStream(ownScreen);
       setRemoteScreenStream(remoteScreen);
     });
     // Anruf-Aufbau gescheitert: statt still zu verschwinden eine klare
@@ -3742,7 +3742,8 @@ export default function ChatScreen({
             remoteStream={remoteStream}
             cameraUnavailable={cameraUnavailable}
             onSetCamera={(on) => cm.setCamera(on)}
-            isScreenSharing={screenSharing}
+            isScreenSharing={!!ownScreenStream}
+            ownScreenStream={ownScreenStream}
             remoteScreenStream={remoteScreenStream}
             onToggleScreenShare={() => {
               if (cm.isScreenSharing()) void cm.stopScreenShare();

@@ -77,7 +77,7 @@ export class CallOrchestrator {
   private peerRingingCb: PeerRingingCb | null = null;
   private remoteAcceptedCb: RemoteAcceptedCb | null = null;
   /** 5043 — own screen share on/off and the other side's screen (the winner's line). */
-  private screenShareCb: ((sharing: boolean, remoteScreen: MediaStream | null) => void) | null = null;
+  private screenShareCb: ((ownScreen: MediaStream | null, remoteScreen: MediaStream | null) => void) | null = null;
 
   private lastState: CallState = "idle";
   // 2958kl — the winner's media-drop moment, kept past its teardown for the call log.
@@ -98,7 +98,7 @@ export class CallOrchestrator {
   /** 3426aa: a target device's person pressed Accept (its 'accepted' signal). */
   onRemoteAccepted(cb: RemoteAcceptedCb) { this.remoteAcceptedCb = cb; }
   /** 5043: own screen share on/off and the other side's shared screen. */
-  onScreenShareChange(cb: (sharing: boolean, remoteScreen: MediaStream | null) => void) { this.screenShareCb = cb; }
+  onScreenShareChange(cb: (ownScreen: MediaStream | null, remoteScreen: MediaStream | null) => void) { this.screenShareCb = cb; }
 
   /** Eigene + bekannte Gegenstellen-ID (für Glare-Resolution + Ziel-Auflösung). */
   setDeviceIds(localId: string, peerId: string) {
@@ -344,9 +344,9 @@ export class CallOrchestrator {
       const effective = this.primaryRoom ?? this.provisionalRoom;
       if (roomId === effective) this.streamsChangeCb?.(local, remote, camUnavail);
     });
-    m.onScreenShareChange((sharing, remoteScreen) => {
+    m.onScreenShareChange((ownScreen, remoteScreen) => {
       const effective = this.primaryRoom ?? this.provisionalRoom;
-      if (roomId === effective) this.screenShareCb?.(sharing, remoteScreen);
+      if (roomId === effective) this.screenShareCb?.(ownScreen, remoteScreen);
     });
     m.onError((err, phase) => this.errorCb?.(err, phase));
     m.onPeerRingingChange(() => this.emitPeerRinging());
@@ -459,7 +459,7 @@ export class CallOrchestrator {
     this.stateChangeCb?.(state, type);
     if (state === "idle" || state === "ended") {
       this.streamsChangeCb?.(null, null, false);
-      this.screenShareCb?.(false, null);
+      this.screenShareCb?.(null, null);
     }
   }
 

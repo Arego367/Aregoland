@@ -18,6 +18,8 @@
  * when the app goes into the background or the tab is hidden (5043, Aras).
  */
 
+import { isNativeShell } from '@/app/lib/native/bridge';
+
 /** Can this device share its screen in a call? The ability itself, no user agent. */
 export function isScreenShareSupported(): boolean {
   return typeof navigator !== 'undefined'
@@ -35,6 +37,15 @@ export async function openScreenCapture(): Promise<MediaStream> {
     video: { frameRate: { ideal: 15, max: 30 } },
     audio: false,
   });
+}
+
+/**
+ * 5043 (designer 5043n, Aras Q923): in the phone app the sharer sees only the
+ * hint „Bildschirm wird geteilt“ above the tiles, never the own screen big.
+ * On the computer the own screen stays big, as it was.
+ */
+export function ownShareHintOnly(): boolean {
+  return isNativeShell();
 }
 
 /** A cancelled picker is no error — the person changed their mind. */

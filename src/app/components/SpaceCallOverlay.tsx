@@ -20,6 +20,7 @@ import {
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation } from "@/i18n/react";
 import { loadFsk } from '@/app/auth/fsk';
+import { ownShareHintOnly } from '@/app/lib/screen-capture';
 import { showCallerName } from '@/app/lib/notif-content';
 import { setCallAnnouncement } from '@/app/lib/call-announcement';
 import CallAudioRouteButton from './CallAudioRouteButton';
@@ -363,9 +364,12 @@ function LocalPip({
 function ScreenShareView({
   stream,
   sharerName,
+  isLocal = false,
 }: {
   stream: MediaStream;
   sharerName: string;
+  /** 5043: the own screen (computer) — „Bildschirm wird geteilt", no name sentence. */
+  isLocal?: boolean;
 }) {
   const { t } = useTranslation();
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -387,7 +391,7 @@ function ScreenShareView({
       <div className="absolute top-3 start-3 bg-accent backdrop-blur-sm rounded-lg px-3 py-1 flex items-center gap-2">
         <Monitor size={14} className="text-fg" aria-hidden="true" />
         <span className="text-xs text-fg font-medium">
-          {t('call.screenShareRemote', { name: sharerName })}
+          {isLocal ? t('call.screenShareActive') : t('call.screenShareRemote', { name: sharerName })}
         </span>
       </div>
     </div>
@@ -470,18 +474,23 @@ export default function SpaceCallOverlay({
   const canScreenShare = (fsk?.level ?? 0) >= 16;
   const screenShareSupported = SpaceCallManager.isScreenShareSupported();
 
-  // Aktiver Screen-Share der anderen finden. 5043 (Aras Q927): der eigene
-  // geteilte Bildschirm steht NICHT groß da — wer teilt, braucht ihn nicht;
-  // oben steht nur „Bildschirm wird geteilt“, die Kacheln bleiben im Raster.
-  const ownScreenShare = isScreenSharing && !!localScreenStream;
+  // Aktiver Screen-Share finden. 5043 (Aras Q923, designer 5043n): in der
+  // Handy-App steht der eigene geteilte Bildschirm NICHT groß da — oben nur
+  // „Bildschirm wird geteilt“, die Kacheln bleiben im Raster. Am Computer
+  // bleibt er groß wie bisher.
+  const hintOnly = ownShareHintOnly();
+  const ownScreenShare = isScreenSharing && !!localScreenStream && hintOnly;
   const activeScreenShare = useMemo(() => {
+    if (isScreenSharing && localScreenStream && !hintOnly) {
+      return { stream: localScreenStream, sharerName: t('call.screenShareActive'), isLocal: true };
+    }
     for (const p of participants) {
       if (p.screenStream) {
         return { stream: p.screenStream, sharerName: namen(p.deviceId), isLocal: false };
       }
     }
     return null;
-  }, [participants, namen]);
+  }, [isScreenSharing, localScreenStream, hintOnly, participants, namen, t]);
   const useSpeakerView = totalParticipants > 4;
 
   // ── Audio-Level Detection fuer aktiven Sprecher ─────────────────────────
@@ -687,6 +696,7 @@ export default function SpaceCallOverlay({
           <ScreenShareView
             stream={activeScreenShare.stream}
             sharerName={activeScreenShare.sharerName}
+            isLocal={activeScreenShare.isLocal}
           />
         </div>
       )}

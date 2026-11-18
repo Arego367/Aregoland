@@ -67,8 +67,8 @@ type StreamsChangeCb = (
   cameraUnavailable: boolean,
 ) => void;
 type ErrorCb = (err: unknown, phase: 'start' | 'accept') => void;
-/** 5043: own share running? and the other side's shared screen, if any. */
-type ScreenShareCb = (sharing: boolean, remoteScreen: MediaStream | null) => void;
+/** 5043: the own shared screen (null: not sharing) and the other side's, if any. */
+type ScreenShareCb = (ownScreen: MediaStream | null, remoteScreen: MediaStream | null) => void;
 type PeerRingingCb = (ringing: boolean) => void;
 type RemoteAcceptedCb = () => void;
 
@@ -361,7 +361,7 @@ export class CallManager {
   }
 
   private emitScreen(): void {
-    this.screenShareCb?.(!!this.screenStream, this.remoteScreenStream);
+    this.screenShareCb?.(this.screenStream, this.remoteScreenStream);
   }
 
   /**
