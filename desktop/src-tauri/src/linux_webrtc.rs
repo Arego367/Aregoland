@@ -212,8 +212,11 @@ pub fn enable<R: tauri::Runtime>(app: &tauri::App<R>) {
             if renewed.get().is_some_and(|t| t.elapsed() < RENEW_SPACING) {
                 return glib::ControlFlow::Continue;
             }
+            // 5061: a running screen share counts as a call too — renewing the
+            // web process would end the share under the person's hands.
             let in_call = view.camera_capture_state() != MediaCaptureState::None
-                || view.microphone_capture_state() != MediaCaptureState::None;
+                || view.microphone_capture_state() != MediaCaptureState::None
+                || view.display_capture_state() != MediaCaptureState::None;
             if !in_call {
                 let open = web_process_open_files();
                 if open > OPEN_FILES_BOUND {
