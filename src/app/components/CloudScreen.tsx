@@ -118,6 +118,8 @@ interface CloudScreenProps {
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
+  /** 4953f: the gear on the Wolke top level — Einstellungen › Wolke. */
+  onOpenCloudSettings: () => void;
   onOpenHelp?: () => void;
   // 607d: Deep-Link — die Wolke direkt auf der Geräte-Verwaltung („Geräte &
   // Sicherung", nestView='home') öffnen. Genutzt vom „Geräte"-Eintrag in Mein
@@ -199,7 +201,7 @@ function isDeletableNow(iso: string | null | undefined): boolean {
   return Number.isFinite(t) && t <= Date.now();
 }
 
-export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, initialNestView, onInitialNestViewConsumed }: CloudScreenProps) {
+export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenCloudSettings, onOpenHelp, initialNestView, onInitialNestViewConsumed }: CloudScreenProps) {
   const { t } = useTranslation();
 
   const identity = useMemo(() => loadIdentity(), []);
@@ -1288,6 +1290,8 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
         srTitle={crumbs.map(c => c.name).join(' / ')}
+        /* 4953f: only on the top level, not inside a folder. */
+        moduleGear={crumbs.length === 1 ? { module: "cloud", onSettings: onOpenCloudSettings } : undefined}
         leadingContent={
           // Pfadleiste (0.1.40). Die aktive Ebene ist hier der Kopf-Titel des
           // Screens, darum `currentAs="h1"` — das ändert nur das Element, die

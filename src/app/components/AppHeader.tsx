@@ -28,6 +28,16 @@ import { useColumnSlot } from "./column-slot";
  */
 export type AppHeaderAction = AppMenuAction;
 
+/** The modules that carry the 4953f gear on their first screen (0.1.1 exception 8). */
+export type ModuleGearId = "kreis" | "spaces" | "world" | "cloud" | "cooking";
+const MODULE_GEAR_LABEL: Record<ModuleGearId, string> = {
+  kreis: "kreis.settingsGear",
+  spaces: "spaces.settingsGear",
+  world: "world.settingsGear",
+  cloud: "cloud.settingsGear",
+  cooking: "cooking.settingsAria",
+};
+
 interface AppHeaderProps {
   /** Sichtbarer Titel. Weglassen, wenn `leadingContent` (z.B. Wetter, Breadcrumb) den Kontext signalisiert. */
   title?: string;
@@ -92,6 +102,17 @@ interface AppHeaderProps {
   peopleTools?: {
     searchOpen: boolean;
     onSearch: () => void;
+    onSettings: () => void;
+  };
+
+  /**
+   * Kreis, Haus, Welt, Wolke, Kochen — one gear before the profile on the
+   * module's first screen (0.1.1 exception 8, 4953f). Narrow like
+   * `discoverTools`: exactly this one button, its name comes from the module
+   * („Kreis einstellen" …), no free slot. It opens Einstellungen › <module>.
+   */
+  moduleGear?: {
+    module: ModuleGearId;
     onSettings: () => void;
   };
 
@@ -229,6 +250,7 @@ export default function AppHeader({
   callActions,
   dayTools,
   discoverTools,
+  moduleGear,
   peopleTools,
   backgroundClass,
   backgroundStyle,
@@ -407,6 +429,20 @@ export default function AppHeader({
               <Settings size={20} aria-hidden="true" />
             </Button>
           </>
+        )}
+
+        {/* 4953f module gear (0.1.1, 8): one gear — ghost, 44×44. */}
+        {moduleGear && (
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={moduleGear.onSettings}
+            aria-label={t(MODULE_GEAR_LABEL[moduleGear.module])}
+            className="shrink-0"
+            data-module-gear={moduleGear.module}
+          >
+            <Settings size={20} aria-hidden="true" />
+          </Button>
         )}
 
         {/* Entdecken-Ausnahme (0.1.1, 6): ein Zahnrad — ghost, 44×44. */}

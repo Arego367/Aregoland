@@ -423,6 +423,8 @@ interface KreisScreenProps {
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
+  /** 4953f: the gear on the Kreis list — Einstellungen › Kreis. */
+  onOpenKreisSettings: () => void;
   onOpenHelp?: () => void;
   /** Eingeloggte Identität — ohne sie gibt es keine Gruppen-Erstellung. */
   identity: UserIdentity | null;
@@ -562,7 +564,7 @@ const EMPTY_CIRCLE_GROUP_LINES: { lines: Map<string, CircleSendingLine[]>; nextC
 /** 4699aj: the area page open when Kreis was left for Alltag (one per app run). */
 let rememberedAreaPage: { groupId: string; area: GroupAreaKey } | null = null;
 
-export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onRetryInvite, onOpenGroupProfile, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onOpenFamily, onLinkGuardian, onStartGroupCall, onRemoveGroup, onGroupMetaUpdated, initialOpenGroupId = null, onInitialOpenGroupConsumed, initialOpenKids = false, onInitialOpenKidsConsumed, initialFoodOffer = null, onInitialFoodOfferConsumed, initialRecipeShare = null, onInitialRecipeShareConsumed, initialBringList = null, onInitialBringListConsumed, onOpenGroupChange }: KreisScreenProps) {
+export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenKreisSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onRetryInvite, onOpenGroupProfile, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onOpenFamily, onLinkGuardian, onStartGroupCall, onRemoveGroup, onGroupMetaUpdated, initialOpenGroupId = null, onInitialOpenGroupConsumed, initialOpenKids = false, onInitialOpenKidsConsumed, initialFoodOffer = null, onInitialFoodOfferConsumed, initialRecipeShare = null, onInitialRecipeShareConsumed, initialBringList = null, onInitialBringListConsumed, onOpenGroupChange }: KreisScreenProps) {
   const { t } = useTranslation();
   // 3110: „Kinder" / „Deine Familie" öffnet als eigenes Fenster.
   const [kidsWindowOpen, setKidsWindowOpen] = useState(false);
@@ -2537,10 +2539,11 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // open group or „Kinder", level 3 what the group opens (an area page, the
   // timetable, the moments window). Each level brings its own head; on the
   // phone only the last one stands, exactly as before.
-  const kreisHeader = (title: string, back: () => void) => (
+  const kreisHeader = (title: string, back: () => void, gear = false) => (
     <AppHeader
       title={title}
       onBack={back}
+      moduleGear={gear ? { module: "kreis", onSettings: onOpenKreisSettings } : undefined}
       onOpenProfile={onOpenProfile}
       onOpenQRCode={onOpenQRCode}
       onOpenSettings={onOpenSettings}
@@ -2557,7 +2560,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const kreisLevels: ColumnLevel[] = [{
     id: "list",
     title: t("kreis.title"),
-    node: kreisPage(kreisHeader(t("kreis.title"), onBack), (
+    node: kreisPage(kreisHeader(t("kreis.title"), onBack, true), (
       <div key="list" className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-3 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-2xl mx-auto space-y-3 pb-8">
 

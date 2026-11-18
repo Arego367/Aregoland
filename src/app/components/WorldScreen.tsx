@@ -45,6 +45,8 @@ interface WorldScreenProps {
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
+  /** 4953f: the gear on the Welt start — Einstellungen › Welt. */
+  onOpenWorldSettings: () => void;
   onOpenHelp?: () => void;
 }
 
@@ -57,6 +59,7 @@ export default function WorldScreen({
   onOpenProfile,
   onOpenQRCode,
   onOpenSettings,
+  onOpenWorldSettings,
   onOpenHelp,
 }: WorldScreenProps) {
   const { t } = useTranslation();
@@ -241,6 +244,7 @@ export default function WorldScreen({
       <AppHeader
         title={t("world.title")}
         onBack={onBack}
+        moduleGear={{ module: "world", onSettings: onOpenWorldSettings }}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}

@@ -48,13 +48,22 @@ interface SettingsScreenProps {
    * Tap eindeutig, damit ein zweiter Sprung auch dann greift, wenn die Seite
    * schon offen war.
    */
-  notificationDeepLink?: { submenu: "notifications" | "security" | "app" | "cloud" | "cloud-backup" | "kreis-keep" | "discover-categories" | "menschen"; nonce: number } | null;
+  notificationDeepLink?: { submenu: "notifications" | "security" | "app" | "cloud" | "cloud-backup" | "kreis-keep" | "discover-categories" | "menschen" | GearSettingsSubmenu; nonce: number } | null;
   onNotificationDeepLinkConsumed?: () => void;
   /** 4936n: „QR-Code scannen" on the add-contact page opened from Einstellungen › Menschen. */
   onScanQRCode?: () => void;
   /** 4936n: a contact was added from Einstellungen › Menschen — the lists reload. */
   onContactAdded?: () => void;
 }
+
+/** 4953f: the module gears (0.1.1 exception 8) — each opens its module page, and back leaves Settings to the module. */
+export type GearSettingsSubmenu = "gear-kreis" | "gear-spaces" | "gear-world" | "gear-cloud";
+const GEAR_MODULE: Record<GearSettingsSubmenu, ModuleSettingsId> = {
+  "gear-kreis": "kreis",
+  "gear-spaces": "spaces",
+  "gear-world": "world",
+  "gear-cloud": "cloud",
+};
 
 export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, onOpenQRCode, onOpenHelp, onOpenDevices, notificationDeepLink = null, onNotificationDeepLinkConsumed, onScanQRCode, onContactAdded }: SettingsScreenProps) {
   const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "appearance" | "notifications" | "fsk" | "module" | "security">("main");
@@ -71,6 +80,9 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
   // 4936n: Menschen opened from the gear on the Menschen list — back leaves
   // Settings straight to the list instead of the settings menu.
   const [menschenFromList, setMenschenFromList] = useState(false);
+  // 4953f: the module whose gear opened Settings — its page's back leaves
+  // Settings straight to the module screen instead of the settings menu.
+  const [gearFrom, setGearFrom] = useState<ModuleSettingsId | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const { t } = useTranslation();
@@ -101,6 +113,11 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
       setActiveSubmenu("module");
       setModuleSubmenuId("menschen");
       setMenschenFromList(true);
+    } else if (notificationDeepLink.submenu in GEAR_MODULE) {
+      const id = GEAR_MODULE[notificationDeepLink.submenu as GearSettingsSubmenu];
+      setActiveSubmenu("module");
+      setModuleSubmenuId(id);
+      setGearFrom(id);
     } else if (notificationDeepLink.submenu === "discover-categories") {
       setActiveSubmenu("module");
       setModuleSubmenuId("discover");
@@ -112,9 +129,9 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
     onNotificationDeepLinkConsumed?.();
   }, [notificationDeepLink, onNotificationDeepLinkConsumed]);
 
-  const goMain = () => { setActiveSubmenu("main"); setModuleSubmenuId(null); setCloudInitialView(null); setKreisInitial(null); setDiscoverInitial(null); setMenschenFromList(false); };
+  const goMain = () => { setActiveSubmenu("main"); setModuleSubmenuId(null); setCloudInitialView(null); setKreisInitial(null); setDiscoverInitial(null); setMenschenFromList(false); setGearFrom(null); };
 
-  const openModuleSettings = (id: ModuleSettingsId) => { setModuleSubmenuId(id); setActiveSubmenu("module"); setMenschenFromList(false); };
+  const openModuleSettings = (id: ModuleSettingsId) => { setModuleSubmenuId(id); setActiveSubmenu("module"); setMenschenFromList(false); setGearFrom(null); };
 
   // 2941ah: Katalog-Regel 1 gilt auch hier — die Einstellungs-Zeile eines
   // Moduls über der Stufe steht gar nicht da (heute trifft das „Entdecken",
@@ -184,13 +201,14 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
   else if (activeSubmenu === "security") page = <SecuritySettingsTab onBack={goMain} t={t} {...subHeaderProps} />;
   else if (activeSubmenu === "fsk") page = <FskTab onBack={goMain} t={t} {...subHeaderProps} />;
   const moduleOpen = activeSubmenu === "module" && moduleSubmenuId !== null && moduleAllowed(moduleSubmenuId);
+  const gearBack = (id: ModuleSettingsId) => (gearFrom === id ? onBack : goMain);
   if (moduleOpen && moduleSubmenuId === "menschen") page = <MenschenSettingsTab onBack={menschenFromList ? onBack : goMain} t={t} onScanQRCode={onScanQRCode} onContactAdded={onContactAdded} {...subHeaderProps} />;
   else if (moduleOpen && moduleSubmenuId === "calendar") page = <CalendarSettingsTab onBack={goMain} {...subHeaderProps} />;
   else if (moduleOpen && moduleSubmenuId === "cooking") page = <CookingSettingsTab onBack={goMain} {...subHeaderProps} />;
-  else if (moduleOpen && moduleSubmenuId === "kreis") page = <KreisSettingsTab key={kreisInitial?.nonce ?? "kreis"} initialSection={kreisInitial?.section} onBack={goMain} {...subHeaderProps} />;
-  else if (moduleOpen && moduleSubmenuId === "cloud") page = <CloudSettingsTab key={cloudInitialView?.nonce ?? "cloud"} initialView={cloudInitialView?.view} onBack={goMain} onResetAccount={onResetAccount} {...subHeaderProps} />;
-  else if (moduleOpen && moduleSubmenuId === "spaces") page = <HausSettingsTab onBack={goMain} {...subHeaderProps} />;
-  else if (moduleOpen && moduleSubmenuId === "world") page = <WorldSettingsTab onBack={goMain} {...subHeaderProps} />;
+  else if (moduleOpen && moduleSubmenuId === "kreis") page = <KreisSettingsTab key={kreisInitial?.nonce ?? "kreis"} initialSection={kreisInitial?.section} onBack={gearBack("kreis")} {...subHeaderProps} />;
+  else if (moduleOpen && moduleSubmenuId === "cloud") page = <CloudSettingsTab key={cloudInitialView?.nonce ?? "cloud"} initialView={cloudInitialView?.view} onBack={gearBack("cloud")} onResetAccount={onResetAccount} {...subHeaderProps} />;
+  else if (moduleOpen && moduleSubmenuId === "spaces") page = <HausSettingsTab onBack={gearBack("spaces")} {...subHeaderProps} />;
+  else if (moduleOpen && moduleSubmenuId === "world") page = <WorldSettingsTab onBack={gearBack("world")} {...subHeaderProps} />;
   else if (moduleOpen && moduleSubmenuId === "discover") page = <DiscoverSettingsTab key={discoverInitial?.nonce ?? "discover"} onBack={discoverInitial ? onBack : goMain} {...subHeaderProps} />;
   else if (moduleOpen && moduleSubmenuId) page = <ModulePlaceholderTab moduleId={moduleSubmenuId} onBack={goMain} t={t} {...subHeaderProps} />;
 

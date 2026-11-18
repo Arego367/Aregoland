@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, Filter, Plus, Search, Settings } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Filter, Plus, Search } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import ColumnFrame from "./ColumnFrame";
@@ -207,7 +207,8 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
   ) : null;
   const listNode = (
         <div className="flex flex-col h-full w-full min-h-0 bg-background text-fg font-sans overflow-hidden">
-          <AppHeader title={t("cooking.title")} onBack={onBack} {...headerProps} />
+          {/* 4953f: the gear stands in the header (0.1.1 exception 8), no longer in the bar. */}
+          <AppHeader title={t("cooking.title")} onBack={onBack} moduleGear={{ module: "cooking", onSettings: () => setSettingsOpen({}) }} {...headerProps} />
 
           {/* The bar (0.1.106): view switch left; „+ Rezept", search, filter, gear right. */}
           <div className={`${SCREEN_EDGE} pt-1 pb-1 flex items-center gap-1 bg-background`}>
@@ -255,9 +256,6 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
             </Button>
             </>
             )}
-            <Button variant="ghost" size="icon" className="rounded-xl" aria-label={t("cooking.settingsAria")} onClick={() => setSettingsOpen({})}>
-              <Settings size={19} aria-hidden="true" />
-            </Button>
           </div>
           {searchOpen && (
             <div className={`${SCREEN_EDGE} pb-2`}>

@@ -343,6 +343,7 @@
     "cooking": "Kochen"
   },
   "kreis": {
+    "settingsGear": "Kreis einstellen",
     "title": "Kreis",
     "memberCount_one": "{{count}} Mitglied",
     "memberCount_other": "{{count}} Mitglieder",
@@ -4892,6 +4893,7 @@
     "allHidden": "Alle Kategorien sind ausgeblendet."
   },
   "world": {
+    "settingsGear": "Welt einstellen",
     "storageFullTitle": "Deine Filter und Listen werden gerade nicht gespeichert",
     "storageFullBody": "Der Speicher dieses Geräts ist voll. Was du dir jetzt für später merkst oder an Filtern einstellst, ist nach dem Schließen der App wieder weg. Schaffe Platz, dann bleibt es.",
     "title": "Welt",
@@ -5057,6 +5059,7 @@
     "iconNameFilter": "Trichter"
   },
   "cloud": {
+    "settingsGear": "Wolke einstellen",
     "title": "Wolke",
     "yourCloud": "Deine Wolke",
     "emptyHint": "Hier landen bald alle deine Dateien — Fotos, Videos, Verträge, Akten. Pro Ordner wählst du selbst, wo sie liegen: auf deinem PC, bei deinem eigenen Cloud-Anbieter oder auf deinem eigenen Server. Aregoland verbindet dich nur mit deinem Speicher und verkauft selbst keinen.",
@@ -5855,6 +5858,7 @@
     "errGeneric": "Das hat nicht geklappt. Versuch es noch einmal."
   },
   "spaces": {
+    "settingsGear": "Haus einstellen",
     "wishes": {
       "tileTitle": "Wünsche",
       "tileDesc": "Ideen fürs Haus sammeln und abstimmen",

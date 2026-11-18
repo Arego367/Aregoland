@@ -463,6 +463,8 @@ interface SpacesScreenProps {
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
+  /** 4953f: the gear on the house overview — Einstellungen › Haus. */
+  onOpenSpacesSettings: () => void;
   onOpenHelp?: () => void;
   deepLink?: {
     spaceId: string;
@@ -904,7 +906,7 @@ const CHANNEL_RECONNECT_CAP_MS = 60_000;
 /** 3382bl: the „Für mich selbst" card in the guardian's absence picker — never a device id. */
 const ABSENCE_FOR_MYSELF = "__self__";
 
-export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, deepLink, onDeepLinkConsumed, onOpenTaskDiscussion, initialInvite, onInviteConsumed, onOpenSpaceChange }: SpacesScreenProps) {
+export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenSpacesSettings, onOpenHelp, deepLink, onDeepLinkConsumed, onOpenTaskDiscussion, initialInvite, onInviteConsumed, onOpenSpaceChange }: SpacesScreenProps) {
   const { t } = useTranslation();
   // 3301 (H1): the page's own identity — and „me in a Haus" per Haus. A Haus
   // bound to a profile knows this person under that profile (its key, id and
@@ -9234,6 +9236,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         <AppHeader
           title={t('spaces.title')}
           onBack={onBack}
+          moduleGear={{ module: "spaces", onSettings: onOpenSpacesSettings }}
           onOpenProfile={onOpenProfile}
           onOpenQRCode={onOpenQRCode}
           onOpenSettings={onOpenSettings}

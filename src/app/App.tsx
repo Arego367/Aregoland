@@ -67,6 +67,7 @@ const PageReportHandover = lazy(() => import("./components/PageReportHandover"))
 const OPENED_WITH_PAGE_REPORT = typeof location !== "undefined" && location.hash.startsWith("#melden=");
 const QRCodeScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.qrcode));
 const SettingsScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.settings));
+import type { GearSettingsSubmenu } from "./components/SettingsScreen";
 const HelpScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.help));
 import DashboardScreen from "@/app/components/DashboardScreen";
 import { CARDS_CORE_READY_EVENT, whenCards } from "@/app/lib/core/app-core";
@@ -485,7 +486,7 @@ export default function App() {
   // Einstellungen, von wo aus der Test gestartet wurde. Zähler statt Wahr/Falsch,
   // damit ein zweiter Tap denselben Sprung erneut auslöst, auch wenn die Seite
   // schon offen war.
-  const [settingsDeepLink, setSettingsDeepLink] = useState<{ submenu: "notifications" | "security" | "app" | "cloud" | "cloud-backup" | "kreis-keep" | "discover-categories" | "menschen"; nonce: number } | null>(null);
+  const [settingsDeepLink, setSettingsDeepLink] = useState<{ submenu: "notifications" | "security" | "app" | "cloud" | "cloud-backup" | "kreis-keep" | "discover-categories" | "menschen" | GearSettingsSubmenu; nonce: number } | null>(null);
   // Absage am eingehenden Anruf (Annehmen ging nicht) — sie steht im Banner
   // unter dessen Knöpfen und hält es offen (`0 App Module.md` 0.1.56).
   const [incomingCallError, setIncomingCallError] = useState<string | null>(null);
@@ -1745,6 +1746,14 @@ export default function App() {
       openChat(c.id, { id: c.id, name: c.name, avatarUrl: c.avatarUrl, isGroup: c.isGroup, roomId: c.roomId, identityId: c.identityId, peerId: c.peerId });
       return true;
     },
+  };
+
+  // 4953f: the module gears (0.1.1 exception 8) — Einstellungen › <module>;
+  // back returns to the module screen through returnTo, as with the Menschen
+  // and Entdecken gears.
+  const openGearSettings = (submenu: GearSettingsSubmenu) => {
+    setSettingsDeepLink({ submenu, nonce: Date.now() });
+    navigateTo("settings");
   };
 
   const navigateTo = (screen: "profile" | "qrcode" | "settings" | "help") => {
@@ -5502,6 +5511,7 @@ export default function App() {
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenSettings={() => navigateTo("settings")}
+            onOpenSpacesSettings={() => openGearSettings("gear-spaces")}
             onOpenHelp={openHelp}
             deepLink={spaceDeepLink}
             onDeepLinkConsumed={() => setSpaceDeepLink(null)}
@@ -5538,6 +5548,7 @@ export default function App() {
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenSettings={() => navigateTo("settings")}
+            onOpenWorldSettings={() => openGearSettings("gear-world")}
             onOpenHelp={openHelp}
           />
         )}
@@ -5589,6 +5600,7 @@ export default function App() {
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenSettings={() => navigateTo("settings")}
+            onOpenKreisSettings={() => openGearSettings("gear-kreis")}
             onOpenHelp={openHelp}
             identity={identity}
             onOpenGroupChat={(chat) =>
@@ -5735,6 +5747,7 @@ export default function App() {
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenSettings={() => navigateTo("settings")}
+            onOpenCloudSettings={() => openGearSettings("gear-cloud")}
             onOpenHelp={openHelp}
             initialNestView={pendingCloudNest}
             onInitialNestViewConsumed={() => setPendingCloudNest(null)}
