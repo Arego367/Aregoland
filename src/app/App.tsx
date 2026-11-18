@@ -3488,10 +3488,14 @@ export default function App() {
     else if (groupCallConnected) setGroupCallHeld(true);
   }, [groupCallState, groupCallConnected]);
   useEffect(() => {
-    if (!groupCallHeld) return;
+    // 5083: the idle path above clears the local stream in the same render in
+    // which `groupCallHeld` is still true — without the state check this took
+    // the service back right after `nativeNotifyCallEnded("group")`, and the
+    // „Anruf läuft" notice stood on after the call.
+    if (!groupCallHeld || groupCallState === "idle") return;
     const video = groupCallMediaType === "video" && !!groupCallLocalStream?.getVideoTracks().length;
     nativeNotifyCallScreenVisible(video, "group");
-  }, [groupCallHeld, groupCallMediaType, groupCallLocalStream]);
+  }, [groupCallHeld, groupCallState, groupCallMediaType, groupCallLocalStream]);
 
   // ── 2956 (0.1.93): ring a guest into MY running house call ────────────────
   //
