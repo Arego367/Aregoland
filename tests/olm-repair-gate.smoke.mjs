@@ -9,7 +9,7 @@
 
 import { readFileSync } from 'node:fs';
 
-const G = await import('../src/app/lib/olm/repair-gate.ts');
+const G = await import('../src/app/lib/olm/sessions.ts');
 
 let failed = 0;
 function ok(cond, msg) {
@@ -37,9 +37,9 @@ ok(G.olmRepairFor('house-1', 'AC-1', 10_001) === 'fresh', 'another own identity 
 // The manager asks the gate before the fresh start and notes every pre-key frame it read.
 const src = readFileSync(new URL('../src/app/lib/p2p-manager.ts', import.meta.url), 'utf8');
 const fresh = src.indexOf('await olm.olmStartFresh(peer, identityId)');
-const gate = src.indexOf('olmRepairFor(identityId, peer, now)');
+const gate = src.indexOf('olm.olmRepairFor(identityId, peer, now)');
 ok(gate > 0 && fresh > gate && fresh - gate < 1_500, 'decryptOlm asks the gate right before olmStartFresh');
-ok(/if \(type === 0\) notePeerOpenedSession\(identityId, peer, Date\.now\(\)\)/.test(src), 'a pre-key frame of the peer that opened is noted');
+ok(/if \(type === 0\) olm\.notePeerOpenedSession\(identityId, peer, Date\.now\(\)\)/.test(src), 'a pre-key frame of the peer that opened is noted');
 
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
 console.log('olm-repair-gate: all green');

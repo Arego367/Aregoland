@@ -1,6 +1,6 @@
---- a/src/app/lib/olm/repair-gate.ts
-+++ b/src/app/lib/olm/repair-gate.ts
-@@ -39,7 +39,7 @@
+--- a/src/app/lib/olm/sessions.ts
++++ b/src/app/lib/olm/sessions.ts
+@@ -310,7 +310,7 @@
   */
  export function olmRepairFor(identityId: string | null | undefined, peer: string, now: number): 'fresh' | 'keep' {
    const at = peerNewAt.get(keyOf(identityId, peer));
