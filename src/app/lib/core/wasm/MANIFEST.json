@@ -1,11 +1,11 @@
 {
   "built_by": "scripts/core-wasm.sh (3534c)",
   "wasm_bindgen": "0.2.129",
-  "sources": "89c06484b21a46f6d4f0c40202e782075b4376844e4b15db93046665e0c96080",
+  "sources": "1a1e6af5ed147498119a10eeec81adb9a5a89b2ed7de7ab05156b6be2a3dd233",
   "files": {
     "aregoland_core.js": "4b5cba22b956e3feb0906adde0fe07c313d4cc954d219f6a9c69dcd5f7512773",
     "aregoland_core.d.ts": "0471f5a3eb6c6285f0b71faf72548a9b03fad65e078dea6ff0fdc812333c09f8",
-    "aregoland_core_bg.wasm": "467a8333f6ceb36dbfcbcc65ffbff2104c0fe555af956610d31e546e12dee901",
+    "aregoland_core_bg.wasm": "c672fba50431c5fe15fb0c944ce17cb775cb5ef5d2c8ee2c4fa0e2cf3eac94d3",
     "aregoland_core_bg.wasm.d.ts": "42d9fa5791552c5202519684952413d99027f18812918c3a78cbefe45ccf9514",
     "aregoland_cards.js": "5bf99884a26c30b968771bf15b58a18081275e55c2ea57cdae5d2669db951312",
     "aregoland_cards.d.ts": "f158672ebf34158455e8c961812c526a6a60dcdca2c2ad79306030a52f3b73e0",
@@ -13,11 +13,11 @@
     "aregoland_cards_bg.wasm.d.ts": "70d433ce7c67a5a9cfe512ba6d93d1f923128fe437da817b353ad67da94a72fa",
     "aregoland_testmode.js": "53c3b7b380b259e37a87eb9f1d934315c930121c7327b7408a722b4f0de2844f",
     "aregoland_testmode.d.ts": "aea5e3b1664e2a84a6ac6efe7484aeed9d97d31b7ddd0b8ccdedf8950ed2b88e",
-    "aregoland_testmode_bg.wasm": "7257d944a999a9d44c825db1b739853f780ebfc173acc37e2e92b5bc3af750e4",
+    "aregoland_testmode_bg.wasm": "c369122238d70261316cec4ba963399081335feb48893c1b0d56ea20830532c3",
     "aregoland_testmode_bg.wasm.d.ts": "ddd2b028c7b4e035050f73b77144ae9b7c0b347b5cf5edfcdc703c79e298c290",
     "aregoland_mls.js": "e42935825f1a3575d6e5460435f262a67b41ae1fa89fc11969e1af420d5787d3",
     "aregoland_mls.d.ts": "29bef3e74790a9b58878328660b2b47d482e2811792304b780719ab273978096",
-    "aregoland_mls_bg.wasm": "c7693b06b17cc4c0e831d6cc3b0bb00b6657225233a96e3f03c6ee8462ec87b3",
+    "aregoland_mls_bg.wasm": "1812d9af7dcedc68d7da94761a7b5f23d8abef3f96599c7b9548a72fa28350b6",
     "aregoland_mls_bg.wasm.d.ts": "39f33ffe7e5d17807f82d4ac8b31ae26f7bc9a85842b8afc9db9228a48d0b8da"
   }
 }

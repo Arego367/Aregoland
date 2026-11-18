@@ -1,0 +1,13 @@
+--- a/core/src/cards/people/search.rs
++++ b/core/src/cards/people/search.rs
+@@ -347,9 +347,7 @@
+         if !rows.row_of(&id).is_some_and(|r| r.truthy()) {
+             continue;
+         }
+-        if js::includes(&blocked, Some(&id))? {
+-            continue;
+-        }
++        let _ = &blocked; // mutant 4458d: a blocked contact's call is found again
+         if calls_match(c, &i.when[n], &needle)? {
+             call_hits.push(n);
+         }

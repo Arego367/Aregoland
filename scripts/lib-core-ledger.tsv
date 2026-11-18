@@ -164,7 +164,6 @@ src/app/lib/media-metadata.ts	GLUE	0	platform: metadata stripping formats
 src/app/lib/media-preview.ts	MIXED	10	to move: preview thresholds; canvas glue
 src/app/lib/media-retrieval.ts	MIXED	50	to move: missing-media state, holder choice for retrieval
 src/app/lib/media-stream-manager.ts	GLUE	0	platform: getUserMedia
-src/app/lib/menschen-search.ts	LOGIC	180	to move: search matching over people/groups/messages/calls
 src/app/lib/message-fanout.ts	GLUE	0	platform: delegates to delivery-pipeline
 src/app/lib/message-when.ts	VIEW	0	screens: date format
 src/app/lib/mls/ciphersuite.ts	GLUE	0	platform: constant

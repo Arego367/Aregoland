@@ -50,6 +50,9 @@
 //! notify tier, the guardian's children cache and child profiles). The circle
 //! groups' store is card 11's (CEO 3882aj).
 //!
+//! The Menschen search (4458d): [`search`] — names, chat and house
+//! messages, the call log.
+//!
 //! The profile birthday (4458c): [`birthday`] — the shared parts, the age
 //! units, the shared form, the receive check, which dates exist, the age.
 //!
@@ -88,6 +91,7 @@ pub mod read;
 pub mod reject;
 pub mod requests;
 pub mod resend;
+pub mod search;
 pub mod shares;
 pub mod sweep;
 pub mod time;
@@ -154,6 +158,7 @@ pub enum PeopleQuery {
     Wire(wire::WireQuery),
     Audience(audience::AudienceQuery),
     Birthday(birthday::Query),
+    Search(search::SearchIn),
 }
 
 impl ViewModel for People {
@@ -195,6 +200,7 @@ impl ViewModel for People {
             PeopleQuery::Wire(q) => wire::query(q),
             PeopleQuery::Audience(q) => audience::query(q),
             PeopleQuery::Birthday(q) => birthday::query(q),
+            PeopleQuery::Search(i) => search::run(cx, &i),
         }
     }
 
@@ -279,6 +285,10 @@ fn opt_strings(m: &mut Members, k: &str) -> Result<Option<Vec<String>>, String> 
 
 fn bools(l: Vec<Value>, k: &str) -> Result<Vec<bool>, String> {
     l.into_iter().map(|x| x.as_bool().ok_or_else(|| format!("`{k}` holds a non-boolean"))).collect()
+}
+
+fn indices(l: Vec<Value>, k: &str) -> Result<Vec<usize>, String> {
+    l.into_iter().map(|x| x.as_u64().map(|n| n as usize).ok_or_else(|| format!("`{k}` holds a non-index"))).collect()
 }
 
 fn bool_rows(l: Vec<Value>) -> Result<Vec<Vec<bool>>, String> {
@@ -655,6 +665,16 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("wire", "parse") => PeopleQuery::Wire(wire::WireQuery::Parse { raw: m.string("raw")? }),
         ("wire", "imageSrc") => PeopleQuery::Wire(wire::WireQuery::ImageSrc { head: m.string("head")? }),
         ("persons", "traces") => PeopleQuery::Persons(persons::PersonsQuery::Traces { calls: m.string("calls")? }),
+        ("search", "run") => PeopleQuery::Search(search::SearchIn {
+            query: m.string("query")?,
+            entries: m.string("entries")?,
+            persons: fold_in(&mut m)?,
+            hidden_chats: indices(m.list("hiddenChats")?, "hiddenChats")?,
+            throw_chats: indices(m.list("throwChats")?, "throwChats")?,
+            calls: m.string("calls")?,
+            hidden_calls: bools(m.list("hiddenCalls")?, "hiddenCalls")?,
+            when: m.strings("when")?,
+        }),
         ("birthday", o) => PeopleQuery::Birthday(birthday::query_of(o, &mut m)?),
         ("historyRestore", o) => PeopleQuery::HistoryRestore(history_restore::query_of(o, &mut m)?),
         (p, o) => return Err(format!("people query: unknown variant `{p}.{o}`")),
