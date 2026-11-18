@@ -50,6 +50,9 @@
 //! notify tier, the guardian's children cache and child profiles). The circle
 //! groups' store is card 11's (CEO 3882aj).
 //!
+//! The profile birthday (4458c): [`birthday`] — the shared parts, the age
+//! units, the shared form, the receive check, which dates exist, the age.
+//!
 //! Small rules (4458b): [`audience`] (whom a Kreis item travels to, card
 //! 11's rule kept here as a recipient rule), [`wire`] (the QR type stamp, an image address from
 //! the wire), [`reject`] (the own decline templates) and the person picker
@@ -64,6 +67,7 @@ use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 
 pub mod audience;
 pub mod bans;
+pub mod birthday;
 pub mod blocked;
 pub mod categories;
 pub mod chats;
@@ -149,6 +153,7 @@ pub enum PeopleQuery {
     Reject(reject::RejectQuery),
     Wire(wire::WireQuery),
     Audience(audience::AudienceQuery),
+    Birthday(birthday::Query),
 }
 
 impl ViewModel for People {
@@ -189,6 +194,7 @@ impl ViewModel for People {
             PeopleQuery::Reject(q) => reject::query(cx, q),
             PeopleQuery::Wire(q) => wire::query(q),
             PeopleQuery::Audience(q) => audience::query(q),
+            PeopleQuery::Birthday(q) => birthday::query(q),
         }
     }
 
@@ -649,6 +655,7 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("wire", "parse") => PeopleQuery::Wire(wire::WireQuery::Parse { raw: m.string("raw")? }),
         ("wire", "imageSrc") => PeopleQuery::Wire(wire::WireQuery::ImageSrc { head: m.string("head")? }),
         ("persons", "traces") => PeopleQuery::Persons(persons::PersonsQuery::Traces { calls: m.string("calls")? }),
+        ("birthday", o) => PeopleQuery::Birthday(birthday::query_of(o, &mut m)?),
         ("historyRestore", o) => PeopleQuery::HistoryRestore(history_restore::query_of(o, &mut m)?),
         (p, o) => return Err(format!("people query: unknown variant `{p}.{o}`")),
     };

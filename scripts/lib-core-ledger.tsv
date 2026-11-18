@@ -24,7 +24,6 @@ src/app/lib/barcode-encode.ts	GLUE	0	platform: 1D barcode encoder
 src/app/lib/battery-exemption.ts	GLUE	0	platform: native ask-once
 src/app/lib/bedienung-found.ts	GLUE	0	platform: POST /support/found
 src/app/lib/bedienung-sections.ts	VIEW	0	screens: manual section declarations
-src/app/lib/birthday.ts	LOGIC	180	to move: birthday share reduction, visibility, age units
 src/app/lib/boot-call.ts	GLUE	0	platform: native accepted-call handoff at boot
 src/app/lib/boot-splash.ts	GLUE	0	platform: DOM splash
 src/app/lib/boot-stuck-notice.ts	VIEW	0	screens: boot stuck text
