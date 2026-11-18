@@ -884,7 +884,12 @@ export default function App() {
       leave: () => offeredTestHouseCall()?.leave(),
     };
     const groupCall: TestGroupCall = {
-      start: (ids, type) => testGroupCallRef.current?.start(ids, type) ?? i18n.t("groupCall.busy"),
+      // 5072: `null` is the start's „it runs" — `??` read it as a refusal, so every
+      // call that went off was reported busy (and hung up by the scenario's tidy-up).
+      start: (ids, type) => {
+        const g = testGroupCallRef.current;
+        return g ? g.start(ids, type) : i18n.t("groupCall.busy");
+      },
       now: () => testGroupCallRef.current?.now() ?? null,
       leave: () => testGroupCallRef.current?.leave(),
       media: async (id) => (await testGroupCallRef.current?.media(id)) ?? null,
