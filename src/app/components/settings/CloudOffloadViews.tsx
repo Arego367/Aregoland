@@ -4,8 +4,9 @@
  * verschoben).
  *
  * Drei Teile, die zusammengehören:
- *  - `CloudOffloadEntryCard` — die aufklappbare Eintrags-Karte mit zwei Wegen
- *    (Auslagern-Umfang einstellen / aus der Cloud zurückholen).
+ *  - `CloudOffloadEntryCard` — die Gruppe „Eigene Cloud" mit zwei Wegen
+ *    (Auslagern-Umfang einstellen / aus der Cloud zurückholen); 4952g: offen,
+ *    ohne Untertitel.
  *  - `CloudBackupScopeView` — Vollbild-Unterseite: Master-Schalter, Cloud-Zugang,
  *    „Jetzt sichern" und der Sicherungs-Umfang pro Inhalts-Typ.
  *  - `CloudRestoreView` — Vollbild-Unterseite: nachsehen, was bereitliegt, und
@@ -64,6 +65,7 @@ import CollapsibleSection from "../CollapsibleSection";
 import SectionTile, { type SectionTileTone } from "../SectionTile";
 import ActionRow from "../ActionRow";
 import SettingRow from "../SettingRow";
+import { Group, SwitchRow } from "./SettingsGroup";
 import { cloudRestoreAnswer, type CloudRestoreAnswer, type CloudRestoreArea, type CloudRestoreHint } from "@/app/lib/cloud-restore-answer";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
@@ -77,19 +79,18 @@ interface SubHeaderProps {
 }
 
 /**
- * Eintrags-Karte „Eigene Cloud (Wolke)" — Auslagern/Zurückholen. Öffnet die
- * beiden Vollbild-Unterseiten über die Eltern-Routing-Callbacks.
+ * Gruppe „Eigene Cloud" — Auslagern/Zurückholen. Öffnet die beiden
+ * Vollbild-Unterseiten über die Eltern-Routing-Callbacks. 4952g (sheet
+ * Wolke-Einstellungen-Fassung2-4952): eine offene Gruppe ohne Untertitel.
  *
  * Trägt außerdem den EINEN Schalter „Auch im Mobilfunk hochladen" (939): er gilt
  * für alles, was die App von selbst in die Wolke schiebt — den Sicherungs-Lauf
  * und die Aufnahmen-Sicherung. Er sitzt hier, weil beide in diese Wolke laufen.
  */
 export function CloudOffloadEntryCard({
-  t, isOpen, onToggle, onOpenScope, onOpenRestore,
+  t, onOpenScope, onOpenRestore,
 }: {
   t: TFn;
-  isOpen: boolean;
-  onToggle: () => void;
   onOpenScope: () => void;
   onOpenRestore: () => void;
 }) {
@@ -104,52 +105,35 @@ export function CloudOffloadEntryCard({
   };
 
   return (
-    <CollapsibleSection
-      variant="card"
-      title={t('settings.nestCloudCardTitle')}
-      subtitle={t('settings.nestCloudCardDesc')}
-      leading={<SectionTile icon={Cloud} tone="cyan" />}
-      isOpen={isOpen}
-      onToggle={onToggle}
-    >
-      <div className="p-3 space-y-3">
-        <SettingsCard padding="none" className="divide-y divide-line">
-          <ActionRow
-            icon={<RefreshCcw size={16} aria-hidden="true" />}
-            iconTone="accent"
-            title={t('settings.cloudSyncEntryTitle')}
-            subtitle={t('settings.cloudSyncEntryDesc')}
-            actionLabel={t('settings.backupOpenAction')}
-            actionAriaLabel={t('settings.cloudSyncEntryTitle')}
-            onAction={onOpenScope}
-          />
-          <ActionRow
-            icon={<Cloud size={16} aria-hidden="true" />}
-            iconTone="accent"
-            title={t('settings.cloudRestoreEntryTitle')}
-            subtitle={t('settings.cloudRestoreEntryDesc')}
-            actionLabel={t('settings.backupOpenAction')}
-            actionAriaLabel={t('settings.cloudRestoreEntryTitle')}
-            onAction={onOpenRestore}
-          />
-        </SettingsCard>
-
-        {/* 939 — Standard ist WLAN; Mobilfunk schaltet der Nutzer selbst dazu.
-            Gleicher Bau wie „Mobile Daten nutzen" am Netzwerk-Helfer: Schalter-
-            Zeile plus Warn-Zeile, sobald wirklich Mobilfunk erkannt ist. */}
-        <SettingsCard className="space-y-3">
-          <SettingRow
-            title={t('settings.autoUploadCellular')}
-            description={t('settings.autoUploadCellularDesc')}
-            checked={allowCellular}
-            onChange={handleCellular}
-          />
-          {onCellular && !allowCellular && (
-            <NoticeBox tone="warning">{t('settings.autoUploadCellularDetected')}</NoticeBox>
-          )}
-        </SettingsCard>
-      </div>
-    </CollapsibleSection>
+    <Group title={t('settings.ownCloudGroupTitle')}>
+      <ActionRow
+        icon={<RefreshCcw size={16} aria-hidden="true" />}
+        iconTone="accent"
+        title={t('settings.cloudSyncEntryTitle')}
+        actionLabel={t('settings.backupOpenAction')}
+        actionAriaLabel={t('settings.cloudSyncEntryTitle')}
+        onAction={onOpenScope}
+      />
+      <ActionRow
+        icon={<Cloud size={16} aria-hidden="true" />}
+        iconTone="accent"
+        title={t('settings.cloudRestoreEntryTitle')}
+        actionLabel={t('settings.backupOpenAction')}
+        actionAriaLabel={t('settings.cloudRestoreEntryTitle')}
+        onAction={onOpenRestore}
+      />
+      {/* 939 — Standard ist WLAN; Mobilfunk schaltet der Nutzer selbst dazu.
+          Warn-Zeile in derselben Zeile, sobald wirklich Mobilfunk erkannt ist. */}
+      <SwitchRow
+        label={t('settings.autoUploadCellular')}
+        checked={allowCellular}
+        onChange={handleCellular}
+      >
+        {onCellular && !allowCellular && (
+          <NoticeBox tone="warning">{t('settings.autoUploadCellularDetected')}</NoticeBox>
+        )}
+      </SwitchRow>
+    </Group>
   );
 }
 

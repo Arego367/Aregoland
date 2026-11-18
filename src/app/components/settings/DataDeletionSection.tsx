@@ -30,6 +30,10 @@
  * server-side), clear the local app cache. Confirmations run over the central
  * AppToast building block; the accordion state is driven by the parent tab
  * (Struktur A, one card open) over `isOpen`/`onToggle`.
+ *
+ * 4952g (sheet Wolke-Einstellungen-Fassung2-4952): an open settings group
+ * without the intro sentence. Each row keeps its short line, and that line is
+ * never cut — on a small phone it wraps (`wrapSubtitle`).
  */
 import { useState, useEffect, useMemo } from "react";
 import { loadIdentity } from "@/app/auth/identity";
@@ -50,9 +54,7 @@ import {
 } from "@/app/components/ui/AppDialog";
 import Button from "../Button";
 import RescueBeforeWipeDialog from "./RescueBeforeWipeDialog";
-import SettingsCard from "../SettingsCard";
-import CollapsibleSection from "../CollapsibleSection";
-import SectionTile from "../SectionTile";
+import { Group } from "./SettingsGroup";
 import ActionRow from "../ActionRow";
 import DeviceConfirmBanner from "./DeviceConfirmBanner";
 import { useDeviceTrust, deviceLockedHint } from "@/app/auth/device-trust";
@@ -60,12 +62,11 @@ import { isFounderDevice } from "@/app/lib/founder-acting";
 
 interface Props {
   t: (key: string, opts?: Record<string, unknown>) => string;
-  isOpen: boolean;
-  onToggle: () => void;
   onResetAccount?: () => Promise<DeleteAccountResult>;
 }
 
-export default function DataDeletionSection({ t, isOpen, onToggle, onResetAccount }: Props) {
+export default function DataDeletionSection({ t, onResetAccount }: Props) {
+  const trusted = useDeviceTrust();
   // Das gelöschte Profil hinterlässt an dieser Stelle nichts Sichtbares — die
   // Zeile bleibt stehen, wie sie war. Darum die Bestätigung an genau dieser
   // Zeile, und sie bleibt (`0 App Module.md` 0.1.56); vorher trug ein Toast sie
@@ -76,41 +77,35 @@ export default function DataDeletionSection({ t, isOpen, onToggle, onResetAccoun
 
   return (
     <>
-      <CollapsibleSection
-        variant="card"
-        title={t('settings.deleteData')}
-        leading={<SectionTile icon={Trash2} tone="pink" />}
-        isOpen={isOpen}
-        onToggle={onToggle}
-      >
-        <div className="p-3 space-y-3">
-          <p className="text-xs text-fg-muted">{t('settings.deleteDataDesc')}</p>
-          <DeviceConfirmBanner />
-          <SettingsCard padding="none" className="divide-y divide-line">
-            <ActionRow
-              icon={<Users size={16} aria-hidden="true" />}
-              title={t('settings.deleteProfile')}
-              subtitle={t('settings.deleteProfileHint')}
-              actionLabel={t('settings.deleteProfileBtn')}
-              actionAriaLabel={t('settings.deleteProfile')}
-              actionVariant="danger"
-              onAction={() => setProfilFrage(true)}
-            />
-            {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Bestätigung beim Erscheinen stumm. */}
-            <LiveRegion tone="polite">
-              {profilGeloescht && (
-                <div className="p-3">
-                  <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
-                    <p>{t('settings.profileDeleted')}</p>
-                  </NoticeBox>
-                </div>
-              )}
-            </LiveRegion>
-            <DeleteRowResetAccount onResetAccount={onResetAccount} t={t} />
-            <DeleteRowLocalDelete t={t} />
-          </SettingsCard>
-        </div>
-      </CollapsibleSection>
+      <Group title={t('settings.deleteData')}>
+        {!trusted && (
+          <div className="p-3">
+            <DeviceConfirmBanner />
+          </div>
+        )}
+        <ActionRow
+          icon={<Users size={16} aria-hidden="true" />}
+          title={t('settings.deleteProfile')}
+          subtitle={t('settings.deleteProfileHint')}
+          wrapSubtitle
+          actionLabel={t('settings.deleteProfileBtn')}
+          actionAriaLabel={t('settings.deleteProfile')}
+          actionVariant="danger"
+          onAction={() => setProfilFrage(true)}
+        />
+        {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Bestätigung beim Erscheinen stumm. */}
+        <LiveRegion tone="polite">
+          {profilGeloescht && (
+            <div className="p-3">
+              <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+                <p>{t('settings.profileDeleted')}</p>
+              </NoticeBox>
+            </div>
+          )}
+        </LiveRegion>
+        <DeleteRowResetAccount onResetAccount={onResetAccount} t={t} />
+        <DeleteRowLocalDelete t={t} />
+      </Group>
 
       {/* Zweistufig (0.1.8, 3276). */}
       <ConfirmDialog
@@ -215,6 +210,7 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => P
         iconTone="danger"
         title={t('settings.resetAccount')}
         subtitle={t('settings.resetAccountHint')}
+        wrapSubtitle
         actionLabel={t('settings.resetAccountBtn')}
         actionAriaLabel={t('settings.resetAccount')}
         actionVariant="danger"
@@ -331,6 +327,7 @@ function DeleteRowLocalDelete({ t }: { t: (key: string, opts?: Record<string, un
         icon={<HardDrive size={16} aria-hidden="true" />}
         title={t('settings.localDeleteAction')}
         subtitle={t('settings.localDeleteHint')}
+        wrapSubtitle
         actionLabel={t('settings.localDeleteBtn')}
         actionAriaLabel={t('settings.localDeleteAction')}
         actionVariant="warn"

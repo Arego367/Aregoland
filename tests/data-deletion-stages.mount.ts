@@ -2,7 +2,7 @@
  * Test-Helfer zu `data-deletion-stages.spec.ts` (Aufgabe 3276h). Vom Vite-Dev-
  * Server ausgeliefert wie `rescue-profiles.mount.ts`; nie im Bau.
  *
- * Die Karte „Daten löschen" (DataDeletionSection) aufgeklappt — gefahren wird
+ * Die Gruppe „Daten löschen" (DataDeletionSection, offen seit 4952g) — gefahren wird
  * „Daten auf diesem Gerät löschen": zwei Stufen, dann der Rettungs-Schritt.
  */
 import React from 'react';
@@ -22,8 +22,6 @@ export async function mountDataDeletion(): Promise<void> {
   createRoot(host).render(
     React.createElement(DataDeletionSection, {
       t: i18n.t.bind(i18n),
-      isOpen: true,
-      onToggle: () => {},
     } as never),
   );
   await new Promise((r) => setTimeout(r, 150));

@@ -6563,6 +6563,8 @@ const fskLevel = scenarioOf({
  * Übertragen) read on this device — the language list with its size lines,
  * the storage numbers of „Belegt", the „Vor großen Dateien fragen" rule and
  * the transfer cap and the Kreis priority — and the words of the new groups.
+ * 4952g: „Belegt" stands under „Dieses Gerät" of „Wo liegen deine Daten?",
+ * and Übertragen carries the Wolke's own row „Hoch- und Herunterladen".
  * Only read: nothing is set, switched or loaded, so a real device keeps its
  * own choices.
  */
@@ -6601,13 +6603,16 @@ const appSettings = scenarioOf({
       if (rate !== null && !(rate > 0)) throw new Error(`the speed cap reads ${rate}`);
       const kreis = getTransferPriority('kreis');
       if (!['sofort', 'normal', 'hintergrund'].includes(kreis)) throw new Error(`the Kreis priority reads ${kreis}`);
+      const cloud = getTransferPriority('cloud');
+      if (!['sofort', 'normal', 'hintergrund'].includes(cloud)) throw new Error(`the Wolke priority reads ${cloud}`);
     });
     await ctx.step('words', async () => {
       for (const key of [
         'settings.appPage.groupGeneral', 'settings.appPage.opensWith', 'settings.appPage.groupTiles',
         'settings.appPage.groupWeather', 'settings.appPage.weatherValues', 'settings.storageLimit.groupTitle',
-        'settings.storageLimit.used', 'settings.storageLimit.maxSpace', 'settings.autoFetch.askTitle',
-        'settings.transfer.groupTitle', 'settings.transfer.speedLabel',
+        'settings.storageBreakdownTitle', 'settings.storageTargetThisDevice', 'settings.storageLimit.filesMedia',
+        'settings.storageLimit.smallData', 'settings.storageLimit.maxSpace', 'settings.autoFetch.askTitle',
+        'settings.transfer.groupTitle', 'settings.transfer.speedLabel', 'settings.transfer.cloudUpDown',
       ]) {
         const text = i18n.t(key);
         if (!text || text === key) throw new Error(`no text for ${key}`);

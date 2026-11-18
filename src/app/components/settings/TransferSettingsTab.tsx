@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "@/i18n/react";
-import { ArrowDownUp } from "lucide-react";
-import CollapsibleSection from "../CollapsibleSection";
-import SectionTile from "../SectionTile";
+import type { ReactNode } from "react";
 import ChoicePills from "../ChoicePills";
 import Slider from "../Slider";
 import { Group } from "./SettingsGroup";
@@ -71,9 +69,10 @@ function rateForIndex(index: number): number | null {
 /**
  * Der app-weite Tempo-Deckel — „nie schneller als X", einmal gesetzt statt bei
  * jeder Datei neu. 4937l: the ÜBERTRAGEN group of Einstellungen › Wolke (was a
- * card of the App settings), without the explanation sentence.
+ * card of the App settings), without the explanation sentence. 4952g: further
+ * rows of the group (the Wolke's „Hoch- und Herunterladen") come as `children`.
  */
-export function TransferSpeedGroup() {
+export function TransferSpeedGroup({ children }: { children?: ReactNode }) {
   const { t, i18n } = useTranslation();
   const [index, setIndex] = useState(() => indexForRate(getTransferRateLimit()));
 
@@ -107,42 +106,8 @@ export function TransferSpeedGroup() {
           onCommit={(next) => setTransferRateLimit(rateForIndex(next))}
         />
       </div>
+      {children}
     </Group>
-  );
-}
-
-/**
- * Vorrang für eine oder mehrere Arten. Die Karte wird dort eingehängt, wo die
- * jeweilige Sache ihre Einstellungen hat; `sectionKey` teilt sich den
- * Akkordeon-Zustand der Seite.
- */
-export function TransferPrioritySection({
-  kinds,
-  openSection,
-  onToggle,
-  sectionKey = "transferPriority",
-  hint,
-}: {
-  kinds: readonly TransferKind[];
-  openSection: string | null;
-  onToggle: (key: string) => void;
-  sectionKey?: string;
-  /** Zusatzzeile, z.B. wo die übrigen Arten eingestellt werden. */
-  hint?: string;
-}) {
-  const { t } = useTranslation();
-  return (
-    <CollapsibleSection
-      variant="card"
-      title={t("settings.transfer.priorityTitle")}
-      leading={<SectionTile icon={ArrowDownUp} tone="teal" />}
-      isOpen={openSection === sectionKey}
-      onToggle={() => onToggle(sectionKey)}
-    >
-      <div className="p-3">
-        <TransferPriorityBody kinds={kinds} hint={hint} />
-      </div>
-    </CollapsibleSection>
   );
 }
 
@@ -156,16 +121,6 @@ export function TransferPriorityBody({ kinds, hint, intro = true, labelFor }: {
   labelFor?: (kind: TransferKind) => string;
 }) {
   const { t } = useTranslation();
-  const [, setVersion] = useState(0);
-  const reload = useCallback(() => setVersion((v) => v + 1), []);
-  useEffect(() => subscribeTransferSettings(reload), [reload]);
-
-  const options: Array<{ value: TransferPriority; label: string }> = [
-    { value: "sofort", label: t("settings.transfer.prioritySofort") },
-    { value: "normal", label: t("settings.transfer.priorityNormal") },
-    { value: "hintergrund", label: t("settings.transfer.priorityHintergrund") },
-  ];
-
   return (
       <div className="space-y-3">
         {intro && (
@@ -178,19 +133,39 @@ export function TransferPriorityBody({ kinds, hint, intro = true, labelFor }: {
           return (
             <div key={kind} className="space-y-1">
               <p className="text-sm font-medium text-fg">{name}</p>
-              <ChoicePills<TransferPriority>
-                value={getTransferPriority(kind)}
-                onChange={(next) => {
-                  setTransferPriority(kind, next);
-                  reload();
-                }}
-                ariaLabel={t("settings.transfer.priorityAria", { name })}
-                options={options}
-              />
+              <TransferPriorityPills kind={kind} ariaLabel={t("settings.transfer.priorityAria", { name })} />
             </div>
           );
         })}
         {hint && <p className="text-xs text-fg-muted leading-relaxed">{hint}</p>}
       </div>
+  );
+}
+
+/**
+ * 4952g: the Sofort · Normal · Im Hintergrund choice of ONE kind — a row of a
+ * settings group names it itself (Einstellungen › Wolke, „Hoch- und
+ * Herunterladen"). Same value and storage as the Vorrang card.
+ */
+export function TransferPriorityPills({ kind, ariaLabel }: { kind: TransferKind; ariaLabel: string }) {
+  const { t } = useTranslation();
+  const [, setVersion] = useState(0);
+  const reload = useCallback(() => setVersion((v) => v + 1), []);
+  useEffect(() => subscribeTransferSettings(reload), [reload]);
+  const options: Array<{ value: TransferPriority; label: string }> = [
+    { value: "sofort", label: t("settings.transfer.prioritySofort") },
+    { value: "normal", label: t("settings.transfer.priorityNormal") },
+    { value: "hintergrund", label: t("settings.transfer.priorityHintergrund") },
+  ];
+  return (
+    <ChoicePills<TransferPriority>
+      value={getTransferPriority(kind)}
+      onChange={(next) => {
+        setTransferPriority(kind, next);
+        reload();
+      }}
+      ariaLabel={ariaLabel}
+      options={options}
+    />
   );
 }

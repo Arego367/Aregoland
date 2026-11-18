@@ -9,11 +9,11 @@
  * Einstellungs-Seiten; hier stehen sie für sich, damit der Test das Verhalten
  * prüft und nicht den Weg dorthin.
  */
-import React, { useState } from 'react';
+import React from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   TransferSpeedGroup,
-  TransferPrioritySection,
+  TransferPriorityBody,
 } from '@/app/components/settings/TransferSettingsTab';
 import i18n from '@/i18n/i18n';
 
@@ -22,23 +22,13 @@ export const HOST_ID = 'transfer-settings-host';
 const h = React.createElement;
 
 function Harness() {
-  // Beide Karten dauerhaft aufgeklappt: der Auf-/Zu-Weg gehört dem
-  // Aufklapp-Baustein (0.1.5) und wird dort geprüft, nicht hier. Darum je
-  // Karte ein eigener Zustand statt des Akkordeons der echten Seite — sonst
-  // wäre immer nur eine der beiden sichtbar.
-  const [zu, setZu] = useState<Record<string, boolean>>({});
-  const toggle = (key: string) => setZu((cur) => ({ ...cur, [key]: !cur[key] }));
-
+  // 4952g: both parts are open content now (the Vorrang card on this page
+  // went; the Geräte page hosts the same body) — nothing to unfold.
   return h(
     'div',
     { style: { width: 420 } },
-    // 4937l: the speed cap is the open ÜBERTRAGEN group now — nothing to open.
     h(TransferSpeedGroup),
-    h(TransferPrioritySection, {
-      kinds: ['menschen', 'sicherung'],
-      openSection: zu.transferPriority ? null : 'transferPriority',
-      onToggle: toggle,
-    }),
+    h(TransferPriorityBody, { kinds: ['menschen', 'sicherung'] }),
   );
 }
 

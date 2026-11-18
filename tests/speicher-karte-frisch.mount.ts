@@ -20,7 +20,7 @@
 import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
-import { StorageSettingsGroup } from '@/app/components/settings/StorageLimitTab';
+import { StorageUsedLines, useStorageUsed } from '@/app/components/settings/StorageLimitTab';
 import { dropLocal, localWriteFailure, resetLocalWriteState, writeLocal } from '@/app/lib/local-store';
 import { formatBytes, measureKeyStore } from '@/app/lib/storage-limit';
 
@@ -71,6 +71,12 @@ export interface Befund {
 }
 
 let root: Root | null = null;
+
+/** The lines as „Dieses Gerät" hosts them: the hook and the lines together. */
+function BelegtZeilen() {
+  const used = useStorageUsed();
+  return React.createElement('div', null, React.createElement(StorageUsedLines, { used }));
+}
 let abgelehntGesehen = false;
 
 function host(): HTMLElement {
@@ -88,6 +94,8 @@ function host(): HTMLElement {
 /**
  * Der Kleindaten-Teil der Karte als Text.
  *
+ * 4952g: the „Belegt" lines stand under „Dieses Gerät" (Einstellungen ›
+ * Wolke, `StorageUsedLines`); the run mounts exactly them.
  * 4937l: „Belegt" is a list of two rows — „Dateien und Medien" (the browser
  * estimate) and „Kleindaten" (`measureKeyStore()`), each label and value in its
  * own span — with the breakdown list (the one with its own `aria-label`) right
@@ -191,10 +199,10 @@ export async function messen(): Promise<Befund> {
 
   root = createRoot(host());
   root.render(
-    // 4937l: the SPEICHER group of Einstellungen › Wolke is always open —
-    // there is no folding at all any more, so the run cannot take the second,
-    // always-healthy way to the right number.
-    React.createElement(StorageSettingsGroup),
+    // 4937l/4952g: the „Belegt" lines of Einstellungen › Wolke are always
+    // open — there is no folding at all any more, so the run cannot take the
+    // second, always-healthy way to the right number.
+    React.createElement(BelegtZeilen),
   );
   const anfang = await warteBisStill();
   const textAmAnfang = anfang.text ?? '';

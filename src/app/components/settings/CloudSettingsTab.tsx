@@ -7,14 +7,21 @@
  * „Backup & Wiederherstellung" ist seit Aufgabe 577f entfernt — das Nest IST
  * das laufende Backup, Wiederherstellen = neues Gerät anmelden (Konto-Rettung
  * über den Willkommens-Flow / `recoverByEudiHash`).
+ *
+ * 4952g (sheet Wolke-Einstellungen-Fassung2-4952): Structure A like the other
+ * settings pages (4936p, 4937l) — group head + ONE card per topic (`Group`/`Row`
+ * from `SettingsGroup.tsx`), rows divided by lines, no accordion, no section
+ * tiles, no explanation sentences. Order: Wolke-Statistik, Wo liegen deine
+ * Daten?, Speicher, Übertragen, Eigene Cloud, Auf Geräten bereinigen,
+ * Versionen, the dev-phase notice, Datenexport (DSGVO), Daten löschen.
  */
 
 import type { DeleteAccountResult } from "@/app/auth/account-deletion";
-import { useState, useEffect, useId, useMemo, useCallback } from "react";
+import { useState, useEffect, useId, useCallback } from "react";
 import { useTranslation } from "@/i18n/react";
 import {
-  Cloud, Smartphone, AlertTriangle, Check, History,
-  HardDrive, Loader2, MonitorSmartphone, BarChart3, Image as ImageIcon,
+  Cloud, Smartphone, AlertTriangle, Check,
+  HardDrive, Loader2, MonitorSmartphone, Image as ImageIcon,
   Film, FileText, Info,
 } from "lucide-react";
 import CloudDeviceBackupTab from "./CloudDeviceBackupTab";
@@ -23,7 +30,6 @@ import OffloadCleanupCard from "./OffloadCleanupCard";
 import { CloudOffloadEntryCard, CloudBackupScopeView, CloudRestoreView } from "./CloudOffloadViews";
 import GdprExportDialog from "./GdprExportDialog";
 import { loadIdentity, getSigningKey, type UserIdentity } from "@/app/auth/identity";
-import { sumChatMediaBytes } from "@/app/lib/chat-media";
 import {
   getCloudSettings, setCloudSettings, getCloudStats, listFolders,
   type CloudSettings, type RetentionMode, type CloudStats,
@@ -31,11 +37,9 @@ import {
 } from "@/app/lib/cloud-api";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
-import SettingsCard from "../SettingsCard";
-import CollapsibleSection from "../CollapsibleSection";
-import SectionTile from "../SectionTile";
-import { TransferPrioritySection, TransferSpeedGroup } from "./TransferSettingsTab";
-import { StorageSettingsGroup } from "./StorageLimitTab";
+import { Group, Row } from "./SettingsGroup";
+import { TransferPriorityPills, TransferSpeedGroup } from "./TransferSettingsTab";
+import { StorageSettingsGroup, StorageUsedLines, useStorageUsed } from "./StorageLimitTab";
 import RadioCardGroup from "../RadioCardGroup";
 import NoticeBox from "../NoticeBox";
 import LiveRegion from "../LiveRegion";
@@ -45,8 +49,6 @@ import NumberField from "../NumberField";
 import { formatBytes } from "@/app/lib/storage-limit";
 
 type SettingsView = 'main' | 'devices-backup' | 'cloud-scope' | 'cloud-restore';
-
-type OpenSection = "transferPriority" | "versions" | "cloudOffload" | "offloadCleanup" | "gdpr" | "deleteData";
 
 interface Props {
   onBack: () => void;
@@ -69,11 +71,7 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
   const [view, setView] = useState<SettingsView>(initialView ?? 'main');
   const [identity, setIdentity] = useState<UserIdentity | null>(null);
 
-  // Struktur A (510p): Akkordeon — nur eine Karte gleichzeitig offen (wie Menschen).
-  const [openSection, setOpenSection] = useState<OpenSection | null>(null);
   const [gdprOpen, setGdprOpen] = useState(false);
-  const toggleSection = (key: OpenSection) =>
-    setOpenSection((cur) => (cur === key ? null : key));
 
   const [retentionMode, setRetentionMode] = useState<RetentionMode>('all');
   const [retentionValue, setRetentionValue] = useState<string>('10');
@@ -161,84 +159,68 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
 
           {/* 4937l (sheet App-Einstellungen-Fassung4-4937): SPEICHER and
               ÜBERTRAGEN moved here from the App settings, directly under
-              „Wo liegen deine Daten?". */}
+              „Wo liegen deine Daten?". 4952g: the Wolke's own Vorrang is the
+              row „Hoch- und Herunterladen" of ÜBERTRAGEN (894, 0.36: ab Werk
+              hinten — die Wolke lädt von selbst und darf einem Chat-Foto
+              weichen); the separate Vorrang card went. */}
           <StorageSettingsGroup />
-          <TransferSpeedGroup />
+          <TransferSpeedGroup>
+            <Row label={t("settings.transfer.cloudUpDown")}>
+              <TransferPriorityPills kind="cloud" ariaLabel={t("settings.transfer.cloudUpDown")} />
+            </Row>
+          </TransferSpeedGroup>
 
-          {/* Eigene Cloud (Wolke) (578: aus der Nest-Seite hierher verschoben) —
+          {/* Eigene Cloud (578: aus der Nest-Seite hierher verschoben) —
               Auslagern/Zurückholen aus dem eigenen Speicher. */}
           <CloudOffloadEntryCard
             t={t}
-            isOpen={openSection === "cloudOffload"}
-            onToggle={() => toggleSection("cloudOffload")}
             onOpenScope={() => setView('cloud-scope')}
             onOpenRestore={() => setView('cloud-restore')}
           />
 
           {/* Auf Geräten bereinigen (577d, 578: aus der Nest-Seite hierher
               verschoben) — gibt lokal Platz frei, wenn sicher in der Wolke. */}
-          <OffloadCleanupCard
-            t={t}
-            isOpen={openSection === "offloadCleanup"}
-            onToggle={() => toggleSection("offloadCleanup")}
-          />
+          <OffloadCleanupCard t={t} />
 
-          {/* 894 (0.36) — Vorrang der Wolke in der Übertragungs-Schleuse. Ab
-              Werk hinten: die Wolke lädt von selbst und darf einem Chat-Foto
-              weichen. Tempo für alles zusammen steht oben in „Übertragen". */}
-          <TransferPrioritySection
-            kinds={["cloud"]}
-            openSection={openSection}
-            onToggle={(key) => toggleSection(key as OpenSection)}
-          />
+          {/* Versionen — die Standardregel. Die drei Regeln stehen als Zeilen
+              der Karte (RadioCardGroup `embedded`, keine Karte in der Karte);
+              das Zahl-Feld bleibt ein eigenes Eingabefeld. */}
+          <Group title={t("cloud.versions.settings.title")}>
+            <RadioCardGroup<RetentionMode>
+              embedded
+              ariaLabel={t("cloud.versions.settings.title")}
+              value={retentionMode}
+              onChange={setRetentionMode}
+              options={[
+                { value: "all", label: t("cloud.versions.modeAll") },
+                { value: "count", label: t("cloud.versions.modeCount") },
+                { value: "days", label: t("cloud.versions.modeDays") },
+              ]}
+            />
 
-          {/* 510p: Struktur A — Versionen-Standardregel als aufklappbare Karte
-              (SectionTile History/blue). Modus als RadioCardGroup; das Zahl-Feld
-              bleibt ein eigenes Eingabefeld (kein passender Standard-Baustein,
-              anerkannter Sonderfall wie Text-Eingaben). */}
-          <CollapsibleSection
-            variant="card"
-            title={t("cloud.versions.settings.heading")}
-            leading={<SectionTile icon={History} tone="blue" />}
-            isOpen={openSection === "versions"}
-            onToggle={() => toggleSection("versions")}
-          >
+            {(retentionMode === 'count' || retentionMode === 'days') && (() => {
+              // Getippte Zahl → Zahlen-Feld (0.1.31).
+              const valueLabel = retentionMode === 'count'
+                ? t("cloud.versions.valueLabelCount")
+                : t("cloud.versions.valueLabelDays");
+              const num = Number(retentionValue.trim());
+              return (
+                <div className="p-3 space-y-2">
+                  <label htmlFor={retentionValueId} className="block text-sm font-medium text-fg">
+                    {valueLabel}
+                  </label>
+                  <NumberField
+                    id={retentionValueId}
+                    value={retentionValue.trim() === '' || !Number.isFinite(num) ? null : num}
+                    onChange={(v) => setRetentionValue(v === null ? '' : String(v))}
+                    ariaLabel={valueLabel}
+                    min={1}
+                  />
+                </div>
+              );
+            })()}
+
             <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted">{t("cloud.versions.settings.description")}</p>
-
-              <RadioCardGroup<RetentionMode>
-                ariaLabel={t("cloud.versions.modeLabel")}
-                value={retentionMode}
-                onChange={setRetentionMode}
-                options={[
-                  { value: "all", label: t("cloud.versions.modeAll") },
-                  { value: "count", label: t("cloud.versions.modeCount") },
-                  { value: "days", label: t("cloud.versions.modeDays") },
-                ]}
-              />
-
-              {(retentionMode === 'count' || retentionMode === 'days') && (() => {
-                // Getippte Zahl → Zahlen-Feld (0.1.31).
-                const valueLabel = retentionMode === 'count'
-                  ? t("cloud.versions.valueLabelCount")
-                  : t("cloud.versions.valueLabelDays");
-                const num = Number(retentionValue.trim());
-                return (
-                  <div className="text-sm">
-                    <label htmlFor={retentionValueId} className="block mb-1 text-fg-muted">
-                      {valueLabel}
-                    </label>
-                    <NumberField
-                      id={retentionValueId}
-                      value={retentionValue.trim() === '' || !Number.isFinite(num) ? null : num}
-                      onChange={(v) => setRetentionValue(v === null ? '' : String(v))}
-                      ariaLabel={valueLabel}
-                      min={1}
-                    />
-                  </div>
-                );
-              })()}
-
               <div className="flex items-center justify-between gap-3">
                 <Button onClick={() => void handleSaveRetention()} disabled={retentionBusy}>
                   {retentionBusy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
@@ -264,7 +246,7 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
                 )}
               </LiveRegion>
             </div>
-          </CollapsibleSection>
+          </Group>
 
           {/* 1714x: Zweite Hälfte des Daten-Hinweises aus der Entwicklungsphase.
               Der Satz am Eingang (`onboarding.devPhaseDataHint`) sagt, DASS man
@@ -282,49 +264,28 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
 
           {/* 576b: Datenexport (DSGVO) — aus „Backup & Wiederherstellung"
               hierher in die Wolke umgezogen (alles rund um die eigenen Daten).
-              Offener, maschinenlesbarer JSON-Export nach Art. 20 DSGVO. */}
-          <CollapsibleSection
-            variant="card"
-            title={t('settings.gdprExport')}
-            leading={<SectionTile icon={FileText} tone="blue" />}
-            isOpen={openSection === "gdpr"}
-            onToggle={() => toggleSection("gdpr")}
-          >
-            <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted">{t('settings.gdprExportDesc')}</p>
-              <SettingsCard padding="none" className="divide-y divide-line">
-                <ActionRow
-                  icon={<FileText size={16} aria-hidden="true" />}
-                  iconTone="accent"
-                  title={t('settings.gdprExportBtn')}
-                  actionLabel={t('settings.gdprExportAction')}
-                  actionAriaLabel={t('settings.gdprExportBtn')}
-                  onAction={() => setGdprOpen(true)}
-                />
-              </SettingsCard>
-            </div>
-          </CollapsibleSection>
+              Offener, maschinenlesbarer Export nach Art. 20 DSGVO. */}
+          <Group title={t('settings.gdprExport')}>
+            <ActionRow
+              icon={<FileText size={16} aria-hidden="true" />}
+              iconTone="accent"
+              title={t('settings.gdprExportBtn')}
+              actionLabel={t('settings.gdprExportAction')}
+              actionAriaLabel={t('settings.gdprExportBtn')}
+              onAction={() => setGdprOpen(true)}
+            />
+          </Group>
 
           {/* 576a: "Daten löschen", out of the dissolved entry "Datenschutz &
               Sicherheit" — delete profile data / delete account / delete
               locally, here in the Wolke (everything about data). */}
-          <DataDeletionSection
-            t={t}
-            isOpen={openSection === "deleteData"}
-            onToggle={() => toggleSection("deleteData")}
-            onResetAccount={onResetAccount}
-          />
+          <DataDeletionSection t={t} onResetAccount={onResetAccount} />
 
           <GdprExportDialog open={gdprOpen} onClose={() => setGdprOpen(false)} identity={identity} />
         </div>
       </div>
     </div>
   );
-}
-
-function estimateLocalStorageBytes(key: string): number {
-  const v = localStorage.getItem(key);
-  return v ? new Blob([v]).size : 0;
 }
 
 // 2949s: one byte formatter for the cloud (`formatBytes`, storage-limit.ts) —
@@ -415,7 +376,6 @@ function CloudStatsSection({
   const [stats, setStats] = useState<CloudStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [showFolders, setShowFolders] = useState(false);
 
   useEffect(() => {
     if (!deviceId) return;
@@ -445,144 +405,97 @@ function CloudStatsSection({
     };
   }, [deviceId]);
 
+  const hasFiles = !loading && !error && !!stats && stats.total.files > 0;
+
+  // 4952g: head „Wolke-Statistik", no icon tile, no sentence. „Pro Ordner" no
+  // longer folds — the per-folder bars always stand in a row of their own.
   return (
-    <SettingsCard padding="lg">
-      <div className="flex items-start gap-3 mb-3">
-        <div className="bg-icon-teal-soft text-icon-teal p-2 rounded-xl shrink-0">
-          <BarChart3 size={20} aria-hidden="true" />
-        </div>
-        <div className="flex-1">
-          <h2 className="font-semibold text-base">{t("cloud.stats.title")}</h2>
-          <p className="text-fg-muted text-sm mt-1 leading-relaxed">{t("cloud.stats.desc")}</p>
-        </div>
+    <Group title={t("cloud.stats.title")}>
+      <div className="p-3 space-y-4">
+        {loading && (
+          <p className="text-sm text-fg-muted flex items-center gap-2">
+            <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+            {t("cloud.stats.loading")}
+          </p>
+        )}
+
+        {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+        <LiveRegion tone="assertive">
+          {!loading && error && (
+            <p className="text-sm text-danger">{t("cloud.stats.loadError")}</p>
+          )}
+        </LiveRegion>
+
+        {!loading && !error && stats && stats.total.files === 0 && (
+          <p className="text-sm text-fg-muted">{t("cloud.stats.empty")}</p>
+        )}
+
+        {hasFiles && stats && (
+          <>
+            <CategoryBar bucket={stats.total} title={t("cloud.stats.totalLabel")} t={t} />
+            <CategoryRows bucket={stats.total} t={t} />
+          </>
+        )}
       </div>
 
-      {loading && (
-        <p className="text-sm text-fg-muted flex items-center gap-2">
-          <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-          {t("cloud.stats.loading")}
-        </p>
+      {hasFiles && stats && stats.folders.length > 0 && (
+        <Row label={t("cloud.stats.perFolderTitle")}>
+          <div className="space-y-3">
+            {stats.folders.map((f) => (
+              <CategoryBar
+                key={f.folder_id}
+                bucket={f}
+                title={
+                  f.name === "🔒"
+                    ? t("cloud.stats.lockedFolder")
+                    : f.name || t("cloud.stats.unnamedFolder")
+                }
+                t={t}
+              />
+            ))}
+          </div>
+        </Row>
       )}
-
-      {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
-      <LiveRegion tone="assertive">
-        {!loading && error && (
-          <p className="text-sm text-danger">{t("cloud.stats.loadError")}</p>
-        )}
-      </LiveRegion>
-
-      {!loading && !error && stats && stats.total.files === 0 && (
-        <p className="text-sm text-fg-muted">{t("cloud.stats.empty")}</p>
-      )}
-
-      {!loading && !error && stats && stats.total.files > 0 && (
-        <div className="space-y-4">
-          <CategoryBar bucket={stats.total} title={t("cloud.stats.totalLabel")} t={t} />
-
-          <CategoryRows bucket={stats.total} t={t} />
-
-          {stats.folders.length > 0 && (
-            <CollapsibleSection
-              variant="slim"
-              title={t("cloud.stats.perFolderTitle")}
-              isOpen={showFolders}
-              onToggle={() => setShowFolders((v) => !v)}
-            >
-              <div className="space-y-3 pt-1">
-                {stats.folders.map((f) => (
-                  <CategoryBar
-                    key={f.folder_id}
-                    bucket={f}
-                    title={
-                      f.name === "🔒"
-                        ? t("cloud.stats.lockedFolder")
-                        : f.name || t("cloud.stats.unnamedFolder")
-                    }
-                    t={t}
-                  />
-                ))}
-              </div>
-            </CollapsibleSection>
-          )}
-        </div>
-      )}
-    </SettingsCard>
+    </Group>
   );
 }
 
 function StorageBreakdownSection({ t }: { t: (key: string, opts?: Record<string, unknown>) => string }) {
-  // localStorage-Anteile: synchron und sofort da.
-  const local = useMemo(() => {
-    let chats = 0;
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k && (k === "aregoland_chats" || k.startsWith("aregoland_msg_"))) {
-        chats += estimateLocalStorageBytes(k);
-      }
-    }
-    const profile = estimateLocalStorageBytes("aregoland_profile");
-    const contacts = estimateLocalStorageBytes("aregoland_contacts");
-    const identity = estimateLocalStorageBytes("aregoland_identity");
-    return { chats, profile, contacts, identity };
-  }, []);
+  // 4952g: „Dieses Gerät" carries what „Belegt" counts (files and media + small
+  // data, `useStorageUsed`) and, indented, exactly its lines — the old Chats /
+  // Profil / Kontakte estimate from localStorage went with it.
+  const used = useStorageUsed();
 
-  // Die Bilder, Videos und Sprachnachrichten der 1:1-/Gruppen-Chats liegen seit
-  // der Trennung im Medien-Speicher (IndexedDB), nicht mehr im
-  // `aregoland_msg_*`-Verlauf. Ohne sie zählte ein 5-MB-Foto gar nicht mit und
-  // die „Chats"-Zeile war viel zu niedrig. Async nachladen (Cursor über den
-  // Medien-Speicher); bis es da ist, steht erst der localStorage-Anteil, dann
-  // tickt der Wert einmal auf den vollen hoch. Nur `direct` — die Haus-Medien
-  // gehören zur Kachel „Haus", die hier ohnehin nicht mitgezählt wird.
-  const [mediaBytes, setMediaBytes] = useState(0);
-  useEffect(() => {
-    let alive = true;
-    sumChatMediaBytes("direct")
-      .then((n) => { if (alive) setMediaBytes(n); })
-      .catch(() => { /* Datenbank zu — dann eben ohne Medien-Anteil, nicht abstürzen */ });
-    return () => { alive = false; };
-  }, []);
-
-  const chats = local.chats + mediaBytes;
-  const items = {
-    chats,
-    profile: local.profile,
-    contacts: local.contacts,
-    total: chats + local.profile + local.contacts + local.identity,
-  };
-
-  const targets: { key: string; label: string; icon: typeof HardDrive; tone: string; bytes: number | null }[] = [
-    { key: 'thisDevice',     label: t('settings.storageTargetThisDevice'),     icon: Smartphone,       tone: 'text-icon-teal',  bytes: items.total },
-    { key: 'otherDevices',   label: t('settings.storageTargetOtherDevices'),   icon: MonitorSmartphone, tone: 'text-fg-muted', bytes: null },
-    { key: 'ownCloud',       label: t('settings.storageTargetOwnCloud'),       icon: HardDrive,        tone: 'text-fg-muted',   bytes: null },
-    { key: 'externalService',label: t('settings.storageTargetExternalService'),icon: Cloud,            tone: 'text-fg-muted',   bytes: null },
+  const targets: { key: string; label: string; icon: typeof HardDrive; tone: string; text: string | null }[] = [
+    {
+      key: 'thisDevice', label: t('settings.storageTargetThisDevice'), icon: Smartphone, tone: 'text-icon-teal',
+      text: used.totalBytes === null ? t('settings.storageLimit.usageUnknown') : formatBytes(used.totalBytes),
+    },
+    { key: 'otherDevices',   label: t('settings.storageTargetOtherDevices'),   icon: MonitorSmartphone, tone: 'text-fg-muted', text: null },
+    { key: 'ownCloud',       label: t('settings.storageTargetOwnCloud'),       icon: HardDrive,        tone: 'text-fg-muted',   text: null },
+    { key: 'externalService',label: t('settings.storageTargetExternalService'),icon: Cloud,            tone: 'text-fg-muted',   text: null },
   ];
 
   return (
-    <div className="space-y-2">
-      <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.storageBreakdownTitle')}</h3>
-      <p className="text-xs text-fg-muted px-2">{t('settings.storageBreakdownDesc')}</p>
-      <SettingsCard padding="none" className="divide-y divide-line">
-        {targets.map(({ key, label, icon: Icon, tone, bytes }) => (
-          <div key={key} className="p-4 space-y-2">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <Icon size={18} className={tone} aria-hidden="true" />
-                <span className="text-sm font-medium">{label}</span>
-              </div>
-              <span className="text-xs font-mono text-fg-muted">
-                {bytes === null ? t('settings.storageTargetComingSoon') : formatBytes(bytes)}
-              </span>
+    <Group title={t('settings.storageBreakdownTitle')}>
+      {targets.map(({ key, label, icon: Icon, tone, text }) => (
+        <div key={key} className="p-4 space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <Icon size={18} className={tone} aria-hidden="true" />
+              <span className="text-sm font-medium">{label}</span>
             </div>
-            {key === 'thisDevice' && bytes !== null && (
-              <div className="ps-7 space-y-1 text-xs text-fg-muted">
-                <div className="flex justify-between"><span>{t('settings.storageChats')}</span><span className="font-mono">{formatBytes(items.chats)}</span></div>
-                <div className="flex justify-between"><span>{t('settings.storageProfile')}</span><span className="font-mono">{formatBytes(items.profile)}</span></div>
-                <div className="flex justify-between"><span>{t('settings.storageContacts')}</span><span className="font-mono">{formatBytes(items.contacts)}</span></div>
-              </div>
-            )}
+            <span className="text-xs font-mono text-fg-muted">
+              {text ?? t('settings.storageTargetComingSoon')}
+            </span>
           </div>
-        ))}
-      </SettingsCard>
-    </div>
+          {key === 'thisDevice' && (
+            <div className="ps-7 space-y-2">
+              <StorageUsedLines used={used} />
+            </div>
+          )}
+        </div>
+      ))}
+    </Group>
   );
 }

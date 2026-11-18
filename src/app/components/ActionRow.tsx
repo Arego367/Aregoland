@@ -50,6 +50,12 @@ interface ActionRowProps {
    * title hides exactly what the row is about.
    */
   wrapTitle?: boolean;
+  /**
+   * Only the subtitle wraps (4952g): a short line that must always be read
+   * whole — „Daten löschen" says there what a row does to account and AL-ID —
+   * breaks onto a new line on small phones instead of being cut.
+   */
+  wrapSubtitle?: boolean;
   className?: string;
 }
 
@@ -70,6 +76,7 @@ export default function ActionRow({
   disabled = false,
   disabledHint,
   wrapTitle = false,
+  wrapSubtitle = false,
   className,
 }: ActionRowProps) {
   const hintId = useId();
@@ -87,7 +94,7 @@ export default function ActionRow({
         )}
         <div className="min-w-0">
           <div className={`text-sm font-medium text-fg ${wrapTitle ? "break-words leading-snug" : "truncate"}`}>{title}</div>
-          {subtitle && <div className={`text-xs text-fg-muted ${wrapTitle ? "break-words" : "truncate"}`}>{subtitle}</div>}
+          {subtitle && <div className={`text-xs text-fg-muted ${wrapTitle || wrapSubtitle ? "break-words leading-snug" : "truncate"}`}>{subtitle}</div>}
           {zeigeGrund && (
             // Bewusst OHNE `truncate`: ein abgeschnittener Grund ist kein Grund.
             <p id={hintId} className="text-xs text-warning mt-0.5 leading-snug">{disabledHint}</p>

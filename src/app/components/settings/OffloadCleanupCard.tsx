@@ -6,17 +6,19 @@
  * Gerät bereinigbar" — und gibt sie auf Knopfdruck frei. NIE automatisch; lokal
  * erst frei, wenn sicher in der Wolke. Mülltonne (7-Tage) + Versionen werden nicht
  * berührt; hart löschen bleibt Handarbeit (siehe cloud-offload-engine).
+ *
+ * 4952g (sheet Wolke-Einstellungen-Fassung2-4952): an open settings group —
+ * row 1 the state (icon + title only, no sentence under it), row 2 „Neu
+ * prüfen" + „Bereinigen" with the messages after cleaning. Checked once when
+ * the page opens; nothing runs silently in the background after that.
  */
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Clock, PackageOpen, RefreshCw, Loader2 } from "lucide-react";
 import { loadIdentity } from "@/app/auth/identity";
 import { reconcileOffload, cleanupOffload, type OffloadStatus, type OffloadCleanupResult } from "@/app/lib/cloud-offload-engine";
-import StatusCard from "../StatusCard";
 import LiveRegion from "../LiveRegion";
-import SettingsCard from "../SettingsCard";
-import CollapsibleSection from "../CollapsibleSection";
-import SectionTile from "../SectionTile";
 import Button from "../Button";
+import { Group } from "./SettingsGroup";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -31,11 +33,9 @@ function formatBytes(bytes: number): string {
 
 interface Props {
   t: TFn;
-  isOpen: boolean;
-  onToggle: () => void;
 }
 
-export default function OffloadCleanupCard({ t, isOpen, onToggle }: Props): JSX.Element {
+export default function OffloadCleanupCard({ t }: Props): JSX.Element {
   const [status, setStatus] = useState<OffloadStatus | null>(null);
   const [loading, setLoading] = useState(false);
   const [cleaning, setCleaning] = useState(false);
@@ -60,10 +60,11 @@ export default function OffloadCleanupCard({ t, isOpen, onToggle }: Props): JSX.
     }
   }, [t]);
 
-  // Beim ersten Aufklappen einmal prüfen — nichts läuft still im Hintergrund.
+  // 4952g: einmal prüfen, wenn die Seite aufgeht — danach läuft nichts still
+  // im Hintergrund; „Neu prüfen" fragt erneut.
   useEffect(() => {
-    if (isOpen && !loadedOnce && !loading) void refresh();
-  }, [isOpen, loadedOnce, loading, refresh]);
+    void refresh();
+  }, [refresh]);
 
   const handleCleanup = useCallback(async () => {
     const owner = loadIdentity()?.deviceId;
@@ -84,74 +85,47 @@ export default function OffloadCleanupCard({ t, isOpen, onToggle }: Props): JSX.
     }
   }, [status, refresh, t]);
 
-  const subtitle = status
-    ? status.cleanableCount > 0
-      ? t("settings.offloadCleanableShort", { count: status.cleanableCount, size: formatBytes(status.cleanableBytes) })
-      : status.eligibleCount > 0
-        ? t("settings.offloadInSync")
-        : t("settings.offloadNoneShort")
-    : t("settings.offloadCardDesc");
-
-  const renderStatus = (): JSX.Element => {
+  // Der Stand als EINE Zeile: Bild + Titel, kein Satz darunter (4952g).
+  const state = ((): { icon: JSX.Element; tone: string; title: string } => {
     if (!status || (!loadedOnce && loading)) {
-      return (
-        <StatusCard
-          tone="neutral"
-          icon={<Loader2 size={20} className="animate-spin" aria-hidden="true" />}
-          title={t("settings.offloadChecking")}
-        />
-      );
+      return { icon: <Loader2 size={20} className="animate-spin" aria-hidden="true" />, tone: "text-fg-muted", title: t("settings.offloadChecking") };
     }
     if (status.eligibleCount === 0) {
-      return (
-        <StatusCard
-          tone="neutral"
-          icon={<PackageOpen size={20} aria-hidden="true" />}
-          title={t("settings.offloadNoneTitle")}
-          description={t("settings.offloadNoneDesc")}
-        />
-      );
+      return { icon: <PackageOpen size={20} aria-hidden="true" />, tone: "text-fg-muted", title: t("settings.offloadNoneTitle") };
     }
-    // 2949 (J F8): Was beim Anbieter nicht prüfbar ist, bleibt hier — das sagt die
-    // Karte dazu, statt es als „wird zuerst hochgeladen" ewig offen zu zeigen.
-    const unverifiableNote = status.unverifiableCount > 0
-      ? ` ${t("settings.offloadUnverifiableDesc", { count: status.unverifiableCount })}`
-      : "";
     if (status.cleanableCount === 0 && status.needsUploadCount === 0) {
-      return (
-        <StatusCard
-          tone="accent"
-          icon={<CheckCircle2 size={20} aria-hidden="true" />}
-          title={t("settings.offloadInSync")}
-          description={unverifiableNote ? unverifiableNote.trim() : t("settings.offloadInSyncDesc")}
-        />
-      );
+      return { icon: <CheckCircle2 size={20} aria-hidden="true" />, tone: "text-accent", title: t("settings.offloadInSync") };
     }
-    return (
-      <StatusCard
-        tone={status.cleanableCount > 0 ? "accent" : "warning"}
-        icon={status.cleanableCount > 0 ? <PackageOpen size={20} aria-hidden="true" /> : <Clock size={20} aria-hidden="true" />}
-        title={t("settings.offloadCleanableTitle", { count: status.cleanableCount, size: formatBytes(status.cleanableBytes) })}
-        description={
-          status.needsUploadCount > 0
-            ? t("settings.offloadNeedsUploadDesc", { count: status.needsUploadCount, size: formatBytes(status.needsUploadBytes) }) + unverifiableNote
-            : t("settings.offloadCleanableDesc") + unverifiableNote
-        }
-      />
-    );
-  };
+    return status.cleanableCount > 0
+      ? { icon: <PackageOpen size={20} aria-hidden="true" />, tone: "text-accent", title: t("settings.offloadCleanableTitle", { count: status.cleanableCount, size: formatBytes(status.cleanableBytes) }) }
+      : { icon: <Clock size={20} aria-hidden="true" />, tone: "text-warning", title: t("settings.offloadCleanableTitle", { count: status.cleanableCount, size: formatBytes(status.cleanableBytes) }) };
+  })();
 
   return (
-    <CollapsibleSection
-      variant="card"
-      title={t("settings.offloadCardTitle")}
-      subtitle={subtitle}
-      leading={<SectionTile icon={PackageOpen} tone="cyan" />}
-      isOpen={isOpen}
-      onToggle={onToggle}
-    >
+    <Group title={t("settings.offloadCardTitle")}>
+      <div className="p-3 flex items-center gap-3" data-testid="offload-state">
+        <span className={`shrink-0 ${state.tone}`}>{state.icon}</span>
+        <p className="text-sm font-medium text-fg">{state.title}</p>
+      </div>
+
       <div className="p-3 space-y-3">
-        {renderStatus()}
+        <div className="flex flex-wrap gap-2">
+          <Button variant="ghost" size="sm" onClick={() => void refresh()} disabled={loading || cleaning}>
+            <RefreshCw size={16} aria-hidden="true" className={loading ? "animate-spin" : undefined} />
+            {t("settings.offloadRecheck")}
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => void handleCleanup()}
+            disabled={cleaning || loading || !status || (status.cleanableCount === 0 && status.needsUploadCount === 0)}
+          >
+            {cleaning ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <PackageOpen size={16} aria-hidden="true" />}
+            {cleaning && progress
+              ? t("settings.offloadCleaningProgress", { done: progress.done, total: progress.total })
+              : t("settings.offloadCleanAction")}
+          </Button>
+        </div>
 
         {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
         <LiveRegion tone="assertive">
@@ -173,29 +147,7 @@ export default function OffloadCleanupCard({ t, isOpen, onToggle }: Props): JSX.
             </div>
           )}
         </LiveRegion>
-
-        <SettingsCard padding="sm" className="text-sm text-fg-muted">
-          {t("settings.offloadSafetyNote")}
-        </SettingsCard>
-
-        <div className="flex flex-wrap gap-2">
-          <Button variant="ghost" size="sm" onClick={() => void refresh()} disabled={loading || cleaning}>
-            <RefreshCw size={16} aria-hidden="true" className={loading ? "animate-spin" : undefined} />
-            {t("settings.offloadRecheck")}
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => void handleCleanup()}
-            disabled={cleaning || loading || !status || (status.cleanableCount === 0 && status.needsUploadCount === 0)}
-          >
-            {cleaning ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <PackageOpen size={16} aria-hidden="true" />}
-            {cleaning && progress
-              ? t("settings.offloadCleaningProgress", { done: progress.done, total: progress.total })
-              : t("settings.offloadCleanAction")}
-          </Button>
-        </div>
       </div>
-    </CollapsibleSection>
+    </Group>
   );
 }
