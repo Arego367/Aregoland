@@ -1,7 +1,8 @@
 //! Attacks on the data export (4457e): what `daten.json` must never carry, and
 //! what it must always say.
 //!
-//! * No private key as any object's member, however deep; the identity keeps
+//! * No private key as any object's member, however deep, nor as a list's
+//!   element (4457u); the identity keeps
 //!   only its allowed fields, a cloud provider only its own (no tokens).
 //! * The EUDI anchor's value never stands in the export; its omission is named.
 //! * An omission is named only where its key lies on this device.
@@ -80,4 +81,17 @@ fn unknown_questions_are_refused() {
     let m = rig();
     assert!(m.query(Card::App, json!({ "dataExport": { "q": "nope" } })).is_err());
     assert!(m.query(Card::App, json!({ "dataExport": { "q": "plan", "x": 1 } })).is_err());
+}
+
+#[test]
+fn a_private_key_in_a_list_never_reaches_the_export() {
+    let m = rig();
+    let held = json!({ "liste": [{ "kty": "oct", "k": "SECRET-K" }, { "kty": "RSA", "d": "SECRET-D", "p": "1" }, { "kty": "EC", "x": "pub" }, [{ "kty": "EC", "d": "SECRET-DEEP" }], 7] });
+    let (text, _) = collect(&m, json!([["aregoland_profile", held.to_string()]]));
+    for s in ["SECRET-K", "SECRET-D", "SECRET-DEEP"] {
+        assert!(!text.contains(s), "{s} reached the export");
+    }
+    assert!(text.contains("\"x\":\"pub\""), "a public key in a list stays (the control)");
+    let server = ask(&m, "strip", json!({ "value": [{ "kty": "oct", "k": "SERVER-K" }, { "a": 1 }] }));
+    assert_eq!(server, json!("[{\"a\":1}]"), "the server part and the moment archive go through the same strip");
 }

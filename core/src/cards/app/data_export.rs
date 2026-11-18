@@ -113,10 +113,12 @@ fn private_jwk(v: &Jv) -> bool {
     }
 }
 
-/// `stripPrivateJwksDeep`.
+/// `stripPrivateJwksDeep` — no private key anywhere: not as a member, not as a list's element (4457u).
 pub fn strip(v: &Jv) -> Jv {
     match v {
-        Jv::Arr(a) => Jv::Arr(a.iter().map(strip).collect()),
+        // 4457u: a private key standing as a list's element goes too (before, only an
+        // object's members were looked at, and such an element reached the export).
+        Jv::Arr(a) => Jv::Arr(a.iter().filter(|x| !private_jwk(x)).map(strip).collect()),
         Jv::Obj(o) => {
             let mut out = JsObject::new();
             for (k, x) in o.iter() {

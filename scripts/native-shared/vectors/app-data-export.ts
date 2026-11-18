@@ -133,7 +133,7 @@ export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<str
   const problems: string[] = [];
   const steps = doc.steps as Array<{ op: string; error: string | null; ret: string | null }>;
   if (steps.some((s) => s.error)) problems.push('app-data-export: a step threw');
-  if (steps.some((s) => s.ret && /"d":|privateKeyJwk|refresh_token|ANKER/.test(s.ret))) problems.push('app-data-export: a secret reached the export');
+  if (steps.some((s) => s.ret && /"d":|"k":"|privateKeyJwk|refresh_token|ANKER/.test(s.ret))) problems.push('app-data-export: a secret reached the export');
   if (!steps.some((s) => s.ret && s.ret.includes('"gaps"'))) problems.push('app-data-export: no gap was named');
   return problems;
 }
