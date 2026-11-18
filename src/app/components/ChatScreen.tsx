@@ -1234,6 +1234,9 @@ export default function ChatScreen({
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [cameraUnavailable, setCameraUnavailable] = useState(false);
+  // 5043: screen share in the 1:1 call — ours running, and the other side's screen.
+  const [screenSharing, setScreenSharing] = useState(false);
+  const [remoteScreenStream, setRemoteScreenStream] = useState<MediaStream | null>(null);
 
   // Stable refs für die Anruf-Anbindung — der Orchestrator wird EINMAL gebaut und
   // liest die jeweils aktuelle Prop über diese Refs (Props können je Render eine
@@ -1311,6 +1314,10 @@ export default function ChatScreen({
       setLocalStream(local);
       setRemoteStream(remote);
       setCameraUnavailable(camUnavail);
+    });
+    cm.onScreenShareChange((sharing, remoteScreen) => {
+      setScreenSharing(sharing);
+      setRemoteScreenStream(remoteScreen);
     });
     // Anruf-Aufbau gescheitert: statt still zu verschwinden eine klare
     // Meldung zeigen. Fehlername in Klammern hilft bei der Diagnose.
@@ -3735,6 +3742,12 @@ export default function ChatScreen({
             remoteStream={remoteStream}
             cameraUnavailable={cameraUnavailable}
             onSetCamera={(on) => cm.setCamera(on)}
+            isScreenSharing={screenSharing}
+            remoteScreenStream={remoteScreenStream}
+            onToggleScreenShare={() => {
+              if (cm.isScreenSharing()) void cm.stopScreenShare();
+              else void cm.startScreenShare();
+            }}
             recording={recordingState}
             recordingActions={recordingActions}
             soundEnabled={callSoundEnabled}

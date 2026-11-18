@@ -7,7 +7,7 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Phone, PhoneOff, Video, VideoOff, Mic, MicOff, CameraOff, UserPlus, Circle, Square, Clock, X } from 'lucide-react';
+import { Phone, PhoneOff, Video, VideoOff, Mic, MicOff, CameraOff, UserPlus, Circle, Square, Clock, X, Monitor, MonitorOff } from 'lucide-react';
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation } from "@/i18n/react";
 import { ImageWithFallback } from '@/app/components/ImageWithFallback';
@@ -25,6 +25,8 @@ import { showCallerName } from '@/app/lib/notif-content';
 import { setCallAnnouncement } from '@/app/lib/call-announcement';
 import { testCallsSilent } from '@/app/lib/test-app';
 import type { CallRecordingState, CallRecordingActions } from '@/app/hooks/useCallRecording';
+import { loadFsk } from '@/app/auth/fsk';
+import { isScreenShareSupported } from '@/app/lib/screen-capture';
 
 // 'ended' wird vom call-manager nach Hangup gesetzt; das Overlay rendert in
 // diesem State weiter, bis der Eltern-Container es ausblendet.
@@ -93,6 +95,12 @@ interface CallOverlayProps {
    * soll („nicht App Startseite").
    */
   instant?: boolean;
+  /** 5043: the own screen share runs (the button shows „Teilen beenden"). */
+  isScreenSharing?: boolean;
+  /** 5043: the other side's shared screen — shown big with „{{name}} teilt den Bildschirm". */
+  remoteScreenStream?: MediaStream | null;
+  /** 5043: „Bildschirm teilen" / „Teilen beenden" — from FSK 16, where the device can share. */
+  onToggleScreenShare?: () => void;
 }
 
 // ── CallControls ────────────────────────────────────────────────────────────
@@ -110,6 +118,9 @@ interface CallControlsProps {
   onToggleCamera: () => void;
   onHangup: () => void;
   onAddParticipant?: () => void;
+  /** 5043: screen share — the button only where it may and can share. */
+  isScreenSharing?: boolean;
+  onToggleScreenShare?: () => void;
   recording?: CallRecordingState;
   onRecordToggle?: () => void;
   /** 504o/4470: Ton-Ausgabe (Kopfhörer/Hörer/Lautsprecher) — nur auf nativer Android-Hülle. */
@@ -120,6 +131,7 @@ interface CallControlsProps {
 function CallControls({
   callType, callState, cameraUnavailable, isMuted, isCameraOff, cameraSwitch,
   onToggleMute, onToggleCamera, onHangup, onAddParticipant,
+  isScreenSharing = false, onToggleScreenShare,
   recording, onRecordToggle,
   audioRoutes, onSelectAudioRoute,
 }: CallControlsProps) {
@@ -137,6 +149,17 @@ function CallControls({
         state={isMuted ? 'warn' : 'off'}
         label={isMuted ? t('call.micOn') : t('call.micOff')}
       />
+      {/* 5043: screen share right after the mic, as in the group call's bar.
+          Sharing is no warning → the light on-state (0.1.27); `MonitorOff`
+          carries it as well. */}
+      {callState === 'active' && onToggleScreenShare && (
+        <CallControlButton
+          icon={isScreenSharing ? <MonitorOff size={24} aria-hidden="true" /> : <Monitor size={24} aria-hidden="true" />}
+          onClick={onToggleScreenShare}
+          state={isScreenSharing ? 'on' : 'off'}
+          label={isScreenSharing ? t('call.screenShareStop') : t('call.screenShare')}
+        />
+      )}
       {(callType === 'video' || cameraSwitch) && !cameraUnavailable && (
         <CallControlButton
           icon={isCameraOff ? <VideoOff size={24} aria-hidden="true" /> : <Video size={24} aria-hidden="true" />}
@@ -246,6 +269,9 @@ export default function CallOverlay({
   remoteAcceptPending = false,
   instant = false,
   locked = false,
+  isScreenSharing = false,
+  remoteScreenStream = null,
+  onToggleScreenShare,
 }: CallOverlayProps) {
   const { t } = useTranslation();
   // Hinter einer Sperre entscheidet der Schalter des Nutzers, nicht wir.
@@ -278,6 +304,14 @@ export default function CallOverlay({
   // stummgeschaltet und nie display:none — beides hatte auf der Android-System-
   // WebView den Ton verschluckt (siehe Effekt + Render unten).
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
+  // 5043: the other side's screen — a muted <video> of its own (the sound
+  // stays on the one above).
+  const bindRemoteScreen = useCallback((el: HTMLVideoElement | null) => {
+    if (el && el.srcObject !== remoteScreenStream) {
+      el.srcObject = remoteScreenStream;
+      if (remoteScreenStream) void el.play().catch(() => {});
+    }
+  }, [remoteScreenStream]);
   const containerRef = useRef<HTMLDivElement>(null);
   // 3489fg: a test device's call starts with its microphone muted.
   const [isMuted, setIsMuted] = useState(() => testCallsSilent());
@@ -484,6 +518,19 @@ export default function CallOverlay({
   const hasRemoteVideo = remoteVideoLive;
   const isVideoCallActive = videoView;
   const showControls = controlsVisible || !isVideoCallActive;
+  // 5043: screen share from FSK 16 (under 16 the button is not there at all,
+  // 1057m), and only where the device can share (3548b) — as in the group call.
+  const screenShareOffered = !!onToggleScreenShare && callState === 'active'
+    && (loadFsk()?.level ?? 0) >= 16 && isScreenShareSupported();
+  const remoteScreenShown = callState === 'active' && !!remoteScreenStream;
+  // 5043: while sharing, the own screen is not shown big — a hint at the top
+  // (the group call's badge); the other side stays as it is.
+  const ownShareBadge = callState === 'active' && isScreenSharing ? (
+    <span className="relative inline-flex items-center gap-2 bg-accent backdrop-blur-sm rounded-lg px-3 py-1">
+      <Monitor size={14} className="text-fg" aria-hidden="true" />
+      <span className="text-xs text-fg font-medium">{t('call.screenShareActive')}</span>
+    </span>
+  ) : null;
 
   // 504m — Sichtbarer Diagnose-Hinweis zum ankommenden BILD (nur im aktiven
   // Video-Anruf). Grün = Bild der Gegenseite kommt an; Bernstein = kein Bild.
@@ -546,6 +593,34 @@ export default function CallOverlay({
               : 'absolute top-0 start-0 w-px h-px opacity-0 pointer-events-none'
           }
         />
+      )}
+
+      {/* 5043: the other side shares its screen — big, as in the group call
+          („{{name}} teilt den Bildschirm"); behind a lock without the name. */}
+      {remoteScreenShown && (
+        <div className="absolute inset-x-2 top-[calc(5.5rem_+_env(safe-area-inset-top))] bottom-[calc(10rem_+_env(safe-area-inset-bottom))] z-[5] bg-background rounded-xl overflow-hidden border-2 border-accent/30">
+          <video
+            ref={bindRemoteScreen}
+            autoPlay
+            playsInline
+            muted
+            className="w-full h-full object-contain"
+          />
+          <div className="absolute top-3 start-3 bg-accent backdrop-blur-sm rounded-lg px-3 py-1 flex items-center gap-2">
+            <Monitor size={14} className="text-fg" aria-hidden="true" />
+            <span className="text-xs text-fg font-medium">
+              {t('call.screenShareRemote', { name: nameZeigen ? contactName : t('call.unknownCaller') })}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* 5043: own share running — the hint stays at the top in the video
+          view too (the bar above hides with the controls). */}
+      {isVideoCallActive && ownShareBadge && (
+        <div className="absolute top-[calc(6rem_+_env(safe-area-inset-top))] inset-x-0 z-20 flex justify-center pointer-events-none">
+          {ownShareBadge}
+        </div>
       )}
 
       {/* ── Video-Anruf aktiv ──────────────────────────────────────────────── */}
@@ -663,6 +738,7 @@ export default function CallOverlay({
       ) : (
         /* ── Audio-Anruf oder Wartezustand ──────────────────────────────────── */
         <div className="flex-1 flex flex-col items-center justify-center gap-6">
+          {ownShareBadge}
           <div className="w-28 h-28 rounded-full overflow-hidden border-4 border-line shadow-2xl">
             {nameZeigen
               ? (contactAvatar
@@ -786,6 +862,8 @@ export default function CallOverlay({
                 onToggleCamera={toggleCamera}
                 onHangup={onHangup}
                 onAddParticipant={onAddParticipant}
+                isScreenSharing={isScreenSharing}
+                onToggleScreenShare={screenShareOffered || isScreenSharing ? onToggleScreenShare : undefined}
                 recording={recording}
                 onRecordToggle={callState === 'active' && recordingActions ? handleRecordToggle : undefined}
                 audioRoutes={audioRoute.state}

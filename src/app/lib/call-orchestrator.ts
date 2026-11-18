@@ -76,6 +76,8 @@ export class CallOrchestrator {
   private errorCb: ErrorCb | null = null;
   private peerRingingCb: PeerRingingCb | null = null;
   private remoteAcceptedCb: RemoteAcceptedCb | null = null;
+  /** 5043 — own screen share on/off and the other side's screen (the winner's line). */
+  private screenShareCb: ((sharing: boolean, remoteScreen: MediaStream | null) => void) | null = null;
 
   private lastState: CallState = "idle";
   // 2958kl — the winner's media-drop moment, kept past its teardown for the call log.
@@ -95,6 +97,8 @@ export class CallOrchestrator {
   onPeerRingingChange(cb: PeerRingingCb) { this.peerRingingCb = cb; }
   /** 3426aa: a target device's person pressed Accept (its 'accepted' signal). */
   onRemoteAccepted(cb: RemoteAcceptedCb) { this.remoteAcceptedCb = cb; }
+  /** 5043: own screen share on/off and the other side's shared screen. */
+  onScreenShareChange(cb: (sharing: boolean, remoteScreen: MediaStream | null) => void) { this.screenShareCb = cb; }
 
   /** Eigene + bekannte Gegenstellen-ID (für Glare-Resolution + Ziel-Auflösung). */
   setDeviceIds(localId: string, peerId: string) {
@@ -122,6 +126,10 @@ export class CallOrchestrator {
   isCameraUnavailable(): boolean { return this.primary()?.isCameraUnavailable() ?? false; }
   /** 4893 — the own camera on/off in the running call (the winner's line). */
   setCamera(on: boolean): Promise<boolean> { return this.primary()?.setCamera(on) ?? Promise.resolve(false); }
+  /** 5043 — the own screen in the running call (the winner's line). */
+  isScreenSharing(): boolean { return this.primary()?.isScreenSharing() ?? false; }
+  startScreenShare(): Promise<boolean> { return this.primary()?.startScreenShare() ?? Promise.resolve(false); }
+  stopScreenShare(): Promise<void> { return this.primary()?.stopScreenShare() ?? Promise.resolve(); }
 
   // ── Ausgehender Anruf (Fan-out) ──────────────────────────────────────────
 
@@ -317,6 +325,7 @@ export class CallOrchestrator {
     this.errorCb = null;
     this.peerRingingCb = null;
     this.remoteAcceptedCb = null;
+    this.screenShareCb = null;
   }
 
   // ── Intern ───────────────────────────────────────────────────────────────
@@ -335,6 +344,10 @@ export class CallOrchestrator {
       const effective = this.primaryRoom ?? this.provisionalRoom;
       if (roomId === effective) this.streamsChangeCb?.(local, remote, camUnavail);
     });
+    m.onScreenShareChange((sharing, remoteScreen) => {
+      const effective = this.primaryRoom ?? this.provisionalRoom;
+      if (roomId === effective) this.screenShareCb?.(sharing, remoteScreen);
+    });
     m.onError((err, phase) => this.errorCb?.(err, phase));
     m.onPeerRingingChange(() => this.emitPeerRinging());
     m.onRemoteAccepted(() => this.remoteAcceptedCb?.(roomId));
@@ -346,6 +359,7 @@ export class CallOrchestrator {
   private detachAndDestroy(m: CallManager): void {
     m.onStateChange(() => {});
     m.onStreamsChange(() => {});
+    m.onScreenShareChange(() => {});
     m.onError(() => {});
     m.onPeerRingingChange(() => {});
     m.onRemoteAccepted(() => {});
@@ -445,6 +459,7 @@ export class CallOrchestrator {
     this.stateChangeCb?.(state, type);
     if (state === "idle" || state === "ended") {
       this.streamsChangeCb?.(null, null, false);
+      this.screenShareCb?.(false, null);
     }
   }
 

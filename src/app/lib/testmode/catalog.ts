@@ -3352,6 +3352,118 @@ const cameraSwitch = scenarioOf({
 });
 
 /**
+ * 5043 (card 4 4.61, 6.25/11.12): the own screen in a running 1:1 call —
+ * shared, seen by the other side as its own picture (not mixed into the
+ * call's sound/camera stream), ended by „Teilen beenden" — and the call runs
+ * on. Two calls of this page talk to each other as in `calls.camera-switch`.
+ * A test device cannot pick in the system's picker, so a drawn picture
+ * stands in for the screen; the line, the renegotiation and the other side's
+ * view are the real ones. Under FSK 16 the share must be refused.
+ */
+const SCREEN_SHARE_WAIT_MS = 15_000;
+
+/** 5043 — a moving drawn picture as the test's „screen" (a picker needs a person). */
+function drawnScreen(): { stream: MediaStream; stop: () => void } {
+  const canvas = document.createElement('canvas');
+  canvas.width = 320;
+  canvas.height = 180;
+  const g = canvas.getContext('2d');
+  let n = 0;
+  const tick = setInterval(() => {
+    if (!g) return;
+    n = (n + 1) % 360;
+    g.fillStyle = `hsl(${n}, 60%, 50%)`;
+    g.fillRect(0, 0, canvas.width, canvas.height);
+  }, 100);
+  const stream = canvas.captureStream(10);
+  return { stream, stop: () => { clearInterval(tick); stream.getTracks().forEach((t) => t.stop()); } };
+}
+
+const screenShare = scenarioOf({
+  id: 'calls.screen-share',
+  timeoutMs: 240_000,
+  async run(ctx) {
+    const { calls } = getTestBridge();
+    await ctx.step('free', async () => {
+      const giveUp = Date.now() + HOUSE_CALL_WAIT_MS;
+      while (servingPartnerCall() || calls.inCall() || pageHidden()) {
+        if (Date.now() >= giveUp || ctx.signal.aborted) {
+          throw new Error(`das Mikrofon wurde nicht frei (${Math.round(HOUSE_CALL_WAIT_MS / 1000)} s gewartet: ${pageHidden() ? 'App im Hintergrund' : 'ein Partner-Anruf läuft'})`);
+        }
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+      setOwnCall('calling', null);
+    });
+    const { CallManager } = await import('@/app/lib/call-manager');
+    const a = new CallManager();
+    const b = new CallManager();
+    a.setDeviceIds('testlauf-a', 'testlauf-b');
+    b.setDeviceIds('testlauf-b', 'testlauf-a');
+    const across = (to: typeof a, back: () => (s: CallSignal) => Promise<boolean>) => async (s: CallSignal) => {
+      const copy = JSON.parse(JSON.stringify(s)) as CallSignal;
+      setTimeout(() => { void to.handleSignal(copy, back()); }, 0);
+      return true;
+    };
+    const sendA: (s: CallSignal) => Promise<boolean> = across(b, () => sendB);
+    const sendB: (s: CallSignal) => Promise<boolean> = across(a, () => sendA);
+    const bothActive = () => a.getState() === 'active' && b.getState() === 'active';
+    const drawn = drawnScreen();
+    try {
+      await ctx.step('voice', async () => {
+        void a.startCall('audio', sendA);
+        if (!await pollFor(async () => b.getState() === 'incoming', SCREEN_SHARE_WAIT_MS, ctx.signal)) {
+          throw new Error(`der Sprachanruf klingelte nicht (A ${a.getState()}, B ${b.getState()})`);
+        }
+        await b.acceptCall();
+        if (!await pollFor(async () => bothActive(), SCREEN_SHARE_WAIT_MS, ctx.signal)) {
+          throw new Error(`der Sprachanruf kam nicht zustande (A ${a.getState()}, B ${b.getState()}; A: ${await a.iceReport()}; B: ${await b.iceReport()})`);
+        }
+      });
+      await ctx.step('share', async () => {
+        const on = await a.startScreenShare(async () => drawn.stream);
+        if (loadFskLevel() < 16) {
+          if (on || a.isScreenSharing()) throw new Error(`unter FSK 16 (Stufe ${loadFskLevel()}) ging das Teilen an`);
+          return;
+        }
+        if (!on || !a.isScreenSharing()) throw new Error('das Teilen ging nicht an');
+        if (!bothActive()) throw new Error(`der Anruf endete beim Teilen (A ${a.getState()}, B ${b.getState()})`);
+      });
+      if (!a.isScreenSharing()) {
+        ctx.skip('seen', 'no screen share under FSK 16');
+        ctx.skip('stop', 'no screen share under FSK 16');
+        return;
+      }
+      await ctx.step('seen', async () => {
+        const seen = await pollFor(async () => {
+          const t = b.getRemoteScreenStream()?.getVideoTracks()[0];
+          return !!t && t.readyState === 'live' && !t.muted;
+        }, SCREEN_SHARE_WAIT_MS, ctx.signal);
+        if (!seen) throw new Error('der geteilte Bildschirm kam bei der Gegenseite nicht an');
+        const mixed = (b.getRemoteStream()?.getVideoTracks() ?? []).some((t) => b.getRemoteScreenStream()?.getVideoTracks().includes(t));
+        if (mixed) throw new Error('der Bildschirm lief im Ton-/Kamera-Strom der Gegenseite mit');
+        if (!b.getRemoteStream()?.getAudioTracks().some((t) => t.readyState === 'live')) throw new Error('mit dem Bildschirm ging der Ton der Gegenseite');
+      });
+      await ctx.step('stop', async () => {
+        await a.stopScreenShare();
+        if (a.isScreenSharing()) throw new Error('das Teilen ging nicht aus');
+        if (drawn.stream.getVideoTracks().some((t) => t.readyState === 'live')) throw new Error('die Aufnahme lief nach „Teilen beenden" weiter');
+        const gone = await pollFor(async () => !b.getRemoteScreenStream(), SCREEN_SHARE_WAIT_MS, ctx.signal);
+        if (!bothActive()) throw new Error(`der Anruf endete beim Beenden (A ${a.getState()}, B ${b.getState()})`);
+        if (!gone) throw new Error('bei der Gegenseite blieb der Bildschirm stehen');
+      });
+    } finally {
+      drawn.stop();
+      try { a.hangup(); } catch { /* nothing runs */ }
+      try { b.hangup(); } catch { /* nothing runs */ }
+      await new Promise((r) => setTimeout(r, 300));
+      a.destroy();
+      b.destroy();
+      setOwnCall(null);
+    }
+  },
+});
+
+/**
  * 3461cq: in an app shell, the test world's page reaches the shell's own app
  * store (the IPC through the test-world capability). Reports the boot
  * restore's failure text and the command's own error, so a refusal is read
@@ -8660,6 +8772,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   notifSwitches,
   audioRoute,
   cameraSwitch,
+  screenShare,
   nativeHandover,
   gpsPlaceName,
   hardwareKey,

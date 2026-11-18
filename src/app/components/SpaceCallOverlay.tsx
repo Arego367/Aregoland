@@ -6,7 +6,9 @@
  * Moderator-Controls (Mute/Kick)
  * Aktiver-Sprecher-Highlight (Audio-Level Detection)
  * Join/Leave Animationen
- * Screen Sharing: FSK >= 16 Gate, prominente Anzeige, Auto-Stop bei Tab-Wechsel
+ * Screen Sharing: FSK >= 16 Gate, prominente Anzeige bei den Zuschauern; wer
+ * teilt, sieht nur den Hinweis „Bildschirm wird geteilt“ (5043), kein Auto-Stop
+ * beim App-/Tab-Wechsel mehr (5043)
  */
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
@@ -468,18 +470,18 @@ export default function SpaceCallOverlay({
   const canScreenShare = (fsk?.level ?? 0) >= 16;
   const screenShareSupported = SpaceCallManager.isScreenShareSupported();
 
-  // Aktiver Screen-Share finden (lokal oder remote)
+  // Aktiver Screen-Share der anderen finden. 5043 (Aras Q927): der eigene
+  // geteilte Bildschirm steht NICHT groß da — wer teilt, braucht ihn nicht;
+  // oben steht nur „Bildschirm wird geteilt“, die Kacheln bleiben im Raster.
+  const ownScreenShare = isScreenSharing && !!localScreenStream;
   const activeScreenShare = useMemo(() => {
-    if (isScreenSharing && localScreenStream) {
-      return { stream: localScreenStream, sharerName: t('call.screenShareActive'), isLocal: true };
-    }
     for (const p of participants) {
       if (p.screenStream) {
         return { stream: p.screenStream, sharerName: namen(p.deviceId), isLocal: false };
       }
     }
     return null;
-  }, [isScreenSharing, localScreenStream, participants, namen, t]);
+  }, [participants, namen]);
   const useSpeakerView = totalParticipants > 4;
 
   // ── Audio-Level Detection fuer aktiven Sprecher ─────────────────────────
@@ -689,8 +691,18 @@ export default function SpaceCallOverlay({
         </div>
       )}
 
+      {/* 5043: own share running — the hint above the tiles (no own big view). */}
+      {ownScreenShare && (
+        <div className={`${activeScreenShare ? 'pt-2' : 'pt-24'} px-2 shrink-0 flex justify-center`}>
+          <div className="bg-accent backdrop-blur-sm rounded-lg px-3 py-1 flex items-center gap-2">
+            <Monitor size={14} className="text-fg" aria-hidden="true" />
+            <span className="text-xs text-fg font-medium">{t('call.screenShareActive')}</span>
+          </div>
+        </div>
+      )}
+
       {/* Participant Grid / Speaker View */}
-      <div className={`${activeScreenShare ? 'h-28 shrink-0 px-2 pb-28' : 'flex-1 pt-24 pb-28 px-2'} ${
+      <div className={`${activeScreenShare ? 'h-28 shrink-0 px-2 pb-28' : `flex-1 ${ownScreenShare ? 'pt-2' : 'pt-24'} pb-28 px-2`} ${
         activeScreenShare
           ? 'flex gap-2 overflow-x-auto'
           : useSpeakerView

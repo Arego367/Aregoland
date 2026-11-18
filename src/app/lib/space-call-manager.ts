@@ -34,6 +34,7 @@ import type { LiveKitManager } from '@/app/lib/livekit-manager';
 import { signalingWsUrl } from '@/app/lib/server-base';
 import { keepSessionTokenOf } from '@/app/lib/identities/haus-identity';
 import { loadFskLevel } from '@/app/lib/child-lock';
+import { isScreenCaptureCancel, isScreenShareSupported, openScreenCapture } from '@/app/lib/screen-capture';
 import { CallQuestions, EMPTY_CALL_QUESTIONS, type CallQuestionsView } from '@/app/lib/call-questions';
 import {
   houseIceFrame,
@@ -347,7 +348,6 @@ export class SpaceCallManager {
   private screenStream: MediaStream | null = null;
   private screenSharing = false;
   private remoteScreenStreams = new Map<string, MediaStream>();
-  private visibilityHandler: (() => void) | null = null;
 
   constructor(callbacks: SpaceCallCallbacks) {
     this.callbacks = callbacks;
@@ -375,11 +375,18 @@ export class SpaceCallManager {
   isScreenSharing(): boolean { return this.screenSharing; }
   getScreenStream(): MediaStream | null { return this.screenStream; }
 
-  /** Prueft ob der Browser getDisplayMedia unterstuetzt. */
+  /** Can this device share its screen? (5043: the one door, `screen-capture.ts`.) */
   static isScreenShareSupported(): boolean {
-    return typeof navigator !== 'undefined'
-      && !!navigator.mediaDevices
-      && typeof navigator.mediaDevices.getDisplayMedia === 'function';
+    return isScreenShareSupported();
+  }
+
+  /**
+   * 5019: does the mesh line to this participant stand (ICE connected)? Both
+   * sides then opened each other's sealed candidates, so each holds the
+   * other's call key — the group call's key sender stops repeating there.
+   */
+  isPeerConnected(deviceId: string): boolean {
+    return this.meshPeers.get(deviceId)?.pc.connectionState === 'connected';
   }
 
   /**
@@ -1758,13 +1765,12 @@ export class SpaceCallManager {
     }
 
     try {
-      this.screenStream = await navigator.mediaDevices.getDisplayMedia({
-        video: true,
-        audio: false,
-      });
+      this.screenStream = await openScreenCapture();
 
       const screenTrack = this.screenStream.getVideoTracks()[0];
       if (!screenTrack) {
+        this.screenStream.getTracks().forEach((t) => t.stop());
+        this.screenStream = null;
         this.callbacks.onError({ code: 'screenshare_no_track' });
         return;
       }
@@ -1776,14 +1782,9 @@ export class SpaceCallManager {
         this.stopScreenShare();
       };
 
-      // Tab-Wechsel: automatisch stoppen
-      this.visibilityHandler = () => {
-        if (document.hidden && this.screenSharing) {
-          console.log('[SpaceCallManager] Tab versteckt — Screen Sharing gestoppt');
-          this.stopScreenShare();
-        }
-      };
-      document.addEventListener('visibilitychange', this.visibilityHandler);
+      // 5043 (Aras Q927): leaving the app, switching the tab or minimising no
+      // longer ends the share — only „Teilen beenden", the system's stop
+      // (`onended` above) or leaving the call.
 
       // Track verbreiten — im SFU-Modus ueber die SFU publishen, sonst ans Mesh.
       if (this.mode === 'sfu' && this.livekit) {
@@ -1801,11 +1802,16 @@ export class SpaceCallManager {
       console.log('[SpaceCallManager] Screen Sharing gestartet');
     } catch (err) {
       // User hat Dialog abgebrochen — kein Fehler
-      if (err instanceof DOMException && err.name === 'NotAllowedError') {
+      if (isScreenCaptureCancel(err)) {
         console.log('[SpaceCallManager] Screen-Share vom User abgebrochen');
         return;
       }
       console.error('[SpaceCallManager] Screen Sharing Fehler:', err);
+      // A capture that did not go out is stopped (no capture indicator left on).
+      if (this.screenStream && !this.screenSharing) {
+        this.screenStream.getTracks().forEach((t) => { t.onended = null; t.stop(); });
+        this.screenStream = null;
+      }
       this.callbacks.onError({ code: 'screenshare_failed' });
     }
   }
@@ -1813,12 +1819,6 @@ export class SpaceCallManager {
   /** Screen Sharing beenden (`mode`: as the share went out; by default the call's mode now). */
   stopScreenShare(mode: SpaceCallMode = this.mode): void {
     if (!this.screenSharing) return;
-
-    // Visibility-Listener entfernen
-    if (this.visibilityHandler) {
-      document.removeEventListener('visibilitychange', this.visibilityHandler);
-      this.visibilityHandler = null;
-    }
 
     // Screen-Track stoppen
     if (this.screenStream) {

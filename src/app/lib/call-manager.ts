@@ -48,6 +48,9 @@ import {
   type CallType,
 } from '@/app/lib/call-machine';
 import { armHeldAwareTimer, HELD_GRACE_MS, lateText } from '@/app/lib/held-page-timer';
+import { isScreenCaptureCancel, isScreenShareSupported, openScreenCapture } from '@/app/lib/screen-capture';
+import { loadFskLevel } from '@/app/lib/child-lock';
+import { logDiag } from '@/app/lib/diagnostics';
 
 // ── Typen ───────────────────────────────────────────────────────────────────
 
@@ -64,6 +67,8 @@ type StreamsChangeCb = (
   cameraUnavailable: boolean,
 ) => void;
 type ErrorCb = (err: unknown, phase: 'start' | 'accept') => void;
+/** 5043: own share running? and the other side's shared screen, if any. */
+type ScreenShareCb = (sharing: boolean, remoteScreen: MediaStream | null) => void;
 type PeerRingingCb = (ringing: boolean) => void;
 type RemoteAcceptedCb = () => void;
 
@@ -78,6 +83,15 @@ export class CallManager {
   private pc: RTCPeerConnection | null = null;
   private media = new MediaStreamManager();
   private remoteStream: MediaStream | null = null;
+  // 5043 — screen share in the 1:1 call. Ours goes out on a video line of its
+  // own (its own stream id); the other side's arrives on a video line whose
+  // stream is not the one its microphone came on — never mixed into
+  // `remoteStream`, whose one <video> carries the call's sound.
+  private screenStream: MediaStream | null = null;
+  private remoteScreenStream: MediaStream | null = null;
+  /** The stream id the other side's microphone (and camera) arrive on. */
+  private remoteMainStreamId: string | null = null;
+  private screenShareCb: ScreenShareCb | null = null;
   private cameraUnavailable = false;
   private sendSignal: SendSignalFn | null = null;
   private pendingIceCandidates: RTCIceCandidateInit[] = [];
@@ -136,6 +150,11 @@ export class CallManager {
 
   onStateChange(cb: StateChangeCb) { this.stateChangeCb = cb; }
   onStreamsChange(cb: StreamsChangeCb) { this.streamsChangeCb = cb; }
+  /** 5043: own screen share on/off and the other side's shared screen. */
+  onScreenShareChange(cb: ScreenShareCb) { this.screenShareCb = cb; }
+  isScreenSharing(): boolean { return !!this.screenStream; }
+  /** 5043: the other side's shared screen, if it shares. */
+  getRemoteScreenStream(): MediaStream | null { return this.remoteScreenStream; }
   onError(cb: ErrorCb) { this.errorCb = cb; }
   onPeerRingingChange(cb: PeerRingingCb) { this.peerRingingCb = cb; }
   /** 3426aa: the callee's person pressed Accept — before its line stands. */
@@ -207,7 +226,7 @@ export class CallManager {
   async setCamera(on: boolean): Promise<boolean> {
     const pc = this.pc;
     if (!pc || this.getState() !== 'active' || !this.media.getStream()) return false;
-    const tx = pc.getTransceivers().find((t) => t.receiver.track?.kind === 'video' && t.currentDirection !== 'stopped');
+    const tx = this.cameraTransceiver(pc);
     try {
       if (on) {
         const track = await this.media.cameraOn();
@@ -244,6 +263,122 @@ export class CallManager {
     this.emitStreams();
     await this.offerMediaChange(pc);
     return true;
+  }
+
+  /**
+   * 4893/5043 — the video line the camera goes on: never the line our screen
+   * share sends on, never the one the other side's screen arrives on.
+   */
+  private cameraTransceiver(pc: RTCPeerConnection): RTCRtpTransceiver | undefined {
+    const screenOut = this.screenStream?.getVideoTracks()[0] ?? null;
+    const screenIn = this.remoteScreenStream?.getVideoTracks()[0] ?? null;
+    return pc.getTransceivers().find((t) => t.receiver.track?.kind === 'video'
+      && t.currentDirection !== 'stopped'
+      && !(screenOut && t.sender.track === screenOut)
+      && !(screenIn && t.receiver.track === screenIn));
+  }
+
+  /**
+   * 5043 (Aras Q926/Q927) — share the own screen in the running 1:1 call, on
+   * the computer (the browser's picker: screen / window / tab) and in the
+   * phone app. From FSK 16 on, checked here as well as at the button. The
+   * screen goes out on a video line of its own, so the camera (if on) keeps
+   * its line; one renegotiation of the running call (as the camera's, 4893).
+   * Ends only by `stopScreenShare` (the button), the system's own stop (the
+   * track's `ended`) or hanging up — never by leaving the app or the tab.
+   * `capture` opens the picture (the system's picker); the test mode hands
+   * in a drawn one (`calls.screen-share`).
+   */
+  async startScreenShare(capture: () => Promise<MediaStream> = openScreenCapture): Promise<boolean> {
+    const pc = this.pc;
+    if (!pc || this.getState() !== 'active' || this.screenStream) return false;
+    if ((capture === openScreenCapture && !isScreenShareSupported()) || loadFskLevel() < 16) return false;
+    let stream: MediaStream;
+    try {
+      stream = await capture();
+    } catch (err) {
+      if (!isScreenCaptureCancel(err)) {
+        console.warn('[CallManager] Bildschirm teilen fehlgeschlagen:', err);
+        logCallDiag('Bildschirm teilen nicht möglich', String(err));
+      }
+      return false;
+    }
+    const track = stream.getVideoTracks()[0];
+    // Hung up (or a second share) while the picker was open: nothing goes out.
+    if (!track || this.pc !== pc || this.getState() !== 'active' || this.screenStream) {
+      stream.getTracks().forEach((t) => t.stop());
+      return false;
+    }
+    this.screenStream = stream;
+    track.onended = () => { if (this.screenStream === stream) void this.stopScreenShare(); };
+    logDiag('sensors', 'screen share on');
+    logCallDiag('Bildschirm teilen an (Anruf zu zweit)');
+    try {
+      pc.addTrack(track, stream);
+    } catch (err) {
+      console.warn('[CallManager] Bildschirm-Spur nicht angelegt:', err);
+      this.dropOwnScreen();
+      this.emitScreen();
+      return false;
+    }
+    this.emitScreen();
+    this.cameraReoffers = 0;
+    await this.offerMediaChange(pc);
+    return true;
+  }
+
+  /** 5043 — end the own screen share: the line goes quiet, the capture stops. */
+  async stopScreenShare(): Promise<void> {
+    const stream = this.screenStream;
+    if (!stream) return;
+    const pc = this.pc;
+    const track = stream.getVideoTracks()[0];
+    const sender = pc?.getSenders().find((s) => s.track === track);
+    this.dropOwnScreen();
+    this.emitScreen();
+    if (pc && sender) {
+      try { pc.removeTrack(sender); } catch { /* the line is gone already */ }
+      this.cameraReoffers = 0;
+      await this.offerMediaChange(pc);
+    }
+  }
+
+  private dropOwnScreen(): void {
+    if (!this.screenStream) return;
+    this.screenStream.getTracks().forEach((t) => { t.onended = null; t.stop(); });
+    this.screenStream = null;
+    logDiag('sensors', 'screen share off');
+    logCallDiag('Bildschirm teilen aus (Anruf zu zweit)');
+  }
+
+  /** 5043 — the call ended: the own capture stops, the other side's screen view goes. */
+  private dropScreens(): void {
+    const had = !!this.screenStream || !!this.remoteScreenStream;
+    this.dropOwnScreen();
+    this.remoteScreenStream = null;
+    this.remoteMainStreamId = null;
+    if (had) this.emitScreen();
+  }
+
+  private emitScreen(): void {
+    this.screenShareCb?.(!!this.screenStream, this.remoteScreenStream);
+  }
+
+  /**
+   * 5043 — after a renegotiation settled: does the line the other side's
+   * screen came on still receive? It no longer does once they ended the
+   * share (their sender was taken off) — then the screen view goes, instead
+   * of standing frozen on its last picture.
+   */
+  private checkRemoteScreen(): void {
+    const pc = this.pc;
+    const track = this.remoteScreenStream?.getVideoTracks()[0];
+    if (!pc || !track) return;
+    const tx = pc.getTransceivers().find((t) => t.receiver.track === track);
+    const receives = !!tx && (tx.currentDirection === 'recvonly' || tx.currentDirection === 'sendrecv');
+    if (receives && track.readyState === 'live') return;
+    this.remoteScreenStream = null;
+    this.emitScreen();
   }
 
   /** 4893 — a renegotiation offer for a change of our own media (camera on/off). */
@@ -332,6 +467,7 @@ export class CallManager {
           this.pc?.close();
           this.pc = null;
           this.remoteStream = null;
+          this.dropScreens();
           this.cameraUnavailable = false;
           this.pendingIceCandidates = [];
           from = 'idle'; // the machine went to 'idle' quietly (no 'ended' flicker)
@@ -629,6 +765,7 @@ export class CallManager {
       console.log('[CallManager] Renegotiation — Answer auf ICE-Neustart-Offer');
       this.act({ e: 'renegotiationAnswer', sdp: answer.sdp ?? '' });
       this.checkMediaNegotiated();
+      this.checkRemoteScreen();
     } catch (err) {
       console.warn('[CallManager] Renegotiation (Offer) fehlgeschlagen:', err);
     }
@@ -740,6 +877,7 @@ export class CallManager {
       tallyRemoteSdp(this.iceTally, sdp);
       console.log('[CallManager] Renegotiation-Answer angewandt');
       this.checkMediaNegotiated();
+      this.checkRemoteScreen();
     } catch (err) {
       console.warn('[CallManager] Renegotiation (Answer) fehlgeschlagen:', err);
     }
@@ -910,8 +1048,33 @@ export class CallManager {
   private setupPcCallbacks(pc: RTCPeerConnection): void {
     // Remote-Tracks empfangen
     this.remoteStream = new MediaStream();
-    pc.ontrack = ({ track }) => {
+    this.remoteScreenStream = null;
+    this.remoteMainStreamId = null;
+    pc.ontrack = ({ track, streams }) => {
       console.log('[CallManager] ontrack — Remote:', track.kind, 'enabled:', track.enabled);
+      // 5043: the microphone's stream is the other side's main one (its camera
+      // comes on it too); a video track on another stream is its screen share.
+      const streamId = streams?.[0]?.id ?? null;
+      if (track.kind === 'audio' && streamId) this.remoteMainStreamId = streamId;
+      const screen = track.kind === 'video' && !!streamId && !!this.remoteMainStreamId && streamId !== this.remoteMainStreamId;
+      if (screen) {
+        logCallDiag('Bildschirm der Gegenseite kommt an');
+        this.remoteStream = new MediaStream(this.remoteStream!.getTracks().filter((t) => t !== track));
+        this.remoteScreenStream = new MediaStream([track]);
+        track.addEventListener('ended', () => {
+          if (this.remoteScreenStream?.getVideoTracks()[0] !== track) return;
+          this.remoteScreenStream = null;
+          this.emitScreen();
+        });
+        this.emitStreams();
+        this.emitScreen();
+        return;
+      }
+      // The line that carried their screen now carries their camera (a reused line).
+      if (this.remoteScreenStream?.getVideoTracks()[0] === track) {
+        this.remoteScreenStream = null;
+        this.emitScreen();
+      }
       // Wichtigstes Diagnose-Signal für „ich höre den anderen nicht": kommt der
       // Remote-Audio-Track überhaupt an? Fehlt diese Zeile, fließt kein fremder Ton.
       logCallDiag('ontrack (Ton/Bild der Gegenseite kommt an)', `${track.kind} enabled=${track.enabled} state=${track.readyState}`);
@@ -1097,6 +1260,7 @@ export class CallManager {
     this.pc?.close();
     this.pc = null;
     this.remoteStream = null;
+    this.dropScreens();
     this.cameraUnavailable = false;
     this.pendingIceCandidates = [];
   }
@@ -1110,5 +1274,6 @@ export class CallManager {
     this.errorCb = null;
     this.peerRingingCb = null;
     this.remoteAcceptedCb = null;
+    this.screenShareCb = null;
   }
 }
