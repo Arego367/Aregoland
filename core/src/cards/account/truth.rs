@@ -21,8 +21,8 @@ use crate::jsv::text::trim;
 use crate::jsv::wire::Members;
 use crate::viewmodel::{Context, CoreError};
 
-/// The age levels the server may name.
-const LEVELS: [f64; 5] = [0.0, 6.0, 12.0, 16.0, 18.0];
+/// The age levels the server may name (an account's, `ACCOUNT_FSK_LEVELS`, 5022).
+const LEVELS: [f64; 7] = [0.0, 6.0, 12.0, 14.0, 16.0, 18.0, 21.0];
 
 #[derive(Debug, Clone)]
 pub struct Query {

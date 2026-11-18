@@ -2,11 +2,12 @@
 // the run (test-eudi-world.mjs) fetches the signed request from this server,
 // answers encrypted, and the server writes what the PID proved. Holds:
 //   1. With the test world in place the round trip is ready.
-//   2. A self-chosen 18 proven as 21: age 21 and FSK 18 at /whoami (owner),
-//      and the 18 is no longer a self-declaration (`fsk_self_chosen` 0).
+//   2. A self-chosen 18 proven as 21: age 21 and FSK 21 at /whoami (owner,
+//      5022: 21 is a level of its own), no longer a self-declaration
+//      (`fsk_self_chosen` 0).
 //   3. The same proof again changes nothing (raised false) — a vouched level
 //      is not „raised" twice.
-//   4. A fresh account proven 14: age 14, FSK 12 (14 is no FSK step).
+//   4. A fresh account proven 14: age 14, FSK 14 (a level of its own, 5022).
 //   5. A later proof of 12 does not lower the 14 (up only).
 //   6. The age is the owner's: a /whoami without proof carries no age_proven;
 //      an account never proven reads 0.
@@ -141,9 +142,9 @@ try {
   assertEq(p21.status?.proven_age, 21, '2 proven age 21');
   assertEq(p21.status?.raised, true, '2 raised');
   const wa = await whoami(on, a);
-  assertEq(wa?.fsk_stufe, 18, '2 /whoami: FSK 18');
+  assertEq(wa?.fsk_stufe, 21, '2 /whoami: FSK 21');
   assertEq(wa?.age_proven, 21, '2 /whoami: age 21');
-  assertEq(selfChosen(on, a), 0, '2 the 18 is vouched now');
+  assertEq(selfChosen(on, a), 0, '2 the 21 is vouched now');
 
   // ── 3) the same proof again ──────────────────────────────────────────────
   const again = await prove(on, a, { 12: true, 14: true, 16: true, 18: true, 21: true });
@@ -154,9 +155,9 @@ try {
   const b = await makeChildIdentity();
   sockets.push(await online(on.port, b));
   const p14 = await prove(on, b, { 12: true, 14: true, 16: false });
-  assertEq(p14.status?.proven_fsk, 12, '4 a 14 is FSK 12');
+  assertEq(p14.status?.proven_fsk, 14, '4 a 14 is FSK 14');
   const wb = await whoami(on, b);
-  assertEq(wb?.fsk_stufe, 12, '4 /whoami: FSK 12');
+  assertEq(wb?.fsk_stufe, 14, '4 /whoami: FSK 14');
   assertEq(wb?.age_proven, 14, '4 /whoami: age 14');
   const p12 = await prove(on, b, { 12: true, 14: false });
   assertEq(p12.status?.proven_age, 12, '5 the PID now says 12');

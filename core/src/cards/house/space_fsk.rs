@@ -36,7 +36,7 @@ use super::roles::{self, tpl, Run, Stop, S, FUTURE_TOLERANCE_MS};
 use super::store;
 use super::sync::ask::arg_text;
 use super::sync::members::{dot, elements, has_device, opt, same, truthy};
-use crate::cards::app::fsk::{fsk_levels_from_floor, normalize_fsk_levels, FSK_LEVELS};
+use crate::cards::app::fsk::{fsk_levels_from_floor, normalize_fsk_levels, space_level_for, SPACE_FSK_LEVELS};
 use crate::cards::people::js::type_err;
 use crate::jsv::jv::{u16s, Jv, U16};
 use crate::jsv::wire::Members;
@@ -63,7 +63,7 @@ fn levels_jv(l: Vec<i64>) -> Jv {
 
 /// `canonicalFskLevels(value)`: never longer than the level list, then `normalizeFskLevels`.
 fn canonical_levels(v: Option<&Jv>) -> Option<Vec<i64>> {
-    if matches!(v, Some(Jv::Arr(a)) if a.len() > FSK_LEVELS.len()) {
+    if matches!(v, Some(Jv::Arr(a)) if a.len() > SPACE_FSK_LEVELS.len()) {
         return None;
     }
     normalize_fsk_levels(&v.map(Jv::to_value).unwrap_or(Value::Null))
@@ -295,8 +295,9 @@ fn fails(r: &mut Run, space: Option<&Jv>, me: Option<&Jv>, own: Option<&Jv>) -> 
         }
     }
     let levels = house_levels(space)?;
+    // 5022: the own level reads as its house level (14 → 12, 21 → 18).
     let allowed = match own {
-        Some(Jv::Num(n)) => levels.iter().any(|&l| l as f64 == *n),
+        Some(Jv::Num(n)) => space_level_for(*n).is_some_and(|own| levels.contains(&own)),
         _ => false,
     };
     Ok(!allowed)

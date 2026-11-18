@@ -153,7 +153,7 @@ halt('1f ohne Grund in der Antwort bleibt er leer', t3.status === 'ok' && t3.alI
   `erwartet kein alIdForced, bekommen ${JSON.stringify(t3)}`);
 
 // ── Abschnitt 2: Muell ist kein Wert ────────────────────────────────────────
-// Der Server gibt 0/6/12/16/18. Alles andere ist kaputt und darf nicht als Stufe
+// Der Server gibt 0/6/12/14/16/18/21 (5022). Alles andere ist kaputt und darf nicht als Stufe
 // durchgehen — eine 99 oder ein "18" als Text waere sonst eine Stufe, die es
 // nicht gibt, und `applyAccountFsk` bekaeme sie ungeprueft.
 for (const kaputt of [13, 99, -1, '18', null, undefined, NaN, {}]) {

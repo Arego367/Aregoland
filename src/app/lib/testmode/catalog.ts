@@ -172,6 +172,7 @@ import { DEFAULT_TAB_ID, emptyFilter, entryMatchesFilter, loadActiveTabId, loadT
 import { searchMenschen } from '@/app/lib/menschen-search';
 import { NEW_CONTACT_CATEGORIES, PROFILE_VIS_FIELDS, isFieldVisibleTo, loadPrivacyVisibility } from '@/app/lib/privacy-visibility';
 import { setOwnFskLevel } from '@/app/lib/fsk-actions';
+import { FSK_LEVELS, fskLevelAllowed } from '@/app/auth/fsk';
 import { chatPeerId, clearChatUnread, getGroupUnread, loadPersistedChats, loadHistory } from '@/app/lib/chats';
 import { bootTimes, nextScreenTime } from '@/app/lib/load-times';
 import { testNavigator, type TestScreen } from '@/app/lib/testmode/navigator';
@@ -5916,7 +5917,7 @@ const appCore = scenarioOf({
     });
     await ctx.step('age', async () => {
       const level = loadFskLevel();
-      if (![0, 6, 12, 16, 18].includes(level)) throw new Error(`the core gives level ${level}`);
+      if (![0, 6, 12, 14, 16, 18, 21].includes(level)) throw new Error(`the core gives level ${level}`);
       if (!isTileReachable('calendar')) throw new Error('Alltag (level 0) is closed by the core');
       if (!isTileReachable('settings')) throw new Error('a screen without a tile is closed by the core');
       if (tileForScreen('spaces') !== 'community') throw new Error(`spaces → ${tileForScreen('spaces')}`);
@@ -6527,7 +6528,8 @@ const wakeStranger = scenarioOf({
  * keeps (`/whoami` with the owner's proof), and choosing the same level again
  * through the signed `POST /fsk/self-set` is taken and changes nothing. A
  * supervised child at 0/6 gets `guardian_sets_fsk` — the guardian's door, as
- * it should.
+ * it should. 5022: the levels are 0, 12, 14, 16, 18, 21 (step `levels`, rules
+ * only); a guardian's 6 is no own choice, so the app refuses it before it asks.
  */
 const fskLevel = scenarioOf({
   id: 'connection.fsk-level',
@@ -6542,7 +6544,21 @@ const fskLevel = scenarioOf({
       const shown = loadFskLevel();
       if (shown !== level) throw new Error(`das Gerät zeigt Stufe ${shown}, der Server führt ${level}`);
     });
+    await ctx.step('levels', async () => {
+      const want = [0, 12, 14, 16, 18, 21];
+      if (JSON.stringify(FSK_LEVELS) !== JSON.stringify(want)) throw new Error(`the choice offers ${FSK_LEVELS.join(', ')}, not ${want.join(', ')}`);
+      // 14 reads as 12 and 21 as 18 against a house's set (the core's rule).
+      if (!fskLevelAllowed([0, 6, 12], 14)) throw new Error('a 14 is kept out of a house open to 12');
+      if (fskLevelAllowed([16, 18], 14)) throw new Error('a 14 is let into a house from 16');
+      if (!fskLevelAllowed([18], 21)) throw new Error('a 21 is kept out of a house for 18');
+    });
     await ctx.step('choose', async () => {
+      if (!(FSK_LEVELS as number[]).includes(level)) {
+        // A guardian's 6 (5022): no own choice — refused here, nothing is sent.
+        const r = await setOwnFskLevel(identity, level);
+        if (r.ok || r.errorCode !== 'fsk_level_invalid') throw new Error(`level ${level} was offered as an own choice (${r.ok ? 'ok' : r.errorCode})`);
+        return;
+      }
       // 3599: a phone's short network gap is no refusal — the same level again
       // changes nothing, so it is asked once more, as the reads above are.
       const r = (await askUntilAnswered(async () => {

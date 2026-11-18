@@ -34,7 +34,7 @@ import { getIdentity } from "@/app/lib/identities/registry";
 import { loadJoinAlwaysMain } from "@/app/lib/identities/join-main-setting";
 import JoinProfileChoice from "./profile/JoinProfileChoice";
 import { INITIAL_JOIN_CHOICE, bindJoinProfile, effectiveJoinPick, joinChoiceExists, type JoinChoice } from "@/app/lib/identities/join-profile";
-import { loadFsk, normalizeFskLevels, fskLevelsFloor, fskLevelAllowed, FSK_LEVELS, type FskLevel } from "@/app/auth/fsk";
+import { loadFsk, normalizeFskLevels, fskLevelsFloor, fskLevelAllowed, spaceLevelAtMost, SPACE_FSK_LEVELS, type AccountFskLevel, type SpaceFskLevel } from "@/app/auth/fsk";
 import { LANGUAGES } from "@/app/lib/languages";
 import CrisisHelpCard from "./CrisisHelpCard";
 import { isCrisisQuery } from "@/app/lib/crisis-help";
@@ -1527,8 +1527,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // freie Menge erlaubte Lücken (`{0,12}`), und für die kann niemand einen Grund
   // aussprechen (**P14**). Mit zwei Enden ist die Lücke nicht verboten, sondern
   // nicht darstellbar (**S12**); der Server prüft dieselbe Form noch einmal.
-  const [spaceFskFrom, setSpaceFskFrom] = useState<FskLevel | null>(null);
-  const [spaceFskTo, setSpaceFskTo] = useState<FskLevel | null>(null);
+  const [spaceFskFrom, setSpaceFskFrom] = useState<SpaceFskLevel | null>(null);
+  const [spaceFskTo, setSpaceFskTo] = useState<SpaceFskLevel | null>(null);
   const [spaceFskSaving, setSpaceFskSaving] = useState(false);
   const [spaceFskError, setSpaceFskError] = useState<string | null>(null);
 
@@ -1581,7 +1581,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSpaceFskError(null);
     setSpaceFskSaving(true);
     try {
-      const menge = FSK_LEVELS.filter((l) => l >= spaceFskFrom && l <= spaceFskTo);
+      const menge = SPACE_FSK_LEVELS.filter((l) => l >= spaceFskFrom && l <= spaceFskTo);
       const fskRangeAuth = tryOwnerAuth(identity);
       if (!fskRangeAuth) { setSpaceFskError('identity'); return; }
       const res = await setSpaceFskLevels(selectedSpace.id, identity.deviceId, menge, fskRangeAuth);
@@ -2422,8 +2422,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Raum-Suche (nie ein Haus über der eigenen Freigabe zeigen). Der zusätzliche
   // FSK-Filter lässt den Nutzer enger stellen — die Auswahl reicht von 0 bis zur
   // eigenen Konto-Stufe (Standard = volle eigene Stufe = alles Erlaubte zeigen).
-  const accountFsk: FskLevel = (userFsk?.level ?? 0) as FskLevel;
-  const [discoverFsk, setDiscoverFsk] = useState<FskLevel>(() => loadFskLevel() as FskLevel); // 2943cx: the stricter of the stored level and the last server answer (D8).
+  const accountFsk: AccountFskLevel = (userFsk?.level ?? 0) as AccountFskLevel;
+  // 5022: the filter speaks in house levels — a 14 account starts at „bis 12",
+  // a 21 at „bis 18" (the order; the account level itself stays the bar).
+  const accountHouseFsk: SpaceFskLevel = spaceLevelAtMost(accountFsk);
+  const [discoverFsk, setDiscoverFsk] = useState<SpaceFskLevel>(() => spaceLevelAtMost(loadFskLevel())); // 2943cx: the stricter of the stored level and the last server answer (D8).
   // Konto-Hochstufung zieht die Schranke nach, eine Herabstufung klemmt sie auf
   // die neue (niedrigere) Konto-Stufe.
   //
@@ -2447,10 +2450,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const discoverFskChosen = useRef(false);
   useEffect(() => {
     setDiscoverFsk(prev => {
-      if (!discoverFskChosen.current) return accountFsk;
-      return prev > accountFsk ? accountFsk : prev;
+      if (!discoverFskChosen.current) return accountHouseFsk;
+      return prev > accountHouseFsk ? accountHouseFsk : prev;
     });
-  }, [accountFsk]);
+  }, [accountHouseFsk]);
 
   // 3400: „Kalender abonnieren" stand im Haus-Treffer und ist mit ihm gegangen
   // (die Termine liegen auf dem Knoten des Hauses, card 0.1.104 ⑦).
@@ -9669,13 +9672,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               {/* Aufgabe 193d: Alters-Filter (FSK). Auswahl reicht nur bis zur
                   eigenen Konto-Stufe — höhere Stufen werden nie angeboten und nie
                   angezeigt. Standard = volle eigene Stufe (alles Erlaubte). */}
-              <SelectField<FskLevel>
+              <SelectField<SpaceFskLevel>
                 value={discoverFsk}
                 onChange={v => { discoverFskChosen.current = true; setDiscoverFsk(v); }}
                 ariaLabel={t('spaces.discoverFskFilterAria')}
                 size="sm"
                 className="w-auto"
-                options={([0, 6, 12, 16, 18] as FskLevel[])
+                options={SPACE_FSK_LEVELS
                   .filter(l => l <= accountFsk)
                   // Die Stufe ist ein Platzhalter IM Schlüssel, kein
                   // angehängtes Stück: „bis FSK 12" stellt nicht jede Sprache
@@ -15480,11 +15483,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <NoticeBox tone="info">{t('spaces.spaceFskPhaseNotice')}</NoticeBox>
                               <div className="flex items-center gap-2">
                                 <span className="text-[11px] text-fg-muted shrink-0">{t('spaces.spaceFskFrom')}</span>
-                                <SelectField<FskLevel>
+                                <SelectField<SpaceFskLevel>
                                   value={spaceFskFrom}
                                   onChange={(v) => { setSpaceFskFrom(v); setSpaceFskError(null); if (spaceFskTo !== null && v > spaceFskTo) setSpaceFskTo(v); }}
                                   // 3400 (3400aj): below our floor the levels stand there, locked (0.1.32).
-                                  options={FSK_LEVELS.map((l) => ({
+                                  options={SPACE_FSK_LEVELS.map((l) => ({
                                     value: l,
                                     label: l === 18 ? t('spaces.spaceFskLevel18Label') : `FSK ${l}`,
                                     ...(fskFloor && l < fskFloor.level ? { disabled: true, icon: <Lock size={12} aria-hidden="true" /> } : {}),
@@ -15498,10 +15501,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     Hälfte ist gar nicht erst da — kein ausgegrauter
                                     Eintrag (Katalog-Regel 1), und die Lücke ist damit
                                     nicht darstellbar (**S12**). */}
-                                <SelectField<FskLevel>
+                                <SelectField<SpaceFskLevel>
                                   value={spaceFskTo}
                                   onChange={(v) => { setSpaceFskTo(v); setSpaceFskError(null); }}
-                                  options={FSK_LEVELS.filter((l) => spaceFskFrom === null || l >= spaceFskFrom)
+                                  options={SPACE_FSK_LEVELS.filter((l) => spaceFskFrom === null || l >= spaceFskFrom)
                                     .map((l) => ({ value: l, label: l === 18 ? t('spaces.spaceFskLevel18Label') : `FSK ${l}` }))}
                                   ariaLabel={t('spaces.spaceFskToAria')}
                                   size="sm"
@@ -15514,9 +15517,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               {fskFloor && fskFloor.level > 0 && (
                                 <p className="text-[11px] text-fg-muted flex items-start gap-1.5">
                                   <Lock size={11} className="shrink-0 mt-0.5" aria-hidden="true" />
-                                  <span>{t(FSK_LEVELS.filter((l) => l < fskFloor.level).length > 1 ? 'spaces.fskFloorLocked' : 'spaces.fskFloorLockedOne', {
+                                  <span>{t(SPACE_FSK_LEVELS.filter((l) => l < fskFloor.level).length > 1 ? 'spaces.fskFloorLocked' : 'spaces.fskFloorLockedOne', {
                                     locked: (() => {
-                                      const below = FSK_LEVELS.filter((l) => l < fskFloor.level);
+                                      const below = SPACE_FSK_LEVELS.filter((l) => l < fskFloor.level);
                                       return below.length > 1 ? `${below.slice(0, -1).join(', ')} ${t('spaces.fskFloorAnd')} ${below[below.length - 1]}` : String(below[0]);
                                     })(),
                                     to: fskFloor.level,

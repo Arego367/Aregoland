@@ -22,7 +22,7 @@ import i18n from "@/i18n/i18n";
 import { isDeviceId } from "@/app/auth/crypto";
 import { loadIdentity } from "@/app/auth/identity";
 import { resolveKnownMemberName, localContactNickname } from "@/app/lib/app-helpers";
-import { fskLevelsFromFloor, normalizeFskLevels, type FskLevel } from "@/app/auth/fsk";
+import { fskLevelsFromFloor, normalizeFskLevels, type SpaceFskLevel } from "@/app/auth/fsk";
 import type { FounderGoneAction } from "@/app/lib/space-founder-gone";
 import type { RoomTaskAward, ChildScheduleConfig, CalendarEvent, EventReminder } from "@/app/types";
 import { localGuardiansOfChild } from "@/app/lib/space-child-guardians";
@@ -777,7 +777,7 @@ export interface Space {
   tags?: string[];
   createdAt: string;
   visibility: "public" | "private";
-  fsk: FskLevel;
+  fsk: SpaceFskLevel;
   /**
    * 1140 — Die Stufen-MENGE des Hauses; `fsk` ist ihre Untergrenze.
    *
@@ -788,7 +788,7 @@ export interface Space {
    * noch nie vom Server gehört hat, hat hier `undefined`, und das ist ein
    * anderer Zustand als „Menge = nur 18".
    */
-  fskLevels?: FskLevel[];
+  fskLevels?: SpaceFskLevel[];
   /**
    * 1151 — Der vom Gründer unterschriebene Nachweis „dieses Haus trägt die
    * Stufen-Menge {…}" (space-fsk-grant.ts). ER entscheidet, ob ein eingehender
@@ -816,7 +816,7 @@ export interface Space {
    * ist die Auskunft des Servers an den Gründer über sein eigenes Haus; bei den
    * Mitgliedern wäre sie eine Alters-Aussage über einen Dritten (R4).
    */
-  fskRequestable?: FskLevel[];
+  fskRequestable?: SpaceFskLevel[];
   // Aufgabe 1168 Sub c: Raum-Abo (Pay-as-you-go pro Raum, 1 € / 30 Tage).
   // Trial-Counter bei Erstellung 7 Tage, Karenz 7 Tage, Sperre 30 Tage, dann
   // Hard-Delete. Server ist die Wahrheit — diese Felder spiegeln den Sync.
@@ -1294,7 +1294,7 @@ export function normalizeMemberRoles<M extends SpaceMember>(member: M): M {
  * „ab dieser Stufe aufwärts". Jede Leseseite geht hier durch, damit nirgends ein
  * roher `space.fskLevels`-Zugriff steht, der für den Normalfall `undefined` ist.
  */
-export function spaceFskLevels(space: Pick<Space, "fsk" | "fskLevels">): FskLevel[] {
+export function spaceFskLevels(space: Pick<Space, "fsk" | "fskLevels">): SpaceFskLevel[] {
   return normalizeFskLevels(space.fskLevels) ?? fskLevelsFromFloor(space.fsk ?? 18);
 }
 

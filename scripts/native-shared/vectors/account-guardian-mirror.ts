@@ -229,7 +229,7 @@ export async function build() {
       out.push({ ...step, now, ret, error, settings: localStorage.getItem(SET), spaces: localStorage.getItem(SPC), pots, upserts });
     }
     localStorage.clear();
-    return { about: 'the guardian mirror of what he set at a child and the calendar scope (card 2 guardian side part 2c, 3900s)', houses, levels: [...F.FSK_LEVELS], steps: out };
+    return { about: 'the guardian mirror of what he set at a child and the calendar scope (card 2 guardian side part 2c, 3900s)', houses, levels: [...F.ACCOUNT_FSK_LEVELS], steps: out };
   } finally {
     restoreClock();
     env.restore();

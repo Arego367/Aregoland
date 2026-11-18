@@ -211,7 +211,7 @@ export async function build() {
       const id = (sp as { id?: string }).id;
       if (id) haus[id] = hausDeviceId(id);
     }
-    for (const lvl of [6, 12, 16, 18, null, 0]) {
+    for (const lvl of [6, 12, 16, 18, null, 0, 14, 21]) { // 14, 21: 5022
       for (const [name, sp] of rows) await add(`rule: ${name} at ${lvl}`, 'storedSpaceFailsOwnFsk', { space: sp, myDeviceId: me, ownLevel: lvl }, () => rule.storedSpaceFailsOwnFsk(sp as never, me, lvl));
     }
     await add('rule: no device', 'storedSpaceFailsOwnFsk', { space: rows[0][1], myDeviceId: null, ownLevel: 6 }, () => rule.storedSpaceFailsOwnFsk(rows[0][1] as never, null, 6));
@@ -219,7 +219,7 @@ export async function build() {
     // The purge's choice over the stored houses (`purgeSpacesAboveOwnFsk` before it purges).
     const stored = JSON.stringify(rows.map(([, sp]) => sp));
     ls.setItem('aregoland_spaces', stored);
-    for (const lvl of [6, 12, 18, null]) {
+    for (const lvl of [6, 12, 18, null, 14, 21]) { // 14, 21: 5022
       const c: Case = { name: `purge: at ${lvl}`, fn: 'spacesAboveOwnFsk', args: argText({ myDeviceId: me, ownLevel: lvl }), ret: await answer(() => (lvl === null ? [] : loadSpaces().filter((s) => rule.storedSpaceFailsOwnFsk(s, me, lvl)).map((s) => s.id))), spaces: stored };
       cases.push(c);
     }

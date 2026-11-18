@@ -23,7 +23,7 @@ import {
   ARD_ZDF_BROADCASTERS,
   WORLD_CATEGORIES,
 } from "./world-mock-data";
-import { FSK_LEVELS, type FskLevel } from "@/app/auth/fsk";
+import { SPACE_FSK_LEVELS, type AccountFskLevel, type SpaceFskLevel } from "@/app/auth/fsk";
 import { loadChildWorldMode, loadFskLevel } from "@/app/lib/child-lock";
 import { logDiag } from "@/app/lib/diagnostics";
 import { queryCard, queryCardOr, whenCards, CoreCard } from "@/app/lib/core/app-core";
@@ -44,7 +44,7 @@ import type {
  * auf FSK 0 geklemmt (bei "off" blockt zusätzlich der Screen-Guard, das ist die
  * Belt-and-Suspenders-Deckelung). Ab FSK 12 verschwindet der Hebel (Mode "on").
  */
-export function accountWorldFskCap(): FskLevel {
+export function accountWorldFskCap(): AccountFskLevel {
   // 2943cx: the stricter of the stored level and the last server answer (D8).
   return capOf(queryCardOr<number | null, number>(CoreCard.World, { content: { q: "cap", ...ceilingInputs() } }, 0));
 }
@@ -55,7 +55,7 @@ function ceilingInputs(): { level: number; mode: string } {
 }
 
 /** `null` aus dem Kern ist NaN (JSON kennt keins) — eine Obergrenze, unter der nichts liegt. */
-const capOf = (n: number | null): FskLevel => (n ?? Number.NaN) as FskLevel;
+const capOf = (n: number | null): AccountFskLevel => (n ?? Number.NaN) as AccountFskLevel;
 
 /**
  * Wirksame FSK-Obergrenze für einen Filter (Pflicht-Kinderschutz).
@@ -63,7 +63,7 @@ const capOf = (n: number | null): FskLevel => (n ?? Number.NaN) as FskLevel;
  * STRENGER (= niedriger) machen, nie lockern: wirksam = min(Konto, Override).
  * Ohne FSK-Status (nicht verifiziert) gilt 0 — dann fällt alles raus.
  */
-export function effectiveFskCap(filter: WorldFilter): FskLevel {
+export function effectiveFskCap(filter: WorldFilter): AccountFskLevel {
   const question: Record<string, unknown> = { q: "filterCap", ...ceilingInputs() };
   if (filter.fskOverride !== undefined) question.override = filter.fskOverride;
   return capOf(queryCardOr<number | null, number>(CoreCard.World, { content: question }, 0));
@@ -76,8 +76,10 @@ export function effectiveFskCap(filter: WorldFilter): FskLevel {
  * Workers nimmt nur Start-Stücke auf, also liegt auch dort kein höheres Stück.
  * Stufen ohne Mock-Inhalt stehen auf `null`. Eine echte Mediathek-Anbindung
  * muss dieselbe Zusage halten: die Obergrenze geht mit der Anfrage hinaus.
+ * Content is rated in the house words (`SPACE_FSK_LEVELS`); an account of 14
+ * or 21 gets what lies up to it, by the order (5022).
  */
-const ITEM_LOADERS: Record<FskLevel, (() => Promise<WorldContentItem[]>) | null> = {
+const ITEM_LOADERS: Record<SpaceFskLevel, (() => Promise<WorldContentItem[]>) | null> = {
   0: () => import("./world-items-fsk0").then((m) => m.WORLD_ITEMS_FSK0),
   6: () => import("./world-items-fsk6").then((m) => m.WORLD_ITEMS_FSK6),
   12: () => import("./world-items-fsk12").then((m) => m.WORLD_ITEMS_FSK12),
@@ -86,9 +88,9 @@ const ITEM_LOADERS: Record<FskLevel, (() => Promise<WorldContentItem[]>) | null>
 };
 
 /** Lädt die Mock-Inhalte aller Stufen bis einschließlich `cap` — keine darüber. */
-async function loadItemsUpTo(cap: FskLevel): Promise<WorldContentItem[]> {
+async function loadItemsUpTo(cap: AccountFskLevel): Promise<WorldContentItem[]> {
   const parts = await Promise.all(
-    FSK_LEVELS.filter((level) => level <= cap).map((level) => ITEM_LOADERS[level]?.() ?? []),
+    SPACE_FSK_LEVELS.filter((level) => level <= cap).map((level) => ITEM_LOADERS[level]?.() ?? []),
   );
   return parts.flat();
 }
@@ -174,7 +176,7 @@ class ArdZdfMockSource implements ContentSource {
     // Ohne Filter gilt der Konto-FSK als Obergrenze (wie effectiveFskCap ohne
     // Override), inkl. Verwalter-Welt-Hebel (694): gesucht wird nur in den
     // Stufen bis dahin, ein über-FSK-Item → null, egal wer die ID kennt.
-    const fskCap: FskLevel = accountWorldFskCap();
+    const fskCap: AccountFskLevel = accountWorldFskCap();
     const loaded = await loadItemsUpTo(fskCap);
     const at = queryCard<number | null>(CoreCard.World, {
       content: { q: "item", cap: Number.isNaN(fskCap) ? undefined : fskCap, items: loaded, id: itemId },

@@ -43,7 +43,7 @@
  * per Hand geprüften Boden an).
  */
 
-import type { FskLevel } from "@/app/auth/fsk";
+import type { SpaceFskLevel } from "@/app/auth/fsk";
 import { ownRecord, roleRules } from "@/app/lib/space-role-signature";
 import { houseRoles, houseRolesAsync, houseText as T } from "@/app/lib/core/house-core";
 
@@ -70,7 +70,7 @@ export interface SpaceFskGrant {
   v: 1;
   space_id: string;
   /** Die freigegebene MENGE (1140) in kanonischer Form: aufsteigend, doppelfrei. */
-  levels: FskLevel[];
+  levels: SpaceFskLevel[];
   /** Ausstell-Zeitpunkt (ms) — LWW-Anker UND Teil der Signatur. */
   issued_at: number;
   /** Der Gründer, der beglaubigt hat — der Autoritäts-Anker der Prüfung. */
@@ -89,7 +89,7 @@ export interface SpaceFskGrant {
  * gerendert. `normalizeFskLevels` nimmt auch eine einzelne Zahl (die Alt-Form
  * „ab v aufwärts"), gibt aber immer die Menge zurück.
  */
-export function canonicalFskLevels(value: unknown): FskLevel[] | null {
+export function canonicalFskLevels(value: unknown): SpaceFskLevel[] | null {
   return houseRoles("canonicalFskLevels", { value: T(value) });
 }
 
@@ -121,7 +121,7 @@ export function spaceFskCanonical(
  * sonst nie wieder beglaubigt werden — eine leere Menge unterschreibt niemand.
  * Darum ist diese Ableitung auch die, mit der der Gründer signiert.
  */
-export function grantableFskLevels(space: { fsk?: unknown; fskLevels?: unknown }): FskLevel[] {
+export function grantableFskLevels(space: { fsk?: unknown; fskLevels?: unknown }): SpaceFskLevel[] {
   return houseRoles("grantableFskLevels", { space: T(space) });
 }
 

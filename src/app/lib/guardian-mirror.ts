@@ -34,7 +34,7 @@ import { isMyChild, loadLinkedChildren } from "@/app/lib/guardian-children";
 import { initCallGrantSync, initContactRevokeSync, dropCallGrantsForChildren, CALL_GRANTS_UPDATED_EVENT } from "@/app/lib/contact-grants";
 import { forgetCoGuardianConsents } from "@/app/lib/co-guardian-consents";
 import { initChildRequestAnswerSync } from "@/app/lib/parent-inbox";
-import { FSK_LEVELS } from "@/app/auth/fsk";
+import { ACCOUNT_FSK_LEVELS } from "@/app/auth/fsk";
 import { parseGuardianRewardSetting } from "@/app/lib/task-rewards";
 
 /** Verwalter-seitig gehaltene Kind-Einstellungen: Map Kind-ID → Werte (+ `_at`). */
@@ -252,7 +252,7 @@ export function adoptReportedSetting(childId: string, kategorie: string, payload
     payload,
     at: String(at ?? ""),
     ...(reward !== undefined && reward !== null ? { reward: JSON.stringify(reward) } : {}),
-    levels: [...FSK_LEVELS],
+    levels: [...ACCOUNT_FSK_LEVELS],
   });
   if (!out) return false;
   if (out.pot === "spaces") syncUpsert(POT_SPACES, out.item);

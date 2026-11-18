@@ -29,7 +29,7 @@ import {
   broadcastFilterRemove,
 } from "@/app/lib/world-sync";
 import { createContentSource, accountWorldFskCap, visibleShowIds } from "@/app/lib/world-content-source";
-import type { FskLevel } from "@/app/auth/fsk";
+import type { SpaceFskLevel } from "@/app/auth/fsk";
 import type {
   WorldContentType,
   WorldDisplayMode,
@@ -43,7 +43,7 @@ interface WorldFilterEditorProps {
   onClose: () => void;
 }
 
-const FSK_LEVELS: FskLevel[] = [6, 12, 16, 18];
+const FSK_LEVELS: SpaceFskLevel[] = [6, 12, 16, 18];
 const SORT_MODES: WorldSortMode[] = ["newest", "oldest", "shortest", "longest"];
 const CONTENT_TYPES: WorldContentType[] = ["video", "audio", "text", "mixed"];
 const DISPLAY_MODES: WorldDisplayMode[] = ["cards", "rows", "grid", "list"];
@@ -330,7 +330,7 @@ export default function WorldFilterEditor({
                 onChange={(next) =>
                   update(
                     "fskOverride",
-                    next === FSK_FROM_ACCOUNT ? undefined : (Number(next) as FskLevel),
+                    next === FSK_FROM_ACCOUNT ? undefined : (Number(next) as SpaceFskLevel),
                   )
                 }
                 options={[

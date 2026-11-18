@@ -31406,6 +31406,7 @@
       "steps": [
         "server",
         "device",
+        "levels",
         "choose",
         "kept"
       ]

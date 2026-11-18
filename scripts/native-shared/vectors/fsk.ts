@@ -148,6 +148,25 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
+    // 5022: 14 and 21 are levels of their own; 6 is no longer a choice, but a
+    // stored or server-named 6 (the guardian's) still counts.
+    name: 'levels-14-21',
+    steps: [
+      { op: 'init', now: T0 },
+      { op: 'self', now: T0 + MIN, level: 14 },
+      { op: 'self', now: T0 + 2 * MIN, level: 21 },
+      { op: 'self', now: T0 + 3 * MIN, level: 6 },
+      { op: 'account', now: T0 + 4 * MIN, level: 14, askedAt: T0 + 3 * MIN },
+      { op: 'wallet', now: T0 + 5 * MIN, level: 21 },
+      { op: 'server', now: T0 + 6 * MIN, level: 14 },
+      { op: 'server', now: T0 + 7 * MIN, level: 21 },
+      { op: 'account', now: T0 + 8 * MIN, level: 6, askedAt: T0 + 7 * MIN },
+      { op: 'server', now: T0 + 9 * MIN, level: 6 },
+      { op: 'account', now: T0 + 10 * MIN, level: 21 },
+      { op: 'wallet', now: T0 + 11 * MIN, level: 14 },
+    ],
+  },
+  {
     name: 'floor-seen',
     steps: [
       { op: 'floorSeen', now: T0, space: 's1', setAt: iso(T0) },
@@ -186,10 +205,10 @@ export async function build() {
         input,
         set,
         floor: fsk.fskLevelsFloor(set),
-        allowed: Object.fromEntries([0, 6, 12, 16, 18, 7].map((l) => [l, fsk.fskLevelAllowed(set, l)])),
+        allowed: Object.fromEntries([0, 6, 12, 14, 16, 18, 21, 7].map((l) => [l, fsk.fskLevelAllowed(set, l)])),
       };
     });
-    const fromFloor = fsk.FSK_LEVELS.map((l) => ({ level: l, set: fsk.fskLevelsFromFloor(l) }));
+    const fromFloor = fsk.SPACE_FSK_LEVELS.map((l) => ({ level: l, set: fsk.fskLevelsFromFloor(l) }));
 
     const stored = () => Object.fromEntries(KEYS.map((k) => [k, localStorage.getItem(k)]));
     const scenarios = [];
@@ -246,7 +265,7 @@ export async function build() {
     // The gates at every level the account can stand on.
     const features = [...Object.keys(catalog.FSK_REQUIRED).sort(), 'tile:unbekannt', ''];
     const gates = [];
-    for (const level of [0, 6, 12, 16, 18]) {
+    for (const level of [0, 6, 12, 14, 16, 18, 21]) {
       localStorage.clear();
       lock.resetServerAccountState();
       fsk.saveFsk({ level: level as 0, verified: level > 0, verifiedAt: null, method: level > 0 ? 'self' : null });

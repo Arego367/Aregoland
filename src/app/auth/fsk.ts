@@ -77,7 +77,25 @@ function fskAct<T>(action: Record<string, unknown>): T {
 function fskAsk<T>(question: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { fsk: question });
 }
-export type FskLevel = 0 | 6 | 12 | 16 | 18;
+/**
+ * 5022 (Vision 1B.2B.3C) — the levels a person chooses or proves: 0 (no proof
+ * yet) and the five ages the EU wallet confirms. 14 and 21 open what 12 and 18
+ * open until a feature is given to them; every gate compares on the ORDER
+ * (`>=`), never on this list. 6 is gone from the choice.
+ */
+export type FskLevel = 0 | 12 | 14 | 16 | 18 | 21;
+export const FSK_LEVELS: FskLevel[] = [0, 12, 14, 16, 18, 21];
+
+/**
+ * Every level an account may carry: the chosen ones and the guardian's 6
+ * ({@link GUARDIAN_FSK_LEVELS}). What becomes of a stored 6 waits on the ceo
+ * (5022); until then it keeps what it opened.
+ */
+export type AccountFskLevel = FskLevel | 6;
+export const ACCOUNT_FSK_LEVELS: AccountFskLevel[] = [0, 6, 12, 14, 16, 18, 21];
+
+/** The levels a house's set is made of (1140) — unchanged by 5022, see below. */
+export type SpaceFskLevel = 0 | 6 | 12 | 16 | 18;
 
 /**
  * 1140 — Eine Haus-Stufe ist eine MENGE, kein Einzelwert.
@@ -93,31 +111,44 @@ export type FskLevel = 0 | 6 | 12 | 16 | 18;
  * Spiegel derselben vier Helfer in `signaling-server/server.js`. Entschieden wird
  * am Server; hier stehen sie für Anzeige und Vorfilter (S12 — Ausblenden ist
  * Höflichkeit, kein Schutz).
+ *
+ * 5022: a house's set keeps these five words — the founder signs it, so they
+ * do not change under him. An account of 14 or 21 is read against a set as
+ * the level below it (14 → 12, 21 → 18; {@link fskLevelAllowed}, in the core).
  */
-export const FSK_LEVELS: FskLevel[] = [0, 6, 12, 16, 18];
+export const SPACE_FSK_LEVELS: SpaceFskLevel[] = [0, 6, 12, 16, 18];
+
+/**
+ * 5022 — the highest house level not above an account level (14 → 12, 21 →
+ * 18): what a house filter shows for it. Display only; whether a house admits
+ * the account the core decides ({@link fskLevelAllowed}).
+ */
+export function spaceLevelAtMost(level: number): SpaceFskLevel {
+  return SPACE_FSK_LEVELS.filter((l) => l <= level).pop() ?? 0;
+}
 
 /** Zahl ODER Liste → sortierte, doppelfreie Menge gültiger Stufen; `null` wenn nichts übrig bleibt. */
-export function normalizeFskLevels(value: unknown): FskLevel[] | null {
-  return fskAsk<FskLevel[] | null>({ q: "levels", value: value ?? null });
+export function normalizeFskLevels(value: unknown): SpaceFskLevel[] | null {
+  return fskAsk<SpaceFskLevel[] | null>({ q: "levels", value: value ?? null });
 }
 
 /** Die nach oben geschlossene Menge zu einer Stufe — die Alt-Bedeutung „ab v aufwärts". */
-export function fskLevelsFromFloor(level: FskLevel): FskLevel[] {
-  return fskAsk<FskLevel[]>({ q: "levelsFromFloor", level });
+export function fskLevelsFromFloor(level: SpaceFskLevel): SpaceFskLevel[] {
+  return fskAsk<SpaceFskLevel[]>({ q: "levelsFromFloor", level });
 }
 
 /** Untergrenze der Menge = der Alt-Einzelwert. Leere/kaputte Menge → strengster Wert. */
-export function fskLevelsFloor(levels: FskLevel[] | null | undefined): FskLevel {
-  return fskAsk<FskLevel>({ q: "levelsFloor", levels: Array.isArray(levels) ? levels : null });
+export function fskLevelsFloor(levels: SpaceFskLevel[] | null | undefined): SpaceFskLevel {
+  return fskAsk<SpaceFskLevel>({ q: "levelsFloor", levels: Array.isArray(levels) ? levels : null });
 }
 
-/** Darf ein Konto dieser Stufe? Fail-closed bei kaputter Menge (S10). */
-export function fskLevelAllowed(levels: FskLevel[] | null | undefined, level: number): boolean {
+/** Darf ein Konto dieser Stufe? Fail-closed bei kaputter Menge (S10). 14 liest als 12, 21 als 18 (5022). */
+export function fskLevelAllowed(levels: SpaceFskLevel[] | null | undefined, level: number): boolean {
   return fskAsk<boolean>({ q: "levelAllowed", levels: Array.isArray(levels) ? levels : null, level });
 }
 
 export interface FskStatus {
-  level: FskLevel;
+  level: AccountFskLevel;
   verified: boolean;
   verifiedAt: string | null;
   /**
@@ -387,8 +418,8 @@ export function applySelfChosenFsk(level: number): boolean {
 
 /**
  * 3304i — the AGE the EU wallet confirmed (0 = none; 12, 14, 16, 18 or 21;
- * Aras 20.10.2026). Not an FSK level: the FSK step stays 0/6/12/16/18 and the
- * server derives it (14 → 12, 21 → 18). It has a key of its own because every
+ * Aras 20.10.2026). Since 5022 each of them is an FSK level of its own (before,
+ * 14 fell to 12 and 21 to 18), but the age stays apart. It has a key of its own because every
  * FSK writer rewrites the FSK record whole; a field there would fall out at
  * the next guardian order. A function that needs „at least 14" asks
  * {@link loadProvenAge} — a self-chosen level never counts as a proven age.

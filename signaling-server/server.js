@@ -366,19 +366,41 @@ const MANUAL_FSK_APPROVALS = {
 // entstehen kann, ist geschlossen. Erst eine Menge mit einer Lücke ({0,6,12} —
 // ein Kinder-Haus, das ein Erwachsener nicht findet) trennt die beiden Lesarten,
 // und die kann nur eine Hand-Freigabe erzeugen.
-const FSK_LEVELS = [0, 6, 12, 16, 18];
+//
+// 5022: the levels a house's set is made of stay these five — the founder
+// signs his set (`space-fsk|…`), so its words do not change under him. An
+// account of 14 or 21 is read against it as the level below
+// (`spaceLevelFor`); the core holds the same rule (`cards::app::fsk`).
+const SPACE_FSK_LEVELS = [0, 6, 12, 16, 18];
+
+// 5022 (Vision 1B.2B.3C): the levels a person chooses or proves — 0 (no proof
+// yet) and the five ages the EU wallet confirms. 14 and 21 open what 12 and
+// 18 open until a feature is given to them; every gate compares on the order.
+const FSK_LEVELS = [0, 12, 14, 16, 18, 21];
+// Every level an account may carry: the chosen ones and the guardian's 6
+// (`/child-settings/update`), which stays until the ceo answers (5022).
+const ACCOUNT_FSK_LEVELS = [0, 6, 12, 14, 16, 18, 21];
+// The levels an account is RAISED to (verified, hand grant, account sync).
+const RAISE_FSK_LEVELS = ACCOUNT_FSK_LEVELS.filter((l) => l > 0);
 
 /** Zahl ODER Liste → sortierte, doppelfreie Menge gültiger Stufen; `null` wenn nichts übrig bleibt. */
 function normalizeFskLevels(value) {
-  if (typeof value === 'number') return FSK_LEVELS.includes(value) ? fskLevelsFromFloor(value) : null;
+  if (typeof value === 'number') return SPACE_FSK_LEVELS.includes(value) ? fskLevelsFromFloor(value) : null;
   if (!Array.isArray(value)) return null;
-  const set = FSK_LEVELS.filter((l) => value.some((v) => Number(v) === l));
+  const set = SPACE_FSK_LEVELS.filter((l) => value.some((v) => Number(v) === l));
   return set.length ? set : null;
 }
 
 /** Die nach oben geschlossene Menge zu einer Stufe — die Alt-Bedeutung „ab v aufwärts". */
 function fskLevelsFromFloor(level) {
-  return FSK_LEVELS.filter((l) => l >= level);
+  return SPACE_FSK_LEVELS.filter((l) => l >= level);
+}
+
+/** 5022: an account level read against a house's set — the highest house level not above it (14 → 12, 21 → 18). */
+function spaceLevelFor(level) {
+  const n = Number(level);
+  if (!ACCOUNT_FSK_LEVELS.includes(n)) return null;
+  return SPACE_FSK_LEVELS.filter((l) => l <= n).pop();
 }
 
 /** Untergrenze der Menge = der Alt-Einzelwert. Leere/kaputte Menge → strengster Wert. */
@@ -388,7 +410,8 @@ function fskLevelsFloor(levels) {
 
 /** Darf ein Konto dieser Stufe? Fail-closed bei kaputter Menge (S10). */
 function fskLevelAllowed(levels, level) {
-  return Array.isArray(levels) && levels.includes(Number(level));
+  const own = spaceLevelFor(level);
+  return own !== null && Array.isArray(levels) && levels.includes(own);
 }
 
 // Server-seitiger Override (Operator-Hand, .env: AREGOLAND_FSK_APPROVALS als
@@ -630,7 +653,7 @@ const ACCOUNT_FSK_GRANTS = (() => {
   // [6,12,16,18]), aber die Lücke gehört zu, nicht bloß abgefangen.
   const merged = Object.create(null);
   const add = (key, stufe) => {
-    if (![6, 12, 16, 18].includes(stufe)) return;
+    if (!RAISE_FSK_LEVELS.includes(stufe)) return;
     // 1431g: Der Schlüssel steht, wie er geschrieben ist — nicht mehr gefaltet.
     // Von Hand dürfen `AL-1` und `AL-I` zwei verschiedenen Menschen gehören;
     // gefaltet erbte der eine die geprüfte Stufe des anderen.
@@ -811,7 +834,7 @@ function ownSpaceFskLevels(spaceId) {
  */
 function isContiguousFskRange(levels) {
   if (!Array.isArray(levels) || !levels.length) return false;
-  const idx = levels.map((l) => FSK_LEVELS.indexOf(l));
+  const idx = levels.map((l) => SPACE_FSK_LEVELS.indexOf(l));
   if (idx.some((i) => i < 0)) return false;
   return Math.max(...idx) - Math.min(...idx) + 1 === new Set(idx).size;
 }
@@ -913,7 +936,7 @@ function spaceBaseFskLevelsWithoutFloor(spaceId) {
  * die eine Stelle, an der sie hingehört.
  */
 function settableSpaceFskLevels() {
-  return FSK_LEVELS.slice();
+  return SPACE_FSK_LEVELS.slice();
 }
 
 /**
@@ -2249,8 +2272,8 @@ async function initDb() {
   try { db.run(`ALTER TABLE user_auth ADD COLUMN fsk_self_chosen INTEGER NOT NULL DEFAULT 0`); } catch {}
   // 3304i: the highest age the EU wallet confirmed for this person — 0 none,
   // else 12, 14, 16, 18 or 21 (`age_equal_or_over`, Aras 20.10.2026). Not an
-  // FSK level: the FSK step stays 0/6/12/16/18 and is derived from it (14 → 12,
-  // 21 → 18). Written only by the EUDI round trip (`setVerifiedAccountAge`),
+  // FSK level of its own column; since 5022 the FSK step equals it (12, 14,
+  // 16, 18, 21 are FSK levels; before, 14 fell to 12 and 21 to 18). Written only by the EUDI round trip (`setVerifiedAccountAge`),
   // up only, on every row of the person; read as the maximum over them.
   try { db.run(`ALTER TABLE user_auth ADD COLUMN age_proven INTEGER NOT NULL DEFAULT 0`); } catch {}
 
@@ -14467,7 +14490,7 @@ function inviteClaimHeldBy(claimedBy, callerId) {
  * Wert bereits lokal gespeichert.
  */
 function propagateFskToAccount(eudiHash, newFsk, originDeviceId) {
-  if (!db || !eudiHash || ![6, 12, 16, 18].includes(newFsk)) return;
+  if (!db || !eudiHash || !RAISE_FSK_LEVELS.includes(newFsk)) return;
   // 3274: the separated profiles too — the level belongs to the person.
   const linked = db.exec(
     `SELECT device_id FROM eudi_identity_link WHERE eudi_hash = ?`,
@@ -14558,7 +14581,7 @@ function setVerifiedAccountAge(deviceId, age) {
 
 function setVerifiedAccountFsk(deviceId, newFsk) {
   if (!db || !deviceId) return null;
-  if (![6, 12, 16, 18].includes(newFsk)) return null;
+  if (!RAISE_FSK_LEVELS.includes(newFsk)) return null;
 
   const rows = db.exec(`SELECT fsk_stufe FROM user_auth WHERE device_id = ?`, [deviceId]);
   if (!rows.length || !rows[0].values.length) return null;
@@ -16639,8 +16662,8 @@ const eudiSandbox = createEudiSandboxVerifier({
     return text;
   },
   // 3304i: the wallet answers an AGE (12/14/16/18/21); the FSK step follows
-  // from it. Either rising counts as raised — a self-chosen 18 proven as 21
-  // changes the age and makes the 18 a vouched one.
+  // from it (since 5022 the same number). Either rising counts as raised — a
+  // self-chosen 21 proven as 21 changes the age and makes the 21 a vouched one.
   applyLevel: (deviceId, age) => {
     const ageRaised = setVerifiedAccountAge(deviceId, age);
     const fsk = fskForAge(age);
@@ -18397,7 +18420,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
 
       // Der Wunsch des Aufrufers darf nur STRENGER machen, nie lockerer — er ist
       // der Filter der Oberfläche („nur Häuser ab 6 zeigen"), nicht die Schranke.
-      const requestedFskCap = (maxFsk !== null && [0, 6, 12, 16, 18].includes(Number(maxFsk)))
+      const requestedFskCap = (maxFsk !== null && ACCOUNT_FSK_LEVELS.includes(Number(maxFsk)))
         ? Number(maxFsk) : null;
       const effectiveFskCap = requestedFskCap === null
         ? accountFskCap
@@ -19407,9 +19430,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         if (rows.length && rows[0].values.length) {
           for (const r of rows[0].values) {
             const [aid, fsk] = r;
-            // Kind = eingetragener Verwalter ODER FSK genau 6/12. fsk-0
+            // Kind = eingetragener Verwalter ODER FSK genau 6/12 — und 14,
+            // die bis zu einer eigenen Funktion wie 12 steht (5022). fsk-0
             // (DB-Default unverifizierter Konten) ist KEIN Kind-Kriterium.
-            if (fsk === 6 || fsk === 12) {
+            if (fsk === 6 || fsk === 12 || fsk === 14) {
               result[aid] = true;
             }
           }
@@ -25185,7 +25209,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const level = Number(fsk_level);
       if (!FSK_LEVELS.includes(level)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'fsk_level_invalid', message: 'Gültig sind 0, 6, 12, 16, 18.' }));
+        res.end(JSON.stringify({ error: 'fsk_level_invalid', message: 'Gültig sind 0, 12, 14, 16, 18, 21.' }));
         return;
       }
       // Frisch, wie bei /child-settings/update: eine alte Unterschrift darf nicht

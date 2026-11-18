@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Info } from "lucide-react";
-import { FSK_LEVELS, GUARDIAN_FSK_LEVELS, loadFsk, type FskLevel } from "@/app/auth/fsk";
+import { FSK_LEVELS, GUARDIAN_FSK_LEVELS, loadFsk, type AccountFskLevel } from "@/app/auth/fsk";
 import { FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 import { loadIdentity } from "@/app/auth/identity";
 import { setOwnFskLevel } from "@/app/lib/fsk-actions";
@@ -45,6 +45,11 @@ function reasonKey(code: string): string {
   return "settings.fskChoiceErrOther";
 }
 
+/** Nothing to save while no card of this choice is picked (a stored 6, 5022). */
+function notChoosable(l: number): boolean {
+  return !(FSK_LEVELS as readonly number[]).includes(l);
+}
+
 interface Props {
   t: (key: string, opts?: Record<string, unknown>) => string;
   /** Läuft nach einer ANGENOMMENEN Wahl. Im Eingang: weiter zum nächsten Schritt. */
@@ -63,8 +68,9 @@ interface Props {
    */
   allowContinueOnError?: boolean;
   /**
-   * 2990: Ein betreutes Kind unter Stufe 12. 0 und 6 setzt sein Verwalter — sie
-   * stehen da, sind aber nicht wählbar. 12, 16 und 18 wählt und speichert es
+   * 2990: Ein betreutes Kind unter Stufe 12. 0 und 6 setzt sein Verwalter — die
+   * 0 steht da, ist aber nicht wählbar (die 6 steht seit 5022 nicht mehr in
+   * dieser Wahl). 12, 14, 16, 18 und 21 wählt und speichert es
    * wie jedes andere Konto: das ist der Platz des EUDI-Altersnachweises, den
    * in der Entwicklungsphase die Selbstwahl ohne Prüfung vertritt. Kommt der
    * echte Rundlauf, ändert sich hier nichts am Weg des Kindes.
@@ -85,13 +91,15 @@ interface Props {
 }
 
 export default function FskLevelChoice({ t, onDone, continueLabel, withHeading = true, allowContinueOnError = false, supervised = false, embedded = false, className }: Props) {
-  const [level, setLevel] = useState<FskLevel>(() => loadFsk()?.level ?? 0);
+  // A stored 6 (a guardian's, 5022) is no card of this choice: none stands
+  // active until the person picks one; the guardian's card holds it.
+  const [level, setLevel] = useState<AccountFskLevel>(() => loadFsk()?.level ?? 0);
   // The selection starts at the stored level and FOLLOWS it when the stored
   // level changes underneath (a link puts a child under 12 at 0, the guardian
   // sets one, the account sync lifts one): a list whose active card is no
   // longer the current level is the bug (0.1.16, one active). A pick the person
   // has not saved yet stays as long as the stored level does not move.
-  const storedLevelRef = useRef<FskLevel>(loadFsk()?.level ?? 0);
+  const storedLevelRef = useRef<AccountFskLevel>(loadFsk()?.level ?? 0);
   useEffect(() => {
     const follow = () => {
       const stored = loadFsk()?.level ?? 0;
@@ -122,7 +130,7 @@ export default function FskLevelChoice({ t, onDone, continueLabel, withHeading =
   const knopfName = continueLabel ?? t("settings.fskChoiceContinue");
 
   const submit = useCallback(async () => {
-    if (busy || byGuardian(level)) return;
+    if (busy || byGuardian(level) || notChoosable(level)) return;
     const identity = loadIdentity();
     if (!identity) { setErrorCode("sign"); return; }
     setBusy(true);
@@ -160,13 +168,13 @@ export default function FskLevelChoice({ t, onDone, continueLabel, withHeading =
           embedded
           options={options}
           value={String(level)}
-          onChange={(v) => { setLevel(Number(v) as FskLevel); setErrorCode(null); }}
+          onChange={(v) => { setLevel(Number(v) as AccountFskLevel); setErrorCode(null); }}
           ariaLabel={t("settings.fskChoiceAria")}
           disabled={busy}
         />
         <div className="p-3 flex flex-col gap-3">
           {errorRegion}
-          <Button block disabled={busy || byGuardian(level)} aria-label={knopfName} onClick={submit}>
+          <Button block disabled={busy || byGuardian(level) || notChoosable(level)} aria-label={knopfName} onClick={submit}>
             {busy ? t("settings.fskChoiceSaving") : knopfName}
           </Button>
         </div>
@@ -192,7 +200,7 @@ export default function FskLevelChoice({ t, onDone, continueLabel, withHeading =
       <RadioCardGroup
         options={options}
         value={String(level)}
-        onChange={(v) => { setLevel(Number(v) as FskLevel); setErrorCode(null); }}
+        onChange={(v) => { setLevel(Number(v) as AccountFskLevel); setErrorCode(null); }}
         ariaLabel={t("settings.fskChoiceAria")}
         disabled={busy}
       />
@@ -206,7 +214,7 @@ export default function FskLevelChoice({ t, onDone, continueLabel, withHeading =
           Arbeits-Zustand steht allein im Text, denn benannt wird die HANDLUNG,
           nicht der Zustand. Steht ein betreutes Kind auf einer Stufe seines
           Verwalters, gibt es nichts zu speichern. */}
-      <Button block disabled={busy || byGuardian(level)} aria-label={knopfName} onClick={submit}>
+      <Button block disabled={busy || byGuardian(level) || notChoosable(level)} aria-label={knopfName} onClick={submit}>
         {busy ? t("settings.fskChoiceSaving") : knopfName}
       </Button>
 

@@ -125,7 +125,7 @@ import { isAccountEnded, markAccountEnded, clearAccountEnded, isAccountDeletedAn
 import AccountEndedScreen from "@/app/components/AccountEndedScreen";
 import { setDeviceTrust } from "@/app/auth/device-trust";
 import { recordContact } from "@/app/auth/security-lock";
-import { loadFsk, initFsk, saveFsk, isOnboardingDone, markOnboardingDone, accountFskRaisedSince, mirrorProvenAge, type FskLevel, type FskStatus } from "@/app/auth/fsk";
+import { loadFsk, initFsk, saveFsk, isOnboardingDone, markOnboardingDone, accountFskRaisedSince, mirrorProvenAge, ACCOUNT_FSK_LEVELS, type AccountFskLevel, type FskStatus } from "@/app/auth/fsk";
 import { startChildLinkRequestFlusher } from "@/app/lib/child-link-pending";
 import { hasFskFor, isScreenFskBlocked, FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 import { isTileReachable, isTileShown, subscribeTileGate } from "@/app/lib/tile-gate";
@@ -1541,8 +1541,8 @@ export default function App() {
             // 1276: Die Stufe kommt nur mit Eigentümer-Nachweis. Fehlt sie (das
             // Signieren schlug fehl), ist das KEINE Stufe 0 — sonst stufte ein
             // abgebrochener Touch das Konto lokal herab. Dann bleibt der Stand.
-            const hasServerFsk = [0, 6, 12, 16, 18].includes(data.fsk_stufe);
-            const serverFsk: FskLevel = hasServerFsk ? data.fsk_stufe : 0;
+            const hasServerFsk = (ACCOUNT_FSK_LEVELS as number[]).includes(data.fsk_stufe);
+            const serverFsk: AccountFskLevel = hasServerFsk ? data.fsk_stufe : 0;
             const updatedFsk: FskStatus = {
               level: serverFsk,
               // 1056b: `verified` kommt jetzt aus der SERVER-Stufe, nicht mehr aus

@@ -465,10 +465,10 @@ impl Notif {
         format!("{{\"caller_name\":{caller},\"chat_preview\":{}}}", js_str(preview))
     }
 
-    /// 459h: only an FSK-18 account may raise the preview (the stricter of
+    /// 459h: only an account from 18 may raise the preview (the stricter of
     /// the stored level and the last server answer, 2943cx).
     fn preview_opt_in(&self, cx: &Context, fsk: &Fsk) -> bool {
-        fsk.level(cx) == 18.0
+        fsk.level(cx) >= 18.0
     }
 
     /// 459h: below 18 the preview is hard „none", whatever is stored.

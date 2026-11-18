@@ -1605,6 +1605,226 @@
     },
     {
       "args": {
+        "myDeviceId": "\"915889ae4614c231f462e2fc\"",
+        "ownLevel": "14",
+        "space": "{\"id\":\"s-18\",\"name\":\"s-18\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]}"
+      },
+      "fn": "storedSpaceFailsOwnFsk",
+      "name": "rule: a public 18 house of others at 14",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "myDeviceId": "\"915889ae4614c231f462e2fc\"",
+        "ownLevel": "14",
+        "space": "{\"id\":\"s-12\",\"name\":\"s-12\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":12,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]}"
+      },
+      "fn": "storedSpaceFailsOwnFsk",
+      "name": "rule: a public 12 house of others at 14",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "myDeviceId": "\"915889ae4614c231f462e2fc\"",
+        "ownLevel": "14",
+        "space": "{\"id\":\"s-set\",\"name\":\"s-set\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}],\"fskLevels\":[0,6]}"
+      },
+      "fn": "storedSpaceFailsOwnFsk",
+      "name": "rule: a public house with a set at 14",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "myDeviceId": "\"915889ae4614c231f462e2fc\"",
+        "ownLevel": "14",
+        "space": "{\"id\":\"s-broken\",\"name\":\"s-broken\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":6,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}],\"fskLevels\":[7]}"
+      },
+      "fn": "storedSpaceFailsOwnFsk",
+      "name": "rule: a public house with a broken set at 14",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "myDeviceId": "\"915889ae4614c231f462e2fc\"",
+        "ownLevel": "14",
+        "space": "{\"id\":\"s-private\",\"name\":\"s-private\",\"founderId\":\"x\",\"visibility\":\"private\",\"fsk\":18,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]}"
+      },
+      "fn": "storedSpaceFailsOwnFsk",
+      "name": "rule: a private 18 house at 14",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "myDeviceId": "\"915889ae4614c231f462e2fc\"",
+        "ownLevel": "14",
+        "space": "{\"id\":\"s-novis\",\"name\":\"s-novis\",\"founderId\":\"x\",\"fsk\":18,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]}"
+      },
+      "fn": "storedSpaceFailsOwnFsk",
+      "name": "rule: no visibility at 14",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "myDeviceId": "\"915889ae4614c231f462e2fc\"",
+        "ownLevel": "14",
+        "space": "{\"id\":\"s-mine\",\"name\":\"s-mine\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18,\"members\":[{\"deviceId\":\"915889ae4614c231f462e2fc\"}]}"
+      },
+      "fn": "storedSpaceFailsOwnFsk",
+      "name": "rule: a house I am in at 14",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "myDeviceId": "\"915889ae4614c231f462e2fc\"",
+        "ownLevel": "14",
+        "space": "{\"id\":\"s-other-device\",\"name\":\"s-other-device\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18,\"members\":[{\"deviceId\":\"y\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"915889ae4614c231f462e2fc\"}]}}]}"
+      },
+      "fn": "storedSpaceFailsOwnFsk",
+      "name": "rule: a house my other device is in at 14",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "myDeviceId": "\"915889ae4614c231f462e2fc\"",
+        "ownLevel": "14",
+        "space": "{\"id\":\"s-nomembers\",\"name\":\"s-nomembers\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18}"
+      },
+      "fn": "storedSpaceFailsOwnFsk",
+      "name": "rule: no members at 14",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "myDeviceId": "\"915889ae4614c231f462e2fc\"",
+        "ownLevel": "14",
+        "space": "{\"id\":\"s-nofsk\",\"name\":\"s-nofsk\",\"founderId\":\"x\",\"visibility\":\"public\",\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]}"
+      },
+      "fn": "storedSpaceFailsOwnFsk",
+      "name": "rule: no fsk at 14",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "myDeviceId": "\"915889ae4614c231f462e2fc\"",
+        "ownLevel": "14",
+        "space": "{\"name\":\"\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]}"
+      },
+      "fn": "storedSpaceFailsOwnFsk",
+      "name": "rule: no id at 14",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "myDeviceId": "\"915889ae4614c231f462e2fc\"",
+        "ownLevel": "21",
+        "space": "{\"id\":\"s-18\",\"name\":\"s-18\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]}"
+      },
+      "fn": "storedSpaceFailsOwnFsk",
+      "name": "rule: a public 18 house of others at 21",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "myDeviceId": "\"915889ae4614c231f462e2fc\"",
+        "ownLevel": "21",
+        "space": "{\"id\":\"s-12\",\"name\":\"s-12\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":12,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]}"
+      },
+      "fn": "storedSpaceFailsOwnFsk",
+      "name": "rule: a public 12 house of others at 21",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "myDeviceId": "\"915889ae4614c231f462e2fc\"",
+        "ownLevel": "21",
+        "space": "{\"id\":\"s-set\",\"name\":\"s-set\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}],\"fskLevels\":[0,6]}"
+      },
+      "fn": "storedSpaceFailsOwnFsk",
+      "name": "rule: a public house with a set at 21",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "myDeviceId": "\"915889ae4614c231f462e2fc\"",
+        "ownLevel": "21",
+        "space": "{\"id\":\"s-broken\",\"name\":\"s-broken\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":6,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}],\"fskLevels\":[7]}"
+      },
+      "fn": "storedSpaceFailsOwnFsk",
+      "name": "rule: a public house with a broken set at 21",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "myDeviceId": "\"915889ae4614c231f462e2fc\"",
+        "ownLevel": "21",
+        "space": "{\"id\":\"s-private\",\"name\":\"s-private\",\"founderId\":\"x\",\"visibility\":\"private\",\"fsk\":18,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]}"
+      },
+      "fn": "storedSpaceFailsOwnFsk",
+      "name": "rule: a private 18 house at 21",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "myDeviceId": "\"915889ae4614c231f462e2fc\"",
+        "ownLevel": "21",
+        "space": "{\"id\":\"s-novis\",\"name\":\"s-novis\",\"founderId\":\"x\",\"fsk\":18,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]}"
+      },
+      "fn": "storedSpaceFailsOwnFsk",
+      "name": "rule: no visibility at 21",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "myDeviceId": "\"915889ae4614c231f462e2fc\"",
+        "ownLevel": "21",
+        "space": "{\"id\":\"s-mine\",\"name\":\"s-mine\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18,\"members\":[{\"deviceId\":\"915889ae4614c231f462e2fc\"}]}"
+      },
+      "fn": "storedSpaceFailsOwnFsk",
+      "name": "rule: a house I am in at 21",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "myDeviceId": "\"915889ae4614c231f462e2fc\"",
+        "ownLevel": "21",
+        "space": "{\"id\":\"s-other-device\",\"name\":\"s-other-device\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18,\"members\":[{\"deviceId\":\"y\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"915889ae4614c231f462e2fc\"}]}}]}"
+      },
+      "fn": "storedSpaceFailsOwnFsk",
+      "name": "rule: a house my other device is in at 21",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "myDeviceId": "\"915889ae4614c231f462e2fc\"",
+        "ownLevel": "21",
+        "space": "{\"id\":\"s-nomembers\",\"name\":\"s-nomembers\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18}"
+      },
+      "fn": "storedSpaceFailsOwnFsk",
+      "name": "rule: no members at 21",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "myDeviceId": "\"915889ae4614c231f462e2fc\"",
+        "ownLevel": "21",
+        "space": "{\"id\":\"s-nofsk\",\"name\":\"s-nofsk\",\"founderId\":\"x\",\"visibility\":\"public\",\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]}"
+      },
+      "fn": "storedSpaceFailsOwnFsk",
+      "name": "rule: no fsk at 21",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "myDeviceId": "\"915889ae4614c231f462e2fc\"",
+        "ownLevel": "21",
+        "space": "{\"name\":\"\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]}"
+      },
+      "fn": "storedSpaceFailsOwnFsk",
+      "name": "rule: no id at 21",
+      "ret": "false"
+    },
+    {
+      "args": {
         "myDeviceId": "null",
         "ownLevel": "6",
         "space": "{\"id\":\"s-18\",\"name\":\"s-18\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]}"
@@ -1661,6 +1881,26 @@
       "fn": "spacesAboveOwnFsk",
       "name": "purge: at null",
       "ret": "[]",
+      "spaces": "[{\"id\":\"s-18\",\"name\":\"s-18\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]},{\"id\":\"s-12\",\"name\":\"s-12\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":12,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]},{\"id\":\"s-set\",\"name\":\"s-set\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}],\"fskLevels\":[0,6]},{\"id\":\"s-broken\",\"name\":\"s-broken\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":6,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}],\"fskLevels\":[7]},{\"id\":\"s-private\",\"name\":\"s-private\",\"founderId\":\"x\",\"visibility\":\"private\",\"fsk\":18,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]},{\"id\":\"s-novis\",\"name\":\"s-novis\",\"founderId\":\"x\",\"fsk\":18,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]},{\"id\":\"s-mine\",\"name\":\"s-mine\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18,\"members\":[{\"deviceId\":\"915889ae4614c231f462e2fc\"}]},{\"id\":\"s-other-device\",\"name\":\"s-other-device\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18,\"members\":[{\"deviceId\":\"y\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"915889ae4614c231f462e2fc\"}]}}]},{\"id\":\"s-nomembers\",\"name\":\"s-nomembers\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18},{\"id\":\"s-nofsk\",\"name\":\"s-nofsk\",\"founderId\":\"x\",\"visibility\":\"public\",\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]},{\"name\":\"\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]}]"
+    },
+    {
+      "args": {
+        "myDeviceId": "\"915889ae4614c231f462e2fc\"",
+        "ownLevel": "14"
+      },
+      "fn": "spacesAboveOwnFsk",
+      "name": "purge: at 14",
+      "ret": "[\"s-18\",\"s-set\",\"s-nomembers\",\"s-nofsk\",null]",
+      "spaces": "[{\"id\":\"s-18\",\"name\":\"s-18\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]},{\"id\":\"s-12\",\"name\":\"s-12\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":12,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]},{\"id\":\"s-set\",\"name\":\"s-set\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}],\"fskLevels\":[0,6]},{\"id\":\"s-broken\",\"name\":\"s-broken\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":6,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}],\"fskLevels\":[7]},{\"id\":\"s-private\",\"name\":\"s-private\",\"founderId\":\"x\",\"visibility\":\"private\",\"fsk\":18,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]},{\"id\":\"s-novis\",\"name\":\"s-novis\",\"founderId\":\"x\",\"fsk\":18,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]},{\"id\":\"s-mine\",\"name\":\"s-mine\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18,\"members\":[{\"deviceId\":\"915889ae4614c231f462e2fc\"}]},{\"id\":\"s-other-device\",\"name\":\"s-other-device\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18,\"members\":[{\"deviceId\":\"y\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"915889ae4614c231f462e2fc\"}]}}]},{\"id\":\"s-nomembers\",\"name\":\"s-nomembers\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18},{\"id\":\"s-nofsk\",\"name\":\"s-nofsk\",\"founderId\":\"x\",\"visibility\":\"public\",\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]},{\"name\":\"\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]}]"
+    },
+    {
+      "args": {
+        "myDeviceId": "\"915889ae4614c231f462e2fc\"",
+        "ownLevel": "21"
+      },
+      "fn": "spacesAboveOwnFsk",
+      "name": "purge: at 21",
+      "ret": "[\"s-set\"]",
       "spaces": "[{\"id\":\"s-18\",\"name\":\"s-18\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]},{\"id\":\"s-12\",\"name\":\"s-12\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":12,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]},{\"id\":\"s-set\",\"name\":\"s-set\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}],\"fskLevels\":[0,6]},{\"id\":\"s-broken\",\"name\":\"s-broken\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":6,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}],\"fskLevels\":[7]},{\"id\":\"s-private\",\"name\":\"s-private\",\"founderId\":\"x\",\"visibility\":\"private\",\"fsk\":18,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]},{\"id\":\"s-novis\",\"name\":\"s-novis\",\"founderId\":\"x\",\"fsk\":18,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]},{\"id\":\"s-mine\",\"name\":\"s-mine\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18,\"members\":[{\"deviceId\":\"915889ae4614c231f462e2fc\"}]},{\"id\":\"s-other-device\",\"name\":\"s-other-device\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18,\"members\":[{\"deviceId\":\"y\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"915889ae4614c231f462e2fc\"}]}}]},{\"id\":\"s-nomembers\",\"name\":\"s-nomembers\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18},{\"id\":\"s-nofsk\",\"name\":\"s-nofsk\",\"founderId\":\"x\",\"visibility\":\"public\",\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]},{\"name\":\"\",\"founderId\":\"x\",\"visibility\":\"public\",\"fsk\":18,\"members\":[{\"deviceId\":\"x\",\"role\":\"founder\"}]}]"
     },
     {

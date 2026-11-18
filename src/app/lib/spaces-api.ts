@@ -10,7 +10,7 @@ import { proofHeaders } from '@/app/lib/proof-headers';
 import { apiUrl } from '@/app/lib/server-base';
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { signData, type SigningKey } from '@/app/auth/crypto';
-import { normalizeFskLevels, type FskLevel } from '@/app/auth/fsk';
+import { normalizeFskLevels, type SpaceFskLevel } from '@/app/auth/fsk';
 import { getSessionToken } from '@/app/auth/session-token';
 import type { SpaceBanNotice } from '@/app/lib/space-bans';
 import { loadAlId } from '@/app/auth/identity';
@@ -148,7 +148,7 @@ export interface PublicSpace {
   fsk: 0 | 6 | 12 | 16 | 18;
   // 1140: Die ganze Stufen-MENGE des Hauses; `fsk` ist ihre Untergrenze. Fehlend
   // (Alt-Server) → der Client leitet die geschlossene Menge aus `fsk` ab.
-  fsk_levels?: FskLevel[];
+  fsk_levels?: SpaceFskLevel[];
   // Aufgabe 359: Öffentliche, vom Server vergebene, unveränderliche AL-H-ID des
   // Hauses (Häuser-Zähler, getrennt von Personen). Kann null sein für Häuser,
   // die seit dem Deploy nicht erneut registriert/geheartbeatet wurden.
@@ -196,7 +196,7 @@ export async function registerPublicSpace(data: {
   // Aufgabe 415: Beitritts-Anforderung ins Listing melden, damit der Anfragende
   // sie in der Suche sieht. Fehlend → der Server setzt 'displayName'.
   join_identity?: import('./spaces-domain').JoinIdentityRequirement;
-}, auth: SpaceOwnerAuth): Promise<{ ok: boolean; al_id: string | null; fskLevels: FskLevel[] | null }> {
+}, auth: SpaceOwnerAuth): Promise<{ ok: boolean; al_id: string | null; fskLevels: SpaceFskLevel[] | null }> {
   return houseServer('registerPublicSpace', { ...serverArgs(auth), data: houseText(data) }, serverRules(auth));
 }
 
@@ -351,7 +351,7 @@ export async function maybeHeartbeat(data: {
   fsk: number;
   // Aufgabe 415: Beitritts-Anforderung beim Heartbeat mit-aktualisieren.
   join_identity?: import('./spaces-domain').JoinIdentityRequirement;
-}, auth: SpaceOwnerAuth): Promise<{ alId: string | null; fskLevels: FskLevel[] | null }> {
+}, auth: SpaceOwnerAuth): Promise<{ alId: string | null; fskLevels: SpaceFskLevel[] | null }> {
   // Aufgabe 359: the AL-H id comes back for the caller to keep; 1140: and the level set.
   return houseServer('maybeHeartbeat', { ...serverArgs(auth), data: houseText(data) }, serverRules(auth), true);
 }
@@ -1211,7 +1211,7 @@ export interface SpaceSyncPayload {
   // gesetzt (er allein bekommt sie vom Server über den Anker) und nur, wenn er
   // sie hat — sonst würde ein abgeleitetes `[18]` beim Mitglied eine echte,
   // schon angekommene Menge überschreiben.
-  fskLevels?: FskLevel[];
+  fskLevels?: SpaceFskLevel[];
   // 1151: Der vom Gründer unterschriebene Nachweis über die Stufen-Menge. Für
   // einen aktuellen Empfänger ist er die EINZIGE Quelle der Haus-Stufe: `fsk`/
   // `fskLevels` oben sind ungedeckt und werden dort nicht mehr gelesen (sie
@@ -1499,7 +1499,7 @@ export interface SpaceSubscriptionState {
   // den JEDES eigene Haus geht (auch eins, das nie im Verzeichnis steht), also
   // ist er der Rückkanal der Freigabe. Ohne Freigabe steht `[18]` drin. Nur in
   // der Antwort des Init-Endpunkts gesetzt.
-  fsk_levels?: FskLevel[];
+  fsk_levels?: SpaceFskLevel[];
   fsk?: number;
   // 1133g: Woher die Menge kommt — `true` = Hand-Freigabe, `false` = die Stufe
   // des Gründers bei der Gründung. Nur fürs Lebenszeichen: das hält eine
@@ -1515,7 +1515,7 @@ export interface SpaceSubscriptionState {
   // freigestellt hätte („der Gründer war zwölf", R4). Das ist erledigt: er
   // verlangt jetzt denselben Gründer-Nachweis. Geblieben ist der schlichte
   // Grund — dies ist die eine Antwort, aus der das Antrags-Formular sie liest.
-  fsk_requestable?: FskLevel[];
+  fsk_requestable?: SpaceFskLevel[];
 }
 
 
@@ -1669,9 +1669,9 @@ export async function sendFskHeartbeat(spaceId: string, gruenderId: string, auth
  * whether a report triggered it. Never who reported.
  */
 export interface FskFloor {
-  level: FskLevel;
+  level: SpaceFskLevel;
   /** The house's lowest level before we raised it. */
-  from: FskLevel;
+  from: SpaceFskLevel;
   setAt: string;
   /** The report reason it falls under (`REPORT_REASONS` in report-intake.js). */
   category: string;
@@ -1690,7 +1690,7 @@ export interface FskApprovalStatus {
    * 1140: Die ganze freigegebene MENGE; `fsk_stufe` ist ihre Untergrenze.
    * Fehlend (Alt-Server) → aus `fsk_stufe` abgeleitet, also die geschlossene Menge.
    */
-  fsk_stufen: FskLevel[];
+  fsk_stufen: SpaceFskLevel[];
   letzter_heartbeat: string | null;
   /** 1134a: Freigabe ist beim Gründer-Wechsel erloschen. */
   revoked: boolean;
@@ -1797,9 +1797,9 @@ export function isEmailShaped(value: string): boolean {
 export async function setSpaceFskLevels(
   spaceId: string,
   gruenderId: string,
-  levels: FskLevel[],
+  levels: SpaceFskLevel[],
   auth: SpaceOwnerAuth,
-): Promise<{ ok: true; fsk_stufen: FskLevel[] } | { ok: false; error: string }> {
+): Promise<{ ok: true; fsk_stufen: SpaceFskLevel[] } | { ok: false; error: string }> {
   return houseServer('setSpaceFskLevels', {
     ...serverArgs(auth), spaceId: houseText(spaceId), gruenderId: houseText(gruenderId), levels: houseText(levels),
   }, serverRules(auth));

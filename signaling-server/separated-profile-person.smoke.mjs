@@ -13,7 +13,7 @@
 // to a guarded account above the creation gate; since 3301 `account:identity-create` = 12).
 //   1. K creates profiles S1, S2 → both rows carry V, level 18, self-chosen.
 //   2. At 12+ the guardian gets no `child_linked` about a profile (3023).
-//   3. K self-sets 6 → S1/S2 follow; S1 self-sets 16 → K follows (one level).
+//   3. K self-sets 14 → S1/S2 follow; S1 self-sets 16 → K follows (one level).
 //   4. V unlinks K → the guardian is gone on S1/S2 too.
 //   5. Start-up pass: a profile row that ran apart is aligned again (restart).
 //   5b. 3274c: K deletes profile S3 from the main profile (`/identity/unlink`,
@@ -155,9 +155,9 @@ try {
   assertEq(devV.events.filter((e) => e.type === 'child_linked').length, 0, '2 from 12 the guardian is not told (3023)');
 
   console.log('--- 3: the level is one, from either side ---');
-  assertEq((await post('/fsk/self-set', await signFskSelfSet(K, 6))).status, 200, '3 K self-sets 6');
-  assertEq(row(S1.id)?.fsk_stufe, 6, '3 S1 follows down to 6');
-  assertEq(row(S2.id)?.fsk_stufe, 6, '3 S2 follows down to 6');
+  assertEq((await post('/fsk/self-set', await signFskSelfSet(K, 14))).status, 200, '3 K self-sets 14');
+  assertEq(row(S1.id)?.fsk_stufe, 14, '3 S1 follows down to 14');
+  assertEq(row(S2.id)?.fsk_stufe, 14, '3 S2 follows down to 14');
   assertEq((await post('/fsk/self-set', await signFskSelfSet(S1, 16))).status, 200, '3 S1 self-sets 16 inside the profile');
   assertEq(row(K.id)?.fsk_stufe, 16, '3 the account follows the profile to 16');
   assertEq(row(S2.id)?.fsk_stufe, 16, '3 the other profile follows to 16');

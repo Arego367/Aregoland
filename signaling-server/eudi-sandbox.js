@@ -399,9 +399,13 @@ export function ageFromAgeFlags(flags) {
   return 0;
 }
 
-/** The FSK step a proven age carries: the highest FSK level not above it (14 → 12, 21 → 18). */
+/**
+ * The FSK step a proven age carries: since 5022 each proven age is an FSK
+ * level of its own (12, 14, 16, 18, 21 — Vision 1B.2B.3C); before, 14 fell to
+ * 12 and 21 to 18. An age between them takes the highest level not above it.
+ */
 export function fskForAge(age) {
-  for (const fsk of [18, 16, 12]) if (age >= fsk) return fsk;
+  for (const fsk of [21, 18, 16, 14, 12]) if (age >= fsk) return fsk;
   return 0;
 }
 

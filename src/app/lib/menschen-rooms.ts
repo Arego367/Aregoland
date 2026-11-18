@@ -17,7 +17,7 @@ import {
 import { readLocal, localKey } from "@/app/lib/local-store";
 import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 import i18n from "@/i18n/i18n";
-import { type FskLevel } from "@/app/auth/fsk";
+import { type SpaceFskLevel } from "@/app/auth/fsk";
 import { ownFskLevel, storedSpaceFailsOwnFsk } from "@/app/lib/space-fsk-rule";
 import { loadIdentity } from "@/app/auth/identity";
 
@@ -116,8 +116,8 @@ interface MinimalSpace {
   id: string;
   name: string;
   color?: string;
-  fsk?: FskLevel;
-  fskLevels?: FskLevel[];
+  fsk?: SpaceFskLevel;
+  fskLevels?: SpaceFskLevel[];
   channels?: MinimalChannel[];
   // TODO: Kompat-Pfad entfernen wenn a4 durch — alte Datensätze haben noch `subrooms`.
   rooms?: { channels?: MinimalChannel[] }[];

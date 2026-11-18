@@ -7,7 +7,7 @@
  * echte ARD/ZDF-Anbindung steht noch aus.
  */
 
-import type { FskLevel } from "@/app/auth/fsk";
+import type { SpaceFskLevel } from "@/app/auth/fsk";
 import type { PaletteTone } from "./palette-color";
 
 /** Welt-Source-Typen. Heute nur ARD/ZDF, später kommen weitere. */
@@ -58,7 +58,7 @@ export interface WorldFilter {
   /** Sendungs- oder Personen-IDs (Mock-Liste, später Mediathek-Suche). Leer = alle. */
   shows: string[];
   /** Strengere FSK-Stufe nur für diesen Filter. `undefined` = Konto-FSK greift. */
-  fskOverride?: FskLevel;
+  fskOverride?: SpaceFskLevel;
   /** Schlüsselwörter ausblenden — Inhalt mit einem dieser Begriffe in Titel/Beschreibung fällt raus. */
   hideKeywords: string[];
   /** Inhalte verstecken, die bereits als gesehen markiert sind. Default true. */
@@ -144,7 +144,7 @@ export interface WorldContentItem {
   publishedAt: string;
   category: string;
   contentType: WorldContentType;
-  fsk: FskLevel;
+  fsk: SpaceFskLevel;
   /** URL zum Vorschaubild (optional, Mock liefert Platzhalter). */
   thumbnailUrl?: string;
   /** Frei-Tags / Keywords (für „Schlüsselwörter ausblenden"-Filter). */
@@ -185,5 +185,5 @@ export interface WorldShow {
    * Altersstufe der Sendung (2946h) — die ihrer Inhalte. `listShows` bietet
    * nur Sendungen bis zur Welt-Obergrenze des Geräts an.
    */
-  fsk: FskLevel;
+  fsk: SpaceFskLevel;
 }

@@ -21,8 +21,8 @@
 //      beliebige Stufe gültig.
 //   3. B unterschreibt, nennt A's Kennung      → 403. Das ist 1056, und es
 //      bleibt zu.
-//   4. Ungültige Stufe (7)                     → 400.
-//   5. Hoch (0 → 18) und RUNTER (18 → 6)       → 200. Das Runter ist die neue
+//   4. Ungültige Stufe (7), und die 6 (seit 5022 keine Wahl mehr) → 400.
+//   5. Hoch (0 → 21) und RUNTER (21 → 14)      → 200. Das Runter ist die neue
 //      Richtung; alle Wege vor 1714 stiegen nur.
 //   6. Kontoweit: das Zweitgerät zieht mit — auch nach unten. Ohne das läse
 //      `getAccountFsk` (es nimmt das Maximum über alle Zeilen) weiter die alte,
@@ -226,34 +226,37 @@ try {
   const krumm = await post('/fsk/self-set', await signSelfSet(allein, 7));
   assertEq(krumm.status, 400, '4 Stufe 7 → 400');
   assertEq(krumm.json?.error, 'fsk_level_invalid', '4 Fehlercode fsk_level_invalid');
+  const sechs = await post('/fsk/self-set', await signSelfSet(allein, 6));
+  assertEq(sechs.status, 400, '4 Stufe 6 ist keine Wahl mehr → 400 (5022)');
+  assertEq(sechs.json?.error, 'fsk_level_invalid', '4 die 6: Fehlercode fsk_level_invalid');
 
   // ── 5) Hoch und runter ───────────────────────────────────────────────────
-  const hoch = await post('/fsk/self-set', await signSelfSet(allein, 18));
-  assertEq(hoch.status, 200, '5 hoch: 0 → 18 angenommen');
-  assertEq(await stufe(allein), 18, '5 das Konto steht auf 18');
+  const hoch = await post('/fsk/self-set', await signSelfSet(allein, 21));
+  assertEq(hoch.status, 200, '5 hoch: 0 → 21 angenommen (5022)');
+  assertEq(await stufe(allein), 21, '5 das Konto steht auf 21');
 
-  const runter = await post('/fsk/self-set', await signSelfSet(allein, 6));
-  assertEq(runter.status, 200, '5 RUNTER: 18 → 6 angenommen (die neue Richtung)');
-  assertEq(await stufe(allein), 6, '5 das Konto steht auf 6');
+  const runter = await post('/fsk/self-set', await signSelfSet(allein, 14));
+  assertEq(runter.status, 200, '5 RUNTER: 21 → 14 angenommen (die neue Richtung)');
+  assertEq(await stufe(allein), 14, '5 das Konto steht auf 14');
 
   // ── 6) Kontoweit — auch nach unten ───────────────────────────────────────
   // Beide Geräte an denselben Konto-Anker hängen, dann von EINEM aus setzen.
   const anker = 'selfset' + 'a'.repeat(57);
   await post('/eudi/register', await signEudiRegister(allein, anker));
   await post('/identity/link', await signIdentityLink(zweitgeraet, anker));
-  assertEq(await stufe(allein), 6, '6 Vorbedingung: der Anker hat die Stufe nicht verstellt');
+  assertEq(await stufe(allein), 14, '6 Vorbedingung: der Anker hat die Stufe nicht verstellt');
 
   await post('/fsk/self-set', await signSelfSet(allein, 18));
   assertEq(await stufe(zweitgeraet), 18, '6 das Zweitgerät zieht nach OBEN mit');
-  const kontoRunter = await post('/fsk/self-set', await signSelfSet(allein, 6));
+  const kontoRunter = await post('/fsk/self-set', await signSelfSet(allein, 12));
   assertEq(kontoRunter.status, 200, '6 Senkung angenommen');
-  assertEq(await stufe(zweitgeraet), 6, '6 das Zweitgerät zieht auch nach UNTEN mit');
+  assertEq(await stufe(zweitgeraet), 12, '6 das Zweitgerät zieht auch nach UNTEN mit');
 
   // ── 7) Verwalter-Ausnahme (2990) ─────────────────────────────────────────
   await post('/child-link', await signChildLink(kind, verwalter));
   assertEq(await stufe(kind), 0, '7 Vorbedingung: das betreute Kind steht auf 0');
-  const kindSechs = await post('/fsk/self-set', await signSelfSet(kind, 6));
-  assertEq(kindSechs.status, 403, '7 betreutes Kind unter 12 setzt 6 nicht selbst');
+  const kindSechs = await post('/fsk/self-set', await signSelfSet(kind, 0));
+  assertEq(kindSechs.status, 403, '7 betreutes Kind unter 12 setzt 0 nicht selbst');
   assertEq(kindSechs.json?.error, 'guardian_sets_fsk', '7 Fehlercode guardian_sets_fsk');
   assertEq(await stufe(kind), 0, '7 seine Stufe ist unverändert');
 

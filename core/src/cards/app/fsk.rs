@@ -26,17 +26,48 @@ use crate::viewmodel::{Context, CoreError};
 
 // ── level sets (1140) ───────────────────────────────────────────────────────
 
-/// The age levels, ascending.
-pub const FSK_LEVELS: [i64; 5] = [0, 6, 12, 16, 18];
+/// The age levels a person chooses or proves, ascending (5022, Vision
+/// 1B.2B.3C): 0 (no proof yet) and the five ages the EU wallet confirms. 14
+/// and 21 open what 12 and 18 open until a feature is given to them; every
+/// gate compares on the order, never on this list.
+pub const FSK_LEVELS: [i64; 6] = [0, 12, 14, 16, 18, 21];
 /// What a guardian may set for a child (2990): 0 and 6; 12 up the child sets.
+/// 6 is no longer in the person's own choice (5022); what becomes of the
+/// guardian's 6 waits on the ceo (5022), so it stays here unchanged.
 pub const GUARDIAN_FSK_LEVELS: [i64; 2] = [0, 6];
+/// Every level an account may carry: the chosen ones and the guardian's 6.
+pub const ACCOUNT_FSK_LEVELS: [i64; 7] = [0, 6, 12, 14, 16, 18, 21];
+/// The levels a house's set is made of (1140). Unchanged by 5022: a house's
+/// set is signed by its founder (`space_fsk`), so its words stay; an account
+/// of 14 or 21 is read against it as the level below ([`fsk_level_allowed`]).
+pub const SPACE_FSK_LEVELS: [i64; 5] = [0, 6, 12, 16, 18];
 /// From this level the account decides for itself (987).
 pub const SELF_DETERMINATION_FSK: i64 = 12;
-/// Ages the EU wallet confirms (3304i); not FSK levels.
+/// Ages the EU wallet confirms (3304i); since 5022 each is an FSK level of its own.
 pub const PROVEN_AGES: [i64; 5] = [12, 14, 16, 18, 21];
 
+/// A level the person may choose (`FSK_LEVELS`).
 fn is_level(n: f64) -> bool {
     FSK_LEVELS.iter().any(|&l| l as f64 == n)
+}
+
+/// A level an account may carry (`ACCOUNT_FSK_LEVELS`) — what the server or a
+/// guardian may have put there.
+fn is_account_level(n: f64) -> bool {
+    ACCOUNT_FSK_LEVELS.iter().any(|&l| l as f64 == n)
+}
+
+fn is_space_level(n: f64) -> bool {
+    SPACE_FSK_LEVELS.iter().any(|&l| l as f64 == n)
+}
+
+/// An account level read against a house's set: the highest house level not
+/// above it (14 → 12, 21 → 18); a number that is no account level → `None`.
+pub fn space_level_for(level: f64) -> Option<i64> {
+    if !is_account_level(level) {
+        return None;
+    }
+    SPACE_FSK_LEVELS.iter().copied().filter(|&l| l as f64 <= level).last()
 }
 
 /// `normalizeFskLevels`: a number → that level and all above (when it is a
@@ -48,12 +79,12 @@ pub fn normalize_fsk_levels(v: &Value) -> Option<Vec<i64>> {
     let set: Vec<i64> = match v {
         Value::Number(n) => {
             let n = n.as_f64()?;
-            if !is_level(n) {
+            if !is_space_level(n) {
                 return None;
             }
             fsk_levels_from_floor(n as i64)
         }
-        Value::Array(items) => FSK_LEVELS.iter().copied().filter(|&l| items.iter().any(|x| js::js_number(x) == l as f64)).collect(),
+        Value::Array(items) => SPACE_FSK_LEVELS.iter().copied().filter(|&l| items.iter().any(|x| js::js_number(x) == l as f64)).collect(),
         _ => return None,
     };
     (!set.is_empty()).then_some(set)
@@ -61,7 +92,7 @@ pub fn normalize_fsk_levels(v: &Value) -> Option<Vec<i64>> {
 
 /// The set closed upwards — the old single value „from v up".
 pub fn fsk_levels_from_floor(level: i64) -> Vec<i64> {
-    FSK_LEVELS.iter().copied().filter(|&l| l >= level).collect()
+    SPACE_FSK_LEVELS.iter().copied().filter(|&l| l >= level).collect()
 }
 
 /// The set's floor; an empty or broken set is the strictest, 18.
@@ -69,9 +100,11 @@ pub fn fsk_levels_floor(levels: Option<&[i64]>) -> i64 {
     levels.and_then(|l| l.first().copied()).unwrap_or(18)
 }
 
-/// May an account of `level` enter? Fail-closed on a broken set (S10).
+/// May an account of `level` enter? Fail-closed on a broken set (S10). The
+/// account's level is read as its house level (`space_level_for`, 5022).
 pub fn fsk_level_allowed(levels: Option<&[i64]>, level: f64) -> bool {
-    levels.is_some_and(|l| l.iter().any(|&x| x as f64 == level))
+    let Some(level) = space_level_for(level) else { return false };
+    levels.is_some_and(|l| l.contains(&level))
 }
 
 // ── the catalogue (1057d) ───────────────────────────────────────────────────
@@ -503,11 +536,18 @@ impl Fsk {
             },
             FskQuery::LevelsFromFloor { level } => json!(fsk_levels_from_floor(level)),
             // Array.prototype.includes: SameValueZero, so a number equals a
-            // number of the same value and nothing else.
-            FskQuery::LevelAllowed { levels, level } => json!(levels.as_array().is_some_and(|l| l.iter().any(|x| match (x.as_f64(), level.as_f64()) {
-                (Some(a), Some(b)) => a == b,
-                _ => !x.is_number() && *x == level,
-            }))),
+            // number of the same value and nothing else. 5022: an account
+            // level reads as its house level first (14 → 12, 21 → 18).
+            FskQuery::LevelAllowed { levels, level } => {
+                let level = match level.as_f64().and_then(space_level_for) {
+                    Some(l) => json!(l),
+                    None => level,
+                };
+                json!(levels.as_array().is_some_and(|l| l.iter().any(|x| match (x.as_f64(), level.as_f64()) {
+                    (Some(a), Some(b)) => a == b,
+                    _ => !x.is_number() && *x == level,
+                })))
+            }
             FskQuery::Has { feature } => json!(self.has(cx, &feature)),
             FskQuery::ScreenBlocked { screen } => json!(self.screen_blocked(cx, &screen)),
             FskQuery::MayReadBedienung { file } => json!(self.may_read_bedienung(cx, &file)),
@@ -588,7 +628,7 @@ impl Fsk {
             FskAction::SelfChosen { level } => self.apply_self(cx, &level),
             FskAction::Wallet { level } => {
                 let n = as_js_number(Some(&level));
-                let Some(n) = n.filter(|n| [12.0, 16.0, 18.0].contains(n)) else {
+                let Some(n) = n.filter(|&n| PROVEN_AGES.iter().any(|&a| a as f64 == n)) else {
                     return Ok(FskDone::quiet(json!(false)));
                 };
                 let current = self.load(cx);
@@ -656,7 +696,7 @@ impl Fsk {
                 FskDone::quiet(Value::Null)
             }
             FskAction::ServerAccount { level, is_child } => {
-                if let Some(l) = level.as_ref().and_then(|l| as_js_number(Some(l))).filter(|&l| is_level(l)) {
+                if let Some(l) = level.as_ref().and_then(|l| as_js_number(Some(l))).filter(|&l| is_account_level(l)) {
                     self.server.level = Some(l as i64);
                 }
                 if let Some(Value::Bool(b)) = is_child {
@@ -689,13 +729,13 @@ impl Fsk {
     /// unless a login answer raised the level since (1079, D8).
     fn apply_account(&mut self, cx: &Context, level: &Value, asked_at: Option<f64>) -> FskDone {
         let n = as_js_number(Some(level));
-        if let (Some(asked), Some(n)) = (asked_at, n.filter(|&n| is_level(n))) {
+        if let (Some(asked), Some(n)) = (asked_at, n.filter(|&n| is_account_level(n))) {
             let current = self.load(cx);
             if truthy(current.as_ref()) && num_of(member(current.as_ref(), "level")).is_some_and(|c| c > n) && (self.last_account_raise as f64) <= asked {
                 return self.lower_to_server(cx, n, current.as_ref());
             }
         }
-        let Some(n) = n.filter(|n| [6.0, 12.0, 16.0, 18.0].contains(n)) else {
+        let Some(n) = n.filter(|&n| n > 0.0 && is_account_level(n)) else {
             return FskDone::quiet(json!(false));
         };
         let current = self.load(cx);

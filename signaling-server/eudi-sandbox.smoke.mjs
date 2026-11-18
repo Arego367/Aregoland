@@ -125,11 +125,11 @@ try {
   // ── 9b) 14 and 21 ──────────────────────────────────────────────────────
   const r21 = await roundTrip('dev-F', (k) => present(makePid({ flags: { 12: true, 14: true, 16: true, 18: true, 21: true } }), k));
   assertEq(r21.status.proven_age, 21, '9b a PID with 21 proves age 21');
-  assertEq(r21.status.proven_fsk, 18, '9b … which is FSK 18');
+  assertEq(r21.status.proven_fsk, 21, '9b … which is FSK 21 (5022)');
   assertEq(JSON.stringify(applied.at(-1)), JSON.stringify(['dev-F', 21]), '9b applyLevel gets the age 21');
   const r14 = await roundTrip('dev-G', (k) => present(makePid({ flags: { 12: true, 14: true, 16: false } }), k));
   assertEq(r14.status.proven_age, 14, '9b a PID with 14 but not 16 proves age 14');
-  assertEq(r14.status.proven_fsk, 12, '9b … which is FSK 12');
+  assertEq(r14.status.proven_fsk, 14, '9b … which is FSK 14 (5022)');
   const before0 = applied.length;
   const r0 = await roundTrip('dev-D', (k) => present(makePid({ flags: { 12: false } }), k));
   assertEq(r0.status.proven_fsk, 0, '9 a PID under 12 proves 0');

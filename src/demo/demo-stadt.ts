@@ -102,7 +102,7 @@ function erwachsen(
 }
 
 /**
- * Die Stufe aus dem Geburtsdatum — 0, 6, 12, 16, 18, jeweils die Mindeststufe
+ * Die Stufe aus dem Geburtsdatum — 0, 6, 12, 14, 16, 18, 21 (5022), jeweils die Mindeststufe
  * (`fsk-catalog.ts`). Gerechnet am Tag des Ladens aus dem Geburtsdatum,
  * das `geboren` am selben Tag rechnet — die Stufe bleibt also dieselbe.
  */
@@ -110,7 +110,7 @@ export function stufeAus(birthday: string, heute: Date = new Date()): number {
   const [j, m, t] = birthday.split("-").map(Number);
   let alter = heute.getFullYear() - j;
   if (heute.getMonth() + 1 < m || (heute.getMonth() + 1 === m && heute.getDate() < t)) alter--;
-  return alter >= 18 ? 18 : alter >= 16 ? 16 : alter >= 12 ? 12 : alter >= 6 ? 6 : 0;
+  return alter >= 21 ? 21 : alter >= 18 ? 18 : alter >= 16 ? 16 : alter >= 14 ? 14 : alter >= 12 ? 12 : alter >= 6 ? 6 : 0;
 }
 
 /**

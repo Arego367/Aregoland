@@ -411,8 +411,8 @@ pub fn js_string(v: &Value) -> String {
 
 /// JS `JSON.stringify` of one value as the app writes it: keys in insertion
 /// order where the core built the object, sorted for parsed ones (serde).
-/// The server's age levels (`FSK_LEVELS`).
-pub const FSK_LEVELS: [i64; 5] = crate::cards::app::fsk::FSK_LEVELS;
+/// The levels of a house's set as the server reads them (`SPACE_FSK_LEVELS`).
+pub const FSK_LEVELS: [i64; 5] = crate::cards::app::fsk::SPACE_FSK_LEVELS;
 
 /// The server's `normalizeFskLevels` — the same rule as the client's, kept in
 /// one place (`cards::app::fsk`, 3642bf): a number → that level and all above
