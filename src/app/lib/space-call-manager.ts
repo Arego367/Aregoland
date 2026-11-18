@@ -389,15 +389,6 @@ export class SpaceCallManager {
     return this.meshPeers.get(deviceId)?.pc.connectionState === 'connected';
   }
 
-  /**
-   * 5019: does the mesh line to this participant stand (ICE connected)? Both
-   * sides then opened each other's sealed candidates, so each holds the
-   * other's call key — the group call's key sender stops repeating there.
-   */
-  isPeerConnected(deviceId: string): boolean {
-    return this.meshPeers.get(deviceId)?.pc.connectionState === 'connected';
-  }
-
   getParticipants(): SpaceCallParticipant[] {
     const v = this.machine.read();
     return this.participantsOf(callParticipantIds({ mode: v.mode, sfuStranded: !!v.sfuStranded, participantIds: v.participantIds, myDeviceId: v.myDeviceId ?? null }));

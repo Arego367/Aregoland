@@ -26093,6 +26093,12 @@
             "t": 900
           },
           {
+            "id": "calls.screen-share",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "family.child-calendar-invite",
             "s": "4.*",
             "st": "vorn",
@@ -26769,6 +26775,12 @@
             "t": 900
           },
           {
+            "id": "calls.screen-share",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "family.child-calendar-invite",
             "s": "4.*",
             "st": "vorn",
@@ -27468,6 +27480,12 @@
           },
           {
             "id": "calls.camera-switch",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "calls.screen-share",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -28128,6 +28146,12 @@
             "t": 900
           },
           {
+            "id": "calls.screen-share",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.accept",
             "s": "4.*",
             "st": "vorn",
@@ -28790,6 +28814,12 @@
             "t": 900
           },
           {
+            "id": "calls.screen-share",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.accept",
             "s": "4.*",
             "st": "vorn",
@@ -29389,6 +29419,7 @@
           "calls.notif-permission",
           "calls.audio-route",
           "calls.camera-switch",
+          "calls.screen-share",
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.timetable-chain",
@@ -29524,6 +29555,7 @@
           "calls.notif-permission",
           "calls.audio-route",
           "calls.camera-switch",
+          "calls.screen-share",
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.timetable-chain",
@@ -29666,6 +29698,7 @@
           "calls.notif-permission",
           "calls.audio-route",
           "calls.camera-switch",
+          "calls.screen-share",
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.timetable-chain",
@@ -29813,6 +29846,7 @@
           "calls.notif-permission",
           "calls.audio-route",
           "calls.camera-switch",
+          "calls.screen-share",
           "calls.accept",
           "calls.reject",
           "calls.video-accept",
@@ -29969,6 +30003,7 @@
           "calls.notif-permission",
           "calls.audio-route",
           "calls.camera-switch",
+          "calls.screen-share",
           "calls.accept",
           "calls.reject",
           "calls.video-accept",
@@ -32258,6 +32293,23 @@
         "camera",
         "on",
         "off"
+      ]
+    },
+    {
+      "category": "calls",
+      "id": "calls.screen-share",
+      "needs": [],
+      "sections": [
+        "4.135",
+        "4.61",
+        "4.95"
+      ],
+      "steps": [
+        "free",
+        "voice",
+        "share",
+        "seen",
+        "stop"
       ]
     },
     {
