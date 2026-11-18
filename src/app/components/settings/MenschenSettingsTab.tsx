@@ -80,7 +80,8 @@ function loadCategoryChoices(
 }
 
 // 4936p (sheet Menschen-Einstellungen-Fassung6-4936 #bauvorlage, Aras Q825):
-// five groups built from the shared settings group (`SettingsGroup.tsx`).
+// five groups built from the shared settings group (`SettingsGroup.tsx`);
+// 4987h: a sixth, „Schutz", for child accounts from 12.
 
 // 367a: Hierher (Einstellungen → Menschen) kamen Kontakt-Anfragen von Unbekannten
 // und Profil-Sichtbarkeit — beide aus dem PrivacyTab, weil sie thematisch zu
@@ -116,8 +117,7 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
   const [unknownPolicy, setUnknownPolicyState] = useState<UnknownPolicy>(() => loadUnknownPolicy());
   const [unknownCallPolicy, setUnknownCallPolicyState] = useState<UnknownPolicy>(() => loadUnknownCallPolicy());
   const [blockedList, setBlockedList] = useState<string[]>(() => loadBlocked());
-  // 576a: the reset of a child account keeps its own card (not on the sheet, 4936p).
-  const [childResetOpen, setChildResetOpen] = useState(false);
+  // 4987h: the reset of a child account from 12 is the group „Schutz" (below).
 
   // 448t: „Ablehnen mit Nachricht"-Vorlagen (Default + selbst angelegte).
   const [rejectTemplates, setRejectTemplates] = useState<RejectTemplate[]>(() => loadRejectTemplates());
@@ -527,13 +527,11 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
             </Row>
           </Group>
 
-          {/* 576a (DSA 6.3.1.18): „Auf sichere Einstellungen zurücksetzen" — only
-              on child accounts; not part of the sheet's five groups (4936p). */}
-          {isChildAccount && (
+          {/* 4987h: group „Schutz" — only a child account from 12; at 0/6
+              nothing unsafe can be switched on, so there is no reset. */}
+          {isChildAccount && !childLocked && (
             <ChildSafeDefaultsSection
               t={t}
-              isOpen={childResetOpen}
-              onToggle={() => setChildResetOpen((o) => !o)}
               onResult={(msg, isError) => setKindResetError(isError ? msg : null)}
             />
           )}

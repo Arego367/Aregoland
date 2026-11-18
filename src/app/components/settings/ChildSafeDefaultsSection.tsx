@@ -1,20 +1,18 @@
 /**
- * ChildSafeDefaultsSection — Struktur-A-Karte „Auf sichere Einstellungen
- * zurücksetzen" (nur Kind-Konten).
+ * ChildSafeDefaultsSection — group „Schutz" with „Auf sichere Einstellungen
+ * zurücksetzen" (child accounts from 12 only).
  *
  * 552k (DSA Art. 28 / EU-Kommission-Leitlinie C/2025/5519, 6.3.1.18):
- * Ein-Klick-Rücksetzung auf die sichersten Schutz-Einstellungen. 576a: aus dem
- * aufgelösten Eintrag „Datenschutz & Sicherheit" (PrivacyTab) nach
- * Einstellungen → Menschen gezogen — die Werte, die hier zurückgesetzt werden
- * (nicht auffindbar, keine Anfragen/Nachrichten von Unbekannten), leben in
- * MenschenSettingsTab. Setzt zurück: alle Benachrichtigungen aus, nicht
- * auffindbar, keine Anfragen/Pakete von Unbekannten — Konto, Kontakte und
- * Nachrichten bleiben unangetastet. Die genaue Werte-Liste lebt in
- * `lib/child-safe-defaults.ts`.
+ * Ein-Klick-Rücksetzung auf die sichersten Schutz-Einstellungen. 576a: lives on
+ * Einstellungen → Menschen. 4987h (sheet Menschen-Kinder-Zuruecksetzen-Fassung3,
+ * Aras 4987c/e): a sixth group after „Liste", built with the shared `Group`;
+ * one secondary button like „Kontakt hinzufügen" — no collapsible, no
+ * explanation sentence. The page shows it only from age level 12; a child at
+ * 0/6 cannot switch anything unsafe on. What the reset sets lives in
+ * `lib/child-safe-defaults.ts`; the confirm dialog names it.
  *
- * Reversibel → KEIN Doppel-Confirm wie beim Konto-Reset. Der Akkordeon-Zustand
- * wird vom Eltern-Tab (Struktur A, eine Karte offen) über `isOpen`/`onToggle`
- * gesteuert; das Ergebnis meldet die Karte über `onResult` an den Tab-Toast.
+ * Reversibel → KEIN Doppel-Confirm wie beim Konto-Reset. Das Ergebnis meldet
+ * die Gruppe über `onResult` an die Zeile darunter (InlineError im Tab).
  */
 
 import { useState } from "react";
@@ -27,20 +25,14 @@ import {
   AlertDialogCancel,
 } from "@/app/components/ui/AppDialog";
 import Button from "../Button";
-import SettingsCard from "../SettingsCard";
-import CollapsibleSection from "../CollapsibleSection";
-import SectionTile from "../SectionTile";
-import NoticeBox from "../NoticeBox";
-import ActionRow from "../ActionRow";
+import { Group } from "./SettingsGroup";
 
 interface Props {
   t: (key: string, opts?: Record<string, unknown>) => string;
-  isOpen: boolean;
-  onToggle: () => void;
   onResult: (msg: string, isError: boolean) => void;
 }
 
-export default function ChildSafeDefaultsSection({ t, isOpen, onToggle, onResult }: Props) {
+export default function ChildSafeDefaultsSection({ t, onResult }: Props) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -56,29 +48,18 @@ export default function ChildSafeDefaultsSection({ t, isOpen, onToggle, onResult
   };
 
   return (
-    <CollapsibleSection
-      variant="card"
-      title={t('settings.childSafeResetTitle')}
-      leading={<SectionTile icon={ShieldCheck} tone="green" />}
-      isOpen={isOpen}
-      onToggle={onToggle}
-    >
-      <div className="p-3 space-y-3">
-        <p className="text-xs text-fg-muted">{t('settings.childSafeResetDesc')}</p>
-        <NoticeBox tone="info" icon={<ShieldCheck size={16} aria-hidden="true" />}>
-          {t('settings.childSafeResetNotice')}
-        </NoticeBox>
-        <SettingsCard padding="none" className="divide-y divide-line">
-          <ActionRow
-            icon={<RotateCcw size={16} aria-hidden="true" />}
-            iconTone="accent"
-            title={t('settings.childSafeResetTitle')}
-            actionLabel={t('settings.childSafeResetBtn')}
-            actionAriaLabel={t('settings.childSafeResetTitle')}
-            actionVariant="primary"
-            onAction={() => setConfirmOpen(true)}
-          />
-        </SettingsCard>
+    <Group title={t('settings.menschenPage.groupProtection')}>
+      <div className="p-3">
+        <Button
+          variant="secondary"
+          block
+          onClick={() => setConfirmOpen(true)}
+          data-child-safe-reset
+          className="whitespace-normal h-auto text-center"
+        >
+          <RotateCcw size={18} aria-hidden="true" className="shrink-0" />
+          <span className="min-w-0">{t('settings.childSafeResetTitle')}</span>
+        </Button>
       </div>
 
       <CenteredAlertDialog open={confirmOpen} onOpenChange={(next) => { if (!busy) setConfirmOpen(next); }}>
@@ -93,7 +74,7 @@ export default function ChildSafeDefaultsSection({ t, isOpen, onToggle, onResult
               {t('settings.childSafeResetConfirmTitle')}
             </AlertDialogTitle>
             <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-6">
-              {t('settings.childSafeResetConfirmDesc')}
+              {t('settings.childSafeResetConfirmWhat')}
             </AlertDialogDescription>
             <div className="flex flex-col gap-2">
               <Button variant="primary" onClick={handleConfirm} block>
@@ -117,6 +98,6 @@ export default function ChildSafeDefaultsSection({ t, isOpen, onToggle, onResult
           </>
         )}
       </CenteredAlertDialog>
-    </CollapsibleSection>
+    </Group>
   );
 }
