@@ -94,7 +94,7 @@ import DesktopUpdateBanner from "@/app/components/DesktopUpdateBanner";
 import UpdateReadyBanner from "@/app/components/UpdateReadyBanner";
 import PlaygroundBanner from "@/app/components/PlaygroundBanner";
 import { TEST_APP, TEST_HANGUP_EVENT, TEST_INCOMING_CALL_EVENT, offerTestBridge, offeredTestHouseCall } from "@/app/lib/test-app";
-import type { TestCalls, TestHouseCall } from "@/app/lib/testmode/app-bridge";
+import type { TestCalls, TestGroupCall, TestHouseCall } from "@/app/lib/testmode/app-bridge";
 import DeviceUnlistedBanner from "@/app/components/DeviceUnlistedBanner";
 import ProofMissingBanner from "@/app/components/ProofMissingBanner";
 import LineElsewhereBanner from "@/app/components/LineElsewhereBanner";
@@ -852,15 +852,22 @@ export default function App() {
   // 3461g: the test mode's scenarios between devices use the same line and identity;
   // 3461bn: and the call paths, read through a ref (they are new each render).
   const testCallsRef = useRef<TestCalls | null>(null);
+  // 5021: the group call's paths, read the same way (set below with startGroupCall).
+  const testGroupCallRef = useRef<(TestGroupCall & { talking(): boolean }) | null>(null);
   useEffect(() => {
     if (!TEST_APP) return;
     const calls: TestCalls = {
       start: (peerId, type) => testCallsRef.current?.start(peerId, type) ?? false,
       accept: () => testCallsRef.current?.accept(),
       reject: () => testCallsRef.current?.reject(),
-      hangup: () => window.dispatchEvent(new CustomEvent(TEST_HANGUP_EVENT)),
-      inCall: () => activeCallRoomsRef.current.size > 0,
-      talking: () => callTalkingRef.current,
+      // 5021: a test device's hang-up ends its group call too — the partner half's
+      // 90-s limit and every scenario's tidy-up mean any call of this device.
+      hangup: () => {
+        window.dispatchEvent(new CustomEvent(TEST_HANGUP_EVENT));
+        if (groupCallStateRef.current !== "idle") void groupCallManagerRef.current?.leave();
+      },
+      inCall: () => activeCallRoomsRef.current.size > 0 || groupCallStateRef.current !== "idle",
+      talking: () => callTalkingRef.current || testGroupCallRef.current?.talking() === true,
       leave: () => testCallsRef.current?.leave(),
       openChat: () => testCallsRef.current?.openChat() ?? null,
     };
@@ -876,7 +883,13 @@ export default function App() {
       },
       leave: () => offeredTestHouseCall()?.leave(),
     };
-    offerTestBridge(identity ? { manager, identity, calls, houseCall } : null);
+    const groupCall: TestGroupCall = {
+      start: (ids, type) => testGroupCallRef.current?.start(ids, type) ?? i18n.t("groupCall.busy"),
+      now: () => testGroupCallRef.current?.now() ?? null,
+      leave: () => testGroupCallRef.current?.leave(),
+      media: async (id) => (await testGroupCallRef.current?.media(id)) ?? null,
+    };
+    offerTestBridge(identity ? { manager, identity, calls, houseCall, groupCall } : null);
   }, [manager, identity]);
 
   // 63a: Eigenes Profil (Name/Bild/Status) an verbundene Kontakte verteilen,
@@ -4213,10 +4226,31 @@ export default function App() {
     accept: () => acceptIncomingCall(),
     reject: () => rejectIncomingCall(),
     hangup: () => window.dispatchEvent(new CustomEvent(TEST_HANGUP_EVENT)),
-    inCall: () => activeCallRoomsRef.current.size > 0,
-    talking: () => callTalkingRef.current,
+    inCall: () => activeCallRoomsRef.current.size > 0 || groupCallStateRef.current !== "idle",
+    talking: () => callTalkingRef.current || testGroupCallRef.current?.talking() === true,
     leave: () => { if (currentScreen === "chatConversation") setCurrentScreen("dashboard"); },
     openChat: () => (currentScreen === "chatConversation" ? activeChatData?.id ?? null : null),
+  };
+  // 5021: the App's group call as a person sees it — rung from a group's call
+  // button (`startGroupCall`), the call screen's participants, „Auflegen".
+  if (TEST_APP) testGroupCallRef.current = {
+    start: (ids, type) => startGroupCall({ memberDeviceIds: ids, contextName: "Testlauf", mediaType: type }),
+    now: () => groupCallState === "idle" ? null : {
+      state: groupCallState,
+      participants: groupCallParticipants.map((p) => p.deviceId).filter((id) => id !== identity?.deviceId),
+    },
+    leave: () => { void groupCallManagerRef.current?.leave(); },
+    media: async (id) => {
+      const mgr = groupCallManagerRef.current;
+      if (!mgr || groupCallState === "idle") return null;
+      const stream = groupCallParticipants.find((p) => p.deviceId === id)?.stream;
+      return {
+        line: mgr.isPeerConnected(id),
+        track: !!stream?.getAudioTracks().some((t) => t.readyState === "live"),
+        bytes: await mgr.peerAudioBytesReceived(id),
+      };
+    },
+    talking: () => groupCallConnected,
   };
   useEffect(() => {
     if (TEST_APP && incomingCall) window.dispatchEvent(new CustomEvent(TEST_INCOMING_CALL_EVENT, { detail: { chatId: incomingCall.chatId, roomId: incomingCall.roomId } }));

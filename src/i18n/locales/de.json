@@ -10048,6 +10048,19 @@
             "ended": "Letzter legt auf – Karte weg",
             "stale": "Ohne Wiederholung nach 60 s weg"
           }
+        },
+        "group-accept": {
+          "title": "Gruppen-Anruf – Partner nimmt an",
+          "steps": {
+            "partner": "Partner wählen",
+            "announce": "Anruf ankündigen",
+            "call": "Gruppen-Anruf starten",
+            "rung": "Anruf-Push vom Server angenommen",
+            "joined": "Beide sehen sich im Anruf",
+            "media": "Ton kommt in beide Richtungen an",
+            "hangup": "Auflegen",
+            "released": "Beim Partner endet der Anruf, „Anruf läuft\" verschwindet"
+          }
         }
       },
       "location": {

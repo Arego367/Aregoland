@@ -37,13 +37,27 @@ import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { linkOnCode, readChildLinkText } from '@/app/lib/testmode/child-link-partner';
 import { callDiagnosticsTrail, callKeyLinesSince, iceTallySince, isCallDiagnosticsEnabled } from '@/app/lib/call-diagnostics';
 import { deriveRoomId } from '@/app/auth/share';
+import { nativeCallSourceHeld } from '@/app/lib/native/bridge';
+import type { TestGroupCall } from '@/app/lib/testmode/app-bridge';
 
 const CONTACT_REQUESTS_EVENT = 'aregoland-contact-requests-changed';
 const INVITATIONS_EVENT = 'aregoland-calendar-invitations-changed';
 
 let running = false;
-/** Calls announced by a partner: peer → the wanted answer, until when. */
-const expectedCalls = new Map<string, { answer: 'accept' | 'reject'; until: number }>();
+/**
+ * Calls announced by a partner: peer → the wanted answer, until when.
+ * 5021: `group` — a group call (`calls.group-accept`), and the nonce its
+ * receipts answer.
+ */
+const expectedCalls = new Map<string, { answer: 'accept' | 'reject'; until: number; group?: string }>();
+
+/** 5021: the call announcements a partner half answers, and the answer each wants. */
+export function announcedCall(scenario: string): { answer: 'accept' | 'reject'; group: boolean } | null {
+  if (scenario === 'calls.accept') return { answer: 'accept', group: false };
+  if (scenario === 'calls.reject') return { answer: 'reject', group: false };
+  if (scenario === 'calls.group-accept') return { answer: 'accept', group: true };
+  return null;
+}
 /**
  * 3594: partners answered „busy", by when they first asked and when last. The
  * one waiting longest gets the next turn — five roles share one partner, and
@@ -246,7 +260,141 @@ export function answerCall(chatId: string, roomId?: string): void {
   if (want.answer === 'reject') { calls.reject(); return; }
   calls.accept();
   serving = true;
+  const { groupCall } = getTestBridge();
+  if (want.group !== undefined && groupCall) {
+    const nonce = want.group;
+    serveGroupCall(groupCall, peer, {
+      joined: () => { tag(`Gruppen-Anruf von ${from}: Anrufer im Anruf gesehen`); void sendText(peer, receiptText(groupJoinedNonce(nonce))).catch(() => {}); },
+      hears: (text) => { tag(`Gruppen-Anruf von ${from}: ${text}`); void sendText(peer, receiptText(groupMediaNonce(nonce))).catch(() => {}); },
+      deaf: (text) => tag(`Gruppen-Anruf von ${from}: kein Ton — ${text}`),
+      ended: (text) => { tag(`Gruppen-Anruf von ${from}: ${text}`); void sendText(peer, trailText(nonce, text)).catch(() => {}); },
+      onDone: () => { serving = false; },
+    });
+    return;
+  }
   hangUpWhenTalked(calls, { onDone: () => { serving = false; } });
+}
+
+/** 5021: the receipt „I see the caller in our group call". */
+export function groupJoinedNonce(nonce: string): string {
+  return `${nonce}j`;
+}
+
+/** 5021 (5021d): the receipt „the caller's audio reaches me". */
+export function groupMediaNonce(nonce: string): string {
+  return `${nonce}m`;
+}
+
+/** 5021d: how long apart the two byte counts of one media check are read. */
+const MEDIA_SAMPLE_MS = 2_000;
+
+/**
+ * 5021d: does audio from `peer` really reach this device in the group call —
+ * its mesh line connected, its audio track live, and the received audio bytes
+ * rising between two reads? 5019 (Aras, 18.11): all three phones stood in the
+ * call and saw each other, and nobody heard anybody. `text` names what is
+ * missing (or what was seen).
+ */
+export async function groupMediaCheck(
+  group: Pick<TestGroupCall, 'media'>,
+  peer: string,
+  wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+): Promise<{ ok: boolean; text: string }> {
+  const first = await group.media(peer);
+  if (!first) return { ok: false, text: 'kein Gruppen-Anruf mehr' };
+  await wait(MEDIA_SAMPLE_MS);
+  const second = await group.media(peer);
+  if (!second) return { ok: false, text: 'kein Gruppen-Anruf mehr' };
+  const missing: string[] = [];
+  if (!second.line) missing.push('Leitung nicht verbunden');
+  if (!second.track) missing.push('keine Audio-Spur');
+  const rising = first.bytes !== null && second.bytes !== null && second.bytes > first.bytes;
+  if (!rising) missing.push(second.bytes === null ? 'kein Audio-Empfang gemeldet' : `Audio-Bytes stehen (${second.bytes})`);
+  return missing.length
+    ? { ok: false, text: missing.join(', ') }
+    : { ok: true, text: `Ton kommt an (${first.bytes}→${second.bytes} B)` };
+}
+
+/** 5021: a group call's report starts with this when it ended and let go of the ongoing-call service. */
+export const GROUP_CALL_RELEASED = 'frei';
+/** 5021: how long the partner half watches a group call it took. */
+const GROUP_WATCH_MS = 150_000;
+/**
+ * 5021: the caller hung up — the call may run on here, alone, for this long;
+ * then this side hangs up as a person would, and the report says it did.
+ */
+export const GROUP_ALONE_MS = 15_000;
+
+/**
+ * 5021 (card 4.134): the callee's half of `calls.group-accept`. A group call
+ * is not talked and hung up after 8 s here like a 1:1 call: the caller hangs
+ * up, and this side says what came after — `joined` once its caller stands in
+ * its call, `ended` once the call is over, with whether the shell's
+ * ongoing-call service („Anruf läuft") went with it.
+ */
+export function serveGroupCall(
+  group: Pick<TestGroupCall, 'now' | 'leave' | 'media'>,
+  caller: string,
+  o: {
+    joined(): void;
+    /** 5021d: the caller's audio reaches this side (once). */
+    hears(text: string): void;
+    /** 5021d: a media check found it missing (each time it changes). */
+    deaf(text: string): void;
+    ended(text: string): void;
+    onDone?: () => void;
+    held?: () => { shell: boolean; held: boolean };
+    tickMs?: number;
+    watchMs?: number;
+    aloneMs?: number;
+  },
+): void {
+  const held = o.held ?? (() => nativeCallSourceHeld('group'));
+  const aloneMs = o.aloneMs ?? GROUP_ALONE_MS;
+  const watchMs = o.watchMs ?? GROUP_WATCH_MS;
+  const started = Date.now();
+  let seen = false, joined = false, selfLeft = false;
+  let callerGone: number | null = null;
+  // 5021d: the media check runs beside the tick, one at a time, until it heard the caller.
+  let heard = false, checking = false, lastDeaf = '';
+  const checkMedia = () => {
+    if (heard || checking) return;
+    checking = true;
+    void groupMediaCheck(group, caller).then((m) => {
+      if (m.ok) { heard = true; o.hears(m.text); }
+      else if (m.text !== lastDeaf) { lastDeaf = m.text; o.deaf(m.text); }
+    }).catch(() => {}).finally(() => { checking = false; });
+  };
+  const finish = (how: string) => {
+    clearInterval(tick);
+    const h = held();
+    const service = !h.shell ? 'ohne Hülle' : h.held ? 'Anruf-läuft-Dienst noch gehalten' : 'Anruf-läuft-Dienst frei';
+    const sound = heard ? 'Ton kam an' : `kein Ton${lastDeaf ? ` (${lastDeaf})` : ''}`;
+    o.ended(`${joined && !h.held ? GROUP_CALL_RELEASED : 'nicht frei'}; ${how}; ${sound}; ${service}`);
+    o.onDone?.();
+  };
+  const tick = setInterval(() => {
+    const now = Date.now();
+    const g = group.now();
+    if (g) {
+      seen = true;
+      const there = g.participants.includes(caller);
+      if (there && !joined) { joined = true; o.joined(); }
+      if (joined && there) checkMedia();
+      if (joined && !there) callerGone ??= now;
+      if (callerGone !== null && !selfLeft && now - callerGone >= aloneMs) { selfLeft = true; group.leave(); }
+    } else if (seen) {
+      if (!joined) return finish('nie mit dem Anrufer im Anruf');
+      if (callerGone === null) return finish('Anruf endete, der Anrufer war noch drin');
+      return finish(selfLeft
+        ? `nach dem Auflegen des Anrufers ${Math.round(aloneMs / 1000)} s allein weiter, selbst aufgelegt`
+        : `endete ${Math.round((now - callerGone) / 1000)} s nach dem Auflegen des Anrufers`);
+    }
+    if (now - started > watchMs) {
+      if (g) group.leave();
+      finish(seen ? `Wache nach ${Math.round(watchMs / 1000)} s zu Ende, aufgelegt` : 'kein Gruppen-Anruf kam zustande');
+    }
+  }, o.tickMs ?? 1_000);
 }
 
 /**
@@ -553,12 +701,13 @@ async function answerTexts(): Promise<void> {
         continue;
       }
       const t = readTestText(m.text) ?? (m.type === 'image' || m.type === 'file' ? readTestFileName(m.fileName) : null);
-      if (t && !answered.has(t.nonce) && (t.scenario === 'calls.accept' || t.scenario === 'calls.reject')) {
+      const call = t ? announcedCall(t.scenario) : null;
+      if (t && call && !answered.has(t.nonce)) {
         const action = announceAction({ nonce: t.nonce, at: sentMoment(m), mine, now: Date.now() });
         if (action !== 'answer') {
           answered.add(t.nonce);
           if (action === 'rearm' && !expectedCalls.has(peer)) {
-            expectedCalls.set(peer, { answer: t.scenario === 'calls.accept' ? 'accept' : 'reject', until: (sentMoment(m) ?? Date.now()) + 120_000 });
+            expectedCalls.set(peer, { answer: call.answer, until: (sentMoment(m) ?? Date.now()) + 120_000, ...(call.group ? { group: t.nonce } : {}) });
             noteCall(`Ankündigung von ${short(peer)}: bereit (vor dem Neustart quittiert)`, Date.now(), peer);
           }
           continue;
@@ -590,7 +739,7 @@ async function answerTexts(): Promise<void> {
         });
         continue;
       }
-      if (t.scenario === 'calls.accept' || t.scenario === 'calls.reject') {
+      if (call) {
         const myId = getTestBridge().identity.deviceId;
         if (callBusy({ own: ownCall, target: ownTarget, myId, from: peer, armed: expectedCalls, now: Date.now(), hidden: pageHidden(), serving: serving || houseCallHeld(), waiting: waitingCallers, ownSince, paused: pausedByPerson })) {
           noteWaiting(waitingCallers, peer, Date.now());
@@ -604,7 +753,7 @@ async function answerTexts(): Promise<void> {
         }
         noteCall(`Ankündigung von ${short(peer)}: bereit`, Date.now(), peer);
         waitingCallers.delete(peer);
-        expectedCalls.set(peer, { answer: t.scenario === 'calls.accept' ? 'accept' : 'reject', until: Date.now() + 120_000 });
+        expectedCalls.set(peer, { answer: call.answer, until: Date.now() + 120_000, ...(call.group ? { group: t.nonce } : {}) });
         // 3489: with this partner's chat open, its call rings inside the chat without
         // the banner, and nothing here takes it — the caller heard „rings“ and timed out.
         leaveChatWith(peer);

@@ -26665,6 +26665,14 @@
               "partner"
             ],
             "st": "nicht"
+          },
+          {
+            "id": "calls.group-accept",
+            "needs": [
+              "calls",
+              "partner"
+            ],
+            "st": "nicht"
           }
         ]
       },
@@ -27348,6 +27356,13 @@
               "partner"
             ],
             "st": "nicht"
+          },
+          {
+            "id": "calls.group-accept",
+            "needs": [
+              "partner"
+            ],
+            "st": "nicht"
           }
         ]
       },
@@ -28015,6 +28030,13 @@
               "camera"
             ],
             "st": "nicht"
+          },
+          {
+            "id": "calls.group-accept",
+            "needs": [
+              "calls"
+            ],
+            "st": "nicht"
           }
         ]
       },
@@ -28189,6 +28211,12 @@
           },
           {
             "id": "calls.video-accept",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "calls.group-accept",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -28865,6 +28893,12 @@
           },
           {
             "id": "calls.video-accept",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "calls.group-accept",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -29898,6 +29932,7 @@
           "calls.accept",
           "calls.reject",
           "calls.video-accept",
+          "calls.group-accept",
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.timetable-chain",
@@ -30057,6 +30092,7 @@
           "calls.accept",
           "calls.reject",
           "calls.video-accept",
+          "calls.group-accept",
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.timetable-chain",
@@ -33633,6 +33669,28 @@
         "call",
         "rung",
         "talked"
+      ]
+    },
+    {
+      "category": "calls",
+      "id": "calls.group-accept",
+      "needs": [
+        "calls",
+        "partner"
+      ],
+      "sections": [
+        "4.134",
+        "2.4.11"
+      ],
+      "steps": [
+        "partner",
+        "announce",
+        "call",
+        "rung",
+        "joined",
+        "media",
+        "hangup",
+        "released"
       ]
     },
     {

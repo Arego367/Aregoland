@@ -15,9 +15,9 @@ export interface TestCalls {
   /** The incoming call's banner answer — what the person's tap does. */
   accept(): void;
   reject(): void;
-  /** Hangs up the running call (the chat's own hang-up). */
+  /** Hangs up the running call (the chat's own hang-up; 5021: and a group call). */
   hangup(): void;
-  /** 3483: does a call run on this device (ringing, being set up or talking)? */
+  /** 3483: does a call run on this device (ringing, being set up or talking)? 5021: a group call counts. */
   inCall(): boolean;
   /** 3489: is that call talking — its line stands, not just ringing or being set up? */
   talking(): boolean;
@@ -40,6 +40,36 @@ export interface TestHouseCall {
   leave(): void;
 }
 
+/** 5021: what the group call of the App (Kreis card, group chat, group profile) shows. */
+export interface TestGroupCallNow {
+  /** The call manager's state (`joining`, `active`, …). */
+  state: string;
+  /** The other devices in the call, as this device sees them. */
+  participants: string[];
+}
+
+/** 5021: what flows from one participant here — its mesh line, its audio track, the audio bytes received. */
+export interface TestGroupCallMedia {
+  /** The mesh line to it is connected (`isPeerConnected`). */
+  line: boolean;
+  /** Its stream carries a live audio track. */
+  track: boolean;
+  /** Audio bytes received from it so far; null without a line or report. */
+  bytes: number | null;
+}
+
+/** 5021: the App's group call — rung, answered and hung up as a person does it. */
+export interface TestGroupCall {
+  /** Rings these devices into a new group call (`startGroupCall`); null when it runs, else the reason. */
+  start(memberDeviceIds: string[], type: 'audio' | 'video'): string | null;
+  /** The running group call; null when none runs. */
+  now(): TestGroupCallNow | null;
+  /** Hangs the group call up (the call screen's „Auflegen"). */
+  leave(): void;
+  /** What flows from this participant; null when no group call runs. */
+  media(deviceId: string): Promise<TestGroupCallMedia | null>;
+}
+
 export interface TestBridge {
   manager: P2PManager;
   identity: UserIdentity;
@@ -47,6 +77,8 @@ export interface TestBridge {
   calls: TestCalls;
   /** 3964: the house screen's call (house-partner.ts holds it for P152). */
   houseCall?: TestHouseCall;
+  /** 5021: the App's group call (calls.group-accept). */
+  groupCall?: TestGroupCall;
 }
 
 export { TEST_HANGUP_EVENT, TEST_INCOMING_CALL_EVENT } from '@/app/lib/test-app';

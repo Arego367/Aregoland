@@ -42,7 +42,7 @@ import { reportsLoaded, reportsReady } from '@/app/lib/reports-core';
 import { checkSupportFiles } from '@/app/lib/support-message';
 import { loadSupportTickets, mergeAnswers, supportTicketStatus, supportWaitingSince, type SupportAnswer, type SupportTicket } from '@/app/lib/support-tickets';
 import { fetchOutsideChallenge, sendOutsideMessage } from '@/app/lib/support-outside-net';
-import { getTestBridge } from '@/app/lib/testmode/app-bridge';
+import { getTestBridge, type TestCalls } from '@/app/lib/testmode/app-bridge';
 import { isScreenShareSupported, streamFromFrames } from '@/app/lib/screen-capture';
 import { callAudioControl, legacyCallAudioRoutes, videoCallWantsSpeaker } from '@/app/lib/call-audio-route';
 import { sendContactRequest } from '@/app/lib/contact-pairing';
@@ -72,7 +72,7 @@ import { loadCallLog } from '@/app/lib/calls';
 import { CHAT_CALL_PIECE_WAIT_MS, chunkPhase } from '@/app/lib/chunk-phase';
 import { callDiagnosticsTrail, callKeyLinesSince, getCallDiagnosticsText, iceTallySince, isCallDiagnosticsEnabled, logCallDiag, setCallDiagnosticsEnabled, trailTail } from '@/app/lib/call-diagnostics';
 import { announceGaveUpText, callErrorText, houseInviteText, type AnnounceWaits, isTestHouseName, readTrailText, testHouseName } from '@/app/lib/testmode/test-text';
-import { fetchOrder } from '@/app/lib/testmode/roles-api';
+import { fetchOrder, type Partner } from '@/app/lib/testmode/roles-api';
 import { orderStands } from '@/app/lib/testmode/order';
 import { isLinkedChildSelfDetermined, isMyChild, saveLinkedChildrenFromServer } from '@/app/lib/guardian-children';
 import { issueChildLinkTicket } from '@/app/lib/child-link-tickets';
@@ -87,7 +87,7 @@ import { handOffFilesToChat, takeHandedOffFiles } from '@/app/lib/chat-file-hand
 import { isDeviceGalleryAvailable, listDeviceMedia, listSharedFiles } from '@/app/lib/native/device-gallery-bridge';
 import { EMPTY_CALL_QUESTIONS, type CallQuestionsView } from '@/app/lib/call-questions';
 import { ERROR_MAX } from '@/app/lib/testmode/runner';
-import { armedForIncomingCall, busyNonce, pageHidden, pausedNonce, servingPartnerCall, setOwnCall } from '@/app/lib/testmode/partner-half';
+import { armedForIncomingCall, busyNonce, GROUP_ALONE_MS, GROUP_CALL_RELEASED, groupJoinedNonce, groupMediaCheck, groupMediaNonce, pageHidden, pausedNonce, servingPartnerCall, setOwnCall } from '@/app/lib/testmode/partner-half';
 import { holdLeaveProbe, houseLeaveLines } from '@/app/lib/testmode/house-partner';
 import { SpaceCallManager, type SpaceCallE2EE } from '@/app/lib/space-call-manager';
 import { loadOwnSenderKey, loadReceivedSenderKey, subscribeSenderKeysChanged } from '@/app/lib/sender-keys';
@@ -1436,6 +1436,73 @@ async function askCalleeTrail(peerId: string, signal: AbortSignal): Promise<stri
   }
 }
 
+/**
+ * 3483: the call announcement and its wait — the partner arms itself when it
+ * reads it (partner-half.ts), and its receipt says it is armed. A partner busy
+ * with a call of its own says so (`<nonce>b`), and so does this device while
+ * another partner's call is due here — then it asks again later. Answers the
+ * nonce the partner armed for (5021: its group call receipts answer it).
+ */
+async function announceCall(signal: AbortSignal, p: Partner, calls: TestCalls, scenario: string): Promise<string> {
+  const giveUp = Date.now() + CALL_BUSY_WAIT_MS;
+  // 3592: whose side kept the call back, for the red's error.
+  const waits: AnnounceWaits = { partnerBusy: 0, partnerPaused: 0, armedHere: 0, inCallHere: 0, hiddenHere: 0, unanswered: 0 };
+  // 3595: once busy here as a callee, this device holds its place in its own line (`waiting`).
+  let placed = false;
+  for (;;) {
+    // 3483bt: nor while a call still runs here (a partner's, being talked or hung up).
+    // 3489: nor while the app is in the background — no microphone there on iOS.
+    const armed = armedForIncomingCall(), inCall = calls.inCall(), hidden = pageHidden();
+    if (!armed && !inCall && !hidden) {
+      const nonce = newNonce();
+      setOwnCall('announcing', p.deviceId);
+      await sendText(p.deviceId, testText(scenario, nonce));
+      try {
+        await waitFor(() => hasReceipt(p.deviceId, nonce) || hasReceipt(p.deviceId, busyNonce(nonce)),
+          CHAT_EVENTS, 60_000, signal, `${p.role} hat den Anruf-Hinweis nicht bestätigt`);
+      } catch (err) {
+        // 3603: one announcement lost or late (the partner amid its own call) is
+        // asked again inside the same wait, not red at once; silence till the end is red.
+        if (signal.aborted) throw err;
+        waits.unanswered++;
+      }
+      // Took the partner's call meanwhile (it announced to us first): ours waits.
+      if (hasReceipt(p.deviceId, nonce) && !armedForIncomingCall()) return nonce;
+      if (hasReceipt(p.deviceId, busyNonce(nonce))) {
+        waits.partnerBusy++;
+        if (hasReceipt(p.deviceId, pausedNonce(nonce))) waits.partnerPaused++;
+      }
+      else if (hasReceipt(p.deviceId, nonce)) { waits.armedHere++; placed = true; }
+      setOwnCall(placed ? 'waiting' : null, p.deviceId);
+    } else {
+      if (armed) waits.armedHere++;
+      if (inCall) waits.inCallHere++;
+      if (hidden) waits.hiddenHere++;
+      if (armed || inCall) placed = true;
+      setOwnCall(placed ? 'waiting' : null, p.deviceId);
+    }
+    if (Date.now() > giveUp) throw new Error(announceGaveUpText(p.role, Math.round(CALL_BUSY_WAIT_MS / 60_000), waits));
+    await pause(15_000 + Math.random() * 30_000, signal);
+  }
+}
+
+/**
+ * 2955iu: what the server answered the ring pushes of a call — red unless it
+ * took one. 4279: a ring that got no HTTP answer at all (timeout or thrown
+ * request) names the plain health GET with it, like the wake-up (3810, 3939)
+ * — so a device whose whole HTTP line stood still (iPhone 02.11., every
+ * scenario at once) reads as that, not as a fault of the call.
+ */
+async function ringsTaken(rings: string[]): Promise<void> {
+  if (rings.every((r) => r === CALL_PUSH_NO_ANSWER)) {
+    throw new Error(`der Anruf-Push ging los, der Server antwortete nicht (${CALL_PUSH_FETCH_TIMEOUT_MS / 1000} s); ${await httpProbe(VIRTUAL_SERVER, 3_000)}`);
+  }
+  if (rings.every((r) => r === CALL_PUSH_NO_ANSWER || r === CALL_PUSH_NETWORK_ERROR)) {
+    throw new Error(`der Anruf-Push brach mit einem Netzfehler ab; ${await httpProbe(VIRTUAL_SERVER, 3_000)}`);
+  }
+  if (!rings.includes('200')) throw new Error(`der Server nahm den Anruf-Push nicht an (${rings.join(', ')})`);
+}
+
 function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Scenario {
   const id = type === 'video' ? `calls.video-${answer}` : `calls.${answer}`;
   return scenarioOf({
@@ -1445,52 +1512,8 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
     async run(ctx) {
       const p = await ctx.step('partner', () => partnerContact());
       const { calls } = getTestBridge();
-      // The partner arms itself when it reads this (partner-half.ts); its receipt says it is armed.
-      // 3483: a partner busy with a call of its own says so (`<nonce>b`), and so does
-      // this device while another partner's call is due here — then it asks again later.
       try {
-        await ctx.step('announce', async () => {
-          const giveUp = Date.now() + CALL_BUSY_WAIT_MS;
-          // 3592: whose side kept the call back, for the red's error.
-          const waits: AnnounceWaits = { partnerBusy: 0, partnerPaused: 0, armedHere: 0, inCallHere: 0, hiddenHere: 0, unanswered: 0 };
-          // 3595: once busy here as a callee, this device holds its place in its own line (`waiting`).
-          let placed = false;
-          for (;;) {
-            // 3483bt: nor while a call still runs here (a partner's, being talked or hung up).
-            // 3489: nor while the app is in the background — no microphone there on iOS.
-            const armed = armedForIncomingCall(), inCall = calls.inCall(), hidden = pageHidden();
-            if (!armed && !inCall && !hidden) {
-              const nonce = newNonce();
-              setOwnCall('announcing', p.deviceId);
-              await sendText(p.deviceId, testText(answer === 'accept' ? 'calls.accept' : 'calls.reject', nonce));
-              try {
-                await waitFor(() => hasReceipt(p.deviceId, nonce) || hasReceipt(p.deviceId, busyNonce(nonce)),
-                  CHAT_EVENTS, 60_000, ctx.signal, `${p.role} hat den Anruf-Hinweis nicht bestätigt`);
-              } catch (err) {
-                // 3603: one announcement lost or late (the partner amid its own call) is
-                // asked again inside the same wait, not red at once; silence till the end is red.
-                if (ctx.signal.aborted) throw err;
-                waits.unanswered++;
-              }
-              // Took the partner's call meanwhile (it announced to us first): ours waits.
-              if (hasReceipt(p.deviceId, nonce) && !armedForIncomingCall()) return;
-              if (hasReceipt(p.deviceId, busyNonce(nonce))) {
-                waits.partnerBusy++;
-                if (hasReceipt(p.deviceId, pausedNonce(nonce))) waits.partnerPaused++;
-              }
-              else if (hasReceipt(p.deviceId, nonce)) { waits.armedHere++; placed = true; }
-              setOwnCall(placed ? 'waiting' : null, p.deviceId);
-            } else {
-              if (armed) waits.armedHere++;
-              if (inCall) waits.inCallHere++;
-              if (hidden) waits.hiddenHere++;
-              if (armed || inCall) placed = true;
-              setOwnCall(placed ? 'waiting' : null, p.deviceId);
-            }
-            if (Date.now() > giveUp) throw new Error(announceGaveUpText(p.role, Math.round(CALL_BUSY_WAIT_MS / 60_000), waits));
-            await pause(15_000 + Math.random() * 30_000, ctx.signal);
-          }
-        });
+        await ctx.step('announce', () => announceCall(ctx.signal, p, calls, answer === 'accept' ? 'calls.accept' : 'calls.reject'));
         setOwnCall('calling', p.deviceId);
         const since = Date.now();
         let rejected = false;
@@ -1530,18 +1553,7 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
               const failed = `kein Anruf-Push an den Server gegangen (${Math.round((Date.now() - calledAt) / 1000)} s gewartet)`;
               throw new Error(`${failed} — ${trailTail(steps, ERROR_MAX - failed.length - 3)}`);
             }
-            // 4279: a ring that got no HTTP answer at all (timeout or thrown
-            // request) names the plain health GET with it, like the wake-up
-            // (3810, 3939) — so a device whose whole HTTP line stood still
-            // (iPhone 02.11., every scenario at once) reads as that, not as a
-            // fault of the call.
-            if (rings.every((r) => r === CALL_PUSH_NO_ANSWER)) {
-              throw new Error(`der Anruf-Push ging los, der Server antwortete nicht (${CALL_PUSH_FETCH_TIMEOUT_MS / 1000} s); ${await httpProbe(VIRTUAL_SERVER, 3_000)}`);
-            }
-            if (rings.every((r) => r === CALL_PUSH_NO_ANSWER || r === CALL_PUSH_NETWORK_ERROR)) {
-              throw new Error(`der Anruf-Push brach mit einem Netzfehler ab; ${await httpProbe(VIRTUAL_SERVER, 3_000)}`);
-            }
-            if (!rings.includes('200')) throw new Error(`der Server nahm den Anruf-Push nicht an (${rings.join(', ')})`);
+            await ringsTaken(rings);
           });
           if (answer === 'accept') {
             await ctx.step('talked', () => withCallTrail(since,
@@ -1568,6 +1580,113 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
     },
   });
 }
+
+/**
+ * 5021 (card 4.134): a group call taken — the same group call a group's call
+ * button starts (`startGroupCall`: ring over the pair line, the call push
+ * marked `group`, the mesh room), to the partner device. The two test devices
+ * are contacts, so the ring needs no group of its own (a co-member who is no
+ * contact rings only for a real group, 3509g). The partner takes it on its
+ * banner (partner-half.ts `serveGroupCall`); both must see each other in the
+ * call, then this side hangs up and the partner says whether its call ended
+ * and let go of the shell's ongoing-call service („Anruf läuft").
+ */
+const GROUP_CALL_SEEN_MS = 60_000;
+/** 5021d: how long both sides may take, after seeing each other, until audio flows both ways. */
+const GROUP_CALL_MEDIA_MS = 30_000;
+/** 5021: the line stands this long before the caller hangs up. */
+const GROUP_CALL_TALK_MS = 10_000;
+/** 5021: the partner's report: its alone time, its tick and the way back. */
+const GROUP_CALL_REPORT_MS = GROUP_ALONE_MS + 45_000;
+
+const groupCallAccept = scenarioOf({
+  id: 'calls.group-accept',
+  // 3594: the announce wait, then ring, line, talk, hang-up and the partner's report.
+  timeoutMs: 600_000,
+  async run(ctx) {
+    const p = await ctx.step('partner', () => partnerContact());
+    const { calls, groupCall } = getTestBridge();
+    if (!groupCall) throw new Error('die App bietet keinen Gruppen-Anruf an');
+    try {
+      const nonce = await ctx.step('announce', () => announceCall(ctx.signal, p, calls, 'calls.group-accept'));
+      setOwnCall('calling', p.deviceId);
+      const since = Date.now();
+      const rings: string[] = [];
+      const onWakeSent = (e: Event) => {
+        const d = (e as CustomEvent<{ kind?: string; result?: string }>).detail;
+        if (d?.kind === 'call' && d.result) rings.push(d.result);
+      };
+      window.addEventListener(WAKEUP_SENT_EVENT, onWakeSent);
+      try {
+        await ctx.step('call', async () => {
+          calls.leave();
+          const refused = groupCall.start([p.deviceId], 'audio');
+          if (refused) throw new Error(`der Gruppen-Anruf ging nicht los: ${refused}`);
+        });
+        await ctx.step('rung', async () => {
+          await waitFor(() => rings.length > 0, [WAKEUP_SENT_EVENT], 20_000, ctx.signal, 'kein Anruf-Push an den Server gegangen');
+          await ringsTaken(rings);
+        });
+        // Both sides: the partner in this call, and its receipt that it sees this device in its own.
+        await ctx.step('joined', () => withCallTrail(since,
+          waitFor(
+            () => (groupCall.now()?.participants.includes(p.deviceId) ?? false) && hasReceipt(p.deviceId, groupJoinedNonce(nonce)),
+            CHAT_EVENTS,
+            GROUP_CALL_SEEN_MS,
+            ctx.signal,
+            groupCall.now()?.participants.includes(p.deviceId)
+              ? `${p.role} steht im Anruf, meldet aber dieses Gerät nicht`
+              : `${p.role} kam nicht in den Gruppen-Anruf (${groupCall.now()?.state ?? 'kein Anruf mehr'})`,
+          ), p.deviceId, ctx.signal));
+        // 5021d: seeing each other is not hearing each other (5019: all in the call, nobody heard anybody).
+        // This side reads the partner's line, track and rising audio bytes; the partner's receipt says the same of this device.
+        await ctx.step('media', () => withCallTrail(since, (async () => {
+          const until = Date.now() + GROUP_CALL_MEDIA_MS;
+          let mine = { ok: false, text: 'nicht geprüft' };
+          for (;;) {
+            if (!mine.ok) mine = await groupMediaCheck(groupCall, p.deviceId);
+            const theirs = hasReceipt(p.deviceId, groupMediaNonce(nonce));
+            if (mine.ok && theirs) return;
+            if (ctx.signal.aborted) throw new Error('abgebrochen');
+            if (Date.now() > until) {
+              throw new Error([
+                mine.ok ? null : `hier kein Ton von ${p.role}: ${mine.text}`,
+                theirs ? null : `${p.role} meldet keinen Ton von hier`,
+              ].filter(Boolean).join('; ') + ` (${Math.round(GROUP_CALL_MEDIA_MS / 1000)} s gewartet)`);
+            }
+            await pause(1_000, ctx.signal);
+          }
+        })(), p.deviceId, ctx.signal));
+        await ctx.step('hangup', async () => {
+          await pause(GROUP_CALL_TALK_MS, ctx.signal);
+          if (!groupCall.now()?.participants.includes(p.deviceId)) throw new Error(`${p.role} fiel vor dem Auflegen aus dem Anruf`);
+          groupCall.leave();
+          await waitFor(() => groupCall.now() === null, [], 10_000, ctx.signal, 'der eigene Gruppen-Anruf endete nicht');
+        });
+        await ctx.step('released', async () => {
+          const report = () => {
+            for (const m of historyWith(p.deviceId)) {
+              if (m.sender !== 'them') continue;
+              const t = readTrailText(m.text.trim(), nonce);
+              if (t !== null) return t;
+            }
+            return null;
+          };
+          await waitFor(() => report() !== null, CHAT_EVENTS, GROUP_CALL_REPORT_MS, ctx.signal, `${p.role} meldete das Ende seines Anrufs nicht`);
+          const said = report() ?? '';
+          if (!said.startsWith(`${GROUP_CALL_RELEASED};`)) throw new Error(`${p.role}: ${said}`);
+          return said;
+        });
+      } finally {
+        window.removeEventListener(WAKEUP_SENT_EVENT, onWakeSent);
+        groupCall.leave();
+        try { calls.hangup(); } catch { /* nothing runs */ }
+      }
+    } finally {
+      setOwnCall(null);
+    }
+  },
+});
 
 /**
  * 3483: how long a caller asks again while the partner (or this device) is busy with another call.
@@ -9036,6 +9155,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   callScenario('accept', 'audio'),
   callScenario('reject', 'audio'),
   callScenario('accept', 'video'),
+  groupCallAccept,
   world,
   linkSafety,
   identityStart,

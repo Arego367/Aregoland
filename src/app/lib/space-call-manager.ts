@@ -394,6 +394,21 @@ export class SpaceCallManager {
     return this.meshPeers.get(deviceId)?.pc.connectionState === 'connected';
   }
 
+  /**
+   * 5021: the audio bytes received from this participant so far (its
+   * inbound-rtp reports), null without a mesh line or before any audio
+   * report — the test mode reads whether they rise.
+   */
+  async peerAudioBytesReceived(deviceId: string): Promise<number | null> {
+    const pc = this.meshPeers.get(deviceId)?.pc;
+    if (!pc) return null;
+    let bytes = 0, seen = false;
+    (await pc.getStats()).forEach((r: { type?: string; kind?: string; bytesReceived?: number }) => {
+      if (r.type === 'inbound-rtp' && r.kind === 'audio') { bytes += r.bytesReceived ?? 0; seen = true; }
+    });
+    return seen ? bytes : null;
+  }
+
   getParticipants(): SpaceCallParticipant[] {
     const v = this.machine.read();
     return this.participantsOf(callParticipantIds({ mode: v.mode, sfuStranded: !!v.sfuStranded, participantIds: v.participantIds, myDeviceId: v.myDeviceId ?? null }));

@@ -765,6 +765,15 @@ export type NativeCallSource = 'p2p' | 'space' | 'group';
 const activeNativeCallSources = new Set<NativeCallSource>();
 
 /**
+ * 5021: what the test mode reads after a group call — `shell: false` on a
+ * device without a phone shell (no ongoing-call service there at all), else
+ * whether `source` still holds the shell's service („Anruf läuft").
+ */
+export function nativeCallSourceHeld(source: NativeCallSource): { shell: boolean; held: boolean } {
+  return { shell: hasPhoneShell(), held: activeNativeCallSources.has(source) };
+}
+
+/**
  * Meldet der nativen Hülle, dass der Anruf-Screen der WebView jetzt sichtbar ist.
  * Bei einem über dem Sperrbildschirm angenommenen Anruf entfernt die Hülle damit
  * ihre „Verbindung wird aufgebaut"-Abdeckung — Ton/Bild werden über dem
