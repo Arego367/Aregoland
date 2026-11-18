@@ -1,0 +1,45 @@
+// Check run (5034c): the live line's Olm repair never drops a session the peer
+// has just opened on us. 17.11.2026 (reports #263, #264, #266): „peer started
+// a new Olm session", seconds later a leftover frame on the peer's old session
+// came in, the repair started fresh and dropped the peer's new session — every
+// further frame unreadable (×27, ×91), calls on that line lost.
+//
+// Runs as:  npx tsx tests/olm-repair-gate.smoke.mjs
+// Mutant:   tests/mutants/tests/olm-repair-gate.smoke.mjs.patch (the gate always says fresh)
+
+import { readFileSync } from 'node:fs';
+
+const G = await import('../src/app/lib/olm/repair-gate.ts');
+
+let failed = 0;
+function ok(cond, msg) {
+  if (cond) console.log(`✓ ${msg}`);
+  else { failed++; console.error(`✗ ${msg}`); }
+}
+
+const W = G.OLM_PEER_NEW_SESSION_KEEP_MS;
+G.resetOlmRepairGateForTest();
+
+ok(G.olmRepairFor(null, 'AC-1', 1_000) === 'fresh', 'nothing heard from the peer: a lost session is repaired fresh (4703v)');
+
+// #266: the peer opened a new session at t, a leftover came 7.6 s later.
+G.notePeerOpenedSession(null, 'AC-1', 10_000);
+ok(G.olmRepairFor(null, 'AC-1', 10_000 + 7_600) === 'keep', 'a leftover 7.6 s after the peer started over keeps its new session');
+// #263: the channel came back, the leftover 37 s after the peer's restart.
+ok(G.olmRepairFor(null, 'AC-1', 10_000 + 37_000) === 'keep', '37 s later (a new channel in between) still kept — per peer, not per channel');
+ok(G.olmRepairFor(null, 'AC-1', 10_000 + W) === 'fresh', 'past the window a real loss is repaired fresh again');
+ok(G.olmRepairFor(null, 'AC-1', 9_000) === 'fresh', 'a clock that went back does not hold the repair');
+
+// Per peer and per own identity.
+ok(G.olmRepairFor(null, 'AC-2', 10_001) === 'fresh', 'another peer is not held by it');
+ok(G.olmRepairFor('house-1', 'AC-1', 10_001) === 'fresh', 'another own identity is not held by it');
+
+// The manager asks the gate before the fresh start and notes every pre-key frame it read.
+const src = readFileSync(new URL('../src/app/lib/p2p-manager.ts', import.meta.url), 'utf8');
+const fresh = src.indexOf('await olm.olmStartFresh(peer, identityId)');
+const gate = src.indexOf('olmRepairFor(identityId, peer, now)');
+ok(gate > 0 && fresh > gate && fresh - gate < 1_500, 'decryptOlm asks the gate right before olmStartFresh');
+ok(/if \(type === 0\) notePeerOpenedSession\(identityId, peer, Date\.now\(\)\)/.test(src), 'a pre-key frame of the peer that opened is noted');
+
+if (failed) { console.error(`${failed} failed`); process.exit(1); }
+console.log('olm-repair-gate: all green');

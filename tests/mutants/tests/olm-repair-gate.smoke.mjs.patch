@@ -1,0 +1,11 @@
+--- a/src/app/lib/olm/repair-gate.ts
++++ b/src/app/lib/olm/repair-gate.ts
+@@ -39,7 +39,7 @@
+  */
+ export function olmRepairFor(identityId: string | null | undefined, peer: string, now: number): 'fresh' | 'keep' {
+   const at = peerNewAt.get(keyOf(identityId, peer));
+-  return at !== undefined && now - at >= 0 && now - at < OLM_PEER_NEW_SESSION_KEEP_MS ? 'keep' : 'fresh';
++  return at === -1 ? 'keep' : 'fresh';
+ }
+ 
+ /** Test seam. */

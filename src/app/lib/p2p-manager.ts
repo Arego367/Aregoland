@@ -208,6 +208,7 @@ import {
 import { MOMENT_CHUNK_CHARS, MOMENT_SMALL_MAX_BYTES, momentHeadBytes } from '@/app/lib/moment-media-receive';
 import { DeclineEcho, isDeclineSignal } from '@/app/lib/call-decline';
 import { unreadableLogDue, type UnreadableLogState } from '@/app/lib/olm/unreadable-log';
+import { notePeerOpenedSession, olmRepairFor } from '@/app/lib/olm/repair-gate';
 import type { MomentMediaHoldCause, MomentMediaKind } from '@/app/lib/moment-media';
 
 /** 2944e #2: so viele halbe Anhänge darf eine Leitung gleichzeitig offen haben. */
@@ -3150,7 +3151,13 @@ export class P2PManager {
         const now = Date.now();
         if (!c.olmRestartAt || now - c.olmRestartAt >= OLM_REINTRO_EVERY_MS) {
           c.olmRestartAt = now;
-          void (async () => {
+          // 5034c: the peer opened a new session on us moments ago — this
+          // frame went on its old one before that. Dropping ours now would
+          // drop the very session it sends on (17.11.2026, ×27/×91 unreadable
+          // and lost calls). Keep it; nothing to repair.
+          if (olmRepairFor(identityId, peer, now) === 'keep') {
+            logDiag('connection', 'peer sends on its older Olm session — its new one stands, kept', `room=${diagShortId(c.roomId)}`);
+          } else void (async () => {
             // Without the peer's Olm keys we cannot open a session to it: say
             // our id on the layer we have instead — the peer, on Olm, answers
             // a frame of that layer with its keys (`reintroduceOverOlmWedge`).
@@ -3180,6 +3187,7 @@ export class P2PManager {
       throw err;
     }
     c.signalProven = true; // 2943 (G MED 8): a checked frame came on this channel
+    if (type === 0) notePeerOpenedSession(identityId, peer, Date.now()); // 5034c
     const converged = !c.signalSession;
     if (!c.signalSession) c.signalSession = { olm: true, peer, identityId };
     // 4703s: the peer opened a new session beside ours — it lost the old one,
