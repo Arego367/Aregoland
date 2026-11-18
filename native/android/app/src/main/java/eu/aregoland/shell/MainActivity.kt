@@ -2,6 +2,13 @@ package eu.aregoland.shell
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.PendingIntent
+import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.res.Configuration
+import android.graphics.drawable.Icon
+import android.util.Rational
+import eu.aregoland.plugin.nativebridge.NotifTextsStore
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -57,6 +64,7 @@ class MainActivity : Activity() {
 
     /** 5059: the screen share of calls (MediaProjection → the page). */
     val screenCapture = ScreenCapture(this)
+    private var events: ShellEvents? = null
     private var fileCallback: ValueCallback<Array<Uri>>? = null
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -84,6 +92,7 @@ class MainActivity : Activity() {
         // 3653d: the store app clears what the switch once left (AppVariant).
         AppVariant.onStart(applicationContext)
         val hub = ShellEvents()
+        events = hub
         val nativeCommands = NativeCommands(this, hub)
         if (!nativeCommands.admitDevice()) {
             finish()
@@ -144,6 +153,12 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // 5059b: „Teilen beenden" in the picture-in-picture window — the share
+        // ends (the page's track ends with it) and the call comes back full size.
+        if (intent.action == ACTION_STOP_SCREEN_SHARE) {
+            screenCapture.stopAll()
+            return
+        }
         setIntent(intent)
         native?.newIntent(intent)
     }
@@ -179,6 +194,47 @@ class MainActivity : Activity() {
         view.evaluateJavascript(DEVICE_BACK_JS) { answer ->
             if (answer != "true") leaveApp()
         }
+    }
+
+    // ── 5059b: picture-in-picture while the screen is shared ────────────────
+
+    /**
+     * While a share runs, leaving the app (home, another app) shrinks the call
+     * into the system's own picture-in-picture window: the page shows only the
+     * active speaker there, and the window carries „Teilen beenden" — touches
+     * inside it are not delivered, so the button is the window's own action.
+     * Moving it and swiping it to the edge are the system's. Without a share
+     * the app leaves as always. Called by [ScreenCapture] on the UI thread.
+     */
+    fun screenShareRunning(running: Boolean) {
+        if (isDestroyed) return
+        try {
+            val params = PictureInPictureParams.Builder()
+                .setAspectRatio(Rational(3, 4))
+                .setAutoEnterEnabled(running)
+                .setActions(if (running) listOf(stopShareAction()) else emptyList())
+                .build()
+            setPictureInPictureParams(params)
+        } catch (t: Throwable) {
+            Log.w("AregolandShell", "picture-in-picture params failed", t)
+        }
+    }
+
+    private fun stopShareAction(): RemoteAction {
+        val title = NotifTextsStore.text(this, eu.aregoland.plugin.nativebridge.R.string.screen_share_stop)
+        val tap = PendingIntent.getActivity(
+            this,
+            STOP_SHARE_REQUEST,
+            Intent(this, MainActivity::class.java).setAction(ACTION_STOP_SCREEN_SHARE).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return RemoteAction(Icon.createWithResource(this, R.drawable.ic_screen_share_stop), title, title, tap)
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        CallDiagStore.log(this, "activity:pip", if (isInPictureInPictureMode) "an" else "aus")
+        events?.trigger("pictureInPictureChanged", org.json.JSONObject().put("active", isInPictureInPictureMode))
     }
 
     /** Also `leave_app` (NativeCommands) — the same way out for a page that asks. */
@@ -449,6 +505,8 @@ class MainActivity : Activity() {
         @Volatile
         private var processStarted = false
         private const val FILE_CHOOSER_REQUEST = 1
+        private const val STOP_SHARE_REQUEST = 2
+        private const val ACTION_STOP_SCREEN_SHARE = "eu.aregoland.shell.STOP_SCREEN_SHARE"
         private const val FIRST_PERMISSION_REQUEST = 100
         private const val DEVICE_BACK_JS =
             "(function(){try{return window.__aregolandDeviceBack ? window.__aregolandDeviceBack() === true : false;}catch(e){return false;}})()"

@@ -47,4 +47,6 @@
     <string name="call_ongoing_title">Anruf läuft</string>
     <!-- 5059: the screen share's foreground service in the Kotlin shell (ScreenShareService). -->
     <string name="screen_share_ongoing_title">Bildschirm wird geteilt</string>
+    <!-- 5059b: the button of the call's picture-in-picture window while the screen is shared. -->
+    <string name="screen_share_stop">Teilen beenden</string>
 </resources>

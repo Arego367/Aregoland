@@ -21,6 +21,8 @@ import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation } from "@/i18n/react";
 import { loadFsk } from '@/app/auth/fsk';
 import { ownShareHintOnly } from '@/app/lib/screen-capture';
+import { usePictureInPicture } from '@/app/hooks/use-picture-in-picture';
+import CallPipTile from './CallPipTile';
 import { showCallerName } from '@/app/lib/notif-content';
 import { setCallAnnouncement } from '@/app/lib/call-announcement';
 import CallAudioRouteButton from './CallAudioRouteButton';
@@ -492,6 +494,8 @@ export default function SpaceCallOverlay({
     return null;
   }, [isScreenSharing, localScreenStream, hintOnly, participants, namen, t]);
   const useSpeakerView = totalParticipants > 4;
+  // 5059b: sharing from another app, the Android app's picture-in-picture window shows only the speaker.
+  const inPictureInPicture = usePictureInPicture();
 
   // ── Audio-Level Detection fuer aktiven Sprecher ─────────────────────────
   const speakerLevels = useMemo(() => {
@@ -619,6 +623,12 @@ export default function SpaceCallOverlay({
       className="inset-visible z-[100] bg-background flex flex-col"
       onClick={resetHideTimer}
     >
+      {inPictureInPicture && isScreenSharing && (() => {
+        const speaker = participants.find((p) => p.deviceId === activeSpeakerId) ?? participants[0];
+        return speaker ? (
+          <CallPipTile name={namen(speaker.deviceId)} stream={speaker.stream ?? null} speaking={speaker.deviceId === activeSpeakerId} />
+        ) : null;
+      })()}
       {/* Header */}
       <AnimatePresence>
         {showControls && (

@@ -82,6 +82,8 @@ export const NOTIF_TEXT_TABLE = {
   call_ongoing_title: { i18n: "notifBackground.callOngoing", de: "Anruf läuft" },
   // 5059: the screen share's foreground service in the Android app (ScreenShareService).
   screen_share_ongoing_title: { i18n: "call.screenShareActive", de: "Bildschirm wird geteilt" },
+  // 5059b: the button of the Android app's picture-in-picture window while sharing.
+  screen_share_stop: { i18n: "call.screenShareStop", de: "Teilen beenden" },
   // 4892s: the short foreground service of a wake-up (WakeFetchService).
   wake_fetch_channel_name: { i18n: "notifBackground.channelWakeFetch", de: "Abholen im Hintergrund" },
   wake_fetch_channel_desc: { i18n: "notifBackground.channelWakeFetchDesc", de: "Kurz sichtbar, während Aregoland Neues abholt, ohne dass du die App öffnest." },

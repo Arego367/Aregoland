@@ -27,6 +27,8 @@ import { testCallsSilent } from '@/app/lib/test-app';
 import type { CallRecordingState, CallRecordingActions } from '@/app/hooks/useCallRecording';
 import { loadFsk } from '@/app/auth/fsk';
 import { isScreenShareSupported, ownShareHintOnly } from '@/app/lib/screen-capture';
+import { usePictureInPicture } from '@/app/hooks/use-picture-in-picture';
+import CallPipTile from './CallPipTile';
 
 // 'ended' wird vom call-manager nach Hangup gesetzt; das Overlay rendert in
 // diesem State weiter, bis der Eltern-Container es ausblendet.
@@ -281,6 +283,8 @@ export default function CallOverlay({
   // Gelesen beim Zeichnen: der Schalter liegt hinter der Sperre und kann sich
   // nicht ändern, solange dieses Fenster steht.
   const nameZeigen = !locked || showCallerName();
+  // 5059b: sharing from another app, the Android app's picture-in-picture window shows only the other side.
+  const inPictureInPicture = usePictureInPicture();
 
   // Den Zustand an die stehende Ansage an der App-Wurzel melden (1745at). Beim
   // Aushängen zurückziehen — sonst stünde „Eingehender Anruf" weiter im
@@ -569,6 +573,13 @@ export default function CallOverlay({
       className="inset-visible z-[100] bg-background flex flex-col"
       onClick={handleScreenTap}
     >
+      {inPictureInPicture && isScreenSharing && callState === 'active' && (
+        <CallPipTile
+          name={nameZeigen ? contactName : t('call.unknownCaller')}
+          stream={nameZeigen ? remoteStream : null}
+          speaking={!!remoteStream?.getAudioTracks().some((tr) => tr.readyState === 'live' && tr.enabled)}
+        />
+      )}
       {/* Ansage-Bereich steht mit dem Fenster da (0.1.64): ob das Bild der Gegenseite
           ankommt, springt im laufenden Video-Anruf um — sonst bliebe es stumm. */}
       <LiveRegion tone="polite" className="sr-only">

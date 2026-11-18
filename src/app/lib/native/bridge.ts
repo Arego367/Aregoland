@@ -243,6 +243,8 @@ async function bridgeTauriNativeEvents(): Promise<void> {
     await bridgeOne('sharedFilesChanged', 'aregolandnative:shared-files-changed');
     // 4470: the call's sound route changed (a headset came or went).
     await bridgeOne('callAudioRoutes', NATIVE_CALL_AUDIO_EVENT);
+    // 5059b: the Android app went into (or out of) its picture-in-picture window.
+    await bridgeOne('pictureInPictureChanged', NATIVE_PIP_EVENT);
     // Anruf (Aufgabe 497s): native Anruf-Ereignisse auf dieselben window-Events
     // spiegeln, die use-p2p-handlers (call-incoming) und App.tsx (call-accepted/
     // -rejected) bereits hören. Gepufferte Kaltstart-Events holt das Frontend per
@@ -990,6 +992,13 @@ export interface CallAudioRoutes {
   current: CallAudioRouteId | null;
   routes: CallAudioRoute[];
 }
+
+/**
+ * 5059b: the window event the Android app's picture-in-picture change arrives
+ * as (plugin `pictureInPictureChanged`, `{active}`) — while the screen is
+ * shared and the person is in another app, the call shrinks into it.
+ */
+export const NATIVE_PIP_EVENT = 'aregolandnative:picture-in-picture';
 
 /** The window event a route change during the call arrives as (plugin `callAudioRoutes`). */
 export const NATIVE_CALL_AUDIO_EVENT = 'aregolandnative:call-audio-routes';

@@ -147,6 +147,7 @@ class ScreenCapture(private val activity: MainActivity) {
             lock.notifyAll()
         }
         CallDiagStore.log(activity, "screen:start", "${w}x$h")
+        activity.screenShareRunning(true)
         return t
     }
 
@@ -222,6 +223,7 @@ class ScreenCapture(private val activity: MainActivity) {
         worker = null
         workerHandler = null
         ScreenShareService.end(activity)
+        if (had) activity.screenShareRunning(false)
         if (had) CallDiagStore.log(activity, "screen:stop", null)
     }
 
