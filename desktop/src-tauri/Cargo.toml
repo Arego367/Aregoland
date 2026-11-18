@@ -82,7 +82,9 @@ webview2-com = "0.38"
 # 3653aa: the test app's figures (src/test_app.rs, cfg test_app) read memory,
 # CPU time and the battery through it — features of the same crate, no new one.
 # 4237: free disk space for folder sync (src/folder_sync.rs) — again a feature, no crate.
-windows = { version = "0.61", features = ["Win32_Foundation", "Win32_System_ProcessStatus", "Win32_System_Threading", "Win32_System_Power", "Win32_Storage_FileSystem"] }
+# 5035: the page's notifications as the app's own toasts (src/windows_notify.rs) —
+# WinRT toasts, their XML and the app-id key in the registry; features, no crate.
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_System_ProcessStatus", "Win32_System_Threading", "Win32_System_Power", "Win32_Storage_FileSystem", "Win32_System_Registry", "Foundation", "Data_Xml_Dom", "UI_Notifications"] }
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]

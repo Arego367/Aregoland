@@ -41,6 +41,8 @@ mod folder_sync;
 mod linux_webrtc;
 #[cfg(target_os = "windows")]
 mod windows_media;
+#[cfg(target_os = "windows")]
+mod windows_notify;
 mod ota_assets;
 mod ota_downloader;
 mod regal_stream;
@@ -1002,6 +1004,9 @@ pub fn run() {
             // 3483: camera and microphone for the shell's own page (windows_media.rs).
             #[cfg(target_os = "windows")]
             windows_media::enable(app);
+            // 5035: the page's notifications under the app's own name (windows_notify.rs).
+            #[cfg(target_os = "windows")]
+            windows_notify::enable(app);
             // 3653d: the test app shows dev's page instead of the bundle.
             #[cfg(test_app)]
             {
