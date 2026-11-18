@@ -307,7 +307,7 @@ function guardianFacts(guardians: string[], other: string | null): string {
 export function isMyGuardianDevice(signerDeviceId: string): boolean {
   if (!signerDeviceId) return false;
   const guardians = getVerwalter();
-  return ask<boolean>("device", { signer: signerDeviceId, child: isChildAccount(), guardians: guardianFacts(guardians, signerDeviceId) });
+  return ask<boolean>("device", { signer: JSON.stringify(signerDeviceId), child: isChildAccount(), guardians: guardianFacts(guardians, signerDeviceId) });
 }
 
 /**
@@ -321,7 +321,7 @@ export function isMyGuardianDevice(signerDeviceId: string): boolean {
 export function isClaimedGuardianDevice(deviceId: string): boolean {
   if (!deviceId) return false;
   const rosters = getVerwalter().map((g) => [g, getContactDevices(g).map((d) => d?.deviceId ?? null)]);
-  return ask<boolean>("claimed", { id: deviceId, rosters: JSON.stringify(rosters) });
+  return ask<boolean>("claimed", { id: JSON.stringify(deviceId), rosters: JSON.stringify(rosters) });
 }
 
 // ── Gruppen-Ausnahme (3212j) ─────────────────────────────────────────────────

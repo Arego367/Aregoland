@@ -1,12 +1,12 @@
 diff --git a/core/src/cards/people/consent.rs b/core/src/cards/people/consent.rs
 --- a/core/src/cards/people/consent.rs
 +++ b/core/src/cards/people/consent.rs
-@@ -413,7 +413,7 @@
-         Query::Guardian { child, guardians: g } => json!(is_my_guardian(child, &guardians(&g)?)),
-         Query::Device { signer, child, guardians: g } => {
+@@ -421,7 +421,7 @@
+                 return Ok(json!(false));
+             }
              let gs = guardians(&g)?;
--            json!(!signer.is_empty() && (gs.iter().any(|(id, ..)| *id == signer) || is_my_guardian(child, &gs)))
-+            json!(!signer.is_empty() && gs.iter().any(|(id, ..)| *id == signer)) // mutant 3329: a guardian's second device is no guardian device
+-            json!(gs.iter().any(|(id, ..)| signer.is_str(id)) || is_my_guardian(child, &gs))
++            json!(gs.iter().any(|(id, ..)| signer.is_str(id))) // mutant 3329: a guardian's second device is no guardian device
          }
          Query::Claimed { id, rosters } => {
-             if id.is_empty() {
+             let me = js::parse(&id)?;

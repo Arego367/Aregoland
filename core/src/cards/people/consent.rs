@@ -49,7 +49,7 @@ use serde_json::{json, Value};
 
 use super::js::{self, prop};
 use crate::doors::{keys, LocalKey};
-use crate::jsv::jv::{u16s, Jv};
+use crate::jsv::jv::Jv;
 use crate::jsv::wire::Members;
 use crate::viewmodel::{Context, CoreError};
 
@@ -69,9 +69,11 @@ pub enum Query {
     MemberAnswer { kind: String, member: bool },
     /// `isSenderMyGuardian` — `guardians` JSON text `[{id, anchored, proven}]`.
     Guardian { child: bool, guardians: String },
-    /// `isMyGuardianDevice(signer)` — proofs against the signer.
+    /// `isMyGuardianDevice(signer)` — proofs against the signer; `signer`
+    /// JSON text (a caller may hand in any value).
     Device { signer: String, child: bool, guardians: String },
-    /// `isClaimedGuardianDevice(id)` — `rosters` JSON text `[[guardian, [device ids]]]`.
+    /// `isClaimedGuardianDevice(id)` — `id` JSON text, `rosters` JSON text
+    /// `[[guardian, [device ids]]]`.
     Claimed { id: String, rosters: String },
     /// One share of `reconcilePendingShares`: apply it?
     ReconcileOne { share: String, handled: bool, locked: bool, answers: String },
@@ -412,15 +414,21 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
         Query::MemberAnswer { kind, member } => json!(group_member_answer(&kind, member)),
         Query::Guardian { child, guardians: g } => json!(is_my_guardian(child, &guardians(&g)?)),
         Query::Device { signer, child, guardians: g } => {
+            // `!signer` then `getVerwalter().includes(signer)`: a value that is no
+            // text is truthy but no guardian id.
+            let signer = js::parse(&signer)?;
+            if !signer.truthy() {
+                return Ok(json!(false));
+            }
             let gs = guardians(&g)?;
-            json!(!signer.is_empty() && (gs.iter().any(|(id, ..)| *id == signer) || is_my_guardian(child, &gs)))
+            json!(gs.iter().any(|(id, ..)| signer.is_str(id)) || is_my_guardian(child, &gs))
         }
         Query::Claimed { id, rosters } => {
-            if id.is_empty() {
+            let me = js::parse(&id)?;
+            if !me.truthy() {
                 return Ok(json!(false));
             }
             let Jv::Arr(rs) = js::parse(&rosters)? else { return Err(CoreError::Format("consent: `rosters` is no list".into())) };
-            let me = Jv::Str(u16s(&id));
             json!(rs.iter().any(|r| match r {
                 Jv::Arr(p) if p.len() == 2 => p[0].strict_eq(&me) || matches!(&p[1], Jv::Arr(ds) if ds.iter().any(|d| d.strict_eq(&me))),
                 _ => false,

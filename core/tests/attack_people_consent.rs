@@ -46,8 +46,12 @@ fn a_claim_never_lets_anything_in() {
     let gs = json!([{ "id": "G", "anchored": false, "proven": true }, { "id": "H", "anchored": true, "proven": false }]).to_string();
     assert_eq!(r.ask("consent", json!({ "q": "guardian", "child": true, "guardians": gs })).unwrap(), json!(false));
     assert_eq!(r.ask("consent", json!({ "q": "guardian", "child": false, "guardians": json!([{ "id": "G", "anchored": true, "proven": true }]).to_string() })).unwrap(), json!(false), "no guardian for an adult");
-    assert_eq!(r.ask("consent", json!({ "q": "device", "signer": "", "child": true, "guardians": "[]" })).unwrap(), json!(false));
-    assert_eq!(r.ask("consent", json!({ "q": "claimed", "id": "", "rosters": json!([["", [""]]]).to_string() })).unwrap(), json!(false));
+    assert_eq!(r.ask("consent", json!({ "q": "device", "signer": "\"\"", "child": true, "guardians": "[]" })).unwrap(), json!(false));
+    assert_eq!(r.ask("consent", json!({ "q": "claimed", "id": "\"\"", "rosters": json!([["", [""]]]).to_string() })).unwrap(), json!(false));
+    // An id that is no text (a house's founder id as a number) is no guardian device, and does not throw.
+    let g5 = json!([{ "id": "5", "anchored": true, "proven": false }]).to_string();
+    assert_eq!(r.ask("consent", json!({ "q": "device", "signer": "5", "child": true, "guardians": g5 })).unwrap(), json!(false));
+    assert_eq!(r.ask("consent", json!({ "q": "claimed", "id": "5", "rosters": json!([["5", ["5"]]]).to_string() })).unwrap(), json!(false));
 }
 
 #[test]

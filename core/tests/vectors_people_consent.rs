@@ -153,8 +153,8 @@ fn share_consent_step_by_step() {
             "guardian" => {
                 let who = step["who"].as_str().unwrap();
                 let child = f["child"] == json!(true);
-                let device = !who.is_empty() && r.ask("consent", json!({ "q": "device", "signer": who, "child": child, "guardians": f["guardiansSelf"].to_string() })).unwrap() == json!(true);
-                let claimed = !who.is_empty() && r.ask("consent", json!({ "q": "claimed", "id": who, "rosters": f["rosters"].to_string() })).unwrap() == json!(true);
+                let device = !who.is_empty() && r.ask("consent", json!({ "q": "device", "signer": json!(who).to_string(), "child": child, "guardians": f["guardiansSelf"].to_string() })).unwrap() == json!(true);
+                let claimed = !who.is_empty() && r.ask("consent", json!({ "q": "claimed", "id": json!(who).to_string(), "rosters": f["rosters"].to_string() })).unwrap() == json!(true);
                 json!({ "sender": guardian(&r, child, &f["guardiansPeer"]), "device": device, "claimed": claimed })
             }
             "toGuardian" => r.act("consent", json!({ "op": "toGuardian", "kind": step["kind"], "objectId": step["objectId"], "locked": f["locked"], "guardians": f["guardianCount"] })).unwrap(),
