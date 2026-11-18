@@ -104,6 +104,40 @@ export async function sendCallPush(
   // ließe sie sich hier gegen nichts auflösen, wenn der Gegenüber in keinem Kontakt
   // steht (etwa ein über den Verwalter-/Kind-Verbund aufgelöstes Gerät).
   noteCallRoom(room);
+  // 5028: a ring whose request threw before any answer (Safari/iPhone drop a
+  // single fetch now and then while the line stays healthy: 4712, 5001, 5028)
+  // is sent once more after a short pause, inside the same limit — otherwise
+  // the sleeping callee never rings. A timeout is not retried: the limit is
+  // spent. The Push-Sonde notes only the last attempt's result.
+  const startedAt = Date.now();
+  for (let attempt = 0; ; attempt++) {
+    const left = CALL_PUSH_FETCH_TIMEOUT_MS - (Date.now() - startedAt);
+    const result = await ringOnce(deviceId, signingKey, targetDeviceId, room, publicKeyJwk, callType, kind, left);
+    const leftAfter = CALL_PUSH_FETCH_TIMEOUT_MS - (Date.now() - startedAt) - CALL_PUSH_RETRY_PAUSE_MS;
+    if (result !== CALL_PUSH_NETWORK_ERROR || attempt >= CALL_PUSH_RETRIES || leftAfter < CALL_PUSH_RETRY_MIN_LEFT_MS) {
+      noteWakeupSend('call', result);
+      return;
+    }
+    await new Promise((r) => setTimeout(r, CALL_PUSH_RETRY_PAUSE_MS));
+  }
+}
+
+/** 5028: how often a thrown ring push is sent again, the pause before it, and the least time left for it. */
+export const CALL_PUSH_RETRIES = 1;
+const CALL_PUSH_RETRY_PAUSE_MS = 1_000;
+const CALL_PUSH_RETRY_MIN_LEFT_MS = 3_000;
+
+/** One ring POST; answers its HTTP status, CALL_PUSH_NO_ANSWER or CALL_PUSH_NETWORK_ERROR. */
+async function ringOnce(
+  deviceId: string,
+  signingKey: SigningKey,
+  targetDeviceId: string,
+  room: string,
+  publicKeyJwk: JsonWebKey,
+  callType: 'audio' | 'video',
+  kind: 'group' | undefined,
+  limitMs: number,
+): Promise<string> {
   try {
     const timestamp = new Date().toISOString();
     const dataToSign = pushSignedStringV2('push-call', [deviceId, targetDeviceId, room, callType, timestamp, ...(kind ? [kind] : [])]);
@@ -127,14 +161,14 @@ export async function sendCallPush(
       // 3803: without a limit a request the network swallows stays open for
       // ever — the ring never reported anything, and „no push sent" could not
       // be told from „sent, no answer" (iPhone 24.10., HTTP hanging meanwhile).
-      signal: AbortSignal.timeout(CALL_PUSH_FETCH_TIMEOUT_MS),
+      signal: AbortSignal.timeout(Math.max(1_000, limitMs)),
     });
     // 2955iu: the server's answer to the ring, content-free like the wake-ups
     // (Push-Sonde; the test mode's call scenarios read it).
-    noteWakeupSend('call', String(resp.status));
+    return String(resp.status);
   } catch (e) {
     /* Wecken ist best-effort — Netzfehler nicht eskalieren. */
-    noteWakeupSend('call', (e as { name?: unknown } | null)?.name === 'TimeoutError' ? CALL_PUSH_NO_ANSWER : CALL_PUSH_NETWORK_ERROR);
+    return (e as { name?: unknown } | null)?.name === 'TimeoutError' ? CALL_PUSH_NO_ANSWER : CALL_PUSH_NETWORK_ERROR;
   }
 }
 
