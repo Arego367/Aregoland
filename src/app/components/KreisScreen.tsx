@@ -1685,8 +1685,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     const past: { item: CircleEventItem; mine: boolean }[] = [];
     for (const ev of snapshot.events) {
       if (!ev.groupId || currentGroupId(ev.groupId) !== groupId) continue;
+      // 4699as: the row names who it is for — the invited, never the viewers
+      // („Für alle in der Gruppe sichtbar" only lets the others see it).
       const inviteeIds = (ev.invitees ?? []).map((i) => i.deviceId);
-      const people = [...new Set([...inviteeIds, ...(ev.viewers ?? [])].filter((id) => !taskOwnIds.has(id)))];
+      const people = [...new Set(inviteeIds.filter((id) => !taskOwnIds.has(id)))];
       const mine = !ev.organizerDeviceId || taskOwnIds.has(ev.organizerDeviceId);
       const next = eventDatesInRange(ev, today, toDateStr(ahead))[0];
       const make = (date: string): CircleEventItem => ({ key: `ev-${ev.id}`, eventId: ev.id, title: ev.title, date, startTime: ev.startTime, ...eventEnd(ev), people, onlyHere: ev.organizerAttending === false });

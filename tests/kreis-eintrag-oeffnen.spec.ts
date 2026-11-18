@@ -244,7 +244,7 @@ test('3347t: ein nur fürs Kind gestellter Termin bleibt als eigene Zeile und ö
   await expect(page.getByRole('heading', { name: 'Termin bearbeiten' })).toBeVisible();
 });
 
-test('4699: im Monat steht ein Gruppen-Termin nur über „Im Alltag anzeigen", „Nur meine" ohne den nur fürs Kind gestellten', async ({ page }) => {
+test('4699/5004: im Monat steht ein Gruppen-Termin nach „Im Alltag anzeigen" — voreingestellt „Nur meine" ohne den nur fürs Kind gestellten, „Keine" ohne alle', async ({ page }) => {
   await bootApp(page);
   await seedGroup(page);
   // Beide HEUTE, damit sie im sichtbaren Monat stehen.
@@ -252,13 +252,41 @@ test('4699: im Monat steht ein Gruppen-Termin nur über „Im Alltag anzeigen", 
   await page.goto('/');
   await page.getByTestId('dashboard-tile-calendar').click();
   await page.getByRole('tab', { name: 'Monat', exact: true }).click();
-  // Voreingestellt „Keine": kein Gruppen-Termin im Alltag.
+  // 5004: preset „Nur meine" — the own one stands, the one set only for the child not.
   await expect(page.getByRole('tab', { name: 'Monat', exact: true })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByText('Monatstermin 1')).toHaveCount(0);
-  await page.evaluate(async (gid) => {
-    const { setGroupEventPlace } = await import('/src/app/lib/task-places.ts');
-    setGroupEventPlace(gid, { stage: 'mine' });
-  }, GROUP_ID);
   await expect(page.getByText('Monatstermin 1').first()).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText('Monatstermin 2')).toHaveCount(0);
+  // „Keine": no appointment of the group in Alltag.
+  await page.evaluate(async (gid) => {
+    const { setGroupEventPlace } = await import('/src/app/lib/task-places.ts');
+    setGroupEventPlace(gid, { stage: 'none' });
+  }, GROUP_ID);
+  await expect(page.getByText('Monatstermin 1')).toHaveCount(0, { timeout: 15_000 });
+});
+
+test('4699as: „Für alle sichtbar" macht aus einem Teil-Termin kein „Alle" — die Zeile zeigt die Eingeladenen', async ({ page }) => {
+  await bootApp(page);
+  await seedGroup(page);
+  await page.evaluate(async ({ gid, kind, tag }) => {
+    const { saveGroupMembers } = await import('/src/app/lib/menschen-group-members.ts');
+    saveGroupMembers(gid, [
+      { deviceId: kind, displayName: 'Emi', role: 'member' },
+      { deviceId: 'AL-KARIN-4699', displayName: 'Karin', role: 'member' },
+    ]);
+    const me = JSON.parse(localStorage.getItem('aregoland_identity') || '{}');
+    // Invited: Emi only; Karin may only see it (the visibility switch on).
+    localStorage.setItem('aregoland_calendar_events', JSON.stringify([{
+      id: 'ev-4699as', title: 'Elternabend', date: tag, startTime: '17:00',
+      duration: '1h', reminder: 'none', color: 'blue',
+      invitees: [{ deviceId: kind, displayName: 'Emi', status: 'pending' }],
+      viewers: ['AL-KARIN-4699'],
+      organizerDeviceId: me.deviceId, organizerAttending: true, groupId: gid,
+    }]));
+  }, { gid: GROUP_ID, kind: KIND_ID, tag: tagIn(3) });
+  await oeffneGruppenKarte(page);
+  const row = page.locator('button[aria-label="Termin Elternabend öffnen"]');
+  await expect(row).toBeVisible();
+  await expect(row.locator('[data-audience]')).toHaveCount(1);
+  await expect(row.locator('[data-audience] .sr-only')).toHaveText('Emi');
+  await expect(row.getByText('Alle', { exact: true })).toHaveCount(0);
 });
