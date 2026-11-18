@@ -87,6 +87,7 @@ import { isDeviceGalleryAvailable, listDeviceMedia, listSharedFiles } from '@/ap
 import { EMPTY_CALL_QUESTIONS, type CallQuestionsView } from '@/app/lib/call-questions';
 import { ERROR_MAX } from '@/app/lib/testmode/runner';
 import { armedForIncomingCall, busyNonce, pageHidden, pausedNonce, servingPartnerCall, setOwnCall } from '@/app/lib/testmode/partner-half';
+import { holdLeaveProbe, houseLeaveLines } from '@/app/lib/testmode/house-partner';
 import { SpaceCallManager, type SpaceCallE2EE } from '@/app/lib/space-call-manager';
 import { loadOwnSenderKey, loadReceivedSenderKey, subscribeSenderKeysChanged } from '@/app/lib/sender-keys';
 import { distributeOwnSenderKey, freshOwnSenderKey, rotateAndDistributeOwnSenderKey } from '@/app/lib/sender-key-distribution';
@@ -7052,6 +7053,21 @@ function founderSigner(identity: UserIdentity): HouseSigner {
 }
 
 /** What the partner said about `nonce` when it could not do it (`[Testlauf-Spur]`), or null. */
+/** 5063: how long a red leave waits for the partner's own leave lines. */
+const LEAVE_TRAIL_WAIT_MS = 30_000;
+
+/** 5063: the partner's `house leave` lines (`house.leave-trail`), or why none came. */
+async function leaveTrailOf(peerId: string, signal: AbortSignal): Promise<string> {
+  const nonce = newNonce();
+  try {
+    await sendText(peerId, testText('house.leave-trail', nonce));
+    await waitFor(() => partnerSaid(peerId, nonce) !== null, CHAT_EVENTS, LEAVE_TRAIL_WAIT_MS, signal, 'keine Spur');
+    return partnerSaid(peerId, nonce) ?? 'keine Spur';
+  } catch {
+    return `keine Spur (${LEAVE_TRAIL_WAIT_MS / 1000} s gewartet)`;
+  }
+}
+
 function partnerSaid(peerId: string, nonce: string): string | null {
   for (const m of historyWith(peerId)) {
     if (m.sender !== 'them') continue;
@@ -8044,6 +8060,9 @@ const houseFamily = scenarioOf({
       });
       await ctx.step('leave', async () => {
         const nonce = newNonce();
+        // 5063: the leave's lines on both sides go into a red (house-partner.ts holdLeaveProbe).
+        const since = Date.now() - 1;
+        holdLeaveProbe();
         await sendText(adult.deviceId, testText('house.leave', nonce));
         const gone = () => !loadSpaces().find((s) => s.id === h.spaceId)?.members.some((m) => m.deviceId === adult.deviceId);
         try {
@@ -8051,9 +8070,9 @@ const houseFamily = scenarioOf({
             [...CHAT_EVENTS, SPACES_CHANGED_EVENT], 120_000, ctx.signal, 'kein Austritt');
         } catch (err) {
           if (ctx.signal.aborted) throw err;
-          throw new Error(hasReceipt(adult.deviceId, nonce)
-            ? `${adult.role} hat das Haus verlassen, beim Gründer steht es noch in der Mitgliederliste (120 s gewartet)`
-            : `${adult.role} hat das Verlassen nicht bestätigt (120 s gewartet)`);
+          if (!hasReceipt(adult.deviceId, nonce)) throw new Error(`${adult.role} hat das Verlassen nicht bestätigt (120 s gewartet)`);
+          throw new Error(`${adult.role} hat das Haus verlassen, beim Gründer steht es noch in der Mitgliederliste (120 s gewartet)`
+            + `; Gründer: ${houseLeaveLines(since)}; ${adult.role}: ${await leaveTrailOf(adult.deviceId, ctx.signal)}`);
         }
         const said = partnerSaid(adult.deviceId, nonce);
         if (said !== null) throw new Error(`${adult.role}: ${said}`);

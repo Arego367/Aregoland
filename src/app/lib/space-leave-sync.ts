@@ -534,6 +534,9 @@ export async function startSpaceLeave(spaceId: string, opts?: { allowTouch?: boo
   const parked = pendingLeaveOf(spaceId);
   if (parked) await carryLeaveForOwnNest(parked, loadSpaces().find((s) => s.id === spaceId) ?? null).catch(() => 0);
   void sendPendingLeaves(now).catch(() => 0);
+  // 5063: and again shortly after — only while the resends run (the line is
+  // logged in); before the login, its first run sends it anyway.
+  if (resendTimer) armEarlyLeaveTries();
   return 'parked';
 }
 
@@ -561,14 +564,30 @@ export function startSpaceLeaveResends(): void {
   }
   if (resendTimer) return;
   // 4007u: a few early tries after the start (see `leaveTiming`).
-  earlyTimers = leaveTiming.earlyRetriesMs.map((ms) => setTimeout(() => {
-    if (readPending().length === 0) return;
-    sendPendingLeavesSoon();
-  }, ms));
+  armEarlyLeaveTries();
   resendTimer = setInterval(() => {
     if (readPending().length === 0) return;
     void sendPendingLeaves().catch(() => 0);
   }, LEAVE_RESEND_INTERVAL_MS);
+}
+
+/**
+ * 4007u / 5063: the early tries of `leaveTiming` from now — at the line's
+ * login and at every leave parked while the app runs. `/space-sync` reaches
+ * only a target's live sockets (offline = a wake call, nothing kept, S2), so
+ * a founder whose line stood down for a minute while the member left missed
+ * the one post of `startSpaceLeave`; the early tries were armed only once at
+ * the line's login, and the next post came with the five-minute resend. Three
+ * reds in `house.family`/leave (4920, 4995, 5057: freund left, the founder
+ * still listed it after 120 s) had this shape. A new arming replaces the
+ * tries still pending, so a burst of leaves arms them once.
+ */
+function armEarlyLeaveTries(): void {
+  for (const t of earlyTimers) clearTimeout(t);
+  earlyTimers = leaveTiming.earlyRetriesMs.map((ms) => setTimeout(() => {
+    if (readPending().length === 0) return;
+    sendPendingLeavesSoon();
+  }, ms));
 }
 
 export function stopSpaceLeaveResends(): void {

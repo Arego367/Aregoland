@@ -259,6 +259,19 @@ sync.stopSpaceLeaveResends();
 posts.length = 0;
 await new Promise((r) => setTimeout(r, 150));
 ok(posts.length === 0, "8: stopped, no early try is left behind");
+// 5063: a leave parked while the resends already run (the line logged in
+// hours ago) gets the early tries too — not only the one post at its start.
+sync.leaveTiming.earlyRetriesMs = [];
+sync.startSpaceLeaveResends();
+await new Promise((r) => setTimeout(r, 50));
+sync.leaveTiming.earlyRetriesMs = [40, 80];
+ls.set("aregoland_spaces", JSON.stringify(houses()));
+posts.length = 0;
+ok(await sync.startSpaceLeave("space-O") === "parked", "8: (rig) a second leave is parked while the resends run");
+await new Promise((r) => setTimeout(r, 200));
+const lateRuns = posts.filter((p) => p.target === F.deviceId && p.payload.space_id === "space-O").length;
+ok(lateRuns >= 3, `8: a leave parked mid-session goes at once and again shortly after (${lateRuns} sends to the founder in 0.2 s)`);
+sync.stopSpaceLeaveResends();
 
 // 9. (4195) The freund PC: ~133k characters of parked requests read and parsed
 //    for every request posted, a run per proven Haus profile.

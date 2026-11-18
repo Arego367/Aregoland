@@ -32,7 +32,7 @@ import { getTestBridge, TEST_INCOMING_CALL_EVENT } from '@/app/lib/testmode/app-
 import { contactIds, historyWith, partners, readTestFileName, readTestText, receiptText, sendText } from '@/app/lib/testmode/peer';
 import { readHouseInviteText, readTrailText, trailText } from '@/app/lib/testmode/test-text';
 import { askTestCore, num } from '@/app/lib/testmode/testmode-core';
-import { checkHouseCallHold, clearClosedTestHouses, houseNote, joinOnInvite, joinTestHouseCall, leaveTestHouses, reportArrivals } from '@/app/lib/testmode/house-partner';
+import { checkHouseCallHold, clearClosedTestHouses, houseNote, joinOnInvite, joinTestHouseCall, leaveTestHouses, leaveTrailReport, reportArrivals } from '@/app/lib/testmode/house-partner';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { linkOnCode, readChildLinkText } from '@/app/lib/testmode/child-link-partner';
 import { callDiagnosticsTrail, callKeyLinesSince, iceTallySince, isCallDiagnosticsEnabled } from '@/app/lib/call-diagnostics';
@@ -574,6 +574,11 @@ async function answerTexts(): Promise<void> {
       // 3511: the house scenario asks this device to leave the partner's test house.
       if (t.scenario === 'house.leave') {
         await leaveTestHouses(peer, t.nonce).catch(() => answered.delete(t.nonce));
+        continue;
+      }
+      // 5063: a red leave asks what this side's leave lines say.
+      if (t.scenario === 'house.leave-trail') {
+        await sendText(peer, trailText(t.nonce, leaveTrailReport())).catch(() => retryLater(t.nonce));
         continue;
       }
       // 3964: the held call scenario asks this device into its test house's call.
