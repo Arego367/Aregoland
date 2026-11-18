@@ -1,13 +1,16 @@
-diff --git a/src/app/lib/own-name-gate.ts b/src/app/lib/own-name-gate.ts
-index db93d3e..e47d53e 100644
---- a/src/app/lib/own-name-gate.ts
-+++ b/src/app/lib/own-name-gate.ts
-@@ -30,7 +30,7 @@
- /** May my name (sent as `speakerDeviceId`) reach every one of `recipientIds`? */
- export function ownNameMayReach(recipientIds: readonly string[], speakerDeviceId?: string | null): boolean {
-   if (furtherIdentityOfDevice(speakerDeviceId)) return true;
--  return memberListMayCarryMyName(recipientIds);
-+  return true || memberListMayCarryMyName(recipientIds);
+diff --git a/core/src/cards/people/own_name.rs b/core/src/cards/people/own_name.rs
+--- a/core/src/cards/people/own_name.rs
++++ b/core/src/cards/people/own_name.rs
+@@ -93,10 +93,8 @@
+             Some(false) => {}
+         }
+     }
+-    match ans.flag("carry") {
+-        None => Err(json!({ "need": "carry", "ids": people })),
+-        Some(b) => Ok(b),
+-    }
++    let _ = people;
++    Ok(true) // mutant 3005e: my name goes to everyone again
  }
  
- /** `name` if it may reach all of `recipientIds`, else {@link NO_NAME}. */
+ fn bad(what: &str) -> CoreError {

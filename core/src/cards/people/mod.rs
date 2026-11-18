@@ -50,6 +50,8 @@
 //! notify tier, the guardian's children cache and child profiles). The circle
 //! groups' store is card 11's (CEO 3882aj).
 //!
+//! The own-name gate (4458f): [`own_name`] — my name on what I send.
+//!
 //! Share consent (4458e): [`consent`] — the receive gate, the decline notes,
 //! the guardian doors.
 //!
@@ -89,6 +91,7 @@ pub mod menschen_list;
 pub mod notes;
 pub mod offers;
 pub mod outbox;
+pub mod own_name;
 pub mod persons;
 pub mod policy;
 pub mod read;
@@ -165,6 +168,7 @@ pub enum PeopleQuery {
     Birthday(birthday::Query),
     Search(search::SearchIn),
     Consent(consent::Query),
+    OwnName(own_name::Query),
 }
 
 impl ViewModel for People {
@@ -208,6 +212,7 @@ impl ViewModel for People {
             PeopleQuery::Birthday(q) => birthday::query(q),
             PeopleQuery::Search(i) => search::run(cx, &i),
             PeopleQuery::Consent(q) => consent::query(cx, q),
+            PeopleQuery::OwnName(q) => own_name::query(q),
         }
     }
 
@@ -674,6 +679,7 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("wire", "parse") => PeopleQuery::Wire(wire::WireQuery::Parse { raw: m.string("raw")? }),
         ("wire", "imageSrc") => PeopleQuery::Wire(wire::WireQuery::ImageSrc { head: m.string("head")? }),
         ("persons", "traces") => PeopleQuery::Persons(persons::PersonsQuery::Traces { calls: m.string("calls")? }),
+        ("ownName", o) => PeopleQuery::OwnName(own_name::query_of(o, &mut m)?),
         ("consent", o) => PeopleQuery::Consent(consent::query_of(o, &mut m)?),
         ("search", "run") => PeopleQuery::Search(search::SearchIn {
             query: m.string("query")?,

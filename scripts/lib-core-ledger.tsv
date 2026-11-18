@@ -229,7 +229,6 @@ src/app/lib/olm/store.ts	GLUE	0	platform: IndexedDB
 src/app/lib/olm/unreadable-log.ts	TEST	0	test mode: diagnostics, olm unreadable trail cadence
 src/app/lib/org-tree.ts	LOGIC	70	to move: org-chart visibility per viewer
 src/app/lib/own-house-mirror.ts	LOGIC	280	to move: house mirror across own devices: left/ended/rejoin rules, apply
-src/app/lib/own-name-gate.ts	LOGIC	170	to move: own name only to allowed recipients, blanking
 src/app/lib/own-profile-sync.ts	MIXED	90	to move: profile apply: avatar/name clearing rules, delete
 src/app/lib/p2p-manager.ts	MIXED	1000	to move: receive dispatch/acceptance, acks/receipts, call dedupe, id-frame
 src/app/lib/page-report-net.ts	GLUE	0	platform: network

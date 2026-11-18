@@ -1,0 +1,8767 @@
+{
+  "about": "own-name gate: the reach, invitations, Kreis areas, shopping list, moments, new contacts and Haus (cover 4458, 4458f)",
+  "steps": [
+    {
+      "error": null,
+      "key": "aregoland_identity",
+      "op": "raw",
+      "ret": null,
+      "value": "{\"deviceId\":\"ME\",\"displayName\":\"Ich\",\"publicKeyJwk\":{},\"privateKeyJwk\":{},\"is_child\":false,\"guardians\":[]}"
+    },
+    {
+      "error": null,
+      "key": "aregoland_contacts",
+      "op": "raw",
+      "ret": null,
+      "value": "[{\"deviceId\":\"A1\",\"displayName\":\"K A1\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-11-01T08:00:00.000Z\"},{\"deviceId\":\"B1\",\"displayName\":\"K B1\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-11-01T08:00:00.000Z\"},{\"deviceId\":\"BLK\",\"displayName\":\"K BLK\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"addedAt\":\"2026-11-01T08:00:00.000Z\"}]"
+    },
+    {
+      "error": null,
+      "key": "aregoland_blocked",
+      "op": "raw",
+      "ret": null,
+      "value": "[\"BLK\"]"
+    },
+    {
+      "args": [
+        []
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameMayReach",
+      "ret": true
+    },
+    {
+      "args": [
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameMayReach",
+      "ret": true
+    },
+    {
+      "args": [
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameMayReach",
+      "ret": false
+    },
+    {
+      "args": [
+        [
+          "",
+          "ME"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameMayReach",
+      "ret": true
+    },
+    {
+      "args": [
+        [
+          "ME",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameMayReach",
+      "ret": false
+    },
+    {
+      "args": [
+        [
+          "A1",
+          "BLK"
+        ],
+        "ME"
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameMayReach",
+      "ret": false
+    },
+    {
+      "args": [
+        "Ich",
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameTo",
+      "ret": "Ich"
+    },
+    {
+      "args": [
+        "Ich",
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameTo",
+      "ret": ""
+    },
+    {
+      "args": [
+        "",
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameTo",
+      "ret": ""
+    },
+    {
+      "args": [
+        "",
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameTo",
+      "ret": ""
+    },
+    {
+      "args": [
+        {
+          "kind": "x",
+          "other": 1,
+          "senderName": "Ich"
+        },
+        "senderName",
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "withOwnNameField",
+      "ret": {
+        "kind": "x",
+        "other": 1,
+        "senderName": ""
+      }
+    },
+    {
+      "args": [
+        {
+          "kind": "x",
+          "other": 1,
+          "senderName": "Ich"
+        },
+        "senderName",
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "withOwnNameField",
+      "ret": {
+        "kind": "x",
+        "other": 1,
+        "senderName": "Ich"
+      }
+    },
+    {
+      "args": [
+        {
+          "kind": "x",
+          "other": 1,
+          "senderName": ""
+        },
+        "senderName",
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "withOwnNameField",
+      "ret": {
+        "kind": "x",
+        "other": 1,
+        "senderName": ""
+      }
+    },
+    {
+      "args": [
+        {
+          "members": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "B1",
+              "name": "Bernd"
+            },
+            {
+              "deviceId": "ME",
+              "name": ""
+            }
+          ],
+          "senderDeviceId": "ME",
+          "senderName": "Ich",
+          "task": {
+            "cancelMarks": {
+              "A1": {
+                "at": 2,
+                "by": "A1",
+                "name": "Anna"
+              },
+              "ME": {
+                "at": 1,
+                "by": "ME",
+                "name": "Ich"
+              }
+            },
+            "id": "t1",
+            "invitedBy": "A1",
+            "invitedMembers": [
+              {
+                "deviceId": "ME",
+                "name": "Ich",
+                "status": "open"
+              },
+              {
+                "deviceId": "A1",
+                "name": "Anna",
+                "status": "open"
+              },
+              {
+                "deviceId": "ME2",
+                "status": "open"
+              }
+            ],
+            "status": "open",
+            "title": "Aufgabe"
+          },
+          "type": "task_invite"
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "taskInviteWithOwnNameGated",
+      "ret": {
+        "members": [
+          {
+            "deviceId": "ME",
+            "name": "Ich"
+          },
+          {
+            "deviceId": "B1",
+            "name": "Bernd"
+          },
+          {
+            "deviceId": "ME",
+            "name": ""
+          }
+        ],
+        "senderDeviceId": "ME",
+        "senderName": "Ich",
+        "task": {
+          "cancelMarks": {
+            "A1": {
+              "at": 2,
+              "by": "A1",
+              "name": "Anna"
+            },
+            "ME": {
+              "at": 1,
+              "by": "ME",
+              "name": "Ich"
+            }
+          },
+          "id": "t1",
+          "invitedBy": "A1",
+          "invitedMembers": [
+            {
+              "deviceId": "ME",
+              "name": "Ich",
+              "status": "open"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna",
+              "status": "open"
+            },
+            {
+              "deviceId": "ME2",
+              "status": "open"
+            }
+          ],
+          "status": "open",
+          "title": "Aufgabe"
+        },
+        "type": "task_invite"
+      }
+    },
+    {
+      "args": [
+        {
+          "members": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "B1",
+              "name": "Bernd"
+            },
+            {
+              "deviceId": "ME",
+              "name": ""
+            }
+          ],
+          "senderDeviceId": "ME",
+          "senderName": "Ich",
+          "task": {
+            "cancelMarks": {
+              "A1": {
+                "at": 2,
+                "by": "A1",
+                "name": "Anna"
+              },
+              "ME": {
+                "at": 1,
+                "by": "ME",
+                "name": "Ich"
+              }
+            },
+            "id": "t1",
+            "invitedBy": "A1",
+            "invitedMembers": [
+              {
+                "deviceId": "ME",
+                "name": "Ich",
+                "status": "open"
+              },
+              {
+                "deviceId": "A1",
+                "name": "Anna",
+                "status": "open"
+              },
+              {
+                "deviceId": "ME2",
+                "status": "open"
+              }
+            ],
+            "status": "open",
+            "title": "Aufgabe"
+          },
+          "type": "task_invite"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "taskInviteWithOwnNameGated",
+      "ret": {
+        "members": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "B1",
+            "name": "Bernd"
+          },
+          {
+            "deviceId": "ME",
+            "name": ""
+          }
+        ],
+        "senderDeviceId": "ME",
+        "senderName": "",
+        "task": {
+          "cancelMarks": {
+            "A1": {
+              "at": 2,
+              "by": "A1",
+              "name": "Anna"
+            },
+            "ME": {
+              "at": 1,
+              "by": "ME",
+              "name": ""
+            }
+          },
+          "id": "t1",
+          "invitedBy": "A1",
+          "invitedMembers": [
+            {
+              "deviceId": "ME",
+              "name": "",
+              "status": "open"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna",
+              "status": "open"
+            },
+            {
+              "deviceId": "ME2",
+              "status": "open"
+            }
+          ],
+          "status": "open",
+          "title": "Aufgabe"
+        },
+        "type": "task_invite"
+      }
+    },
+    {
+      "args": [
+        {
+          "members": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "B1",
+              "name": "Bernd"
+            },
+            {
+              "deviceId": "ME",
+              "name": ""
+            }
+          ],
+          "senderDeviceId": "ME",
+          "senderName": "Ich",
+          "task": {
+            "cancelMarks": {
+              "A1": {
+                "at": 2,
+                "by": "A1",
+                "name": "Anna"
+              },
+              "ME": {
+                "at": 1,
+                "by": "ME",
+                "name": "Ich"
+              }
+            },
+            "id": "t1",
+            "invitedBy": "BLK",
+            "invitedMembers": [
+              {
+                "deviceId": "ME",
+                "name": "Ich",
+                "status": "open"
+              },
+              {
+                "deviceId": "A1",
+                "name": "Anna",
+                "status": "open"
+              },
+              {
+                "deviceId": "ME2",
+                "status": "open"
+              }
+            ],
+            "status": "open",
+            "title": "Aufgabe"
+          },
+          "type": "task_invite"
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "taskInviteWithOwnNameGated",
+      "ret": {
+        "members": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "B1",
+            "name": "Bernd"
+          },
+          {
+            "deviceId": "ME",
+            "name": ""
+          }
+        ],
+        "senderDeviceId": "ME",
+        "senderName": "",
+        "task": {
+          "cancelMarks": {
+            "A1": {
+              "at": 2,
+              "by": "A1",
+              "name": "Anna"
+            },
+            "ME": {
+              "at": 1,
+              "by": "ME",
+              "name": ""
+            }
+          },
+          "id": "t1",
+          "invitedBy": "BLK",
+          "invitedMembers": [
+            {
+              "deviceId": "ME",
+              "name": "",
+              "status": "open"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna",
+              "status": "open"
+            },
+            {
+              "deviceId": "ME2",
+              "status": "open"
+            }
+          ],
+          "status": "open",
+          "title": "Aufgabe"
+        },
+        "type": "task_invite"
+      }
+    },
+    {
+      "args": [
+        {
+          "members": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "B1",
+              "name": "Bernd"
+            },
+            {
+              "deviceId": "ME",
+              "name": ""
+            }
+          ],
+          "senderDeviceId": "ME",
+          "senderName": "Ich",
+          "task": {
+            "cancelMarks": {
+              "ME": {
+                "at": 1,
+                "by": "ME"
+              }
+            },
+            "id": "t1",
+            "invitedBy": "A1",
+            "invitedMembers": [
+              {
+                "deviceId": "ME",
+                "status": "open"
+              }
+            ],
+            "status": "open",
+            "title": "Aufgabe"
+          },
+          "type": "task_invite"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "taskInviteWithOwnNameGated",
+      "ret": {
+        "members": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "B1",
+            "name": "Bernd"
+          },
+          {
+            "deviceId": "ME",
+            "name": ""
+          }
+        ],
+        "senderDeviceId": "ME",
+        "senderName": "",
+        "task": {
+          "cancelMarks": {
+            "ME": {
+              "at": 1,
+              "by": "ME"
+            }
+          },
+          "id": "t1",
+          "invitedBy": "A1",
+          "invitedMembers": [
+            {
+              "deviceId": "ME",
+              "status": "open"
+            }
+          ],
+          "status": "open",
+          "title": "Aufgabe"
+        },
+        "type": "task_invite"
+      }
+    },
+    {
+      "args": [
+        {
+          "members": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "B1",
+              "name": "Bernd"
+            },
+            {
+              "deviceId": "ME",
+              "name": ""
+            }
+          ],
+          "senderDeviceId": "ME",
+          "senderName": "Ich",
+          "task": {
+            "id": "t1",
+            "invitedBy": "A1",
+            "status": "open",
+            "title": "Aufgabe"
+          },
+          "type": "task_invite"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "taskInviteWithOwnNameGated",
+      "ret": {
+        "members": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "B1",
+            "name": "Bernd"
+          },
+          {
+            "deviceId": "ME",
+            "name": ""
+          }
+        ],
+        "senderDeviceId": "ME",
+        "senderName": "",
+        "task": {
+          "id": "t1",
+          "invitedBy": "A1",
+          "status": "open",
+          "title": "Aufgabe"
+        },
+        "type": "task_invite"
+      }
+    },
+    {
+      "args": [
+        {
+          "list": {
+            "id": "l1",
+            "invitedBy": "A1",
+            "invitedMembers": [
+              {
+                "deviceId": "ME",
+                "name": "Ich"
+              },
+              {
+                "deviceId": "A1",
+                "name": "Anna"
+              }
+            ],
+            "items": [
+              {
+                "cancelMarks": {
+                  "A1": {
+                    "at": 2,
+                    "by": "A1",
+                    "name": "Anna"
+                  },
+                  "ME": {
+                    "at": 1,
+                    "by": "ME",
+                    "name": "Ich"
+                  }
+                },
+                "id": "t1",
+                "invitedBy": "A1",
+                "invitedMembers": [
+                  {
+                    "deviceId": "ME",
+                    "name": "Ich",
+                    "status": "open"
+                  },
+                  {
+                    "deviceId": "A1",
+                    "name": "Anna",
+                    "status": "open"
+                  },
+                  {
+                    "deviceId": "ME2",
+                    "status": "open"
+                  }
+                ],
+                "status": "open",
+                "title": "Aufgabe"
+              },
+              {
+                "cancelMarks": {
+                  "A1": {
+                    "at": 2,
+                    "by": "A1",
+                    "name": "Anna"
+                  },
+                  "ME": {
+                    "at": 1,
+                    "by": "ME",
+                    "name": "Ich"
+                  }
+                },
+                "id": "t2",
+                "invitedBy": "BLK",
+                "invitedMembers": [
+                  {
+                    "deviceId": "ME",
+                    "name": "Ich",
+                    "status": "open"
+                  },
+                  {
+                    "deviceId": "A1",
+                    "name": "Anna",
+                    "status": "open"
+                  },
+                  {
+                    "deviceId": "ME2",
+                    "status": "open"
+                  }
+                ],
+                "status": "open",
+                "title": "Aufgabe"
+              }
+            ],
+            "name": "Liste"
+          },
+          "senderDeviceId": "ME",
+          "senderName": "Ich",
+          "type": "task_list_invite"
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "taskListInviteWithOwnNameGated",
+      "ret": {
+        "list": {
+          "id": "l1",
+          "invitedBy": "A1",
+          "invitedMembers": [
+            {
+              "deviceId": "ME",
+              "name": ""
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ],
+          "items": [
+            {
+              "cancelMarks": {
+                "A1": {
+                  "at": 2,
+                  "by": "A1",
+                  "name": "Anna"
+                },
+                "ME": {
+                  "at": 1,
+                  "by": "ME",
+                  "name": ""
+                }
+              },
+              "id": "t1",
+              "invitedBy": "A1",
+              "invitedMembers": [
+                {
+                  "deviceId": "ME",
+                  "name": "",
+                  "status": "open"
+                },
+                {
+                  "deviceId": "A1",
+                  "name": "Anna",
+                  "status": "open"
+                },
+                {
+                  "deviceId": "ME2",
+                  "status": "open"
+                }
+              ],
+              "status": "open",
+              "title": "Aufgabe"
+            },
+            {
+              "cancelMarks": {
+                "A1": {
+                  "at": 2,
+                  "by": "A1",
+                  "name": "Anna"
+                },
+                "ME": {
+                  "at": 1,
+                  "by": "ME",
+                  "name": ""
+                }
+              },
+              "id": "t2",
+              "invitedBy": "BLK",
+              "invitedMembers": [
+                {
+                  "deviceId": "ME",
+                  "name": "",
+                  "status": "open"
+                },
+                {
+                  "deviceId": "A1",
+                  "name": "Anna",
+                  "status": "open"
+                },
+                {
+                  "deviceId": "ME2",
+                  "status": "open"
+                }
+              ],
+              "status": "open",
+              "title": "Aufgabe"
+            }
+          ],
+          "name": "Liste"
+        },
+        "senderDeviceId": "ME",
+        "senderName": "",
+        "type": "task_list_invite"
+      }
+    },
+    {
+      "args": [
+        {
+          "list": {
+            "id": "l1",
+            "invitedBy": "A1",
+            "invitedMembers": [
+              {
+                "deviceId": "ME",
+                "name": "Ich"
+              },
+              {
+                "deviceId": "A1",
+                "name": "Anna"
+              }
+            ],
+            "items": [
+              {
+                "cancelMarks": {
+                  "A1": {
+                    "at": 2,
+                    "by": "A1",
+                    "name": "Anna"
+                  },
+                  "ME": {
+                    "at": 1,
+                    "by": "ME",
+                    "name": "Ich"
+                  }
+                },
+                "id": "t1",
+                "invitedBy": "A1",
+                "invitedMembers": [
+                  {
+                    "deviceId": "ME",
+                    "name": "Ich",
+                    "status": "open"
+                  },
+                  {
+                    "deviceId": "A1",
+                    "name": "Anna",
+                    "status": "open"
+                  },
+                  {
+                    "deviceId": "ME2",
+                    "status": "open"
+                  }
+                ],
+                "status": "open",
+                "title": "Aufgabe"
+              },
+              {
+                "cancelMarks": {
+                  "A1": {
+                    "at": 2,
+                    "by": "A1",
+                    "name": "Anna"
+                  },
+                  "ME": {
+                    "at": 1,
+                    "by": "ME",
+                    "name": "Ich"
+                  }
+                },
+                "id": "t2",
+                "invitedBy": "BLK",
+                "invitedMembers": [
+                  {
+                    "deviceId": "ME",
+                    "name": "Ich",
+                    "status": "open"
+                  },
+                  {
+                    "deviceId": "A1",
+                    "name": "Anna",
+                    "status": "open"
+                  },
+                  {
+                    "deviceId": "ME2",
+                    "status": "open"
+                  }
+                ],
+                "status": "open",
+                "title": "Aufgabe"
+              }
+            ],
+            "name": "Liste"
+          },
+          "senderDeviceId": "ME",
+          "senderName": "Ich",
+          "type": "task_list_invite"
+        },
+        [
+          "A1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "taskListInviteWithOwnNameGated",
+      "ret": {
+        "list": {
+          "id": "l1",
+          "invitedBy": "A1",
+          "invitedMembers": [
+            {
+              "deviceId": "ME",
+              "name": ""
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ],
+          "items": [
+            {
+              "cancelMarks": {
+                "A1": {
+                  "at": 2,
+                  "by": "A1",
+                  "name": "Anna"
+                },
+                "ME": {
+                  "at": 1,
+                  "by": "ME",
+                  "name": ""
+                }
+              },
+              "id": "t1",
+              "invitedBy": "A1",
+              "invitedMembers": [
+                {
+                  "deviceId": "ME",
+                  "name": "",
+                  "status": "open"
+                },
+                {
+                  "deviceId": "A1",
+                  "name": "Anna",
+                  "status": "open"
+                },
+                {
+                  "deviceId": "ME2",
+                  "status": "open"
+                }
+              ],
+              "status": "open",
+              "title": "Aufgabe"
+            },
+            {
+              "cancelMarks": {
+                "A1": {
+                  "at": 2,
+                  "by": "A1",
+                  "name": "Anna"
+                },
+                "ME": {
+                  "at": 1,
+                  "by": "ME",
+                  "name": ""
+                }
+              },
+              "id": "t2",
+              "invitedBy": "BLK",
+              "invitedMembers": [
+                {
+                  "deviceId": "ME",
+                  "name": "",
+                  "status": "open"
+                },
+                {
+                  "deviceId": "A1",
+                  "name": "Anna",
+                  "status": "open"
+                },
+                {
+                  "deviceId": "ME2",
+                  "status": "open"
+                }
+              ],
+              "status": "open",
+              "title": "Aufgabe"
+            }
+          ],
+          "name": "Liste"
+        },
+        "senderDeviceId": "ME",
+        "senderName": "",
+        "type": "task_list_invite"
+      }
+    },
+    {
+      "args": [
+        {
+          "list": {
+            "id": "l1",
+            "name": "Liste"
+          },
+          "senderDeviceId": "ME",
+          "senderName": "Ich",
+          "type": "task_list_invite"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "taskListInviteWithOwnNameGated",
+      "ret": {
+        "list": {
+          "id": "l1",
+          "name": "Liste"
+        },
+        "senderDeviceId": "ME",
+        "senderName": "",
+        "type": "task_list_invite"
+      }
+    },
+    {
+      "args": [
+        [
+          "A1",
+          "B1"
+        ],
+        [
+          "A1",
+          "B1"
+        ],
+        null
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "groupAudience",
+      "ret": [
+        "A1",
+        "B1"
+      ]
+    },
+    {
+      "args": [
+        [],
+        [
+          "A1",
+          "BLK"
+        ],
+        null
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "groupAudience",
+      "ret": [
+        "A1",
+        "BLK"
+      ]
+    },
+    {
+      "args": [
+        [
+          "A1",
+          "B1",
+          "BLK"
+        ],
+        [
+          "A1",
+          "B1"
+        ],
+        [
+          "A1",
+          "ME"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "groupAudience",
+      "ret": [
+        "A1"
+      ]
+    },
+    {
+      "args": [
+        [
+          "A1"
+        ],
+        [
+          "A1",
+          "BLK"
+        ],
+        [
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "groupAudience",
+      "ret": [
+        "BLK"
+      ]
+    },
+    {
+      "args": [
+        [
+          "A1"
+        ],
+        [
+          "A1",
+          "X"
+        ],
+        [
+          "X"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "groupAudience",
+      "ret": [
+        "X"
+      ]
+    },
+    {
+      "args": [
+        [],
+        [],
+        []
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "groupAudience",
+      "ret": []
+    },
+    {
+      "args": [
+        {
+          "authorDeviceId": "ME",
+          "authorName": "Ich",
+          "groupId": "g",
+          "id": "pe",
+          "text": "Hallo"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "pinboardEntryWithOwnNameGated",
+      "ret": {
+        "authorDeviceId": "ME",
+        "authorName": "",
+        "groupId": "g",
+        "id": "pe",
+        "text": "Hallo"
+      }
+    },
+    {
+      "args": [
+        {
+          "authorDeviceId": "ME",
+          "authorName": "Ich",
+          "groupId": "g",
+          "id": "pe",
+          "text": "Hallo"
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "pinboardEntryWithOwnNameGated",
+      "ret": {
+        "authorDeviceId": "ME",
+        "authorName": "Ich",
+        "groupId": "g",
+        "id": "pe",
+        "text": "Hallo"
+      }
+    },
+    {
+      "args": [
+        {
+          "authorDeviceId": "A1",
+          "authorName": "Ich",
+          "groupId": "g",
+          "id": "pe",
+          "text": "Hallo"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "pinboardEntryWithOwnNameGated",
+      "ret": {
+        "authorDeviceId": "A1",
+        "authorName": "Ich",
+        "groupId": "g",
+        "id": "pe",
+        "text": "Hallo"
+      }
+    },
+    {
+      "args": [
+        {
+          "authorDeviceId": "ME",
+          "authorName": "",
+          "groupId": "g",
+          "id": "pe",
+          "text": "Hallo"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "pinboardEntryWithOwnNameGated",
+      "ret": {
+        "authorDeviceId": "ME",
+        "authorName": "",
+        "groupId": "g",
+        "id": "pe",
+        "text": "Hallo"
+      }
+    },
+    {
+      "args": [
+        {
+          "id": "p",
+          "question": "?",
+          "votes": [
+            {
+              "option": 1,
+              "voterDeviceId": "ME",
+              "voterName": "Ich"
+            },
+            {
+              "option": 2,
+              "voterDeviceId": "A1",
+              "voterName": "Anna"
+            },
+            {
+              "option": 3,
+              "voterDeviceId": "ME",
+              "voterName": ""
+            }
+          ]
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "pollWithOwnNameGated",
+      "ret": {
+        "id": "p",
+        "question": "?",
+        "votes": [
+          {
+            "option": 1,
+            "voterDeviceId": "ME",
+            "voterName": ""
+          },
+          {
+            "option": 2,
+            "voterDeviceId": "A1",
+            "voterName": "Anna"
+          },
+          {
+            "option": 3,
+            "voterDeviceId": "ME",
+            "voterName": ""
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        {
+          "id": "p",
+          "question": "?",
+          "votes": [
+            {
+              "option": 1,
+              "voterDeviceId": "ME",
+              "voterName": "Ich"
+            },
+            {
+              "option": 2,
+              "voterDeviceId": "A1",
+              "voterName": "Anna"
+            },
+            {
+              "option": 3,
+              "voterDeviceId": "ME",
+              "voterName": ""
+            }
+          ]
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "pollWithOwnNameGated",
+      "ret": {
+        "id": "p",
+        "question": "?",
+        "votes": [
+          {
+            "option": 1,
+            "voterDeviceId": "ME",
+            "voterName": "Ich"
+          },
+          {
+            "option": 2,
+            "voterDeviceId": "A1",
+            "voterName": "Anna"
+          },
+          {
+            "option": 3,
+            "voterDeviceId": "ME",
+            "voterName": ""
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        {
+          "id": "p",
+          "question": "?",
+          "votes": [
+            {
+              "voterDeviceId": "A1",
+              "voterName": "Anna"
+            }
+          ]
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "pollWithOwnNameGated",
+      "ret": {
+        "id": "p",
+        "question": "?",
+        "votes": [
+          {
+            "voterDeviceId": "A1",
+            "voterName": "Anna"
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        {
+          "id": "b",
+          "items": [
+            {
+              "claimedByDeviceId": "ME",
+              "claimedByName": "Ich",
+              "id": "i1"
+            },
+            {
+              "id": "i2"
+            },
+            {
+              "claimedByDeviceId": "A1",
+              "claimedByName": "Anna",
+              "id": "i3"
+            }
+          ]
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "bringListWithOwnNameGated",
+      "ret": {
+        "id": "b",
+        "items": [
+          {
+            "claimedByDeviceId": "ME",
+            "claimedByName": "",
+            "id": "i1"
+          },
+          {
+            "id": "i2"
+          },
+          {
+            "claimedByDeviceId": "A1",
+            "claimedByName": "Anna",
+            "id": "i3"
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        {
+          "id": "b",
+          "items": [
+            {
+              "claimedByDeviceId": "ME",
+              "claimedByName": "Ich",
+              "id": "i1"
+            },
+            {
+              "id": "i2"
+            },
+            {
+              "claimedByDeviceId": "A1",
+              "claimedByName": "Anna",
+              "id": "i3"
+            }
+          ]
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "bringListWithOwnNameGated",
+      "ret": {
+        "id": "b",
+        "items": [
+          {
+            "claimedByDeviceId": "ME",
+            "claimedByName": "Ich",
+            "id": "i1"
+          },
+          {
+            "id": "i2"
+          },
+          {
+            "claimedByDeviceId": "A1",
+            "claimedByName": "Anna",
+            "id": "i3"
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        {
+          "cookDeviceId": "ME",
+          "cookName": "Ich",
+          "createdBy": "ME",
+          "createdByName": "Ich",
+          "eaters": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ],
+          "id": "f"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "foodOfferWithOwnNameGated",
+      "ret": {
+        "cookDeviceId": "ME",
+        "cookName": "",
+        "createdBy": "ME",
+        "createdByName": "",
+        "eaters": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ],
+        "id": "f"
+      }
+    },
+    {
+      "args": [
+        {
+          "cookName": "Ich",
+          "createdBy": "A1",
+          "createdByName": "Ich",
+          "id": "f"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "foodOfferWithOwnNameGated",
+      "ret": {
+        "cookName": "Ich",
+        "createdBy": "A1",
+        "createdByName": "Ich",
+        "id": "f"
+      }
+    },
+    {
+      "args": [
+        {
+          "cookDeviceId": "ME",
+          "cookName": "",
+          "createdBy": "ME",
+          "createdByName": "",
+          "eaters": [
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ],
+          "id": "f"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "foodOfferWithOwnNameGated",
+      "ret": {
+        "cookDeviceId": "ME",
+        "cookName": "",
+        "createdBy": "ME",
+        "createdByName": "",
+        "eaters": [
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ],
+        "id": "f"
+      }
+    },
+    {
+      "args": [
+        {
+          "amount": 5,
+          "id": "e",
+          "participants": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ],
+          "payerDeviceId": "ME",
+          "payerName": "Ich"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "costItemWithOwnNameGated",
+      "ret": {
+        "amount": 5,
+        "id": "e",
+        "participants": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ],
+        "payerDeviceId": "ME",
+        "payerName": ""
+      }
+    },
+    {
+      "args": [
+        {
+          "amount": 5,
+          "id": "e",
+          "participants": [],
+          "payerDeviceId": "A1",
+          "payerName": "Ich"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "costItemWithOwnNameGated",
+      "ret": {
+        "amount": 5,
+        "id": "e",
+        "participants": [],
+        "payerDeviceId": "A1",
+        "payerName": "Ich"
+      }
+    },
+    {
+      "args": [
+        {
+          "amount": 3,
+          "fromDeviceId": "ME",
+          "fromName": "Ich",
+          "id": "s",
+          "toDeviceId": "A1",
+          "toName": "Anna"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "costItemWithOwnNameGated",
+      "ret": {
+        "amount": 3,
+        "fromDeviceId": "ME",
+        "fromName": "",
+        "id": "s",
+        "toDeviceId": "A1",
+        "toName": "Anna"
+      }
+    },
+    {
+      "args": [
+        {
+          "amount": 3,
+          "fromDeviceId": "A1",
+          "fromName": "Anna",
+          "id": "s",
+          "toDeviceId": "ME",
+          "toName": "Ich"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "costItemWithOwnNameGated",
+      "ret": {
+        "amount": 3,
+        "fromDeviceId": "A1",
+        "fromName": "Anna",
+        "id": "s",
+        "toDeviceId": "ME",
+        "toName": ""
+      }
+    },
+    {
+      "args": [
+        {
+          "amount": 3,
+          "fromDeviceId": "A1",
+          "fromName": "Anna",
+          "id": "s",
+          "toDeviceId": "B1",
+          "toName": ""
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "costItemWithOwnNameGated",
+      "ret": {
+        "amount": 3,
+        "fromDeviceId": "A1",
+        "fromName": "Anna",
+        "id": "s",
+        "toDeviceId": "B1",
+        "toName": ""
+      }
+    },
+    {
+      "args": [
+        {
+          "items": [
+            {
+              "boughtBy": [
+                {
+                  "deviceId": "ME",
+                  "name": "Ich"
+                }
+              ],
+              "id": "x",
+              "text": "Milch"
+            },
+            {
+              "id": "y",
+              "text": "Brot"
+            },
+            {
+              "boughtBy": [
+                {
+                  "deviceId": "A1",
+                  "name": "Anna"
+                }
+              ],
+              "id": "z",
+              "text": "Ei"
+            }
+          ],
+          "members": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ]
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "shoppingPayloadWithOwnNameGated",
+      "ret": {
+        "items": [
+          {
+            "boughtBy": [
+              {
+                "deviceId": "ME",
+                "name": ""
+              }
+            ],
+            "id": "x",
+            "text": "Milch"
+          },
+          {
+            "id": "y",
+            "text": "Brot"
+          },
+          {
+            "boughtBy": [
+              {
+                "deviceId": "A1",
+                "name": "Anna"
+              }
+            ],
+            "id": "z",
+            "text": "Ei"
+          }
+        ],
+        "members": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        {
+          "items": [
+            {
+              "boughtBy": [
+                {
+                  "deviceId": "ME",
+                  "name": "Ich"
+                }
+              ],
+              "id": "x",
+              "text": "Milch"
+            },
+            {
+              "id": "y",
+              "text": "Brot"
+            },
+            {
+              "boughtBy": [
+                {
+                  "deviceId": "A1",
+                  "name": "Anna"
+                }
+              ],
+              "id": "z",
+              "text": "Ei"
+            }
+          ],
+          "members": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ]
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "shoppingPayloadWithOwnNameGated",
+      "ret": {
+        "items": [
+          {
+            "boughtBy": [
+              {
+                "deviceId": "ME",
+                "name": "Ich"
+              }
+            ],
+            "id": "x",
+            "text": "Milch"
+          },
+          {
+            "id": "y",
+            "text": "Brot"
+          },
+          {
+            "boughtBy": [
+              {
+                "deviceId": "A1",
+                "name": "Anna"
+              }
+            ],
+            "id": "z",
+            "text": "Ei"
+          }
+        ],
+        "members": [
+          {
+            "deviceId": "ME",
+            "name": "Ich"
+          },
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        {
+          "items": [
+            {
+              "boughtBy": [
+                {
+                  "deviceId": "A1",
+                  "name": "Anna"
+                }
+              ],
+              "id": "z"
+            }
+          ],
+          "members": [
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ]
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "shoppingPayloadWithOwnNameGated",
+      "ret": {
+        "items": [
+          {
+            "boughtBy": [
+              {
+                "deviceId": "A1",
+                "name": "Anna"
+              }
+            ],
+            "id": "z"
+          }
+        ],
+        "members": [
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        {
+          "authorDeviceId": "ME",
+          "authorName": "Ich",
+          "comments": [
+            {
+              "authorDeviceId": "ME",
+              "authorName": "Ich",
+              "id": "c",
+              "text": "x"
+            }
+          ],
+          "hearts": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ],
+          "id": "m",
+          "recipients": [
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            },
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            }
+          ],
+          "text": "Bild"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "momentWithOwnNameGated",
+      "ret": {
+        "authorDeviceId": "ME",
+        "authorName": "",
+        "comments": [
+          {
+            "authorDeviceId": "ME",
+            "authorName": "",
+            "id": "c",
+            "text": "x"
+          }
+        ],
+        "hearts": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ],
+        "id": "m",
+        "recipients": [
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          },
+          {
+            "deviceId": "ME",
+            "name": ""
+          }
+        ],
+        "text": "Bild"
+      }
+    },
+    {
+      "args": [
+        {
+          "authorDeviceId": "ME",
+          "authorName": "Ich",
+          "comments": [
+            {
+              "authorDeviceId": "ME",
+              "authorName": "Ich",
+              "id": "c",
+              "text": "x"
+            }
+          ],
+          "hearts": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ],
+          "id": "m",
+          "recipients": [
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            },
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            }
+          ],
+          "text": "Bild"
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "momentWithOwnNameGated",
+      "ret": {
+        "authorDeviceId": "ME",
+        "authorName": "Ich",
+        "comments": [
+          {
+            "authorDeviceId": "ME",
+            "authorName": "Ich",
+            "id": "c",
+            "text": "x"
+          }
+        ],
+        "hearts": [
+          {
+            "deviceId": "ME",
+            "name": "Ich"
+          },
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ],
+        "id": "m",
+        "recipients": [
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          },
+          {
+            "deviceId": "ME",
+            "name": "Ich"
+          }
+        ],
+        "text": "Bild"
+      }
+    },
+    {
+      "args": [
+        {
+          "authorDeviceId": "ME",
+          "authorName": "Ich",
+          "comments": [
+            {
+              "authorDeviceId": "ME",
+              "authorName": "Ich",
+              "id": "c",
+              "text": "x"
+            }
+          ],
+          "hearts": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ],
+          "id": "m",
+          "recipients": [
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            },
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            }
+          ],
+          "text": "Bild"
+        },
+        [
+          "A1",
+          "BLK"
+        ],
+        "ME2"
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "momentWithOwnNameGated",
+      "ret": {
+        "authorDeviceId": "ME",
+        "authorName": "",
+        "comments": [
+          {
+            "authorDeviceId": "ME",
+            "authorName": "",
+            "id": "c",
+            "text": "x"
+          }
+        ],
+        "hearts": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ],
+        "id": "m",
+        "recipients": [
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          },
+          {
+            "deviceId": "ME",
+            "name": ""
+          }
+        ],
+        "text": "Bild"
+      }
+    },
+    {
+      "args": [
+        {
+          "authorDeviceId": "A1",
+          "authorName": "Ich",
+          "comments": [],
+          "id": "m",
+          "recipients": [
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ],
+          "text": "Bild"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "momentWithOwnNameGated",
+      "ret": {
+        "authorDeviceId": "A1",
+        "authorName": "Ich",
+        "comments": [],
+        "id": "m",
+        "recipients": [
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ],
+        "text": "Bild"
+      }
+    },
+    {
+      "args": [
+        {
+          "comment": {
+            "authorDeviceId": "ME",
+            "authorName": "Ich",
+            "id": "c",
+            "text": "x"
+          },
+          "momentId": "m",
+          "type": "moment_comment"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "momentCommentWithOwnNameGated",
+      "ret": {
+        "comment": {
+          "authorDeviceId": "ME",
+          "authorName": "",
+          "id": "c",
+          "text": "x"
+        },
+        "momentId": "m",
+        "type": "moment_comment"
+      }
+    },
+    {
+      "args": [
+        {
+          "comment": {
+            "authorDeviceId": "ME",
+            "authorName": "",
+            "id": "c",
+            "text": "x"
+          },
+          "momentId": "m",
+          "type": "moment_comment"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "momentCommentWithOwnNameGated",
+      "ret": {
+        "comment": {
+          "authorDeviceId": "ME",
+          "authorName": "",
+          "id": "c",
+          "text": "x"
+        },
+        "momentId": "m",
+        "type": "moment_comment"
+      }
+    },
+    {
+      "args": [
+        {
+          "comment": {
+            "authorDeviceId": "ME",
+            "authorName": "Ich",
+            "id": "c",
+            "text": "x"
+          },
+          "momentId": "m",
+          "type": "moment_comment"
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "momentCommentWithOwnNameGated",
+      "ret": {
+        "comment": {
+          "authorDeviceId": "ME",
+          "authorName": "Ich",
+          "id": "c",
+          "text": "x"
+        },
+        "momentId": "m",
+        "type": "moment_comment"
+      }
+    },
+    {
+      "args": [
+        {
+          "momentId": "m",
+          "removedBy": {
+            "deviceId": "ME",
+            "name": "Ich"
+          },
+          "type": "moment_revoke"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "momentRevokeWithOwnNameGated",
+      "ret": {
+        "momentId": "m",
+        "removedBy": {
+          "deviceId": "ME",
+          "name": ""
+        },
+        "type": "moment_revoke"
+      }
+    },
+    {
+      "args": [
+        {
+          "momentId": "m",
+          "type": "moment_revoke"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "momentRevokeWithOwnNameGated",
+      "ret": {
+        "momentId": "m",
+        "type": "moment_revoke"
+      }
+    },
+    {
+      "args": [
+        {
+          "momentId": "m",
+          "removedBy": {
+            "deviceId": "ME",
+            "name": "Ich"
+          },
+          "type": "moment_revoke"
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "momentRevokeWithOwnNameGated",
+      "ret": {
+        "momentId": "m",
+        "removedBy": {
+          "deviceId": "ME",
+          "name": "Ich"
+        },
+        "type": "moment_revoke"
+      }
+    },
+    {
+      "args": [
+        "Ich"
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameToNewContacts",
+      "ret": "Ich"
+    },
+    {
+      "args": [
+        ""
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameToNewContacts",
+      "ret": ""
+    },
+    {
+      "args": [
+        "Ich",
+        [
+          {
+            "deviceId": "A1"
+          },
+          {
+            "deviceId": "B1"
+          }
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameToHaus",
+      "ret": "Ich"
+    },
+    {
+      "args": [
+        "Ich",
+        [
+          {
+            "deviceId": "A1"
+          },
+          {
+            "deviceId": "BLK"
+          }
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameToHaus",
+      "ret": ""
+    },
+    {
+      "args": [
+        "Ich",
+        null
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameToHaus",
+      "ret": "Ich"
+    },
+    {
+      "args": [
+        "",
+        [
+          {
+            "deviceId": "A1"
+          }
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameToHaus",
+      "ret": ""
+    },
+    {
+      "error": null,
+      "key": "aregoland_privacy_visibility",
+      "op": "raw",
+      "ret": null,
+      "value": "{\"personal\":\"none\"}"
+    },
+    {
+      "args": [
+        []
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "ownNameMayReach",
+      "ret": true
+    },
+    {
+      "args": [
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "ownNameMayReach",
+      "ret": false
+    },
+    {
+      "args": [
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "ownNameMayReach",
+      "ret": false
+    },
+    {
+      "args": [
+        [
+          "",
+          "ME"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "ownNameMayReach",
+      "ret": true
+    },
+    {
+      "args": [
+        [
+          "ME",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "ownNameMayReach",
+      "ret": false
+    },
+    {
+      "args": [
+        [
+          "A1",
+          "BLK"
+        ],
+        "ME"
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "ownNameMayReach",
+      "ret": false
+    },
+    {
+      "args": [
+        "Ich",
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "ownNameTo",
+      "ret": ""
+    },
+    {
+      "args": [
+        "Ich",
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "ownNameTo",
+      "ret": ""
+    },
+    {
+      "args": [
+        "",
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "ownNameTo",
+      "ret": ""
+    },
+    {
+      "args": [
+        "",
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "ownNameTo",
+      "ret": ""
+    },
+    {
+      "args": [
+        {
+          "kind": "x",
+          "other": 1,
+          "senderName": "Ich"
+        },
+        "senderName",
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "withOwnNameField",
+      "ret": {
+        "kind": "x",
+        "other": 1,
+        "senderName": ""
+      }
+    },
+    {
+      "args": [
+        {
+          "kind": "x",
+          "other": 1,
+          "senderName": "Ich"
+        },
+        "senderName",
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "withOwnNameField",
+      "ret": {
+        "kind": "x",
+        "other": 1,
+        "senderName": ""
+      }
+    },
+    {
+      "args": [
+        {
+          "kind": "x",
+          "other": 1,
+          "senderName": ""
+        },
+        "senderName",
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "withOwnNameField",
+      "ret": {
+        "kind": "x",
+        "other": 1,
+        "senderName": ""
+      }
+    },
+    {
+      "args": [
+        {
+          "members": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "B1",
+              "name": "Bernd"
+            },
+            {
+              "deviceId": "ME",
+              "name": ""
+            }
+          ],
+          "senderDeviceId": "ME",
+          "senderName": "Ich",
+          "task": {
+            "cancelMarks": {
+              "A1": {
+                "at": 2,
+                "by": "A1",
+                "name": "Anna"
+              },
+              "ME": {
+                "at": 1,
+                "by": "ME",
+                "name": "Ich"
+              }
+            },
+            "id": "t1",
+            "invitedBy": "A1",
+            "invitedMembers": [
+              {
+                "deviceId": "ME",
+                "name": "Ich",
+                "status": "open"
+              },
+              {
+                "deviceId": "A1",
+                "name": "Anna",
+                "status": "open"
+              },
+              {
+                "deviceId": "ME2",
+                "status": "open"
+              }
+            ],
+            "status": "open",
+            "title": "Aufgabe"
+          },
+          "type": "task_invite"
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "taskInviteWithOwnNameGated",
+      "ret": {
+        "members": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "B1",
+            "name": "Bernd"
+          },
+          {
+            "deviceId": "ME",
+            "name": ""
+          }
+        ],
+        "senderDeviceId": "ME",
+        "senderName": "",
+        "task": {
+          "cancelMarks": {
+            "A1": {
+              "at": 2,
+              "by": "A1",
+              "name": "Anna"
+            },
+            "ME": {
+              "at": 1,
+              "by": "ME",
+              "name": ""
+            }
+          },
+          "id": "t1",
+          "invitedBy": "A1",
+          "invitedMembers": [
+            {
+              "deviceId": "ME",
+              "name": "",
+              "status": "open"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna",
+              "status": "open"
+            },
+            {
+              "deviceId": "ME2",
+              "status": "open"
+            }
+          ],
+          "status": "open",
+          "title": "Aufgabe"
+        },
+        "type": "task_invite"
+      }
+    },
+    {
+      "args": [
+        {
+          "members": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "B1",
+              "name": "Bernd"
+            },
+            {
+              "deviceId": "ME",
+              "name": ""
+            }
+          ],
+          "senderDeviceId": "ME",
+          "senderName": "Ich",
+          "task": {
+            "cancelMarks": {
+              "A1": {
+                "at": 2,
+                "by": "A1",
+                "name": "Anna"
+              },
+              "ME": {
+                "at": 1,
+                "by": "ME",
+                "name": "Ich"
+              }
+            },
+            "id": "t1",
+            "invitedBy": "A1",
+            "invitedMembers": [
+              {
+                "deviceId": "ME",
+                "name": "Ich",
+                "status": "open"
+              },
+              {
+                "deviceId": "A1",
+                "name": "Anna",
+                "status": "open"
+              },
+              {
+                "deviceId": "ME2",
+                "status": "open"
+              }
+            ],
+            "status": "open",
+            "title": "Aufgabe"
+          },
+          "type": "task_invite"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "taskInviteWithOwnNameGated",
+      "ret": {
+        "members": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "B1",
+            "name": "Bernd"
+          },
+          {
+            "deviceId": "ME",
+            "name": ""
+          }
+        ],
+        "senderDeviceId": "ME",
+        "senderName": "",
+        "task": {
+          "cancelMarks": {
+            "A1": {
+              "at": 2,
+              "by": "A1",
+              "name": "Anna"
+            },
+            "ME": {
+              "at": 1,
+              "by": "ME",
+              "name": ""
+            }
+          },
+          "id": "t1",
+          "invitedBy": "A1",
+          "invitedMembers": [
+            {
+              "deviceId": "ME",
+              "name": "",
+              "status": "open"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna",
+              "status": "open"
+            },
+            {
+              "deviceId": "ME2",
+              "status": "open"
+            }
+          ],
+          "status": "open",
+          "title": "Aufgabe"
+        },
+        "type": "task_invite"
+      }
+    },
+    {
+      "args": [
+        {
+          "members": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "B1",
+              "name": "Bernd"
+            },
+            {
+              "deviceId": "ME",
+              "name": ""
+            }
+          ],
+          "senderDeviceId": "ME",
+          "senderName": "Ich",
+          "task": {
+            "cancelMarks": {
+              "A1": {
+                "at": 2,
+                "by": "A1",
+                "name": "Anna"
+              },
+              "ME": {
+                "at": 1,
+                "by": "ME",
+                "name": "Ich"
+              }
+            },
+            "id": "t1",
+            "invitedBy": "BLK",
+            "invitedMembers": [
+              {
+                "deviceId": "ME",
+                "name": "Ich",
+                "status": "open"
+              },
+              {
+                "deviceId": "A1",
+                "name": "Anna",
+                "status": "open"
+              },
+              {
+                "deviceId": "ME2",
+                "status": "open"
+              }
+            ],
+            "status": "open",
+            "title": "Aufgabe"
+          },
+          "type": "task_invite"
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "taskInviteWithOwnNameGated",
+      "ret": {
+        "members": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "B1",
+            "name": "Bernd"
+          },
+          {
+            "deviceId": "ME",
+            "name": ""
+          }
+        ],
+        "senderDeviceId": "ME",
+        "senderName": "",
+        "task": {
+          "cancelMarks": {
+            "A1": {
+              "at": 2,
+              "by": "A1",
+              "name": "Anna"
+            },
+            "ME": {
+              "at": 1,
+              "by": "ME",
+              "name": ""
+            }
+          },
+          "id": "t1",
+          "invitedBy": "BLK",
+          "invitedMembers": [
+            {
+              "deviceId": "ME",
+              "name": "",
+              "status": "open"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna",
+              "status": "open"
+            },
+            {
+              "deviceId": "ME2",
+              "status": "open"
+            }
+          ],
+          "status": "open",
+          "title": "Aufgabe"
+        },
+        "type": "task_invite"
+      }
+    },
+    {
+      "args": [
+        {
+          "members": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "B1",
+              "name": "Bernd"
+            },
+            {
+              "deviceId": "ME",
+              "name": ""
+            }
+          ],
+          "senderDeviceId": "ME",
+          "senderName": "Ich",
+          "task": {
+            "cancelMarks": {
+              "ME": {
+                "at": 1,
+                "by": "ME"
+              }
+            },
+            "id": "t1",
+            "invitedBy": "A1",
+            "invitedMembers": [
+              {
+                "deviceId": "ME",
+                "status": "open"
+              }
+            ],
+            "status": "open",
+            "title": "Aufgabe"
+          },
+          "type": "task_invite"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "taskInviteWithOwnNameGated",
+      "ret": {
+        "members": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "B1",
+            "name": "Bernd"
+          },
+          {
+            "deviceId": "ME",
+            "name": ""
+          }
+        ],
+        "senderDeviceId": "ME",
+        "senderName": "",
+        "task": {
+          "cancelMarks": {
+            "ME": {
+              "at": 1,
+              "by": "ME"
+            }
+          },
+          "id": "t1",
+          "invitedBy": "A1",
+          "invitedMembers": [
+            {
+              "deviceId": "ME",
+              "status": "open"
+            }
+          ],
+          "status": "open",
+          "title": "Aufgabe"
+        },
+        "type": "task_invite"
+      }
+    },
+    {
+      "args": [
+        {
+          "members": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "B1",
+              "name": "Bernd"
+            },
+            {
+              "deviceId": "ME",
+              "name": ""
+            }
+          ],
+          "senderDeviceId": "ME",
+          "senderName": "Ich",
+          "task": {
+            "id": "t1",
+            "invitedBy": "A1",
+            "status": "open",
+            "title": "Aufgabe"
+          },
+          "type": "task_invite"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "taskInviteWithOwnNameGated",
+      "ret": {
+        "members": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "B1",
+            "name": "Bernd"
+          },
+          {
+            "deviceId": "ME",
+            "name": ""
+          }
+        ],
+        "senderDeviceId": "ME",
+        "senderName": "",
+        "task": {
+          "id": "t1",
+          "invitedBy": "A1",
+          "status": "open",
+          "title": "Aufgabe"
+        },
+        "type": "task_invite"
+      }
+    },
+    {
+      "args": [
+        {
+          "list": {
+            "id": "l1",
+            "invitedBy": "A1",
+            "invitedMembers": [
+              {
+                "deviceId": "ME",
+                "name": "Ich"
+              },
+              {
+                "deviceId": "A1",
+                "name": "Anna"
+              }
+            ],
+            "items": [
+              {
+                "cancelMarks": {
+                  "A1": {
+                    "at": 2,
+                    "by": "A1",
+                    "name": "Anna"
+                  },
+                  "ME": {
+                    "at": 1,
+                    "by": "ME",
+                    "name": "Ich"
+                  }
+                },
+                "id": "t1",
+                "invitedBy": "A1",
+                "invitedMembers": [
+                  {
+                    "deviceId": "ME",
+                    "name": "Ich",
+                    "status": "open"
+                  },
+                  {
+                    "deviceId": "A1",
+                    "name": "Anna",
+                    "status": "open"
+                  },
+                  {
+                    "deviceId": "ME2",
+                    "status": "open"
+                  }
+                ],
+                "status": "open",
+                "title": "Aufgabe"
+              },
+              {
+                "cancelMarks": {
+                  "A1": {
+                    "at": 2,
+                    "by": "A1",
+                    "name": "Anna"
+                  },
+                  "ME": {
+                    "at": 1,
+                    "by": "ME",
+                    "name": "Ich"
+                  }
+                },
+                "id": "t2",
+                "invitedBy": "BLK",
+                "invitedMembers": [
+                  {
+                    "deviceId": "ME",
+                    "name": "Ich",
+                    "status": "open"
+                  },
+                  {
+                    "deviceId": "A1",
+                    "name": "Anna",
+                    "status": "open"
+                  },
+                  {
+                    "deviceId": "ME2",
+                    "status": "open"
+                  }
+                ],
+                "status": "open",
+                "title": "Aufgabe"
+              }
+            ],
+            "name": "Liste"
+          },
+          "senderDeviceId": "ME",
+          "senderName": "Ich",
+          "type": "task_list_invite"
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "taskListInviteWithOwnNameGated",
+      "ret": {
+        "list": {
+          "id": "l1",
+          "invitedBy": "A1",
+          "invitedMembers": [
+            {
+              "deviceId": "ME",
+              "name": ""
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ],
+          "items": [
+            {
+              "cancelMarks": {
+                "A1": {
+                  "at": 2,
+                  "by": "A1",
+                  "name": "Anna"
+                },
+                "ME": {
+                  "at": 1,
+                  "by": "ME",
+                  "name": ""
+                }
+              },
+              "id": "t1",
+              "invitedBy": "A1",
+              "invitedMembers": [
+                {
+                  "deviceId": "ME",
+                  "name": "",
+                  "status": "open"
+                },
+                {
+                  "deviceId": "A1",
+                  "name": "Anna",
+                  "status": "open"
+                },
+                {
+                  "deviceId": "ME2",
+                  "status": "open"
+                }
+              ],
+              "status": "open",
+              "title": "Aufgabe"
+            },
+            {
+              "cancelMarks": {
+                "A1": {
+                  "at": 2,
+                  "by": "A1",
+                  "name": "Anna"
+                },
+                "ME": {
+                  "at": 1,
+                  "by": "ME",
+                  "name": ""
+                }
+              },
+              "id": "t2",
+              "invitedBy": "BLK",
+              "invitedMembers": [
+                {
+                  "deviceId": "ME",
+                  "name": "",
+                  "status": "open"
+                },
+                {
+                  "deviceId": "A1",
+                  "name": "Anna",
+                  "status": "open"
+                },
+                {
+                  "deviceId": "ME2",
+                  "status": "open"
+                }
+              ],
+              "status": "open",
+              "title": "Aufgabe"
+            }
+          ],
+          "name": "Liste"
+        },
+        "senderDeviceId": "ME",
+        "senderName": "",
+        "type": "task_list_invite"
+      }
+    },
+    {
+      "args": [
+        {
+          "list": {
+            "id": "l1",
+            "invitedBy": "A1",
+            "invitedMembers": [
+              {
+                "deviceId": "ME",
+                "name": "Ich"
+              },
+              {
+                "deviceId": "A1",
+                "name": "Anna"
+              }
+            ],
+            "items": [
+              {
+                "cancelMarks": {
+                  "A1": {
+                    "at": 2,
+                    "by": "A1",
+                    "name": "Anna"
+                  },
+                  "ME": {
+                    "at": 1,
+                    "by": "ME",
+                    "name": "Ich"
+                  }
+                },
+                "id": "t1",
+                "invitedBy": "A1",
+                "invitedMembers": [
+                  {
+                    "deviceId": "ME",
+                    "name": "Ich",
+                    "status": "open"
+                  },
+                  {
+                    "deviceId": "A1",
+                    "name": "Anna",
+                    "status": "open"
+                  },
+                  {
+                    "deviceId": "ME2",
+                    "status": "open"
+                  }
+                ],
+                "status": "open",
+                "title": "Aufgabe"
+              },
+              {
+                "cancelMarks": {
+                  "A1": {
+                    "at": 2,
+                    "by": "A1",
+                    "name": "Anna"
+                  },
+                  "ME": {
+                    "at": 1,
+                    "by": "ME",
+                    "name": "Ich"
+                  }
+                },
+                "id": "t2",
+                "invitedBy": "BLK",
+                "invitedMembers": [
+                  {
+                    "deviceId": "ME",
+                    "name": "Ich",
+                    "status": "open"
+                  },
+                  {
+                    "deviceId": "A1",
+                    "name": "Anna",
+                    "status": "open"
+                  },
+                  {
+                    "deviceId": "ME2",
+                    "status": "open"
+                  }
+                ],
+                "status": "open",
+                "title": "Aufgabe"
+              }
+            ],
+            "name": "Liste"
+          },
+          "senderDeviceId": "ME",
+          "senderName": "Ich",
+          "type": "task_list_invite"
+        },
+        [
+          "A1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "taskListInviteWithOwnNameGated",
+      "ret": {
+        "list": {
+          "id": "l1",
+          "invitedBy": "A1",
+          "invitedMembers": [
+            {
+              "deviceId": "ME",
+              "name": ""
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ],
+          "items": [
+            {
+              "cancelMarks": {
+                "A1": {
+                  "at": 2,
+                  "by": "A1",
+                  "name": "Anna"
+                },
+                "ME": {
+                  "at": 1,
+                  "by": "ME",
+                  "name": ""
+                }
+              },
+              "id": "t1",
+              "invitedBy": "A1",
+              "invitedMembers": [
+                {
+                  "deviceId": "ME",
+                  "name": "",
+                  "status": "open"
+                },
+                {
+                  "deviceId": "A1",
+                  "name": "Anna",
+                  "status": "open"
+                },
+                {
+                  "deviceId": "ME2",
+                  "status": "open"
+                }
+              ],
+              "status": "open",
+              "title": "Aufgabe"
+            },
+            {
+              "cancelMarks": {
+                "A1": {
+                  "at": 2,
+                  "by": "A1",
+                  "name": "Anna"
+                },
+                "ME": {
+                  "at": 1,
+                  "by": "ME",
+                  "name": ""
+                }
+              },
+              "id": "t2",
+              "invitedBy": "BLK",
+              "invitedMembers": [
+                {
+                  "deviceId": "ME",
+                  "name": "",
+                  "status": "open"
+                },
+                {
+                  "deviceId": "A1",
+                  "name": "Anna",
+                  "status": "open"
+                },
+                {
+                  "deviceId": "ME2",
+                  "status": "open"
+                }
+              ],
+              "status": "open",
+              "title": "Aufgabe"
+            }
+          ],
+          "name": "Liste"
+        },
+        "senderDeviceId": "ME",
+        "senderName": "",
+        "type": "task_list_invite"
+      }
+    },
+    {
+      "args": [
+        {
+          "list": {
+            "id": "l1",
+            "name": "Liste"
+          },
+          "senderDeviceId": "ME",
+          "senderName": "Ich",
+          "type": "task_list_invite"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "taskListInviteWithOwnNameGated",
+      "ret": {
+        "list": {
+          "id": "l1",
+          "name": "Liste"
+        },
+        "senderDeviceId": "ME",
+        "senderName": "",
+        "type": "task_list_invite"
+      }
+    },
+    {
+      "args": [
+        [
+          "A1",
+          "B1"
+        ],
+        [
+          "A1",
+          "B1"
+        ],
+        null
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "groupAudience",
+      "ret": [
+        "A1",
+        "B1"
+      ]
+    },
+    {
+      "args": [
+        [],
+        [
+          "A1",
+          "BLK"
+        ],
+        null
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "groupAudience",
+      "ret": [
+        "A1",
+        "BLK"
+      ]
+    },
+    {
+      "args": [
+        [
+          "A1",
+          "B1",
+          "BLK"
+        ],
+        [
+          "A1",
+          "B1"
+        ],
+        [
+          "A1",
+          "ME"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "groupAudience",
+      "ret": [
+        "A1"
+      ]
+    },
+    {
+      "args": [
+        [
+          "A1"
+        ],
+        [
+          "A1",
+          "BLK"
+        ],
+        [
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "groupAudience",
+      "ret": [
+        "BLK"
+      ]
+    },
+    {
+      "args": [
+        [
+          "A1"
+        ],
+        [
+          "A1",
+          "X"
+        ],
+        [
+          "X"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "groupAudience",
+      "ret": [
+        "X"
+      ]
+    },
+    {
+      "args": [
+        [],
+        [],
+        []
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "groupAudience",
+      "ret": []
+    },
+    {
+      "args": [
+        {
+          "authorDeviceId": "ME",
+          "authorName": "Ich",
+          "groupId": "g",
+          "id": "pe",
+          "text": "Hallo"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "pinboardEntryWithOwnNameGated",
+      "ret": {
+        "authorDeviceId": "ME",
+        "authorName": "",
+        "groupId": "g",
+        "id": "pe",
+        "text": "Hallo"
+      }
+    },
+    {
+      "args": [
+        {
+          "authorDeviceId": "ME",
+          "authorName": "Ich",
+          "groupId": "g",
+          "id": "pe",
+          "text": "Hallo"
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "pinboardEntryWithOwnNameGated",
+      "ret": {
+        "authorDeviceId": "ME",
+        "authorName": "",
+        "groupId": "g",
+        "id": "pe",
+        "text": "Hallo"
+      }
+    },
+    {
+      "args": [
+        {
+          "authorDeviceId": "A1",
+          "authorName": "Ich",
+          "groupId": "g",
+          "id": "pe",
+          "text": "Hallo"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "pinboardEntryWithOwnNameGated",
+      "ret": {
+        "authorDeviceId": "A1",
+        "authorName": "Ich",
+        "groupId": "g",
+        "id": "pe",
+        "text": "Hallo"
+      }
+    },
+    {
+      "args": [
+        {
+          "authorDeviceId": "ME",
+          "authorName": "",
+          "groupId": "g",
+          "id": "pe",
+          "text": "Hallo"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "pinboardEntryWithOwnNameGated",
+      "ret": {
+        "authorDeviceId": "ME",
+        "authorName": "",
+        "groupId": "g",
+        "id": "pe",
+        "text": "Hallo"
+      }
+    },
+    {
+      "args": [
+        {
+          "id": "p",
+          "question": "?",
+          "votes": [
+            {
+              "option": 1,
+              "voterDeviceId": "ME",
+              "voterName": "Ich"
+            },
+            {
+              "option": 2,
+              "voterDeviceId": "A1",
+              "voterName": "Anna"
+            },
+            {
+              "option": 3,
+              "voterDeviceId": "ME",
+              "voterName": ""
+            }
+          ]
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "pollWithOwnNameGated",
+      "ret": {
+        "id": "p",
+        "question": "?",
+        "votes": [
+          {
+            "option": 1,
+            "voterDeviceId": "ME",
+            "voterName": ""
+          },
+          {
+            "option": 2,
+            "voterDeviceId": "A1",
+            "voterName": "Anna"
+          },
+          {
+            "option": 3,
+            "voterDeviceId": "ME",
+            "voterName": ""
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        {
+          "id": "p",
+          "question": "?",
+          "votes": [
+            {
+              "option": 1,
+              "voterDeviceId": "ME",
+              "voterName": "Ich"
+            },
+            {
+              "option": 2,
+              "voterDeviceId": "A1",
+              "voterName": "Anna"
+            },
+            {
+              "option": 3,
+              "voterDeviceId": "ME",
+              "voterName": ""
+            }
+          ]
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "pollWithOwnNameGated",
+      "ret": {
+        "id": "p",
+        "question": "?",
+        "votes": [
+          {
+            "option": 1,
+            "voterDeviceId": "ME",
+            "voterName": ""
+          },
+          {
+            "option": 2,
+            "voterDeviceId": "A1",
+            "voterName": "Anna"
+          },
+          {
+            "option": 3,
+            "voterDeviceId": "ME",
+            "voterName": ""
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        {
+          "id": "p",
+          "question": "?",
+          "votes": [
+            {
+              "voterDeviceId": "A1",
+              "voterName": "Anna"
+            }
+          ]
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "pollWithOwnNameGated",
+      "ret": {
+        "id": "p",
+        "question": "?",
+        "votes": [
+          {
+            "voterDeviceId": "A1",
+            "voterName": "Anna"
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        {
+          "id": "b",
+          "items": [
+            {
+              "claimedByDeviceId": "ME",
+              "claimedByName": "Ich",
+              "id": "i1"
+            },
+            {
+              "id": "i2"
+            },
+            {
+              "claimedByDeviceId": "A1",
+              "claimedByName": "Anna",
+              "id": "i3"
+            }
+          ]
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "bringListWithOwnNameGated",
+      "ret": {
+        "id": "b",
+        "items": [
+          {
+            "claimedByDeviceId": "ME",
+            "claimedByName": "",
+            "id": "i1"
+          },
+          {
+            "id": "i2"
+          },
+          {
+            "claimedByDeviceId": "A1",
+            "claimedByName": "Anna",
+            "id": "i3"
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        {
+          "id": "b",
+          "items": [
+            {
+              "claimedByDeviceId": "ME",
+              "claimedByName": "Ich",
+              "id": "i1"
+            },
+            {
+              "id": "i2"
+            },
+            {
+              "claimedByDeviceId": "A1",
+              "claimedByName": "Anna",
+              "id": "i3"
+            }
+          ]
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "bringListWithOwnNameGated",
+      "ret": {
+        "id": "b",
+        "items": [
+          {
+            "claimedByDeviceId": "ME",
+            "claimedByName": "",
+            "id": "i1"
+          },
+          {
+            "id": "i2"
+          },
+          {
+            "claimedByDeviceId": "A1",
+            "claimedByName": "Anna",
+            "id": "i3"
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        {
+          "cookDeviceId": "ME",
+          "cookName": "Ich",
+          "createdBy": "ME",
+          "createdByName": "Ich",
+          "eaters": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ],
+          "id": "f"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "foodOfferWithOwnNameGated",
+      "ret": {
+        "cookDeviceId": "ME",
+        "cookName": "",
+        "createdBy": "ME",
+        "createdByName": "",
+        "eaters": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ],
+        "id": "f"
+      }
+    },
+    {
+      "args": [
+        {
+          "cookName": "Ich",
+          "createdBy": "A1",
+          "createdByName": "Ich",
+          "id": "f"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "foodOfferWithOwnNameGated",
+      "ret": {
+        "cookName": "Ich",
+        "createdBy": "A1",
+        "createdByName": "Ich",
+        "id": "f"
+      }
+    },
+    {
+      "args": [
+        {
+          "cookDeviceId": "ME",
+          "cookName": "",
+          "createdBy": "ME",
+          "createdByName": "",
+          "eaters": [
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ],
+          "id": "f"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "foodOfferWithOwnNameGated",
+      "ret": {
+        "cookDeviceId": "ME",
+        "cookName": "",
+        "createdBy": "ME",
+        "createdByName": "",
+        "eaters": [
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ],
+        "id": "f"
+      }
+    },
+    {
+      "args": [
+        {
+          "amount": 5,
+          "id": "e",
+          "participants": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ],
+          "payerDeviceId": "ME",
+          "payerName": "Ich"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "costItemWithOwnNameGated",
+      "ret": {
+        "amount": 5,
+        "id": "e",
+        "participants": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ],
+        "payerDeviceId": "ME",
+        "payerName": ""
+      }
+    },
+    {
+      "args": [
+        {
+          "amount": 5,
+          "id": "e",
+          "participants": [],
+          "payerDeviceId": "A1",
+          "payerName": "Ich"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "costItemWithOwnNameGated",
+      "ret": {
+        "amount": 5,
+        "id": "e",
+        "participants": [],
+        "payerDeviceId": "A1",
+        "payerName": "Ich"
+      }
+    },
+    {
+      "args": [
+        {
+          "amount": 3,
+          "fromDeviceId": "ME",
+          "fromName": "Ich",
+          "id": "s",
+          "toDeviceId": "A1",
+          "toName": "Anna"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "costItemWithOwnNameGated",
+      "ret": {
+        "amount": 3,
+        "fromDeviceId": "ME",
+        "fromName": "",
+        "id": "s",
+        "toDeviceId": "A1",
+        "toName": "Anna"
+      }
+    },
+    {
+      "args": [
+        {
+          "amount": 3,
+          "fromDeviceId": "A1",
+          "fromName": "Anna",
+          "id": "s",
+          "toDeviceId": "ME",
+          "toName": "Ich"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "costItemWithOwnNameGated",
+      "ret": {
+        "amount": 3,
+        "fromDeviceId": "A1",
+        "fromName": "Anna",
+        "id": "s",
+        "toDeviceId": "ME",
+        "toName": ""
+      }
+    },
+    {
+      "args": [
+        {
+          "amount": 3,
+          "fromDeviceId": "A1",
+          "fromName": "Anna",
+          "id": "s",
+          "toDeviceId": "B1",
+          "toName": ""
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "costItemWithOwnNameGated",
+      "ret": {
+        "amount": 3,
+        "fromDeviceId": "A1",
+        "fromName": "Anna",
+        "id": "s",
+        "toDeviceId": "B1",
+        "toName": ""
+      }
+    },
+    {
+      "args": [
+        {
+          "items": [
+            {
+              "boughtBy": [
+                {
+                  "deviceId": "ME",
+                  "name": "Ich"
+                }
+              ],
+              "id": "x",
+              "text": "Milch"
+            },
+            {
+              "id": "y",
+              "text": "Brot"
+            },
+            {
+              "boughtBy": [
+                {
+                  "deviceId": "A1",
+                  "name": "Anna"
+                }
+              ],
+              "id": "z",
+              "text": "Ei"
+            }
+          ],
+          "members": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ]
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "shoppingPayloadWithOwnNameGated",
+      "ret": {
+        "items": [
+          {
+            "boughtBy": [
+              {
+                "deviceId": "ME",
+                "name": ""
+              }
+            ],
+            "id": "x",
+            "text": "Milch"
+          },
+          {
+            "id": "y",
+            "text": "Brot"
+          },
+          {
+            "boughtBy": [
+              {
+                "deviceId": "A1",
+                "name": "Anna"
+              }
+            ],
+            "id": "z",
+            "text": "Ei"
+          }
+        ],
+        "members": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        {
+          "items": [
+            {
+              "boughtBy": [
+                {
+                  "deviceId": "ME",
+                  "name": "Ich"
+                }
+              ],
+              "id": "x",
+              "text": "Milch"
+            },
+            {
+              "id": "y",
+              "text": "Brot"
+            },
+            {
+              "boughtBy": [
+                {
+                  "deviceId": "A1",
+                  "name": "Anna"
+                }
+              ],
+              "id": "z",
+              "text": "Ei"
+            }
+          ],
+          "members": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ]
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "shoppingPayloadWithOwnNameGated",
+      "ret": {
+        "items": [
+          {
+            "boughtBy": [
+              {
+                "deviceId": "ME",
+                "name": ""
+              }
+            ],
+            "id": "x",
+            "text": "Milch"
+          },
+          {
+            "id": "y",
+            "text": "Brot"
+          },
+          {
+            "boughtBy": [
+              {
+                "deviceId": "A1",
+                "name": "Anna"
+              }
+            ],
+            "id": "z",
+            "text": "Ei"
+          }
+        ],
+        "members": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        {
+          "items": [
+            {
+              "boughtBy": [
+                {
+                  "deviceId": "A1",
+                  "name": "Anna"
+                }
+              ],
+              "id": "z"
+            }
+          ],
+          "members": [
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ]
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "shoppingPayloadWithOwnNameGated",
+      "ret": {
+        "items": [
+          {
+            "boughtBy": [
+              {
+                "deviceId": "A1",
+                "name": "Anna"
+              }
+            ],
+            "id": "z"
+          }
+        ],
+        "members": [
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        {
+          "authorDeviceId": "ME",
+          "authorName": "Ich",
+          "comments": [
+            {
+              "authorDeviceId": "ME",
+              "authorName": "Ich",
+              "id": "c",
+              "text": "x"
+            }
+          ],
+          "hearts": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ],
+          "id": "m",
+          "recipients": [
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            },
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            }
+          ],
+          "text": "Bild"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "momentWithOwnNameGated",
+      "ret": {
+        "authorDeviceId": "ME",
+        "authorName": "",
+        "comments": [
+          {
+            "authorDeviceId": "ME",
+            "authorName": "",
+            "id": "c",
+            "text": "x"
+          }
+        ],
+        "hearts": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ],
+        "id": "m",
+        "recipients": [
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          },
+          {
+            "deviceId": "ME",
+            "name": ""
+          }
+        ],
+        "text": "Bild"
+      }
+    },
+    {
+      "args": [
+        {
+          "authorDeviceId": "ME",
+          "authorName": "Ich",
+          "comments": [
+            {
+              "authorDeviceId": "ME",
+              "authorName": "Ich",
+              "id": "c",
+              "text": "x"
+            }
+          ],
+          "hearts": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ],
+          "id": "m",
+          "recipients": [
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            },
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            }
+          ],
+          "text": "Bild"
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "momentWithOwnNameGated",
+      "ret": {
+        "authorDeviceId": "ME",
+        "authorName": "",
+        "comments": [
+          {
+            "authorDeviceId": "ME",
+            "authorName": "",
+            "id": "c",
+            "text": "x"
+          }
+        ],
+        "hearts": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ],
+        "id": "m",
+        "recipients": [
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          },
+          {
+            "deviceId": "ME",
+            "name": ""
+          }
+        ],
+        "text": "Bild"
+      }
+    },
+    {
+      "args": [
+        {
+          "authorDeviceId": "ME",
+          "authorName": "Ich",
+          "comments": [
+            {
+              "authorDeviceId": "ME",
+              "authorName": "Ich",
+              "id": "c",
+              "text": "x"
+            }
+          ],
+          "hearts": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ],
+          "id": "m",
+          "recipients": [
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            },
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            }
+          ],
+          "text": "Bild"
+        },
+        [
+          "A1",
+          "BLK"
+        ],
+        "ME2"
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "momentWithOwnNameGated",
+      "ret": {
+        "authorDeviceId": "ME",
+        "authorName": "",
+        "comments": [
+          {
+            "authorDeviceId": "ME",
+            "authorName": "",
+            "id": "c",
+            "text": "x"
+          }
+        ],
+        "hearts": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ],
+        "id": "m",
+        "recipients": [
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          },
+          {
+            "deviceId": "ME",
+            "name": ""
+          }
+        ],
+        "text": "Bild"
+      }
+    },
+    {
+      "args": [
+        {
+          "authorDeviceId": "A1",
+          "authorName": "Ich",
+          "comments": [],
+          "id": "m",
+          "recipients": [
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ],
+          "text": "Bild"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "momentWithOwnNameGated",
+      "ret": {
+        "authorDeviceId": "A1",
+        "authorName": "Ich",
+        "comments": [],
+        "id": "m",
+        "recipients": [
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ],
+        "text": "Bild"
+      }
+    },
+    {
+      "args": [
+        {
+          "comment": {
+            "authorDeviceId": "ME",
+            "authorName": "Ich",
+            "id": "c",
+            "text": "x"
+          },
+          "momentId": "m",
+          "type": "moment_comment"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "momentCommentWithOwnNameGated",
+      "ret": {
+        "comment": {
+          "authorDeviceId": "ME",
+          "authorName": "",
+          "id": "c",
+          "text": "x"
+        },
+        "momentId": "m",
+        "type": "moment_comment"
+      }
+    },
+    {
+      "args": [
+        {
+          "comment": {
+            "authorDeviceId": "ME",
+            "authorName": "",
+            "id": "c",
+            "text": "x"
+          },
+          "momentId": "m",
+          "type": "moment_comment"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "momentCommentWithOwnNameGated",
+      "ret": {
+        "comment": {
+          "authorDeviceId": "ME",
+          "authorName": "",
+          "id": "c",
+          "text": "x"
+        },
+        "momentId": "m",
+        "type": "moment_comment"
+      }
+    },
+    {
+      "args": [
+        {
+          "comment": {
+            "authorDeviceId": "ME",
+            "authorName": "Ich",
+            "id": "c",
+            "text": "x"
+          },
+          "momentId": "m",
+          "type": "moment_comment"
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "momentCommentWithOwnNameGated",
+      "ret": {
+        "comment": {
+          "authorDeviceId": "ME",
+          "authorName": "",
+          "id": "c",
+          "text": "x"
+        },
+        "momentId": "m",
+        "type": "moment_comment"
+      }
+    },
+    {
+      "args": [
+        {
+          "momentId": "m",
+          "removedBy": {
+            "deviceId": "ME",
+            "name": "Ich"
+          },
+          "type": "moment_revoke"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "momentRevokeWithOwnNameGated",
+      "ret": {
+        "momentId": "m",
+        "removedBy": {
+          "deviceId": "ME",
+          "name": ""
+        },
+        "type": "moment_revoke"
+      }
+    },
+    {
+      "args": [
+        {
+          "momentId": "m",
+          "type": "moment_revoke"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "momentRevokeWithOwnNameGated",
+      "ret": {
+        "momentId": "m",
+        "type": "moment_revoke"
+      }
+    },
+    {
+      "args": [
+        {
+          "momentId": "m",
+          "removedBy": {
+            "deviceId": "ME",
+            "name": "Ich"
+          },
+          "type": "moment_revoke"
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "momentRevokeWithOwnNameGated",
+      "ret": {
+        "momentId": "m",
+        "removedBy": {
+          "deviceId": "ME",
+          "name": ""
+        },
+        "type": "moment_revoke"
+      }
+    },
+    {
+      "args": [
+        "Ich"
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "ownNameToNewContacts",
+      "ret": ""
+    },
+    {
+      "args": [
+        ""
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "ownNameToNewContacts",
+      "ret": ""
+    },
+    {
+      "args": [
+        "Ich",
+        [
+          {
+            "deviceId": "A1"
+          },
+          {
+            "deviceId": "B1"
+          }
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "ownNameToHaus",
+      "ret": ""
+    },
+    {
+      "args": [
+        "Ich",
+        [
+          {
+            "deviceId": "A1"
+          },
+          {
+            "deviceId": "BLK"
+          }
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "ownNameToHaus",
+      "ret": ""
+    },
+    {
+      "args": [
+        "Ich",
+        null
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "ownNameToHaus",
+      "ret": "Ich"
+    },
+    {
+      "args": [
+        "",
+        [
+          {
+            "deviceId": "A1"
+          }
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": false
+      },
+      "op": "ownNameToHaus",
+      "ret": ""
+    },
+    {
+      "error": null,
+      "key": "aregoland_privacy_visibility",
+      "op": "raw",
+      "ret": null,
+      "value": "{\"personal\":\"all\"}"
+    },
+    {
+      "args": [
+        []
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameMayReach",
+      "ret": true
+    },
+    {
+      "args": [
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameMayReach",
+      "ret": true
+    },
+    {
+      "args": [
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameMayReach",
+      "ret": false
+    },
+    {
+      "args": [
+        [
+          "",
+          "ME"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameMayReach",
+      "ret": true
+    },
+    {
+      "args": [
+        [
+          "ME",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameMayReach",
+      "ret": false
+    },
+    {
+      "args": [
+        [
+          "A1",
+          "BLK"
+        ],
+        "ME"
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameMayReach",
+      "ret": false
+    },
+    {
+      "args": [
+        "Ich",
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameTo",
+      "ret": "Ich"
+    },
+    {
+      "args": [
+        "Ich",
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameTo",
+      "ret": ""
+    },
+    {
+      "args": [
+        "",
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameTo",
+      "ret": ""
+    },
+    {
+      "args": [
+        "",
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameTo",
+      "ret": ""
+    },
+    {
+      "args": [
+        {
+          "kind": "x",
+          "other": 1,
+          "senderName": "Ich"
+        },
+        "senderName",
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "withOwnNameField",
+      "ret": {
+        "kind": "x",
+        "other": 1,
+        "senderName": ""
+      }
+    },
+    {
+      "args": [
+        {
+          "kind": "x",
+          "other": 1,
+          "senderName": "Ich"
+        },
+        "senderName",
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "withOwnNameField",
+      "ret": {
+        "kind": "x",
+        "other": 1,
+        "senderName": "Ich"
+      }
+    },
+    {
+      "args": [
+        {
+          "kind": "x",
+          "other": 1,
+          "senderName": ""
+        },
+        "senderName",
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "withOwnNameField",
+      "ret": {
+        "kind": "x",
+        "other": 1,
+        "senderName": ""
+      }
+    },
+    {
+      "args": [
+        {
+          "members": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "B1",
+              "name": "Bernd"
+            },
+            {
+              "deviceId": "ME",
+              "name": ""
+            }
+          ],
+          "senderDeviceId": "ME",
+          "senderName": "Ich",
+          "task": {
+            "cancelMarks": {
+              "A1": {
+                "at": 2,
+                "by": "A1",
+                "name": "Anna"
+              },
+              "ME": {
+                "at": 1,
+                "by": "ME",
+                "name": "Ich"
+              }
+            },
+            "id": "t1",
+            "invitedBy": "A1",
+            "invitedMembers": [
+              {
+                "deviceId": "ME",
+                "name": "Ich",
+                "status": "open"
+              },
+              {
+                "deviceId": "A1",
+                "name": "Anna",
+                "status": "open"
+              },
+              {
+                "deviceId": "ME2",
+                "status": "open"
+              }
+            ],
+            "status": "open",
+            "title": "Aufgabe"
+          },
+          "type": "task_invite"
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "taskInviteWithOwnNameGated",
+      "ret": {
+        "members": [
+          {
+            "deviceId": "ME",
+            "name": "Ich"
+          },
+          {
+            "deviceId": "B1",
+            "name": "Bernd"
+          },
+          {
+            "deviceId": "ME",
+            "name": ""
+          }
+        ],
+        "senderDeviceId": "ME",
+        "senderName": "Ich",
+        "task": {
+          "cancelMarks": {
+            "A1": {
+              "at": 2,
+              "by": "A1",
+              "name": "Anna"
+            },
+            "ME": {
+              "at": 1,
+              "by": "ME",
+              "name": "Ich"
+            }
+          },
+          "id": "t1",
+          "invitedBy": "A1",
+          "invitedMembers": [
+            {
+              "deviceId": "ME",
+              "name": "Ich",
+              "status": "open"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna",
+              "status": "open"
+            },
+            {
+              "deviceId": "ME2",
+              "status": "open"
+            }
+          ],
+          "status": "open",
+          "title": "Aufgabe"
+        },
+        "type": "task_invite"
+      }
+    },
+    {
+      "args": [
+        {
+          "members": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "B1",
+              "name": "Bernd"
+            },
+            {
+              "deviceId": "ME",
+              "name": ""
+            }
+          ],
+          "senderDeviceId": "ME",
+          "senderName": "Ich",
+          "task": {
+            "cancelMarks": {
+              "A1": {
+                "at": 2,
+                "by": "A1",
+                "name": "Anna"
+              },
+              "ME": {
+                "at": 1,
+                "by": "ME",
+                "name": "Ich"
+              }
+            },
+            "id": "t1",
+            "invitedBy": "A1",
+            "invitedMembers": [
+              {
+                "deviceId": "ME",
+                "name": "Ich",
+                "status": "open"
+              },
+              {
+                "deviceId": "A1",
+                "name": "Anna",
+                "status": "open"
+              },
+              {
+                "deviceId": "ME2",
+                "status": "open"
+              }
+            ],
+            "status": "open",
+            "title": "Aufgabe"
+          },
+          "type": "task_invite"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "taskInviteWithOwnNameGated",
+      "ret": {
+        "members": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "B1",
+            "name": "Bernd"
+          },
+          {
+            "deviceId": "ME",
+            "name": ""
+          }
+        ],
+        "senderDeviceId": "ME",
+        "senderName": "",
+        "task": {
+          "cancelMarks": {
+            "A1": {
+              "at": 2,
+              "by": "A1",
+              "name": "Anna"
+            },
+            "ME": {
+              "at": 1,
+              "by": "ME",
+              "name": ""
+            }
+          },
+          "id": "t1",
+          "invitedBy": "A1",
+          "invitedMembers": [
+            {
+              "deviceId": "ME",
+              "name": "",
+              "status": "open"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna",
+              "status": "open"
+            },
+            {
+              "deviceId": "ME2",
+              "status": "open"
+            }
+          ],
+          "status": "open",
+          "title": "Aufgabe"
+        },
+        "type": "task_invite"
+      }
+    },
+    {
+      "args": [
+        {
+          "members": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "B1",
+              "name": "Bernd"
+            },
+            {
+              "deviceId": "ME",
+              "name": ""
+            }
+          ],
+          "senderDeviceId": "ME",
+          "senderName": "Ich",
+          "task": {
+            "cancelMarks": {
+              "A1": {
+                "at": 2,
+                "by": "A1",
+                "name": "Anna"
+              },
+              "ME": {
+                "at": 1,
+                "by": "ME",
+                "name": "Ich"
+              }
+            },
+            "id": "t1",
+            "invitedBy": "BLK",
+            "invitedMembers": [
+              {
+                "deviceId": "ME",
+                "name": "Ich",
+                "status": "open"
+              },
+              {
+                "deviceId": "A1",
+                "name": "Anna",
+                "status": "open"
+              },
+              {
+                "deviceId": "ME2",
+                "status": "open"
+              }
+            ],
+            "status": "open",
+            "title": "Aufgabe"
+          },
+          "type": "task_invite"
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "taskInviteWithOwnNameGated",
+      "ret": {
+        "members": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "B1",
+            "name": "Bernd"
+          },
+          {
+            "deviceId": "ME",
+            "name": ""
+          }
+        ],
+        "senderDeviceId": "ME",
+        "senderName": "",
+        "task": {
+          "cancelMarks": {
+            "A1": {
+              "at": 2,
+              "by": "A1",
+              "name": "Anna"
+            },
+            "ME": {
+              "at": 1,
+              "by": "ME",
+              "name": ""
+            }
+          },
+          "id": "t1",
+          "invitedBy": "BLK",
+          "invitedMembers": [
+            {
+              "deviceId": "ME",
+              "name": "",
+              "status": "open"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna",
+              "status": "open"
+            },
+            {
+              "deviceId": "ME2",
+              "status": "open"
+            }
+          ],
+          "status": "open",
+          "title": "Aufgabe"
+        },
+        "type": "task_invite"
+      }
+    },
+    {
+      "args": [
+        {
+          "members": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "B1",
+              "name": "Bernd"
+            },
+            {
+              "deviceId": "ME",
+              "name": ""
+            }
+          ],
+          "senderDeviceId": "ME",
+          "senderName": "Ich",
+          "task": {
+            "cancelMarks": {
+              "ME": {
+                "at": 1,
+                "by": "ME"
+              }
+            },
+            "id": "t1",
+            "invitedBy": "A1",
+            "invitedMembers": [
+              {
+                "deviceId": "ME",
+                "status": "open"
+              }
+            ],
+            "status": "open",
+            "title": "Aufgabe"
+          },
+          "type": "task_invite"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "taskInviteWithOwnNameGated",
+      "ret": {
+        "members": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "B1",
+            "name": "Bernd"
+          },
+          {
+            "deviceId": "ME",
+            "name": ""
+          }
+        ],
+        "senderDeviceId": "ME",
+        "senderName": "",
+        "task": {
+          "cancelMarks": {
+            "ME": {
+              "at": 1,
+              "by": "ME"
+            }
+          },
+          "id": "t1",
+          "invitedBy": "A1",
+          "invitedMembers": [
+            {
+              "deviceId": "ME",
+              "status": "open"
+            }
+          ],
+          "status": "open",
+          "title": "Aufgabe"
+        },
+        "type": "task_invite"
+      }
+    },
+    {
+      "args": [
+        {
+          "members": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "B1",
+              "name": "Bernd"
+            },
+            {
+              "deviceId": "ME",
+              "name": ""
+            }
+          ],
+          "senderDeviceId": "ME",
+          "senderName": "Ich",
+          "task": {
+            "id": "t1",
+            "invitedBy": "A1",
+            "status": "open",
+            "title": "Aufgabe"
+          },
+          "type": "task_invite"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "taskInviteWithOwnNameGated",
+      "ret": {
+        "members": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "B1",
+            "name": "Bernd"
+          },
+          {
+            "deviceId": "ME",
+            "name": ""
+          }
+        ],
+        "senderDeviceId": "ME",
+        "senderName": "",
+        "task": {
+          "id": "t1",
+          "invitedBy": "A1",
+          "status": "open",
+          "title": "Aufgabe"
+        },
+        "type": "task_invite"
+      }
+    },
+    {
+      "args": [
+        {
+          "list": {
+            "id": "l1",
+            "invitedBy": "A1",
+            "invitedMembers": [
+              {
+                "deviceId": "ME",
+                "name": "Ich"
+              },
+              {
+                "deviceId": "A1",
+                "name": "Anna"
+              }
+            ],
+            "items": [
+              {
+                "cancelMarks": {
+                  "A1": {
+                    "at": 2,
+                    "by": "A1",
+                    "name": "Anna"
+                  },
+                  "ME": {
+                    "at": 1,
+                    "by": "ME",
+                    "name": "Ich"
+                  }
+                },
+                "id": "t1",
+                "invitedBy": "A1",
+                "invitedMembers": [
+                  {
+                    "deviceId": "ME",
+                    "name": "Ich",
+                    "status": "open"
+                  },
+                  {
+                    "deviceId": "A1",
+                    "name": "Anna",
+                    "status": "open"
+                  },
+                  {
+                    "deviceId": "ME2",
+                    "status": "open"
+                  }
+                ],
+                "status": "open",
+                "title": "Aufgabe"
+              },
+              {
+                "cancelMarks": {
+                  "A1": {
+                    "at": 2,
+                    "by": "A1",
+                    "name": "Anna"
+                  },
+                  "ME": {
+                    "at": 1,
+                    "by": "ME",
+                    "name": "Ich"
+                  }
+                },
+                "id": "t2",
+                "invitedBy": "BLK",
+                "invitedMembers": [
+                  {
+                    "deviceId": "ME",
+                    "name": "Ich",
+                    "status": "open"
+                  },
+                  {
+                    "deviceId": "A1",
+                    "name": "Anna",
+                    "status": "open"
+                  },
+                  {
+                    "deviceId": "ME2",
+                    "status": "open"
+                  }
+                ],
+                "status": "open",
+                "title": "Aufgabe"
+              }
+            ],
+            "name": "Liste"
+          },
+          "senderDeviceId": "ME",
+          "senderName": "Ich",
+          "type": "task_list_invite"
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "taskListInviteWithOwnNameGated",
+      "ret": {
+        "list": {
+          "id": "l1",
+          "invitedBy": "A1",
+          "invitedMembers": [
+            {
+              "deviceId": "ME",
+              "name": ""
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ],
+          "items": [
+            {
+              "cancelMarks": {
+                "A1": {
+                  "at": 2,
+                  "by": "A1",
+                  "name": "Anna"
+                },
+                "ME": {
+                  "at": 1,
+                  "by": "ME",
+                  "name": ""
+                }
+              },
+              "id": "t1",
+              "invitedBy": "A1",
+              "invitedMembers": [
+                {
+                  "deviceId": "ME",
+                  "name": "",
+                  "status": "open"
+                },
+                {
+                  "deviceId": "A1",
+                  "name": "Anna",
+                  "status": "open"
+                },
+                {
+                  "deviceId": "ME2",
+                  "status": "open"
+                }
+              ],
+              "status": "open",
+              "title": "Aufgabe"
+            },
+            {
+              "cancelMarks": {
+                "A1": {
+                  "at": 2,
+                  "by": "A1",
+                  "name": "Anna"
+                },
+                "ME": {
+                  "at": 1,
+                  "by": "ME",
+                  "name": ""
+                }
+              },
+              "id": "t2",
+              "invitedBy": "BLK",
+              "invitedMembers": [
+                {
+                  "deviceId": "ME",
+                  "name": "",
+                  "status": "open"
+                },
+                {
+                  "deviceId": "A1",
+                  "name": "Anna",
+                  "status": "open"
+                },
+                {
+                  "deviceId": "ME2",
+                  "status": "open"
+                }
+              ],
+              "status": "open",
+              "title": "Aufgabe"
+            }
+          ],
+          "name": "Liste"
+        },
+        "senderDeviceId": "ME",
+        "senderName": "",
+        "type": "task_list_invite"
+      }
+    },
+    {
+      "args": [
+        {
+          "list": {
+            "id": "l1",
+            "invitedBy": "A1",
+            "invitedMembers": [
+              {
+                "deviceId": "ME",
+                "name": "Ich"
+              },
+              {
+                "deviceId": "A1",
+                "name": "Anna"
+              }
+            ],
+            "items": [
+              {
+                "cancelMarks": {
+                  "A1": {
+                    "at": 2,
+                    "by": "A1",
+                    "name": "Anna"
+                  },
+                  "ME": {
+                    "at": 1,
+                    "by": "ME",
+                    "name": "Ich"
+                  }
+                },
+                "id": "t1",
+                "invitedBy": "A1",
+                "invitedMembers": [
+                  {
+                    "deviceId": "ME",
+                    "name": "Ich",
+                    "status": "open"
+                  },
+                  {
+                    "deviceId": "A1",
+                    "name": "Anna",
+                    "status": "open"
+                  },
+                  {
+                    "deviceId": "ME2",
+                    "status": "open"
+                  }
+                ],
+                "status": "open",
+                "title": "Aufgabe"
+              },
+              {
+                "cancelMarks": {
+                  "A1": {
+                    "at": 2,
+                    "by": "A1",
+                    "name": "Anna"
+                  },
+                  "ME": {
+                    "at": 1,
+                    "by": "ME",
+                    "name": "Ich"
+                  }
+                },
+                "id": "t2",
+                "invitedBy": "BLK",
+                "invitedMembers": [
+                  {
+                    "deviceId": "ME",
+                    "name": "Ich",
+                    "status": "open"
+                  },
+                  {
+                    "deviceId": "A1",
+                    "name": "Anna",
+                    "status": "open"
+                  },
+                  {
+                    "deviceId": "ME2",
+                    "status": "open"
+                  }
+                ],
+                "status": "open",
+                "title": "Aufgabe"
+              }
+            ],
+            "name": "Liste"
+          },
+          "senderDeviceId": "ME",
+          "senderName": "Ich",
+          "type": "task_list_invite"
+        },
+        [
+          "A1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "taskListInviteWithOwnNameGated",
+      "ret": {
+        "list": {
+          "id": "l1",
+          "invitedBy": "A1",
+          "invitedMembers": [
+            {
+              "deviceId": "ME",
+              "name": ""
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ],
+          "items": [
+            {
+              "cancelMarks": {
+                "A1": {
+                  "at": 2,
+                  "by": "A1",
+                  "name": "Anna"
+                },
+                "ME": {
+                  "at": 1,
+                  "by": "ME",
+                  "name": ""
+                }
+              },
+              "id": "t1",
+              "invitedBy": "A1",
+              "invitedMembers": [
+                {
+                  "deviceId": "ME",
+                  "name": "",
+                  "status": "open"
+                },
+                {
+                  "deviceId": "A1",
+                  "name": "Anna",
+                  "status": "open"
+                },
+                {
+                  "deviceId": "ME2",
+                  "status": "open"
+                }
+              ],
+              "status": "open",
+              "title": "Aufgabe"
+            },
+            {
+              "cancelMarks": {
+                "A1": {
+                  "at": 2,
+                  "by": "A1",
+                  "name": "Anna"
+                },
+                "ME": {
+                  "at": 1,
+                  "by": "ME",
+                  "name": ""
+                }
+              },
+              "id": "t2",
+              "invitedBy": "BLK",
+              "invitedMembers": [
+                {
+                  "deviceId": "ME",
+                  "name": "",
+                  "status": "open"
+                },
+                {
+                  "deviceId": "A1",
+                  "name": "Anna",
+                  "status": "open"
+                },
+                {
+                  "deviceId": "ME2",
+                  "status": "open"
+                }
+              ],
+              "status": "open",
+              "title": "Aufgabe"
+            }
+          ],
+          "name": "Liste"
+        },
+        "senderDeviceId": "ME",
+        "senderName": "",
+        "type": "task_list_invite"
+      }
+    },
+    {
+      "args": [
+        {
+          "list": {
+            "id": "l1",
+            "name": "Liste"
+          },
+          "senderDeviceId": "ME",
+          "senderName": "Ich",
+          "type": "task_list_invite"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "taskListInviteWithOwnNameGated",
+      "ret": {
+        "list": {
+          "id": "l1",
+          "name": "Liste"
+        },
+        "senderDeviceId": "ME",
+        "senderName": "",
+        "type": "task_list_invite"
+      }
+    },
+    {
+      "args": [
+        [
+          "A1",
+          "B1"
+        ],
+        [
+          "A1",
+          "B1"
+        ],
+        null
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "groupAudience",
+      "ret": [
+        "A1",
+        "B1"
+      ]
+    },
+    {
+      "args": [
+        [],
+        [
+          "A1",
+          "BLK"
+        ],
+        null
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "groupAudience",
+      "ret": [
+        "A1",
+        "BLK"
+      ]
+    },
+    {
+      "args": [
+        [
+          "A1",
+          "B1",
+          "BLK"
+        ],
+        [
+          "A1",
+          "B1"
+        ],
+        [
+          "A1",
+          "ME"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "groupAudience",
+      "ret": [
+        "A1"
+      ]
+    },
+    {
+      "args": [
+        [
+          "A1"
+        ],
+        [
+          "A1",
+          "BLK"
+        ],
+        [
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "groupAudience",
+      "ret": [
+        "BLK"
+      ]
+    },
+    {
+      "args": [
+        [
+          "A1"
+        ],
+        [
+          "A1",
+          "X"
+        ],
+        [
+          "X"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "groupAudience",
+      "ret": [
+        "X"
+      ]
+    },
+    {
+      "args": [
+        [],
+        [],
+        []
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "groupAudience",
+      "ret": []
+    },
+    {
+      "args": [
+        {
+          "authorDeviceId": "ME",
+          "authorName": "Ich",
+          "groupId": "g",
+          "id": "pe",
+          "text": "Hallo"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "pinboardEntryWithOwnNameGated",
+      "ret": {
+        "authorDeviceId": "ME",
+        "authorName": "",
+        "groupId": "g",
+        "id": "pe",
+        "text": "Hallo"
+      }
+    },
+    {
+      "args": [
+        {
+          "authorDeviceId": "ME",
+          "authorName": "Ich",
+          "groupId": "g",
+          "id": "pe",
+          "text": "Hallo"
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "pinboardEntryWithOwnNameGated",
+      "ret": {
+        "authorDeviceId": "ME",
+        "authorName": "Ich",
+        "groupId": "g",
+        "id": "pe",
+        "text": "Hallo"
+      }
+    },
+    {
+      "args": [
+        {
+          "authorDeviceId": "A1",
+          "authorName": "Ich",
+          "groupId": "g",
+          "id": "pe",
+          "text": "Hallo"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "pinboardEntryWithOwnNameGated",
+      "ret": {
+        "authorDeviceId": "A1",
+        "authorName": "Ich",
+        "groupId": "g",
+        "id": "pe",
+        "text": "Hallo"
+      }
+    },
+    {
+      "args": [
+        {
+          "authorDeviceId": "ME",
+          "authorName": "",
+          "groupId": "g",
+          "id": "pe",
+          "text": "Hallo"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "pinboardEntryWithOwnNameGated",
+      "ret": {
+        "authorDeviceId": "ME",
+        "authorName": "",
+        "groupId": "g",
+        "id": "pe",
+        "text": "Hallo"
+      }
+    },
+    {
+      "args": [
+        {
+          "id": "p",
+          "question": "?",
+          "votes": [
+            {
+              "option": 1,
+              "voterDeviceId": "ME",
+              "voterName": "Ich"
+            },
+            {
+              "option": 2,
+              "voterDeviceId": "A1",
+              "voterName": "Anna"
+            },
+            {
+              "option": 3,
+              "voterDeviceId": "ME",
+              "voterName": ""
+            }
+          ]
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "pollWithOwnNameGated",
+      "ret": {
+        "id": "p",
+        "question": "?",
+        "votes": [
+          {
+            "option": 1,
+            "voterDeviceId": "ME",
+            "voterName": ""
+          },
+          {
+            "option": 2,
+            "voterDeviceId": "A1",
+            "voterName": "Anna"
+          },
+          {
+            "option": 3,
+            "voterDeviceId": "ME",
+            "voterName": ""
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        {
+          "id": "p",
+          "question": "?",
+          "votes": [
+            {
+              "option": 1,
+              "voterDeviceId": "ME",
+              "voterName": "Ich"
+            },
+            {
+              "option": 2,
+              "voterDeviceId": "A1",
+              "voterName": "Anna"
+            },
+            {
+              "option": 3,
+              "voterDeviceId": "ME",
+              "voterName": ""
+            }
+          ]
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "pollWithOwnNameGated",
+      "ret": {
+        "id": "p",
+        "question": "?",
+        "votes": [
+          {
+            "option": 1,
+            "voterDeviceId": "ME",
+            "voterName": "Ich"
+          },
+          {
+            "option": 2,
+            "voterDeviceId": "A1",
+            "voterName": "Anna"
+          },
+          {
+            "option": 3,
+            "voterDeviceId": "ME",
+            "voterName": ""
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        {
+          "id": "p",
+          "question": "?",
+          "votes": [
+            {
+              "voterDeviceId": "A1",
+              "voterName": "Anna"
+            }
+          ]
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "pollWithOwnNameGated",
+      "ret": {
+        "id": "p",
+        "question": "?",
+        "votes": [
+          {
+            "voterDeviceId": "A1",
+            "voterName": "Anna"
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        {
+          "id": "b",
+          "items": [
+            {
+              "claimedByDeviceId": "ME",
+              "claimedByName": "Ich",
+              "id": "i1"
+            },
+            {
+              "id": "i2"
+            },
+            {
+              "claimedByDeviceId": "A1",
+              "claimedByName": "Anna",
+              "id": "i3"
+            }
+          ]
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "bringListWithOwnNameGated",
+      "ret": {
+        "id": "b",
+        "items": [
+          {
+            "claimedByDeviceId": "ME",
+            "claimedByName": "",
+            "id": "i1"
+          },
+          {
+            "id": "i2"
+          },
+          {
+            "claimedByDeviceId": "A1",
+            "claimedByName": "Anna",
+            "id": "i3"
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        {
+          "id": "b",
+          "items": [
+            {
+              "claimedByDeviceId": "ME",
+              "claimedByName": "Ich",
+              "id": "i1"
+            },
+            {
+              "id": "i2"
+            },
+            {
+              "claimedByDeviceId": "A1",
+              "claimedByName": "Anna",
+              "id": "i3"
+            }
+          ]
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "bringListWithOwnNameGated",
+      "ret": {
+        "id": "b",
+        "items": [
+          {
+            "claimedByDeviceId": "ME",
+            "claimedByName": "Ich",
+            "id": "i1"
+          },
+          {
+            "id": "i2"
+          },
+          {
+            "claimedByDeviceId": "A1",
+            "claimedByName": "Anna",
+            "id": "i3"
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        {
+          "cookDeviceId": "ME",
+          "cookName": "Ich",
+          "createdBy": "ME",
+          "createdByName": "Ich",
+          "eaters": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ],
+          "id": "f"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "foodOfferWithOwnNameGated",
+      "ret": {
+        "cookDeviceId": "ME",
+        "cookName": "",
+        "createdBy": "ME",
+        "createdByName": "",
+        "eaters": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ],
+        "id": "f"
+      }
+    },
+    {
+      "args": [
+        {
+          "cookName": "Ich",
+          "createdBy": "A1",
+          "createdByName": "Ich",
+          "id": "f"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "foodOfferWithOwnNameGated",
+      "ret": {
+        "cookName": "Ich",
+        "createdBy": "A1",
+        "createdByName": "Ich",
+        "id": "f"
+      }
+    },
+    {
+      "args": [
+        {
+          "cookDeviceId": "ME",
+          "cookName": "",
+          "createdBy": "ME",
+          "createdByName": "",
+          "eaters": [
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ],
+          "id": "f"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "foodOfferWithOwnNameGated",
+      "ret": {
+        "cookDeviceId": "ME",
+        "cookName": "",
+        "createdBy": "ME",
+        "createdByName": "",
+        "eaters": [
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ],
+        "id": "f"
+      }
+    },
+    {
+      "args": [
+        {
+          "amount": 5,
+          "id": "e",
+          "participants": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ],
+          "payerDeviceId": "ME",
+          "payerName": "Ich"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "costItemWithOwnNameGated",
+      "ret": {
+        "amount": 5,
+        "id": "e",
+        "participants": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ],
+        "payerDeviceId": "ME",
+        "payerName": ""
+      }
+    },
+    {
+      "args": [
+        {
+          "amount": 5,
+          "id": "e",
+          "participants": [],
+          "payerDeviceId": "A1",
+          "payerName": "Ich"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "costItemWithOwnNameGated",
+      "ret": {
+        "amount": 5,
+        "id": "e",
+        "participants": [],
+        "payerDeviceId": "A1",
+        "payerName": "Ich"
+      }
+    },
+    {
+      "args": [
+        {
+          "amount": 3,
+          "fromDeviceId": "ME",
+          "fromName": "Ich",
+          "id": "s",
+          "toDeviceId": "A1",
+          "toName": "Anna"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "costItemWithOwnNameGated",
+      "ret": {
+        "amount": 3,
+        "fromDeviceId": "ME",
+        "fromName": "",
+        "id": "s",
+        "toDeviceId": "A1",
+        "toName": "Anna"
+      }
+    },
+    {
+      "args": [
+        {
+          "amount": 3,
+          "fromDeviceId": "A1",
+          "fromName": "Anna",
+          "id": "s",
+          "toDeviceId": "ME",
+          "toName": "Ich"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "costItemWithOwnNameGated",
+      "ret": {
+        "amount": 3,
+        "fromDeviceId": "A1",
+        "fromName": "Anna",
+        "id": "s",
+        "toDeviceId": "ME",
+        "toName": ""
+      }
+    },
+    {
+      "args": [
+        {
+          "amount": 3,
+          "fromDeviceId": "A1",
+          "fromName": "Anna",
+          "id": "s",
+          "toDeviceId": "B1",
+          "toName": ""
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "costItemWithOwnNameGated",
+      "ret": {
+        "amount": 3,
+        "fromDeviceId": "A1",
+        "fromName": "Anna",
+        "id": "s",
+        "toDeviceId": "B1",
+        "toName": ""
+      }
+    },
+    {
+      "args": [
+        {
+          "items": [
+            {
+              "boughtBy": [
+                {
+                  "deviceId": "ME",
+                  "name": "Ich"
+                }
+              ],
+              "id": "x",
+              "text": "Milch"
+            },
+            {
+              "id": "y",
+              "text": "Brot"
+            },
+            {
+              "boughtBy": [
+                {
+                  "deviceId": "A1",
+                  "name": "Anna"
+                }
+              ],
+              "id": "z",
+              "text": "Ei"
+            }
+          ],
+          "members": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ]
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "shoppingPayloadWithOwnNameGated",
+      "ret": {
+        "items": [
+          {
+            "boughtBy": [
+              {
+                "deviceId": "ME",
+                "name": ""
+              }
+            ],
+            "id": "x",
+            "text": "Milch"
+          },
+          {
+            "id": "y",
+            "text": "Brot"
+          },
+          {
+            "boughtBy": [
+              {
+                "deviceId": "A1",
+                "name": "Anna"
+              }
+            ],
+            "id": "z",
+            "text": "Ei"
+          }
+        ],
+        "members": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        {
+          "items": [
+            {
+              "boughtBy": [
+                {
+                  "deviceId": "ME",
+                  "name": "Ich"
+                }
+              ],
+              "id": "x",
+              "text": "Milch"
+            },
+            {
+              "id": "y",
+              "text": "Brot"
+            },
+            {
+              "boughtBy": [
+                {
+                  "deviceId": "A1",
+                  "name": "Anna"
+                }
+              ],
+              "id": "z",
+              "text": "Ei"
+            }
+          ],
+          "members": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ]
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "shoppingPayloadWithOwnNameGated",
+      "ret": {
+        "items": [
+          {
+            "boughtBy": [
+              {
+                "deviceId": "ME",
+                "name": "Ich"
+              }
+            ],
+            "id": "x",
+            "text": "Milch"
+          },
+          {
+            "id": "y",
+            "text": "Brot"
+          },
+          {
+            "boughtBy": [
+              {
+                "deviceId": "A1",
+                "name": "Anna"
+              }
+            ],
+            "id": "z",
+            "text": "Ei"
+          }
+        ],
+        "members": [
+          {
+            "deviceId": "ME",
+            "name": "Ich"
+          },
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        {
+          "items": [
+            {
+              "boughtBy": [
+                {
+                  "deviceId": "A1",
+                  "name": "Anna"
+                }
+              ],
+              "id": "z"
+            }
+          ],
+          "members": [
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ]
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "shoppingPayloadWithOwnNameGated",
+      "ret": {
+        "items": [
+          {
+            "boughtBy": [
+              {
+                "deviceId": "A1",
+                "name": "Anna"
+              }
+            ],
+            "id": "z"
+          }
+        ],
+        "members": [
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ]
+      }
+    },
+    {
+      "args": [
+        {
+          "authorDeviceId": "ME",
+          "authorName": "Ich",
+          "comments": [
+            {
+              "authorDeviceId": "ME",
+              "authorName": "Ich",
+              "id": "c",
+              "text": "x"
+            }
+          ],
+          "hearts": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ],
+          "id": "m",
+          "recipients": [
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            },
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            }
+          ],
+          "text": "Bild"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "momentWithOwnNameGated",
+      "ret": {
+        "authorDeviceId": "ME",
+        "authorName": "",
+        "comments": [
+          {
+            "authorDeviceId": "ME",
+            "authorName": "",
+            "id": "c",
+            "text": "x"
+          }
+        ],
+        "hearts": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ],
+        "id": "m",
+        "recipients": [
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          },
+          {
+            "deviceId": "ME",
+            "name": ""
+          }
+        ],
+        "text": "Bild"
+      }
+    },
+    {
+      "args": [
+        {
+          "authorDeviceId": "ME",
+          "authorName": "Ich",
+          "comments": [
+            {
+              "authorDeviceId": "ME",
+              "authorName": "Ich",
+              "id": "c",
+              "text": "x"
+            }
+          ],
+          "hearts": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ],
+          "id": "m",
+          "recipients": [
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            },
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            }
+          ],
+          "text": "Bild"
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "momentWithOwnNameGated",
+      "ret": {
+        "authorDeviceId": "ME",
+        "authorName": "Ich",
+        "comments": [
+          {
+            "authorDeviceId": "ME",
+            "authorName": "Ich",
+            "id": "c",
+            "text": "x"
+          }
+        ],
+        "hearts": [
+          {
+            "deviceId": "ME",
+            "name": "Ich"
+          },
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ],
+        "id": "m",
+        "recipients": [
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          },
+          {
+            "deviceId": "ME",
+            "name": "Ich"
+          }
+        ],
+        "text": "Bild"
+      }
+    },
+    {
+      "args": [
+        {
+          "authorDeviceId": "ME",
+          "authorName": "Ich",
+          "comments": [
+            {
+              "authorDeviceId": "ME",
+              "authorName": "Ich",
+              "id": "c",
+              "text": "x"
+            }
+          ],
+          "hearts": [
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            },
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ],
+          "id": "m",
+          "recipients": [
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            },
+            {
+              "deviceId": "ME",
+              "name": "Ich"
+            }
+          ],
+          "text": "Bild"
+        },
+        [
+          "A1",
+          "BLK"
+        ],
+        "ME2"
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "momentWithOwnNameGated",
+      "ret": {
+        "authorDeviceId": "ME",
+        "authorName": "",
+        "comments": [
+          {
+            "authorDeviceId": "ME",
+            "authorName": "",
+            "id": "c",
+            "text": "x"
+          }
+        ],
+        "hearts": [
+          {
+            "deviceId": "ME",
+            "name": ""
+          },
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ],
+        "id": "m",
+        "recipients": [
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          },
+          {
+            "deviceId": "ME",
+            "name": ""
+          }
+        ],
+        "text": "Bild"
+      }
+    },
+    {
+      "args": [
+        {
+          "authorDeviceId": "A1",
+          "authorName": "Ich",
+          "comments": [],
+          "id": "m",
+          "recipients": [
+            {
+              "deviceId": "A1",
+              "name": "Anna"
+            }
+          ],
+          "text": "Bild"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "momentWithOwnNameGated",
+      "ret": {
+        "authorDeviceId": "A1",
+        "authorName": "Ich",
+        "comments": [],
+        "id": "m",
+        "recipients": [
+          {
+            "deviceId": "A1",
+            "name": "Anna"
+          }
+        ],
+        "text": "Bild"
+      }
+    },
+    {
+      "args": [
+        {
+          "comment": {
+            "authorDeviceId": "ME",
+            "authorName": "Ich",
+            "id": "c",
+            "text": "x"
+          },
+          "momentId": "m",
+          "type": "moment_comment"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "momentCommentWithOwnNameGated",
+      "ret": {
+        "comment": {
+          "authorDeviceId": "ME",
+          "authorName": "",
+          "id": "c",
+          "text": "x"
+        },
+        "momentId": "m",
+        "type": "moment_comment"
+      }
+    },
+    {
+      "args": [
+        {
+          "comment": {
+            "authorDeviceId": "ME",
+            "authorName": "",
+            "id": "c",
+            "text": "x"
+          },
+          "momentId": "m",
+          "type": "moment_comment"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "momentCommentWithOwnNameGated",
+      "ret": {
+        "comment": {
+          "authorDeviceId": "ME",
+          "authorName": "",
+          "id": "c",
+          "text": "x"
+        },
+        "momentId": "m",
+        "type": "moment_comment"
+      }
+    },
+    {
+      "args": [
+        {
+          "comment": {
+            "authorDeviceId": "ME",
+            "authorName": "Ich",
+            "id": "c",
+            "text": "x"
+          },
+          "momentId": "m",
+          "type": "moment_comment"
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "momentCommentWithOwnNameGated",
+      "ret": {
+        "comment": {
+          "authorDeviceId": "ME",
+          "authorName": "Ich",
+          "id": "c",
+          "text": "x"
+        },
+        "momentId": "m",
+        "type": "moment_comment"
+      }
+    },
+    {
+      "args": [
+        {
+          "momentId": "m",
+          "removedBy": {
+            "deviceId": "ME",
+            "name": "Ich"
+          },
+          "type": "moment_revoke"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "momentRevokeWithOwnNameGated",
+      "ret": {
+        "momentId": "m",
+        "removedBy": {
+          "deviceId": "ME",
+          "name": ""
+        },
+        "type": "moment_revoke"
+      }
+    },
+    {
+      "args": [
+        {
+          "momentId": "m",
+          "type": "moment_revoke"
+        },
+        [
+          "A1",
+          "BLK"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "momentRevokeWithOwnNameGated",
+      "ret": {
+        "momentId": "m",
+        "type": "moment_revoke"
+      }
+    },
+    {
+      "args": [
+        {
+          "momentId": "m",
+          "removedBy": {
+            "deviceId": "ME",
+            "name": "Ich"
+          },
+          "type": "moment_revoke"
+        },
+        [
+          "A1",
+          "B1"
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "momentRevokeWithOwnNameGated",
+      "ret": {
+        "momentId": "m",
+        "removedBy": {
+          "deviceId": "ME",
+          "name": "Ich"
+        },
+        "type": "moment_revoke"
+      }
+    },
+    {
+      "args": [
+        "Ich"
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameToNewContacts",
+      "ret": "Ich"
+    },
+    {
+      "args": [
+        ""
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameToNewContacts",
+      "ret": ""
+    },
+    {
+      "args": [
+        "Ich",
+        [
+          {
+            "deviceId": "A1"
+          },
+          {
+            "deviceId": "B1"
+          }
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameToHaus",
+      "ret": "Ich"
+    },
+    {
+      "args": [
+        "Ich",
+        [
+          {
+            "deviceId": "A1"
+          },
+          {
+            "deviceId": "BLK"
+          }
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameToHaus",
+      "ret": ""
+    },
+    {
+      "args": [
+        "Ich",
+        null
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameToHaus",
+      "ret": "Ich"
+    },
+    {
+      "args": [
+        "",
+        [
+          {
+            "deviceId": "A1"
+          }
+        ]
+      ],
+      "error": null,
+      "facts": {
+        "further": false,
+        "own": [
+          "ME"
+        ],
+        "personalNew": true
+      },
+      "op": "ownNameToHaus",
+      "ret": ""
+    }
+  ]
+}
