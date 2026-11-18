@@ -27,6 +27,9 @@ type Step = Record<string, unknown> & { op: string };
 let now = Date.UTC(2026, 10, 18, 9, 30, 0);
 
 export async function build() {
+  // The missing-media list writes local times: the same zone on every machine (as the day writers do).
+  const hadTz = process.env.TZ;
+  process.env.TZ = 'Europe/Berlin';
   const env = installEnv('app-export-archive-vectors-4457t');
   const RealDate = Date;
   class ClockDate extends RealDate {
@@ -130,6 +133,8 @@ export async function build() {
     (globalThis as { fetch: unknown }).fetch = realFetch;
     (globalThis as { Date: DateConstructor }).Date = RealDate;
     env.restore();
+    if (hadTz === undefined) delete process.env.TZ;
+    else process.env.TZ = hadTz;
   }
 }
 
