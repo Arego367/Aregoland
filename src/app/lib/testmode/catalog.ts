@@ -3494,6 +3494,13 @@ const screenShare = scenarioOf({
         }
       });
       await ctx.step('share', async () => {
+        // 5061: whether this device shows the button at all — the door's answer and the web
+        // view's own getDisplayMedia — as figures, so the desktop apps (WebView2, WebKitGTK,
+        // the Mac shell) report it without a hand at the system's picker.
+        ctx.figures?.({
+          screenShareDoor: isScreenShareSupported() ? 1 : 0,
+          displayMedia: typeof navigator.mediaDevices?.getDisplayMedia === 'function' ? 1 : 0,
+        });
         // 5059: a shell that captures the screen itself offers the button (the door says yes).
         if (getShellInfo()?.screenCapture && !isScreenShareSupported()) throw new Error('die App kann den Bildschirm aufnehmen, die Tür sagt aber „nicht möglich"');
         const on = await a.startScreenShare(async () => drawn.stream);
