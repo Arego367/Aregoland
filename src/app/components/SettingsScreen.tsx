@@ -64,6 +64,7 @@ const GEAR_MODULE: Record<GearSettingsSubmenu, ModuleSettingsId> = {
   "gear-world": "world",
   "gear-cloud": "cloud",
 };
+const isGearSubmenu = (s: string): s is GearSettingsSubmenu => Object.prototype.hasOwnProperty.call(GEAR_MODULE, s);
 
 export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, onOpenQRCode, onOpenHelp, onOpenDevices, notificationDeepLink = null, onNotificationDeepLinkConsumed, onScanQRCode, onContactAdded }: SettingsScreenProps) {
   const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "appearance" | "notifications" | "fsk" | "module" | "security">("main");
@@ -113,8 +114,8 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
       setActiveSubmenu("module");
       setModuleSubmenuId("menschen");
       setMenschenFromList(true);
-    } else if (notificationDeepLink.submenu in GEAR_MODULE) {
-      const id = GEAR_MODULE[notificationDeepLink.submenu as GearSettingsSubmenu];
+    } else if (isGearSubmenu(notificationDeepLink.submenu)) {
+      const id = GEAR_MODULE[notificationDeepLink.submenu];
       setActiveSubmenu("module");
       setModuleSubmenuId(id);
       setGearFrom(id);
