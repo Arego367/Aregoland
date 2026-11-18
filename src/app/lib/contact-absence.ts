@@ -18,7 +18,24 @@
  *
  * This file is pure: no storage, no imports from the big lib cycle. The
  * lookups that read storage stand in `contact-absence-store.ts`.
+ *
+ * 4458g: the rules run in the core (card 4, part `absence`,
+ * `core/src/cards/people/absence.rs`, start module): which day exists, my
+ * entries and what a contact sent read and checked, the audience, what a
+ * contact gets and sees, the hold. This file keeps the device's zone (a day's
+ * local midnights in ms, which the hold is handed), the formatting (`Intl`)
+ * and a new entry's random id; values cross as JSON text.
  */
+import { peopleAsk } from "@/app/lib/core/people-core";
+
+function ask<T>(q: string, args: Record<string, unknown>): T {
+  return peopleAsk<T>("absence", { q, ...args });
+}
+
+/** A value as it crosses: JSON text, `undefined` as `null`. */
+function j(v: unknown): string {
+  return JSON.stringify(v === undefined ? null : v) ?? "null";
+}
 
 /** The longest text an absence carries (draft: „bis 80 Zeichen"). */
 export const ABSENCE_TEXT_MAX = 80;
@@ -60,16 +77,9 @@ export interface SharedAbsence {
 
 export const AUDIENCE_ALL: AbsenceAudience = { mode: "all", lists: [], contacts: [] };
 
-const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-/** A real calendar day in `YYYY-MM-DD`. */
+/** A real calendar day in `YYYY-MM-DD` (a year below 100 is none: `Date` reads it as 19xx). */
 export function isIsoDay(s: unknown): s is string {
-  if (typeof s !== "string") return false;
-  const m = ISO_DAY.exec(s);
-  if (!m) return false;
-  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
-  const date = new Date(y, mo - 1, d);
-  return date.getFullYear() === y && date.getMonth() === mo - 1 && date.getDate() === d;
+  return ask<boolean>("isDay", { s: j(s) });
 }
 
 /** Local midnight at the start of the day, ms. */
@@ -84,83 +94,40 @@ export function dayEndMs(iso: string): number {
   return new Date(y, m - 1, d + 1).getTime();
 }
 
-function cleanText(raw: unknown): string {
-  return typeof raw === "string" ? raw.trim().slice(0, ABSENCE_TEXT_MAX) : "";
-}
-
-function cleanIds(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return [];
-  const out = new Set<string>();
-  for (const v of raw) if (typeof v === "string" && v && v.length <= 200) out.add(v);
-  return [...out];
-}
-
 export function cleanAudience(raw: unknown): AbsenceAudience {
-  if (!raw || typeof raw !== "object") return { ...AUDIENCE_ALL };
-  const r = raw as Record<string, unknown>;
-  const mode: AbsenceAudienceMode = r.mode === "only" || r.mode === "except" ? r.mode : "all";
-  return { mode, lists: cleanIds(r.lists), contacts: cleanIds(r.contacts) };
+  return JSON.parse(ask<string>("cleanAudience", { raw: j(raw) })) as AbsenceAudience;
 }
 
 /** My own entries out of the stored profile — garbage dropped, never thrown. */
 export function readOwnAbsences(raw: unknown): OwnAbsence[] {
-  if (!Array.isArray(raw)) return [];
-  const out: OwnAbsence[] = [];
-  for (const e of raw) {
-    if (!e || typeof e !== "object") continue;
-    const x = e as Record<string, unknown>;
-    if (typeof x.id !== "string" || !x.id || !isIsoDay(x.from) || !isIsoDay(x.until) || x.until < x.from) continue;
-    out.push({ id: x.id, from: x.from, until: x.until, text: cleanText(x.text), audience: cleanAudience(x.audience) });
-    if (out.length >= ABSENCE_MAX_ENTRIES) break;
-  }
-  return out;
+  return JSON.parse(ask<string>("readOwn", { raw: j(raw) })) as OwnAbsence[];
 }
 
 /**
- * What a contact sent — checked before it is stored. Raw from the other
- * device: a broken date would otherwise run into a wrong day at display.
- * `undefined` when nothing usable is left (the field then falls away, which
- * is also how an absence is withdrawn: the next share without it).
+ * What a contact sent — checked before it is stored. `undefined` when
+ * nothing usable is left (the field then falls away, which is also how an
+ * absence is withdrawn: the next share without it).
  */
 export function sanitizeSharedAbsences(raw: unknown): SharedAbsence[] | undefined {
-  if (!Array.isArray(raw)) return undefined;
-  const out: SharedAbsence[] = [];
-  for (const e of raw) {
-    if (!e || typeof e !== "object") continue;
-    const x = e as Record<string, unknown>;
-    if (typeof x.id !== "string" || !x.id || x.id.length > 200) continue;
-    if (!isIsoDay(x.from) || !isIsoDay(x.until) || x.until < x.from) continue;
-    const text = cleanText(x.text);
-    out.push({ id: x.id, from: x.from, until: x.until, ...(text ? { text } : {}) });
-    if (out.length >= ABSENCE_MAX_ENTRIES) break;
-  }
-  return out.length ? out : undefined;
+  return (JSON.parse(ask<string>("sanitize", { raw: j(raw) })) as SharedAbsence[] | null) ?? undefined;
 }
 
 /**
  * Does this audience include the contact? `categories` are the contact's lists
- * (Menschen Reiter). Blocked is decided by the caller — a blocked contact is
- * outside every audience.
+ * (Menschen Reiter). Blocked is decided by the caller.
  */
 export function audienceIncludes(audience: AbsenceAudience, deviceId: string, categories: readonly string[]): boolean {
-  if (audience.mode === "all") return true;
-  const named = audience.contacts.includes(deviceId) || categories.some((c) => audience.lists.includes(c));
-  return audience.mode === "only" ? named : !named;
+  return ask<boolean>("includes", { audience: j(audience), deviceId, categories: j(categories) });
 }
 
-/**
- * The entries this contact gets from me today: not ended, audience includes
- * him. The audience stays behind; only dates and text go.
- */
+/** The entries this contact gets from me today: not ended, audience includes him; the audience stays behind. */
 export function absencesForRecipient(
   own: readonly OwnAbsence[],
   deviceId: string,
   categories: readonly string[],
   today: string,
 ): SharedAbsence[] {
-  return own
-    .filter((a) => a.until >= today && audienceIncludes(a.audience, deviceId, categories))
-    .map((a) => ({ id: a.id, from: a.from, until: a.until, ...(a.text ? { text: a.text } : {}) }));
+  return JSON.parse(ask<string>("forRecipient", { own: j(own), deviceId, categories: j(categories), today })) as SharedAbsence[];
 }
 
 export interface ShownAbsence {
@@ -174,39 +141,18 @@ export interface ShownAbsence {
  * gone by themselves — at display, not by a clean-up.
  */
 export function pickShownAbsence(list: readonly SharedAbsence[] | undefined, today: string): ShownAbsence | null {
-  if (!list?.length) return null;
-  const open = list.filter((a) => a.until >= today).sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
-  const running = open.find((a) => a.from <= today);
-  if (running) return { absence: running, running: true };
-  return open[0] ? { absence: open[0], running: false } : null;
+  return JSON.parse(ask<string>("pick", { list: j(list), today })) as ShownAbsence | null;
 }
 
 /**
  * How long the absence holds a sending whose 7-day clock ends at `triesUntil`
  * (column `expiry.absence`, cover sheet 1827): to the end of the last day of an
- * absence that has begun by then and is not over yet. Absences that follow one
- * another without a gap chain. `null` = no hold, the clock stands.
- *
- * The rule from the draft: „Nachrichten an den Abwesenden bleiben liegen,
- * solange sie gilt" — and only at contacts who have it (**P9**: the others see
- * the same seven days as with anyone).
+ * absence that has begun by then and is not over yet, chained without a gap.
+ * `null` = no hold. The core is handed each entry's local day bounds in ms.
  */
 export function absenceHoldUntil(list: readonly SharedAbsence[] | undefined, triesUntil: number): number | null {
-  if (!list?.length) return null;
-  let until = triesUntil;
-  let held = false;
-  // At most one pass per entry: each pass either extends or stops.
-  for (let i = 0; i <= list.length; i++) {
-    let next = until;
-    for (const a of list) {
-      const end = dayEndMs(a.until);
-      if (dayStartMs(a.from) <= until && end > next) next = end;
-    }
-    if (next === until) break;
-    until = next;
-    held = true;
-  }
-  return held ? until : null;
+  const days = (list ?? []).map((a) => [dayStartMs(a.from), dayEndMs(a.until)]);
+  return ask<number | null>("hold", { days, triesUntil });
 }
 
 /** „18.10." — day and month in the app language (the draft's short form). */

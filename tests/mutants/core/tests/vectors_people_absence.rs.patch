@@ -1,0 +1,11 @@
+--- a/core/src/cards/people/absence.rs
++++ b/core/src/cards/people/absence.rs
+@@ -127,7 +127,7 @@
+     let n = |a: usize, b: usize| u[a..b].iter().fold(0i64, |acc, &c| acc * 10 + (c - b'0' as u16) as i64);
+     let (y, m, d) = (n(0, 4), n(5, 7), n(8, 10));
+     // `new Date(y, …)` reads a year below 100 as 19xx: never the same day.
+-    if y < 100 || !(1..=12).contains(&m) || d < 1 {
++    if !(1..=12).contains(&m) || d < 1 { // mutant 4458g: a year below 100 is a day
+         return false;
+     }
+     let dim = match m {

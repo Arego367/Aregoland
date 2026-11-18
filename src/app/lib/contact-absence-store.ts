@@ -9,9 +9,16 @@
  *    shares from each; the newest snapshot that carries the field wins.
  *  - **„Hinweis ausblenden"** at the top of a chat is one day on this device
  *    ({@link ABSENCE_LINE_HIDDEN_KEY}).
+ *
+ * 4458g: the rules run in the core (card 4, part `absence`): which snapshot
+ * of a person wins, the shown and running absence, the hidden line, what a
+ * block takes. This file reads the stores of other cards (the profile, the
+ * shared profiles), hands in the delivery index's devices, `Date.parse` of
+ * the stamps and today's date, and writes the cleared snapshots.
  */
 
-import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
+import { localKey, readLocal } from "@/app/lib/local-store";
+import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 import { todayLocal } from "@/app/lib/calendar-grid";
 import { PROFILE_KEY } from "@/app/lib/own-profile-sync";
 import { loadSharedContactProfiles, saveSharedContactProfile, getSharedContactProfile } from "@/app/lib/shared-contact-profiles";
@@ -19,7 +26,6 @@ import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import {
   pickShownAbsence,
   readOwnAbsences,
-  sanitizeSharedAbsences,
   type OwnAbsence,
   type SharedAbsence,
   type ShownAbsence,
@@ -57,15 +63,12 @@ export function absencesOfPerson(
   const all = ctx?.all ?? loadSharedContactProfiles();
   let devices: string[] = [deviceId];
   try { devices = ctx ? ctx.devicesOf(deviceId) : buildDeliveryIndex().devicesOf(deviceId); } catch { /* no index yet: the device alone */ }
-  let best: { at: number; list: SharedAbsence[] } | null = null;
-  for (const id of devices) {
+  // The newest snapshot that carries the field wins (the core's rule); `at` as `Date.parse` reads it.
+  const snaps = devices.map((id) => {
     const p = all[id];
-    if (!p) continue;
-    const at = Date.parse(p.updatedAt) || 0;
-    if (best && best.at >= at) continue;
-    best = { at, list: sanitizeSharedAbsences((p as { absences?: unknown }).absences) ?? [] };
-  }
-  return best?.list ?? [];
+    return p ? { at: Date.parse(p.updatedAt) || 0, absences: (p as { absences?: unknown }).absences ?? null } : null;
+  });
+  return JSON.parse(peopleAsk<string>("absence", { q: "ofPerson", snaps: JSON.stringify(snaps) })) as SharedAbsence[];
 }
 
 /** What this contact's absence shows today, or `null`. */
@@ -89,48 +92,38 @@ export function shownAbsencesOf(deviceIds: readonly string[], today: string = to
 
 /** Is the contact absent today (his absence runs)? */
 export function isAbsentToday(deviceId: string, today: string = todayLocal()): ShownAbsence | null {
-  const shown = shownAbsenceOf(deviceId, today);
-  return shown?.running ? shown : null;
-}
-
-function readHidden(): Record<string, string> {
-  try {
-    const raw = JSON.parse(readLocal(ABSENCE_LINE_HIDDEN_KEY) ?? "{}");
-    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-  } catch {
-    return {};
-  }
+  return JSON.parse(peopleAsk<string>("absence", { q: "absentToday", list: JSON.stringify(absencesOfPerson(deviceId)), today })) as ShownAbsence | null;
 }
 
 /** Was the line above this contact's chat hidden today? */
 export function isAbsenceLineHiddenToday(deviceId: string, today: string = todayLocal()): boolean {
-  return readHidden()[deviceId] === today;
+  return peopleAsk<boolean>("absence", { q: "hidden", deviceId, today });
 }
 
 /** „Hinweis ausblenden": hidden for today; the past days' marks are dropped. */
 export function hideAbsenceLineToday(deviceId: string, today: string = todayLocal()): void {
-  const kept: Record<string, string> = {};
-  for (const [k, v] of Object.entries(readHidden())) if (v === today) kept[k] = v;
-  kept[deviceId] = today;
-  writeLocal(ABSENCE_LINE_HIDDEN_KEY, JSON.stringify(kept));
+  peopleAct("absence", { op: "hide", deviceId, today });
 }
 
 /**
  * The contact has blocked me (the No of the pair-room join): his absence goes
  * from this device with it. It would otherwise hold my sendings to him past
  * their end — and a blocked contact never gets anything of the other (0.1.110).
+ * The core says which snapshots go again and with which stamp (the same + 1 ms:
+ * LWW lets the cleared one win, and the contact's next real share still wins).
  */
 export function forgetAbsenceOf(deviceId: string): void {
   let devices: string[] = [deviceId];
   try { devices = buildDeliveryIndex().devicesOf(deviceId); } catch { /* the device alone */ }
-  for (const id of devices) {
+  const snaps = devices.map((id) => {
     const p = getSharedContactProfile(id);
-    if (!p || !(p as { absences?: unknown }).absences) continue;
-    const { updatedAt, absences: _gone, ...rest } = p as typeof p & { absences?: unknown };
-    void _gone;
-    // Same stamp + 1 ms: LWW lets the cleared snapshot win over the one it replaces
-    // and over nothing newer — the contact's next real share still wins.
-    const at = new Date((Date.parse(updatedAt) || 0) + 1).toISOString();
+    return { id, has: !!p && !!(p as { absences?: unknown }).absences, at: p ? Date.parse(p.updatedAt) || 0 : 0 };
+  });
+  for (const [id, at] of peopleAsk<[string, string][]>("absence", { q: "forgetPlan", snaps: JSON.stringify(snaps) })) {
+    const p = getSharedContactProfile(id);
+    if (!p) continue;
+    const { updatedAt: _stamp, absences: _gone, ...rest } = p as typeof p & { absences?: unknown };
+    void _stamp; void _gone;
     saveSharedContactProfile(id, rest, at);
   }
 }

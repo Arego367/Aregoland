@@ -1,0 +1,3915 @@
+{
+  "about": "contact absence: days, own entries, audience, what a contact gets and sees, the hold, the store side (cover 4458, 4458g)",
+  "steps": [
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "consts",
+      "ret": {
+        "all": {
+          "contacts": [],
+          "lists": [],
+          "mode": "all"
+        },
+        "entries": 20,
+        "text": 80
+      },
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "isIsoDay",
+      "ret": true,
+      "s": "2026-11-18",
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "isIsoDay",
+      "ret": true,
+      "s": "2024-02-29",
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "isIsoDay",
+      "ret": false,
+      "s": "2023-02-29",
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "isIsoDay",
+      "ret": false,
+      "s": "2026-04-31",
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "isIsoDay",
+      "ret": false,
+      "s": "2026-13-01",
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "isIsoDay",
+      "ret": false,
+      "s": "2026-00-10",
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "isIsoDay",
+      "ret": false,
+      "s": "2026-01-00",
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "isIsoDay",
+      "ret": false,
+      "s": "0099-01-01",
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "isIsoDay",
+      "ret": true,
+      "s": "0100-01-01",
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "isIsoDay",
+      "ret": true,
+      "s": "9999-12-31",
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "isIsoDay",
+      "ret": false,
+      "s": "2026-1-01",
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "isIsoDay",
+      "ret": false,
+      "s": " 2026-11-18",
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "isIsoDay",
+      "ret": false,
+      "s": "2026-11-18\n",
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "isIsoDay",
+      "ret": false,
+      "s": "",
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "isIsoDay",
+      "ret": false,
+      "s": null,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "isIsoDay",
+      "ret": false,
+      "s": 20261118,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "isIsoDay",
+      "ret": false,
+      "s": [
+        "2026-11-18"
+      ],
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "isIsoDay",
+      "ret": false,
+      "s": "٢٠٢٦-١١-١٨",
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "iso": "2026-11-18",
+      "now": 1794992400000,
+      "op": "dayMs",
+      "ret": [
+        1794956400000,
+        1795042800000
+      ],
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "iso": "2026-03-29",
+      "now": 1794992400000,
+      "op": "dayMs",
+      "ret": [
+        1774738800000,
+        1774821600000
+      ],
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "iso": "2026-10-25",
+      "now": 1794992400000,
+      "op": "dayMs",
+      "ret": [
+        1792879200000,
+        1792969200000
+      ],
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "iso": "2024-12-31",
+      "now": 1794992400000,
+      "op": "dayMs",
+      "ret": [
+        1735599600000,
+        1735686000000
+      ],
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "cleanAudience",
+      "raw": null,
+      "ret": {
+        "contacts": [],
+        "lists": [],
+        "mode": "all"
+      },
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "cleanAudience",
+      "raw": 5,
+      "ret": {
+        "contacts": [],
+        "lists": [],
+        "mode": "all"
+      },
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "cleanAudience",
+      "raw": "x",
+      "ret": {
+        "contacts": [],
+        "lists": [],
+        "mode": "all"
+      },
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "cleanAudience",
+      "raw": {},
+      "ret": {
+        "contacts": [],
+        "lists": [],
+        "mode": "all"
+      },
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "cleanAudience",
+      "raw": {
+        "contacts": [
+          "A1",
+          "A1",
+          null
+        ],
+        "lists": [
+          "Familie",
+          "",
+          "Familie",
+          5,
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ],
+        "mode": "only"
+      },
+      "ret": {
+        "contacts": [
+          "A1"
+        ],
+        "lists": [
+          "Familie"
+        ],
+        "mode": "only"
+      },
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "cleanAudience",
+      "raw": {
+        "contacts": [
+          "B1"
+        ],
+        "lists": "Familie",
+        "mode": "except"
+      },
+      "ret": {
+        "contacts": [
+          "B1"
+        ],
+        "lists": [],
+        "mode": "except"
+      },
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "cleanAudience",
+      "raw": {
+        "mode": "ONLY"
+      },
+      "ret": {
+        "contacts": [],
+        "lists": [],
+        "mode": "all"
+      },
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "cleanAudience",
+      "raw": [],
+      "ret": {
+        "contacts": [],
+        "lists": [],
+        "mode": "all"
+      },
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "readOwn",
+      "raw": null,
+      "ret": [],
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "readOwn",
+      "raw": "x",
+      "ret": [],
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "readOwn",
+      "raw": {},
+      "ret": [],
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "readOwn",
+      "raw": [
+        null,
+        5,
+        "x",
+        {
+          "from": "2026-11-20",
+          "id": "",
+          "until": "2026-11-22"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "a1",
+          "until": "2026-11-19"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "a2",
+          "text": "  Urlaub  ",
+          "until": "2026-11-22"
+        },
+        {
+          "from": "2026-02-30",
+          "id": "a3",
+          "until": "2026-03-01"
+        },
+        {
+          "from": "2026-11-20",
+          "id": 5,
+          "until": "2026-11-22"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [
+              "Familie"
+            ],
+            "mode": "only"
+          },
+          "from": "2026-11-10",
+          "id": "a4",
+          "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx🦊",
+          "until": "2026-11-25"
+        },
+        {
+          "audience": {
+            "contacts": [
+              "B1"
+            ],
+            "lists": [],
+            "mode": "except"
+          },
+          "from": "2026-12-24",
+          "id": "a5",
+          "text": 7,
+          "until": "2026-12-26"
+        }
+      ],
+      "ret": [
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-20",
+          "id": "a2",
+          "text": "Urlaub",
+          "until": "2026-11-22"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [
+              "Familie"
+            ],
+            "mode": "only"
+          },
+          "from": "2026-11-10",
+          "id": "a4",
+          "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "until": "2026-11-25"
+        },
+        {
+          "audience": {
+            "contacts": [
+              "B1"
+            ],
+            "lists": [],
+            "mode": "except"
+          },
+          "from": "2026-12-24",
+          "id": "a5",
+          "text": "",
+          "until": "2026-12-26"
+        }
+      ],
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "readOwn",
+      "raw": [
+        {
+          "from": "2026-11-20",
+          "id": "n0",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n1",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n2",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n3",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n4",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n5",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n6",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n7",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n8",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n9",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n10",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n11",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n12",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n13",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n14",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n15",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n16",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n17",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n18",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n19",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n20",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n21",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n22",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n23",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n24",
+          "until": "2026-11-21"
+        }
+      ],
+      "ret": [
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-20",
+          "id": "n0",
+          "text": "",
+          "until": "2026-11-21"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-20",
+          "id": "n1",
+          "text": "",
+          "until": "2026-11-21"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-20",
+          "id": "n2",
+          "text": "",
+          "until": "2026-11-21"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-20",
+          "id": "n3",
+          "text": "",
+          "until": "2026-11-21"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-20",
+          "id": "n4",
+          "text": "",
+          "until": "2026-11-21"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-20",
+          "id": "n5",
+          "text": "",
+          "until": "2026-11-21"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-20",
+          "id": "n6",
+          "text": "",
+          "until": "2026-11-21"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-20",
+          "id": "n7",
+          "text": "",
+          "until": "2026-11-21"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-20",
+          "id": "n8",
+          "text": "",
+          "until": "2026-11-21"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-20",
+          "id": "n9",
+          "text": "",
+          "until": "2026-11-21"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-20",
+          "id": "n10",
+          "text": "",
+          "until": "2026-11-21"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-20",
+          "id": "n11",
+          "text": "",
+          "until": "2026-11-21"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-20",
+          "id": "n12",
+          "text": "",
+          "until": "2026-11-21"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-20",
+          "id": "n13",
+          "text": "",
+          "until": "2026-11-21"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-20",
+          "id": "n14",
+          "text": "",
+          "until": "2026-11-21"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-20",
+          "id": "n15",
+          "text": "",
+          "until": "2026-11-21"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-20",
+          "id": "n16",
+          "text": "",
+          "until": "2026-11-21"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-20",
+          "id": "n17",
+          "text": "",
+          "until": "2026-11-21"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-20",
+          "id": "n18",
+          "text": "",
+          "until": "2026-11-21"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-20",
+          "id": "n19",
+          "text": "",
+          "until": "2026-11-21"
+        }
+      ],
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "sanitize",
+      "raw": null,
+      "ret": null,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "sanitize",
+      "raw": "x",
+      "ret": null,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "sanitize",
+      "raw": {},
+      "ret": null,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "sanitize",
+      "raw": [
+        null,
+        5,
+        "x",
+        {
+          "from": "2026-11-20",
+          "id": "",
+          "until": "2026-11-22"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "a1",
+          "until": "2026-11-19"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "a2",
+          "text": "  Urlaub  ",
+          "until": "2026-11-22"
+        },
+        {
+          "from": "2026-02-30",
+          "id": "a3",
+          "until": "2026-03-01"
+        },
+        {
+          "from": "2026-11-20",
+          "id": 5,
+          "until": "2026-11-22"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [
+              "Familie"
+            ],
+            "mode": "only"
+          },
+          "from": "2026-11-10",
+          "id": "a4",
+          "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx🦊",
+          "until": "2026-11-25"
+        },
+        {
+          "audience": {
+            "contacts": [
+              "B1"
+            ],
+            "lists": [],
+            "mode": "except"
+          },
+          "from": "2026-12-24",
+          "id": "a5",
+          "text": 7,
+          "until": "2026-12-26"
+        }
+      ],
+      "ret": [
+        {
+          "from": "2026-11-20",
+          "id": "a2",
+          "text": "Urlaub",
+          "until": "2026-11-22"
+        },
+        {
+          "from": "2026-11-10",
+          "id": "a4",
+          "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "until": "2026-11-25"
+        },
+        {
+          "from": "2026-12-24",
+          "id": "a5",
+          "until": "2026-12-26"
+        }
+      ],
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "sanitize",
+      "raw": [
+        {
+          "from": "2026-11-20",
+          "id": "n0",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n1",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n2",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n3",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n4",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n5",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n6",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n7",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n8",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n9",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n10",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n11",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n12",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n13",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n14",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n15",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n16",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n17",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n18",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n19",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n20",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n21",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n22",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n23",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n24",
+          "until": "2026-11-21"
+        }
+      ],
+      "ret": [
+        {
+          "from": "2026-11-20",
+          "id": "n0",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n1",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n2",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n3",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n4",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n5",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n6",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n7",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n8",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n9",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n10",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n11",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n12",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n13",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n14",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n15",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n16",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n17",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n18",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "n19",
+          "until": "2026-11-21"
+        }
+      ],
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "label": "a long id",
+      "now": 1794992400000,
+      "op": "sanitize",
+      "raw": [
+        {
+          "from": "2026-11-20",
+          "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "until": "2026-11-22"
+        }
+      ],
+      "ret": null,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "label": "empty text dropped",
+      "now": 1794992400000,
+      "op": "sanitize",
+      "raw": [
+        {
+          "from": "2026-11-20",
+          "id": "e",
+          "text": "   ",
+          "until": "2026-11-22"
+        }
+      ],
+      "ret": [
+        {
+          "from": "2026-11-20",
+          "id": "e",
+          "until": "2026-11-22"
+        }
+      ],
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "audience": {
+        "contacts": [],
+        "lists": [],
+        "mode": "all"
+      },
+      "categories": [
+        "Familie"
+      ],
+      "deviceId": "A1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "includes",
+      "ret": true,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "audience": {
+        "contacts": [],
+        "lists": [],
+        "mode": "all"
+      },
+      "categories": [],
+      "deviceId": "B1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "includes",
+      "ret": true,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "audience": {
+        "contacts": [],
+        "lists": [],
+        "mode": "all"
+      },
+      "categories": [
+        "Arbeit"
+      ],
+      "deviceId": "C1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "includes",
+      "ret": true,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "audience": {
+        "contacts": [],
+        "lists": [],
+        "mode": "all"
+      },
+      "categories": [
+        "Arbeit",
+        "Familie"
+      ],
+      "deviceId": "D1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "includes",
+      "ret": true,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "audience": {
+        "contacts": [
+          "C1"
+        ],
+        "lists": [
+          "Familie"
+        ],
+        "mode": "only"
+      },
+      "categories": [
+        "Familie"
+      ],
+      "deviceId": "A1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "includes",
+      "ret": true,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "audience": {
+        "contacts": [
+          "C1"
+        ],
+        "lists": [
+          "Familie"
+        ],
+        "mode": "only"
+      },
+      "categories": [],
+      "deviceId": "B1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "includes",
+      "ret": false,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "audience": {
+        "contacts": [
+          "C1"
+        ],
+        "lists": [
+          "Familie"
+        ],
+        "mode": "only"
+      },
+      "categories": [
+        "Arbeit"
+      ],
+      "deviceId": "C1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "includes",
+      "ret": true,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "audience": {
+        "contacts": [
+          "C1"
+        ],
+        "lists": [
+          "Familie"
+        ],
+        "mode": "only"
+      },
+      "categories": [
+        "Arbeit",
+        "Familie"
+      ],
+      "deviceId": "D1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "includes",
+      "ret": true,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "audience": {
+        "contacts": [
+          "B1"
+        ],
+        "lists": [
+          "Arbeit"
+        ],
+        "mode": "except"
+      },
+      "categories": [
+        "Familie"
+      ],
+      "deviceId": "A1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "includes",
+      "ret": true,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "audience": {
+        "contacts": [
+          "B1"
+        ],
+        "lists": [
+          "Arbeit"
+        ],
+        "mode": "except"
+      },
+      "categories": [],
+      "deviceId": "B1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "includes",
+      "ret": false,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "audience": {
+        "contacts": [
+          "B1"
+        ],
+        "lists": [
+          "Arbeit"
+        ],
+        "mode": "except"
+      },
+      "categories": [
+        "Arbeit"
+      ],
+      "deviceId": "C1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "includes",
+      "ret": false,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "audience": {
+        "contacts": [
+          "B1"
+        ],
+        "lists": [
+          "Arbeit"
+        ],
+        "mode": "except"
+      },
+      "categories": [
+        "Arbeit",
+        "Familie"
+      ],
+      "deviceId": "D1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "includes",
+      "ret": false,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "categories": [
+        "Familie"
+      ],
+      "deviceId": "A1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "forRecipient",
+      "own": [
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-01",
+          "id": "r1",
+          "text": "vorbei",
+          "until": "2026-11-17"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-18",
+          "id": "r2",
+          "text": "heute",
+          "until": "2026-11-18"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [
+              "Familie"
+            ],
+            "mode": "only"
+          },
+          "from": "2026-11-20",
+          "id": "r3",
+          "text": "",
+          "until": "2026-11-30"
+        },
+        {
+          "audience": {
+            "contacts": [
+              "B1"
+            ],
+            "lists": [],
+            "mode": "except"
+          },
+          "from": "2026-12-01",
+          "id": "r4",
+          "text": "später",
+          "until": "2026-12-03"
+        }
+      ],
+      "ret": [
+        {
+          "from": "2026-11-18",
+          "id": "r2",
+          "text": "heute",
+          "until": "2026-11-18"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "r3",
+          "until": "2026-11-30"
+        },
+        {
+          "from": "2026-12-01",
+          "id": "r4",
+          "text": "später",
+          "until": "2026-12-03"
+        }
+      ],
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "categories": [
+        "Familie"
+      ],
+      "deviceId": "A1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "forRecipient",
+      "own": [
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-01",
+          "id": "r1",
+          "text": "vorbei",
+          "until": "2026-11-17"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-18",
+          "id": "r2",
+          "text": "heute",
+          "until": "2026-11-18"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [
+              "Familie"
+            ],
+            "mode": "only"
+          },
+          "from": "2026-11-20",
+          "id": "r3",
+          "text": "",
+          "until": "2026-11-30"
+        },
+        {
+          "audience": {
+            "contacts": [
+              "B1"
+            ],
+            "lists": [],
+            "mode": "except"
+          },
+          "from": "2026-12-01",
+          "id": "r4",
+          "text": "später",
+          "until": "2026-12-03"
+        }
+      ],
+      "ret": [
+        {
+          "from": "2026-11-20",
+          "id": "r3",
+          "until": "2026-11-30"
+        },
+        {
+          "from": "2026-12-01",
+          "id": "r4",
+          "text": "später",
+          "until": "2026-12-03"
+        }
+      ],
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      },
+      "today": "2026-11-19"
+    },
+    {
+      "categories": [
+        "Familie"
+      ],
+      "deviceId": "A1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "forRecipient",
+      "own": [
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-01",
+          "id": "r1",
+          "text": "vorbei",
+          "until": "2026-11-17"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-18",
+          "id": "r2",
+          "text": "heute",
+          "until": "2026-11-18"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [
+              "Familie"
+            ],
+            "mode": "only"
+          },
+          "from": "2026-11-20",
+          "id": "r3",
+          "text": "",
+          "until": "2026-11-30"
+        },
+        {
+          "audience": {
+            "contacts": [
+              "B1"
+            ],
+            "lists": [],
+            "mode": "except"
+          },
+          "from": "2026-12-01",
+          "id": "r4",
+          "text": "später",
+          "until": "2026-12-03"
+        }
+      ],
+      "ret": [],
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      },
+      "today": "2026-12-04"
+    },
+    {
+      "categories": [],
+      "deviceId": "B1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "forRecipient",
+      "own": [
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-01",
+          "id": "r1",
+          "text": "vorbei",
+          "until": "2026-11-17"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-18",
+          "id": "r2",
+          "text": "heute",
+          "until": "2026-11-18"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [
+              "Familie"
+            ],
+            "mode": "only"
+          },
+          "from": "2026-11-20",
+          "id": "r3",
+          "text": "",
+          "until": "2026-11-30"
+        },
+        {
+          "audience": {
+            "contacts": [
+              "B1"
+            ],
+            "lists": [],
+            "mode": "except"
+          },
+          "from": "2026-12-01",
+          "id": "r4",
+          "text": "später",
+          "until": "2026-12-03"
+        }
+      ],
+      "ret": [
+        {
+          "from": "2026-11-18",
+          "id": "r2",
+          "text": "heute",
+          "until": "2026-11-18"
+        }
+      ],
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "categories": [],
+      "deviceId": "B1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "forRecipient",
+      "own": [
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-01",
+          "id": "r1",
+          "text": "vorbei",
+          "until": "2026-11-17"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-18",
+          "id": "r2",
+          "text": "heute",
+          "until": "2026-11-18"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [
+              "Familie"
+            ],
+            "mode": "only"
+          },
+          "from": "2026-11-20",
+          "id": "r3",
+          "text": "",
+          "until": "2026-11-30"
+        },
+        {
+          "audience": {
+            "contacts": [
+              "B1"
+            ],
+            "lists": [],
+            "mode": "except"
+          },
+          "from": "2026-12-01",
+          "id": "r4",
+          "text": "später",
+          "until": "2026-12-03"
+        }
+      ],
+      "ret": [],
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      },
+      "today": "2026-11-19"
+    },
+    {
+      "categories": [],
+      "deviceId": "B1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "forRecipient",
+      "own": [
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-01",
+          "id": "r1",
+          "text": "vorbei",
+          "until": "2026-11-17"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-18",
+          "id": "r2",
+          "text": "heute",
+          "until": "2026-11-18"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [
+              "Familie"
+            ],
+            "mode": "only"
+          },
+          "from": "2026-11-20",
+          "id": "r3",
+          "text": "",
+          "until": "2026-11-30"
+        },
+        {
+          "audience": {
+            "contacts": [
+              "B1"
+            ],
+            "lists": [],
+            "mode": "except"
+          },
+          "from": "2026-12-01",
+          "id": "r4",
+          "text": "später",
+          "until": "2026-12-03"
+        }
+      ],
+      "ret": [],
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      },
+      "today": "2026-12-04"
+    },
+    {
+      "categories": [],
+      "deviceId": "C1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "forRecipient",
+      "own": [
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-01",
+          "id": "r1",
+          "text": "vorbei",
+          "until": "2026-11-17"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-18",
+          "id": "r2",
+          "text": "heute",
+          "until": "2026-11-18"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [
+              "Familie"
+            ],
+            "mode": "only"
+          },
+          "from": "2026-11-20",
+          "id": "r3",
+          "text": "",
+          "until": "2026-11-30"
+        },
+        {
+          "audience": {
+            "contacts": [
+              "B1"
+            ],
+            "lists": [],
+            "mode": "except"
+          },
+          "from": "2026-12-01",
+          "id": "r4",
+          "text": "später",
+          "until": "2026-12-03"
+        }
+      ],
+      "ret": [
+        {
+          "from": "2026-11-18",
+          "id": "r2",
+          "text": "heute",
+          "until": "2026-11-18"
+        },
+        {
+          "from": "2026-12-01",
+          "id": "r4",
+          "text": "später",
+          "until": "2026-12-03"
+        }
+      ],
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "categories": [],
+      "deviceId": "C1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "forRecipient",
+      "own": [
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-01",
+          "id": "r1",
+          "text": "vorbei",
+          "until": "2026-11-17"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-18",
+          "id": "r2",
+          "text": "heute",
+          "until": "2026-11-18"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [
+              "Familie"
+            ],
+            "mode": "only"
+          },
+          "from": "2026-11-20",
+          "id": "r3",
+          "text": "",
+          "until": "2026-11-30"
+        },
+        {
+          "audience": {
+            "contacts": [
+              "B1"
+            ],
+            "lists": [],
+            "mode": "except"
+          },
+          "from": "2026-12-01",
+          "id": "r4",
+          "text": "später",
+          "until": "2026-12-03"
+        }
+      ],
+      "ret": [
+        {
+          "from": "2026-12-01",
+          "id": "r4",
+          "text": "später",
+          "until": "2026-12-03"
+        }
+      ],
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      },
+      "today": "2026-11-19"
+    },
+    {
+      "categories": [],
+      "deviceId": "C1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "forRecipient",
+      "own": [
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-01",
+          "id": "r1",
+          "text": "vorbei",
+          "until": "2026-11-17"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-18",
+          "id": "r2",
+          "text": "heute",
+          "until": "2026-11-18"
+        },
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [
+              "Familie"
+            ],
+            "mode": "only"
+          },
+          "from": "2026-11-20",
+          "id": "r3",
+          "text": "",
+          "until": "2026-11-30"
+        },
+        {
+          "audience": {
+            "contacts": [
+              "B1"
+            ],
+            "lists": [],
+            "mode": "except"
+          },
+          "from": "2026-12-01",
+          "id": "r4",
+          "text": "später",
+          "until": "2026-12-03"
+        }
+      ],
+      "ret": [],
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      },
+      "today": "2026-12-04"
+    },
+    {
+      "error": null,
+      "list": [
+        {
+          "from": "2026-11-25",
+          "id": "s1",
+          "until": "2026-11-27"
+        },
+        {
+          "from": "2026-11-10",
+          "id": "s2",
+          "text": "krank",
+          "until": "2026-11-19"
+        },
+        {
+          "from": "2026-11-19",
+          "id": "s3",
+          "until": "2026-11-22"
+        },
+        {
+          "from": "2026-11-01",
+          "id": "s4",
+          "until": "2026-11-05"
+        }
+      ],
+      "now": 1794992400000,
+      "op": "pick",
+      "ret": {
+        "absence": {
+          "from": "2026-11-01",
+          "id": "s4",
+          "until": "2026-11-05"
+        },
+        "running": true
+      },
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      },
+      "today": "2026-11-04"
+    },
+    {
+      "error": null,
+      "list": [
+        {
+          "from": "2026-11-25",
+          "id": "s1",
+          "until": "2026-11-27"
+        },
+        {
+          "from": "2026-11-10",
+          "id": "s2",
+          "text": "krank",
+          "until": "2026-11-19"
+        },
+        {
+          "from": "2026-11-19",
+          "id": "s3",
+          "until": "2026-11-22"
+        },
+        {
+          "from": "2026-11-01",
+          "id": "s4",
+          "until": "2026-11-05"
+        }
+      ],
+      "now": 1794992400000,
+      "op": "pick",
+      "ret": {
+        "absence": {
+          "from": "2026-11-10",
+          "id": "s2",
+          "text": "krank",
+          "until": "2026-11-19"
+        },
+        "running": false
+      },
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      },
+      "today": "2026-11-08"
+    },
+    {
+      "error": null,
+      "list": [
+        {
+          "from": "2026-11-25",
+          "id": "s1",
+          "until": "2026-11-27"
+        },
+        {
+          "from": "2026-11-10",
+          "id": "s2",
+          "text": "krank",
+          "until": "2026-11-19"
+        },
+        {
+          "from": "2026-11-19",
+          "id": "s3",
+          "until": "2026-11-22"
+        },
+        {
+          "from": "2026-11-01",
+          "id": "s4",
+          "until": "2026-11-05"
+        }
+      ],
+      "now": 1794992400000,
+      "op": "pick",
+      "ret": {
+        "absence": {
+          "from": "2026-11-10",
+          "id": "s2",
+          "text": "krank",
+          "until": "2026-11-19"
+        },
+        "running": true
+      },
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "error": null,
+      "list": [
+        {
+          "from": "2026-11-25",
+          "id": "s1",
+          "until": "2026-11-27"
+        },
+        {
+          "from": "2026-11-10",
+          "id": "s2",
+          "text": "krank",
+          "until": "2026-11-19"
+        },
+        {
+          "from": "2026-11-19",
+          "id": "s3",
+          "until": "2026-11-22"
+        },
+        {
+          "from": "2026-11-01",
+          "id": "s4",
+          "until": "2026-11-05"
+        }
+      ],
+      "now": 1794992400000,
+      "op": "pick",
+      "ret": {
+        "absence": {
+          "from": "2026-11-19",
+          "id": "s3",
+          "until": "2026-11-22"
+        },
+        "running": true
+      },
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      },
+      "today": "2026-11-20"
+    },
+    {
+      "error": null,
+      "list": [
+        {
+          "from": "2026-11-25",
+          "id": "s1",
+          "until": "2026-11-27"
+        },
+        {
+          "from": "2026-11-10",
+          "id": "s2",
+          "text": "krank",
+          "until": "2026-11-19"
+        },
+        {
+          "from": "2026-11-19",
+          "id": "s3",
+          "until": "2026-11-22"
+        },
+        {
+          "from": "2026-11-01",
+          "id": "s4",
+          "until": "2026-11-05"
+        }
+      ],
+      "now": 1794992400000,
+      "op": "pick",
+      "ret": {
+        "absence": {
+          "from": "2026-11-25",
+          "id": "s1",
+          "until": "2026-11-27"
+        },
+        "running": false
+      },
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      },
+      "today": "2026-11-23"
+    },
+    {
+      "error": null,
+      "list": [
+        {
+          "from": "2026-11-25",
+          "id": "s1",
+          "until": "2026-11-27"
+        },
+        {
+          "from": "2026-11-10",
+          "id": "s2",
+          "text": "krank",
+          "until": "2026-11-19"
+        },
+        {
+          "from": "2026-11-19",
+          "id": "s3",
+          "until": "2026-11-22"
+        },
+        {
+          "from": "2026-11-01",
+          "id": "s4",
+          "until": "2026-11-05"
+        }
+      ],
+      "now": 1794992400000,
+      "op": "pick",
+      "ret": null,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      },
+      "today": "2026-11-28"
+    },
+    {
+      "error": null,
+      "list": [],
+      "now": 1794992400000,
+      "op": "pick",
+      "ret": null,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "error": null,
+      "list": null,
+      "now": 1794992400000,
+      "op": "pick",
+      "ret": null,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "error": null,
+      "label": "same first day",
+      "list": [
+        {
+          "from": "2026-11-20",
+          "id": "x2",
+          "until": "2026-11-21"
+        },
+        {
+          "from": "2026-11-20",
+          "id": "x1",
+          "until": "2026-11-25"
+        }
+      ],
+      "now": 1794992400000,
+      "op": "pick",
+      "ret": {
+        "absence": {
+          "from": "2026-11-20",
+          "id": "x2",
+          "until": "2026-11-21"
+        },
+        "running": false
+      },
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "error": null,
+      "facts": {
+        "days": [
+          [
+            1795129200000,
+            1795388400000
+          ],
+          [
+            1795388400000,
+            1795561200000
+          ],
+          [
+            1795647600000,
+            1795906800000
+          ]
+        ]
+      },
+      "list": [
+        {
+          "from": "2026-11-20",
+          "id": "c1",
+          "until": "2026-11-22"
+        },
+        {
+          "from": "2026-11-23",
+          "id": "c2",
+          "until": "2026-11-24"
+        },
+        {
+          "from": "2026-11-26",
+          "id": "c3",
+          "until": "2026-11-28"
+        }
+      ],
+      "now": 1794992400000,
+      "op": "hold",
+      "ret": null,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      },
+      "triesUntil": 1795086000000
+    },
+    {
+      "error": null,
+      "facts": {
+        "days": [
+          [
+            1795129200000,
+            1795388400000
+          ],
+          [
+            1795388400000,
+            1795561200000
+          ],
+          [
+            1795647600000,
+            1795906800000
+          ]
+        ]
+      },
+      "list": [
+        {
+          "from": "2026-11-20",
+          "id": "c1",
+          "until": "2026-11-22"
+        },
+        {
+          "from": "2026-11-23",
+          "id": "c2",
+          "until": "2026-11-24"
+        },
+        {
+          "from": "2026-11-26",
+          "id": "c3",
+          "until": "2026-11-28"
+        }
+      ],
+      "now": 1794992400000,
+      "op": "hold",
+      "ret": 1795561200000,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      },
+      "triesUntil": 1795129200000
+    },
+    {
+      "error": null,
+      "facts": {
+        "days": [
+          [
+            1795129200000,
+            1795388400000
+          ],
+          [
+            1795388400000,
+            1795561200000
+          ],
+          [
+            1795647600000,
+            1795906800000
+          ]
+        ]
+      },
+      "list": [
+        {
+          "from": "2026-11-20",
+          "id": "c1",
+          "until": "2026-11-22"
+        },
+        {
+          "from": "2026-11-23",
+          "id": "c2",
+          "until": "2026-11-24"
+        },
+        {
+          "from": "2026-11-26",
+          "id": "c3",
+          "until": "2026-11-28"
+        }
+      ],
+      "now": 1794992400000,
+      "op": "hold",
+      "ret": 1795561200000,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      },
+      "triesUntil": 1795269600000
+    },
+    {
+      "error": null,
+      "facts": {
+        "days": [
+          [
+            1795129200000,
+            1795388400000
+          ],
+          [
+            1795388400000,
+            1795561200000
+          ],
+          [
+            1795647600000,
+            1795906800000
+          ]
+        ]
+      },
+      "list": [
+        {
+          "from": "2026-11-20",
+          "id": "c1",
+          "until": "2026-11-22"
+        },
+        {
+          "from": "2026-11-23",
+          "id": "c2",
+          "until": "2026-11-24"
+        },
+        {
+          "from": "2026-11-26",
+          "id": "c3",
+          "until": "2026-11-28"
+        }
+      ],
+      "now": 1794992400000,
+      "op": "hold",
+      "ret": null,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      },
+      "triesUntil": 1795604400000
+    },
+    {
+      "error": null,
+      "facts": {
+        "days": [
+          [
+            1795129200000,
+            1795388400000
+          ],
+          [
+            1795388400000,
+            1795561200000
+          ],
+          [
+            1795647600000,
+            1795906800000
+          ]
+        ]
+      },
+      "list": [
+        {
+          "from": "2026-11-20",
+          "id": "c1",
+          "until": "2026-11-22"
+        },
+        {
+          "from": "2026-11-23",
+          "id": "c2",
+          "until": "2026-11-24"
+        },
+        {
+          "from": "2026-11-26",
+          "id": "c3",
+          "until": "2026-11-28"
+        }
+      ],
+      "now": 1794992400000,
+      "op": "hold",
+      "ret": 1795906800000,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      },
+      "triesUntil": 1795651200000
+    },
+    {
+      "error": null,
+      "facts": {
+        "days": [
+          [
+            1795129200000,
+            1795388400000
+          ],
+          [
+            1795388400000,
+            1795561200000
+          ],
+          [
+            1795647600000,
+            1795906800000
+          ]
+        ]
+      },
+      "list": [
+        {
+          "from": "2026-11-20",
+          "id": "c1",
+          "until": "2026-11-22"
+        },
+        {
+          "from": "2026-11-23",
+          "id": "c2",
+          "until": "2026-11-24"
+        },
+        {
+          "from": "2026-11-26",
+          "id": "c3",
+          "until": "2026-11-28"
+        }
+      ],
+      "now": 1794992400000,
+      "op": "hold",
+      "ret": null,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      },
+      "triesUntil": 1795906800000
+    },
+    {
+      "error": null,
+      "facts": {
+        "days": []
+      },
+      "list": [],
+      "now": 1794992400000,
+      "op": "hold",
+      "ret": null,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      },
+      "triesUntil": 1795129200000
+    },
+    {
+      "error": null,
+      "facts": {
+        "days": [
+          [
+            1792792800000,
+            1792969200000
+          ]
+        ]
+      },
+      "label": "across the clock change",
+      "list": [
+        {
+          "from": "2026-10-24",
+          "id": "d",
+          "until": "2026-10-25"
+        }
+      ],
+      "now": 1794992400000,
+      "op": "hold",
+      "ret": 1792969200000,
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      },
+      "triesUntil": 1792836000000
+    },
+    {
+      "error": null,
+      "iso": "2026-11-08",
+      "lang": "de",
+      "now": 1794992400000,
+      "op": "format",
+      "ret": [
+        "8.11.",
+        "08.11.2026"
+      ],
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "iso": "2026-11-08",
+      "lang": "en",
+      "now": 1794992400000,
+      "op": "format",
+      "ret": [
+        "11/8",
+        "11/08/2026"
+      ],
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "iso": "2026-11-08",
+      "lang": null,
+      "now": 1794992400000,
+      "op": "format",
+      "ret": [
+        "11/8",
+        "11/08/2026"
+      ],
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "loadOwn",
+      "ret": [],
+      "stores": {
+        "hidden": null,
+        "profile": null,
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "key": "aregoland_profile",
+      "now": 1794992400000,
+      "op": "raw",
+      "ret": null,
+      "stores": {
+        "hidden": null,
+        "profile": "kaputt",
+        "shared": null
+      },
+      "value": "kaputt"
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "loadOwn",
+      "ret": [],
+      "stores": {
+        "hidden": null,
+        "profile": "kaputt",
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "key": "aregoland_profile",
+      "now": 1794992400000,
+      "op": "raw",
+      "ret": null,
+      "stores": {
+        "hidden": null,
+        "profile": "{\"name\":\"Ich\",\"absences\":[{\"id\":\"p1\",\"from\":\"2026-11-20\",\"until\":\"2026-11-22\",\"text\":\"weg\"}]}",
+        "shared": null
+      },
+      "value": "{\"name\":\"Ich\",\"absences\":[{\"id\":\"p1\",\"from\":\"2026-11-20\",\"until\":\"2026-11-22\",\"text\":\"weg\"}]}"
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "loadOwn",
+      "ret": [
+        {
+          "audience": {
+            "contacts": [],
+            "lists": [],
+            "mode": "all"
+          },
+          "from": "2026-11-20",
+          "id": "p1",
+          "text": "weg",
+          "until": "2026-11-22"
+        }
+      ],
+      "stores": {
+        "hidden": null,
+        "profile": "{\"name\":\"Ich\",\"absences\":[{\"id\":\"p1\",\"from\":\"2026-11-20\",\"until\":\"2026-11-22\",\"text\":\"weg\"}]}",
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "key": "aregoland_profile",
+      "now": 1794992400000,
+      "op": "raw",
+      "ret": null,
+      "stores": {
+        "hidden": null,
+        "profile": "{\"absences\":\"x\"}",
+        "shared": null
+      },
+      "value": "{\"absences\":\"x\"}"
+    },
+    {
+      "error": null,
+      "now": 1794992400000,
+      "op": "loadOwn",
+      "ret": [],
+      "stores": {
+        "hidden": null,
+        "profile": "{\"absences\":\"x\"}",
+        "shared": null
+      }
+    },
+    {
+      "error": null,
+      "key": "aregoland_shared_contact_profiles",
+      "now": 1794992400000,
+      "op": "raw",
+      "ret": null,
+      "stores": {
+        "hidden": null,
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      },
+      "value": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+    },
+    {
+      "deviceId": "A1",
+      "error": null,
+      "facts": {
+        "at": {
+          "A1": 1794297600000,
+          "A2": 1794470400000,
+          "B1": 0,
+          "C1": 1794470400000,
+          "E1": 1794470400000
+        },
+        "devices": {
+          "A1": [
+            "A1"
+          ]
+        },
+        "today": "2026-11-18"
+      },
+      "now": 1794992400000,
+      "op": "ofPerson",
+      "ret": [
+        {
+          "from": "2026-11-20",
+          "id": "old",
+          "until": "2026-11-21"
+        }
+      ],
+      "stores": {
+        "hidden": null,
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      }
+    },
+    {
+      "deviceId": "A2",
+      "error": null,
+      "facts": {
+        "at": {
+          "A1": 1794297600000,
+          "A2": 1794470400000,
+          "B1": 0,
+          "C1": 1794470400000,
+          "E1": 1794470400000
+        },
+        "devices": {
+          "A2": [
+            "A2"
+          ]
+        },
+        "today": "2026-11-18"
+      },
+      "now": 1794992400000,
+      "op": "ofPerson",
+      "ret": [
+        {
+          "from": "2026-11-18",
+          "id": "new",
+          "text": "krank",
+          "until": "2026-11-19"
+        }
+      ],
+      "stores": {
+        "hidden": null,
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      }
+    },
+    {
+      "deviceId": "B1",
+      "error": null,
+      "facts": {
+        "at": {
+          "A1": 1794297600000,
+          "A2": 1794470400000,
+          "B1": 0,
+          "C1": 1794470400000,
+          "E1": 1794470400000
+        },
+        "devices": {
+          "B1": [
+            "B1"
+          ]
+        },
+        "today": "2026-11-18"
+      },
+      "now": 1794992400000,
+      "op": "ofPerson",
+      "ret": [
+        {
+          "from": "2026-11-17",
+          "id": "b",
+          "until": "2026-11-30"
+        }
+      ],
+      "stores": {
+        "hidden": null,
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      }
+    },
+    {
+      "deviceId": "C1",
+      "error": null,
+      "facts": {
+        "at": {
+          "A1": 1794297600000,
+          "A2": 1794470400000,
+          "B1": 0,
+          "C1": 1794470400000,
+          "E1": 1794470400000
+        },
+        "devices": {
+          "C1": [
+            "C1"
+          ]
+        },
+        "today": "2026-11-18"
+      },
+      "now": 1794992400000,
+      "op": "ofPerson",
+      "ret": [],
+      "stores": {
+        "hidden": null,
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      }
+    },
+    {
+      "deviceId": "E1",
+      "error": null,
+      "facts": {
+        "at": {
+          "A1": 1794297600000,
+          "A2": 1794470400000,
+          "B1": 0,
+          "C1": 1794470400000,
+          "E1": 1794470400000
+        },
+        "devices": {
+          "E1": [
+            "E1"
+          ]
+        },
+        "today": "2026-11-18"
+      },
+      "now": 1794992400000,
+      "op": "ofPerson",
+      "ret": [],
+      "stores": {
+        "hidden": null,
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      }
+    },
+    {
+      "deviceId": "Z9",
+      "error": null,
+      "facts": {
+        "at": {
+          "A1": 1794297600000,
+          "A2": 1794470400000,
+          "B1": 0,
+          "C1": 1794470400000,
+          "E1": 1794470400000
+        },
+        "devices": {
+          "Z9": [
+            "Z9"
+          ]
+        },
+        "today": "2026-11-18"
+      },
+      "now": 1794992400000,
+      "op": "ofPerson",
+      "ret": [],
+      "stores": {
+        "hidden": null,
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      }
+    },
+    {
+      "deviceId": "",
+      "error": null,
+      "facts": {
+        "at": {
+          "A1": 1794297600000,
+          "A2": 1794470400000,
+          "B1": 0,
+          "C1": 1794470400000,
+          "E1": 1794470400000
+        },
+        "devices": {
+          "": []
+        },
+        "today": "2026-11-18"
+      },
+      "now": 1794992400000,
+      "op": "ofPerson",
+      "ret": [],
+      "stores": {
+        "hidden": null,
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      }
+    },
+    {
+      "contact": "A1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "family",
+      "ret": [
+        "A2"
+      ],
+      "stores": {
+        "hidden": null,
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      },
+      "targets": [
+        "A2"
+      ]
+    },
+    {
+      "deviceId": "A1",
+      "error": null,
+      "facts": {
+        "at": {
+          "A1": 1794297600000,
+          "A2": 1794470400000,
+          "B1": 0,
+          "C1": 1794470400000,
+          "E1": 1794470400000
+        },
+        "devices": {
+          "A1": [
+            "A1",
+            "A2"
+          ]
+        },
+        "today": "2026-11-18"
+      },
+      "now": 1794992400000,
+      "op": "ofPerson",
+      "ret": [
+        {
+          "from": "2026-11-18",
+          "id": "new",
+          "text": "krank",
+          "until": "2026-11-19"
+        }
+      ],
+      "stores": {
+        "hidden": null,
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      }
+    },
+    {
+      "deviceId": "A2",
+      "error": null,
+      "facts": {
+        "at": {
+          "A1": 1794297600000,
+          "A2": 1794470400000,
+          "B1": 0,
+          "C1": 1794470400000,
+          "E1": 1794470400000
+        },
+        "devices": {
+          "A2": [
+            "A2",
+            "A1"
+          ]
+        },
+        "today": "2026-11-18"
+      },
+      "now": 1794992400000,
+      "op": "ofPerson",
+      "ret": [
+        {
+          "from": "2026-11-18",
+          "id": "new",
+          "text": "krank",
+          "until": "2026-11-19"
+        }
+      ],
+      "stores": {
+        "hidden": null,
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      }
+    },
+    {
+      "deviceId": "A1",
+      "error": null,
+      "facts": {
+        "at": {
+          "A1": 1794297600000,
+          "A2": 1794470400000,
+          "B1": 0,
+          "C1": 1794470400000,
+          "E1": 1794470400000
+        },
+        "devices": {
+          "A1": [
+            "A1",
+            "A2"
+          ]
+        },
+        "today": "2026-11-18"
+      },
+      "now": 1794992400000,
+      "op": "shown",
+      "ret": {
+        "absence": {
+          "from": "2026-11-18",
+          "id": "new",
+          "text": "krank",
+          "until": "2026-11-19"
+        },
+        "running": true
+      },
+      "stores": {
+        "hidden": null,
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "deviceIds": [
+        "A1",
+        "B1",
+        "C1",
+        "Z9"
+      ],
+      "error": null,
+      "facts": {
+        "at": {
+          "A1": 1794297600000,
+          "A2": 1794470400000,
+          "B1": 0,
+          "C1": 1794470400000,
+          "E1": 1794470400000
+        },
+        "devices": {
+          "A1": [
+            "A1",
+            "A2"
+          ],
+          "B1": [
+            "B1"
+          ],
+          "C1": [
+            "C1"
+          ],
+          "Z9": [
+            "Z9"
+          ]
+        },
+        "today": "2026-11-18"
+      },
+      "now": 1794992400000,
+      "op": "shownMany",
+      "ret": [
+        [
+          "A1",
+          {
+            "absence": {
+              "from": "2026-11-18",
+              "id": "new",
+              "text": "krank",
+              "until": "2026-11-19"
+            },
+            "running": true
+          }
+        ],
+        [
+          "B1",
+          {
+            "absence": {
+              "from": "2026-11-17",
+              "id": "b",
+              "until": "2026-11-30"
+            },
+            "running": true
+          }
+        ]
+      ],
+      "stores": {
+        "hidden": null,
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "deviceId": "B1",
+      "error": null,
+      "facts": {
+        "at": {
+          "A1": 1794297600000,
+          "A2": 1794470400000,
+          "B1": 0,
+          "C1": 1794470400000,
+          "E1": 1794470400000
+        },
+        "devices": {
+          "B1": [
+            "B1"
+          ]
+        },
+        "today": "2026-11-18"
+      },
+      "now": 1794992400000,
+      "op": "absentToday",
+      "ret": {
+        "absence": {
+          "from": "2026-11-17",
+          "id": "b",
+          "until": "2026-11-30"
+        },
+        "running": true
+      },
+      "stores": {
+        "hidden": null,
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "deviceId": "A1",
+      "error": null,
+      "facts": {
+        "at": {
+          "A1": 1794297600000,
+          "A2": 1794470400000,
+          "B1": 0,
+          "C1": 1794470400000,
+          "E1": 1794470400000
+        },
+        "devices": {
+          "A1": [
+            "A1",
+            "A2"
+          ]
+        },
+        "today": "2026-11-20"
+      },
+      "now": 1794992400000,
+      "op": "shown",
+      "ret": null,
+      "stores": {
+        "hidden": null,
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      },
+      "today": "2026-11-20"
+    },
+    {
+      "deviceIds": [
+        "A1",
+        "B1",
+        "C1",
+        "Z9"
+      ],
+      "error": null,
+      "facts": {
+        "at": {
+          "A1": 1794297600000,
+          "A2": 1794470400000,
+          "B1": 0,
+          "C1": 1794470400000,
+          "E1": 1794470400000
+        },
+        "devices": {
+          "A1": [
+            "A1",
+            "A2"
+          ],
+          "B1": [
+            "B1"
+          ],
+          "C1": [
+            "C1"
+          ],
+          "Z9": [
+            "Z9"
+          ]
+        },
+        "today": "2026-11-20"
+      },
+      "now": 1794992400000,
+      "op": "shownMany",
+      "ret": [
+        [
+          "B1",
+          {
+            "absence": {
+              "from": "2026-11-17",
+              "id": "b",
+              "until": "2026-11-30"
+            },
+            "running": true
+          }
+        ]
+      ],
+      "stores": {
+        "hidden": null,
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      },
+      "today": "2026-11-20"
+    },
+    {
+      "deviceId": "B1",
+      "error": null,
+      "facts": {
+        "at": {
+          "A1": 1794297600000,
+          "A2": 1794470400000,
+          "B1": 0,
+          "C1": 1794470400000,
+          "E1": 1794470400000
+        },
+        "devices": {
+          "B1": [
+            "B1"
+          ]
+        },
+        "today": "2026-11-20"
+      },
+      "now": 1794992400000,
+      "op": "absentToday",
+      "ret": {
+        "absence": {
+          "from": "2026-11-17",
+          "id": "b",
+          "until": "2026-11-30"
+        },
+        "running": true
+      },
+      "stores": {
+        "hidden": null,
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      },
+      "today": "2026-11-20"
+    },
+    {
+      "deviceIds": [],
+      "error": null,
+      "facts": {
+        "at": {
+          "A1": 1794297600000,
+          "A2": 1794470400000,
+          "B1": 0,
+          "C1": 1794470400000,
+          "E1": 1794470400000
+        },
+        "devices": {},
+        "today": "2026-11-18"
+      },
+      "now": 1794992400000,
+      "op": "shownMany",
+      "ret": [],
+      "stores": {
+        "hidden": null,
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "deviceId": "B1",
+      "error": null,
+      "facts": {
+        "at": {
+          "A1": 1794297600000,
+          "A2": 1794470400000,
+          "B1": 0,
+          "C1": 1794470400000,
+          "E1": 1794470400000
+        },
+        "devices": {
+          "B1": [
+            "B1"
+          ]
+        },
+        "today": "2026-11-18"
+      },
+      "label": "today from the clock",
+      "now": 1794992400000,
+      "op": "shownDefault",
+      "ret": {
+        "absence": {
+          "from": "2026-11-17",
+          "id": "b",
+          "until": "2026-11-30"
+        },
+        "running": true
+      },
+      "stores": {
+        "hidden": null,
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      }
+    },
+    {
+      "deviceId": "A1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "hidden",
+      "ret": false,
+      "stores": {
+        "hidden": null,
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "deviceId": "A1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "hide",
+      "ret": null,
+      "stores": {
+        "hidden": "{\"A1\":\"2026-11-18\"}",
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "deviceId": "B1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "hide",
+      "ret": null,
+      "stores": {
+        "hidden": "{\"A1\":\"2026-11-18\",\"B1\":\"2026-11-18\"}",
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "deviceId": "A1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "hidden",
+      "ret": true,
+      "stores": {
+        "hidden": "{\"A1\":\"2026-11-18\",\"B1\":\"2026-11-18\"}",
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "deviceId": "A1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "hidden",
+      "ret": false,
+      "stores": {
+        "hidden": "{\"A1\":\"2026-11-18\",\"B1\":\"2026-11-18\"}",
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      },
+      "today": "2026-11-19"
+    },
+    {
+      "deviceId": "C1",
+      "error": null,
+      "label": "the next day drops yesterday",
+      "now": 1794992400000,
+      "op": "hide",
+      "ret": null,
+      "stores": {
+        "hidden": "{\"C1\":\"2026-11-19\"}",
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      },
+      "today": "2026-11-19"
+    },
+    {
+      "error": null,
+      "key": "aregoland_absence_line_hidden",
+      "now": 1794992400000,
+      "op": "raw",
+      "ret": null,
+      "stores": {
+        "hidden": "[1,2]",
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      },
+      "value": "[1,2]"
+    },
+    {
+      "deviceId": "A1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "hidden",
+      "ret": false,
+      "stores": {
+        "hidden": "[1,2]",
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "deviceId": "A1",
+      "error": null,
+      "label": "over a broken store",
+      "now": 1794992400000,
+      "op": "hide",
+      "ret": null,
+      "stores": {
+        "hidden": "{\"A1\":\"2026-11-18\"}",
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "error": null,
+      "key": "aregoland_absence_line_hidden",
+      "now": 1794992400000,
+      "op": "raw",
+      "ret": null,
+      "stores": {
+        "hidden": "kaputt",
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      },
+      "value": "kaputt"
+    },
+    {
+      "deviceId": "A1",
+      "error": null,
+      "now": 1794992400000,
+      "op": "hidden",
+      "ret": false,
+      "stores": {
+        "hidden": "kaputt",
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.000Z\",\"absences\":[{\"id\":\"old\",\"from\":\"2026-11-20\",\"until\":\"2026-11-21\"}]},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"new\",\"from\":\"2026-11-18\",\"until\":\"2026-11-19\",\"text\":\"krank\"}]},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      },
+      "today": "2026-11-18"
+    },
+    {
+      "deviceId": "A1",
+      "error": null,
+      "facts": {
+        "at": {
+          "A1": 1794297600000,
+          "A2": 1794470400000,
+          "B1": 0,
+          "C1": 1794470400000,
+          "E1": 1794470400000
+        },
+        "devices": {
+          "A1": [
+            "A1",
+            "A2"
+          ]
+        },
+        "today": "2026-11-18"
+      },
+      "now": 1794992400000,
+      "op": "forget",
+      "ret": null,
+      "stores": {
+        "hidden": "kaputt",
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.001Z\"},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.001Z\"},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      }
+    },
+    {
+      "deviceId": "C1",
+      "error": null,
+      "facts": {
+        "at": {
+          "A1": 1794297600001,
+          "A2": 1794470400001,
+          "B1": 0,
+          "C1": 1794470400000,
+          "E1": 1794470400000
+        },
+        "devices": {
+          "C1": [
+            "C1"
+          ]
+        },
+        "today": "2026-11-18"
+      },
+      "label": "no absences to forget",
+      "now": 1794992400000,
+      "op": "forget",
+      "ret": null,
+      "stores": {
+        "hidden": "kaputt",
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.001Z\"},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.001Z\"},\"B1\":{\"name\":\"K\",\"updatedAt\":\"kaputt\",\"absences\":[{\"id\":\"b\",\"from\":\"2026-11-17\",\"until\":\"2026-11-30\"}]},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      }
+    },
+    {
+      "deviceId": "B1",
+      "error": null,
+      "facts": {
+        "at": {
+          "A1": 1794297600001,
+          "A2": 1794470400001,
+          "B1": 0,
+          "C1": 1794470400000,
+          "E1": 1794470400000
+        },
+        "devices": {
+          "B1": [
+            "B1"
+          ]
+        },
+        "today": "2026-11-18"
+      },
+      "label": "a broken stamp",
+      "now": 1794992400000,
+      "op": "forget",
+      "ret": null,
+      "stores": {
+        "hidden": "kaputt",
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.001Z\"},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.001Z\"},\"B1\":{\"name\":\"K\",\"updatedAt\":\"1970-01-01T00:00:00.001Z\"},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      }
+    },
+    {
+      "deviceId": "Z9",
+      "error": null,
+      "facts": {
+        "at": {
+          "A1": 1794297600001,
+          "A2": 1794470400001,
+          "B1": 1,
+          "C1": 1794470400000,
+          "E1": 1794470400000
+        },
+        "devices": {
+          "Z9": [
+            "Z9"
+          ]
+        },
+        "today": "2026-11-18"
+      },
+      "label": "unknown",
+      "now": 1794992400000,
+      "op": "forget",
+      "ret": null,
+      "stores": {
+        "hidden": "kaputt",
+        "profile": "{\"absences\":\"x\"}",
+        "shared": "{\"A1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-10T08:00:00.001Z\"},\"A2\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.001Z\"},\"B1\":{\"name\":\"K\",\"updatedAt\":\"1970-01-01T00:00:00.001Z\"},\"C1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\"},\"E1\":{\"name\":\"K\",\"updatedAt\":\"2026-11-12T08:00:00.000Z\",\"absences\":[{\"id\":\"bad\",\"from\":\"2026-11-30\",\"until\":\"2026-11-01\"}]}}"
+      }
+    }
+  ]
+}

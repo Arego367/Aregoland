@@ -50,6 +50,9 @@
 //! notify tier, the guardian's children cache and child profiles). The circle
 //! groups' store is card 11's (CEO 3882aj).
 //!
+//! Contact absence (4458g): [`absence`] — days, own entries, audience,
+//! what a contact gets and sees, the hold, the hidden line.
+//!
 //! The own-name gate (4458f): [`own_name`] — my name on what I send.
 //!
 //! Share consent (4458e): [`consent`] — the receive gate, the decline notes,
@@ -73,6 +76,7 @@ use serde_json::Value;
 use crate::jsv::wire::Members;
 use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 
+pub mod absence;
 pub mod audience;
 pub mod bans;
 pub mod birthday;
@@ -136,6 +140,7 @@ pub enum PeopleAction {
     Family(family::FamilyAction),
     Reject(reject::RejectAction),
     Consent(consent::Action),
+    Absence(absence::Action),
 }
 
 #[derive(Debug, Clone)]
@@ -169,6 +174,7 @@ pub enum PeopleQuery {
     Search(search::SearchIn),
     Consent(consent::Query),
     OwnName(own_name::Query),
+    Absence(absence::Query),
 }
 
 impl ViewModel for People {
@@ -213,6 +219,7 @@ impl ViewModel for People {
             PeopleQuery::Search(i) => search::run(cx, &i),
             PeopleQuery::Consent(q) => consent::query(cx, q),
             PeopleQuery::OwnName(q) => own_name::query(q),
+            PeopleQuery::Absence(q) => absence::query(cx, q),
         }
     }
 
@@ -239,6 +246,7 @@ impl ViewModel for People {
             PeopleAction::Family(a) => family::act(cx, a)?,
             PeopleAction::Reject(a) => reject::act(cx, a)?,
             PeopleAction::Consent(a) => consent::act(cx, a)?,
+            PeopleAction::Absence(a) => absence::act(cx, a)?,
         };
         cx.changes.changed(Card::People);
         Ok(done)
@@ -459,6 +467,7 @@ fn read_action(v: Value) -> Result<PeopleAction, String> {
         ("menschen", "applyUnknown") => PeopleAction::Menschen(menschen::MenschenAction::ApplyUnknown { value: m.string("value")? }),
         ("menschen", "setUnknownCalls") => PeopleAction::Menschen(menschen::MenschenAction::SetUnknownCalls { value: m.string("value")? }),
         ("menschen", "applyUnknownCalls") => PeopleAction::Menschen(menschen::MenschenAction::ApplyUnknownCalls { value: m.string("value")? }),
+        ("absence", o) => PeopleAction::Absence(absence::action_of(o, &mut m)?),
         ("consent", o) => PeopleAction::Consent(consent::action_of(o, &mut m)?),
         ("reject", "add") => PeopleAction::Reject(reject::RejectAction::Add { text: m.string("text")?, now: num(&mut m, "now")? }),
         ("reject", "remove") => PeopleAction::Reject(reject::RejectAction::Remove { id: m.string("id")? }),
@@ -679,6 +688,7 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("wire", "parse") => PeopleQuery::Wire(wire::WireQuery::Parse { raw: m.string("raw")? }),
         ("wire", "imageSrc") => PeopleQuery::Wire(wire::WireQuery::ImageSrc { head: m.string("head")? }),
         ("persons", "traces") => PeopleQuery::Persons(persons::PersonsQuery::Traces { calls: m.string("calls")? }),
+        ("absence", o) => PeopleQuery::Absence(absence::query_of(o, &mut m)?),
         ("ownName", o) => PeopleQuery::OwnName(own_name::query_of(o, &mut m)?),
         ("consent", o) => PeopleQuery::Consent(consent::query_of(o, &mut m)?),
         ("search", "run") => PeopleQuery::Search(search::SearchIn {
