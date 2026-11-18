@@ -9585,6 +9585,8 @@
           "steps": {
             "server": "Stufe beim Server lesen",
             "device": "Gerät zeigt dieselbe Stufe",
+            "onboarding": "Eingang durchlaufen",
+            "levels": "Stufen 0, 12, 14, 16, 18, 21",
             "choose": "Dieselbe Stufe wählen",
             "kept": "Stufe bleibt"
           }

@@ -173,7 +173,7 @@ import { DEFAULT_TAB_ID, emptyFilter, entryMatchesFilter, loadActiveTabId, loadT
 import { searchMenschen } from '@/app/lib/menschen-search';
 import { NEW_CONTACT_CATEGORIES, PROFILE_VIS_FIELDS, isFieldVisibleTo, loadPrivacyVisibility } from '@/app/lib/privacy-visibility';
 import { setOwnFskLevel } from '@/app/lib/fsk-actions';
-import { FSK_LEVELS, fskLevelAllowed } from '@/app/auth/fsk';
+import { FSK_LEVELS, fskLevelAllowed, isOnboardingDone, loadFsk } from '@/app/auth/fsk';
 import { chatPeerId, clearChatUnread, getGroupUnread, loadPersistedChats, loadHistory } from '@/app/lib/chats';
 import { bootTimes, nextScreenTime } from '@/app/lib/load-times';
 import { testNavigator, type TestScreen } from '@/app/lib/testmode/navigator';
@@ -6790,6 +6790,9 @@ const wakeStranger = scenarioOf({
  * supervised child at 0/6 gets `guardian_sets_fsk` — the guardian's door, as
  * it should. 5022: the levels are 0, 12, 14, 16, 18, 21 (step `levels`, rules
  * only); a guardian's 6 is no own choice, so the app refuses it before it asks.
+ * 2.4.13a: a device in the app went through the doors — the marker is set (or
+ * it is an older account, verified before the marker existed, 1056m), and the
+ * level step offers exactly these levels.
  */
 const fskLevel = scenarioOf({
   id: 'connection.fsk-level',
@@ -6803,6 +6806,9 @@ const fskLevel = scenarioOf({
     await ctx.step('device', async () => {
       const shown = loadFskLevel();
       if (shown !== level) throw new Error(`das Gerät zeigt Stufe ${shown}, der Server führt ${level}`);
+    });
+    await ctx.step('onboarding', async () => {
+      if (!isOnboardingDone() && loadFsk()?.verified !== true) throw new Error('the device is in the app, but the doors are not marked as passed');
     });
     await ctx.step('levels', async () => {
       const want = [0, 12, 14, 16, 18, 21];

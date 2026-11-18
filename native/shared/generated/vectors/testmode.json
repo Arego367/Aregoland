@@ -31496,11 +31496,13 @@
       "id": "connection.fsk-level",
       "needs": [],
       "sections": [
-        "2.4.13"
+        "2.4.13",
+        "2.4.13a"
       ],
       "steps": [
         "server",
         "device",
+        "onboarding",
         "levels",
         "choose",
         "kept"
