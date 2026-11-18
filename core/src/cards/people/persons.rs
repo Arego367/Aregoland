@@ -19,6 +19,17 @@
 //! the traces the removal note's pot `person_removed` holds: per person the
 //! latest activity of a 1:1 chat row or a call log line.
 //!
+//! **The person picker (1967b; 4458b, from `src/app/lib/person-picker.ts`).**
+//! Every picker whose choice becomes a recipient folds contacts into PEOPLE
+//! over the PROVEN index (1561/1650: a claimed device list must not decide
+//! which of two real contacts a row is): one row per person, first seen
+//! first; its representative is the person's main device when that is a
+//! contact, else the row at hand. A selection keeps one id per person (first
+//! occurrence wins), and unpicking a person removes EVERY id of that person
+//! — a sibling id from a legacy selection would keep the person selected.
+//! The same-person test is the caller's (it is handed in per pair); the
+//! picker's test reads this index.
+//!
 //! What stays on the web: gathering the index's inputs (the device lists'
 //! attested part and the server's groups are this session's memory, the
 //! proven pairs come from a checked signature, the head of an account key's
@@ -62,6 +73,15 @@ pub enum PersonsQuery {
     Targets { id: String, extra: Vec<String>, input: FoldIn },
     /// `personTraces()` — the call log's `[{contactId, timestamp}]` as JSON text.
     Traces { calls: String },
+    /// `contactPersonRows()` — `ids` the contacts' device ids as JSON text (in
+    /// the store's order): `{rows, persons}`, `rows` the positions of the
+    /// rows, `persons` the proven index's persons.
+    Picker { ids: String, input: FoldIn },
+    /// `onePerPerson(ids, samePerson)` — `same[i][j]` = `samePerson(ids[j], ids[i])`:
+    /// the positions kept.
+    OnePer { same: Vec<Vec<bool>> },
+    /// `togglePerson(ids, rowId, samePerson)` — `hits[k]` = `samePerson(ids[k], rowId)`.
+    Toggle { ids: Vec<String>, row: String, hits: Vec<bool> },
 }
 
 /// JavaScript's string order (UTF-16 code units).
@@ -344,6 +364,51 @@ impl Index {
     }
 }
 
+impl Index {
+    /// `personIdOf(id)`: the person's id, or the id itself (also for an id
+    /// that is no text).
+    fn person_of(&self, id: &Jv) -> Jv {
+        let Jv::Str(s) = id else { return id.clone() };
+        let s = lossy(s);
+        self.persons.iter().find(|(_, m)| m.iter().any(|x| *x == s)).map_or_else(|| id.clone(), |(p, _)| Jv::s(p))
+    }
+}
+
+/// One row per proven person, its representative the main device if that is
+/// a contact (positions into `ids`).
+pub fn picker_rows(ix: &Index, ids: &[Jv]) -> Vec<usize> {
+    let mut seen: Vec<Jv> = Vec::new();
+    let mut rows = Vec::new();
+    for (i, id) in ids.iter().enumerate() {
+        let pid = ix.person_of(id);
+        if seen.iter().any(|p| p.strict_eq(&pid)) {
+            continue;
+        }
+        seen.push(pid);
+        let main = match id {
+            Jv::Str(s) => ix.devices_of(&lossy(s)).into_iter().find(|d| ix.main.contains(d)),
+            _ => None,
+        };
+        let at = main.filter(|m| !m.is_empty()).and_then(|m| ids.iter().position(|k| k.is_str(&m)));
+        rows.push(at.unwrap_or(i));
+    }
+    rows
+}
+
+/// First occurrence of a person wins.
+pub fn one_per(same: &[Vec<bool>]) -> Vec<usize> {
+    (0..same.len()).filter(|&i| same[i].iter().position(|&b| b) == Some(i)).collect()
+}
+
+/// Picking adds the row's id; unpicking removes every id of that person.
+pub fn toggle(ids: &[String], row: &str, hits: &[bool]) -> Vec<String> {
+    if hits.iter().any(|&h| h) {
+        ids.iter().zip(hits).filter(|(_, &h)| !h).map(|(id, _)| id.clone()).collect()
+    } else {
+        ids.iter().cloned().chain(std::iter::once(row.to_string())).collect()
+    }
+}
+
 /// `toepfeRaeumen(ids)`.
 fn clear_kids(cx: &Context, ids: &[String]) -> Result<(), CoreError> {
     for key in [&keys::AREGOLAND_CHILD_GUARDIAN_SETTINGS, &keys::AREGOLAND_CHILD_VISIBLE_SPACES] {
@@ -444,5 +509,20 @@ pub fn query(cx: &Context, q: PersonsQuery) -> Result<Value, CoreError> {
             json!(out)
         }
         PersonsQuery::Traces { calls } => traces(cx, &calls)?,
+        PersonsQuery::Picker { ids, input } => {
+            let Folded::Index(ix) = fold(cx, true, &input)? else { unreachable!("the proven mode needs no heads") };
+            let ids = match js::parse(&ids)? {
+                Jv::Arr(a) => a,
+                _ => return Err(CoreError::Format("persons: the picker's ids are no list".into())),
+            };
+            json!({ "rows": picker_rows(&ix, &ids), "persons": ix.persons })
+        }
+        PersonsQuery::OnePer { same } => json!(one_per(&same)),
+        PersonsQuery::Toggle { ids, row, hits } => {
+            if hits.len() != ids.len() {
+                return Err(CoreError::Format("persons: one hit per id".into()));
+            }
+            json!(toggle(&ids, &row, &hits))
+        }
     })
 }

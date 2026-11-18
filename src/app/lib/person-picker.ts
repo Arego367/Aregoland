@@ -14,10 +14,18 @@
  * row is; otherwise a stranger could fold himself into someone else's row by a
  * planted claim. What is only claimed stays unfolded — one row too many is the
  * right price (the same trade as in `collapsePersons`).
+ *
+ * 4458b: the fold, the representative, one id per person and the toggle run
+ * in the core (card 4, part `persons`, `core/src/cards/people/persons.rs`).
+ * This file gathers the proven index's inputs, keeps the contact rows the
+ * core points at, and answers `samePerson` off the core's persons; the
+ * caller's `samePerson` is asked per pair and its answers handed in.
  */
 
+
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
-import { buildPersonIndex } from "@/app/lib/person-identity";
+import { foldWire, gatherPersonInputs } from "@/app/lib/person-identity";
+import { peopleAsk } from "@/app/lib/core/people-core";
 
 export interface PersonRows {
   /** One contact per proven person — its representative device. */
@@ -31,25 +39,17 @@ export interface PersonRows {
 }
 
 export function contactPersonRows(): PersonRows {
-  const index = buildPersonIndex({ provenOnly: true });
   const contacts = loadContacts();
-  const seen = new Set<string>();
-  const rows: StoredContact[] = [];
-  for (const c of contacts) {
-    const pid = index.personIdOf(c.deviceId);
-    if (seen.has(pid)) continue;
-    seen.add(pid);
-    // Representative: the main device if it is a contact, else the row at
-    // hand. Both are real contact ids, so the row stays addressable — the
-    // same rule as in the Menschen list.
-    const main = index.devicesOf(c.deviceId).find((d) => index.isMain(d.deviceId))?.deviceId;
-    rows.push((main && contacts.find((k) => k.deviceId === main)) || c);
-  }
+  const r = peopleAsk<{ rows: number[]; persons: [string, string[]][] }>("persons", {
+    q: "picker", ids: JSON.stringify(contacts.map((c) => c.deviceId)), ...foldWire(gatherPersonInputs()),
+  });
+  const personOf = new Map<string, string>();
+  for (const [personId, members] of r.persons) for (const m of members) personOf.set(m, personId);
   return {
-    rows,
+    rows: r.rows.map((i) => contacts[i]),
     samePerson(a, b) {
       if (!a || !b) return false;
-      return a === b || index.personIdOf(a) === index.personIdOf(b);
+      return a === b || (personOf.get(a) ?? a) === (personOf.get(b) ?? b);
     },
   };
 }
@@ -60,7 +60,8 @@ export function contactPersonRows(): PersonRows {
  * does not show that person twice.
  */
 export function onePerPerson(ids: readonly string[], samePerson: PersonRows["samePerson"]): string[] {
-  return ids.filter((id, i) => ids.findIndex((x) => samePerson(x, id)) === i);
+  const kept = peopleAsk<number[]>("persons", { q: "onePer", same: ids.map((id) => ids.map((x) => samePerson(x, id))) });
+  return kept.map((i) => ids[i]);
 }
 
 /**
@@ -69,7 +70,5 @@ export function onePerPerson(ids: readonly string[], samePerson: PersonRows["sam
  * legacy selection would keep the person selected after the tap.
  */
 export function togglePerson(ids: readonly string[], rowId: string, samePerson: PersonRows["samePerson"]): string[] {
-  return ids.some((id) => samePerson(id, rowId))
-    ? ids.filter((id) => !samePerson(id, rowId))
-    : [...ids, rowId];
+  return peopleAsk<string[]>("persons", { q: "toggle", ids: [...ids], row: rowId, hits: ids.map((id) => samePerson(id, rowId)) });
 }

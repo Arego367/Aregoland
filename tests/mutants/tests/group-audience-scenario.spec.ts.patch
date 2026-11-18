@@ -1,12 +1,12 @@
-diff --git a/src/app/lib/item-audience.ts b/src/app/lib/item-audience.ts
---- a/src/app/lib/item-audience.ts
-+++ b/src/app/lib/item-audience.ts
-@@ -17,7 +17,7 @@
- export function audienceRecipients(recipientDeviceIds: readonly string[], audience?: readonly string[] | null): string[] {
-   if (!audience || audience.length === 0) return [...recipientDeviceIds];
-   const keep = new Set(audience);
--  return recipientDeviceIds.filter((d) => keep.has(d));
-+  return [...recipientDeviceIds]; // mutant 4161: every send to all members again
+diff --git a/core/src/cards/people/audience.rs b/core/src/cards/people/audience.rs
+--- a/core/src/cards/people/audience.rs
++++ b/core/src/cards/people/audience.rs
+@@ -33,7 +33,7 @@
+ pub fn recipients(ids: &[String], audience: Option<&[String]>) -> Vec<String> {
+     match audience {
+         None | Some([]) => ids.to_vec(),
+-        Some(keep) => ids.iter().filter(|d| keep.contains(d)).cloned().collect(),
++        Some(_) => ids.to_vec(), // mutant 4161: every send to all members again
+     }
  }
  
- /**

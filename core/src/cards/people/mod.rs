@@ -49,6 +49,11 @@
 //! Part 6 (3882z): [`family`] (the guardian anchors, the grant ledger, the
 //! notify tier, the guardian's children cache and child profiles). The circle
 //! groups' store is card 11's (CEO 3882aj).
+//!
+//! Small rules (4458b): [`audience`] (whom a Kreis item travels to, card
+//! 11's rule kept here as a recipient rule), [`wire`] (the QR type stamp, an image address from
+//! the wire), [`reject`] (the own decline templates) and the person picker
+//! in [`persons`].
 
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -57,6 +62,7 @@ use serde_json::Value;
 use crate::jsv::wire::Members;
 use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 
+pub mod audience;
 pub mod bans;
 pub mod blocked;
 pub mod categories;
@@ -75,11 +81,13 @@ pub mod outbox;
 pub mod persons;
 pub mod policy;
 pub mod read;
+pub mod reject;
 pub mod requests;
 pub mod resend;
 pub mod shares;
 pub mod sweep;
 pub mod time;
+pub mod wire;
 
 /// Card 4 holds nothing in memory: every call reads the store anew (the
 /// own-devices distributor writes the same keys).
@@ -111,6 +119,7 @@ pub enum PeopleAction {
     Persons(persons::PersonsAction),
     Menschen(menschen::MenschenAction),
     Family(family::FamilyAction),
+    Reject(reject::RejectAction),
 }
 
 #[derive(Debug, Clone)]
@@ -137,6 +146,9 @@ pub enum PeopleQuery {
     Menschen(menschen::MenschenQuery),
     List { input: menschen_list::Gathered, answers: menschen_list::Answers },
     Family(family::FamilyQuery),
+    Reject(reject::RejectQuery),
+    Wire(wire::WireQuery),
+    Audience(audience::AudienceQuery),
 }
 
 impl ViewModel for People {
@@ -174,6 +186,9 @@ impl ViewModel for People {
             PeopleQuery::Menschen(q) => menschen::query(cx, q),
             PeopleQuery::Family(q) => family::query(cx, q),
             PeopleQuery::List { input, answers } => menschen_list::query(cx, input, answers),
+            PeopleQuery::Reject(q) => reject::query(cx, q),
+            PeopleQuery::Wire(q) => wire::query(q),
+            PeopleQuery::Audience(q) => audience::query(q),
         }
     }
 
@@ -198,6 +213,7 @@ impl ViewModel for People {
             PeopleAction::Persons(a) => persons::act(cx, a)?,
             PeopleAction::Menschen(a) => menschen::act(cx, a)?,
             PeopleAction::Family(a) => family::act(cx, a)?,
+            PeopleAction::Reject(a) => reject::act(cx, a)?,
         };
         cx.changes.changed(Card::People);
         Ok(done)
@@ -253,6 +269,19 @@ fn opt_strings(m: &mut Members, k: &str) -> Result<Option<Vec<String>>, String> 
         None => Ok(None),
         Some(l) => Ok(Some(l.into_iter().map(|x| x.as_str().map(str::to_string).ok_or_else(|| format!("`{k}` holds a non-string"))).collect::<Result<_, _>>()?)),
     }
+}
+
+fn bools(l: Vec<Value>, k: &str) -> Result<Vec<bool>, String> {
+    l.into_iter().map(|x| x.as_bool().ok_or_else(|| format!("`{k}` holds a non-boolean"))).collect()
+}
+
+fn bool_rows(l: Vec<Value>) -> Result<Vec<Vec<bool>>, String> {
+    l.into_iter()
+        .map(|r| match r {
+            Value::Array(a) => bools(a, "same"),
+            _ => Err("`same` holds a non-list".to_string()),
+        })
+        .collect()
 }
 
 /// What the person index is folded from — all as JSON text: `rosters`,
@@ -401,6 +430,8 @@ fn read_action(v: Value) -> Result<PeopleAction, String> {
         ("menschen", "applyUnknown") => PeopleAction::Menschen(menschen::MenschenAction::ApplyUnknown { value: m.string("value")? }),
         ("menschen", "setUnknownCalls") => PeopleAction::Menschen(menschen::MenschenAction::SetUnknownCalls { value: m.string("value")? }),
         ("menschen", "applyUnknownCalls") => PeopleAction::Menschen(menschen::MenschenAction::ApplyUnknownCalls { value: m.string("value")? }),
+        ("reject", "add") => PeopleAction::Reject(reject::RejectAction::Add { text: m.string("text")?, now: num(&mut m, "now")? }),
+        ("reject", "remove") => PeopleAction::Reject(reject::RejectAction::Remove { id: m.string("id")? }),
         ("persons", "kids") => PeopleAction::Persons(persons::PersonsAction::Kids { ids: opt_strings(&mut m, "ids")?.unwrap_or_default() }),
         ("historyRestore", o) => PeopleAction::HistoryRestore(history_restore::action_of(o, &mut m)?),
         (p, o) => return Err(format!("people action: unknown variant `{p}.{o}`")),
@@ -592,6 +623,31 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         }
         ("persons", "index") => PeopleQuery::Persons(persons::PersonsQuery::Index { proven: m.bool("proven")?, input: fold_in(&mut m)? }),
         ("persons", "targets") => PeopleQuery::Persons(persons::PersonsQuery::Targets { id: m.string("id")?, extra: opt_strings(&mut m, "extra")?.unwrap_or_default(), input: fold_in(&mut m)? }),
+        ("persons", "picker") => PeopleQuery::Persons(persons::PersonsQuery::Picker { ids: m.string("ids")?, input: fold_in(&mut m)? }),
+        ("persons", "onePer") => PeopleQuery::Persons(persons::PersonsQuery::OnePer { same: bool_rows(m.list("same")?)? }),
+        ("persons", "toggle") => PeopleQuery::Persons(persons::PersonsQuery::Toggle {
+            ids: m.strings("ids")?,
+            row: m.string("row")?,
+            hits: bools(m.list("hits")?, "hits")?,
+        }),
+        ("audience", "recipients") => PeopleQuery::Audience(audience::AudienceQuery::Recipients { ids: m.strings("ids")?, audience: opt_strings(&mut m, "audience")? }),
+        ("audience", "of") => PeopleQuery::Audience(audience::AudienceQuery::Of {
+            members: m.strings("members")?,
+            chosen: m.strings("chosen")?,
+            devices: m
+                .list("devices")?
+                .into_iter()
+                .map(|r| match r {
+                    Value::Array(a) => a.into_iter().map(|x| x.as_str().map(str::to_string).ok_or_else(|| "`devices` holds a non-string".to_string())).collect(),
+                    _ => Err("`devices` holds a non-list".to_string()),
+                })
+                .collect::<Result<_, _>>()?,
+            authors: m.strings("authors")?,
+        }),
+        ("reject", "user") => PeopleQuery::Reject(reject::RejectQuery::User {}),
+        ("wire", "stamp") => PeopleQuery::Wire(wire::WireQuery::Stamp { kind: m.string("type")?, body: m.string("body")? }),
+        ("wire", "parse") => PeopleQuery::Wire(wire::WireQuery::Parse { raw: m.string("raw")? }),
+        ("wire", "imageSrc") => PeopleQuery::Wire(wire::WireQuery::ImageSrc { head: m.string("head")? }),
         ("persons", "traces") => PeopleQuery::Persons(persons::PersonsQuery::Traces { calls: m.string("calls")? }),
         ("historyRestore", o) => PeopleQuery::HistoryRestore(history_restore::query_of(o, &mut m)?),
         (p, o) => return Err(format!("people query: unknown variant `{p}.{o}`")),

@@ -11,13 +11,16 @@
  * caller can send an assigned item to the whole group by passing the group's
  * devices. No audience = an item made for the whole group (or before 4115t):
  * all members, as before.
+ *
+ * 4458b: both rules run in the core (card 4, part `audience`,
+ * `core/src/cards/people/audience.rs` — a recipient rule, in the start
+ * module); this file hands in the members' devices.
  */
+import { peopleAsk } from "@/app/lib/core/people-core";
 
 /** The given (proven) group devices, narrowed to the item's audience when it has one. */
 export function audienceRecipients(recipientDeviceIds: readonly string[], audience?: readonly string[] | null): string[] {
-  if (!audience || audience.length === 0) return [...recipientDeviceIds];
-  const keep = new Set(audience);
-  return recipientDeviceIds.filter((d) => keep.has(d));
+  return peopleAsk<string[]>("audience", { q: "recipients", ids: [...recipientDeviceIds], audience: audience ? [...audience] : null });
 }
 
 /**
@@ -32,13 +35,8 @@ export function audienceOf(
   devicesOf: (memberId: string) => readonly string[],
   authorIds: readonly string[],
 ): string[] | undefined {
-  const picked = memberIds.filter((m) => chosen.has(m) || devicesOf(m).some((d) => chosen.has(d)));
-  if (memberIds.length > 0 && picked.length === memberIds.length) return undefined;
-  const out = new Set<string>();
-  for (const id of authorIds) if (id) out.add(id);
-  for (const m of picked) {
-    out.add(m);
-    for (const d of devicesOf(m)) if (d) out.add(d);
-  }
-  return out.size > 0 ? Array.from(out) : undefined;
+  const r = peopleAsk<string[] | null>("audience", {
+    q: "of", members: [...memberIds], chosen: [...chosen], devices: memberIds.map((m) => [...devicesOf(m)]), authors: [...authorIds],
+  });
+  return r ?? undefined;
 }

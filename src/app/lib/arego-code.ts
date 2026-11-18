@@ -42,42 +42,24 @@
  * barer Kurzcode, `AC-…`) tragen KEIN Kennzeichen; deren Erkennung bleibt die
  * tolerante Fallback-Klassifizierung des Scanners (Schritt b), dieser Codec stempelt
  * nur das Neue.
+ *
+ * 4458b: Stempel und Lesen laufen im Kern (Karte 4, Teil `wire`,
+ * `core/src/cards/people/wire.rs`): die fünf Typ-Zeichen, das Schema `AG1`,
+ * das `trim()` des gescannten Texts. Texte gehen als JSON-Text hinüber (ein
+ * gescannter Code darf ein einzelnes Surrogat tragen).
  */
 
-/** Die bekannten Aregoland-Code-Typen. Erweiterbar — neuer Typ bekommt ein Zeichen. */
+import { peopleAsk } from "@/app/lib/core/people-core";
+
+/** Die bekannten Aregoland-Code-Typen. Erweiterbar — neuer Typ bekommt im Kern ein Zeichen. */
 export type AregoCodeType = "contact" | "device" | "space" | "child" | "vault";
-
-/** Schema + Format-Version. Bei einem inkompatiblen Wire-Bruch auf `AG2` heben. */
-const SCHEME = "AG1";
-
-/** Typ → EIN Zeichen (schlank). */
-const TYPE_CHAR: Record<AregoCodeType, string> = {
-  contact: "c",
-  device: "d",
-  space: "s",
-  // 599i: Kind-Verknüpfung (Eltern-Code, den ein Kind scannt). `k` = Kind.
-  child: "k",
-  // 597am: a browser extension asks to become a vault device (read-only, the
-  // password vault only). Its own letter on purpose: read as `device` it would
-  // be handed the whole account.
-  vault: "v",
-};
-
-/** Zeichen → Typ (Umkehrung von TYPE_CHAR). */
-const CHAR_TYPE: Record<string, AregoCodeType> = {
-  c: "contact",
-  d: "device",
-  s: "space",
-  k: "child",
-  v: "vault",
-};
 
 /**
  * Stempelt einen Rumpf mit dem Typ-Kennzeichen: `AG1<t>:<body>`.
  * Der Aufrufer übergibt nur seinen typ-eigenen Rumpf (siehe Datei-Kopf).
  */
 export function stampAregoCode(type: AregoCodeType, body: string): string {
-  return `${SCHEME}${TYPE_CHAR[type]}:${body}`;
+  return JSON.parse(peopleAsk<string>("wire", { q: "stamp", type, body: JSON.stringify(body) })) as string;
 }
 
 /**
@@ -86,13 +68,8 @@ export function stampAregoCode(type: AregoCodeType, body: string): string {
  * Scanner über seine tolerante Klassifizierung behandelt).
  */
 export function parseAregoCode(raw: string): { type: AregoCodeType; body: string } | null {
-  const s = raw.trim();
-  // `AG1` + Typ-Zeichen + `:` = SCHEME.length + 2 Zeichen Kopf.
-  if (!s.startsWith(SCHEME)) return null;
-  if (s[SCHEME.length + 1] !== ":") return null;
-  const type = CHAR_TYPE[s[SCHEME.length]];
-  if (!type) return null;
-  return { type, body: s.slice(SCHEME.length + 2) };
+  const r = peopleAsk<{ type: AregoCodeType; body: string } | null>("wire", { q: "parse", raw: JSON.stringify(raw) });
+  return r && { type: r.type, body: JSON.parse(r.body) as string };
 }
 
 /** Schneller Peek: nur den Typ eines gestempelten Codes (oder null). */

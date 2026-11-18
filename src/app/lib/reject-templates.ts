@@ -5,23 +5,26 @@
  * vom Nutzer selbst angelegte Vorlagen. Rein lokal in localStorage, kein
  * Server — die eigentliche Ablehn-Nachricht geht über den normalen
  * verschlüsselten P2P-Chat an den Anrufer.
+ *
+ * 4458b: Lesen, Kürzen, Deckel, Anlegen und Entfernen laufen im Kern
+ * (Karte 4, Teil `reject`, `core/src/cards/people/reject.rs`); hier bleiben
+ * die Schlüssel-Erklärung und der Text der festen Vorlage (i18n).
  */
 
 import i18n from "@/i18n/i18n";
-import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 
-const KEY = localKey("aregoland_reject_templates", {
+localKey("aregoland_reject_templates", {
   stays: "unserved",
   why: "Selbst angelegte Ablehnungs-Texte sind Inhalt des Menschen, bleiben aber auf einem Gerät.",
 });
 
-/**
- * 2943 D14: the cap stands HERE, not only in the input field — every writer
- * (and a stored list from an older version) goes through it. The list is
- * bounded too, so the store cannot be filled through this key.
+/*
+ * 2943 D14: the cap (200 units a text, 50 texts) stands in the core, not
+ * only in the input field — every writer (and a stored list from an older
+ * version) goes through it, so the store cannot be filled through this key.
  */
-export const REJECT_TEMPLATE_MAX_LEN = 200;
-const REJECT_TEMPLATES_MAX = 50;
 
 export interface RejectTemplate {
   id: string;
@@ -37,17 +40,7 @@ export function defaultRejectTemplate(): RejectTemplate {
 
 /** Nur die selbst angelegten Vorlagen (ohne Default). */
 export function loadUserRejectTemplates(): RejectTemplate[] {
-  try {
-    const raw = JSON.parse(readLocal(KEY) ?? "[]");
-    return Array.isArray(raw)
-      ? raw
-        .filter((t) => t && typeof t.text === "string")
-        .map((t) => ({ ...t, text: t.text.slice(0, REJECT_TEMPLATE_MAX_LEN) }))
-        .slice(-REJECT_TEMPLATES_MAX)
-      : [];
-  } catch {
-    return [];
-  }
+  return JSON.parse(peopleAsk<string>("reject", { q: "user" })) as RejectTemplate[];
 }
 
 /** Default-Vorlage + selbst angelegte (Default immer zuerst). */
@@ -57,16 +50,10 @@ export function loadRejectTemplates(): RejectTemplate[] {
 
 /** Legt eine eigene Vorlage an (leerer Text wird ignoriert). */
 export function addRejectTemplate(text: string): void {
-  const trimmed = text.trim().slice(0, REJECT_TEMPLATE_MAX_LEN); // 2943 D14
-  if (!trimmed) return;
-  const all = loadUserRejectTemplates();
-  all.push({ id: `tpl-${Date.now()}`, text: trimmed });
-  writeLocal(KEY, JSON.stringify(all.slice(-REJECT_TEMPLATES_MAX)));
+  peopleAct("reject", { op: "add", text: JSON.stringify(text), now: Date.now() });
 }
 
 /** Entfernt eine eigene Vorlage. Die Default-Vorlage ist nicht entfernbar. */
 export function removeRejectTemplate(id: string): void {
-  if (id === "default") return;
-  const all = loadUserRejectTemplates().filter((t) => t.id !== id);
-  writeLocal(KEY, JSON.stringify(all));
+  peopleAct("reject", { op: "remove", id });
 }

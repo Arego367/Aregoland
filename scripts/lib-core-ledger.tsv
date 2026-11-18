@@ -14,7 +14,6 @@ src/app/lib/app-state.ts	VIEW	0	screens: app state label
 src/app/lib/app-toast.ts	VIEW	0	screens: toast store/stacking
 src/app/lib/apple-app.ts	GLUE	0	platform: origin check
 src/app/lib/area-stamp.ts	LOGIC	25	to move: LWW area stamp accept/newer rule (core has copy; legacy users)
-src/app/lib/arego-code.ts	LOGIC	30	to move: QR type-tag wire format stamp/parse
 src/app/lib/audience-summary.ts	VIEW	0	screens: audience summary words
 src/app/lib/auto-fetch-limit.ts	MIXED	25	to move: auto-fetch size threshold default and mayAutoFetch
 src/app/lib/auto-upload-policy.ts	MIXED	8	to move: defer auto-upload on cellular unless allowed
@@ -145,7 +144,6 @@ src/app/lib/inbox-relay.ts	GLUE	0	platform: relay send
 src/app/lib/incoming-transfers.ts	MIXED	25	to move: transfer stall rule, kind, progress
 src/app/lib/initials.ts	VIEW	0	screens: initials
 src/app/lib/internal-control-types.ts	LOGIC	20	to move: internal packet types never shown as chat
-src/app/lib/item-audience.ts	LOGIC	30	to move: Kreis item audience to recipient filter (class unsure)
 src/app/lib/keyboard-inset.ts	GLUE	0	platform: DOM keyboard inset
 src/app/lib/kreis-area-news-context.ts	VIEW	0	screens: React context
 src/app/lib/language-late-choice.ts	GLUE	0	platform: late language apply
@@ -249,7 +247,6 @@ src/app/lib/passwords/webauthn.ts	GLUE	0	platform: CBOR/WebAuthn crypto
 src/app/lib/paste-notation.ts	VIEW	0	screens: html to notation
 src/app/lib/pending-file-store.ts	GLUE	0	platform: IDB
 src/app/lib/persistent-socket.ts	GLUE	0	platform: hangs the line beat (reconnect-plan.ts, card 0 part `line` on the core, 4454b) onto a WebSocket — timers, the close event, the guard against a replaced socket
-src/app/lib/person-picker.ts	LOGIC	20	to move: fold devices into persons
 src/app/lib/person-queues.ts	GLUE	0	platform: clear queues on removal
 src/app/lib/photo-capture-info.ts	GLUE	0	platform: EXIF read
 src/app/lib/photo-text.ts	GLUE	0	platform: OCR wrapper
@@ -272,7 +269,6 @@ src/app/lib/qr-scanner.ts	GLUE	0	platform: camera
 src/app/lib/random-id.ts	GLUE	0	platform: ids
 src/app/lib/recipe-from-text.ts	LOGIC	60	to move: recipe parsing from OCR text (class unsure)
 src/app/lib/recipe-import.ts	MIXED	120	to move: schema.org recipe extraction, ingredient parsing
-src/app/lib/reject-templates.ts	MIXED	25	to move: template store, max length
 src/app/lib/reminder-quiet.ts	LOGIC	45	to move: quiet-window end, defer/show decision
 src/app/lib/reminder-text.ts	VIEW	0	screens: reminder text rendering
 src/app/lib/reply-quote.ts	LOGIC	30	to move: wire reply validation, quote resolution
@@ -280,7 +276,6 @@ src/app/lib/report-pdf.ts	GLUE	0	platform: canvas PDF
 src/app/lib/report-zip.ts	GLUE	0	platform: zip
 src/app/lib/resend-recheck.ts	GLUE	0	platform: recheck timer
 src/app/lib/room-chain-guard.ts	GLUE	0	platform: single-run guard
-src/app/lib/safe-image-src.ts	LOGIC	5	to move: only data:/blob: image src
 src/app/lib/safe-space.ts	GLUE	0	platform: legacy cleanup
 src/app/lib/school-schedule.ts	LOGIC	100	to move: configs, newer-wins space merge, holidays, day plan
 src/app/lib/screen-trail.ts	VIEW	0	screens: navigation trail
@@ -295,7 +290,7 @@ src/app/lib/server-frame-proof.ts	GLUE	0	platform: HMAC check
 src/app/lib/settings-sync.ts	GLUE	0	platform: synced setting registrations
 src/app/lib/share-consent.ts	LOGIC	180	to move: incoming share consent gate, declines, guardian sender
 src/app/lib/share-link.ts	GLUE	0	platform: url
-src/app/lib/shareable-name.ts	LOGIC	6	to move: wire-name sanitising
+src/app/lib/shareable-name.ts	GLUE	0	platform: TS type brand for sent names (S12, compile-time); runtime is the typeof cast at the read boundary, no app rule
 src/app/lib/shopping-list-place.ts	GLUE	0	platform: flag
 src/app/lib/short-code-crypto.ts	GLUE	0	platform: crypto
 src/app/lib/signal/base-url.ts	GLUE	0	platform: URL
