@@ -7757,11 +7757,12 @@ const houseSettings = scenarioOf({
         'hausSettings.groupAllHouses', 'hausSettings.groupHouses', 'hausSettings.groupTransfer', 'hausSettings.transferRow',
         'spaces.menschenShowInList', 'spaces.menschenNotifications', 'spaces.menschenHideCalls', 'spaces.networkHelperActive',
       ]) {
-        const text = i18n.t(key);
-        if (!text || text === key) throw new Error(`no text for ${key}`);
+        // 5093: t() never hands back the raw key — a missing text comes back
+        // humanized („Intro"), so only exists() can tell missing from present.
+        if (!i18n.exists(key) || !i18n.t(key)) throw new Error(`no text for ${key}`);
       }
       for (const key of ['hausSettings.intro', 'spaces.menschenShowInListDesc', 'spaces.networkHelperProfileHint', 'spaces.rewards.starsHint']) {
-        if (i18n.t(key) !== key) throw new Error(`the dropped text ${key} is back`);
+        if (i18n.exists(key)) throw new Error(`the dropped text ${key} is back`);
       }
     });
   },
