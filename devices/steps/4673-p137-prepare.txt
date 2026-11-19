@@ -17,6 +17,9 @@
 pkg {apkg}
 on {a}
 launch
+# 3202ca: a wiped or reinstalled test app has lost the notification
+# permission (Android 13+) - the system then drops every notice silently
+grant POST_NOTIFICATIONS
 sleep 8
 # out of a chat left open (3522bb)
 reach Menschen|People

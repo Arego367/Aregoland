@@ -9,6 +9,7 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 
 /**
@@ -172,7 +173,12 @@ object WakeupNotifier {
         val r = resolve(k) ?: return
         val text = NotifTextsStore.text(ctx, r.textRes)
         buildAndNotify(ctx, r, withSound, title = text, body = null, firstAlert = true, target = taggedTarget(k, chatNonce, chatTags))
-        Log.i(TAG, "show kind=$k (coarse) pkg=${ctx.packageName}")
+        // 3202ca: without the notification permission (Android 13+; `pm clear`
+        // or a reinstall takes it back) the system drops the notice without a
+        // word — no enqueue, nothing in the shade. The line says so, or a log
+        // reads as „posted" while nothing stood (Galaxy, 19.11.2026).
+        val allowed = NotificationManagerCompat.from(ctx).areNotificationsEnabled()
+        Log.i(TAG, "show kind=$k (coarse) pkg=${ctx.packageName}${if (allowed) "" else " BLOCKED notifications off for the app"}")
         shownSound[k] = withSound
         enrichedKinds.remove(k)
         enrichedTarget.remove(k)
