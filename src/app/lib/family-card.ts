@@ -14,7 +14,7 @@
  * that moment and has its guardian registered. Once per child and app session
  * on that path; the receiver keeps an existing contact and toasts only once.
  */
-import { createSharePayload, encodePayload } from "@/app/auth/share";
+import { createSharePayload, encodePayload, sentPayloadTtl } from "@/app/auth/share";
 import { loadIdentity, type UserIdentity } from "@/app/auth/identity";
 
 const LINK_ATTEMPT_DELAYS_MS = [0, 1500, 4000, 9000, 16000, 22000];
@@ -25,7 +25,7 @@ function mainLine(): WebSocket | null {
 }
 
 function sendCard(targetId: string, identity: UserIdentity, delays: readonly number[]): void {
-  const encoded = encodePayload(createSharePayload(identity, 24 * 60 * 60 * 1000));
+  const encoded = encodePayload(createSharePayload(identity, sentPayloadTtl()));
   const handover = JSON.stringify({ type: "contact_reverse", target_id: targetId, payload: encoded });
   for (const delay of delays) {
     setTimeout(() => {

@@ -107,6 +107,7 @@ pub mod notes;
 pub mod offers;
 pub mod outbox;
 pub mod own_name;
+pub mod pairing;
 pub mod persons;
 pub mod policy;
 pub mod read;
@@ -198,6 +199,7 @@ pub enum PeopleQuery {
     Crisis(crisis::Query),
     Visibility(visibility::Query),
     Link(link::Query),
+    Pairing(pairing::Query),
 }
 
 impl ViewModel for People {
@@ -247,6 +249,7 @@ impl ViewModel for People {
             PeopleQuery::Crisis(q) => crisis::query(q),
             PeopleQuery::Visibility(q) => visibility::query(cx, q),
             PeopleQuery::Link(q) => link::query(cx, q),
+            PeopleQuery::Pairing(q) => pairing::query(q),
         }
     }
 
@@ -722,6 +725,7 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("crisis", o) => PeopleQuery::Crisis(crisis::query_of(o, &mut m)?),
         ("visibility", o) => PeopleQuery::Visibility(visibility::query_of(o, &mut m)?),
         ("link", o) => PeopleQuery::Link(link::query_of(o, &mut m)?),
+        ("pairing", o) => PeopleQuery::Pairing(pairing::query_of(o, &mut m)?),
         ("added", o) => PeopleQuery::Added(added::query_of(o, &mut m)?),
         ("absence", o) => PeopleQuery::Absence(absence::query_of(o, &mut m)?),
         ("ownName", o) => PeopleQuery::OwnName(own_name::query_of(o, &mut m)?),

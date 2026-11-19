@@ -37,7 +37,7 @@
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { UserIdentity, getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
-import { createSharePayload, encodePayload, ContactSharePayload } from "@/app/auth/share";
+import { createSharePayload, encodePayload, serverVisiblePayload, sentPayloadTtl, ContactSharePayload } from "@/app/auth/share";
 import { loadContacts } from "@/app/auth/contacts";
 import { profileFieldsVisibleTo } from "@/app/lib/shared-contact-profiles";
 import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
@@ -87,6 +87,16 @@ function senderOf(item: ContactOutboxItem, page: UserIdentity): UserIdentity | n
 }
 
 type PairingKind = "sym-pairing" | "contact-request" | "contact-share";
+
+/** 4458y: the send rules are the core's (people part `pairing`, `core/src/cards/people/pairing.rs`). */
+function pairingAsk<T>(question: Record<string, unknown>): T {
+  return peopleAsk<T>("pairing", question);
+}
+
+/** The payload's lifetime on these paths and the asked-for-key window (3711), from the core. */
+function pairingTables(): { payloadTtl: number; askedForKeyMs: number } {
+  return pairingAsk({ q: "tables" });
+}
 
 /**
  * 454k — Die geprüfte Linie schon beim Kontakt-Herstellen aufbauen.
@@ -233,20 +243,14 @@ async function sealOwnName(
   /** 1859: only for a pairing — the proof that I redeemed a code of the target. */
   proof?: string | null,
 ): Promise<string> {
-  const content = {
-    displayName: full.displayName,
-    ...(full.al_id ? { al_id: full.al_id } : {}),
-    ...(proof ? { pairing_proof: proof } : {}),
-  };
-  return encryptStringForRecipient(targetDeviceId, recipientPublicKeyJwk, JSON.stringify(content));
+  const content = pairingAsk<string>({ q: "sealName", payload: JSON.stringify(full), proof: proof ?? null });
+  return encryptStringForRecipient(targetDeviceId, recipientPublicKeyJwk, content);
 }
 
 /** Server-sichtbarer Payload OHNE Namen: nur Arego-ID + Pubkey (Signatur-/
  *  Eigentümer-Prüfung). displayName geleert, AL-ID entfernt. */
 function strippedPayload(full: ContactSharePayload): ContactSharePayload {
-  const p: ContactSharePayload = { ...full, displayName: "" };
-  delete p.al_id;
-  return p;
+  return serverVisiblePayload(full);
 }
 
 async function deliverShare(
@@ -265,7 +269,7 @@ async function deliverShare(
   spaceId?: string,
 ): Promise<PostResult> {
   if (!identity) return { ok: false, status: 0, error: null, delivered: null };
-  const full = createSharePayload(identity, 24 * 60 * 60 * 1000);
+  const full = createSharePayload(identity, sentPayloadTtl());
   const timestamp = Date.now();
   const signature = await signOwnership(kind, identity, targetDeviceId, timestamp);
   if (!signature) return { ok: false, status: 0, error: null, delivered: null };
@@ -277,7 +281,8 @@ async function deliverShare(
   // Ziel — der Server sieht nur Ciphertext.
   // 2943 (H LOW 10): a pairing whose outbox item predates the stored key
   // still finds it — the contact was saved with the key from the code.
-  if (!recipientPublicKeyJwk && kind === "sym-pairing") {
+  const plan = pairingAsk<{ lookContact: boolean; proof: boolean }>({ q: "deliver", kind, hasKey: !!recipientPublicKeyJwk });
+  if (plan.lookContact) {
     // 3301 (H4d): a profile's pairing reads the profile's contact, never the page's.
     const from = fromOf(identity);
     recipientPublicKeyJwk = from
@@ -290,7 +295,7 @@ async function deliverShare(
       // one — read at every send, so a retry from the outbox proves it too.
       // Without one (the answer to a request) the target connects because it
       // asked me; see `pairing-offers.ts`.
-      const pairingKey = kind === "sym-pairing" ? redeemedPairingKeyFor(targetDeviceId) : null;
+      const pairingKey = plan.proof ? redeemedPairingKeyFor(targetDeviceId) : null;
       const proof = pairingKey ? await pairingProof(pairingKey, identity.deviceId, targetDeviceId) : null;
       const sealed = await sealOwnName(full, targetDeviceId, recipientPublicKeyJwk, proof);
       const body = JSON.stringify({
@@ -477,7 +482,7 @@ export async function sendSymPairing(
 ): Promise<boolean> {
   // 2943: ein ausdrückliches Senden (nicht der Drain) beginnt eine neue Frist.
   const from = identity ? fromOf(identity) : undefined;
-  if (activeRetry) restartContactOutboxTries("sym-pairing", targetDeviceId, Date.now(), from);
+  if (pairingAsk<{ restart: boolean }>({ q: "sym", active: activeRetry }).restart) restartContactOutboxTries("sym-pairing", targetDeviceId, Date.now(), from);
   const result = await deliverShare("sym-pairing", identity, targetDeviceId, recipientPublicKeyJwk);
   if (identity) {
     reconcileOutbox(result, {
@@ -498,9 +503,10 @@ export async function sendSymPairing(
     // die Nachzustellung hieße fünf Abfragen in 22 Sekunden. Für so ein Konto
     // bleibt es beim alten Auslöser `false`; sonst übernimmt der Drain beim
     // nächsten eigenen Verbinden, wie bei den übrigen Touch-Wegen.
-    const nachzustellen = result.delivered === false
-      || (result.delivered === null && !requiresTouchToSign(identity));
-    if (activeRetry && result.ok && nachzustellen) {
+    const { retry } = pairingAsk<{ retry: boolean }>({
+      q: "symAfter", active: activeRetry, ok: result.ok, delivered: result.delivered, touch: requiresTouchToSign(identity),
+    });
+    if (retry) {
       void retrySymPairingDelivery(identity, targetDeviceId, recipientPublicKeyJwk ?? null).catch(
         () => { /* best-effort — Outbox-Drain bleibt das Netz */ },
       );
@@ -539,56 +545,50 @@ export async function sendContactRequest(
   if (!identity) return { ok: false, reason: "failed" };
   // 3301 (H4d): a profile asks AS itself — its own job, its own key.
   const from = fromOf(identity);
-  // 2943: ein ausdrückliches Senden (nicht der Drain) beginnt eine neue Frist.
-  if (!opts.fromOutbox) restartContactOutboxTries("contact-request", targetDeviceId, Date.now(), from);
-  // Harte Mauer (441i): ein unbestätigtes Konto darf keine Kontakt-Anfragen
-  // senden — keine soziale Aktion vor dem Onboarding-Durchgang.
-  //
-  // 478: AUSNAHME für vom Verwalter freigegebene Kontakte. Gibt der Verwalter
-  // einem (noch unbestätigten, z.B. FSK-0-)Kind einen Kontakt frei, schickt das
-  // Kind-Gerät eine Rück-Anfrage an die Gegenseite, damit auch sie das Kind in
-  // ihrer Liste bekommt (applyApprovedContact → sendContactRequest). Diese
-  // Rück-Anfrage darf NICHT an der Mauer scheitern: die kryptografisch geprüfte
-  // Verwalter-Freigabe IST die Berechtigung (das Ziel steht durch
-  // markVerwalterApproved in `aregoland_guardian_approved`). Die Mauer bleibt für
-  // jede ANDERE — nicht freigegebene — Anfrage eines unbestätigten Kontos dicht.
-  // Persistent statt Aufruf-Flag: greift auch bei jeder Outbox-Wiederholung
-  // (redeliverOutboxItem ruft ohne Flag erneut), solange die Freigabe gilt.
-  if (isAccountUnverified() && !isContactVerwalterApproved(targetDeviceId)) {
-    return { ok: false, reason: "failed" };
-  }
-  // 1859: noted before anything goes out — the target's answer (a pairing)
-  // connects on this device only because this device asked (`pairing-offers.ts`).
-  // 3301 (H4d): noted for the id that asks — a profile's answer is the profile's.
-  noteAskedContact(targetDeviceId, Date.now(), from ? identity.deviceId : undefined);
-  // 374 (Punkt 2): Empfänger-Schlüssel kommt jetzt aus dem live gelernten
-  // Identitäts-Schlüssel-Speicher (Anwesenheits-Signal, self-zertifizierend) —
-  // NICHT mehr aus dem Server-Verzeichnis (`/directory/public-key` entfällt).
-  // Ist er noch nicht gelernt (Ziel war nie gleichzeitig online), reihen wir den
-  // Auftrag ein und beobachten das Ziel ab sofort (CONTACT_OUTBOX_CHANGED →
-  // update_presence). Sobald es online geht, liefert das Anwesenheits-Signal
-  // seinen Schlüssel; die Outbox-Wiederholung sealt dann den Namen. KEIN
-  // Klartext-Name über den Server (374-Vorgabe).
+  // 374 (Punkt 2) / 3301 (H4d) / 3322b / 3347j: the keys that could seal it —
+  // the one learned live (presence signal, self-certifying), the one the
+  // caller handed, the saved contact's — the handed and the saved one each
+  // checked against the target id here; which one seals is the core's.
   const handedKey = opts.recipientPublicKeyJwk && await isKeySelfCertifying(targetDeviceId, opts.recipientPublicKeyJwk)
     ? opts.recipientPublicKeyJwk : null;
-  // 3322b: a target already saved as a contact (the share link, 4.33, saves the
-  // owner before asking) brings its key along — checked against its id when it
-  // was saved. Without this the request waited in the outbox for a presence key
-  // that a page with no reason to watch the owner never learns.
-  // 3347j: checked again HERE, like the handed key — a stored entry is not
-  // proof (an old or broken one, e.g. `{}`, is truthy and would seal the
-  // request with garbage: „failed" instead of the outbox wait).
   const storedKey = (from
     ? findIdentityContact(from, targetDeviceId)?.publicKeyJwk
     : loadContacts().find((c) => c.deviceId === targetDeviceId)?.publicKeyJwk) ?? null;
   const savedKey = storedKey && await isKeySelfCertifying(targetDeviceId, storedKey) ? storedKey : null;
-  const recipientPublicKeyJwk = getLearnedIdentityKey(targetDeviceId) ?? handedKey ?? savedKey;
-  const spaceId = opts.spaceId || getContactOutboxForTarget(targetDeviceId, from)
-    .find((i) => i.kind === "contact-request")?.spaceId;
-  if (!recipientPublicKeyJwk) {
+  const learnedKey = getLearnedIdentityKey(targetDeviceId);
+  // 4458y: the plan is the core's (`pairing.rs`, `request`): a deadline anew
+  // unless the outbox sends it (2943); the unverified-account wall with the
+  // guardian's exception (441i/478); the key; the house, else the queued
+  // job's (1377f); queued without a key (374), a touch account's own send
+  // marking that it asked for the key (3711).
+  const plan = pairingAsk<{
+    restart: boolean; refuse: boolean; ret?: ContactRequestResult; key?: "learned" | "handed" | "saved" | null;
+    space?: string | null; queue?: boolean; askMark?: boolean; keepHanded?: boolean;
+  }>({
+    q: "request",
+    fromOutbox: !!opts.fromOutbox,
+    profile: !!from,
+    unverified: isAccountUnverified(),
+    approved: isContactVerwalterApproved(targetDeviceId),
+    touch: requiresTouchToSign(identity),
+    learned: !!learnedKey,
+    handed: !!handedKey,
+    saved: !!savedKey,
+    space: opts.spaceId ?? null,
+    queuedSpace: getContactOutboxForTarget(targetDeviceId, from).find((i) => i.kind === "contact-request")?.spaceId ?? null,
+  });
+  if (plan.restart) restartContactOutboxTries("contact-request", targetDeviceId, Date.now(), from);
+  if (plan.refuse) return plan.ret!;
+  // 1859: noted before anything goes out — the target's answer (a pairing)
+  // connects on this device only because this device asked (`pairing-offers.ts`).
+  // 3301 (H4d): noted for the id that asks — a profile's answer is the profile's.
+  noteAskedContact(targetDeviceId, Date.now(), from ? identity.deviceId : undefined);
+  const recipientPublicKeyJwk = plan.key === "learned" ? learnedKey : plan.key === "handed" ? handedKey : plan.key === "saved" ? savedKey : null;
+  const spaceId = plan.space ?? undefined;
+  if (plan.queue || !recipientPublicKeyJwk) {
     // 3711: the outbox change below asks the server for this key — its answer
     // still belongs to this send (`onContactTargetOnline`).
-    if (!opts.fromOutbox && !from && requiresTouchToSign(identity)) askedForKeyAt.set(targetDeviceId, Date.now());
+    if (plan.askMark) askedForKeyAt.set(targetDeviceId, Date.now());
     addContactOutbox({
       kind: "contact-request",
       targetDeviceId,
@@ -597,42 +597,33 @@ export async function sendContactRequest(
       queuedAt: Date.now(),
       ...(from ? { fromIdentityId: from } : {}),
     });
-    // Auftrag angenommen + eingereiht (Zustellung folgt, sobald das Ziel online
-    // ist und sein Schlüssel gelernt wurde) — für den Nutzer „Anfrage gesendet".
-    return { ok: true };
+    // Queued (delivery follows once the target is there and its key learned) — „Anfrage gesendet".
+    return plan.ret ?? { ok: true };
   }
-  // 371c: KEIN Pubkey in der Outbox speichern — beim Wiederholen wird der live
-  // gelernte Schlüssel frisch gelesen (er kann inzwischen da sein).
+  // 371c: no key in the outbox — a retry reads the learned key afresh. 3301
+  // (H4d): a profile's job keeps the key it was handed (`keepHanded`).
   const job: ContactOutboxItem = {
     kind: "contact-request",
     targetDeviceId,
     targetDisplayName: resolveTargetName(targetDeviceId, from),
     ...(spaceId ? { spaceId } : {}),
     queuedAt: Date.now(),
-    // 3301 (H4d): a profile's job keeps the key it was handed — its line has no
-    // presence reason for the target, so nothing would teach it the key later.
-    ...(from ? { fromIdentityId: from, ...(handedKey ? { recipientPublicKeyJwk: handedKey } : {}) } : {}),
+    ...(from ? { fromIdentityId: from, ...(plan.keepHanded && handedKey ? { recipientPublicKeyJwk: handedKey } : {}) } : {}),
   };
   // 4351k: the job stands before the request goes out (see `parkBeforeSend`).
   const parkedNow = parkBeforeSend(job);
   const r = await deliverShare("contact-request", identity, targetDeviceId, recipientPublicKeyJwk, true, spaceId);
   settleAfterSend(r, job, parkedNow);
-  // 746 (B2): Wurde die Anfrage angenommen, aber der Empfänger war nicht live
-  // erreichbar (`delivered:false` — App geschlossen), einen INHALTSFREIEN
-  // Weckruf `kind:'contact'` schicken, damit seine Hülle „Neue Kontakt-Anfrage"
-  // zeigt und die App online kommt (die Anfrage selbst reist P2P über die
-  // Server-Live-only-Zustellung bzw. beim Reconnect nach).
-  // 1377f: auch ohne Auskunft (`null`) — dann weiß der Absender nicht, ob das
-  // Ziel da ist. Damit ein Ziel, das nicht antwortet, nicht bei jedem eigenen
-  // Verbinden angeklingelt wird, höchstens einmal am Tag je Auftrag.
-  if (r.ok && r.delivered !== true && claimContactOutboxWake("contact-request", targetDeviceId, Date.now(), from)) {
+  // 746 (B2) / 1377f: taken but not handed live → a content-free wake, at most
+  // once a day per job (the outbox's claim); the answer — sent, „takes no
+  // requests" (343c) or failed — is the core's (`requestAfter`).
+  const after = pairingAsk<{ wake: boolean; ret: ContactRequestResult }>({
+    q: "requestAfter", ok: r.ok, status: r.status, error: r.error, delivered: r.delivered,
+  });
+  if (after.wake && claimContactOutboxWake("contact-request", targetDeviceId, Date.now(), from)) {
     void sendWakeup(identity.deviceId, getSigningKey(identity), targetDeviceId, identity.publicKeyJwk, 'contact');
   }
-  if (r.ok) return { ok: true };
-  if (r.status === 403 && r.error === "requests_disabled") {
-    return { ok: false, reason: "requests_disabled" };
-  }
-  return { ok: false, reason: "failed" };
+  return after.ret;
 }
 
 /**
@@ -659,10 +650,13 @@ interface ContactShareSealed {
 
 /** 1377f: Der Schlüssel der empfohlenen Person, wie der Empfehlende ihn hat. */
 function recommendedKey(recommended: { deviceId: string; publicKeyJwk?: JsonWebKey | null }): JsonWebKey | null {
-  return recommended.publicKeyJwk
-    ?? loadContacts().find((c) => c.deviceId === recommended.deviceId)?.publicKeyJwk
-    ?? getLearnedIdentityKey(recommended.deviceId)
-    ?? null;
+  const contact = loadContacts().find((c) => c.deviceId === recommended.deviceId)?.publicKeyJwk ?? null;
+  const learned = getLearnedIdentityKey(recommended.deviceId);
+  // 4458y: the order (handed, my contact's, learned) is the core's (`recKey`).
+  const which = pairingAsk<"passed" | "contact" | "learned" | null>({
+    q: "recKey", passed: recommended.publicKeyJwk != null, contact: contact != null, learned: learned != null,
+  });
+  return which === "passed" ? recommended.publicKeyJwk! : which === "contact" ? contact : which === "learned" ? learned : null;
 }
 
 /**
@@ -693,10 +687,11 @@ export async function sendContactShare(
   fromOutbox = false,
 ): Promise<boolean> {
   if (!identity) return false;
-  // 2943: ein ausdrückliches Senden (nicht der Drain) beginnt eine neue Frist.
-  if (!fromOutbox) restartContactOutboxTries("contact-share", targetDeviceId);
-  // 2943 C6: a locked child recommends nobody (same rule as the hidden button).
-  if (isChildLocked()) return false;
+  // 4458y (core `share`): a deadline anew unless the outbox sends it (2943);
+  // a locked child recommends nobody (2943 C6, same rule as the hidden button).
+  const plan = pairingAsk<{ restart: boolean; refuse: boolean }>({ q: "share", fromOutbox, locked: isChildLocked() });
+  if (plan.restart) restartContactOutboxTries("contact-share", targetDeviceId);
+  if (plan.refuse) return false;
   const timestamp = Date.now();
   const signature = await signOwnership("contact-share", identity, targetDeviceId, timestamp);
   if (!signature) return false;
@@ -720,23 +715,20 @@ export async function sendContactShare(
     try {
       // Server-sichtbarer Payload OHNE Namen: nur Arego-ID + Pubkey (für die
       // Eigentümer-/Signaturprüfung), displayName geleert, AL-ID entfernt.
-      const full = createSharePayload(identity, 24 * 60 * 60 * 1000);
-      const publicPayload = { ...full, displayName: "" };
-      delete publicPayload.al_id;
-      const recAlId = loadContacts().find((c) => c.deviceId === recommended.deviceId)?.alId?.trim();
-      const sealedContent: ContactShareSealed = {
-        // 2943 (Audit K MED 2): mein Name nur, wenn das Ziel ihn sehen darf.
-        fromDisplayName: profileFieldsVisibleTo({ kind: "contact", deviceId: targetDeviceId }).has("personal") ? identity.displayName : "",
+      const full = createSharePayload(identity, sentPayloadTtl());
+      const publicPayload = serverVisiblePayload(full);
+      // 4458y (core `shareSealed`, a ContactShareSealed): my name only when
+      // the target may see it (2943 K2), the AL-ID trimmed and only when there.
+      const sealedContent = pairingAsk<string>({
+        q: "shareSealed",
+        personal: profileFieldsVisibleTo({ kind: "contact", deviceId: targetDeviceId }).has("personal"),
+        name: JSON.stringify(identity.displayName),
         recId: recommended.deviceId,
-        recName: recommended.displayName,
-        ...(recKey ? { recKey } : {}),
-        ...(recAlId ? { recAlId } : {}),
-      };
-      const sealed = await encryptStringForRecipient(
-        targetDeviceId,
-        target.publicKeyJwk,
-        JSON.stringify(sealedContent),
-      );
+        recName: JSON.stringify(recommended.displayName),
+        recKey: JSON.stringify(recKey ?? null),
+        recAlId: loadContacts().find((c) => c.deviceId === recommended.deviceId)?.alId ?? null,
+      });
+      const sealed = await encryptStringForRecipient(targetDeviceId, target.publicKeyJwk, sealedContent);
       const body = JSON.stringify({
         payload: encodePayload(publicPayload),
         sealed,
@@ -769,19 +761,23 @@ async function redeliverOutboxItem(page: UserIdentity, item: ContactOutboxItem):
   // 3301 (H4d): a profile's job goes out as that profile, or not at all.
   const identity = senderOf(item, page);
   if (!identity) return;
+  // 4458y: which path a job takes again is the core's (`redeliver`).
+  const way = pairingAsk<{ path: "sym" | "request" | "share" | null; passKey: boolean }>({
+    q: "redeliver", kind: item.kind, profile: !!item.fromIdentityId, hasKey: !!item.recipientPublicKeyJwk, hasRecommended: !!item.recommended,
+  });
   try {
-    if (item.kind === "sym-pairing") {
+    if (way.path === "sym") {
       // 448bw: activeRetry=false — der Drain iteriert selbst über die Aufträge
       // und läuft erneut beim nächsten (Re-)Auth/Presence; kein geschachtelter
       // 22-s-Hintergrund-Loop pro Drain-Durchlauf.
       await sendSymPairing(identity, item.targetDeviceId, item.recipientPublicKeyJwk ?? null, false);
-    } else if (item.kind === "contact-request") {
+    } else if (way.path === "request") {
       await sendContactRequest(identity, item.targetDeviceId, {
         fromOutbox: true,
-        ...(item.fromIdentityId && item.recipientPublicKeyJwk ? { recipientPublicKeyJwk: item.recipientPublicKeyJwk } : {}),
+        ...(way.passKey ? { recipientPublicKeyJwk: item.recipientPublicKeyJwk } : {}),
       });
-    } else if (item.kind === "contact-share" && item.recommended) {
-      await sendContactShare(identity, item.targetDeviceId, item.recommended, true);
+    } else if (way.path === "share") {
+      await sendContactShare(identity, item.targetDeviceId, item.recommended!, true);
     }
   } catch {
     /* nächster Versuch via Presence-Weckruf oder Mount-Drain */
@@ -800,17 +796,19 @@ async function redeliverOutboxItem(page: UserIdentity, item: ContactOutboxItem):
  * test devices kind ↔ elternteil2, 3711; the Keystore signs silently since 3712
  * and takes the software path below).
  */
-export const ASKED_FOR_KEY_MS = 60_000;
+export function askedForKeyMs(): number {
+  return pairingTables().askedForKeyMs;
+}
 const askedForKeyAt = new Map<string, number>();
 
+/** 4458y: whether the answer still belongs to the send (the window, a key in it) is the core's (`askedForKey`). */
 function takeAskedForKey(targetDeviceId: string, now: number): boolean {
   const at = askedForKeyAt.get(targetDeviceId);
-  if (at === undefined) return false;
-  if (now - at >= ASKED_FOR_KEY_MS) { askedForKeyAt.delete(targetDeviceId); return false; }
-  // An answer without the key leaves the mark for the next one.
-  if (!getLearnedIdentityKey(targetDeviceId)) return false;
-  askedForKeyAt.delete(targetDeviceId);
-  return true;
+  const r = pairingAsk<{ take: boolean; drop: boolean }>({
+    q: "askedForKey", at: at ?? null, now, learned: at !== undefined && !!getLearnedIdentityKey(targetDeviceId),
+  });
+  if (r.drop) askedForKeyAt.delete(targetDeviceId);
+  return r.take;
 }
 
 /**

@@ -1,0 +1,11 @@
+--- a/core/src/cards/people/pairing.rs	2026-11-19 15:14:26.960483298 +0100
++++ b/core/src/cards/people/pairing.rs	2026-11-19 15:14:26.993146764 +0100
+@@ -102,7 +102,7 @@
+     }
+     let key = if learned { Some("learned") } else if handed { Some("handed") } else if saved { Some("saved") } else { None };
+     // `opts.spaceId || queued?.spaceId`: an empty house falls through.
+-    let space = space.filter(|s| !s.is_empty()).or(queued_space);
++    let space = space.filter(|s| !s.is_empty()); // mutant 4458y: the queued job's house is forgotten
+     match key {
+         None => json!({
+             "restart": restart, "refuse": false, "key": null, "space": space, "queue": true,

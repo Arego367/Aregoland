@@ -37,6 +37,7 @@ import { getAccountKeyCertSig, getAccountDeviceBindingSig } from '@/app/lib/acco
 // ungegated — er kommt ohne Token durch.
 import { getSessionToken } from '@/app/auth/session-token';
 import { isFieldVisibleTo, NEW_CONTACT_CATEGORIES } from '@/app/lib/privacy-visibility';
+import { peopleAsk } from '@/app/lib/core/people-core';
 // 1859: `pairing-offers` is loaded at the call, not here — it reads the outbox
 // lifetime, and the outbox chain leads back to this file (a static import made
 // `contact-outbox` evaluate before `delivery-pipeline` had its constants).
@@ -286,6 +287,19 @@ function identitySharePayload(identity: UserIdentity, identityId: string, ttlMs:
   };
 }
 
+/**
+ * 4458y: the payload the server reads — the name emptied in its place, no
+ * AL-ID (366x/366d; the core's people part `pairing`, question `strip`).
+ */
+export function serverVisiblePayload(full: ContactSharePayload): ContactSharePayload {
+  return JSON.parse(peopleAsk<string>('pairing', { q: 'strip', payload: JSON.stringify(full) })) as ContactSharePayload;
+}
+
+/** 4458y: how long a payload sent to a person (a request, a pairing, a family card) is valid — 24 h, the core's. */
+export function sentPayloadTtl(): number {
+  return peopleAsk<{ payloadTtl: number }>('pairing', { q: 'tables' }).payloadTtl;
+}
+
 export function encodePayload(p: ContactSharePayload): string {
   const json = JSON.stringify(p);
   // btoa kann kein Unicode → erst UTF-8 kodieren
@@ -420,9 +434,7 @@ export async function registerShortCode(payload: ContactSharePayload): Promise<R
     ...(sealCert ? { seal_cert: sealCert } : {}),
   };
   // Server-sichtbarer Payload OHNE Namen: nur Arego-ID + Pubkey (+ Signal-Bundle).
-  const publicPayload: ContactSharePayload = { ...payload, displayName: '' };
-  delete publicPayload.al_id;
-  const encodedPublic = encodePayload(publicPayload);
+  const encodedPublic = encodePayload(serverVisiblePayload(payload));
 
   // Bis zu 5 Versuche bei (sehr seltener) Code-Kollision.
   for (let attempt = 0; attempt < 5; attempt++) {

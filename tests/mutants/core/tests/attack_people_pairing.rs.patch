@@ -1,0 +1,11 @@
+--- a/core/src/cards/people/pairing.rs	2026-11-19 15:14:26.960483298 +0100
++++ b/core/src/cards/people/pairing.rs	2026-11-19 15:14:26.972145967 +0100
+@@ -164,7 +164,7 @@
+     let mut p = js::parse(payload)?;
+     if let Jv::Obj(o) = &mut p {
+         o.set("displayName", Jv::s(""));
+-        o.remove("al_id");
++        // mutant 4458y: the AL-ID reaches the server
+     }
+     Ok(p.text())
+ }

@@ -670,7 +670,7 @@ const bisGesendet = async (target) => { const ende = Date.now() + 5000; while (p
   const spaet = await makeDevice("Spaet");
   await pairing.sendContactRequest(touch, spaet.deviceId);
   storeLearnedIdentityKey(spaet.deviceId, spaet.publicKeyJwk);
-  pairing.onContactTargetOnline(touch, spaet.deviceId, Date.now() + pairing.ASKED_FOR_KEY_MS);
+  pairing.onContactTargetOnline(touch, spaet.deviceId, Date.now() + pairing.askedForKeyMs());
   // Fixed wait on purpose: absence check — nothing may go out in this window.
   await new Promise((r) => setTimeout(r, 200));
   ok(posted(spaet.deviceId) === 0 && jobs("contact-request", spaet.deviceId).length === 1,
@@ -717,7 +717,7 @@ reset();
   const fern = await makeDevice("Fern");
   await pairing.sendContactRequest(ks, fern.deviceId);
   storeLearnedIdentityKey(fern.deviceId, fern.publicKeyJwk);
-  pairing.onContactTargetOnline(ks, fern.deviceId, Date.now() + 10 * pairing.ASKED_FOR_KEY_MS);
+  pairing.onContactTargetOnline(ks, fern.deviceId, Date.now() + 10 * pairing.askedForKeyMs());
   await bisGesendet(fern.deviceId);
   ok(posted(fern.deviceId) === 1 && jobs("contact-request", fern.deviceId).length === 0,
     `W19 Keystore: the request goes out whenever the target turns up (${posted(fern.deviceId)})`);

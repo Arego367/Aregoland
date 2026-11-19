@@ -1,0 +1,203 @@
+//! The pairing send rules (card 4 4.17 pairing, 343a request, 343b
+//! recommendation, 366x/374 sealed names, 1859 proof, 3711 asked-for-key;
+//! cover 4458 piece y), moved into the core from `src/app/lib/contact-pairing.ts`.
+//! The web posts, signs, seals and reads the stores; what it does is asked here:
+//!
+//! * **A contact request** — a deadline anew unless the outbox sends it; an
+//!   unverified account asks nobody but a contact its guardian approved
+//!   (441i/478); the key that seals it: the one learned live, else the one the
+//!   caller handed, else the saved contact's — each only when it fits the
+//!   target id (374, 3301, 3347j); the house it comes from, else the queued
+//!   job's (1377f); without a key it is queued and counts as sent, a touch
+//!   account's own send marks that it asked for the key (3711); a profile's
+//!   job keeps the key it was handed (3301).
+//! * **After a request went out** — a wake when it was taken but not handed
+//!   live (746, 1377f; at most once a day, the outbox's claim); the answer:
+//!   sent, „takes no requests" (403 `requests_disabled`, 343c) or failed.
+//! * **A recommendation** — a locked child recommends nobody (2943 C6); the
+//!   recommended person's key: the one handed, else my contact's, else the
+//!   learned one (1377f); the sealed content: my name only when the target may
+//!   see „personal" (2943 K2), the AL-ID trimmed and only when there is one.
+//! * **A pairing** — the saved contact's key when the job has none (2943 H10);
+//!   the proof of a redeemed code (1859); the background resend after
+//!   `delivered:false`, or `null` for an account that signs without a touch
+//!   (448bw, 456).
+//! * **What the server sees** — the payload without name and AL-ID, valid 24
+//!   hours; the sealed own name (`displayName`, `al_id`, `pairing_proof`).
+//! * **The asked-for-key window** (3711, 60 s) and which send path a queued
+//!   job takes again.
+
+use serde_json::{json, Value};
+
+use super::js;
+use crate::jsv::jv::Jv;
+use crate::jsv::wire::Members;
+use crate::viewmodel::CoreError;
+
+/// A share payload's lifetime on these paths (24 h).
+pub const PAYLOAD_TTL_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
+/// How long the answer to a touch account's key question still belongs to its send (3711).
+pub const ASKED_FOR_KEY_MS: f64 = 60_000.0;
+
+#[derive(Debug, Clone)]
+pub enum Query {
+    Tables,
+    Request { from_outbox: bool, profile: bool, unverified: bool, approved: bool, touch: bool, learned: bool, handed: bool, saved: bool, space: Option<String>, queued_space: Option<String> },
+    RequestAfter { ok: bool, status: f64, error: Option<String>, delivered: Value },
+    Share { from_outbox: bool, locked: bool },
+    RecKey { passed: bool, contact: bool, learned: bool },
+    /// `name`, `recName`, `recKey`: JSON text (a key's members keep their order; `null` for none).
+    ShareSealed { personal: bool, name: String, rec_id: String, rec_name: String, rec_key: String, rec_al_id: Option<String> },
+    Sym { active: bool },
+    SymAfter { active: bool, ok: bool, delivered: Value, touch: bool },
+    Deliver { kind: String, has_key: bool },
+    SealName { payload: String, proof: Option<String> },
+    Strip { payload: String },
+    AskedForKey { at: Option<f64>, now: f64, learned: bool },
+    Redeliver { kind: String, profile: bool, has_key: bool, has_recommended: bool },
+}
+
+fn flag(m: &mut Members, k: &str) -> Result<bool, String> {
+    Ok(matches!(m.value(k), Some(Value::Bool(true))))
+}
+
+fn opt_text(m: &mut Members, k: &str) -> Option<String> {
+    match m.value(k) {
+        Some(Value::String(s)) => Some(s),
+        _ => None,
+    }
+}
+
+pub fn query_of(q: &str, m: &mut Members) -> Result<Query, String> {
+    Ok(match q {
+        "tables" => Query::Tables,
+        "request" => Query::Request {
+            from_outbox: flag(m, "fromOutbox")?, profile: flag(m, "profile")?, unverified: flag(m, "unverified")?, approved: flag(m, "approved")?,
+            touch: flag(m, "touch")?, learned: flag(m, "learned")?, handed: flag(m, "handed")?, saved: flag(m, "saved")?,
+            space: opt_text(m, "space"), queued_space: opt_text(m, "queuedSpace"),
+        },
+        "requestAfter" => Query::RequestAfter { ok: flag(m, "ok")?, status: m.number("status")?, error: opt_text(m, "error"), delivered: m.value("delivered").unwrap_or(Value::Null) },
+        "share" => Query::Share { from_outbox: flag(m, "fromOutbox")?, locked: flag(m, "locked")? },
+        "recKey" => Query::RecKey { passed: flag(m, "passed")?, contact: flag(m, "contact")?, learned: flag(m, "learned")? },
+        "shareSealed" => Query::ShareSealed {
+            personal: flag(m, "personal")?, name: m.string("name")?, rec_id: m.string("recId")?,
+            rec_name: m.string("recName")?, rec_key: m.string("recKey")?, rec_al_id: opt_text(m, "recAlId"),
+        },
+        "sym" => Query::Sym { active: flag(m, "active")? },
+        "symAfter" => Query::SymAfter { active: flag(m, "active")?, ok: flag(m, "ok")?, delivered: m.value("delivered").unwrap_or(Value::Null), touch: flag(m, "touch")? },
+        "deliver" => Query::Deliver { kind: m.string("kind")?, has_key: flag(m, "hasKey")? },
+        "sealName" => Query::SealName { payload: m.string("payload")?, proof: opt_text(m, "proof") },
+        "strip" => Query::Strip { payload: m.string("payload")? },
+        "askedForKey" => Query::AskedForKey { at: m.opt_number("at")?, now: m.number("now")?, learned: flag(m, "learned")? },
+        "redeliver" => Query::Redeliver { kind: m.string("kind")?, profile: flag(m, "profile")?, has_key: flag(m, "hasKey")?, has_recommended: flag(m, "hasRecommended")? },
+        other => return Err(format!("people query: unknown variant `pairing.{other}`")),
+    })
+}
+
+/// A request's plan before anything goes out.
+pub fn request(from_outbox: bool, profile: bool, unverified: bool, approved: bool, touch: bool, learned: bool, handed: bool, saved: bool, space: Option<&str>, queued_space: Option<&str>) -> Value {
+    let restart = !from_outbox;
+    if unverified && !approved {
+        return json!({ "restart": restart, "refuse": true, "ret": { "ok": false, "reason": "failed" } });
+    }
+    let key = if learned { Some("learned") } else if handed { Some("handed") } else if saved { Some("saved") } else { None };
+    // `opts.spaceId || queued?.spaceId`: an empty house falls through.
+    let space = space.filter(|s| !s.is_empty()).or(queued_space);
+    match key {
+        None => json!({
+            "restart": restart, "refuse": false, "key": null, "space": space, "queue": true,
+            "askMark": !from_outbox && !profile && touch, "ret": { "ok": true },
+        }),
+        Some(k) => json!({ "restart": restart, "refuse": false, "key": k, "space": space, "queue": false, "keepHanded": profile && handed }),
+    }
+}
+
+/// After a request's post: wake (once the outbox's daily claim holds) and the answer.
+pub fn request_after(ok: bool, status: f64, error: Option<&str>, delivered: &Value) -> Value {
+    let ret = if ok {
+        json!({ "ok": true })
+    } else if status == 403.0 && error == Some("requests_disabled") {
+        json!({ "ok": false, "reason": "requests_disabled" })
+    } else {
+        json!({ "ok": false, "reason": "failed" })
+    };
+    json!({ "wake": ok && *delivered != Value::Bool(true), "ret": ret })
+}
+
+/// Which key the recommended person's card carries.
+pub fn rec_key(passed: bool, contact: bool, learned: bool) -> Value {
+    if passed { json!("passed") } else if contact { json!("contact") } else if learned { json!("learned") } else { Value::Null }
+}
+
+/// The sealed content of a recommendation, in the web's member order.
+pub fn share_sealed(personal: bool, name: &str, rec_id: &str, rec_name: &str, rec_key: &str, rec_al_id: Option<&str>) -> Result<String, CoreError> {
+    let mut o = crate::js::JsObject::new();
+    o.set("fromDisplayName", if personal { js::parse(name)? } else { Jv::s("") });
+    o.set("recId", Jv::s(rec_id));
+    o.set("recName", js::parse(rec_name)?);
+    let key = js::parse(rec_key)?;
+    if !matches!(key, Jv::Null) {
+        o.set("recKey", key);
+    }
+    if let Some(a) = rec_al_id.map(|a| String::from_utf16_lossy(&js::trim(&crate::jsv::jv::u16s(a)))).filter(|a| !a.is_empty()) {
+        o.set("recAlId", Jv::s(&a));
+    }
+    Ok(Jv::Obj(o).text())
+}
+
+/// The sealed own name of a request or pairing: `displayName`, then `al_id` and `pairing_proof` when there.
+pub fn seal_name(payload: &str, proof: Option<&str>) -> Result<String, CoreError> {
+    let p = js::parse(payload)?;
+    let mut o = crate::js::JsObject::new();
+    o.set("displayName", p.get("displayName").cloned().unwrap_or(Jv::Null));
+    if let Some(a) = p.get("al_id").filter(|a| a.truthy()) {
+        o.set("al_id", a.clone());
+    }
+    if let Some(pr) = proof.filter(|p| !p.is_empty()) {
+        o.set("pairing_proof", Jv::s(pr));
+    }
+    Ok(Jv::Obj(o).text())
+}
+
+/// The payload the server reads: the name emptied in its place, no AL-ID.
+pub fn strip(payload: &str) -> Result<String, CoreError> {
+    let mut p = js::parse(payload)?;
+    if let Jv::Obj(o) = &mut p {
+        o.set("displayName", Jv::s(""));
+        o.remove("al_id");
+    }
+    Ok(p.text())
+}
+
+pub fn query(q: Query) -> Result<Value, CoreError> {
+    Ok(match q {
+        Query::Tables => json!({ "payloadTtl": PAYLOAD_TTL_MS, "askedForKeyMs": ASKED_FOR_KEY_MS }),
+        Query::Request { from_outbox, profile, unverified, approved, touch, learned, handed, saved, space, queued_space } => {
+            request(from_outbox, profile, unverified, approved, touch, learned, handed, saved, space.as_deref(), queued_space.as_deref())
+        }
+        Query::RequestAfter { ok, status, error, delivered } => request_after(ok, status, error.as_deref(), &delivered),
+        Query::Share { from_outbox, locked } => json!({ "restart": !from_outbox, "refuse": locked }),
+        Query::RecKey { passed, contact, learned } => rec_key(passed, contact, learned),
+        Query::ShareSealed { personal, name, rec_id, rec_name, rec_key, rec_al_id } => json!(share_sealed(personal, &name, &rec_id, &rec_name, &rec_key, rec_al_id.as_deref())?),
+        Query::Sym { active } => json!({ "restart": active }),
+        Query::SymAfter { active, ok, delivered, touch } => {
+            let again = delivered == Value::Bool(false) || (delivered.is_null() && !touch);
+            json!({ "retry": active && ok && again })
+        }
+        Query::Deliver { kind, has_key } => json!({ "lookContact": !has_key && kind == "sym-pairing", "proof": kind == "sym-pairing" }),
+        Query::SealName { payload, proof } => json!(seal_name(&payload, proof.as_deref())?),
+        Query::Strip { payload } => json!(strip(&payload)?),
+        Query::AskedForKey { at, now, learned } => match at {
+            None => json!({ "take": false, "drop": false }),
+            Some(at) if now - at >= ASKED_FOR_KEY_MS => json!({ "take": false, "drop": true }),
+            // An answer without the key leaves the mark for the next one.
+            Some(_) => json!({ "take": learned, "drop": learned }),
+        },
+        Query::Redeliver { kind, profile, has_key, has_recommended } => match kind.as_str() {
+            "sym-pairing" => json!({ "path": "sym", "passKey": true }),
+            "contact-request" => json!({ "path": "request", "passKey": profile && has_key }),
+            "contact-share" if has_recommended => json!({ "path": "share", "passKey": false }),
+            _ => json!({ "path": null, "passKey": false }),
+        },
+    })
+}

@@ -232,8 +232,11 @@ console.log("── 8) address / contact / social never travel to contacts ─�
   ok("profile share carries no address, contact entry or social link even on \"all\"",
     !p.includes("Weg 1") && !p.includes("+49 170 1") && !p.includes("instagram"));
   const pairing = readFileSync(new URL("../src/app/lib/contact-pairing.ts", import.meta.url), "utf8");
+  // 4458y: the gate is the core's (`shareSealed` empties my name unless the
+  // target may see "personal", core/tests/attack_people_pairing.rs); here: the
+  // recommendation hands it the per-recipient answer.
   ok("pairing request name is gated per recipient",
-    /profileFieldsVisibleTo\(\{ kind: "contact", deviceId: targetDeviceId \}\)\.has\("personal"\) \? identity\.displayName : ""/.test(pairing));
+    /q: "shareSealed",\s*personal: profileFieldsVisibleTo\(\{ kind: "contact", deviceId: targetDeviceId \}\)\.has\("personal"\)/.test(pairing));
 }
 
 console.log(failed ? `\n${failed} rot.` : "\nAlles grün.");
