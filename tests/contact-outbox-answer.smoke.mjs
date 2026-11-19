@@ -230,7 +230,7 @@ ok(jobs("contact-share", bob.deviceId).length === 0, "W4 … und schließt erst 
 // ── W5 ─────────────────────────────────────────────────────────────────────
 reset();
 const jetzt = Date.now();
-outbox.addContactOutbox({ kind: "contact-request", targetDeviceId: bob.deviceId, targetDisplayName: "Bob", queuedAt: jetzt - outbox.CONTACT_OUTBOX_MAX_AGE_MS - 1000 });
+outbox.addContactOutbox({ kind: "contact-request", targetDeviceId: bob.deviceId, targetDisplayName: "Bob", queuedAt: jetzt - outbox.contactOutboxTables().maxAgeMs - 1000 });
 outbox.addContactOutbox({ kind: "contact-request", targetDeviceId: carla.deviceId, queuedAt: jetzt - 1000 });
 events.length = 0;
 const abgelaufen = pairing.expireContactOutbox(jetzt);
@@ -278,9 +278,9 @@ const weck1 = calls.filter((c) => c.url.includes("/push/")).length;
 const woke = jobs("contact-request", eva.deviceId)[0]?.wokeAt;
 ok(weck1 === 1, `W6 Anker: ohne Auskunft geht beim ersten Mal ein Weckruf raus (${weck1})`);
 ok(typeof woke === "number", "W6 der Auftrag merkt sich den Weckruf");
-ok(outbox.claimContactOutboxWake("contact-request", eva.deviceId, woke + outbox.CONTACT_OUTBOX_WAKE_GAP_MS - 1000) === false,
+ok(outbox.claimContactOutboxWake("contact-request", eva.deviceId, woke + outbox.contactOutboxTables().wakeGapMs - 1000) === false,
   "W6 knapp unter 24 h: kein neuer Weckruf");
-ok(outbox.claimContactOutboxWake("contact-request", eva.deviceId, woke + outbox.CONTACT_OUTBOX_WAKE_GAP_MS + 1000) === true,
+ok(outbox.claimContactOutboxWake("contact-request", eva.deviceId, woke + outbox.contactOutboxTables().wakeGapMs + 1000) === true,
   "W6 Gegenseite: knapp über 24 h darf er wieder");
 
 // ── W7 ─────────────────────────────────────────────────────────────────────
@@ -360,17 +360,17 @@ reset();
 reset();
 {
   const basis = Date.now();
-  for (let n = 0; n < outbox.CONTACT_OUTBOX_MAX; n++) {
+  for (let n = 0; n < outbox.contactOutboxTables().max; n++) {
     outbox.addContactOutbox({ kind: "contact-request", targetDeviceId: `w11-${String(n).padStart(3, "0")}`, queuedAt: basis + n });
   }
   const vorher = events.filter((e) => e.type === outbox.CONTACT_OUTBOX_DROPPED).length;
-  ok(vorher === 0 && outbox.loadContactOutbox().length === outbox.CONTACT_OUTBOX_MAX,
+  ok(vorher === 0 && outbox.loadContactOutbox().length === outbox.contactOutboxTables().max,
     `W11 Anker: genau an der Grenze fällt nichts heraus (${vorher} Meldungen, ${outbox.loadContactOutbox().length} Aufträge)`);
   outbox.addContactOutbox({ kind: "contact-request", targetDeviceId: "w11-neu", queuedAt: basis + 999 });
   const gemeldet = events.filter((e) => e.type === outbox.CONTACT_OUTBOX_DROPPED);
   ok(gemeldet.length === 1 && gemeldet[0].detail?.length === 1 && gemeldet[0].detail[0].targetDeviceId === "w11-000",
     "W11 über der Grenze: der älteste Auftrag wird gemeldet, nicht still verworfen");
-  ok(outbox.loadContactOutbox().length === outbox.CONTACT_OUTBOX_MAX && jobs("contact-request", "w11-neu").length === 1,
+  ok(outbox.loadContactOutbox().length === outbox.contactOutboxTables().max && jobs("contact-request", "w11-neu").length === 1,
     "W11 … und der neue steht in der Warteschlange");
 }
 
@@ -384,11 +384,11 @@ reset();
   const basis = Date.now();
   // Der aelteste Auftrag ist noch am Laufen, ein juengerer ist schon abgelaufen.
   outbox.addContactOutbox({ kind: "contact-request", targetDeviceId: "w11b-alt-laeuft", queuedAt: basis });
-  outbox.addContactOutbox({ kind: "contact-request", targetDeviceId: "w11b-beendet", queuedAt: basis - outbox.CONTACT_OUTBOX_MAX_AGE_MS - 1000 });
-  for (let n = 0; n < outbox.CONTACT_OUTBOX_MAX - 2; n++) {
+  outbox.addContactOutbox({ kind: "contact-request", targetDeviceId: "w11b-beendet", queuedAt: basis - outbox.contactOutboxTables().maxAgeMs - 1000 });
+  for (let n = 0; n < outbox.contactOutboxTables().max - 2; n++) {
     outbox.addContactOutbox({ kind: "contact-request", targetDeviceId: `w11b-${String(n).padStart(3, "0")}`, queuedAt: basis + n });
   }
-  ok(outbox.loadContactOutbox().length === outbox.CONTACT_OUTBOX_MAX,
+  ok(outbox.loadContactOutbox().length === outbox.contactOutboxTables().max,
     `W11b Anker: der Speicher steht genau an der Grenze (${outbox.loadContactOutbox().length})`);
   events.length = 0;
   outbox.addContactOutbox({ kind: "contact-request", targetDeviceId: "w11b-neu", queuedAt: basis + 999 });
@@ -412,7 +412,7 @@ reset();
   // 2955bw: the daily gate holds for a touch account (a software key resends
   // a pairing at every connect, W12b).
   const touchW12 = { ...me, keyType: "android-keystore", keystoreAlias: "w12" };
-  pairing.flushContactOutbox(touchW12, ohne + outbox.CONTACT_OUTBOX_WAKE_GAP_MS - 1000);
+  pairing.flushContactOutbox(touchW12, ohne + outbox.contactOutboxTables().wakeGapMs - 1000);
   // Fixed wait on purpose: absence check — nothing may go out in this window.
   await new Promise((r) => setTimeout(r, 200));
   ok(gezaehlt() === 0, `W12 Touch-Konto, knapp unter 24 h: beim Verbinden geht er NICHT wieder hinaus (${gezaehlt()})`);
@@ -420,7 +420,7 @@ reset();
   // 200 ms — under gate load (6 at a time) the send had not gone out yet and this
   // read 0. The „must NOT go out" case above keeps its fixed wait.
   const bisGesendet = async () => { const ende = Date.now() + 5000; while (gezaehlt() < 1 && Date.now() < ende) await new Promise((r) => setTimeout(r, 20)); };
-  pairing.flushContactOutbox(me, ohne + outbox.CONTACT_OUTBOX_WAKE_GAP_MS + 1000);
+  pairing.flushContactOutbox(me, ohne + outbox.contactOutboxTables().wakeGapMs + 1000);
   await bisGesendet();
   ok(gezaehlt() === 1, `W12 Gegenseite: knapp über 24 h geht er wieder hinaus (${gezaehlt()})`);
   antwort = { delivered: false };
@@ -570,7 +570,7 @@ reset();
   ok(anfragen.isContactRequestDeclined(eva.deviceId, t0 + anfragen.CONTACT_REQUEST_DECLINED_MS + 1000) === false,
     "W13 Gegenseite: knapp über 30 Tagen ist sie vergessen");
   ok(anfragen.isContactRequestDeclined(carla.deviceId, t0) === false, "W13 … und gilt nur für diesen Absender");
-  ok(anfragen.CONTACT_REQUEST_DECLINED_MS >= outbox.CONTACT_OUTBOX_MAX_AGE_MS,
+  ok(anfragen.CONTACT_REQUEST_DECLINED_MS >= outbox.contactOutboxTables().maxAgeMs,
     "W13 das Gedächtnis hält mindestens so lange, wie der Absender die Anfrage hält");
 }
 

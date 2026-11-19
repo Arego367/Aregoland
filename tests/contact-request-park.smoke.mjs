@@ -116,7 +116,7 @@ check("5 both are server-relay rows, parked before the send, cleared by the answ
   [req, share].every((r) => r.targets.how === "server-relay" && r.durability.parkAt === "before-send" && r.durability.clearedBy === "ack" && r.durability.resend === "flush"));
 check("5 the request wakes once a day per order", req.wake.via === "wakeup" && req.wake.kind === "contact" && req.wake.oncePerOrderMs === 86_400_000);
 check("5 the recommendation wakes nobody", share.wake.via === "none");
-check("5 the waking gap is the outbox's own", req.wake.oncePerOrderMs === outbox.CONTACT_OUTBOX_WAKE_GAP_MS);
+check("5 the waking gap is the outbox's own", req.wake.oncePerOrderMs === outbox.contactOutboxTables().wakeGapMs);
 
 if (failed) { console.error(`contact-request-park: ${failed} failed`); process.exit(1); }
 console.log("contact-request-park: all ok");

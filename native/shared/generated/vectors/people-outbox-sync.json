@@ -1,0 +1,701 @@
+{
+  "about": "the contact outbox travelling to the own devices: which jobs and fields, the sync id and stamp, the mirror, a sister's job taken in or ended, the outbox's figures (card 4 4.36, 4351d; cover 4458 piece aa)",
+  "scenarios": [
+    {
+      "name": "travels",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": null,
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "tables",
+          "ret": "{\"maxAgeMs\":604800000,\"wakeGapMs\":86400000,\"max\":50}",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": null,
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "item": "{\"kind\":\"contact-request\"}",
+          "now": 1792584060000,
+          "op": "travels",
+          "ret": "true",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": null,
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "item": "{\"kind\":\"contact-share\"}",
+          "now": 1792584120000,
+          "op": "travels",
+          "ret": "true",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": null,
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "item": "{\"kind\":\"sym-pairing\"}",
+          "now": 1792584180000,
+          "op": "travels",
+          "ret": "false",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": null,
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "item": "{\"kind\":\"contact-request\",\"fromIdentityId\":\"P1\"}",
+          "now": 1792584240000,
+          "op": "travels",
+          "ret": "false",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": null,
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "item": "{\"kind\":\"contact-share\",\"fromIdentityId\":\"\"}",
+          "now": 1792584300000,
+          "op": "travels",
+          "ret": "true",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": null,
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "item": "{\"kind\":\"x\"}",
+          "now": 1792584360000,
+          "op": "travels",
+          "ret": "false",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": null,
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "item": "{\"kind\":\"contact-share\",\"targetDeviceId\":\"a|b\"}",
+          "now": 1792584420000,
+          "op": "potId",
+          "ret": "\"contact-share|a|b\"",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"sym-pairing\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"queuedAt\":1792584000000},{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"queuedAt\":1792584000000,\"fromIdentityId\":\"P1\"},{\"kind\":\"contact-request\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"queuedAt\":1792584000000,\"wokeAt\":1792584000000,\"ohneAuskunftAt\":1792584000000,\"toldAt\":1792584000000,\"triesUntil\":1792670400000,\"spaceId\":\"S1\",\"targetDisplayName\":null},{\"kind\":\"contact-share\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"queuedAt\":1792584000000,\"recommended\":{\"deviceId\":\"e5e5e5e5e5e5\",\"displayName\":\"Uli\"},\"triesUntil\":1792670400000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_outbox",
+          "now": 1792584480000,
+          "op": "raw",
+          "ret": null,
+          "value": "[{\"kind\":\"sym-pairing\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"queuedAt\":1792584000000},{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"queuedAt\":1792584000000,\"fromIdentityId\":\"P1\"},{\"kind\":\"contact-request\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"queuedAt\":1792584000000,\"wokeAt\":1792584000000,\"ohneAuskunftAt\":1792584000000,\"toldAt\":1792584000000,\"triesUntil\":1792670400000,\"spaceId\":\"S1\",\"targetDisplayName\":null},{\"kind\":\"contact-share\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"queuedAt\":1792584000000,\"recommended\":{\"deviceId\":\"e5e5e5e5e5e5\",\"displayName\":\"Uli\"},\"triesUntil\":1792670400000}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"sym-pairing\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"queuedAt\":1792584000000},{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"queuedAt\":1792584000000,\"fromIdentityId\":\"P1\"},{\"kind\":\"contact-request\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"queuedAt\":1792584000000,\"wokeAt\":1792584000000,\"ohneAuskunftAt\":1792584000000,\"toldAt\":1792584000000,\"triesUntil\":1792670400000,\"spaceId\":\"S1\",\"targetDisplayName\":null},{\"kind\":\"contact-share\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"queuedAt\":1792584000000,\"recommended\":{\"deviceId\":\"e5e5e5e5e5e5\",\"displayName\":\"Uli\"},\"triesUntil\":1792670400000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "now": 1792584540000,
+          "op": "travelling",
+          "ret": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"queuedAt\":1792584000000,\"targetDisplayName\":null,\"spaceId\":\"S1\",\"triesUntil\":1792670400000},{\"kind\":\"contact-share\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"queuedAt\":1792584000000,\"recommended\":{\"deviceId\":\"e5e5e5e5e5e5\",\"displayName\":\"Uli\"},\"triesUntil\":1792670400000}]",
+          "sent": []
+        }
+      ]
+    },
+    {
+      "name": "mirror",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793016000000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_outbox",
+          "now": 1792584000000,
+          "op": "raw",
+          "ret": null,
+          "value": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793016000000}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793016000000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "now": 1792584060000,
+          "op": "init",
+          "ret": "null",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793016000000},{\"kind\":\"contact-share\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"queuedAt\":1792584000000,\"recommended\":{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"Ben\"},\"triesUntil\":1793188800000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [
+            "aregoland-contact-outbox-changed"
+          ],
+          "item": "{\"kind\":\"contact-share\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"queuedAt\":1792584000000,\"recommended\":{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"Ben\"}}",
+          "now": 1792584120000,
+          "op": "add",
+          "ret": null,
+          "sent": [
+            {
+              "id": "contact-share|e5e5e5e5e5e5",
+              "item": {
+                "kind": "contact-share",
+                "queuedAt": 1792584000000,
+                "recommended": {
+                  "deviceId": "c3c3c3c3c3c3",
+                  "displayName": "Ben"
+                },
+                "targetDeviceId": "e5e5e5e5e5e5",
+                "triesUntil": 1793188800000
+              },
+              "op": "upsert",
+              "updatedAt": "2026-10-21T12:00:00.000Z"
+            }
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793016000000},{\"kind\":\"contact-share\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"queuedAt\":1792584000000,\"recommended\":{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"Ben\"},\"triesUntil\":1793188800000},{\"kind\":\"sym-pairing\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"queuedAt\":1792584000000,\"triesUntil\":1793188800000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [
+            "aregoland-contact-outbox-changed"
+          ],
+          "item": "{\"kind\":\"sym-pairing\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"queuedAt\":1792584000000}",
+          "now": 1792584180000,
+          "op": "add",
+          "ret": null,
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793016000000,\"wokeAt\":1792584240000},{\"kind\":\"contact-share\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"queuedAt\":1792584000000,\"recommended\":{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"Ben\"},\"triesUntil\":1793188800000},{\"kind\":\"sym-pairing\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"queuedAt\":1792584000000,\"triesUntil\":1793188800000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "kind": "contact-request",
+          "now": 1792584240000,
+          "op": "wake",
+          "ret": "true",
+          "sent": [],
+          "target": "c3c3c3c3c3c3"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793189100000},{\"kind\":\"contact-share\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"queuedAt\":1792584000000,\"recommended\":{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"Ben\"},\"triesUntil\":1793188800000},{\"kind\":\"sym-pairing\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"queuedAt\":1792584000000,\"triesUntil\":1793188800000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [
+            "aregoland-contact-outbox-changed"
+          ],
+          "kind": "contact-request",
+          "now": 1792584300000,
+          "op": "restart",
+          "ret": null,
+          "sent": [
+            {
+              "id": "contact-request|c3c3c3c3c3c3",
+              "item": {
+                "kind": "contact-request",
+                "queuedAt": 1792580400000,
+                "targetDeviceId": "c3c3c3c3c3c3",
+                "targetDisplayName": "Ben",
+                "triesUntil": 1793189100000
+              },
+              "op": "upsert",
+              "updatedAt": "2026-10-21T11:00:00.000Z"
+            }
+          ],
+          "target": "c3c3c3c3c3c3"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793189100000},{\"kind\":\"sym-pairing\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"queuedAt\":1792584000000,\"triesUntil\":1793188800000}]",
+              "aregoland_sync_tombstones": "{\"contact_outbox\":{\"contact-share|e5e5e5e5e5e5\":1792584360000}}"
+            }
+          },
+          "events": [
+            "aregoland-contact-outbox-changed"
+          ],
+          "kind": "contact-share",
+          "now": 1792584360000,
+          "op": "remove",
+          "ret": null,
+          "sent": [
+            {
+              "id": "contact-share|e5e5e5e5e5e5",
+              "op": "remove"
+            }
+          ],
+          "target": "e5e5e5e5e5e5"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793189100000},{\"kind\":\"sym-pairing\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"queuedAt\":1792584000000,\"triesUntil\":1793188800000},{\"kind\":\"contact-request\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793016000000}]",
+              "aregoland_sync_tombstones": "{\"contact_outbox\":{\"contact-share|e5e5e5e5e5e5\":1792584360000}}"
+            }
+          },
+          "events": [
+            "aregoland-contact-outbox-changed"
+          ],
+          "item": "{\"kind\":\"contact-request\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793016000000}",
+          "now": 1792584420000,
+          "op": "adopt",
+          "ret": "true",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793189100000},{\"kind\":\"sym-pairing\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"queuedAt\":1792584000000,\"triesUntil\":1793188800000}]",
+              "aregoland_sync_tombstones": "{\"contact_outbox\":{\"contact-share|e5e5e5e5e5e5\":1792584360000}}"
+            }
+          },
+          "events": [
+            "aregoland-contact-outbox-changed"
+          ],
+          "id": "contact-request|e5e5e5e5e5e5",
+          "now": 1792584480000,
+          "op": "forget",
+          "ret": "true",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793189100000},{\"kind\":\"sym-pairing\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"queuedAt\":1792584000000,\"triesUntil\":1793188800000}]",
+              "aregoland_sync_tombstones": "{\"contact_outbox\":{\"contact-share|e5e5e5e5e5e5\":1792584360000}}"
+            }
+          },
+          "events": [],
+          "now": 1792584540000,
+          "op": "travelling",
+          "ret": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"queuedAt\":1792580400000,\"targetDisplayName\":\"Ben\",\"triesUntil\":1793189100000}]",
+          "sent": []
+        }
+      ]
+    },
+    {
+      "name": "adopt",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": null,
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "init",
+          "ret": "null",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793016000000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [
+            "aregoland-contact-outbox-changed"
+          ],
+          "item": "{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793016000000}",
+          "now": 1792584060000,
+          "op": "adopt",
+          "ret": "true",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793016000000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "item": "{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793016000000}",
+          "now": 1792584120000,
+          "op": "adopt",
+          "ret": "false",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793102400000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [
+            "aregoland-contact-outbox-changed"
+          ],
+          "item": "{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793102400000}",
+          "now": 1792584180000,
+          "op": "adopt",
+          "ret": "true",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793102400000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "item": "{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1792756800000}",
+          "now": 1792584240000,
+          "op": "adopt",
+          "ret": "false",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793102400000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "item": "{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":null}",
+          "now": 1792584300000,
+          "op": "adopt",
+          "ret": "false",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793102400000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "item": "{\"kind\":\"sym-pairing\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793016000000}",
+          "now": 1792584360000,
+          "op": "adopt",
+          "ret": "false",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793102400000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "item": "{\"kind\":\"contact-request\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793016000000,\"fromIdentityId\":\"P1\"}",
+          "now": 1792584420000,
+          "op": "adopt",
+          "ret": "false",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793102400000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "item": "{\"kind\":\"contact-request\",\"targetDeviceId\":\"\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793016000000}",
+          "now": 1792584480000,
+          "op": "adopt",
+          "ret": "false",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793102400000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "item": "{\"kind\":\"contact-request\",\"targetDeviceId\":5,\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793016000000}",
+          "now": 1792584540000,
+          "op": "adopt",
+          "ret": "false",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793102400000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "item": "{\"kind\":\"contact-request\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"targetDisplayName\":\"Ben\",\"queuedAt\":\"x\",\"triesUntil\":1793016000000}",
+          "now": 1792584600000,
+          "op": "adopt",
+          "ret": "false",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793102400000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "item": "null",
+          "now": 1792584660000,
+          "op": "adopt",
+          "ret": "false",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"c3c3c3c3c3c3\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793102400000},{\"kind\":\"contact-share\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1793185200000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [
+            "aregoland-contact-outbox-changed"
+          ],
+          "item": "{\"kind\":\"contact-share\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000}",
+          "now": 1792584720000,
+          "op": "adopt",
+          "ret": "true",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"queuedAt\":1792584000000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "key": "aregoland_contact_outbox",
+          "now": 1792584780000,
+          "op": "raw",
+          "ret": null,
+          "value": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"queuedAt\":1792584000000}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"queuedAt\":1792584000000,\"triesUntil\":1792670400000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [
+            "aregoland-contact-outbox-changed"
+          ],
+          "item": "{\"kind\":\"contact-request\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"targetDisplayName\":\"Ben\",\"queuedAt\":1792580400000,\"triesUntil\":1792670400000}",
+          "now": 1792584840000,
+          "op": "adopt",
+          "ret": "true",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"queuedAt\":1792584000000,\"triesUntil\":1792670400000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "id": "contact-share|c3c3c3c3c3c3",
+          "now": 1792584900000,
+          "op": "forget",
+          "ret": "false",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"queuedAt\":1792584000000,\"triesUntil\":1792670400000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "id": "contact-request|c3c3c3c3c3c3",
+          "now": 1792584960000,
+          "op": "forget",
+          "ret": "false",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"queuedAt\":1792584000000,\"triesUntil\":1792670400000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "id": "contact-request|c3c3c3c3c3c3",
+          "now": 1792585020000,
+          "op": "forget",
+          "ret": "false",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"queuedAt\":1792584000000,\"triesUntil\":1792670400000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "id": "|x",
+          "now": 1792585080000,
+          "op": "forget",
+          "ret": "false",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"queuedAt\":1792584000000,\"triesUntil\":1792670400000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "id": "nobar",
+          "now": 1792585140000,
+          "op": "forget",
+          "ret": "false",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"queuedAt\":1792584000000,\"triesUntil\":1792670400000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "id": "contact-request|e5e5e5e5e5e5|z",
+          "now": 1792585200000,
+          "op": "forget",
+          "ret": "false",
+          "sent": []
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_outbox": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"queuedAt\":1792584000000,\"triesUntil\":1792670400000}]",
+              "aregoland_sync_tombstones": null
+            }
+          },
+          "events": [],
+          "now": 1792585260000,
+          "op": "travelling",
+          "ret": "[{\"kind\":\"contact-request\",\"targetDeviceId\":\"e5e5e5e5e5e5\",\"queuedAt\":1792584000000,\"triesUntil\":1792670400000}]",
+          "sent": []
+        }
+      ]
+    }
+  ]
+}

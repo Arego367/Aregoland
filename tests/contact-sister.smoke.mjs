@@ -55,7 +55,7 @@ check("1 neither is among the travelling jobs", outbox.travellingContactJobs().l
 outbox.removeContactOutbox("sym-pairing", T);
 outbox.removeContactOutbox("contact-request", "b".repeat(24), "id-1");
 // 2)
-const job = { kind: "contact-request", targetDeviceId: T, targetDisplayName: "Ben", queuedAt: now - 3_600_000, triesUntil: now - 3_600_000 + outbox.CONTACT_OUTBOX_MAX_AGE_MS };
+const job = { kind: "contact-request", targetDeviceId: T, targetDisplayName: "Ben", queuedAt: now - 3_600_000, triesUntil: now - 3_600_000 + outbox.contactOutboxTables().maxAgeMs };
 check("2 a sister takes the job in", outbox.adoptSiblingContactJob(job) === true);
 const here = outbox.getContactOutboxForTarget(T)[0];
 check("2 with its first queueing and its deadline", here?.queuedAt === job.queuedAt && here?.triesUntil === job.triesUntil);

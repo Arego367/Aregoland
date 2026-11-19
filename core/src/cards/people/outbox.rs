@@ -83,6 +83,62 @@ pub enum OutboxQuery {
     Online { target: String, now: f64, touch: bool },
     /// `isFinalRejection(status)`.
     Final { status: f64 },
+    /// The outbox's figures: seven days, a day between wakes, 50 jobs (4458aa).
+    Tables {},
+    /// `contactJobTravels(item)` (JSON text): may it travel to my other devices (4351d)?
+    Travels { item: String },
+    /// `travellingContactJobs()` (JSON text): the jobs that travel, as they travel.
+    Travelling {},
+    /// The pot's `idOf`/`updatedAtOf` for a travelling job (JSON text).
+    SyncOf { item: String },
+    /// `mirrorOutbox()`: from what was mirrored (`[id, text]` pairs), what goes out.
+    Mirror { mirrored: Vec<(String, String)> },
+    /// `adoptSiblingContactJob(item)`'s plan (JSON text).
+    Adopt { item: String },
+    /// `forgetSiblingContactJob(potId)`'s plan.
+    Forget { pot_id: String },
+}
+
+/// 4351d: a contact request and a recommendation travel to the own devices;
+/// a pairing's reverse leg (this device's pair room) and a further identity's
+/// job (its keys live here only) stay.
+pub fn travels(i: &Jv) -> bool {
+    (js::is_text(i.get("kind"), "contact-request") || js::is_text(i.get("kind"), "contact-share")) && !js::truthy(i.get("fromIdentityId"))
+}
+
+/// What travels of a job: what it IS, never this device's wake and answer stamps.
+pub fn travelling_copy(i: &Jv) -> Jv {
+    let mut o = crate::js::JsObject::new();
+    for k in ["kind", "targetDeviceId", "queuedAt"] {
+        if let Some(v) = i.get(k) {
+            o.set(k, v.clone());
+        }
+    }
+    for k in ["targetDisplayName", "recommended", "spaceId", "triesUntil"] {
+        if let Some(v) = i.get(k) {
+            o.set(k, v.clone());
+        }
+    }
+    Jv::Obj(o)
+}
+
+fn travelling(cx: &Context) -> Vec<Jv> {
+    load(cx).iter().filter(|i| travels(i)).map(travelling_copy).collect()
+}
+
+fn finite(v: Option<&Jv>) -> Option<f64> {
+    match v {
+        Some(Jv::Num(n)) if n.is_finite() => Some(*n),
+        _ => None,
+    }
+}
+
+/// `kind|target` of a travelling job, "" for anything else.
+fn pot_id(i: &Jv) -> String {
+    if !i.truthy() || js::as_str(i.get("targetDeviceId")).is_none() || !travels(i) {
+        return String::new();
+    }
+    format!("{}|{}", js::key_of(i.get("kind")), js::key_of(i.get("targetDeviceId")))
 }
 
 /// `tryingEnded(triesUntil, now)`.
@@ -416,5 +472,63 @@ pub fn query(cx: &Context, q: OutboxQuery) -> Result<Value, CoreError> {
             json!(Jv::Arr(out).text())
         }
         OutboxQuery::Final { status } => json!(final_rejection(status)),
+        OutboxQuery::Tables {} => json!({ "maxAgeMs": MAX_AGE_MS, "wakeGapMs": WAKE_GAP_MS, "max": MAX_JOBS }),
+        OutboxQuery::Travels { item } => json!(travels(&js::parse(&item)?)),
+        OutboxQuery::Travelling {} => json!(Jv::Arr(travelling(cx)).text()),
+        OutboxQuery::SyncOf { item } => {
+            let i = js::parse(&item)?;
+            let at = finite(i.get("queuedAt")).map(|q| crate::transport::sync::json::iso(q as i64)).unwrap_or_default();
+            json!({ "id": pot_id(&i), "at": at })
+        }
+        OutboxQuery::Mirror { mirrored } => {
+            // `new Map(travelling.map(i => [id, i]))`: a later job of the same id wins its first place.
+            let mut now: Vec<(String, String)> = Vec::new();
+            for i in travelling(cx) {
+                let id = pot_id(&i);
+                let t = i.text();
+                match now.iter_mut().find(|(k, _)| *k == id) {
+                    Some(e) => e.1 = t,
+                    None => now.push((id, t)),
+                }
+            }
+            let mut entries = mirrored;
+            let mut upsert = Vec::new();
+            for (id, t) in &now {
+                match entries.iter_mut().find(|(k, _)| k == id) {
+                    Some(e) if e.1 == *t => continue,
+                    Some(e) => e.1 = t.clone(),
+                    None => entries.push((id.clone(), t.clone())),
+                }
+                upsert.push(t.clone());
+            }
+            let remove: Vec<String> = entries.iter().filter(|(k, _)| !now.iter().any(|(n, _)| n == k)).map(|(k, _)| k.clone()).collect();
+            entries.retain(|(k, _)| !remove.contains(k));
+            json!({ "entries": entries, "upsert": upsert, "remove": remove })
+        }
+        OutboxQuery::Adopt { item } => {
+            let i = js::parse(&item)?;
+            let target_ok = matches!(i.get("targetDeviceId"), Some(Jv::Str(t)) if !t.is_empty());
+            if !i.truthy() || !travels(&i) || !target_ok || finite(i.get("queuedAt")).is_none() {
+                return Ok(json!({ "do": "none" }));
+            }
+            let (k, t) = (i.get("kind").cloned().unwrap_or(Jv::Null), i.get("targetDeviceId").cloned().unwrap_or(Jv::Null));
+            let here = load(cx).into_iter().find(|x| js::same(x.get("targetDeviceId"), Some(&t)) && or_empty(x.get("fromIdentityId")).strict_eq(&Jv::s("")) && js::same(x.get("kind"), Some(&k)));
+            match here {
+                None => json!({ "do": "add" }),
+                // A later deadline there: it was sent again — the trying restarts here too (1874).
+                Some(h) => match finite(i.get("triesUntil")) {
+                    Some(u) if finite(h.get("triesUntil")).is_none_or(|hu| u > hu) => json!({ "do": "restart", "at": u - MAX_AGE_MS }),
+                    _ => json!({ "do": "none" }),
+                },
+            }
+        }
+        OutboxQuery::Forget { pot_id } => {
+            let units = crate::jsv::jv::u16s(&pot_id);
+            let Some(cut) = units.iter().position(|u| *u == b'|' as u16).filter(|c| *c > 0) else { return Ok(Value::Null) };
+            let (kind, target) = (String::from_utf16_lossy(&units[..cut]), String::from_utf16_lossy(&units[cut + 1..]));
+            let (k, t) = (Jv::s(&kind), Jv::s(&target));
+            let present = load(cx).iter().any(|x| js::same(x.get("targetDeviceId"), Some(&t)) && or_empty(x.get("fromIdentityId")).strict_eq(&Jv::s("")) && js::same(x.get("kind"), Some(&k)));
+            json!({ "kind": kind, "target": target, "present": present })
+        }
     })
 }

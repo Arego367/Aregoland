@@ -42,7 +42,6 @@
 
 import { furtherIdentityOfDevice } from '@/app/lib/identities/keys';
 import { localKey } from "@/app/lib/local-store";
-import { CONTACT_OUTBOX_MAX_AGE_MS } from "@/app/lib/contact-outbox";
 import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 
 const KEY = localKey("aregoland_pairing_offers", {
@@ -50,13 +49,10 @@ const KEY = localKey("aregoland_pairing_offers", {
   why: "Die Geheimnisse der eigenen Kurzcodes und der eingelösten fremden sind der Nachweis einer Kopplung und gehören dem Gerät, an das sie adressiert ist.",
 });
 
-/**
- * How long evidence is kept. A redeemer's pairing is retried by his outbox
- * for as long as that outbox tries ({@link CONTACT_OUTBOX_MAX_AGE_MS}),
- * counted from the redemption; the code itself lived five minutes before it.
- * One day on top covers clocks that disagree between the two devices.
- */
-export const PAIRING_EVIDENCE_MS = CONTACT_OUTBOX_MAX_AGE_MS + 24 * 60 * 60 * 1000;
+// How long evidence is kept is the core's (`people/offers.rs` `EVIDENCE_MS`):
+// as long as the redeemer's outbox tries (seven days, `outbox.rs`), counted
+// from the redemption, and one day on top for clocks that disagree. Its copy
+// here was read by nothing and went with 4458aa.
 
 // Declared here for the door list (card 0.78); the core names the key itself.
 void KEY;

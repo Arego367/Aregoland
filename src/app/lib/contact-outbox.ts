@@ -34,7 +34,7 @@
  * ENTFERNT — ein Hinweis sagte es einmal, und danach war die Anfrage fort.
  * Beides ist gefallen:
  *
- *  - **Sieben Tage** ({@link SEVEN_DAYS_MS}), dieselbe Zahl wie in der
+ *  - **Sieben Tage** (`SEVEN_DAYS_MS` of the delivery table, `contactOutboxTables().maxAgeMs`), dieselbe Zahl wie in der
  *    Zustell-Tabelle und aus derselben Stelle geholt. Zwei Zahlen wären zwei
  *    öffentliche Zusagen (**R6**), und die dreissig waren nie entschieden,
  *    sondern nur älter.
@@ -74,7 +74,6 @@
 
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { localKey } from "@/app/lib/local-store";
-import { SEVEN_DAYS_MS } from "@/app/lib/delivery-pipeline";
 import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 export type ContactOutboxKind = 'sym-pairing' | 'contact-request' | 'contact-share';
@@ -105,12 +104,12 @@ export interface ContactOutboxItem {
    *  desselben Auftrags lässt ihn stehen — sonst liefe die Frist nie ab. */
   queuedAt: number;
   /** 1377f: Unix-ms des letzten Weckrufs an das Ziel (höchstens einmal je
-   *  `CONTACT_OUTBOX_WAKE_GAP_MS`) — ohne Auskunft weiß der Absender nicht, ob
+   *  `contactOutboxTables().wakeGapMs`) — ohne Auskunft weiß der Absender nicht, ob
    *  das Ziel gerade da ist, und soll es trotzdem nicht bei jedem eigenen
    *  Verbinden anklingeln. */
   wokeAt?: number;
   /** 1377f: Unix-ms des letzten Versuchs, auf den der Server KEINE Auskunft gab
-   *  (`delivered: null`). Solange er jünger ist als `CONTACT_OUTBOX_WAKE_GAP_MS`,
+   *  (`delivered: null`). Solange er jünger ist als `contactOutboxTables().wakeGapMs`,
    *  geht der Auftrag beim eigenen Verbinden nicht wieder hinaus (`flushContactOutbox`):
    *  ohne Auskunft weiß der Absender nie, ob er schon ankam, und ein abgelehnter
    *  Auftrag käme sonst bei jedem Verbinden wieder beim Empfänger an — und bei
@@ -134,13 +133,16 @@ export interface ContactOutboxItem {
   toldAt?: number;
 }
 
-/** 1874: Die Frist eines Auftrags — dieselben sieben Tage wie in der
- *  Zustell-Tabelle, aus deren einer Stelle geholt. Hier stand `30 * 24 * 60 *
- *  60 * 1000`, eine zweite Zahl neben der ersten; zwei Zahlen sind zwei
- *  öffentliche Zusagen (**R6**). */
-export const CONTACT_OUTBOX_MAX_AGE_MS = SEVEN_DAYS_MS;
-/** 1377f: Mindestabstand zwischen zwei Weckrufen für denselben Auftrag. */
-export const CONTACT_OUTBOX_WAKE_GAP_MS = 24 * 60 * 60 * 1000;
+/**
+ * The outbox's figures, the core's (`people/outbox.rs`, 4458aa — never a
+ * second number beside the first, **R6**): `maxAgeMs` a job's deadline, the
+ * same seven days as the delivery table (1874); `wakeGapMs` the least gap
+ * between two wake calls for one job (1377f); `max` the queue's cap.
+ */
+export function contactOutboxTables(): { maxAgeMs: number; wakeGapMs: number; max: number } {
+  const t = peopleAsk<{ maxAgeMs: number; wakeGapMs: number; max: number }>("outbox", { q: "tables" });
+  return { maxAgeMs: t.maxAgeMs, wakeGapMs: t.wakeGapMs, max: t.max };
+}
 /** 1377f: Ereignis, wenn Aufträge ohne Abschluss abgelaufen sind — die App
  *  zeigt dafür einen Hinweis (detail: die abgelaufenen Aufträge). */
 export const CONTACT_OUTBOX_EXPIRED = 'aregoland-contact-outbox-expired';
@@ -148,8 +150,6 @@ export const CONTACT_OUTBOX_EXPIRED = 'aregoland-contact-outbox-expired';
  *  hat (detail: die verdrängten). Vorher fielen sie still heraus (Prüf-Helfer
  *  zu 1377f) — mit Aufträgen, die sieben Tage versucht werden und danach liegen bleiben, ist das kein Randfall. */
 export const CONTACT_OUTBOX_DROPPED = 'aregoland-contact-outbox-dropped';
-/** Obergrenze der Warteschlange. */
-export const CONTACT_OUTBOX_MAX = 50;
 
 // 4351d: the jobs travel to the own devices (pot `contact_outbox`,
 // {@link initContactOutboxSync}) — any device of mine re-signs and sends a
@@ -304,9 +304,12 @@ const mirroredJobs = new Map<string, string>();
 let outboxPotWired = false;
 let adoptingJob = false;
 
+// 4458aa: which jobs travel and as what, their sync id and stamp, the mirror
+// diff and a sister's job taken in or ended are the core's (`outbox.rs`).
+
 /** May this job travel to my other devices? */
 export function contactJobTravels(i: Pick<ContactOutboxItem, "kind" | "fromIdentityId">): boolean {
-  return (i.kind === "contact-request" || i.kind === "contact-share") && !i.fromIdentityId;
+  return peopleAsk<boolean>("outbox", { q: "travels", item: JSON.stringify(i ?? null) });
 }
 
 /** The pot id of a travelling job. */
@@ -314,38 +317,28 @@ export function contactJobPotId(i: Pick<ContactOutboxItem, "kind" | "targetDevic
   return `${i.kind}|${i.targetDeviceId}`;
 }
 
-function travellingCopy(i: ContactOutboxItem): TravellingContactJob {
-  const out: TravellingContactJob = { kind: i.kind, targetDeviceId: i.targetDeviceId, queuedAt: i.queuedAt };
-  if (i.targetDisplayName !== undefined) out.targetDisplayName = i.targetDisplayName;
-  if (i.recommended !== undefined) out.recommended = i.recommended;
-  if (i.spaceId !== undefined) out.spaceId = i.spaceId;
-  if (i.triesUntil !== undefined) out.triesUntil = i.triesUntil;
-  return out;
-}
-
 /** The jobs that travel, as they travel. */
 export function travellingContactJobs(): TravellingContactJob[] {
   try {
-    return loadContactOutbox().filter((i) => !!i && typeof i.targetDeviceId === "string" && contactJobTravels(i)).map(travellingCopy);
+    return JSON.parse(peopleAsk<string>("outbox", { q: "travelling" })) as TravellingContactJob[];
   } catch {
     return [];
   }
 }
 
+/** The pot's id and stamp of a job ("" when it does not travel / has no first queueing). */
+function syncOf(i: unknown): { id: string; at: string } {
+  return peopleAsk("outbox", { q: "syncOf", item: JSON.stringify(i ?? null) });
+}
+
 function mirrorOutbox(): void {
   if (!outboxPotWired) return;
-  const now = new Map(travellingContactJobs().map((i) => [contactJobPotId(i), i]));
-  for (const [id, i] of now) {
-    const text = JSON.stringify(i);
-    if (mirroredJobs.get(id) === text) continue;
-    mirroredJobs.set(id, text);
-    if (!adoptingJob) syncUpsert(POT_OUTBOX, i);
-  }
-  for (const id of [...mirroredJobs.keys()]) {
-    if (now.has(id)) continue;
-    mirroredJobs.delete(id);
-    if (!adoptingJob) syncRemove(POT_OUTBOX, id);
-  }
+  const m = peopleAsk<{ entries: [string, string][]; upsert: string[]; remove: string[] }>("outbox", { q: "mirror", mirrored: [...mirroredJobs.entries()] });
+  mirroredJobs.clear();
+  for (const [id, text] of m.entries) mirroredJobs.set(id, text);
+  if (adoptingJob) return;
+  for (const text of m.upsert) syncUpsert(POT_OUTBOX, JSON.parse(text) as TravellingContactJob);
+  for (const id of m.remove) syncRemove(POT_OUTBOX, id);
 }
 
 /**
@@ -355,19 +348,16 @@ function mirrorOutbox(): void {
  * this device's outbox changed.
  */
 export function adoptSiblingContactJob(i: TravellingContactJob): boolean {
-  if (!i || !contactJobTravels(i as ContactOutboxItem) || typeof i.targetDeviceId !== "string" || !i.targetDeviceId || !Number.isFinite(i.queuedAt)) return false;
-  const here = getContactOutboxForTarget(i.targetDeviceId).find((x) => x.kind === i.kind);
+  const plan = peopleAsk<{ do: "none" | "add" | "restart"; at?: number }>("outbox", { q: "adopt", item: JSON.stringify(i ?? null) });
+  if (plan.do === "none") return false;
   adoptingJob = true;
   try {
-    if (!here) {
+    if (plan.do === "add") {
       addContactOutbox({ ...i } as ContactOutboxItem);
       return getContactOutboxForTarget(i.targetDeviceId).some((x) => x.kind === i.kind);
     }
-    if (Number.isFinite(i.triesUntil) && (!Number.isFinite(here.triesUntil) || (i.triesUntil as number) > (here.triesUntil as number))) {
-      restartContactOutboxTries(i.kind, i.targetDeviceId, (i.triesUntil as number) - CONTACT_OUTBOX_MAX_AGE_MS);
-      return true;
-    }
-    return false;
+    restartContactOutboxTries(i.kind, i.targetDeviceId, plan.at!);
+    return true;
   } finally {
     adoptingJob = false;
   }
@@ -375,11 +365,9 @@ export function adoptSiblingContactJob(i: TravellingContactJob): boolean {
 
 /** 4351d: a sister device ended this job (answered, cleared). */
 export function forgetSiblingContactJob(potId: string): boolean {
-  const cut = String(potId ?? "").indexOf("|");
-  if (cut <= 0) return false;
-  const kind = potId.slice(0, cut) as ContactOutboxKind;
-  const target = potId.slice(cut + 1);
-  if (!getContactOutboxForTarget(target).some((x) => x.kind === kind)) return false;
+  const plan = peopleAsk<{ kind: ContactOutboxKind; target: string; present: boolean } | null>("outbox", { q: "forget", potId: String(potId ?? "") });
+  if (!plan || !plan.present) return false;
+  const { kind, target } = plan;
   adoptingJob = true;
   try {
     removeContactOutbox(kind, target);
@@ -396,8 +384,8 @@ export function initContactOutboxSync(): void {
   for (const i of travellingContactJobs()) mirroredJobs.set(contactJobPotId(i), JSON.stringify(i));
   registerSyncPot<TravellingContactJob>({
     pot: POT_OUTBOX,
-    idOf: (i) => (i && typeof i.targetDeviceId === "string" && contactJobTravels(i as ContactOutboxItem) ? contactJobPotId(i) : ""),
-    updatedAtOf: (i) => (Number.isFinite(i?.queuedAt) ? new Date(i.queuedAt).toISOString() : ""),
+    idOf: (i) => syncOf(i).id,
+    updatedAtOf: (i) => syncOf(i).at,
     readState: () => travellingContactJobs(),
     applyUpsert: (i) => adoptSiblingContactJob(i),
     applyRemove: (id) => forgetSiblingContactJob(id),

@@ -569,6 +569,18 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("outbox", "drain") => PeopleQuery::Outbox(outbox::OutboxQuery::Drain { now: num(&mut m, "now")?, touch: m.bool("touch")? }),
         ("outbox", "online") => PeopleQuery::Outbox(outbox::OutboxQuery::Online { target: m.string("target")?, now: num(&mut m, "now")?, touch: m.bool("touch")? }),
         ("outbox", "final") => PeopleQuery::Outbox(outbox::OutboxQuery::Final { status: num(&mut m, "status")? }),
+        ("outbox", "tables") => PeopleQuery::Outbox(outbox::OutboxQuery::Tables {}),
+        ("outbox", "travels") => PeopleQuery::Outbox(outbox::OutboxQuery::Travels { item: m.string("item")? }),
+        ("outbox", "travelling") => PeopleQuery::Outbox(outbox::OutboxQuery::Travelling {}),
+        ("outbox", "syncOf") => PeopleQuery::Outbox(outbox::OutboxQuery::SyncOf { item: m.string("item")? }),
+        ("outbox", "mirror") => PeopleQuery::Outbox(outbox::OutboxQuery::Mirror {
+            mirrored: m.list("mirrored")?.iter().map(|e| match e.as_array().map(|a| (a.first().and_then(|x| x.as_str()), a.get(1).and_then(|x| x.as_str()))) {
+                Some((Some(k), Some(t))) => Ok((k.to_string(), t.to_string())),
+                _ => Err("`mirrored` holds no [id, text] pair".to_string()),
+            }).collect::<Result<Vec<_>, _>>()?,
+        }),
+        ("outbox", "adopt") => PeopleQuery::Outbox(outbox::OutboxQuery::Adopt { item: m.string("item")? }),
+        ("outbox", "forget") => PeopleQuery::Outbox(outbox::OutboxQuery::Forget { pot_id: m.string("potId")? }),
         ("offers", "redeemedFor") => PeopleQuery::Offers(offers::OffersQuery::RedeemedFor { issuer: m.string("issuer")?, now: num(&mut m, "now")? }),
         ("offers", "proof") => PeopleQuery::Offers(offers::OffersQuery::Proof { k: m.string("k")?, sender: m.string("sender")?, target: m.string("target")? }),
         ("chats", "list") => PeopleQuery::Chats(chats::ChatsQuery::List {}),
