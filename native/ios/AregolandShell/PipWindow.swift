@@ -37,6 +37,8 @@ final class PipWindow: NSObject {
     private var refresh: Timer?
     /// Called when the person ends the share from the window (pause control).
     private var onStop: (() -> Void)?
+    private var possibleWatch: NSKeyValueObservation?
+    private var resignWatch: NSObjectProtocol?
 
     private static let size = CGSize(width: 240, height: 320)
 
@@ -49,17 +51,20 @@ final class PipWindow: NSObject {
         stop()
         self.onStop = onStop
         guard let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
-            .flatMap({ $0.windows }).first(where: { $0.isKeyWindow }) else { return }
-        // The layer must stand in the window for iOS to take it into the small window;
-        // it is tiny and does not take touches.
-        let view = UIView(frame: CGRect(x: 0, y: 0, width: 2, height: 2))
+            .flatMap({ $0.windows }).first(where: { $0.isKeyWindow }) else {
+            print("AregoScreen pip: no key window")
+            return
+        }
+        // The layer must stand visibly in the window for iOS to take it into the small
+        // window (5060be: a 2-px, nearly transparent one was never taken). It lies under
+        // the page — the call screen covers it — at full opacity, and takes no touches.
+        let view = UIView(frame: CGRect(x: 0, y: 0, width: 120, height: 160))
         view.isUserInteractionEnabled = false
-        view.alpha = 0.01
         let display = AVSampleBufferDisplayLayer()
         display.frame = view.bounds
         display.videoGravity = .resizeAspect
         view.layer.addSublayer(display)
-        window.addSubview(view)
+        window.insertSubview(view, at: 0)
         host = view
         layer = display
         let source = AVPictureInPictureController.ContentSource(sampleBufferDisplayLayer: display, playbackDelegate: self)
@@ -67,6 +72,19 @@ final class PipWindow: NSObject {
         pip.delegate = self
         pip.canStartPictureInPictureAutomaticallyFromInline = true
         controller = pip
+        possibleWatch = pip.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { pip, _ in
+            print("AregoScreen pip possible: \(pip.isPictureInPicturePossible)")
+        }
+        // Leaving the app: start it ourselves too, in case iOS does not on its own.
+        resignWatch = NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { _ in
+            Task { @MainActor in
+                guard let pip = PipWindow.shared.controller, !pip.isPictureInPictureActive else { return }
+                print("AregoScreen pip on leave: possible=\(pip.isPictureInPicturePossible)")
+                if pip.isPictureInPicturePossible { pip.startPictureInPicture() }
+            }
+        }
+        let session = AVAudioSession.sharedInstance()
+        print("AregoScreen pip audio: \(session.category.rawValue) \(session.mode.rawValue)")
         draw()
         // A still picture is shown again every second, so the window never stands empty.
         refresh = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
@@ -86,6 +104,9 @@ final class PipWindow: NSObject {
     func stop() {
         refresh?.invalidate()
         refresh = nil
+        possibleWatch = nil
+        if let resignWatch { NotificationCenter.default.removeObserver(resignWatch) }
+        resignWatch = nil
         if let pip = controller, pip.isPictureInPictureActive { pip.stopPictureInPicture() }
         controller = nil
         layer?.flushAndRemoveImage()

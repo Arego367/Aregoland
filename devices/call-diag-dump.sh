@@ -27,8 +27,10 @@ echo "call-diag-dump: test app started with its console at $(date +%H:%M:%S) —
 sleep $((minutes * 60))
 kill "$phone" 2>/dev/null || true
 sleep 2
-grep 'AregoPage call ' "$log" >"$KZ_RESULT/call-diag-iphone.txt" || true
-echo "call-diag-dump: $(wc -l <"$KZ_RESULT/call-diag-iphone.txt") call lines (Mac time)"
+# 5060be: also the shell's own screen-share lines (`AregoScreen …`: sheet, start, small window) —
+# technical steps like the call lines, no content.
+grep -E 'AregoPage call |AregoScreen ' "$log" >"$KZ_RESULT/call-diag-iphone.txt" || true
+echo "call-diag-dump: $(wc -l <"$KZ_RESULT/call-diag-iphone.txt") call and share lines (Mac time)"
 tail -120 "$KZ_RESULT/call-diag-iphone.txt"
 # 5104: the whole console is not kept — only the call lines go out with the result
 rm -f "$log"
