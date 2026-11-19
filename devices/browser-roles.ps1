@@ -15,6 +15,16 @@
 #   ... browser-roles start   starts the ones that do not run (the logon call)
 #   ... browser-roles stop    ends the three; their profiles (accounts) stay
 #   ... browser-roles state   which runs, which browser is missing
+#   ... browser-roles renew   restarts the one member whose browser has run
+#       longest, if that is $RenewHours or more (5085) - at most one per call,
+#       so the three keep apart by an hour. `install` lays it as the hourly
+#       task KZ-Browser-Renew; each renewal is a line in C:\kz\browser-renew.log.
+#
+# Why renew (5085): a page that reloads onto every new build stays in the same
+# renderer process for days. That process grows with every reload (chrome-laptop
+# 31.10-18.11: the page's heap right after a start climbed from 1.5 GB to
+# 2.1 GB, its renderer held 1.5 GB) until the page stalls near the heap limit
+# (page-load and call setup red, healed only by a fresh process).
 #
 # A browser asks for microphone and camera per site; a test member must not
 # (every call scenario would hang at "getUserMedia anfordern", 3572): Edge and
@@ -27,6 +37,9 @@ $Base = 'C:\kz'
 $Home_ = Join-Path $Base 'browser'
 $Dev = 'https://dev.aregoland.eu/'
 $Startup = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup\KZ-Browser.cmd'
+$RenewHours = 24
+$RenewTask = 'KZ-Browser-Renew'
+$RenewLog = Join-Path $Base 'browser-renew.log'
 
 $Browsers = @(
 	@{ Role = 'edge-laptop'; Proc = 'msedge.exe'; Kind = 'chromium'; Exe = @(
@@ -63,6 +76,18 @@ function Running($b) {
 		Where-Object { $_.CommandLine -and $_.CommandLine -like "*$dir*" })
 }
 
+# When the member's browser started: its oldest process (the main one).
+function StartedAt($b) {
+	(Running $b | Sort-Object CreationDate | Select-Object -First 1).CreationDate
+}
+
+# The member's biggest process in MB (private memory) - written to the log, not decided on.
+function BiggestMB($b) {
+	$ids = @((Running $b).ProcessId)
+	$m = (Get-Process -Id $ids -ErrorAction SilentlyContinue | Measure-Object PrivateMemorySize64 -Maximum).Maximum
+	[math]::Round($m / 1MB)
+}
+
 function Launch($b, [string]$url) {
 	$exe = ExeOf $b
 	if (-not $exe) { "$($b.Role): $($b.Proc) is not installed"; return }
@@ -87,6 +112,9 @@ switch ($args[0]) {
 		Copy-Item -Force $PSCommandPath (Join-Path $Base 'browser-roles.ps1')
 		Set-Content -Path $Startup -Encoding ASCII -Value "@powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$Base\browser-roles.ps1`" start"
 		"browser-roles: laid $Base\browser-roles.ps1 and $Startup"
+		$tr = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $Base\browser-roles.ps1 renew"
+		schtasks.exe /Create /TN $RenewTask /SC HOURLY /TR $tr /F | Out-Null
+		"browser-roles: hourly task $RenewTask $(if ($LASTEXITCODE -eq 0) { 'laid' } else { "NOT laid (schtasks $LASTEXITCODE)" })"
 		foreach ($b in $Browsers) { Launch $b "$Dev#testwelt=1&einrichten=$($b.Role)" }
 		'each page sets itself up within a few minutes; /api/testgeraete shows the roles then'
 	}
@@ -97,6 +125,19 @@ switch ($args[0]) {
 			"$($b.Role): stopped"
 		}
 	}
+	'renew' {
+		$old = @($Browsers | Where-Object { (ExeOf $_) -and (Running $_).Count } |
+			ForEach-Object { [pscustomobject]@{ B = $_; At = (StartedAt $_) } } |
+			Where-Object { $_.At -and ((Get-Date) - $_.At).TotalHours -ge $RenewHours } | Sort-Object At)
+		if (-not $old.Count) { "renew: none has run $RenewHours h"; break }
+		$b = $old[0].B
+		$line = "$(Get-Date -Format s) $($b.Role): ran since $($old[0].At.ToString('s')), biggest process $(BiggestMB $b) MB - renewed"
+		foreach ($p in (Running $b)) { Stop-Process -Id $p.ProcessId -ErrorAction SilentlyContinue }
+		Start-Sleep -Seconds 5
+		Launch $b "$Dev#testwelt=1"
+		Add-Content -Path $RenewLog -Value $line -Encoding ASCII
+		$line
+	}
 	'state' {
 		foreach ($b in $Browsers) {
 			$exe = ExeOf $b
@@ -104,7 +145,11 @@ switch ($args[0]) {
 			else { "$($b.Role): $(if ((Running $b).Count) { 'runs' } else { 'does not run' }) ($exe)" }
 		}
 		"startup line: $(if (Test-Path $Startup) { 'laid' } else { 'missing' })"
+		schtasks.exe /Query /TN $RenewTask 2>$null | Out-Null
+		"renew task: $(if ($LASTEXITCODE -eq 0) { 'laid' } else { 'missing' })"
+		foreach ($b in $Browsers) { if ((Running $b).Count) { "$($b.Role): since $((StartedAt $b).ToString('s')), biggest process $(BiggestMB $b) MB" } }
+		if (Test-Path $RenewLog) { Get-Content $RenewLog -Tail 5 }
 	}
-	default { 'browser-roles install | start | stop | state'; exit 2 }
+	default { 'browser-roles install | start | stop | renew | state'; exit 2 }
 }
 exit 0
