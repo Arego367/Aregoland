@@ -83,14 +83,56 @@ final class PipWindow: NSObject {
                 if pip.isPictureInPicturePossible { pip.startPictureInPicture() }
             }
         }
-        let session = AVAudioSession.sharedInstance()
-        print("AregoScreen pip audio: \(session.category.rawValue) \(session.mode.rawValue)")
+        armAudio()
         draw()
+        // The window becomes possible only once the layer has a picture — say when.
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            print("AregoScreen pip after first picture: possible=\(pip.isPictureInPicturePossible)")
+            guard !pip.isPictureInPicturePossible else { return }
+            let session = AVAudioSession.sharedInstance()
+            do {
+                try session.setCategory(.playAndRecord, mode: .default, options: [.allowBluetooth, .allowBluetoothA2DP])
+                try session.setActive(true)
+                print("AregoScreen pip audio not mixing: \(session.category.rawValue)")
+            } catch {
+                print("AregoScreen pip audio not mixing failed: \(error.localizedDescription)")
+            }
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            print("AregoScreen pip without mixing: possible=\(pip.isPictureInPicturePossible)")
+        }
         // A still picture is shown again every second, so the window never stands empty.
         refresh = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.draw() }
         }
         print("AregoScreen pip armed")
+    }
+
+    /// 5060bi: iOS offers the small window only to an app whose audio session can
+    /// play; nobody set the shell's (SoloAmbient — the call's sound runs in WebKit's
+    /// own processes). While the share runs it is playAndRecord — never .playback,
+    /// which would cut the call's microphone; no forced speaker — mixing with the call
+    /// first, and only if iOS still says no, without mixing (both logged). The session
+    /// as it was comes back when the share ends.
+    private var savedAudio: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
+
+    private func armAudio() {
+        let session = AVAudioSession.sharedInstance()
+        print("AregoScreen pip audio before: \(session.category.rawValue) \(session.mode.rawValue)")
+        savedAudio = (session.category, session.mode, session.categoryOptions)
+        do {
+            try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .allowBluetooth, .allowBluetoothA2DP])
+            try session.setActive(true)
+        } catch {
+            print("AregoScreen pip audio failed: \(error.localizedDescription)")
+        }
+        print("AregoScreen pip audio now: \(session.category.rawValue) \(session.mode.rawValue)")
+    }
+
+    private func restoreAudio() {
+        guard let (category, mode, options) = savedAudio else { return }
+        savedAudio = nil
+        try? AVAudioSession.sharedInstance().setCategory(category, mode: mode, options: options)
     }
 
     /// The speaker changed (or speaks / stops speaking).
@@ -114,6 +156,7 @@ final class PipWindow: NSObject {
         host?.removeFromSuperview()
         host = nil
         onStop = nil
+        restoreAudio()
     }
 
     // MARK: drawing
