@@ -22,6 +22,9 @@ pub mod olm;
 // on the web its own small module (ceo 4457j) — the public page loads no card.
 #[cfg(any(not(target_arch = "wasm32"), feature = "page-module"))]
 pub mod page_report;
+// The e-mail link of a public page and a page report (4458k), in the same module.
+#[cfg(any(not(target_arch = "wasm32"), feature = "page-module"))]
+pub mod page_mailto;
 // The 1:1 wire forms: on the web too since the N2 P2P step (the data
 // channel's frames run from the start module, `wasm_p2p`); not in the cards
 // module, which does not read them.

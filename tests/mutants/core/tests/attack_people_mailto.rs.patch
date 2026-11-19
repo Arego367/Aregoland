@@ -1,0 +1,11 @@
+--- a/core/src/page_mailto.rs	2026-11-19 06:48:51.243056999 +0100
++++ b/core/src/page_mailto.rs	2026-11-19 06:48:51.257007701 +0100
+@@ -36,7 +36,7 @@
+         Some(Jv::Str(s)) => trim(s),
+         Some(_) => return Err(type_error("(raw ?? \"\").trim is not a function")),
+     };
+-    if !plain_form(email) || email.iter().any(|&u| u < 0x80 && NOT_PLAIN.as_bytes().contains(&(u as u8))) {
++    if !plain_form(email) { // mutant 4458k: a second recipient or a ?cc= links
+         return Ok(None);
+     }
+     let mut out = u16s("mailto:");

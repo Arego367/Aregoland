@@ -765,6 +765,7 @@ pub fn query(q: &str, input: &str) -> Result<String, CoreError> {
             };
             handover_read(&get("value"), now).unwrap_or(Jv::Null).text()
         }
+        "mailtoHref" => crate::page_mailto::mailto_href(i.get("raw"))?.map_or(Jv::Null, Jv::Str).text(),
         "lines" => Jv::Arr(report_lines(&report(), &get("extra"))?.into_iter().map(Jv::Str).collect()).text(),
         other => return Err(bad(&format!("unknown question `{other}`"))),
     })

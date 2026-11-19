@@ -9,6 +9,7 @@ import { MediaScrim } from "./MediaOverlay";
 import SectionTile, { type SectionTileTone } from "./SectionTile";
 import { localKey, readLocal, writeLocalBackground } from "@/app/lib/local-store";
 import { mailtoHref } from "../lib/mailto-href";
+import { usePageCore } from "../hooks/use-page-core";
 import Button, { buttonClasses } from "./Button";
 import NoticeBox from "./NoticeBox";
 import FormattedTextCore, { type FormattedTextEnv } from "./FormattedTextCore";
@@ -1058,6 +1059,10 @@ export default function PublicSpace({ slug, schreibUns }: {
     setGross(g);
     writeLocalBackground(KACHEL_GROESSE_KEY, g ? "gross" : "klein");
   };
+
+  // 4458k: the e-mail link's rule lives in the small page module — loaded
+  // only when the page shows an address; until it stands the address is text.
+  usePageCore(!!data?.site?.blocks?.kontakt?.email);
 
   if (loading) {
     return (

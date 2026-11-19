@@ -1,0 +1,313 @@
+{
+  "about": "the e-mail link of a house's public page and of a page report: one plain address links, anything else stays text (card 6, 3347r; cover 4458 piece k)",
+  "steps": [
+    {
+      "error": null,
+      "input": "{\"raw\":\"info@haus.de\"}",
+      "label": "0",
+      "op": "mailtoHref",
+      "ret": "\"mailto:info@haus.de\""
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"  info@haus.de \"}",
+      "label": "1",
+      "op": "mailtoHref",
+      "ret": "\"mailto:info@haus.de\""
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"o'neill+haus@münchen.de\"}",
+      "label": "2",
+      "op": "mailtoHref",
+      "ret": "\"mailto:o'neill+haus@münchen.de\""
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"a.b@c.d.e\"}",
+      "label": "3",
+      "op": "mailtoHref",
+      "ret": "\"mailto:a.b@c.d.e\""
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\" a@b.de　\"}",
+      "label": "4",
+      "op": "mailtoHref",
+      "ret": "\"mailto:a@b.de\""
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"﻿a@b.de\\n\"}",
+      "label": "5",
+      "op": "mailtoHref",
+      "ret": "\"mailto:a@b.de\""
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"a@b.de?cc=x@y.de\"}",
+      "label": "6",
+      "op": "mailtoHref",
+      "ret": "null"
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"a@b.de?body=hallo\"}",
+      "label": "7",
+      "op": "mailtoHref",
+      "ret": "null"
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"a@b.de&cc=x@y.de\"}",
+      "label": "8",
+      "op": "mailtoHref",
+      "ret": "null"
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"a@b.de#x\"}",
+      "label": "9",
+      "op": "mailtoHref",
+      "ret": "null"
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"a%40b@c.de\"}",
+      "label": "10",
+      "op": "mailtoHref",
+      "ret": "null"
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"a@b.de,x@y.de\"}",
+      "label": "11",
+      "op": "mailtoHref",
+      "ret": "null"
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"a@b.de;x@y.de\"}",
+      "label": "12",
+      "op": "mailtoHref",
+      "ret": "null"
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"a@b.de/x\"}",
+      "label": "13",
+      "op": "mailtoHref",
+      "ret": "null"
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"javascript:a@b.de\"}",
+      "label": "14",
+      "op": "mailtoHref",
+      "ret": "null"
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"<a@b.de>\"}",
+      "label": "15",
+      "op": "mailtoHref",
+      "ret": "null"
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"\\\"a\\\"@b.de\"}",
+      "label": "16",
+      "op": "mailtoHref",
+      "ret": "null"
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"a b@c.de\"}",
+      "label": "17",
+      "op": "mailtoHref",
+      "ret": "null"
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"a b@c.de\"}",
+      "label": "18",
+      "op": "mailtoHref",
+      "ret": "null"
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"ab.de\"}",
+      "label": "19",
+      "op": "mailtoHref",
+      "ret": "null"
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"a@bde\"}",
+      "label": "20",
+      "op": "mailtoHref",
+      "ret": "null"
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"@b.de\"}",
+      "label": "21",
+      "op": "mailtoHref",
+      "ret": "null"
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"a@.de\"}",
+      "label": "22",
+      "op": "mailtoHref",
+      "ret": "null"
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"a@b.\"}",
+      "label": "23",
+      "op": "mailtoHref",
+      "ret": "null"
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"a@b..de\"}",
+      "label": "24",
+      "op": "mailtoHref",
+      "ret": "null"
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"a@@b.de\"}",
+      "label": "25",
+      "op": "mailtoHref",
+      "ret": "null"
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"a@b@c.de\"}",
+      "label": "26",
+      "op": "mailtoHref",
+      "ret": "null"
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\".a@b.de\"}",
+      "label": "27",
+      "op": "mailtoHref",
+      "ret": "\"mailto:.a@b.de\""
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"a.@b.de\"}",
+      "label": "28",
+      "op": "mailtoHref",
+      "ret": "\"mailto:a.@b.de\""
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"a..b@c.de\"}",
+      "label": "29",
+      "op": "mailtoHref",
+      "ret": "\"mailto:a..b@c.de\""
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"ä@ö.üü\"}",
+      "label": "30",
+      "op": "mailtoHref",
+      "ret": "\"mailto:ä@ö.üü\""
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"🌱@b.de\"}",
+      "label": "31",
+      "op": "mailtoHref",
+      "ret": "\"mailto:🌱@b.de\""
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"a@🌱.de\"}",
+      "label": "32",
+      "op": "mailtoHref",
+      "ret": "\"mailto:a@🌱.de\""
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"\\ud83c@b.de\"}",
+      "label": "33",
+      "op": "mailtoHref",
+      "ret": "\"mailto:\\ud83c@b.de\""
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"a@b.\\udc00\"}",
+      "label": "34",
+      "op": "mailtoHref",
+      "ret": "\"mailto:a@b.\\udc00\""
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@b.de\"}",
+      "label": "35",
+      "op": "mailtoHref",
+      "ret": "\"mailto:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@b.de\""
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"\"}",
+      "label": "36",
+      "op": "mailtoHref",
+      "ret": "null"
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":\"   \"}",
+      "label": "37",
+      "op": "mailtoHref",
+      "ret": "null"
+    },
+    {
+      "error": null,
+      "input": "{\"raw\":null}",
+      "label": "38",
+      "op": "mailtoHref",
+      "ret": "null"
+    },
+    {
+      "error": null,
+      "input": "{}",
+      "label": "39",
+      "op": "mailtoHref",
+      "ret": "null"
+    },
+    {
+      "error": "threw TypeError",
+      "input": "{\"raw\":5}",
+      "label": "40",
+      "op": "mailtoHref",
+      "ret": null
+    },
+    {
+      "error": "threw TypeError",
+      "input": "{\"raw\":true}",
+      "label": "41",
+      "op": "mailtoHref",
+      "ret": null
+    },
+    {
+      "error": "threw TypeError",
+      "input": "{\"raw\":[\"a@b.de\"]}",
+      "label": "42",
+      "op": "mailtoHref",
+      "ret": null
+    },
+    {
+      "error": "threw TypeError",
+      "input": "{\"raw\":{\"e\":\"a@b.de\"}}",
+      "label": "43",
+      "op": "mailtoHref",
+      "ret": null
+    }
+  ]
+}

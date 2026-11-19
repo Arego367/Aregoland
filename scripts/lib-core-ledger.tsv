@@ -150,7 +150,6 @@ src/app/lib/livekit-manager.ts	GLUE	0	platform: LiveKit/WebRTC
 src/app/lib/load-times.ts	GLUE	0	platform: performance.now + paint entries timing into the speed probe, no app rule
 src/app/lib/local-store.ts	MIXED	50	to move: key reach registry (what travels), quota shelf retry
 src/app/lib/local-zone.ts	GLUE	0	platform: zone table for core
-src/app/lib/mailto-href.ts	LOGIC	10	to move: email link validation
 src/app/lib/md5.ts	GLUE	0	platform: hash
 src/app/lib/media-at-rest.ts	GLUE	0	platform: WebCrypto seal/open
 src/app/lib/media-duration.ts	GLUE	0	platform: media probe

@@ -1,19 +1,20 @@
 /**
- * 3347r — a `mailto:` link from a typed e-mail field, or none.
+ * The e-mail link of a house's public page and of a page report (3347r; card
+ * 6 „Kontakt"; cover 4458 piece k) — an adapter over the core's page module
+ * (`core/src/page_mailto.rs`, question `mailtoHref`, card 0.134.5): a field
+ * links as `mailto:` only when it is ONE plain address, else it stays text.
  *
- * The public Haus page linked `mailto:${email.trim()}` from the founder's
- * field. A field like `a@b.de?cc=x@y.de&body=…` then opened the visitor's
- * mail app with headers and text the founder chose; a comma or semicolon added
- * recipients. A link is made only for ONE plain address — the same form check
- * as `isEmailShaped` (`spaces-api.ts`), plus none of the characters a mail
- * URI gives a meaning (`? & # % , ; / :` and angle brackets). Anything else is
- * shown as text, not linked.
- *
- * Own leaf without imports: the public page is its own bundle.
+ * The page module is small and loaded on demand: a screen that links an
+ * address calls `usePageCore(…)` so it renders again once the module stands.
+ * Until then — and only then — every address stays text (`null`).
  */
+import { PageCoreNotReady, pageAsk } from "@/app/lib/core/page-core";
+
 export function mailtoHref(raw: string | null | undefined): string | null {
-  const email = (raw ?? "").trim();
-  if (!/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/u.test(email)) return null;
-  if (/[?&#%,;/:<>"]/.test(email)) return null;
-  return `mailto:${email}`;
+  try {
+    return pageAsk<string | null>("mailtoHref", { raw });
+  } catch (e) {
+    if (e instanceof PageCoreNotReady) return null;
+    throw e;
+  }
 }

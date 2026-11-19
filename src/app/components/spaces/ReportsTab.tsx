@@ -18,6 +18,7 @@ import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
 import Button, { buttonClasses } from "../Button";
 import type { FounderPageReport } from "@/app/lib/page-reports";
 import { mailtoHref } from "@/app/lib/mailto-href";
+import { usePageCore } from "@/app/hooks/use-page-core";
 import InlineError from "../InlineError";
 
 interface ReportsTabProps {
@@ -67,6 +68,8 @@ export default function ReportsTab({
   onEditPage,
 }: ReportsTabProps) {
   const { t } = useTranslation();
+  // 4458k: the reply address links through the small page module, loaded when a page report carries one.
+  usePageCore(pageReports.some((p) => !!p.contact));
   const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId));
   const myRole = myMember?.role;
   // 2912am: the founder, or a holder of the role right `moderateBlocks` — for
