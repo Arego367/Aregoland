@@ -398,6 +398,10 @@ pub enum NotifQuery {
     /// (`!!opts.muted`); `dnd`: `getEffectiveDndForSender(…)` (chat mute,
     /// quiet hours, block DND — cards 4 and 5), asked only when not muted.
     Gate { category: String, child: bool, muted: bool, dnd: Option<String> },
+    /// The push triggers' table (4460c, [`super::push_triggers`]): the keys a
+    /// child's safe defaults name are read at any time, the rest of the
+    /// triggers' rules are card 5's part `triggers` (cards module).
+    TriggerTable {},
 }
 
 /// Everything the notification part shows (no child input: the master
@@ -580,6 +584,7 @@ impl Notif {
             NotifQuery::Gate { category, child, muted, dnd } => {
                 serde_json::to_value(self.gate(cx, &category, child, muted, dnd.as_deref())).map_err(|e| CoreError::Format(e.to_string()))?
             }
+            NotifQuery::TriggerTable {} => super::push_triggers::table(),
         })
     }
 

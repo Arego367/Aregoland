@@ -22,6 +22,8 @@ import { readFileSync } from "node:fs";
 let failed = 0;
 const ok = (cond, msg) => { if (cond) console.log(`ok: ${msg}`); else { failed++; console.log(`FEHLER: ${msg}`); } };
 
+// 4460c: the words are card 5's part `triggers`, in the cards module.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { dayWakeNoticeText } = await import("../src/app/lib/push-triggers.ts");
 const words = {
   "settings.notifToastNewCalendar": "Neuer Termin",

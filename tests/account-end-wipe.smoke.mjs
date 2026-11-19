@@ -176,6 +176,8 @@ ok("3c gewartet und alle Datenbanken weg, die Sprach-Ablage eingeschlossen",
 ok("3d der Wipe setzt den Riegel", isAccountWipeInProgress() === true);
 
 // ── 4. Was eine Push-Trigger-Meldung zeigt ──────────────────────────────────
+// 4460c: what a trigger shows is card 5's part `triggers`, in the cards module.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { pushTriggerShownText } = await import("../src/app/lib/push-triggers.ts");
 const t = (k) => `<${k}>`;
 const opts = { title: "Müll rausbringen", body: "Mia hat erledigt" };

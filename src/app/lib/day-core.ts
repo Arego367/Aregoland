@@ -84,7 +84,7 @@ export function spanFields(ev: object): Record<string, unknown> {
 }
 
 /** The parts of card 5 in the core. */
-export type DayPart = 'rrule' | 'series' | 'span' | 'events' | 'labels' | 'alt' | 'layout' | 'days' | 'grid' | 'frame' | 'tasks' | 'reminders' | 'ics' | 'wire' | 'rooms' | 'bookings' | 'blocks' | 'invitations' | 'absence' | 'taskinvites' | 'sync' | 'birthdays' | 'subs' | 'widget' | 'choices';
+export type DayPart = 'rrule' | 'series' | 'span' | 'events' | 'labels' | 'alt' | 'layout' | 'days' | 'grid' | 'frame' | 'tasks' | 'reminders' | 'ics' | 'wire' | 'rooms' | 'bookings' | 'blocks' | 'invitations' | 'absence' | 'taskinvites' | 'sync' | 'birthdays' | 'subs' | 'widget' | 'choices' | 'triggers';
 
 function answered<T>(call: () => string): T {
   let text: string;

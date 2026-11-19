@@ -60,6 +60,10 @@ pub mod diag;
 // module) reads a placement through its `placement_for`, so it is built in both.
 pub mod nest_gate;
 pub mod notif;
+// The push triggers (4460c): the table is card 0's `notif` question in the
+// start module, the rules are card 5's part `triggers` in the cards module —
+// built in both, as the Nest send gate.
+pub mod push_triggers;
 pub mod settings;
 // The own colour row (4460b): read by every colour field from the first
 // screen on, so a start-module part beside the settings.

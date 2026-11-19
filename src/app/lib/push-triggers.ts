@@ -9,6 +9,16 @@
  *
  * Default für jeden Trigger: an. Settings-UI lebt in
  * `src/app/components/settings/NotificationsTab.tsx`.
+ *
+ * Since 4460c the rules — the table, the switches over the defaults, the
+ * order of the fire path, what a notification and the Alltag wake notice say
+ * by the preview level — are in the core (`core/src/cards/app/push_triggers.rs`):
+ * the table is card 0's (`notif-core.ts`, start module — a child's safe
+ * defaults name the keys at any time), the rest card 5's part `triggers`
+ * (cards module; the task and list receivers and Settings wait for it). This
+ * file keeps the store key and its read and write, the asking of the child
+ * lock, the gate, the preview level, the app's visibility and the
+ * Notification permission, the words and the posting.
  */
 
 import { isChildAccount } from "@/app/lib/child-lock";
@@ -19,6 +29,14 @@ import { encodeNotificationTarget, type NotificationTarget } from "@/app/lib/not
 import { nativeEnrichWakeup } from "@/app/lib/native/bridge";
 import { writeLocal, localKey } from "@/app/lib/local-store";
 import i18n from "@/i18n/i18n";
+import { notifAsk } from "@/app/lib/notif-core";
+import { filledOnTouch } from "@/app/lib/core/lazy-table";
+import { askDay } from "@/app/lib/day-core";
+
+type TriggerTable = { keys: PushTriggerKey[]; childAllowed: PushTriggerKey[]; defaults: string };
+let table: TriggerTable | null = null;
+/** The core's table, asked once on first use (nothing may ask the core while modules load). */
+const triggerTable = (): TriggerTable => (table ??= notifAsk<TriggerTable>({ q: "triggerTable" }));
 
 export type PushTriggerKey =
   | "task_member_done"
@@ -29,15 +47,7 @@ export type PushTriggerKey =
   | "task_member_reported"
   | "task_approval_decided";
 
-export const PUSH_TRIGGER_KEYS: PushTriggerKey[] = [
-  "task_member_done",
-  "task_member_snoozed",
-  "list_item_member_done",
-  "task_threshold_reached",
-  "task_parent_auto_done",
-  "task_member_reported",
-  "task_approval_decided",
-];
+export const PUSH_TRIGGER_KEYS: PushTriggerKey[] = filledOnTouch<PushTriggerKey[]>([], (t) => { t.push(...triggerTable().keys); });
 
 /** Trigger, die auf Kinder-Konten (FSK 6/12) trotzdem feuern dürfen — alles
  *  was den User selbst betrifft (eigene Trigger-Aufgaben, eigene Sub-Cascade).
@@ -46,11 +56,7 @@ export const PUSH_TRIGGER_KEYS: PushTriggerKey[] = [
  *  `task_approval_decided` gehört zur Selbst-Kategorie: das Kind ist der
  *  typische Melder einer Freigabe-Aufgabe (5.60) und muss die Bestätigung/
  *  Ablehnung seiner eigenen Meldung mitbekommen. */
-export const CHILD_ALLOWED_TRIGGERS: PushTriggerKey[] = [
-  "task_threshold_reached",
-  "task_parent_auto_done",
-  "task_approval_decided",
-];
+export const CHILD_ALLOWED_TRIGGERS: PushTriggerKey[] = filledOnTouch<PushTriggerKey[]>([], (t) => { t.push(...triggerTable().childAllowed); });
 
 export interface PushTriggerSettings {
   task_member_done: boolean;
@@ -67,23 +73,12 @@ export const PUSH_TRIGGER_KEY = localKey("aregoland_push_triggers", {
   why: "Push-Schalter je Auslöser gehören dem Menschen, liegen aber nur auf dem Gerät, auf dem sie gesetzt sind.",
 });
 
-export const PUSH_TRIGGER_DEFAULTS: PushTriggerSettings = {
-  task_member_done: true,
-  task_member_snoozed: true,
-  list_item_member_done: true,
-  task_threshold_reached: true,
-  task_parent_auto_done: true,
-  task_member_reported: true,
-  task_approval_decided: true,
-};
+export const PUSH_TRIGGER_DEFAULTS: PushTriggerSettings = filledOnTouch<PushTriggerSettings>({} as PushTriggerSettings, (t) => { Object.assign(t, JSON.parse(triggerTable().defaults)); });
 
 export function loadPushTriggerSettings(): PushTriggerSettings {
   if (typeof localStorage === "undefined") return { ...PUSH_TRIGGER_DEFAULTS };
-  try {
-    return { ...PUSH_TRIGGER_DEFAULTS, ...JSON.parse(localStorage.getItem(PUSH_TRIGGER_KEY) ?? "{}") };
-  } catch {
-    return { ...PUSH_TRIGGER_DEFAULTS };
-  }
+  const raw = localStorage.getItem(PUSH_TRIGGER_KEY);
+  return JSON.parse(askDay<string>("triggers", "settings", { raw: raw ?? undefined })) as PushTriggerSettings;
 }
 
 export function savePushTriggerSettings(settings: PushTriggerSettings): void {
@@ -112,17 +107,6 @@ export interface PushTriggerOptions {
   senderDeviceId?: string | null;
 }
 
-/** 2941f: Welche Kategorie des Torwächters (`decideNotif`) ein Trigger ist. */
-const TRIGGER_CATEGORY: Record<PushTriggerKey, NotifCategory> = {
-  task_member_done: "task",
-  task_member_snoozed: "task",
-  list_item_member_done: "list",
-  task_threshold_reached: "task",
-  task_parent_auto_done: "task",
-  task_member_reported: "task",
-  task_approval_decided: "task",
-};
-
 /**
  * Was die Meldung zeigt — nach der Vorschau-Stufe (`notif-content.ts`), wie
  * die Chat-Meldung. 2941f: bis dahin standen Aufgaben-Titel und Mitglieds-Name
@@ -137,15 +121,10 @@ export function pushTriggerShownText(
   opts: Pick<PushTriggerOptions, "title" | "body">,
   t: (k: string) => string,
 ): { title: string; body: string } {
-  const level = effectiveChatPreviewLevel();
-  if (level === "full") return { title: opts.title, body: opts.body };
-  const isList = TRIGGER_CATEGORY[key] === "list";
-  const genericTitle = t(isList ? "settings.notifContentGenericListTitle" : "settings.notifContentGenericTaskTitle");
-  if (level === "sender") return { title: genericTitle, body: opts.body };
-  return {
-    title: genericTitle,
-    body: t(isList ? "settings.notifContentGenericListBody" : "settings.notifContentGenericTaskBody"),
-  };
+  const choice = askDay<{ title: string; body: string | null } | null>("triggers", "shown", { key, level: effectiveChatPreviewLevel() });
+  if (choice === null) return { title: opts.title, body: opts.body };
+  const title = t(choice.title);
+  return { title, body: choice.body === null ? opts.body : t(choice.body) };
 }
 
 /**
@@ -165,33 +144,28 @@ export function firePushTrigger(key: PushTriggerKey, opts: PushTriggerOptions): 
   if (typeof window === "undefined") return;
 
   const settings = loadPushTriggerSettings();
-  if (!settings[key]) return;
-
-  if (isChildAccount() && !CHILD_ALLOWED_TRIGGERS.includes(key)) return;
-
-  const decision = decideNotif(TRIGGER_CATEGORY[key], { senderDeviceId: opts.senderDeviceId ?? null });
-  if (!decision.show) return;
-
-  const shown = pushTriggerShownText(key, opts, (k) => i18n.t(k));
-  // 4393: the Android shell has no web `Notification` — its system notice is
-  // the wake notice, named here (what and who, by the preview level). The kind
-  // is the one the sender woke with: a list entry's state wakes as `list`,
-  // everything else of a task as `task` (DELIVERY_RULES `wake`).
-  if (!appIsVisible()) {
-    nativeEnrichWakeup(TRIGGER_CATEGORY[key] === "list" ? "list" : "task", shown.title, shown.body,
-      encodeNotificationTarget(opts.target ?? { screen: "calendar" }));
+  type Round = { stop: true } | { ask: "child" } | { ask: "gate"; category: NotifCategory; sender: string | null } | { go: { wake: "task" | "list"; tag: string; silent: boolean; target: NotificationTarget; icon: string } };
+  const facts: { child?: boolean; decision?: ReturnType<typeof decideNotif> } = {};
+  const { title, body, tag, target, senderDeviceId } = opts;
+  for (let round = 0; round < 4; round++) {
+    const r = askDay<Round>("triggers", "fire", { key, settings, opts: { title, body, tag, target, senderDeviceId }, facts });
+    if ("stop" in r) return;
+    if ("ask" in r) {
+      if (r.ask === "child") facts.child = isChildAccount();
+      else facts.decision = decideNotif(r.category, { senderDeviceId: r.sender });
+      continue;
+    }
+    const go = r.go;
+    const shown = pushTriggerShownText(key, opts, (k) => i18n.t(k));
+    // 4393: the Android shell has no web `Notification` — its system notice is
+    // the wake notice, named here (what and who, by the preview level). The
+    // kind is the one the sender woke with (DELIVERY_RULES `wake`).
+    if (!appIsVisible()) nativeEnrichWakeup(go.wake, shown.title, shown.body, encodeNotificationTarget(go.target));
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    postAppNotification(shown.title, { body: shown.body, icon: go.icon, tag: go.tag, silent: go.silent }, go.target);
+    return;
   }
-  if (!("Notification" in window) || Notification.permission !== "granted") return;
-  postAppNotification(
-    shown.title,
-    {
-      body: shown.body,
-      icon: "/favicon.ico",
-      tag: opts.tag ?? `aregoland-${key}`,
-      silent: !decision.sound,
-    },
-    opts.target ?? { screen: "calendar" },
-  );
+  throw new Error("push trigger: asked again what it was told");
 }
 
 // ── 4393: the Alltag wake notice's words (`day-wake-notice.ts` posts them) ──
@@ -201,13 +175,6 @@ export type DayWakeKind = "calendar" | "task" | "list";
 
 /** What came — the words of the in-app toast, which the shell's coarse line also says. */
 export type DayWakeWhat = "calendar" | "task" | "listItem" | "list";
-
-const WHAT_KEY: Record<DayWakeWhat, string> = {
-  calendar: "settings.notifToastNewCalendar",
-  task: "settings.notifToastNewTask",
-  listItem: "settings.notifToastNewListItem",
-  list: "settings.notifToastNewList",
-};
 
 export interface DayWakeNotice {
   title: string;
@@ -220,11 +187,10 @@ export function dayWakeNoticeText(
   opts: { senderName: string | null; objectTitle: string | null; level: ChatPreviewLevel; named: boolean },
   t: (key: string, vars?: Record<string, string>) => string,
 ): DayWakeNotice {
-  const kindWords = t(WHAT_KEY[what]);
-  if (opts.level === "none" || !opts.named || !opts.senderName) return { title: kindWords };
-  const title = opts.objectTitle?.trim();
-  if (opts.level === "full" && title) {
-    return { title: opts.senderName, body: t("settings.notifWakeWithTitle", { what: kindWords, title }) };
-  }
-  return { title: opts.senderName, body: kindWords };
+  const { senderName, objectTitle, level, named } = opts;
+  const form = askDay<{ what: string; form: "kind" | "withTitle" | "sender"; title?: string; withTitle?: string }>("triggers", "wake", { what, opts: { senderName, objectTitle, level, named } });
+  const kindWords = t(form.what);
+  if (form.form === "kind") return { title: kindWords };
+  if (form.form === "withTitle") return { title: senderName as string, body: t(form.withTitle as string, { what: kindWords, title: form.title as string }) };
+  return { title: senderName as string, body: kindWords };
 }

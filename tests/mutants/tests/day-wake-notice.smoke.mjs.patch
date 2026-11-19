@@ -1,11 +1,11 @@
---- a/src/app/lib/push-triggers.ts
-+++ b/src/app/lib/push-triggers.ts
-@@ -223,7 +223,7 @@
-   const kindWords = t(WHAT_KEY[what]);
-   if (opts.level === "none" || !opts.named || !opts.senderName) return { title: kindWords };
-   const title = opts.objectTitle?.trim();
--  if (opts.level === "full" && title) {
-+  if (opts.level === "nofull" && title) {
-     return { title: opts.senderName, body: t("settings.notifWakeWithTitle", { what: kindWords, title }) };
-   }
-   return { title: opts.senderName, body: kindWords };
+--- a/core/src/cards/app/push_triggers.rs
++++ b/core/src/cards/app/push_triggers.rs
+@@ -271,7 +271,7 @@
+         Some(_) => return Err(CoreError::Format("TypeError: opts.objectTitle?.trim is not a function".into())),
+     };
+     match title {
+-        Some(t) if !t.is_empty() && g("level").is_some_and(|l| l.is_str("full")) => Ok(form("withTitle", Some(Jv::Str(t)))),
++        Some(t) if !t.is_empty() && g("level").is_some_and(|l| l.is_str("nofull")) /* mutant 4460c */ => Ok(form("withTitle", Some(Jv::Str(t)))),
+         _ => Ok(form("sender", None)),
+     }
+ }

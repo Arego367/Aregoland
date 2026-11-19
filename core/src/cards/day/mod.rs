@@ -55,6 +55,9 @@
 //! Since 4460b part `choices` ([`choices`]): an appointment's duration
 //! choices — the built-in and own durations and how a duration is written
 //! (5.4); and in part `invitations` the gate of an incoming invitation (5.6).
+//! Since 4460c part `triggers`: the push triggers of shared tasks and lists
+//! (5.41, 5.60) — the switches, the fire dialogue, what they show and the
+//! Alltag wake notice's words (the rules: `crate::cards::app::push_triggers`).
 //!
 //! Questions and actions alike: `{"<part>": {"q": "<name>", "args": "<JSON
 //! text>"}}`. The arguments cross as ONE text and the answer is one text
@@ -135,6 +138,7 @@ pub enum Part {
     Subs,
     Widget,
     Choices,
+    Triggers,
 }
 
 impl Part {
@@ -165,6 +169,7 @@ impl Part {
             "subs" => Part::Subs,
             "widget" => Part::Widget,
             "choices" => Part::Choices,
+            "triggers" => Part::Triggers,
             _ => return None,
         })
     }
@@ -196,6 +201,7 @@ impl Part {
             Part::Subs => "subs",
             Part::Widget => "widget",
             Part::Choices => "choices",
+            Part::Triggers => "triggers",
         }
     }
 }
@@ -377,6 +383,9 @@ fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
     }
     if part == Part::Choices {
         return choices::query(q, a);
+    }
+    if part == Part::Triggers {
+        return crate::cards::app::push_triggers::day_query(q, a);
     }
     if part == Part::Sync {
         return sync::call(cx, q, a);
