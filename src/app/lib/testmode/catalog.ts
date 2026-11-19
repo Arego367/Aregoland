@@ -3937,8 +3937,8 @@ const screenShare = scenarioOf({
  * 5042 (card 11 11.12, 11.1, 11.2): a running group call seen by the
  * members not in it. One page plays both sides of the notice: a
  * `group_call_live` as the receive handler files it, the card's reading of it
- * (who is in it, full at eight), my own call hiding it, the last one's end and
- * a record nobody repeated. A test group id of its own — the real cards never
+ * (who is in it, full at eight), my own call hiding it, my leaving forgetting
+ * it (5092o), the last one's end and a record nobody repeated. A test group id of its own — the real cards never
  * show it; every record it filed goes again with its end.
  */
 const groupLive = scenarioOf({
@@ -3987,6 +3987,16 @@ const groupLive = scenarioOf({
         const hidden = live.groupCallLiveOf(groupId) === null;
         live.setOwnGroupCallSpace(before);
         if (!hidden) throw new Error('im eigenen Anruf stand die Karte trotzdem');
+      });
+      await ctx.step('left', async () => {
+        // 5092o: leaving the call forgets what I knew of it — the last one out
+        // gets no `ended`, the old card must not come back; the next notice
+        // of those still inside files it anew.
+        if (live.groupCallLiveOf(groupId) !== null) throw new Error('nach meinem Auflegen stand die alte Karte wieder da');
+        const rec = live.readGroupCallLive(notice(), ME);
+        if (!rec) throw new Error('die neue Meldung wurde nicht aufgenommen');
+        live.fileGroupCallLive(rec);
+        if (live.groupCallLiveOf(groupId)?.callSpaceId !== callSpaceId) throw new Error('die neue Meldung der anderen zeigt den Anruf nicht');
         if (live.groupCallLiveOf(groupId, new Set(['testlauf-c'])) !== null) throw new Error('mein anderes Gerät ist drin, und die Karte stand trotzdem');
       });
       await ctx.step('ended', async () => {

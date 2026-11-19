@@ -10100,6 +10100,7 @@
             "names": "Wer drin ist (1, 2, mehr)",
             "full": "Voll bei 8",
             "mine": "Eigener Anruf zeigt keine Karte",
+            "left": "Nach meinem Auflegen keine alte Karte",
             "ended": "Letzter legt auf – Karte weg",
             "stale": "Ohne Wiederholung nach 60 s weg"
           }

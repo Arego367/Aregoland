@@ -132,7 +132,17 @@ export function fileGroupCallLive(rec: GroupCallLive): void {
 /** The call this device itself is in (`null`: none) — its card does not stand here. */
 export function setOwnGroupCallSpace(callSpaceId: string | null): void {
   if (ownCallSpaceId === callSpaceId) return;
+  const left = ownCallSpaceId;
   ownCallSpaceId = callSpaceId;
+  // 5092o: what this device knew of the call it just left is from before or
+  // during its stay — the last one out tells nobody else, so no `ended`
+  // reaches it, and the old record would bring the card back. Forget it; if
+  // others are still inside, their next notice (someone went, or the repeat)
+  // files it anew.
+  if (left) {
+    for (const [g, rec] of live) if (rec.callSpaceId === left) live.delete(g);
+    armSweep();
+  }
   changed();
 }
 

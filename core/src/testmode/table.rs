@@ -158,7 +158,7 @@ pub const SCENARIOS: &[Row] = &[
     row("calls.screen-share", "calls", &[], &["4.135", "4.61", "4.95"], &["free", "voice", "share", "seen", "stop"], None),
     // 5042: a running group call seen by the members not in it — the notice
     // filed, its names, full, my own call, the end and a notice gone stale.
-    row("calls.group-live", "calls", &[], &["11.12", "11.1", "11.2"], &["notice", "names", "full", "mine", "ended", "stale"], None),
+    row("calls.group-live", "calls", &[], &["11.12", "11.1", "11.2"], &["notice", "names", "full", "mine", "left", "ended", "stale"], None),
     row("connection.native-handover", "connection", &[], &["0.12", "0.13", "0.91", "0.132"], &["boot", "mirror", "seal", "files", "open"], None),
     row("location.gps-place-name", "location", &[], &["3.6"], &["lookup", "name"], None),
     row("connection.hardware-key", "connection", &[], &["0.130"], &["offered", "make", "sign"], None),
