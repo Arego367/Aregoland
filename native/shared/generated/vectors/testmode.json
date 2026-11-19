@@ -26515,6 +26515,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.settings",
+            "st": "reihe"
+          },
+          {
             "id": "house.task-own",
             "st": "reihe"
           },
@@ -27234,6 +27238,10 @@
           },
           {
             "id": "house.leave",
+            "st": "reihe"
+          },
+          {
+            "id": "house.settings",
             "st": "reihe"
           },
           {
@@ -27995,6 +28003,10 @@
           },
           {
             "id": "house.leave",
+            "st": "reihe"
+          },
+          {
+            "id": "house.settings",
             "st": "reihe"
           },
           {
@@ -28726,6 +28738,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.settings",
+            "st": "reihe"
+          },
+          {
             "id": "house.task-own",
             "st": "reihe"
           },
@@ -29432,6 +29448,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.settings",
+            "st": "reihe"
+          },
+          {
             "id": "house.task-own",
             "st": "reihe"
           },
@@ -29616,6 +29636,7 @@
           "house.line",
           "house.booking",
           "house.leave",
+          "house.settings",
           "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
@@ -29760,6 +29781,7 @@
           "house.line",
           "house.booking",
           "house.leave",
+          "house.settings",
           "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
@@ -29911,6 +29933,7 @@
           "house.line",
           "house.booking",
           "house.leave",
+          "house.settings",
           "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
@@ -30067,6 +30090,7 @@
           "house.line",
           "house.booking",
           "house.leave",
+          "house.settings",
           "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
@@ -30233,6 +30257,7 @@
           "house.line",
           "house.booking",
           "house.leave",
+          "house.settings",
           "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
@@ -33077,6 +33102,23 @@
         "sign",
         "check",
         "key"
+      ]
+    },
+    {
+      "category": "house",
+      "id": "house.settings",
+      "needs": [],
+      "sections": [
+        "2.4.33",
+        "2.4.24",
+        "2.4.22"
+      ],
+      "steps": [
+        "list",
+        "notif",
+        "helper",
+        "transfer",
+        "words"
       ]
     },
     {
