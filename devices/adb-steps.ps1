@@ -1493,10 +1493,13 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 		'mark-at' {
 			# mark-at <epoch ms>: notices posted after that moment count as new -
 			# the moment another job or the server sender (3522bs) sent something,
-			# handed over as a value. Device and server clocks both run on NTP.
+			# handed over as a value. Device and server clocks both run on NTP -
+			# but an emulator's clock ran 0.6 s behind the server (4114z: the notice
+			# stood at 15:15:05.979, the sender's sent= said 15:15:06.555, and the
+			# notice counted as old). 10 s of slack before the moment.
 			Need-Dev
 			if ($rest -notmatch '^\d{12,}$') { Fail 'mark-at wants: mark-at <epoch milliseconds>' }
-			$script:markOf[$script:dev] = [long]$rest
+			$script:markOf[$script:dev] = [long]$rest - 10000
 			$script:markSeen[$script:dev] = @()
 			Say "  notices posted after $([DateTimeOffset]::FromUnixTimeMilliseconds([long]$rest).ToLocalTime().ToString('HH:mm:ss')) count as new"
 		}

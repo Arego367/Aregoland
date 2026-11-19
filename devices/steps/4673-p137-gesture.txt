@@ -25,6 +25,11 @@ mark-at {sent}
 # hit the bundle and the app opened without any notice's target.
 expect-some 330 Neue Nachricht|New message|{msg}
 unlock
+# 4114z: the whole device log as well (now and again at the end or a failure):
+# which activity the tap started (ActivityTaskManager START … cmp=) - run 22916
+# tapped the notice and the app came up anew, but neither the tap activity
+# ('tap target=') nor the shell ('notification tap target=') said a word.
+logcat-full before-tap
 open-notice Neue Nachricht|New message|{msg}
 tap-reached 30
 # a cold start may lay the Testlauf screen over the chat
