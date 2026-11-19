@@ -210,6 +210,8 @@ pub const SCENARIOS: &[Row] = &[
     row("media.moment-video-cellular", "media", &[], &["11.9"], &["rule", "words"], None),
     // 4118: the smiley in the moment comment line — the chat's picker loads.
     row("media.moment-comment-emoji", "media", &[], &["11.9"], &["picker", "words"], None),
+    // 4949k: Einstellungen › Kreis as read on this device (11.8, 11.9) — the keep rule as its two switches, Empfangen, Teilen, the Kreis Vorrang, „An diesem Tag", „Ausgeblendet", the group words; nothing is set.
+    row("media.kreis-settings", "media", &[], &["11.8", "11.9"], &["keep", "receive", "sharing", "transfer", "on-this-day", "hidden", "words"], None),
     // 4006 (card 11 11.20): the group attachments' head, sender binding and
     // queue on the core, local only.
     row("media.group-attachment", "media", &[], &["11.20"], &["head", "binding", "queue"], None),

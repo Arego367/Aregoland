@@ -9772,6 +9772,18 @@
             "gallery": "Handy-Galerie antwortet",
             "inbox": "Teilen-Eingang antwortet"
           }
+        },
+        "kreis-settings": {
+          "title": "Kreis-Einstellungen lesen",
+          "steps": {
+            "keep": "Momente aufbewahren als zwei Schalter",
+            "receive": "Empfangen: Original und Stichwörter",
+            "sharing": "Teilen: Bleibt klein, Ort, Stichwörter",
+            "transfer": "Vorrang des Kreises beim Übertragen",
+            "on-this-day": "An diesem Tag und Nie mehr zeigen",
+            "hidden": "Ausgeblendete Personen und Zeiträume",
+            "words": "Texte der Gruppen"
+          }
         }
       },
       "calendar": {
