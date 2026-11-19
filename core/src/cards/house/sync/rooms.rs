@@ -384,6 +384,137 @@ fn effective(x: &Idx, id: &Key, members: Option<&Jv>) -> Run<Vec<usize>> {
     Ok(out)
 }
 
+/// `effectiveOrgVisibility(value)` (1210): the legacy `all` is
+/// `house_members`, an absent or `null` value the default `house_members`;
+/// any other value stays as it is.
+fn org_visibility(v: Option<Jv>) -> Jv {
+    match v {
+        Some(v) if v.is_str("all") => Jv::s("house_members"),
+        None | Some(Jv::Null) => Jv::s("house_members"),
+        Some(v) => v,
+    }
+}
+
+/// `resolveViewerMemberId(viewerDeviceId, spaceMembers)` (1221): a member
+/// sees as itself, a sibling device as the member whose checked device list
+/// carries it, anyone else keeps its own id (a guest's sight).
+fn org_viewer(viewer: Option<Jv>, members: Option<&Jv>) -> Run<Option<Jv>> {
+    if !truthy(viewer.as_ref()) {
+        return Ok(viewer);
+    }
+    let list = elements(members)?;
+    for m in list {
+        if same(dot(Some(m), "deviceId")?.as_ref(), viewer.as_ref()) {
+            return Ok(viewer);
+        }
+    }
+    for m in list {
+        let devices = super::members::opt(dot(Some(m), "memberDevices")?.as_ref(), "devices")?;
+        let carried = match devices {
+            None | Some(Jv::Null) => false,
+            d => {
+                let mut hit = false;
+                for x in elements(d.as_ref())? {
+                    if same(super::members::opt(Some(x), "deviceId")?.as_ref(), viewer.as_ref()) {
+                        hit = true;
+                        break;
+                    }
+                }
+                hit
+            }
+        };
+        if carried {
+            return Ok(match dot(Some(m), "deviceId")? {
+                None | Some(Jv::Null) => viewer,
+                d => d,
+            });
+        }
+    }
+    Ok(viewer)
+}
+
+/// `buildOrgTree(rooms, {viewerDeviceId, spaceMembers, founderId})`
+/// (1196b/1210/1221; card 6 6.70): the org chart the viewer sees, depth first
+/// from the root rooms. The founder and an admin see every room; otherwise a
+/// room on `none` is hidden, on `house_members` it shows to members, on
+/// anything else to who may enter it (`canAccessRoom`). A hidden room hides
+/// its whole subtree; each room id is walked once. `showMembers` = founder,
+/// admin, or who may enter the room. A node names its room by its place.
+fn org_tree(rooms_arg: Option<&Jv>, viewer: Option<Jv>, members: Option<&Jv>, founder: Option<&Jv>) -> Run<Jv> {
+    let viewer = org_viewer(viewer, members)?;
+    let mut role = None;
+    let mut house_member = false;
+    if truthy(viewer.as_ref()) {
+        for m in elements(members)? {
+            if same(dot(Some(m), "deviceId")?.as_ref(), viewer.as_ref()) {
+                role = dot(Some(m), "role")?;
+                house_member = true;
+                break;
+            }
+        }
+    }
+    let all = same(viewer.as_ref(), founder) || role.as_ref().is_some_and(|r| r.is_str("admin"));
+    let rooms = elements(rooms_arg)?;
+    let x = Idx::new(rooms)?;
+    // `rooms.indexOf(room)`: an object is its own place, a primitive the
+    // first place holding the same value.
+    let place = |i: usize| -> usize {
+        match &rooms[i] {
+            Jv::Obj(_) | Jv::Arr(_) => i,
+            r => rooms.iter().position(|o| !matches!(o, Jv::Obj(_) | Jv::Arr(_)) && same(Some(o), Some(r))).unwrap_or(i),
+        }
+    };
+    let enter = |i: usize| -> Run<bool> {
+        let at = place(i);
+        can_access(rooms_arg, &rooms[at], Some(at), viewer.as_ref(), members)
+    };
+    let mut visited = Seen::default();
+    fn walk(
+        x: &Idx,
+        parent: &Key,
+        depth: f64,
+        visited: &mut Seen,
+        all: bool,
+        house_member: bool,
+        enter: &dyn Fn(usize) -> Run<bool>,
+    ) -> Run<Jv> {
+        let mut out = Vec::new();
+        for i in x.children(parent)? {
+            let key = x.key(i)?;
+            if visited.has(&key) {
+                continue;
+            }
+            visited.add(key);
+            let room = x.room(i);
+            let visibility = org_visibility(dot(Some(room), "orgVisibility")?);
+            let shown = if all {
+                true
+            } else if visibility.is_str("none") {
+                false
+            } else if visibility.is_str("house_members") {
+                house_member
+            } else {
+                enter(i)?
+            };
+            if !shown {
+                continue;
+            }
+            let show_members = all || enter(i)?;
+            let below = Key::of_value(dot(Some(room), "id")?.as_ref());
+            let children = walk(x, &below, depth + 1.0, visited, all, house_member, enter)?;
+            let mut node = Jv::obj();
+            node.set("at", Jv::Num(i as f64));
+            node.set("depth", Jv::Num(depth));
+            node.set("visibility", visibility);
+            node.set("showMembers", Jv::Bool(show_members));
+            node.set("children", children);
+            out.push(Jv::Obj(node));
+        }
+        Ok(Jv::Arr(out))
+    }
+    walk(&x, &Key::Prim(Pk::Null), 0.0, &mut visited, all, house_member, &enter)
+}
+
 fn places(v: Vec<usize>) -> Jv {
     Jv::Arr(v.into_iter().map(|i| Jv::Num(i as f64)).collect())
 }
@@ -428,9 +559,10 @@ fn member_rooms(members: Option<&Jv>, me: Option<&Jv>) -> Run<Jv> {
 }
 
 /// The ops of this file.
-pub const OPS: [&str; 9] = [
+pub const OPS: [&str; 11] = [
     "getRoomChildren", "findRoomById", "getRoomDescendants", "getRoomAncestors", "validateRoomParent",
     "getRoomPrivacyMaskIntersection", "canAccessRoom", "getRoomEffectiveMembers", "memberRoomIdsOf",
+    "buildOrgTree", "effectiveOrgVisibility",
 ];
 
 /// The ops of this file (`None` = not one of them).
@@ -503,6 +635,12 @@ fn op_of(op: &str, m: &mut Members) -> Run<Value> {
                 let members = arg(m, "spaceMembers")?;
                 text(places(effective(&Idx::new(&rooms)?, &id, members.as_ref())?))
             }
+            "buildOrgTree" => {
+                let rooms = arg(m, "rooms")?;
+                let (viewer, members, founder) = (arg(m, "viewerDeviceId")?, arg(m, "spaceMembers")?, arg(m, "founderId")?);
+                text(org_tree(rooms.as_ref(), viewer, members.as_ref(), founder.as_ref())?)
+            }
+            "effectiveOrgVisibility" => text(org_visibility(arg(m, "value")?)),
             "memberRoomIdsOf" => {
                 let (members, me) = (arg(m, "members")?, arg(m, "myDeviceId")?);
                 text(member_rooms(members.as_ref(), me.as_ref())?)

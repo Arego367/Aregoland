@@ -1,0 +1,14 @@
+diff --git a/core/src/cards/house/sync/rooms.rs b/core/src/cards/house/sync/rooms.rs
+--- a/core/src/cards/house/sync/rooms.rs
++++ b/core/src/cards/house/sync/rooms.rs
+@@ -481,9 +481,7 @@
+         let mut out = Vec::new();
+         for i in x.children(parent)? {
+             let key = x.key(i)?;
+-            if visited.has(&key) {
+-                continue;
+-            }
++            // mutant 4459b: a room id walked twice
+             visited.add(key);
+             let room = x.room(i);
+             let visibility = org_visibility(dot(Some(room), "orgVisibility")?);
