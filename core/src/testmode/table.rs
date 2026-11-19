@@ -182,7 +182,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.house-heartbeat", "connection", &[], &["6.22"], &["world", "heartbeat", "stranger", "fsk"], None),
     row("connection.house-mirror", "connection", &[], &["6.140"], &["travels", "entries"], None),
     row("connection.founder-devices", "connection", &[], &["6.73"], &["own-houses", "other-houses"], None),
-    row("house.family", "house", &["partner"], &["6.7", "6.14", "6.53", "6.87", "6.91", "6.98"], &["world", "found", "invite", "parent", "stranger", "parentIn", "childAlone", "consent", "childIn", "adult", "adultIn", "leave", "close"], Some(HOUR)),
+    // 5063e (card 6 6.138): its step „leave" is a member leaving on its own and the founder applying it within 120 s.
+    row("house.family", "house", &["partner"], &["6.7", "6.14", "6.53", "6.87", "6.91", "6.98", "6.138"], &["world", "found", "invite", "parent", "stranger", "parentIn", "childAlone", "consent", "childIn", "adult", "adultIn", "leave", "close"], Some(HOUR)),
     // 4893: camera-on/-off — the own camera on and off in the running house voice call.
     row("house.call", "house", &["calls"], &["6.25"], &["found", "free", "join", "seated", "camera-on", "camera-off", "leave", "close"], Some(HOUR)),
     // 3964: P152's held house call with a question standing — only on the
