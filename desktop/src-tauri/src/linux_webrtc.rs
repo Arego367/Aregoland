@@ -51,6 +51,15 @@
 //! one — the same way as a page whose process died (above), which a person
 //! knows from reopening the app.
 //!
+//! AGED BY TIME (5091, test app only). Below the bound a web process ages
+//! too: on kind2 it froze twice right after a build reload, at 4.5 days
+//! (4989) and at 2 days 3 h with 922 MB and 1967 sockets (5090) — both far
+//! below 6000 files, both cured by a fresh start. The test app therefore also
+//! renews its web process once it is older than `AGE_BOUND`, under the same
+//! guard (no call, no screen share, `RENEW_SPACING`) and counted the same way.
+//! The store app keeps its process: a person reloading by itself once a day
+//! could lose what they were typing.
+//!
 //! COUNTED (4681). Each renewal is counted (`renewals`, the test app's
 //! `webRenewals` figure), so the page that starts after it knows it was the
 //! shell's own renewal and not a restart (testmode/metrics.ts `countStart`).
@@ -88,6 +97,10 @@ const OPEN_FILES_TICK: Duration = Duration::from_secs(60);
 /// hour of the test loop peaked at 3452 (3702o); 12658 had lost its lines.
 const OPEN_FILES_BOUND: usize = 6000;
 
+/// Age of the test app's web process above which it is renewed (5091).
+#[cfg(test_app)]
+const AGE_BOUND: Duration = Duration::from_secs(24 * 60 * 60);
+
 /// The shortest time between two renewals — a fresh process that is already
 /// above the bound (a page that opens files without end) is not renewed every
 /// minute.
@@ -101,12 +114,39 @@ fn parent_of(pid: u32) -> Option<u32> {
     rest.split_whitespace().nth(1)?.parse().ok()
 }
 
+/// How long `pid` has been running, from its start time in /proc/<pid>/stat
+/// (field 22, clock ticks since boot) and /proc/uptime.
+#[cfg(test_app)]
+fn age_of(pid: u32) -> Option<Duration> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let rest = &stat[stat.rfind(')')? + 1..];
+    // after the command: state is field 3, start time is field 22
+    let start_ticks: u64 = rest.split_whitespace().nth(19)?.parse().ok()?;
+    // SAFETY: sysconf only reads a system constant.
+    let ticks = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
+    if ticks <= 0 {
+        return None;
+    }
+    let uptime: f64 = std::fs::read_to_string("/proc/uptime").ok()?.split_whitespace().next()?.parse().ok()?;
+    let started = start_ticks as f64 / ticks as f64;
+    Some(Duration::from_secs_f64((uptime - started).max(0.0)))
+}
+
+/// What the minute tick reads of the web processes below this shell.
+struct WebProcesses {
+    open_files: usize,
+    /// the oldest one's running time
+    #[cfg_attr(not(test_app), allow(dead_code))]
+    oldest: Option<Duration>,
+}
+
 /// The open files of WebKit's web processes started below this shell (their
-/// name is cut to 15 characters by the kernel: „WebKitWebProce").
-fn web_process_open_files() -> usize {
+/// name is cut to 15 characters by the kernel: „WebKitWebProce"), and how
+/// long the oldest of them runs.
+fn web_processes() -> WebProcesses {
     let me = std::process::id();
-    let Ok(dir) = std::fs::read_dir("/proc") else { return 0 };
-    let mut total = 0;
+    let mut seen = WebProcesses { open_files: 0, oldest: None };
+    let Ok(dir) = std::fs::read_dir("/proc") else { return seen };
     for entry in dir.flatten() {
         let Some(pid) = entry.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else { continue };
         let is_web = std::fs::read_to_string(format!("/proc/{pid}/comm")).map_or(false, |c| c.starts_with("WebKitWebProce"));
@@ -124,10 +164,16 @@ fn web_process_open_files() -> usize {
             }
         }
         if ours {
-            total += std::fs::read_dir(format!("/proc/{pid}/fd")).map_or(0, |d| d.count());
+            seen.open_files += std::fs::read_dir(format!("/proc/{pid}/fd")).map_or(0, |d| d.count());
+            #[cfg(test_app)]
+            {
+                if let Some(age) = age_of(pid) {
+                    seen.oldest = Some(seen.oldest.map_or(age, |o| o.max(age)));
+                }
+            }
         }
     }
-    total
+    seen
 }
 
 pub fn raise_open_files() {
@@ -218,9 +264,23 @@ pub fn enable<R: tauri::Runtime>(app: &tauri::App<R>) {
                 || view.microphone_capture_state() != MediaCaptureState::None
                 || view.display_capture_state() != MediaCaptureState::None;
             if !in_call {
-                let open = web_process_open_files();
+                let seen = web_processes();
+                let open = seen.open_files;
+                let mut why = None;
                 if open > OPEN_FILES_BOUND {
-                    eprintln!("[aregoland] web process holds {open} open files (bound {OPEN_FILES_BOUND}) - ending it");
+                    why = Some(format!("holds {open} open files (bound {OPEN_FILES_BOUND})"));
+                }
+                // 5091: the test app also renews a process older than a day
+                #[cfg(test_app)]
+                {
+                    if why.is_none() {
+                        if let Some(age) = seen.oldest.filter(|a| *a > AGE_BOUND) {
+                            why = Some(format!("runs {} h with {open} open files (bound {} h)", age.as_secs() / 3600, AGE_BOUND.as_secs() / 3600));
+                        }
+                    }
+                }
+                if let Some(why) = why {
+                    eprintln!("[aregoland] web process {why} - ending it");
                     renewed.set(Some(Instant::now()));
                     RENEWALS.fetch_add(1, Ordering::SeqCst);
                     view.terminate_web_process();
