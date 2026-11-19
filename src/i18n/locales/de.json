@@ -10050,6 +10050,16 @@
         }
       },
       "calls": {
+        "accept-window": {
+          "title": "Klingelfenster beim Annehmen am Sperrbildschirm",
+          "steps": {
+            "ring": "Angebot startet 30 s Klingeln",
+            "pending": "„Angenommen, Leitung kommt“ verlängert",
+            "capped": "Nach 120 s keine Verlängerung mehr",
+            "accepted": "„Angenommen“ öffnet ein neues Fenster",
+            "timeout": "Ohne Antwort legt das Klingeln auf"
+          }
+        },
         "accept": {
           "title": "Partner anrufen – er nimmt an",
           "steps": {

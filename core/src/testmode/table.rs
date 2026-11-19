@@ -149,6 +149,8 @@ pub const SCENARIOS: &[Row] = &[
     // 4470 (card 4 4.131): the call's sound output — the call bar's rule, and in
     // the Android app outside a call the shell's route, a pick and the release.
     row("calls.audio-route", "calls", &[], &["4.131"], &["rule", "route", "pick", "release"], None),
+    // 5102i (card 4 4.59): the caller's ring window on this device's call machine — a callee that accepted on its lock screen stretches it, capped at 120 s; its in-call 'accepted' opens a fresh one; without either the ring ends the call. Nothing is sent.
+    row("calls.accept-window", "calls", &[], &["4.59"], &["ring", "pending", "capped", "accepted", "timeout"], None),
     // 4893 (card 4 4.133): the camera on and off in a running voice call —
     // two calls of the page, the call's own renegotiation.
     row("calls.camera-switch", "calls", &[], &["4.133", "4.131"], &["free", "voice", "camera", "on", "off"], None),
