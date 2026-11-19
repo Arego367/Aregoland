@@ -1916,6 +1916,14 @@
       "declaredIn": "src/app/lib/group-areas.ts"
     },
     {
+      "name": "aregoland_group_call_self_hidden",
+      "family": false,
+      "reach": {
+        "stays": "device"
+      },
+      "declaredIn": "src/app/lib/group-call-self-view.ts"
+    },
+    {
       "name": "aregoland_group_creations_held",
       "family": false,
       "reach": {

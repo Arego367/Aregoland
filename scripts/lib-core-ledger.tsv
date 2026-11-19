@@ -102,6 +102,7 @@ src/app/lib/fsk-actions.ts	MIXED	30	to move: activation anchors, guardian link r
 src/app/lib/german-holidays.ts	LOGIC	80	to move: German state holidays, Easter computation
 src/app/lib/gossip.ts	LOGIC	400	to move: version conflict (version>role>time), backfill/gap sketches, hop gate, throttles
 src/app/lib/group-area-sync.ts	GLUE	0	platform: sync wiring table
+src/app/lib/group-call-self-view.ts	VIEW	0	screens: group call tile split for 3/4 people (layout only) + own-tile hidden flag on the device via local-store
 src/app/lib/group-removal.ts	GLUE	0	platform: thin tombstone wrapper (class unsure)
 src/app/lib/guardian-name.ts	VIEW	0	screens: name display
 src/app/lib/header-appearance.ts	VIEW	0	screens: header look settings
