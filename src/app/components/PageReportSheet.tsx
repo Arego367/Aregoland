@@ -17,6 +17,7 @@
  * the house's node (`POST /report` there) and never names who reports; to us
  * through `POST /support/report` with the target `space`.
  */
+import { usePageCore } from "@/app/hooks/use-page-core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, Flag, Lock, Send, TriangleAlert, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
@@ -34,7 +35,7 @@ import { loadAlId, loadIdentity } from "@/app/auth/identity";
 import { getEditionInfo } from "@/app/lib/edition-version";
 import { sendReportToNode } from "@/app/lib/page-report-net";
 import {
-  PAGE_REPORT_NAME_MAX, PAGE_REPORT_REASONS, nodeReportBody, pageQuote, platformPagePart, verifyNodeProof,
+  PAGE_REPORT_LIMITS, PAGE_REPORT_REASONS, nodeReportBody, pageQuote, platformPagePart, verifyNodeProof,
   type PageReport, type PageReportReason, type PageReportTarget, type PageSnapshot,
 } from "@/app/lib/page-report";
 
@@ -67,7 +68,13 @@ function short(text: string, max = 280): string {
   return one.length > max ? `${one.slice(0, max - 1)}…` : one;
 }
 
-export default function PageReportSheet({ open, onClose, start }: PageReportSheetProps) {
+/** 4457ab: shows once the page module (its rules) stands — loaded when a report starts. */
+export default function PageReportSheet(props: PageReportSheetProps) {
+  const ready = usePageCore(!!props.start);
+  return ready ? <PageReportSheetBody {...props} /> : null;
+}
+
+function PageReportSheetBody({ open, onClose, start }: PageReportSheetProps) {
   const { t, i18n } = useTranslation();
   const snapshot = start?.snapshot ?? null;
   const fromNode = !!snapshot?.data.node_proof;
@@ -300,7 +307,7 @@ export default function PageReportSheet({ open, onClose, start }: PageReportShee
               {reasons.has("copyright") && (
                 <div className="mt-3 space-y-2">
                   <p className="text-xs text-fg-muted">{t("pageReport.copyrightHint")}</p>
-                  <TextField label={t("pageReport.nameLabel")} value={name} onChange={setName} maxLength={PAGE_REPORT_NAME_MAX} autoComplete="name" />
+                  <TextField label={t("pageReport.nameLabel")} value={name} onChange={setName} maxLength={PAGE_REPORT_LIMITS.name} autoComplete="name" />
                   <ReportCheckRow on={goodFaith} onToggle={() => setGoodFaith((g) => !g)}>{t("pageReport.goodFaith")}</ReportCheckRow>
                 </div>
               )}

@@ -14,6 +14,7 @@
  * Texts are German only and stand here, as everywhere on this page — its
  * bundle carries no word list (vite.public.config.ts).
  */
+import { usePageCore } from "@/app/hooks/use-page-core";
 import { useMemo, useState, type ReactNode } from "react";
 import { ArrowLeft, CheckCircle2, ChevronRight, Download, Lock, Send, Smartphone, TriangleAlert } from "lucide-react";
 import Button from "./Button";
@@ -22,7 +23,7 @@ import InlineError from "./InlineError";
 import ReportCheckRow from "./ReportCheckRow";
 import { TextFieldPlain } from "./TextFieldCore";
 import {
-  PAGE_REPORT_NAME_MAX, PAGE_REPORT_NOTE_MAX, PAGE_REPORT_REASONS, PAGE_REPORT_REASON_WORD, cleanContact, encodeHandover,
+  PAGE_REPORT_LIMITS, PAGE_REPORT_REASONS, PAGE_REPORT_REASON_WORD, cleanContact, encodeHandover,
   nodeReportBody, pageReportFingerprint, pageReportLines, platformPagePart, verifyNodeProof,
   type PageData, type PageReport, type PageReportReason, type PageReportTarget,
 } from "@/app/lib/page-report";
@@ -52,7 +53,13 @@ type Phase =
   | { kind: "beweis" }
   | { kind: "datei"; busy: boolean; done: boolean; stampedAt: number | null };
 
-export default function PageReportWindow({ data, seenAt, slug, houseName, bereiche, onZurueck }: PageReportWindowProps) {
+/** 4457ab: shows once the page module (its rules) stands — loaded when „Melden" opens. */
+export default function PageReportWindow(props: PageReportWindowProps) {
+  const ready = usePageCore();
+  return ready ? <PageReportWindowBody {...props} /> : null;
+}
+
+function PageReportWindowBody({ data, seenAt, slug, houseName, bereiche, onZurueck }: PageReportWindowProps) {
   // A page from a node can reach its founder; until all pages lie on nodes
   // (3400v), one still served by us has no founder line here.
   const vomKnoten = !!data.node_proof;
@@ -285,7 +292,7 @@ export default function PageReportWindow({ data, seenAt, slug, houseName, bereic
         {reasons.has("copyright") && (
           <div className="mt-3 space-y-2">
             <p className="text-xs text-fg-muted">Sag, welches Werk es ist und wem es gehört. Mit deinem Namen lässt sich die Meldung später vor Gericht verwenden.</p>
-            <TextFieldPlain label="Dein Name (freiwillig)" value={name} onChange={setName} maxLength={PAGE_REPORT_NAME_MAX} autoComplete="name" />
+            <TextFieldPlain label="Dein Name (freiwillig)" value={name} onChange={setName} maxLength={PAGE_REPORT_LIMITS.name} autoComplete="name" />
             <ReportCheckRow on={goodFaith} onToggle={() => setGoodFaith((g) => !g)}>
               Ich bin überzeugt, dass meine Angaben richtig und vollständig sind.
             </ReportCheckRow>
@@ -315,7 +322,7 @@ export default function PageReportWindow({ data, seenAt, slug, houseName, bereic
         label="Was genau ist das Problem? (freiwillig)"
         value={note}
         onChange={setNote}
-        maxLength={PAGE_REPORT_NOTE_MAX}
+        maxLength={PAGE_REPORT_LIMITS.note}
       />
 
       <TextFieldPlain

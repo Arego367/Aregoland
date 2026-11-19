@@ -226,7 +226,6 @@ src/app/lib/own-house-mirror.ts	LOGIC	280	to move: house mirror across own devic
 src/app/lib/own-profile-sync.ts	MIXED	90	to move: profile apply: avatar/name clearing rules, delete
 src/app/lib/p2p-manager.ts	MIXED	1000	to move: receive dispatch/acceptance, acks/receipts, call dedupe, id-frame
 src/app/lib/page-report-net.ts	GLUE	0	platform: network
-src/app/lib/page-report.ts	MIXED	100	to move: report sanitising, canonical proof, node proof verify, handover
 src/app/lib/palette-color.ts	VIEW	0	screens: hex to palette tone
 src/app/lib/parent-inbox.ts	GLUE	0	platform: types, door keys, shared bounds, re-exports; rules in core parentInbox (4456i, aa-ae)
 src/app/lib/passwords/base32.ts	GLUE	0	platform: codec

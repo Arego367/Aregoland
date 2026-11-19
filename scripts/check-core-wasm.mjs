@@ -201,6 +201,17 @@ export const CORE_MLS_MODULE_MEASURED = 1_422_589; // openmls 0.7.4 with its `js
 export const CORE_MLS_MODULE_MARGIN = 16 * 1024;
 export const CORE_MLS_MODULE_BUDGET = CORE_MLS_MODULE_MEASURED + CORE_MLS_MODULE_MARGIN;
 
+/**
+ * The page module (4457ab; ceo 4457j, card 0.134.5: cargo feature
+ * `page-module`, the report rules of a house's public page, no card) is
+ * fetched by the public page bundle and the app only when „Melden" opens. Its
+ * wall keeps it small — the public page loads no card, and a card pulled in
+ * would show here at once.
+ */
+export const CORE_PAGE_MODULE_MEASURED = 223_301; // the report rules of a public page alone (4457ab, ceo 4457j: own module, no card), 19.11.2026
+export const CORE_PAGE_MODULE_MARGIN = 8 * 1024;
+export const CORE_PAGE_MODULE_BUDGET = CORE_PAGE_MODULE_MEASURED + CORE_PAGE_MODULE_MARGIN;
+
 export function checkCoreWasm(folder = dir, root = repo) {
   const manifest = JSON.parse(readFileSync(path.join(folder, 'MANIFEST.json'), 'utf8'));
   const findings = [];
@@ -212,8 +223,8 @@ export function checkCoreWasm(folder = dir, root = repo) {
     }
   }
   if (!names.some((n) => n.endsWith('.wasm'))) findings.push('MANIFEST.json names no .wasm');
-  for (const must of ['aregoland_core_bg.wasm', 'aregoland_cards_bg.wasm', 'aregoland_testmode_bg.wasm', 'aregoland_mls_bg.wasm']) {
-    if (folder === dir && !names.includes(must)) findings.push(`MANIFEST.json names no ${must} (the modules of the split and the MLS module, card 0.134.5, and the test module, 0.130)`);
+  for (const must of ['aregoland_core_bg.wasm', 'aregoland_cards_bg.wasm', 'aregoland_testmode_bg.wasm', 'aregoland_mls_bg.wasm', 'aregoland_page_bg.wasm']) {
+    if (folder === dir && !names.includes(must)) findings.push(`MANIFEST.json names no ${must} (the modules of the split, the MLS and the page module, card 0.134.5, and the test module, 0.130)`);
   }
   for (const name of names) {
     let bytes;
@@ -234,6 +245,9 @@ export function checkCoreWasm(folder = dir, root = repo) {
     }
     if (name === 'aregoland_mls_bg.wasm' && bytes.length > CORE_MLS_MODULE_BUDGET) {
       findings.push(`${name}: ${bytes.length} bytes — over the MLS-module budget ${CORE_MLS_MODULE_BUDGET} (card 0.134.5, 3901n)`);
+    }
+    if (name === 'aregoland_page_bg.wasm' && bytes.length > CORE_PAGE_MODULE_BUDGET) {
+      findings.push(`${name}: ${bytes.length} bytes — over the page-module budget ${CORE_PAGE_MODULE_BUDGET} (card 0.134.5, 4457j)`);
     }
     const got = createHash('sha256').update(bytes).digest('hex');
     if (got !== manifest.files[name]) findings.push(`${name}: sha256 ${got} ≠ manifest ${manifest.files[name]}`);

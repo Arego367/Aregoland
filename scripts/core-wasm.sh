@@ -32,6 +32,12 @@
 # feature `mls-module`: the MLS groups on openmls, no card), fetched only on
 # a device that holds a house on MLS (src/app/lib/core/mls-core.ts). Same
 # manifest.
+#
+# A FIFTH module (4457ab; ceo 4457j, card 0.134.5): `aregoland_page` (cargo
+# feature `page-module`: the report rules of a house's public page, no card),
+# loaded by the public page bundle and the app only when „Melden" opens
+# (src/app/lib/core/page-core.ts) — the public page loads no card. Same
+# manifest.
 # ────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
@@ -42,6 +48,7 @@ NAME=aregoland_core
 CARDS=aregoland_cards
 TESTMODE=aregoland_testmode
 MLS=aregoland_mls
+PAGE=aregoland_page
 BINDGEN_VERSION="$(sed -n 's/^wasm-bindgen = "=\(.*\)"$/\1/p' "$CORE/Cargo.toml")"
 
 mode=write
@@ -76,8 +83,11 @@ wasm-bindgen --target web --out-dir "$scratch/out" --out-name "$TESTMODE" \
 ( cd "$CORE" && cargo build --release --locked --target wasm32-unknown-unknown --features mls-module --target-dir "$scratch/target-mls" )
 wasm-bindgen --target web --out-dir "$scratch/out" --out-name "$MLS" \
 	"$scratch/target-mls/wasm32-unknown-unknown/release/$NAME.wasm"
+( cd "$CORE" && cargo build --release --locked --target wasm32-unknown-unknown --features page-module --target-dir "$scratch/target-page" )
+wasm-bindgen --target web --out-dir "$scratch/out" --out-name "$PAGE" \
+	"$scratch/target-page/wasm32-unknown-unknown/release/$NAME.wasm"
 
-files=("$NAME.js" "$NAME.d.ts" "${NAME}_bg.wasm" "${NAME}_bg.wasm.d.ts" "$CARDS.js" "$CARDS.d.ts" "${CARDS}_bg.wasm" "${CARDS}_bg.wasm.d.ts" "$TESTMODE.js" "$TESTMODE.d.ts" "${TESTMODE}_bg.wasm" "${TESTMODE}_bg.wasm.d.ts" "$MLS.js" "$MLS.d.ts" "${MLS}_bg.wasm" "${MLS}_bg.wasm.d.ts")
+files=("$NAME.js" "$NAME.d.ts" "${NAME}_bg.wasm" "${NAME}_bg.wasm.d.ts" "$CARDS.js" "$CARDS.d.ts" "${CARDS}_bg.wasm" "${CARDS}_bg.wasm.d.ts" "$TESTMODE.js" "$TESTMODE.d.ts" "${TESTMODE}_bg.wasm" "${TESTMODE}_bg.wasm.d.ts" "$MLS.js" "$MLS.d.ts" "${MLS}_bg.wasm" "${MLS}_bg.wasm.d.ts" "$PAGE.js" "$PAGE.d.ts" "${PAGE}_bg.wasm" "${PAGE}_bg.wasm.d.ts")
 # What the modules are built from (4006m): every Rust source, the crate's
 # manifest, lock and toolchain pin, and the two generated files build.rs reads.
 # Recorded in MANIFEST.json as `sources`; scripts/check-core-wasm.mjs (every
@@ -177,7 +187,7 @@ with open(os.path.join(out, "THIRD-PARTY.json"), "w") as f:
 if [ "$mode" = write ]; then
 	mkdir -p "$OUT"
 	for f in "${files[@]}" MANIFEST.json THIRD-PARTY.md THIRD-PARTY.json; do cp "$scratch/out/$f" "$OUT/$f"; done
-	echo "[core-wasm] written to src/app/lib/core/wasm ($(stat -c %s "$OUT/${NAME}_bg.wasm") bytes start module, $(stat -c %s "$OUT/${CARDS}_bg.wasm") bytes cards module, $(stat -c %s "$OUT/${TESTMODE}_bg.wasm") bytes test module, $(stat -c %s "$OUT/${MLS}_bg.wasm") bytes MLS module)"
+	echo "[core-wasm] written to src/app/lib/core/wasm ($(stat -c %s "$OUT/${NAME}_bg.wasm") bytes start module, $(stat -c %s "$OUT/${CARDS}_bg.wasm") bytes cards module, $(stat -c %s "$OUT/${TESTMODE}_bg.wasm") bytes test module, $(stat -c %s "$OUT/${MLS}_bg.wasm") bytes MLS module, $(stat -c %s "$OUT/${PAGE}_bg.wasm") bytes page module)"
 	exit 0
 fi
 

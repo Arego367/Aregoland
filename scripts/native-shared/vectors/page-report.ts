@@ -55,7 +55,14 @@ export async function build() {
     };
     const signed = { ...PAGE, node_proof: { v: 1, node_id: 'node-1', key_jwk: KEY, signature: SIG } };
 
-    await st('tables', 'reasons, words, limits', {}, () => ({ reasons: P.PAGE_REPORT_REASONS, words: P.PAGE_REPORT_REASON_WORD, note: P.PAGE_REPORT_NOTE_MAX, name: P.PAGE_REPORT_NAME_MAX, contact: P.PAGE_REPORT_CONTACT_MAX, version: P.PAGE_PROOF_VERSION, prefix: P.HANDOVER_PREFIX }));
+    // The limits: single constants before 4457ab, `PAGE_REPORT_LIMITS` since; the version as the canonical form writes it.
+    const M = P as unknown as Record<string, unknown> & { PAGE_REPORT_LIMITS?: { note: number; name: number; contact: number } };
+    const probe = { snapshot: { url: '', host: '', slug: '', house: '', seenAt: 0, data: {} }, target: { kind: 'house', id: null, title: null }, reasons: [], note: '', name: '', goodFaith: false, contact: '' };
+    await st('tables', 'reasons, words, limits', {}, async () => ({
+      reasons: P.PAGE_REPORT_REASONS, words: P.PAGE_REPORT_REASON_WORD,
+      note: M.PAGE_REPORT_LIMITS?.note ?? M.PAGE_REPORT_NOTE_MAX, name: M.PAGE_REPORT_LIMITS?.name ?? M.PAGE_REPORT_NAME_MAX, contact: M.PAGE_REPORT_LIMITS?.contact ?? M.PAGE_REPORT_CONTACT_MAX,
+      version: JSON.parse(await P.pageReportCanonical(probe as never)).v, prefix: P.HANDOVER_PREFIX,
+    }));
 
     const texts: unknown[] = ['  a\r\nb\rc  ', '\u0000x\u0007\u0008\t\u000b\u001fy\u007f', ' ﻿  z 　', 5, null, '', 'äöü🌱'.repeat(3), '\ud83c', 'abcdef'];
     for (const value of texts) for (const max of [3, 4000]) await st('cleanText', String(max), { value, max }, () => P.cleanText(value, max));

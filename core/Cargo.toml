@@ -29,6 +29,10 @@ test-module = []
 # WebAssembly module, `aregoland_mls`, with only `mls` and its face — fetched
 # only on a device that holds a house on MLS, never in the start load. openmls
 # is compiled into no other module. Native builds carry `mls` always.
+# The page module (4457ab; ceo 4457j, card 0.134.5): the public page's report
+# rules alone (`page_report`), no card — the house page any visitor opens loads
+# it only when „Melden" opens.
+page-module = []
 mls-module = ["dep:openmls", "dep:openmls_rust_crypto", "dep:openmls_basic_credential", "dep:openmls_traits"]
 
 [dependencies]

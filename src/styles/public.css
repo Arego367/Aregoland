@@ -88,3 +88,8 @@
 @source '../app/components/SchreibUns.tsx';
 @source '../app/lib/support-outside.ts';
 @source '../app/lib/support-outside-net.ts';
+/* 4457ab: the page module — its loader, its glue and the hook that waits for it (no classes, listed for the bundle guard). */
+@source '../app/lib/core/page-core.ts';
+@source '../app/lib/core/wasm/aregoland_page.js';
+@source '../app/lib/core/lazy-table.ts';
+@source '../app/hooks/use-page-core.ts';

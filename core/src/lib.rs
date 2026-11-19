@@ -20,7 +20,7 @@ pub mod world;
 pub mod olm;
 // A report about a house's public page (cover 4457 piece 6): native builds;
 // on the web its own small module (ceo 4457j) — the public page loads no card.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(any(not(target_arch = "wasm32"), feature = "page-module"))]
 pub mod page_report;
 // The 1:1 wire forms: on the web too since the N2 P2P step (the data
 // channel's frames run from the start module, `wasm_p2p`); not in the cards
@@ -51,18 +51,21 @@ pub mod mls;
 // The app model's face (`AppCore`) in the start and the cards module; the
 // test module (feature `test-module`, 3642bl) carries no card and has its own
 // face (`testmode::TestCore`).
-#[cfg(all(target_arch = "wasm32", not(feature = "test-module"), not(feature = "mls-module")))]
+#[cfg(all(target_arch = "wasm32", not(feature = "test-module"), not(feature = "mls-module"), not(feature = "page-module")))]
 pub mod wasm;
 // The 1:1 sessions only in the start module (card 0.134.5).
-#[cfg(all(target_arch = "wasm32", not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module")))]
+#[cfg(all(target_arch = "wasm32", not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"), not(feature = "page-module")))]
 pub mod wasm_olm;
 // The P2P line's frames, also only in the start module: the first P2P line
 // opens at start, before the cards module stands (card 0.134.5).
-#[cfg(all(target_arch = "wasm32", not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module")))]
+#[cfg(all(target_arch = "wasm32", not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"), not(feature = "page-module")))]
 pub mod wasm_p2p;
 // The MLS module's face (3901a): the group operations over stored bytes.
 #[cfg(all(target_arch = "wasm32", feature = "mls-module"))]
 pub mod wasm_mls;
+// The page module's face (4457ab): the report rules of a public page.
+#[cfg(all(target_arch = "wasm32", feature = "page-module"))]
+pub mod wasm_page;
 // Card 10's byte face only in the cards module (3835k).
 #[cfg(all(target_arch = "wasm32", feature = "cards-module"))]
 pub mod wasm_cloud;

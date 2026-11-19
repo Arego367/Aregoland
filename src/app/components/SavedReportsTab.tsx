@@ -54,6 +54,7 @@ import { buildReportFiles, shareReportFiles } from "@/app/lib/report-share";
 import NoticeBox from "./NoticeBox";
 import PageReportSheet from "./PageReportSheet";
 import { pageQuote } from "@/app/lib/page-report";
+import { usePageCore } from "@/app/hooks/use-page-core";
 
 type Entry =
   | { kind: "saved"; id: string; at: number; rep: SavedReport; ticket: SupportTicket | null }
@@ -223,6 +224,7 @@ function MediaOf({ rep, m }: { rep: SavedReport; m: SavedReportMessage }) {
 
 function ReportView({ entry, onBack, ...slots }: { entry: Entry; onBack: () => void } & Omit<SavedReportsTabProps, "onBack">) {
   const { t, i18n } = useTranslation();
+  const pageReady = usePageCore(!!entry);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -319,7 +321,7 @@ function ReportView({ entry, onBack, ...slots }: { entry: Entry; onBack: () => v
                 : rep.page.nodeOk
                 ? t("help.reportServedByOk", { host: rep.page.report.snapshot.host })
                 : t("help.reportServedByBad", { host: rep.page.report.snapshot.host }))}
-              {rep.page.report.snapshot.host && kv(t("help.reportLooked"), `„${pageQuote(rep.page.report.snapshot.data, rep.page.report.target)}“`)}
+              {rep.page.report.snapshot.host && kv(t("help.reportLooked"), `„${pageReady ? pageQuote(rep.page.report.snapshot.data, rep.page.report.target) : ""}“`)}
               {kv(t("help.reportOwnAlId"), rep.reporter.alId, true)}
               {kv(t("help.reportDevice"), rep.device)}
               {kv(t("help.reportSavedAt"), fullTime(rep.savedAt))}

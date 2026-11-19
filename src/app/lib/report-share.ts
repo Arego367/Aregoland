@@ -18,7 +18,7 @@ import { savedReportItems, savedReportMedia, type SavedReport } from "@/app/lib/
 import { reportCanonical } from "@/app/lib/report-canonical";
 import { reportMediaName } from "@/app/lib/report-send";
 import { buildPdf, handOverFiles, type PdfPiece } from "@/app/lib/report-pdf";
-import { pageReportFingerprint, pageReportLines } from "@/app/lib/page-report";
+import { loadPageCore, pageReportFingerprint, pageReportLines } from "@/app/lib/page-report";
 import { reportsReady } from "@/app/lib/reports-core";
 
 type T = (key: string, opts?: Record<string, unknown>) => string;
@@ -130,6 +130,7 @@ export interface ReportFiles { pdf: File; zip: File }
 async function buildPageReportFiles(rep: SavedReport, stamp: string): Promise<ReportFiles> {
   const page = rep.page!;
   const fingerprint = rep.proof?.fingerprint ?? await pageReportFingerprint(page.report);
+  await loadPageCore();
   const lines = pageReportLines(page.report, {
     fingerprint, stampedAt: rep.proof?.confirmedAt ?? null, nodeOk: page.nodeOk, alId: rep.reporter.alId,
   });
