@@ -61,6 +61,9 @@ pub mod diag;
 pub mod nest_gate;
 pub mod notif;
 pub mod settings;
+// The own colour row (4460b): read by every colour field from the first
+// screen on, so a start-module part beside the settings.
+pub mod color_row;
 
 #[derive(Debug, Default)]
 pub struct App {

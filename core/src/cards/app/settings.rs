@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::doors::keys;
+use crate::jsv::jv::Jv;
 use crate::js::{js_num, JsObject};
 use crate::viewmodel::{Context, CoreError};
 
@@ -706,6 +707,12 @@ pub enum SettingsQuery {
     /// a FSK 0/6 child (`isChildLocked`, as the web knows it). Answers
     /// `{allowed, self, lockedByGuardian, hint}`.
     Links { locked: bool },
+    /// `cleanColorRow(value)` (4460b, [`super::color_row`]): `value` is the
+    /// row as JSON text (absent: `undefined`); answers the clean row's text.
+    ColorRow { value: Option<String> },
+    /// `internalApplyColorRow(value)`: the row to write (text), or `null`;
+    /// `current` is the stored row's text (`null` when never changed here).
+    ColorRowApply { value: Option<String>, current: Option<String> },
 }
 
 /// Everything the settings part shows: the active look (`null` when the
@@ -716,6 +723,12 @@ pub enum SettingsQuery {
 pub struct SettingsRead {
     pub theme: Option<String>,
     pub profiles: String,
+}
+
+/// A JSON text the caller wrote (`JSON.stringify`), as JavaScript reads it;
+/// absent: `undefined` (None).
+fn json_value(text: Option<&str>) -> Result<Option<Jv>, CoreError> {
+    text.map(|t| Jv::parse(t).ok_or_else(|| CoreError::Format("settings: a value is not JSON".into()))).transpose()
 }
 
 /// A config text as the caller's object.
@@ -747,6 +760,15 @@ impl Settings {
             SettingsQuery::Languages {} => json!(languages_text()),
             SettingsQuery::LanguageName { code } => json!(language_name(&code)),
             SettingsQuery::Links { locked } => links(cx, locked),
+            SettingsQuery::ColorRow { value } => {
+                let v = json_value(value.as_deref())?;
+                json!(super::color_row::row_text(super::color_row::clean(v.as_ref())))
+            }
+            SettingsQuery::ColorRowApply { value, current } => {
+                let (v, c) = (json_value(value.as_deref())?, json_value(current.as_deref())?);
+                let c = c.filter(|c| !matches!(c, Jv::Null));
+                super::color_row::apply(v.as_ref(), c.as_ref()).map_or(Value::Null, |t| json!(t))
+            }
         })
     }
 

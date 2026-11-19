@@ -13,9 +13,21 @@
  * 4175: `toGuardian` — the gate dropped it for a child under 12 that has a
  * guardian: the handler holds it for the guardian's yes instead
  * (`holdCalendarInviteForGuardian`).
+ *
+ * Since 4460b the decision is card 5's in the core (part `invitations`,
+ * question `gate`); the three things it asks stay on the web, so the core
+ * names each next one until it is done. What would be stored goes into the
+ * consent gate's `payload` here — the core never sees it.
  */
 import { childInviteGoesToGuardian, gateIncomingShare, type GateResult } from "@/app/lib/share-consent";
 import { seriesInvitationOf, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
+import { askDay } from "@/app/lib/day-core";
+
+type GateStep =
+  | { ask: "series"; splitFrom: string | undefined; peerId: string | null }
+  | { ask: "share"; share: Parameters<typeof gateIncomingShare>[0] }
+  | { ask: "guardian"; kind: "calendar"; objectId: string }
+  | { done: { toGuardian: boolean } };
 
 export function decideCalendarInviteGate(args: {
   invite: { eventId: string; organizerDeviceId: string; title: string; blocked?: boolean; splitFrom?: string };
@@ -26,16 +38,13 @@ export function decideCalendarInviteGate(args: {
   inviteRecord: unknown;
 }): { gate: GateResult; seriesInvite: ReceivedInvitation | undefined; toGuardian: boolean } {
   const { invite, peerId, existingInvite, inviteRecord } = args;
-  const seriesInvite = existingInvite ? undefined : seriesInvitationOf(invite.splitFrom, peerId);
-  const gate = gateIncomingShare({
-    kind: "calendar",
-    objectId: invite.eventId,
-    fromDeviceId: invite.organizerDeviceId,
-    peerId,
-    title: invite.blocked ? "" : invite.title,
-    payload: { invite: inviteRecord },
-    seriesPiece: !!seriesInvite,
-  });
-  const toGuardian = gate === "dropped" && !invite.blocked && childInviteGoesToGuardian("calendar", invite.eventId);
-  return { gate, seriesInvite, toGuardian };
+  const facts: { series?: ReceivedInvitation | undefined; gate?: GateResult; guardian?: boolean } = {};
+  for (let round = 0; round < 4; round++) {
+    const s = askDay<GateStep>("invitations", "gate", { invite, peerId, existing: existingInvite, facts });
+    if ("done" in s) return { gate: facts.gate as GateResult, seriesInvite: facts.series, toGuardian: s.done.toGuardian };
+    if (s.ask === "series") facts.series = seriesInvitationOf(s.splitFrom, s.peerId);
+    else if (s.ask === "share") facts.gate = gateIncomingShare({ ...s.share, payload: { invite: inviteRecord } });
+    else facts.guardian = childInviteGoesToGuardian(s.kind, s.objectId);
+  }
+  throw new Error("calendar invite gate: asked again what it was told");
 }

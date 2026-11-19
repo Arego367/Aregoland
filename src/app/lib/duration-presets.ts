@@ -10,38 +10,58 @@
  *   - der Termin-Editor LIEST die Liste (Auswahl-Feld),
  *   - die Kalender-Einstellungen PFLEGEN sie (anlegen/löschen).
  * Vorbild: `reject-templates.ts` (Ablehn-Vorlagen, 4 Menschen Modul 4.40).
+ *
+ * Since 4460b the rules — what is valid, the built-in ones, the own list,
+ * adding and removing, how a duration is written — are card 5's in the core
+ * (part `choices`, `core/src/cards/day/choices.rs`). This file keeps the
+ * store key, its read and write, the JSON reading of the stored text and the
+ * unit words the caller hands in.
  */
 
 import { writeLocal, localKey } from "@/app/lib/local-store";
+import { askDay } from "@/app/lib/day-core";
 const KEY = localKey("aregoland_calendar_duration_presets", {
   stays: "unserved",
   why: "Selbst angelegte Dauer-Vorschläge sind ein Katalog des Menschen, kein Topf trägt sie.",
 });
 
+/** The stored own list as JSON reads it — `undefined` for a text that is none. */
+function stored(): unknown {
+  try {
+    return JSON.parse(localStorage.getItem(KEY) ?? "[]");
+  } catch {
+    return undefined;
+  }
+}
+
 /** Fest eingebaute Vorschläge (Minuten) — nicht löschbar. */
-export const BUILTIN_DURATION_MINUTES = [15, 30, 45, 60, 120];
+export function builtinDurationMinutes(): number[] {
+  return askDay<number[]>("choices", "builtins", {});
+}
+
+/** Ein eingebauter Vorschlag? */
+export function isBuiltinDuration(mins: number): boolean {
+  return askDay<boolean>("choices", "builtin", { mins });
+}
+
+/** Schon vorhanden (eingebaut oder selbst angelegt)? Dann nichts anzulegen. */
+export function isDurationTaken(mins: unknown): boolean {
+  return askDay<boolean>("choices", "taken", { raw: stored(), mins });
+}
 
 /** Gültig ist alles von einer Minute bis zu einem vollen Tag. */
 export function isValidDurationMinutes(mins: unknown): mins is number {
-  return typeof mins === "number" && Number.isFinite(mins) && mins >= 1 && mins <= 1440;
+  return askDay<boolean>("choices", "valid", { mins });
 }
 
 /** Nur die selbst angelegten Vorschläge (ohne die eingebauten). */
 export function loadUserDurationPresets(): number[] {
-  try {
-    const raw: unknown = JSON.parse(localStorage.getItem(KEY) ?? "[]");
-    if (!Array.isArray(raw)) return [];
-    return raw.filter(isValidDurationMinutes).sort((a, b) => a - b);
-  } catch {
-    return [];
-  }
+  return askDay<number[]>("choices", "own", { raw: stored() });
 }
 
 /** Eingebaute + selbst angelegte, aufsteigend und ohne Dopplungen. */
 export function loadDurationPresets(): number[] {
-  return Array.from(new Set([...BUILTIN_DURATION_MINUTES, ...loadUserDurationPresets()])).sort(
-    (a, b) => a - b,
-  );
+  return askDay<number[]>("choices", "all", { raw: stored() });
 }
 
 /**
@@ -49,24 +69,16 @@ export function loadDurationPresets(): number[] {
  * gibt (auch als eingebauten), werden still übergangen.
  */
 export function addDurationPreset(mins: number): void {
-  if (!isValidDurationMinutes(mins)) return;
-  if (BUILTIN_DURATION_MINUTES.includes(mins)) return;
-  const own = loadUserDurationPresets();
-  if (own.includes(mins)) return;
-  writeLocal(KEY, JSON.stringify([...own, mins].sort((a, b) => a - b)));
+  const next = askDay<number[] | null>("choices", "add", { raw: stored(), mins });
+  if (next) writeLocal(KEY, JSON.stringify(next));
 }
 
 /**
- * Entfernt einen eigenen Vorschlag.
- *
- * Eingebaute bleiben dabei von selbst stehen — sie liegen gar nicht im
- * Speicher, sondern kommen bei jedem `loadDurationPresets()` aus
- * `BUILTIN_DURATION_MINUTES` dazu. Ein Löschversuch darauf greift also ins
- * Leere, ohne dass es hier eine Extra-Prüfung braucht (eine solche Prüfung war
- * nachweislich toter Code: die Gegenprobe, sie zu entfernen, änderte nichts).
+ * Entfernt einen eigenen Vorschlag. Eingebaute bleiben von selbst stehen —
+ * sie liegen gar nicht im Speicher.
  */
 export function removeDurationPreset(mins: number): void {
-  writeLocal(KEY, JSON.stringify(loadUserDurationPresets().filter((n) => n !== mins)));
+  writeLocal(KEY, JSON.stringify(askDay<number[]>("choices", "remove", { raw: stored(), mins })));
 }
 
 /**
@@ -75,12 +87,7 @@ export function removeDurationPreset(mins: number): void {
  * Einheiten-Kürzel kommen vom Aufrufer, der `t` schon zur Hand hat.
  */
 export function formatDurationMinutes(mins: number, hourShort: string, minShort: string): string {
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  const parts: string[] = [];
-  if (h > 0) parts.push(`${h} ${hourShort}`);
-  if (m > 0 || h === 0) parts.push(`${m} ${minShort}`);
-  return parts.join(" ");
+  return askDay<string>("choices", "label", { mins, hour: hourShort, min: minShort });
 }
 
 /**
@@ -88,25 +95,21 @@ export function formatDurationMinutes(mins: number, hourShort: string, minShort:
  * appointment's duration field shows in its narrow row (3693, card 5.4).
  */
 export function formatDurationClock(mins: number): string {
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+  return askDay<string>("choices", "clock", { mins });
 }
 
 /**
  * The duration written out („15 Minuten", „1 Stunde", „1 Stunde 30 Minuten") —
  * the same value in the field's list (3693). The two words come from the
- * caller, who has `t` with its number forms at hand.
+ * caller, who has `t` with its number forms at hand; the core names the
+ * pieces.
  */
 export function formatDurationWords(
   mins: number,
   hours: (count: number) => string,
   minutes: (count: number) => string,
 ): string {
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  const parts: string[] = [];
-  if (h > 0) parts.push(hours(h));
-  if (m > 0 || h === 0) parts.push(minutes(m));
-  return parts.join(" ");
+  return askDay<Array<["h" | "m", number]>>("choices", "words", { mins })
+    .map(([unit, n]) => (unit === "h" ? hours(n) : minutes(n)))
+    .join(" ");
 }

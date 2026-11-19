@@ -1,0 +1,11 @@
+--- a/core/src/cards/day/choices.rs
++++ b/core/src/cards/day/choices.rs
+@@ -37,7 +37,7 @@
+ 
+ /// `isValidDurationMinutes`.
+ pub fn valid(mins: Option<&Jv>) -> bool {
+-    matches!(def(mins), Some(Jv::Num(n)) if n.is_finite() && *n >= 1.0 && *n <= 1440.0)
++    matches!(def(mins), Some(Jv::Num(n)) if n.is_finite() && *n >= 1.0 && *n < 1440.0 /* mutant 4460b: a whole day refused */)
+ }
+ 
+ /// One of the built-in ones (`includes`: the same number).

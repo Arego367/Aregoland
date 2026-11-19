@@ -18,11 +18,17 @@
  *
  * The person's own colour row (the quick choice in every form — ONE row for
  * the whole app since 4319) travels to their devices in the value pot
- * `setting_calendar_colors` (`settings-sync.ts`).
+ * `setting_calendar_colors` (`settings-sync.ts`). Since 4460b its rules —
+ * what a row may hold, when a received row is written — are card 0's in the
+ * core (`core/src/cards/app/color_row.rs`, a start-module part: every colour
+ * field reads it from the first screen on). This file keeps the store key,
+ * its read and write, the JSON reading of the stored text, the change event
+ * and the colour math of the paint.
  */
 
 import type { CSSProperties } from "react";
 import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
+import { CoreCard, queryCard } from "@/app/lib/core/app-core";
 import {
   PALETTE_BORDER_CLASS,
   PALETTE_NAME_KEYS,
@@ -250,7 +256,7 @@ export function colorOfToned(rec: { tone?: string; color?: string }): EventColor
   return isFreeColor(rec.color) ? toEventColor(rec.color) : toEventColor(rec.tone);
 }
 
-// ── The person's own colour row// ── The person's own colour row// ── The person's own colour row ──────────────────────────────────────────────
+// ── The person's own colour row ──────────────────────────────────────────────
 
 export const COLOR_ROW_KEY = localKey("aregoland_calendar_color_row", { travels: "pot", pot: "setting_calendar_colors" });
 export const COLOR_ROW_CHANGED_EVENT = "aregoland-calendar-color-row-changed";
@@ -260,17 +266,12 @@ export const COLOR_ROW_SYNC_AT_KEY = localKey("aregoland_app_setting_at_calendar
   why: "Änderungs-Stempel dieses Wert-Topfs; der Wert reist, der Stempel ist Buchhaltung des Verteilers auf diesem Gerät.",
 });
 
+/** A value as the JSON text the core reads (`undefined`: no text). */
+const asText = (v: unknown): string | undefined => (v === undefined ? undefined : JSON.stringify(v));
+
 /** Keep only valid, distinct values; never empty. */
 export function cleanColorRow(raw: unknown): EventColor[] {
-  if (!Array.isArray(raw)) return [...DEFAULT_COLOR_ROW];
-  const out: EventColor[] = [];
-  for (const v of raw) {
-    if (typeof v !== "string") continue;
-    const c: EventColor | null = isPaletteTone(v) ? v : normalizeHex(v);
-    if (c && !out.includes(c)) out.push(c);
-    if (out.length >= 64) break;
-  }
-  return out.length > 0 ? out : [...DEFAULT_COLOR_ROW];
+  return JSON.parse(queryCard<string>(CoreCard.App, { settings: { q: "colorRow", value: asText(raw) } })) as EventColor[];
 }
 
 /** The row as stored on this device — `null`: never changed here. */
@@ -293,7 +294,8 @@ export function saveColorRow(row: readonly EventColor[]): boolean {
 
 /** Receiving side of the pot: the last one set wins (a plain preference). */
 export function internalApplyColorRow(value: unknown): void {
-  if (!Array.isArray(value)) return;
-  const next = cleanColorRow(value);
-  if (JSON.stringify(readColorRowSetting()) !== JSON.stringify(next)) saveColorRow(next);
+  const next = queryCard<string | null>(CoreCard.App, {
+    settings: { q: "colorRowApply", value: asText(value), current: JSON.stringify(readColorRowSetting()) },
+  });
+  if (next !== null) saveColorRow(JSON.parse(next) as EventColor[]);
 }

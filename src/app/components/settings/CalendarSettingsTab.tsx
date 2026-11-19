@@ -36,8 +36,8 @@ import { PALETTE_SOLID_CLASS, toPaletteTone } from "@/app/lib/palette-color";
 import { loadLabels, removeLabel } from "@/app/lib/calendar-labels";
 import type { CalendarLabel } from "@/app/types";
 import {
-  BUILTIN_DURATION_MINUTES, addDurationPreset, formatDurationMinutes,
-  isValidDurationMinutes, loadDurationPresets, loadUserDurationPresets,
+  isBuiltinDuration, isDurationTaken, addDurationPreset, formatDurationMinutes,
+  isValidDurationMinutes, loadDurationPresets,
   removeDurationPreset,
 } from "@/app/lib/duration-presets";
 import {
@@ -157,9 +157,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
     setDurationPresets(loadDurationPresets());
   };
   // Schon vorhanden (eingebaut oder selbst angelegt)? Dann nichts anzulegen.
-  const newDurationTaken =
-    isValidDurationMinutes(newDuration) &&
-    (BUILTIN_DURATION_MINUTES.includes(newDuration) || loadUserDurationPresets().includes(newDuration));
+  const newDurationTaken = isDurationTaken(newDuration);
 
   // Gespeicherte Labels (3693, 0.1.32 „Auswählen und Verwalten getrennt"): the
   // appointment's label field offers them as suggestions, removed is here.
@@ -319,7 +317,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
             <Row label={t('settings.durationPresets')}>
               <div className="divide-y divide-line">
                 {durationPresets.map((mins) => {
-                  const builtin = BUILTIN_DURATION_MINUTES.includes(mins);
+                  const builtin = isBuiltinDuration(mins);
                   return (
                     <div key={mins} className="flex items-center gap-3 min-h-[44px]">
                       <Timer size={16} aria-hidden="true" className="shrink-0 text-fg-muted" />

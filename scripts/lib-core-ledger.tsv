@@ -32,7 +32,6 @@ src/app/lib/calendar-bar-date.ts	VIEW	0	screens: date labels
 src/app/lib/calendar-pill-layout.ts	VIEW	0	screens: pill layout from measured pixels (canvas text width)
 src/app/lib/calendar-feed-moved.ts	GLUE	0	platform: one-time notice flag
 src/app/lib/calendar-former-stores.ts	GLUE	0	platform: drop old keys
-src/app/lib/calendar-invite-gate.ts	LOGIC	25	to move: consent decision for incoming calendar invite
 src/app/lib/calendar-invite-when.ts	VIEW	0	screens: when-line; end-time rule maybe duplicated (class unsure)
 src/app/lib/calendar-keys.ts	GLUE	0	platform: key declarations
 src/app/lib/calendar-share.ts	ADAPTER	0	hands on: delegates to calendar-invitations answer
@@ -86,13 +85,11 @@ src/app/lib/device-last-seen.ts	GLUE	0	platform: local last-seen store
 src/app/lib/diary-format.ts	VIEW	0	screens: format toolbar insert
 src/app/lib/donation.ts	VIEW	0	screens: constants
 src/app/lib/drafts.ts	GLUE	0	platform: draft storage with age prune
-src/app/lib/duration-presets.ts	MIXED	40	to move: duration preset validation, add/remove, builtins
 src/app/lib/e2ee-worker.ts	GLUE	0	platform: WebRTC frame crypto worker
 src/app/lib/early-events.ts	GLUE	0	platform: early event buffer
 src/app/lib/edition-version.ts	GLUE	0	platform: UA/edition info
 src/app/lib/emoji-keywords-de.ts	VIEW	0	screens: word list
 src/app/lib/eudi-sandbox.ts	GLUE	0	platform: EUDI network round trip
-src/app/lib/event-colors.ts	MIXED	15	to move: colour math (view) + synced colour-row validation
 src/app/lib/family-card.ts	GLUE	0	platform: send family card
 src/app/lib/file-chunk-store.ts	MIXED	40	to move: incoming file plausibility/size caps; IDB chunks
 src/app/lib/file-order-fetch.ts	GLUE	0	platform: byte-mesh fetch rounds (event/timer wiring); who may deliver is the core's mayIDeliver, the bytes are checked against the order's size+hash

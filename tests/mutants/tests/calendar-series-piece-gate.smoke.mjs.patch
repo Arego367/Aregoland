@@ -1,11 +1,13 @@
---- a/src/app/lib/calendar-invite-gate.ts
-+++ b/src/app/lib/calendar-invite-gate.ts
-@@ -27,7 +27,7 @@
- }): { gate: GateResult; seriesInvite: ReceivedInvitation | undefined; toGuardian: boolean } {
-   const { invite, peerId, existingInvite, inviteRecord } = args;
-   const seriesInvite = existingInvite ? undefined : seriesInvitationOf(invite.splitFrom, peerId);
--  const gate = gateIncomingShare({
-+  const gate: GateResult = seriesInvite ? "apply" : gateIncomingShare({
-     kind: "calendar",
-     objectId: invite.eventId,
-     fromDeviceId: invite.organizerDeviceId,
+--- a/core/src/cards/day/invitations.rs
++++ b/core/src/cards/day/invitations.rs
+@@ -1094,6 +1094,10 @@
+         }
+     };
+     let blocked = truthy(get(invite, "blocked")?);
++    // mutant 4460b: a series piece goes in past the consent gate (3005t)
++    if series {
++        return Ok(obj(vec![("done", obj(vec![("toGuardian", Jv::Bool(false))]))]));
++    }
+     let Some(gate) = fact("gate")? else {
+         let title = if blocked { Jv::s("") } else { or_undef(get(invite, "title")?.cloned()) };
+         let share = obj(vec![

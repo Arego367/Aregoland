@@ -1028,6 +1028,7 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "targets" => Some(targets(a)?),
         "uninvited" => Some(uninvited(a)?),
         "message" => Some(message(a)?),
+        "gate" => Some(gate(a)?),
         other => return Err(CoreError::Format(format!("day invitations question: unknown variant `{other}`"))),
     })
 }
@@ -1049,4 +1050,73 @@ pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "cancel" => Some(cancel(cx, g("eventId"), g("origin"), g("at"))?),
         other => return Err(CoreError::Format(format!("day invitations action: unknown variant `{other}`"))),
     })
+}
+
+// ── the gate of an incoming invitation (4460b) ─────────────────────────────
+
+/// `gate` — the consent decision for an incoming `calendar_invite` (3005u,
+/// 3195f, 4175), moved from `src/app/lib/calendar-invite-gate.ts` (4460b).
+/// The three things it asks live on the web (`seriesInvitationOf`, the
+/// consent gate `gateIncomingShare`, `childInviteGoesToGuardian`), so the
+/// call is a dialogue: each answer names the next thing to ask
+/// (`{"ask": "series", splitFrom, peerId}`, `{"ask": "share", share}`,
+/// `{"ask": "guardian", kind, objectId}`) until it ends with `{"done":
+/// {toGuardian}}`. What was answered comes back in `facts` (`series`,
+/// `gate`, `guardian` — the answers as they were).
+///
+/// * A split piece's series is looked up only for an invitation not stored
+///   yet — a stored one is answered as it is, never as a series piece.
+/// * The consent gate gets the invitation's event and organizer, the line's
+///   peer, the title (blank for a blocked invitation, the shield's) and
+///   whether a taken-up series carries it; `payload` is a place the adapter
+///   fills with what would be stored.
+/// * The guardian is asked only for an invitation the gate dropped that is
+///   not blocked (4175); otherwise it does not go to the guardian.
+fn gate(a: &Jv) -> R<Jv> {
+    let invite = arg(a, "invite");
+    let peer = || or_undef(arg(a, "peerId").cloned());
+    let facts = arg(a, "facts");
+    let fact = |k: &str| -> R<Option<&Jv>> {
+        Ok(match def(facts) {
+            Some(Jv::Obj(o)) if o.contains(k) => Some(o.get(k).unwrap_or(&Jv::Null)),
+            _ => None,
+        })
+    };
+    let series = if truthy(arg(a, "existing")) {
+        false
+    } else {
+        match fact("series")? {
+            Some(v) => truthy(Some(v)),
+            None => {
+                let split_from = or_undef(get(invite, "splitFrom")?.cloned());
+                return Ok(obj(vec![("ask", Jv::s("series")), ("splitFrom", split_from), ("peerId", peer())]));
+            }
+        }
+    };
+    let blocked = truthy(get(invite, "blocked")?);
+    let Some(gate) = fact("gate")? else {
+        let title = if blocked { Jv::s("") } else { or_undef(get(invite, "title")?.cloned()) };
+        let share = obj(vec![
+            ("kind", Jv::s("calendar")),
+            ("objectId", or_undef(get(invite, "eventId")?.cloned())),
+            ("fromDeviceId", or_undef(get(invite, "organizerDeviceId")?.cloned())),
+            ("peerId", peer()),
+            ("title", title),
+            ("payload", Jv::Null),
+            ("seriesPiece", Jv::Bool(series)),
+        ]);
+        return Ok(obj(vec![("ask", Jv::s("share")), ("share", share)]));
+    };
+    let to_guardian = if !gate.is_str("dropped") || blocked {
+        Jv::Bool(false)
+    } else {
+        match fact("guardian")? {
+            Some(v) => v.clone(),
+            None => {
+                let object_id = or_undef(get(invite, "eventId")?.cloned());
+                return Ok(obj(vec![("ask", Jv::s("guardian")), ("kind", Jv::s("calendar")), ("objectId", object_id)]));
+            }
+        }
+    };
+    Ok(obj(vec![("done", obj(vec![("toGuardian", to_guardian)]))]))
 }

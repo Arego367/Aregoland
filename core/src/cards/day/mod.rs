@@ -52,6 +52,10 @@
 //! subscriptions (5.31); part `widget` ([`widget`]): the home screen widgets'
 //! days and month grids (5.56).
 //!
+//! Since 4460b part `choices` ([`choices`]): an appointment's duration
+//! choices — the built-in and own durations and how a duration is written
+//! (5.4); and in part `invitations` the gate of an incoming invitation (5.6).
+//!
 //! Questions and actions alike: `{"<part>": {"q": "<name>", "args": "<JSON
 //! text>"}}`. The arguments cross as ONE text and the answer is one text
 //! `{"v": …}` (`src/app/lib/day-core.ts`): `undefined` is the marker
@@ -78,6 +82,7 @@ use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 pub mod absence;
 pub mod birthdays;
 pub mod blocks;
+pub mod choices;
 pub mod bookings;
 pub mod events;
 pub mod frame;
@@ -129,6 +134,7 @@ pub enum Part {
     Birthdays,
     Subs,
     Widget,
+    Choices,
 }
 
 impl Part {
@@ -158,6 +164,7 @@ impl Part {
             "birthdays" => Part::Birthdays,
             "subs" => Part::Subs,
             "widget" => Part::Widget,
+            "choices" => Part::Choices,
             _ => return None,
         })
     }
@@ -188,6 +195,7 @@ impl Part {
             Part::Birthdays => "birthdays",
             Part::Subs => "subs",
             Part::Widget => "widget",
+            Part::Choices => "choices",
         }
     }
 }
@@ -366,6 +374,9 @@ fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
     }
     if part == Part::Widget {
         return widget::query(cx, q, a);
+    }
+    if part == Part::Choices {
+        return choices::query(q, a);
     }
     if part == Part::Sync {
         return sync::call(cx, q, a);
