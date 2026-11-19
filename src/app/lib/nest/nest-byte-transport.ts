@@ -208,12 +208,23 @@ export function normalizeNestEndpointUrl(raw: string): string | null {
  * ist NICHT betroffen: eine Seite, die nicht über `https` geladen wurde,
  * beschränkt gemischte Inhalte nicht. Dort war der Grund die fehlende
  * CORS-Vorabfrage am Nest — und die ist am Gerät repariert.
+ *
+ * 4937al: a loopback address (`localhost`, `127.0.0.1`, `::1`,
+ * `*.localhost`) is trusted by the browser and no mixed content — the same
+ * exception `addressBlockedHere` (nest-auth.ts) makes before the fetch. Until
+ * then this check said „blocked" for `http://127.0.0.1:8765` while the fetch
+ * did go out: the card named a reason that was not the reason. (Not the
+ * whole `addressBlockedHere`: its Tauri exception assumes a non-https page,
+ * and the test app loads an https one.)
  */
 export function nestUrlBlockedByPage(url: string): boolean {
   if (typeof window === "undefined") return false;
   if (window.location.protocol !== "https:") return false;
   try {
-    return new URL(url).protocol === "http:";
+    const u = new URL(url);
+    if (u.protocol !== "http:") return false;
+    const host = u.hostname.replace(/^\[|\]$/g, "");
+    return !(host === "localhost" || host === "127.0.0.1" || host === "::1" || host.endsWith(".localhost"));
   } catch {
     return false;
   }
