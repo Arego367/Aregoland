@@ -26127,6 +26127,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.eudi-wallet",
+            "st": "reihe"
+          },
+          {
             "id": "connection.app-settings",
             "st": "reihe"
           },
@@ -26838,6 +26842,10 @@
           },
           {
             "id": "connection.fsk-level",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.eudi-wallet",
             "st": "reihe"
           },
           {
@@ -27579,6 +27587,10 @@
           },
           {
             "id": "connection.fsk-level",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.eudi-wallet",
             "st": "reihe"
           },
           {
@@ -28298,6 +28310,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.eudi-wallet",
+            "st": "reihe"
+          },
+          {
             "id": "connection.app-settings",
             "st": "reihe"
           },
@@ -28996,6 +29012,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.eudi-wallet",
+            "st": "reihe"
+          },
+          {
             "id": "connection.app-settings",
             "st": "reihe"
           },
@@ -29464,6 +29484,7 @@
           "connection.account",
           "connection.line-proof",
           "connection.fsk-level",
+          "connection.eudi-wallet",
           "connection.app-settings",
           "connection.security-settings",
           "connection.wake-stranger",
@@ -29605,6 +29626,7 @@
           "connection.account",
           "connection.line-proof",
           "connection.fsk-level",
+          "connection.eudi-wallet",
           "connection.app-settings",
           "connection.security-settings",
           "connection.wake-stranger",
@@ -29746,6 +29768,7 @@
           "connection.account",
           "connection.line-proof",
           "connection.fsk-level",
+          "connection.eudi-wallet",
           "connection.app-settings",
           "connection.security-settings",
           "connection.wake-stranger",
@@ -29898,6 +29921,7 @@
           "connection.account",
           "connection.line-proof",
           "connection.fsk-level",
+          "connection.eudi-wallet",
           "connection.app-settings",
           "connection.security-settings",
           "connection.wake-stranger",
@@ -30060,6 +30084,7 @@
           "connection.account",
           "connection.line-proof",
           "connection.fsk-level",
+          "connection.eudi-wallet",
           "connection.app-settings",
           "connection.security-settings",
           "connection.wake-self",
@@ -31667,6 +31692,19 @@
         "levels",
         "choose",
         "kept"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.eudi-wallet",
+      "needs": [],
+      "sections": [
+        "2.4.13c"
+      ],
+      "steps": [
+        "ready",
+        "start",
+        "pending"
       ]
     },
     {
