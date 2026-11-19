@@ -99,6 +99,7 @@ pub mod family;
 pub mod history;
 pub mod link;
 pub mod history_restore;
+pub mod house_rows;
 pub mod js;
 pub mod marks;
 pub mod menschen;
@@ -200,6 +201,7 @@ pub enum PeopleQuery {
     Visibility(visibility::Query),
     Link(link::Query),
     Pairing(pairing::Query),
+    HouseRows(house_rows::Query),
 }
 
 impl ViewModel for People {
@@ -250,6 +252,7 @@ impl ViewModel for People {
             PeopleQuery::Visibility(q) => visibility::query(cx, q),
             PeopleQuery::Link(q) => link::query(cx, q),
             PeopleQuery::Pairing(q) => pairing::query(q),
+            PeopleQuery::HouseRows(q) => house_rows::query(cx, q),
         }
     }
 
@@ -738,6 +741,7 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("visibility", o) => PeopleQuery::Visibility(visibility::query_of(o, &mut m)?),
         ("link", o) => PeopleQuery::Link(link::query_of(o, &mut m)?),
         ("pairing", o) => PeopleQuery::Pairing(pairing::query_of(o, &mut m)?),
+        ("houseRows", o) => PeopleQuery::HouseRows(house_rows::query_of(o, &mut m)?),
         ("added", o) => PeopleQuery::Added(added::query_of(o, &mut m)?),
         ("absence", o) => PeopleQuery::Absence(absence::query_of(o, &mut m)?),
         ("ownName", o) => PeopleQuery::OwnName(own_name::query_of(o, &mut m)?),

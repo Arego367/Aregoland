@@ -247,7 +247,7 @@ fn write_groups(cx: &Context, all: &Jv) {
 // ── room settings ───────────────────────────────────────────────────────────
 
 /// `loadAllFloating()`: through the shelf; broken text and `null` are `{}`.
-fn rooms(cx: &Context) -> Jv {
+pub(super) fn rooms(cx: &Context) -> Jv {
     match js::read(cx, &keys::AREGOLAND_ROOM_FLOATING).filter(|r| !r.is_empty()).and_then(|r| js::parse_stored(&r)) {
         None | Some(Jv::Null) => obj(&[]),
         Some(v) => v,
@@ -267,7 +267,7 @@ fn default_room() -> Jv {
 }
 
 /// `getRoomFloatingSettings(id)` over the stored map.
-fn room_of(all: &Jv, id: &str) -> Result<Jv, CoreError> {
+pub(super) fn room_of(all: &Jv, id: &str) -> Result<Jv, CoreError> {
     let stored = js::index(Some(all), id)?;
     let proto = proto_hit(all, id);
     let Some(stored) = stored.filter(|s| s.truthy()) else {

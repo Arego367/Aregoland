@@ -1,0 +1,1066 @@
+{
+  "about": "the house rows of the Menschen list and the hidden call buttons (card 4, 1021h/1021i/873u/2943ae; cover 4458 piece ab)",
+  "scenarios": [
+    {
+      "name": "rows",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "aregoland_fsk",
+          "now": 1792584000000,
+          "op": "raw",
+          "ret": null,
+          "value": "{\"verified\":true,\"level\":12}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "aregoland_spaces",
+          "now": 1792584060000,
+          "op": "raw",
+          "ret": null,
+          "value": "[{\"id\":\"S1\",\"name\":\"Garten\",\"color\":\"#22aa66\",\"channels\":[{\"id\":\"c1\",\"unreadCount\":2},{\"id\":\"c2\"}],\"rooms\":[{\"channels\":[{\"id\":\"r1\",\"unreadCount\":3}]}],\"members\":[{\"deviceId\":\"m1\"},{\"deviceId\":\"\"},{\"deviceId\":\"m2\"}]},{\"id\":\"S2\",\"name\":\"Verborgen\",\"channels\":[{\"id\":\"d1\",\"unreadCount\":5}]},{\"id\":\"S3\",\"name\":\"Stumm\",\"channels\":[{\"id\":\"e1\",\"unreadCount\":4}],\"members\":[]},{\"id\":\"S4\",\"name\":\"Alt\",\"subrooms\":[{\"channels\":[{\"id\":\"f1\",\"lastMessageTime\":\"2026-10-21T12:05:00.000Z\"}]}]},{\"id\":\"S5\",\"name\":\"Ab 18\",\"fsk\":18,\"visibility\":\"public\",\"channels\":[{\"id\":\"g1\",\"unreadCount\":1}],\"members\":[{\"deviceId\":\"zz\"}]},{\"id\":\"S6\",\"name\":\"Leer\",\"channels\":[]},null,{\"id\":7,\"name\":\"kaputt\"},{\"id\":\"S8\",\"name\":\"Zimmer\",\"rooms\":[{\"channels\":[{\"id\":\"h1\"}]},{}],\"subrooms\":[{\"channels\":[{\"id\":\"never\"}]}]}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "aregoland_space_chats",
+          "now": 1792584120000,
+          "op": "raw",
+          "ret": null,
+          "value": "{\"c1\":[{\"id\":\"a\",\"channelId\":\"c1\",\"authorName\":\"Anna\",\"text\":\"t a\",\"timestamp\":\"2026-10-21T12:01:00.000Z\"},{\"id\":\"b\",\"channelId\":\"c1\",\"authorName\":\"Anna\",\"text\":\"t b\",\"timestamp\":\"2026-10-21T12:03:00.000Z\",\"type\":\"image\"}],\"c2\":[{\"id\":\"c\",\"channelId\":\"c2\",\"authorName\":\"Anna\",\"text\":\"t c\",\"timestamp\":\"2026-10-21T12:03:00.000Z\",\"type\":\"audio\"},{\"id\":\"d\",\"channelId\":\"c2\",\"authorName\":\"Anna\",\"text\":\"t d\",\"timestamp\":\"kaputt\"}],\"r1\":[{\"id\":\"e\",\"channelId\":\"r1\",\"authorName\":\"Anna\",\"text\":\"t e\",\"timestamp\":\"2026-10-21T12:02:00.000Z\",\"type\":\"file\"}],\"d1\":[{\"id\":\"f\",\"channelId\":\"d1\",\"authorName\":\"Anna\",\"text\":\"t f\",\"timestamp\":\"2026-10-21T12:09:00.000Z\"}],\"e1\":[{\"id\":\"g\",\"channelId\":\"e1\",\"authorName\":\"\",\"timestamp\":\"2026-10-21T12:04:00.000Z\"}],\"f1\":[{\"id\":\"h\",\"channelId\":\"f1\",\"authorName\":\"Anna\",\"text\":\"t h\",\"timestamp\":\"2026-10-21\"}],\"g1\":[{\"id\":\"i\",\"channelId\":\"g1\",\"authorName\":\"Anna\",\"text\":\"t i\",\"timestamp\":\"2026-10-21T12:10:00.000Z\"}],\"h1\":[{\"id\":\"k\",\"channelId\":\"h1\",\"authorName\":\"Anna\",\"text\":7,\"timestamp\":\"2026-10-21T12:06:00.000Z\"},{\"id\":\"l\",\"channelId\":\"h1\",\"authorName\":\"Ben\",\"text\":\"t l\",\"timestamp\":\"2026-10-21T12:06:00.000Z\"}],\"never\":[{\"id\":\"n\",\"channelId\":\"never\",\"authorName\":\"Anna\",\"text\":\"t n\",\"timestamp\":\"2026-10-21T13:39:00.000Z\"}]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "in": {
+            "fails": [
+              false,
+              false,
+              false,
+              false,
+              true,
+              false,
+              null,
+              null,
+              false
+            ],
+            "level": 12,
+            "textColor": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "unseen": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              null,
+              null,
+              0
+            ],
+            "words": {
+              "file": "Fallback name",
+              "image": "Image",
+              "voice": "Voice"
+            }
+          },
+          "now": 1792584180000,
+          "op": "rows",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "S1",
+          "in": {
+            "fails": [
+              false,
+              false,
+              false,
+              false,
+              true,
+              false,
+              null,
+              null,
+              false
+            ],
+            "level": 12,
+            "textColor": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "unseen": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              null,
+              null,
+              0
+            ],
+            "words": {
+              "file": "Fallback name",
+              "image": "Image",
+              "voice": "Voice"
+            }
+          },
+          "now": 1792584240000,
+          "op": "set",
+          "patch": "{\"showInMenschen\":true}",
+          "ret": "{\"showInMenschen\":true,\"notifications\":\"mentions\",\"hideCallButtons\":false,\"modeChosen\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "S3",
+          "in": {
+            "fails": [
+              false,
+              false,
+              false,
+              false,
+              true,
+              false,
+              null,
+              null,
+              false
+            ],
+            "level": 12,
+            "textColor": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "unseen": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              null,
+              null,
+              0
+            ],
+            "words": {
+              "file": "Fallback name",
+              "image": "Image",
+              "voice": "Voice"
+            }
+          },
+          "now": 1792584300000,
+          "op": "set",
+          "patch": "{\"showInMenschen\":true}",
+          "ret": "{\"showInMenschen\":true,\"notifications\":\"mentions\",\"hideCallButtons\":false,\"modeChosen\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "S4",
+          "in": {
+            "fails": [
+              false,
+              false,
+              false,
+              false,
+              true,
+              false,
+              null,
+              null,
+              false
+            ],
+            "level": 12,
+            "textColor": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "unseen": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              null,
+              null,
+              0
+            ],
+            "words": {
+              "file": "Fallback name",
+              "image": "Image",
+              "voice": "Voice"
+            }
+          },
+          "now": 1792584360000,
+          "op": "set",
+          "patch": "{\"showInMenschen\":true}",
+          "ret": "{\"showInMenschen\":true,\"notifications\":\"mentions\",\"hideCallButtons\":false,\"modeChosen\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "S5",
+          "in": {
+            "fails": [
+              false,
+              false,
+              false,
+              false,
+              true,
+              false,
+              null,
+              null,
+              false
+            ],
+            "level": 12,
+            "textColor": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "unseen": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              null,
+              null,
+              0
+            ],
+            "words": {
+              "file": "Fallback name",
+              "image": "Image",
+              "voice": "Voice"
+            }
+          },
+          "now": 1792584420000,
+          "op": "set",
+          "patch": "{\"showInMenschen\":true}",
+          "ret": "{\"showInMenschen\":true,\"notifications\":\"mentions\",\"hideCallButtons\":false,\"modeChosen\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "S6",
+          "in": {
+            "fails": [
+              false,
+              false,
+              false,
+              false,
+              true,
+              false,
+              null,
+              null,
+              false
+            ],
+            "level": 12,
+            "textColor": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "unseen": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              null,
+              null,
+              0
+            ],
+            "words": {
+              "file": "Fallback name",
+              "image": "Image",
+              "voice": "Voice"
+            }
+          },
+          "now": 1792584480000,
+          "op": "set",
+          "patch": "{\"showInMenschen\":true}",
+          "ret": "{\"showInMenschen\":true,\"notifications\":\"mentions\",\"hideCallButtons\":false,\"modeChosen\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "S8",
+          "in": {
+            "fails": [
+              false,
+              false,
+              false,
+              false,
+              true,
+              false,
+              null,
+              null,
+              false
+            ],
+            "level": 12,
+            "textColor": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "unseen": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              null,
+              null,
+              0
+            ],
+            "words": {
+              "file": "Fallback name",
+              "image": "Image",
+              "voice": "Voice"
+            }
+          },
+          "now": 1792584540000,
+          "op": "set",
+          "patch": "{\"showInMenschen\":true}",
+          "ret": "{\"showInMenschen\":true,\"notifications\":\"mentions\",\"hideCallButtons\":false,\"modeChosen\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "S3",
+          "in": {
+            "fails": [
+              false,
+              false,
+              false,
+              false,
+              true,
+              false,
+              null,
+              null,
+              false
+            ],
+            "level": 12,
+            "textColor": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "unseen": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              null,
+              null,
+              0
+            ],
+            "words": {
+              "file": "Fallback name",
+              "image": "Image",
+              "voice": "Voice"
+            }
+          },
+          "now": 1792584600000,
+          "op": "set",
+          "patch": "{\"notifications\":\"muted\"}",
+          "ret": "{\"showInMenschen\":true,\"notifications\":\"muted\",\"hideCallButtons\":false,\"modeChosen\":true}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "channel": "f1",
+          "events": [],
+          "in": {
+            "fails": [
+              false,
+              false,
+              false,
+              false,
+              true,
+              false,
+              null,
+              null,
+              false
+            ],
+            "level": 12,
+            "textColor": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "unseen": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              null,
+              null,
+              0
+            ],
+            "words": {
+              "file": "Fallback name",
+              "image": "Image",
+              "voice": "Voice"
+            }
+          },
+          "now": 1792584660000,
+          "op": "read",
+          "ret": null,
+          "upTo": "2026-10-21T12:01:00.000Z"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "channel": "h1",
+          "events": [],
+          "in": {
+            "fails": [
+              false,
+              false,
+              false,
+              false,
+              true,
+              false,
+              null,
+              null,
+              false
+            ],
+            "level": 12,
+            "textColor": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "unseen": [
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              null,
+              null,
+              0
+            ],
+            "words": {
+              "file": "Fallback name",
+              "image": "Image",
+              "voice": "Voice"
+            }
+          },
+          "now": 1792584720000,
+          "op": "read",
+          "ret": null,
+          "upTo": "2026-10-21T12:01:00.000Z"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "S1",
+          "in": {
+            "fails": [
+              false,
+              false,
+              false,
+              false,
+              true,
+              false,
+              null,
+              null,
+              false
+            ],
+            "level": 12,
+            "textColor": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "unseen": [
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              null,
+              null,
+              0
+            ],
+            "words": {
+              "file": "Fallback name",
+              "image": "Image",
+              "voice": "Voice"
+            }
+          },
+          "now": 1792584780000,
+          "op": "set",
+          "patch": "{\"hideCallButtons\":true}",
+          "ret": "{\"showInMenschen\":true,\"notifications\":\"mentions\",\"hideCallButtons\":true,\"modeChosen\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "S3",
+          "in": {
+            "fails": [
+              false,
+              false,
+              false,
+              false,
+              true,
+              false,
+              null,
+              null,
+              false
+            ],
+            "level": 12,
+            "textColor": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "unseen": [
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              null,
+              null,
+              0
+            ],
+            "words": {
+              "file": "Fallback name",
+              "image": "Image",
+              "voice": "Voice"
+            }
+          },
+          "now": 1792584840000,
+          "op": "set",
+          "patch": "{\"hideCallButtons\":true}",
+          "ret": "{\"showInMenschen\":true,\"notifications\":\"muted\",\"hideCallButtons\":true,\"modeChosen\":true}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "S5",
+          "in": {
+            "fails": [
+              false,
+              false,
+              false,
+              false,
+              true,
+              false,
+              null,
+              null,
+              false
+            ],
+            "level": 12,
+            "textColor": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "unseen": [
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              null,
+              null,
+              0
+            ],
+            "words": {
+              "file": "Fallback name",
+              "image": "Image",
+              "voice": "Voice"
+            }
+          },
+          "now": 1792584900000,
+          "op": "set",
+          "patch": "{\"hideCallButtons\":true}",
+          "ret": "{\"showInMenschen\":true,\"notifications\":\"mentions\",\"hideCallButtons\":true,\"modeChosen\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "in": {
+            "fails": [
+              false,
+              false,
+              false,
+              false,
+              true,
+              false,
+              null,
+              null,
+              false
+            ],
+            "level": 12,
+            "textColor": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "unseen": [
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              null,
+              null,
+              0
+            ],
+            "words": {
+              "file": "Fallback name",
+              "image": "Image",
+              "voice": "Voice"
+            }
+          },
+          "now": 1792584960000,
+          "op": "rows",
+          "ret": "[{\"id\":\"S1\",\"kind\":\"room\",\"avatar\":\"\",\"name\":\"Garten\",\"unreadCount\":5,\"missedCallCount\":0,\"lastCallAt\":0,\"lastActivity\":{\"type\":\"message\",\"timestamp\":1792584180000,\"preview\":\"📷 Image\"},\"roomId\":\"S1\",\"roomChannelId\":\"c1\",\"roomColor\":\"#22aa66\"},{\"id\":\"S3\",\"kind\":\"room\",\"avatar\":\"\",\"name\":\"Stumm\",\"unreadCount\":0,\"missedCallCount\":0,\"lastCallAt\":0,\"lastActivity\":{\"type\":\"message\",\"timestamp\":1792584240000,\"preview\":\"\"},\"roomId\":\"S3\",\"roomChannelId\":\"e1\"},{\"id\":\"S4\",\"kind\":\"room\",\"avatar\":\"\",\"name\":\"Alt\",\"unreadCount\":1,\"missedCallCount\":0,\"lastCallAt\":0,\"lastActivity\":{\"type\":\"message\",\"timestamp\":1792540800000,\"preview\":\"Anna: t h\"},\"roomId\":\"S4\",\"roomChannelId\":\"f1\"},{\"id\":\"S6\",\"kind\":\"room\",\"avatar\":\"\",\"name\":\"Leer\",\"unreadCount\":0,\"missedCallCount\":0,\"lastCallAt\":0,\"roomId\":\"S6\"},{\"id\":\"S8\",\"kind\":\"room\",\"avatar\":\"\",\"name\":\"Zimmer\",\"unreadCount\":0,\"missedCallCount\":0,\"lastCallAt\":0,\"lastActivity\":{\"type\":\"message\",\"timestamp\":1792584360000,\"preview\":\"Anna: 7\"},\"roomId\":\"S8\",\"roomChannelId\":\"h1\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585020000,
+          "op": "hidden",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "aregoland_fsk",
+          "now": 1792585080000,
+          "op": "raw",
+          "ret": null,
+          "value": "{\"verified\":true,\"level\":18}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "in": {
+            "fails": [
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              null,
+              null,
+              false
+            ],
+            "level": 18,
+            "textColor": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "unseen": [
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              null,
+              null,
+              0
+            ],
+            "words": {
+              "file": "Fallback name",
+              "image": "Image",
+              "voice": "Voice"
+            }
+          },
+          "now": 1792585140000,
+          "op": "rows",
+          "ret": "[{\"id\":\"S1\",\"kind\":\"room\",\"avatar\":\"\",\"name\":\"Garten\",\"unreadCount\":5,\"missedCallCount\":0,\"lastCallAt\":0,\"lastActivity\":{\"type\":\"message\",\"timestamp\":1792584180000,\"preview\":\"📷 Image\"},\"roomId\":\"S1\",\"roomChannelId\":\"c1\",\"roomColor\":\"#22aa66\"},{\"id\":\"S3\",\"kind\":\"room\",\"avatar\":\"\",\"name\":\"Stumm\",\"unreadCount\":0,\"missedCallCount\":0,\"lastCallAt\":0,\"lastActivity\":{\"type\":\"message\",\"timestamp\":1792584240000,\"preview\":\"\"},\"roomId\":\"S3\",\"roomChannelId\":\"e1\"},{\"id\":\"S4\",\"kind\":\"room\",\"avatar\":\"\",\"name\":\"Alt\",\"unreadCount\":1,\"missedCallCount\":0,\"lastCallAt\":0,\"lastActivity\":{\"type\":\"message\",\"timestamp\":1792540800000,\"preview\":\"Anna: t h\"},\"roomId\":\"S4\",\"roomChannelId\":\"f1\"},{\"id\":\"S5\",\"kind\":\"room\",\"avatar\":\"\",\"name\":\"Ab 18\",\"unreadCount\":1,\"missedCallCount\":0,\"lastCallAt\":0,\"lastActivity\":{\"type\":\"message\",\"timestamp\":1792584600000,\"preview\":\"Anna: t i\"},\"roomId\":\"S5\",\"roomChannelId\":\"g1\"},{\"id\":\"S6\",\"kind\":\"room\",\"avatar\":\"\",\"name\":\"Leer\",\"unreadCount\":0,\"missedCallCount\":0,\"lastCallAt\":0,\"roomId\":\"S6\"},{\"id\":\"S8\",\"kind\":\"room\",\"avatar\":\"\",\"name\":\"Zimmer\",\"unreadCount\":0,\"missedCallCount\":0,\"lastCallAt\":0,\"lastActivity\":{\"type\":\"message\",\"timestamp\":1792584360000,\"preview\":\"Anna: 7\"},\"roomId\":\"S8\",\"roomChannelId\":\"h1\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "aregoland_space_chats",
+          "now": 1792585200000,
+          "op": "raw",
+          "ret": null,
+          "value": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "in": {
+            "fails": [
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              null,
+              null,
+              false
+            ],
+            "level": 18,
+            "textColor": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "unseen": [
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              null,
+              null,
+              0
+            ],
+            "words": {
+              "file": "Fallback name",
+              "image": "Image",
+              "voice": "Voice"
+            }
+          },
+          "now": 1792585260000,
+          "op": "rows",
+          "ret": "[{\"id\":\"S1\",\"kind\":\"room\",\"avatar\":\"\",\"name\":\"Garten\",\"unreadCount\":5,\"missedCallCount\":0,\"lastCallAt\":0,\"roomId\":\"S1\",\"roomColor\":\"#22aa66\"},{\"id\":\"S3\",\"kind\":\"room\",\"avatar\":\"\",\"name\":\"Stumm\",\"unreadCount\":0,\"missedCallCount\":0,\"lastCallAt\":0,\"roomId\":\"S3\"},{\"id\":\"S4\",\"kind\":\"room\",\"avatar\":\"\",\"name\":\"Alt\",\"unreadCount\":1,\"missedCallCount\":0,\"lastCallAt\":0,\"roomId\":\"S4\"},{\"id\":\"S5\",\"kind\":\"room\",\"avatar\":\"\",\"name\":\"Ab 18\",\"unreadCount\":1,\"missedCallCount\":0,\"lastCallAt\":0,\"roomId\":\"S5\"},{\"id\":\"S6\",\"kind\":\"room\",\"avatar\":\"\",\"name\":\"Leer\",\"unreadCount\":0,\"missedCallCount\":0,\"lastCallAt\":0,\"roomId\":\"S6\"},{\"id\":\"S8\",\"kind\":\"room\",\"avatar\":\"\",\"name\":\"Zimmer\",\"unreadCount\":0,\"missedCallCount\":0,\"lastCallAt\":0,\"roomId\":\"S8\"}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "aregoland_spaces",
+          "now": 1792585320000,
+          "op": "raw",
+          "ret": null,
+          "value": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "in": {
+            "fails": [],
+            "level": 18,
+            "textColor": [],
+            "unseen": [],
+            "words": {
+              "file": "Fallback name",
+              "image": "Image",
+              "voice": "Voice"
+            }
+          },
+          "now": 1792585380000,
+          "op": "rows",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "in": {
+            "fails": [],
+            "level": 18,
+            "textColor": [],
+            "unseen": [],
+            "words": {
+              "file": "Fallback name",
+              "image": "Image",
+              "voice": "Voice"
+            }
+          },
+          "now": 1792585440000,
+          "op": "hidden",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "aregoland_spaces",
+          "now": 1792585500000,
+          "op": "raw",
+          "ret": null,
+          "value": "{\"x\":1}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "in": {
+            "fails": [],
+            "level": 18,
+            "textColor": [],
+            "unseen": [],
+            "words": {
+              "file": "Fallback name",
+              "image": "Image",
+              "voice": "Voice"
+            }
+          },
+          "now": 1792585560000,
+          "op": "rows",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585620000,
+          "op": "hidden",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "aregoland_spaces",
+          "now": 1792585680000,
+          "op": "raw",
+          "ret": null,
+          "value": "[{\"id\":\"S1\",\"members\":[{\"deviceId\":\"m1\"},{\"deviceId\":\"m1\"},{}]},{\"id\":\"S3\",\"members\":[{\"deviceId\":\"m3\"}]},{\"id\":\"S9\",\"members\":[{\"deviceId\":\"m9\"}]}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "in": {
+            "fails": [
+              false,
+              false,
+              false
+            ],
+            "level": 18,
+            "textColor": [
+              null,
+              null,
+              null
+            ],
+            "unseen": [
+              0,
+              0,
+              0
+            ],
+            "words": {
+              "file": "Fallback name",
+              "image": "Image",
+              "voice": "Voice"
+            }
+          },
+          "now": 1792585740000,
+          "op": "hidden",
+          "ret": "[\"m1\",\"m3\"]"
+        }
+      ]
+    }
+  ]
+}

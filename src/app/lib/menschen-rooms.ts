@@ -126,26 +126,6 @@ interface MinimalSpace {
   visibility?: "public" | "private";
 }
 
-interface MinimalChatMessage {
-  id: string;
-  channelId: string;
-  authorName: string;
-  text: string;
-  timestamp: string;
-  type?: "text" | "image" | "audio" | "file";
-}
-
-function readJson<T>(key: string, fallback: T): T {
-  try {
-    const raw = readLocal(key);
-    if (!raw) return fallback;
-    // 2943: a stored "null" is no value either.
-    return (JSON.parse(raw) as T) ?? fallback;
-  } catch {
-    return fallback;
-  }
-}
-
 /**
  * A house's list settings. 873i: an unknown or missing mode is the default
  * („mentions"), never „all"; an „all" WITHOUT the mark of a choice comes from
@@ -164,111 +144,47 @@ export function setRoomFloatingSettings(
   return JSON.parse(peopleAct<string>("menschen", { op: "setRoom", id: spaceId, patch: JSON.stringify(patch) })) as RoomFloatingSettings;
 }
 
-function collectChannelIds(space: MinimalSpace): string[] {
-  const ids: string[] = [];
-  for (const ch of space.channels ?? []) ids.push(ch.id);
-  for (const sr of space.rooms ?? space.subrooms ?? []) {
-    for (const ch of sr.channels ?? []) ids.push(ch.id);
+/**
+ * 4458ab: the house rows and the hidden callers are the core's (card 4, part
+ * `houseRows`, `core/src/cards/people/house_rows.rs`): which houses get a row
+ * (the Spaces screen's age rule before any message is read, 2943ae; shown in
+ * Menschen), the unread count (873u: nothing counted but a channel unseen → 1;
+ * muted → 0), the newest message and its preview words. Here: the stored
+ * texts, and per stored house what other cards answer — the age-level
+ * verdict, the unseen count of its channels, its text colour — and the words.
+ */
+function storedHouses(raw: string | null): unknown[] {
+  try {
+    const v = raw ? JSON.parse(raw) : null;
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
   }
-  return ids;
 }
 
-function sumUnread(space: MinimalSpace): number {
-  let n = 0;
-  for (const ch of space.channels ?? []) n += ch.unreadCount ?? 0;
-  for (const sr of space.rooms ?? space.subrooms ?? []) {
-    for (const ch of sr.channels ?? []) n += ch.unreadCount ?? 0;
-  }
-  // 873u: Kein echter Zähler vorhanden (die Nachrichten liegen noch nicht auf dem
-  // Gerät), aber der mit-gesyncte Kanal-Stand sagt, dass etwas kam → als 1 zählen,
-  // damit das Haus in der Menschen-Liste überhaupt als „hat Neues" auftaucht.
-  if (n === 0) {
-    const all = [
-      ...(space.channels ?? []),
-      ...(space.rooms ?? space.subrooms ?? []).flatMap((sr) => sr.channels ?? []),
-    ];
-    if (countUnseenChannels(all) > 0) return 1;
-  }
-  return n;
-}
-
-function pickLatestMessage(channelIds: string[]): MinimalChatMessage | null {
-  const all = readJson<Record<string, MinimalChatMessage[]>>(SPACE_CHATS_KEY, {});
-  let latest: MinimalChatMessage | null = null;
-  let latestTs = -Infinity;
-  for (const id of channelIds) {
-    const msgs = all[id];
-    if (!Array.isArray(msgs)) continue;
-    for (const m of msgs) {
-      const ts = Date.parse(m.timestamp);
-      if (Number.isFinite(ts) && ts > latestTs) {
-        latestTs = ts;
-        latest = m;
-      }
-    }
-  }
-  return latest;
-}
-
-function previewFromMessage(msg: MinimalChatMessage): string {
-  // 2943: the words come from the language files, not hard-coded German.
-  if (msg.type === "image") return `📷 ${i18n.t("chat.messageText.image")}`;
-  if (msg.type === "audio") return `🎤 ${i18n.t("chat.messageText.voice")}`;
-  if (msg.type === "file") return `📎 ${i18n.t("chat.file.fallbackName")}`;
-  const author = msg.authorName ? `${msg.authorName}: ` : "";
-  return `${author}${msg.text ?? ""}`;
+function houseChannels(space: MinimalSpace): MinimalChannel[] {
+  return [...(space.channels ?? []), ...(space.rooms ?? space.subrooms ?? []).flatMap((sr) => sr.channels ?? [])];
 }
 
 /** Liefert MenschenEntries für alle Räume mit aktiviertem Floating. */
 export function loadFloatingRoomEntries(): MenschenEntry[] {
   if (typeof window === "undefined") return [];
-  const spaces = readJson<MinimalSpace[]>(SPACES_KEY, []);
-  if (!Array.isArray(spaces) || !spaces.length) return [];
+  const spaces = readLocal(SPACES_KEY);
+  const houses = storedHouses(spaces);
+  if (!houses.length) return [];
   const myId = loadIdentity()?.deviceId;
   const myLevel = ownFskLevel();
-
-  const result: MenschenEntry[] = [];
-  for (const space of spaces) {
-    if (!space || typeof space.id !== "string") continue;
-    // 2943 (Aras 2943s/2943af) / 2943ae: the people list follows the ONE house
-    // rule of the Spaces screen (`storedSpaceFailsOwnFsk`, 2945): a house I am
-    // in stays, a public house above my level I am not in is not touched —
-    // checked BEFORE the latest message is read, so neither its name nor a
-    // preview line comes into the list.
-    if (storedSpaceFailsOwnFsk(space, myId, myLevel)) continue;
-    const settings = getRoomFloatingSettings(space.id);
-    if (!settings.showInMenschen) continue;
-
-    const channelIds = collectChannelIds(space);
-    const latest = pickLatestMessage(channelIds);
-    const muted = settings.notifications === "muted";
-    const unread = muted ? 0 : sumUnread(space);
-
-    const entry: MenschenEntry = {
-      id: space.id,
-      kind: "room",
-      avatar: "",
-      name: space.name,
-      unreadCount: unread,
-      missedCallCount: 0,
-      lastCallAt: 0,
-      lastActivity: latest
-        ? {
-            type: "message",
-            timestamp: Date.parse(latest.timestamp),
-            preview: previewFromMessage(latest),
-          }
-        : undefined,
-      roomId: space.id,
-      roomChannelId: latest?.channelId,
-      roomColor: space.color,
-      // 0.1.42: Die Fläche trägt die Haus-Farbe — die Aufschrift darauf gehört
-      // mit zu dieser Wahl. Ohne Wahl bleibt der Avatar bei Weiß.
-      roomTextColor: loadSpaceTextColor(space.id),
-    };
-    result.push(entry);
-  }
-  return result;
+  const isHouse = (s: unknown): s is MinimalSpace => !!s && typeof (s as MinimalSpace).id === "string";
+  return JSON.parse(peopleAsk<string>("houseRows", {
+    q: "rows",
+    spaces,
+    chats: readLocal(SPACE_CHATS_KEY),
+    fails: houses.map((s) => (isHouse(s) ? storedSpaceFailsOwnFsk(s, myId, myLevel) : null)),
+    unseen: houses.map((s) => (isHouse(s) ? countUnseenChannels(houseChannels(s)) : null)),
+    textColor: houses.map((s) => (isHouse(s) ? loadSpaceTextColor(s.id) ?? null : null)),
+    // 2943: the words come from the language files, not hard-coded German.
+    words: { image: i18n.t("chat.messageText.image"), voice: i18n.t("chat.messageText.voice"), file: i18n.t("chat.file.fallbackName") },
+  })) as MenschenEntry[];
 }
 
 /**
@@ -278,14 +194,5 @@ export function loadFloatingRoomEntries(): MenschenEntry[] {
  */
 export function loadHiddenCallingMemberIds(): Set<string> {
   if (typeof window === "undefined") return new Set();
-  const result = new Set<string>();
-  const spaces = readJson<MinimalSpace[]>(SPACES_KEY, []);
-  for (const space of spaces) {
-    const settings = getRoomFloatingSettings(space.id);
-    if (!settings.hideCallButtons) continue;
-    for (const m of space.members ?? []) {
-      if (m.deviceId) result.add(m.deviceId);
-    }
-  }
-  return result;
+  return new Set(peopleAsk<string[]>("houseRows", { q: "hidden", spaces: readLocal(SPACES_KEY) }));
 }
