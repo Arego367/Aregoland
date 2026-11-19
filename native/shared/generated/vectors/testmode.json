@@ -26573,6 +26573,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.group-create",
+            "st": "reihe"
+          },
+          {
             "id": "family.cost-split",
             "st": "reihe"
           },
@@ -27302,6 +27306,10 @@
           },
           {
             "id": "family.group-round",
+            "st": "reihe"
+          },
+          {
+            "id": "family.group-create",
             "st": "reihe"
           },
           {
@@ -28077,6 +28085,10 @@
           },
           {
             "id": "family.group-round",
+            "st": "reihe"
+          },
+          {
+            "id": "family.group-create",
             "st": "reihe"
           },
           {
@@ -28818,6 +28830,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.group-create",
+            "st": "reihe"
+          },
+          {
             "id": "family.cost-split",
             "st": "reihe"
           },
@@ -29534,6 +29550,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.group-create",
+            "st": "reihe"
+          },
+          {
             "id": "family.cost-split",
             "st": "reihe"
           },
@@ -29684,6 +29704,7 @@
           "family.group-audience",
           "family.group-give-up",
           "family.group-round",
+          "family.group-create",
           "family.cost-split",
           "family.group-areas"
         ]
@@ -29830,6 +29851,7 @@
           "family.group-audience",
           "family.group-give-up",
           "family.group-round",
+          "family.group-create",
           "family.cost-split",
           "family.group-areas"
         ]
@@ -29984,6 +30006,7 @@
           "family.group-audience",
           "family.group-give-up",
           "family.group-round",
+          "family.group-create",
           "family.cost-split",
           "family.group-areas"
         ]
@@ -30146,6 +30169,7 @@
           "family.group-audience",
           "family.group-give-up",
           "family.group-round",
+          "family.group-create",
           "family.cost-split",
           "family.group-areas"
         ]
@@ -30314,6 +30338,7 @@
           "family.group-audience",
           "family.group-give-up",
           "family.group-round",
+          "family.group-create",
           "family.cost-split",
           "family.group-areas"
         ]
@@ -33419,6 +33444,20 @@
         "people",
         "mine",
         "rows"
+      ]
+    },
+    {
+      "category": "family",
+      "id": "family.group-create",
+      "needs": [],
+      "sections": [
+        "11.4",
+        "0.1.37"
+      ],
+      "steps": [
+        "menschen",
+        "words",
+        "field"
       ]
     },
     {
