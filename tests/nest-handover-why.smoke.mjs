@@ -17,6 +17,8 @@
 //   7. POST answers 403 refused                 → refused post=403 refused
 //   8. an error word that is no plain word is left out (the Nest's text never enters the line)
 //   9. POST 200 → handed, no reason
+//  10. 5102f (#268, 18.11.): a second 401 within the 10 min says it skipped
+//      the quiet hand-over — before, that early return wrote no line at all
 //
 // Run:  npx tsx tests/nest-handover-why.smoke.mjs
 
@@ -126,6 +128,14 @@ async function lineFor(nest) {
 {
   const { handed, line } = await lineFor({ get: goodGet, post: () => json(200, { ok: true }) });
   ok(handed === true && /result=handed$/.test(line.trim()), "9 POST 200 → handed, no reason", line);
+}
+{
+  // 10: the same Nest again at once — no second try, but a line that says so.
+  const o = `http://nest-${n}.test:9555`;
+  diag.clearProbe("sync");
+  const handed = await handOverAfterUnauthorized(o);
+  const line = diag.getProbeText("sync", "sync").split("\n").find((l) => l.includes("nest handover after 401")) ?? "";
+  ok(handed === false && /result=skipped \(quiet hand-over tried within 10 min\)/.test(line), "10 a second 401 within 10 min says it skipped", line);
 }
 
 console.log(failed === 0 ? "\nALL PASS" : `\n${failed} failed`);

@@ -566,6 +566,10 @@ export default function App() {
   // 3536x: the room whose call screen the open chat reports as standing
   // (connecting or active), from `CALL_SCREEN_VISIBLE_EVENT` — null when none.
   const chatCallRoomRef = useRef<string | null>(null);
+  // 5102c: the room whose group ring this device answered — the group call
+  // runs on it until the call manager goes idle. The shell's late second
+  // accept of that ring must not pre-arm again (as 3536x for the chat).
+  const groupCallAnsweredRoomRef = useRef<string | null>(null);
   const nativeRejectedRoomsRef = useRef<Set<string>>(new Set());
   // 448ab: Räume, die nativ „mit Nachricht ablehnen" (Sperrbildschirm-Knopf)
   // gewählt haben — beim Anwenden wird die Standard-Vorlage als Chat-Nachricht
@@ -2983,6 +2987,7 @@ export default function App() {
         groupCallLateReasonRef.current = null;
         groupCallRingAgainRef.current = null;
         groupCallAcceptPendingRef.current = new Set();
+        groupCallAnsweredRoomRef.current = null; // 5102c
         // 5019: the call is over, failed or never stood — the shell's ongoing-call
         // service (its „Anruf läuft" notice) goes with it. It may have been started
         // by the shell itself when the call was accepted from the lock screen,
@@ -4091,6 +4096,7 @@ export default function App() {
         nativeNotifyCallEnded("group");
         return;
       }
+      groupCallAnsweredRoomRef.current = anruf.roomId; // 5102c
       notifyCallHandledElsewhere(gc.initiatorDeviceId);
       setIncomingCall(null);
       // 5019: an accept from the lock screen or the system notice came before
@@ -4392,6 +4398,14 @@ export default function App() {
       // nie an" after it ended (diagnose #219, 10.11.).
       if (chatCallRoomRef.current === room) {
         logCallDiag('Annehmen am Gerät → Anruf läuft schon im Chat', `room=${shortId(room)}`);
+        return;
+      }
+      // 5102c: the same for an answered group ring (diagnose #269, 17.11.):
+      // the replayed accept came 0.2 s after the group call began, armed again,
+      // pushed callaccept to the caller for 2 min while the call ran and logged
+      // „Offer kam nie an".
+      if (groupCallAnsweredRoomRef.current === room) {
+        logCallDiag('Annehmen am Gerät → Gruppen-Anruf läuft schon', `room=${shortId(room)}`);
         return;
       }
       // 739ac: Das eigene Aufbau-Banner (connecting) zählt NICHT als „Offer schon

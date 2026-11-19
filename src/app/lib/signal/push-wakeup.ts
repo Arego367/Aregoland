@@ -7,6 +7,7 @@
  */
 
 import { signData, type SigningKey } from '@/app/auth/crypto';
+import { isDeviceLockedSignError } from '@/app/auth/sign-unlock';
 import { signalingBaseUrl } from '@/app/lib/signal/base-url';
 import { noteCallRoom } from '@/app/lib/signal/call-room-token';
 import { mergeWakeChats, wakeChatFields, wakeChatsCovered, type WakeChats } from '@/app/lib/signal/wake-chat-tag';
@@ -964,11 +965,13 @@ async function wakeTarget(
       if (kind === 'space' && resp.status !== 429) releaseSpaceWakeSlot(now);
     }
     return noteWakeupSend(kind, String(resp.status));
-  } catch {
+  } catch (err) {
     /* Wecken ist best-effort — Netzfehler nicht eskalieren. */
     unsend();
     if (kind === 'space') releaseSpaceWakeSlot(now);
-    return noteWakeupSend(kind, 'Netzfehler');
+    // 5102e: the result stays „Netzfehler" (= not sent: the core gives the
+    // count back); the trail names a locked phone that could not sign.
+    return noteWakeupSend(kind, 'Netzfehler', isDeviceLockedSignError(err) ? 'device_locked' : undefined);
   }
 }
 
@@ -1029,10 +1032,10 @@ function releaseSpaceWakeSlot(stamp: number): void {
  */
 export const WAKEUP_SENT_EVENT = 'aregoland-wakeup-sent';
 
-function noteWakeupSend(kind: WakeupKind | 'test' | 'call', result: string): string {
+function noteWakeupSend(kind: WakeupKind | 'test' | 'call', result: string, why?: 'device_locked'): string {
   try {
     if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent(WAKEUP_SENT_EVENT, { detail: { kind, result } }));
+      window.dispatchEvent(new CustomEvent(WAKEUP_SENT_EVENT, { detail: why ? { kind, result, why } : { kind, result } }));
     }
   } catch {
     /* Diagnose ist Beiwerk — nie den Weck-Pfad gefährden. */

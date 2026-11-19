@@ -218,7 +218,14 @@ const silentTriedAt = new Map<string, number>();
  */
 export async function handOverAfterUnauthorized(origin: string): Promise<boolean> {
   const now = Date.now();
-  if (now - (silentTriedAt.get(origin) ?? 0) < SILENT_RETRY_MS) return false;
+  const triedAt = silentTriedAt.get(origin);
+  if (triedAt !== undefined && now - triedAt < SILENT_RETRY_MS) {
+    // 5102f: #268 (18.11.) had four refused Nest calls in 4 s and not one
+    // hand-over line — this early return said nothing. Now it says so (one
+    // wording, so repeats fold into one line with its count).
+    logDiag("sync", "nest handover after 401", "result=skipped (quiet hand-over tried within 10 min)");
+    return false;
+  }
   silentTriedAt.set(origin, now);
   // 4386: #180/#187/#196 showed hundreds of refused Nest calls and not one
   // hand-over line — a key that needs a touch never tries quietly, and said so

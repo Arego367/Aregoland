@@ -620,8 +620,10 @@ export function initDiagnosticsProbes(): void {
   // Ohne diese Zeile ließ sich „beim Empfänger kommt nichts an" nicht von „es wurde
   // nie einer gesendet" unterscheiden. Inhaltsfrei — nur Typ + Ergebnis.
   window.addEventListener("aregoland-wakeup-sent", (e) => {
-    const d = (e as CustomEvent<{ kind?: string; result?: string }>).detail;
-    logDiag("push", "wakeup gesendet", `typ=${d?.kind ?? "?"} ergebnis=${d?.result ?? "?"}`);
+    const d = (e as CustomEvent<{ kind?: string; result?: string; why?: string }>).detail;
+    // 5102e: „Netzfehler" means „not sent"; a locked phone that could not sign says so.
+    const result = d?.why === "device_locked" ? "nicht gesendet, Gerät gesperrt (keine Unterschrift)" : d?.result ?? "?";
+    logDiag("push", "wakeup gesendet", `typ=${d?.kind ?? "?"} ergebnis=${result}`);
   });
   // Registrierung der nativen Ereignis-Brücke — schlägt sie fehl, kommt vom
   // Gerät NIE ein `push-wakeup` an, und vorher sah man das nirgends.
@@ -645,7 +647,9 @@ export function initDiagnosticsProbes(): void {
   });
   // Token-Registrierung beim Signaling-Server (von bridge.ts gefeuert, 564b).
   window.addEventListener("aregoland-push-register", (e) => {
-    const ok = (e as CustomEvent<{ ok?: boolean }>).detail?.ok;
-    logDiag("push", ok ? "token registered (Server)" : "token register FAILED");
+    const d = (e as CustomEvent<{ ok?: boolean; why?: string }>).detail;
+    // 5102e: a locked phone cannot sign — not a fault of the line; retried at the unlock.
+    logDiag("push", d?.ok ? "token registered (Server)" : "token register FAILED",
+      d?.ok ? undefined : d?.why === "device_locked" ? "grund=Gerät gesperrt (keine Unterschrift) · nach dem Entsperren erneut" : undefined);
   });
 }

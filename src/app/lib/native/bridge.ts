@@ -11,6 +11,7 @@
 import { registerPushToken } from '@/app/lib/signal/push-wakeup';
 import type { UserIdentity } from '@/app/auth/identity';
 import { getSigningKey } from '@/app/auth/signing-key';
+import { isDeviceLockedSignError, retryAfterUnlock } from '@/app/auth/sign-unlock';
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { isPlaygroundHost } from '@/app/lib/playground-host';
 import { createColdStartFlushGate } from '@/app/lib/native/cold-start-flush-gate';
@@ -329,7 +330,7 @@ export function setupNativePushRegistration(identity: UserIdentity): () => void 
   const makeRegistrar = (regProvider: Parameters<typeof registerPushToken>[3], withWakeKey: boolean) => {
     let lastRegistered: string | null = null;
     let inFlightKey: string | null = null;
-    return async (token: string) => {
+    const registerFresh = async (token: string): Promise<void> => {
       if (!token) return;
       if (token === lastRegistered) return;
       const key = token;
@@ -345,11 +346,19 @@ export function setupNativePushRegistration(identity: UserIdentity): () => void 
         try { window.dispatchEvent(new CustomEvent('aregoland-push-register', { detail: { ok: true } })); } catch { /* egal */ }
       } catch (err) {
         console.warn('[native-bridge] push register failed', err);
-        try { window.dispatchEvent(new CustomEvent('aregoland-push-register', { detail: { ok: false } })); } catch { /* egal */ }
+        // 5102e: a push wake on a locked phone cannot sign (3712) — every first
+        // registration after such a wake failed (diagnose #269/#272/#273,
+        // 18.11.) and read like a network fault. Said as such, and tried again
+        // at the unlock (the lock-screen call overlay shows the app without a
+        // visibility change, so the recheck below may not come for long).
+        const locked = isDeviceLockedSignError(err);
+        if (locked) retryAfterUnlock(`push-register:${regProvider}`, () => registerFresh(token));
+        try { window.dispatchEvent(new CustomEvent('aregoland-push-register', { detail: { ok: false, why: locked ? 'device_locked' : 'other' } })); } catch { /* egal */ }
       } finally {
         if (inFlightKey === key) inFlightKey = null;
       }
     };
+    return registerFresh;
   };
   const registerIfFresh = makeRegistrar(provider, true);
   const voipProvider = info.pushProvider === 'apns' ? 'apns-voip' : info.pushProvider === 'apns-dev' ? 'apns-voip-dev' : null;
