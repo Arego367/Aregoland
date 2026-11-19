@@ -94,6 +94,29 @@ pub fn final_rejection(status: f64) -> bool {
     (400.0..500.0).contains(&status) && status != 429.0 && status != 408.0
 }
 
+/// What an attempt's answer does to its job (4351k; `reconcileOutcome`):
+/// `Keep` the rate was full (429), the target away, no information, no
+/// network; `End` a final refusal or a live hand-off; `None` neither.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    End,
+    Keep,
+    None,
+}
+
+pub fn outcome(ok: bool, status: f64, delivered: Option<bool>) -> Outcome {
+    if status == 429.0 {
+        return Outcome::Keep;
+    }
+    if final_rejection(status) || delivered == Some(true) {
+        return Outcome::End;
+    }
+    if delivered == Some(false) || (ok && delivered.is_none()) || (!ok && (status == 0.0 || status == 408.0)) {
+        return Outcome::Keep;
+    }
+    Outcome::None
+}
+
 /// The stored jobs: entries with a string target and a string kind.
 fn load(cx: &Context) -> Vec<Jv> {
     let Some(raw) = js::read(cx, &keys::AREGOLAND_CONTACT_OUTBOX).filter(|r| !r.is_empty()) else { return Vec::new() };
@@ -323,10 +346,11 @@ pub fn act(cx: &Context, a: OutboxAction) -> Result<Value, CoreError> {
                 let queued = load(cx).iter().any(|i| js::same(i.get("targetDeviceId"), Some(&t)) && or_empty(i.get("fromIdentityId")).strict_eq(&or_empty(f.as_ref())) && js::is_text(i.get("kind"), &kind));
                 return Ok(if queued { done(false, Vec::new()) } else { add(cx, item, now) });
             }
-            if final_rejection(status) || delivered == Some(true) {
+            let o = outcome(ok, status, delivered);
+            if o == Outcome::End {
                 return Ok(remove(cx, &kind, &target, from.as_deref(), now));
             }
-            if delivered == Some(false) || (ok && delivered.is_none()) || (!ok && (status == 0.0 || status == 408.0)) {
+            if o == Outcome::Keep {
                 // Without information it is stamped; with a reason (`false`) the target is just away.
                 let mut it = item;
                 it.set("ohneAuskunftAt", if ok && delivered.is_none() { Some(Jv::Num(now)) } else { None });

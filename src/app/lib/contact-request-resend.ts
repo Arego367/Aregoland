@@ -32,15 +32,16 @@
  */
 import { peopleAsk, num } from "@/app/lib/core/people-core";
 
-/** Gaps between two resends of the same request: 30 s, 1 min, 2 min, 5 min,
- *  then every 15 min (the last step repeats). */
-export const CONTACT_REQUEST_RESEND_STEPS_MS = [30_000, 60_000, 120_000, 300_000, 900_000] as const;
-/** Each gap is stretched or shortened by up to this share, so many senders
- *  (and many requests of one sender) do not knock in step. */
-export const CONTACT_REQUEST_RESEND_JITTER = 0.2;
-/** Posts per rolling minute the timer allows itself, all posts of this device
- *  included. Well below the server's 10. */
-export const CONTACT_REQUEST_RESEND_MAX_PER_MIN = 4;
+/**
+ * The schedule's tables (4458z: read from the core, `resend.rs`, never held
+ * here twice): the gaps between two resends of the same request (30 s, 1 min,
+ * 2 min, 5 min, then every 15 min — the last step repeats), the jitter each gap
+ * is stretched or shortened by (so many senders do not knock in step), and the
+ * posts per rolling minute the timer allows itself (well below the server's 10).
+ */
+export function contactRequestResendTables(): { steps: number[]; jitter: number; maxPerMin: number } {
+  return peopleAsk("resend", { q: "tables" });
+}
 
 /** How many more posts the rolling minute allows at `now`. */
 export function postBudget(recentPosts: readonly number[], now: number): number {

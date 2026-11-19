@@ -93,8 +93,11 @@ function pairingAsk<T>(question: Record<string, unknown>): T {
   return peopleAsk<T>("pairing", question);
 }
 
-/** The payload's lifetime on these paths and the asked-for-key window (3711), from the core. */
-function pairingTables(): { payloadTtl: number; askedForKeyMs: number } {
+/** The payload's lifetime, the asked-for-key window (3711), the waits and the resent kinds — the core's. */
+function pairingTables(): {
+  payloadTtl: number; askedForKeyMs: number; backoffMs: number[]; symGapsMs: number[];
+  resentKinds: ResentKind[]; offlineLookMs: number; timerFloorMs: number; answerEnds: ContactOutboxItem["kind"][];
+} {
   return pairingAsk({ q: "tables" });
 }
 
@@ -138,7 +141,6 @@ export async function learnPairedSignalBundle(source: {
   }
 }
 
-const BACKOFF_MS = [500, 1500, 4500];
 
 /** 448bw — Lücken (ms) zwischen den Hintergrund-Wiederholungen der Reverse-
  *  Pairing-Zustellung (`sym_pairing`), analog zum 448az-contact_reverse-Retry.
@@ -150,7 +152,7 @@ const BACKOFF_MS = [500, 1500, 4500];
  *  Verknüpfen, WS-Reconnect-Lücke). Ein bloß online-verstecktes Ziel ist NICHT
  *  betroffen — seit 1332 steht es trotzdem in `onlineUsers`, `deliverLiveOnly`
  *  liefert dann `delivered:true` (siehe 4.20). */
-const SYM_PAIRING_RETRY_GAPS_MS = [1500, 2500, 5000, 7000, 6000];
+// 4458y/z: the gaps (1.5/2.5/5/7/6 s) and the post backoff are the core's (`pairing.rs`, `tables`).
 
 interface PostResult {
   ok: boolean;
@@ -173,44 +175,33 @@ interface PostResult {
  *  kann. 371c: liest zusätzlich `delivered` aus dem 202-Body — der Sender weiß
  *  damit, ob live zugestellt wurde oder die Outbox greifen muss. */
 async function postWithRetry(url: string, body: string): Promise<PostResult> {
-  let lastStatus = 0;
-  for (let attempt = 0; attempt < BACKOFF_MS.length; attempt++) {
+  // 4458z: what an answer means and how long to wait before the next try is
+  // the core's (`postAnswer`): a 2xx ends it, a 4xx ends it without retry, a
+  // 5xx or no answer tries again, three times.
+  let last = 0;
+  for (let attempt = 0; ; attempt++) {
+    let status: number | null = null;
+    let delivered: unknown = null;
+    let error: unknown = null;
     try {
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body,
-      });
-      if (res.ok) {
-        let delivered: boolean | null = null;
+      const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body });
+      status = res.status;
+      if (res.ok || (res.status >= 400 && res.status < 500)) {
         try {
           const j = await res.json();
-          if (j && typeof j.delivered === "boolean") delivered = j.delivered;
+          if (j && typeof j === "object") { delivered = (j as { delivered?: unknown }).delivered ?? null; error = (j as { error?: unknown }).error ?? null; }
         } catch {
-          /* kein/leerer JSON-Body — delivered bleibt unbekannt */
+          /* kein/leerer JSON-Body — nichts zu lesen */
         }
-        return { ok: true, status: res.status, error: null, delivered };
       }
-      if (res.status >= 400 && res.status < 500) {
-        // Eigener Fehler, Retry zwecklos — Server-`error` für den Aufrufer lesen.
-        let error: string | null = null;
-        try {
-          const j = await res.json();
-          if (j && typeof j.error === "string") error = j.error;
-        } catch {
-          /* kein JSON-Body */
-        }
-        return { ok: false, status: res.status, error, delivered: null };
-      }
-      lastStatus = res.status;
     } catch {
       /* Netz-Fehler — retry */
     }
-    if (attempt < BACKOFF_MS.length - 1) {
-      await new Promise((r) => setTimeout(r, BACKOFF_MS[attempt]));
-    }
+    const step = pairingAsk<{ result?: PostResult; wait?: number; last?: number }>({ q: "postAnswer", attempt, status, delivered, error, last });
+    if (step.result) return step.result;
+    last = step.last ?? last;
+    await new Promise((r) => setTimeout(r, step.wait));
   }
-  return { ok: false, status: lastStatus, error: null, delivered: null };
 }
 
 /** Signiert den Eigentümer-Nachweis (306) für einen Lieferweg. null bei Fehler. */
@@ -351,9 +342,8 @@ function resolveTargetName(targetDeviceId: string, fromIdentityId?: string): str
  * (Zeitüberschreitung) sind KEINE Ablehnung, sondern ein „später". Als endgültig
  * gelesen, verwarf das schnelle Einlösen mehrerer Codes die Rück-Kopplung still.
  */
-function isFinalRejection(status: number): boolean {
-  return peopleAsk<boolean>("outbox", { q: "final", status });
-}
+// 4458z: the final-refusal rule is used inside the core (`outbox.rs`
+// `final_rejection`, through `symRetry` and `settle`).
 
 /**
  * 4351k: what the core's `reconcile` does with an attempt's result (the same
@@ -362,11 +352,12 @@ function isFinalRejection(status: number): boolean {
  * `none` — neither (a server error the job was never kept for).
  */
 export function reconcileOutcome(result: Pick<PostResult, "ok" | "status" | "delivered">): "end" | "keep" | "none" {
-  if (result.status === 429) return "keep";
-  if (isFinalRejection(result.status) || result.delivered === true) return "end";
-  if (result.delivered === false || (result.ok && (result.delivered === null || result.delivered === undefined))
-    || (!result.ok && (result.status === 0 || result.status === 408))) return "keep";
-  return "none";
+  return settleOf(result, false).outcome;
+}
+
+/** 4458z: the outcome (`people/outbox.rs`, one rule with `reconcile`) and whether a job parked for this post goes again. */
+function settleOf(result: Pick<PostResult, "ok" | "status" | "delivered">, parked: boolean): { outcome: "end" | "keep" | "none"; remove: boolean } {
+  return pairingAsk({ q: "settle", ok: result.ok, status: result.status, delivered: result.delivered ?? null, parked });
 }
 
 /**
@@ -391,7 +382,7 @@ function parkBeforeSend(item: ContactOutboxItem): boolean {
  */
 function settleAfterSend(result: PostResult, item: ContactOutboxItem, parkedNow: boolean): void {
   reconcileOutbox(result, item);
-  if (parkedNow && reconcileOutcome(result) === "none") removeContactOutbox(item.kind, item.targetDeviceId, item.fromIdentityId);
+  if (settleOf(result, parkedNow).remove) removeContactOutbox(item.kind, item.targetDeviceId, item.fromIdentityId);
 }
 
 function reconcileOutbox(result: PostResult, item: ContactOutboxItem): void {
@@ -435,7 +426,7 @@ async function retrySymPairingDelivery(
   targetDeviceId: string,
   recipientPublicKeyJwk: JsonWebKey | null,
 ): Promise<void> {
-  for (const gap of SYM_PAIRING_RETRY_GAPS_MS) {
+  for (const gap of pairingTables().symGapsMs) {
     await new Promise((r) => setTimeout(r, gap));
     // Hat ein anderer Pfad (früherer Versuch / Presence-Weckruf / Drain)
     // inzwischen zugestellt, ist der Outbox-Auftrag bei `delivered:true` entfernt
@@ -450,19 +441,11 @@ async function retrySymPairingDelivery(
     // to run into that. The job stays queued for the timed resend.
     if (postBudget(pairingPosts["sym-pairing"], Date.now()) <= 0) return;
     const result = await deliverShare("sym-pairing", identity, targetDeviceId, recipientPublicKeyJwk);
-    if (result.delivered === true) {
-      removeContactOutbox("sym-pairing", targetDeviceId, fromOf(identity));
-      return;
-    }
-    if (result.status === 429) return; // rate full: the job stays for the drain
-    if (isFinalRejection(result.status)) {
-      // Server lehnt ab (z.B. invalid) — Wiederholen zwecklos. 2943: 429/408
-      // sind ein „später", kein Nein — der Auftrag bleibt für den Drain liegen.
-      removeContactOutbox("sym-pairing", targetDeviceId, fromOf(identity));
-      return;
-    }
-    if (result.status === 429 || result.status === 408) return;
-    // sonst (delivered:false / Netz-Fehler): im Fenster weiter wiederholen.
+    // 4458z (core `symRetry`): handed live or finally refused → the job ends;
+    // 429/408 are a „later" (2943) — it stays for the drain; else on in the window.
+    const next = pairingAsk<"remove" | "stop" | "again">({ q: "symRetry", delivered: result.delivered, status: result.status });
+    if (next === "remove") removeContactOutbox("sym-pairing", targetDeviceId, fromOf(identity));
+    if (next !== "again") return;
   }
 }
 
@@ -831,7 +814,8 @@ function takeAskedForKey(targetDeviceId: string, now: number): boolean {
 export function onContactTargetOnline(identity: UserIdentity | null, targetDeviceId: string, now = Date.now()): void {
   if (!identity) return;
   const touch = requiresTouchToSign(identity);
-  if (touch && !takeAskedForKey(targetDeviceId, now)) return;
+  // 4458z (core `online`): a touch account only for the request just sent (3711, 456).
+  if (!pairingAsk<boolean>({ q: "online", touch, taken: touch && takeAskedForKey(targetDeviceId, now) })) return;
   // 1874: nur was noch versucht wird. Ein abgelaufener Auftrag liegt da und
   // geht nicht mehr hinaus, auch wenn das Ziel gerade online geht.
   // 3301 (H4d): the page's line saw the page's target — its jobs, not a profile's.
@@ -913,11 +897,15 @@ async function drainCapped(identity: UserIdentity, items: readonly ContactOutbox
     }
     await redeliverOutboxItem(identity, item);
   }
-  if (requiresTouchToSign(identity)) return;
-  const rest = held.filter((i) => i.kind !== "contact-request");
-  if (rest.length === 0) return;
+  // 4458z (core `drainHeld`): a touch account keeps its rest (456); a held
+  // contact request goes with the timed resend; the rest when the minute frees a slot.
   const now = Date.now();
-  const at = Math.min(...rest.map((i) => postSlotFreesAt(pairingPosts[i.kind], now)));
+  const plan = pairingAsk<{ rest: number[]; delayMs: number | null }>({
+    q: "drainHeld", touch: requiresTouchToSign(identity), held: held.map((i) => i.kind),
+    frees: held.map((i) => postSlotFreesAt(pairingPosts[i.kind], now)), now,
+  });
+  const rest = plan.rest.map((i) => held[i]);
+  if (rest.length === 0 || plan.delayMs === null) return;
   clearHeldDrain();
   heldDrainTimer = setTimeout(() => {
     heldDrainTimer = null;
@@ -927,7 +915,7 @@ async function drainCapped(identity: UserIdentity, items: readonly ContactOutbox
     // Only what is still being tried.
     const still = laufendeContactOutbox().filter((i) => rest.some((h) => h.kind === i.kind && contactOutboxJobKey(h) === contactOutboxJobKey(i)));
     if (still.length) void drainCapped(identity, still);
-  }, Math.max(1000, at - now));
+  }, plan.delayMs);
 }
 
 let heldDrainTimer: ReturnType<typeof setTimeout> | null = null;
@@ -948,10 +936,8 @@ const pairingPosts: Record<PairingKind, number[]> = {
 
 /** Every post to a rate-limited pairing endpoint goes through here, so it is counted. */
 function postCounted(kind: PairingKind, url: string, body: string): Promise<PostResult> {
-  const now = Date.now();
-  const posts = pairingPosts[kind];
-  while (posts.length && posts[0] <= now - 60_000) posts.shift();
-  posts.push(now);
+  // 4458z (core `count`): the minute's posts after this one.
+  pairingPosts[kind] = pairingAsk<number[]>({ q: "count", posts: pairingPosts[kind], now: Date.now() });
   return postWithRetry(url, body);
 }
 
@@ -962,8 +948,7 @@ export function resetPairingPostsForTests(): void {
 
 /** 2955bw: the kinds the timed resend carries — a contact request and the
  *  reverse leg of a pairing. Each keeps its own schedule and post budget. */
-const RESENT_KINDS = ["contact-request", "sym-pairing"] as const;
-type ResentKind = typeof RESENT_KINDS[number];
+type ResentKind = "contact-request" | "sym-pairing";
 
 let resendIdentity: UserIdentity | null = null;
 let resendTrack: Record<ResentKind, Map<string, ResendTrack>> = { "contact-request": new Map(), "sym-pairing": new Map() };
@@ -974,7 +959,7 @@ let resendRerun = false;
 
 function armContactRequestResends(delayMs: number): void {
   if (resendTimer !== null) clearTimeout(resendTimer);
-  resendTimer = setTimeout(() => { resendTimer = null; void tickContactRequestResends(); }, Math.max(1000, delayMs));
+  resendTimer = setTimeout(() => { resendTimer = null; void tickContactRequestResends(); }, Math.max(pairingTables().timerFloorMs, delayMs));
 }
 
 async function tickContactRequestResends(): Promise<void> {
@@ -990,14 +975,14 @@ async function tickContactRequestResends(): Promise<void> {
   // Offline: nothing would arrive, and a failed post only costs. Look again
   // later without moving the schedule on.
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
-    armContactRequestResends(30_000);
+    armContactRequestResends(pairingTables().offlineLookMs);
     return;
   }
   const now = Date.now();
   let wakeAt: number | null = null;
   resendBusy = true;
   try {
-    for (const kind of RESENT_KINDS) {
+    for (const kind of pairingTables().resentKinds) {
       const pending = laufendeContactOutbox(now).filter((i) => i.kind === kind);
       // 3301 (H4d): planned per job — a profile's job to the same target is its own.
       const plan = planContactRequestResends(pending.map(contactOutboxJobKey), resendTrack[kind], now, pairingPosts[kind]);
@@ -1036,7 +1021,8 @@ function onResendOutboxChanged(): void {
  */
 export function startContactRequestResends(identity: UserIdentity | null): void {
   stopContactRequestResends();
-  if (!identity || requiresTouchToSign(identity)) return;
+  // 4458z (core `resends`): a touch account has none — a timer never asks for a fingerprint (456).
+  if (!identity || !pairingAsk<boolean>({ q: "resends", touch: requiresTouchToSign(identity) })) return;
   resendIdentity = identity;
   try {
     window.addEventListener(CONTACT_OUTBOX_CHANGED, onResendOutboxChanged);
@@ -1069,8 +1055,8 @@ export function stopContactRequestResends(): void {
 export function onPairingAnswered(peerDeviceId: string, fromIdentityId?: string): void {
   if (!peerDeviceId) return;
   // 3301 (H4d): the answer to a profile's job ends that job, not the page's.
-  removeContactOutbox("sym-pairing", peerDeviceId, fromIdentityId);
-  removeContactOutbox("contact-request", peerDeviceId, fromIdentityId);
+  // 4458z: which jobs it ends is the core's (`answerEnds`).
+  for (const kind of pairingTables().answerEnds) removeContactOutbox(kind, peerDeviceId, fromIdentityId);
 }
 
 /**
@@ -1084,11 +1070,13 @@ export function onPairingAnswered(peerDeviceId: string, fromIdentityId?: string)
 export function onPairPeerPresent(identity: UserIdentity | null, peerDeviceId: string): void {
   if (!identity || !peerDeviceId) return;
   const items = getContactOutboxForTarget(peerDeviceId);
-  if (items.length === 0) return;
-  removeContactOutbox("sym-pairing", peerDeviceId);
-  removeContactOutbox("contact-request", peerDeviceId);
-  if (requiresTouchToSign(identity)) return; // 456: kein Antippen, das die Gegenseite auslöst
-  const shares = items.filter((i) => i.kind === "contact-share");
+  // 4458z (core `present`): the pairing and the request end; the
+  // recommendations go again — not for a touch account (456).
+  const plan = pairingAsk<{ end: ContactOutboxItem["kind"][]; resend: number[] }>({
+    q: "present", touch: requiresTouchToSign(identity), kinds: items.map((i) => i.kind),
+  });
+  for (const kind of plan.end) removeContactOutbox(kind, peerDeviceId);
+  const shares = plan.resend.map((i) => items[i]);
   if (shares.length === 0) return;
   void (async () => {
     for (const item of shares) await redeliverOutboxItem(identity, item);

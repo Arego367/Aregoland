@@ -301,7 +301,8 @@ export const resend = {
       const r = await import('../../../src/app/lib/contact-request-resend');
       return {
         about: 'People: the timed resend schedule of contact requests (3882b)',
-        tables: { steps: [...r.CONTACT_REQUEST_RESEND_STEPS_MS], jitter: r.CONTACT_REQUEST_RESEND_JITTER, maxPerMin: r.CONTACT_REQUEST_RESEND_MAX_PER_MIN },
+        // 4458z: the constants are read from the core since (`contactRequestResendTables`); before, they were the file's own.
+        tables: (() => { const m = r as unknown as Record<string, unknown> & { contactRequestResendTables?: () => { steps: number[]; jitter: number; maxPerMin: number } }; const t = m.contactRequestResendTables?.(); return t ? { steps: [...t.steps], jitter: t.jitter, maxPerMin: t.maxPerMin } : { steps: [...(m.CONTACT_REQUEST_RESEND_STEPS_MS as number[])], jitter: m.CONTACT_REQUEST_RESEND_JITTER, maxPerMin: m.CONTACT_REQUEST_RESEND_MAX_PER_MIN }; })(),
         delays: DELAY_CASES.map(([attempt, rand]) => ({ attempt, rand: String(rand), ms: r.contactRequestResendDelay(attempt, rand) })),
         budgets: BUDGET_CASES.map(([recent, now]) => ({ recent, now, budget: r.postBudget(recent, now), freesAt: r.postSlotFreesAt(recent, now) })),
         plans: PLAN_CASES.map((c) => {

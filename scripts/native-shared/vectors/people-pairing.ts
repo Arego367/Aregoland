@@ -118,7 +118,7 @@ const SCENARIOS: Scenario[] = [
 ];
 
 /** What a post carried: the path, the payload the server reads, the sealed content as its recipient opens it, the signature. */
-async function readPost(url: string, body: Record<string, unknown> | null, crypto: typeof import('../../../src/app/auth/crypto'), share: typeof import('../../../src/app/auth/share'), sealing: typeof import('../../../src/app/lib/cross-owner-crypto')) {
+export async function readPost(url: string, body: Record<string, unknown> | null, crypto: typeof import('../../../src/app/auth/crypto'), share: typeof import('../../../src/app/auth/share'), sealing: typeof import('../../../src/app/lib/cross-owner-crypto')) {
   const path = url.replace(/^https?:\/\/[^/]+/, '');
   if (!body || typeof body.payload !== 'string') return { path, ...(body ? { members: Object.keys(body) } : {}) };
   const p = share.decodePayload(body.payload as string) as unknown as Record<string, unknown> | null;

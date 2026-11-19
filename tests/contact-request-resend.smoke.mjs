@@ -17,10 +17,11 @@ const m = await import("../src/app/lib/contact-request-resend.ts");
 const {
   planContactRequestResends: plan,
   contactRequestResendDelay: delay,
-  CONTACT_REQUEST_RESEND_MAX_PER_MIN: MAX,
+  contactRequestResendTables,
   postBudget: budget,
   postSlotFreesAt: freesAt,
 } = m;
+const MAX = contactRequestResendTables().maxPerMin;
 
 let failed = 0;
 const ok = (cond, msg) => { console.log(`${cond ? "✓" : "✗"} ${msg}`); if (!cond) failed++; };

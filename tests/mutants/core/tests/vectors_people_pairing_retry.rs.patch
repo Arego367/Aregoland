@@ -1,0 +1,11 @@
+--- a/core/src/cards/people/pairing.rs	2026-11-19 16:51:25.562246806 +0100
++++ b/core/src/cards/people/pairing.rs	2026-11-19 16:51:25.599248162 +0100
+@@ -39,7 +39,7 @@
+ /// How long the answer to a touch account's key question still belongs to its send (3711).
+ pub const ASKED_FOR_KEY_MS: f64 = 60_000.0;
+ /// A post's waits before its second and third try (371c).
+-pub const BACKOFF_MS: [f64; 3] = [500.0, 1500.0, 4500.0];
++pub const BACKOFF_MS: [f64; 3] = [500.0, 2500.0, 4500.0]; // mutant 4458z: the second wait drifts
+ /// The pairing's background resend: the gaps after the first post (448bw, ~22 s).
+ pub const SYM_GAPS_MS: [f64; 5] = [1500.0, 2500.0, 5000.0, 7000.0, 6000.0];
+ /// The kinds the timed resend carries (2955bw), in its order.

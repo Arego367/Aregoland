@@ -38,6 +38,20 @@ use crate::viewmodel::CoreError;
 pub const PAYLOAD_TTL_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 /// How long the answer to a touch account's key question still belongs to its send (3711).
 pub const ASKED_FOR_KEY_MS: f64 = 60_000.0;
+/// A post's waits before its second and third try (371c).
+pub const BACKOFF_MS: [f64; 3] = [500.0, 1500.0, 4500.0];
+/// The pairing's background resend: the gaps after the first post (448bw, ~22 s).
+pub const SYM_GAPS_MS: [f64; 5] = [1500.0, 2500.0, 5000.0, 7000.0, 6000.0];
+/// The kinds the timed resend carries (2955bw), in its order.
+pub const RESENT_KINDS: [&str; 2] = ["contact-request", "sym-pairing"];
+/// What the target's answer — its pairing, or it sitting in the pair room — ends (1377f): never a recommendation.
+pub const ANSWER_ENDS: [&str; 2] = ["sym-pairing", "contact-request"];
+/// Offline, the timed resend looks again after this (the schedule stays).
+pub const OFFLINE_LOOK_MS: f64 = 30_000.0;
+/// No timer of the drain or the timed resend runs sooner than this.
+pub const TIMER_FLOOR_MS: f64 = 1000.0;
+/// The window the server counts a sender's posts in.
+pub const POST_WINDOW_MS: f64 = 60_000.0;
 
 #[derive(Debug, Clone)]
 pub enum Query {
@@ -55,6 +69,22 @@ pub enum Query {
     Strip { payload: String },
     AskedForKey { at: Option<f64>, now: f64, learned: bool },
     Redeliver { kind: String, profile: bool, has_key: bool, has_recommended: bool },
+    /// One answer of a post (`status` none = no answer), its try (0-based), the last status seen.
+    PostAnswer { attempt: f64, status: Option<f64>, delivered: Value, error: Value, last: f64 },
+    /// The pairing's background resend after one more post.
+    SymRetry { delivered: Value, status: f64 },
+    /// What a post's answer does to its job, and whether a job parked for it goes again.
+    Settle { ok: bool, status: f64, delivered: Value, parked: bool },
+    /// The drain's held jobs (their kinds and when each kind's minute frees a slot).
+    DrainHeld { touch: bool, held: Vec<String>, frees: Vec<f64>, now: f64 },
+    /// The posts counted in the minute after one more at `now`.
+    Count { posts: Vec<f64>, now: f64 },
+    /// Whether the timed resend runs for this account.
+    Resends { touch: bool },
+    /// A peer in the pair room: which of its jobs (their kinds) end, which go again.
+    Present { touch: bool, kinds: Vec<String> },
+    /// Whether a target that came online gets its jobs now.
+    Online { touch: bool, taken: bool },
 }
 
 fn flag(m: &mut Members, k: &str) -> Result<bool, String> {
@@ -66,6 +96,14 @@ fn opt_text(m: &mut Members, k: &str) -> Option<String> {
         Some(Value::String(s)) => Some(s),
         _ => None,
     }
+}
+
+fn numbers(m: &mut Members, k: &str) -> Result<Vec<f64>, String> {
+    m.list(k)?.iter().map(|v| v.as_f64().ok_or_else(|| format!("`{k}` holds no number"))).collect()
+}
+
+fn delivered_of(v: &Value) -> Option<bool> {
+    v.as_bool()
 }
 
 pub fn query_of(q: &str, m: &mut Members) -> Result<Query, String> {
@@ -89,6 +127,14 @@ pub fn query_of(q: &str, m: &mut Members) -> Result<Query, String> {
         "sealName" => Query::SealName { payload: m.string("payload")?, proof: opt_text(m, "proof") },
         "strip" => Query::Strip { payload: m.string("payload")? },
         "askedForKey" => Query::AskedForKey { at: m.opt_number("at")?, now: m.number("now")?, learned: flag(m, "learned")? },
+        "postAnswer" => Query::PostAnswer { attempt: m.number("attempt")?, status: m.opt_number("status")?, delivered: m.value("delivered").unwrap_or(Value::Null), error: m.value("error").unwrap_or(Value::Null), last: m.number("last")? },
+        "symRetry" => Query::SymRetry { delivered: m.value("delivered").unwrap_or(Value::Null), status: m.number("status")? },
+        "settle" => Query::Settle { ok: flag(m, "ok")?, status: m.number("status")?, delivered: m.value("delivered").unwrap_or(Value::Null), parked: flag(m, "parked")? },
+        "drainHeld" => Query::DrainHeld { touch: flag(m, "touch")?, held: m.strings("held")?, frees: numbers(m, "frees")?, now: m.number("now")? },
+        "count" => Query::Count { posts: numbers(m, "posts")?, now: m.number("now")? },
+        "resends" => Query::Resends { touch: flag(m, "touch")? },
+        "present" => Query::Present { touch: flag(m, "touch")?, kinds: m.strings("kinds")? },
+        "online" => Query::Online { touch: flag(m, "touch")?, taken: flag(m, "taken")? },
         "redeliver" => Query::Redeliver { kind: m.string("kind")?, profile: flag(m, "profile")?, has_key: flag(m, "hasKey")?, has_recommended: flag(m, "hasRecommended")? },
         other => return Err(format!("people query: unknown variant `pairing.{other}`")),
     })
@@ -171,7 +217,63 @@ pub fn strip(payload: &str) -> Result<String, CoreError> {
 
 pub fn query(q: Query) -> Result<Value, CoreError> {
     Ok(match q {
-        Query::Tables => json!({ "payloadTtl": PAYLOAD_TTL_MS, "askedForKeyMs": ASKED_FOR_KEY_MS }),
+        Query::Tables => json!({
+            "payloadTtl": PAYLOAD_TTL_MS, "askedForKeyMs": ASKED_FOR_KEY_MS, "backoffMs": BACKOFF_MS, "symGapsMs": SYM_GAPS_MS,
+            "resentKinds": RESENT_KINDS, "offlineLookMs": OFFLINE_LOOK_MS, "timerFloorMs": TIMER_FLOOR_MS, "answerEnds": ANSWER_ENDS,
+        }),
+        Query::PostAnswer { attempt, status, delivered, error, last } => match status {
+            // `res.ok`: a 2xx ends it; `delivered` counts only as a boolean.
+            Some(s) if (200.0..300.0).contains(&s) => json!({ "result": { "ok": true, "status": s, "error": null, "delivered": delivered_of(&delivered) } }),
+            // Own fault, a retry is no use: the server's `error` when it is a text.
+            Some(s) if (400.0..500.0).contains(&s) => json!({ "result": { "ok": false, "status": s, "error": error.as_str(), "delivered": null } }),
+            other => {
+                let last = other.unwrap_or(last);
+                let n = attempt as usize;
+                if n + 1 < BACKOFF_MS.len() {
+                    json!({ "wait": BACKOFF_MS[n], "last": last })
+                } else {
+                    json!({ "result": { "ok": false, "status": last, "error": null, "delivered": null } })
+                }
+            }
+        },
+        Query::SymRetry { delivered, status } => {
+            let what = if delivered == Value::Bool(true) || super::outbox::final_rejection(status) {
+                "remove"
+            } else if status == 429.0 || status == 408.0 {
+                // The rate is full or the time ran out: the job stays for the drain.
+                "stop"
+            } else {
+                "again"
+            };
+            json!(what)
+        }
+        Query::Settle { ok, status, delivered, parked } => {
+            let o = super::outbox::outcome(ok, status, delivered_of(&delivered));
+            let word = match o {
+                super::outbox::Outcome::End => "end",
+                super::outbox::Outcome::Keep => "keep",
+                super::outbox::Outcome::None => "none",
+            };
+            json!({ "outcome": word, "remove": parked && o == super::outbox::Outcome::None })
+        }
+        Query::DrainHeld { touch, held, frees, now } => {
+            // A touch account keeps its rest for its next own connect (456);
+            // a held contact request goes with the timed resend.
+            let rest: Vec<usize> = if touch { Vec::new() } else { held.iter().enumerate().filter(|(_, k)| k.as_str() != "contact-request").map(|(i, _)| i).collect() };
+            let at = rest.iter().filter_map(|i| frees.get(*i).copied()).fold(f64::INFINITY, f64::min);
+            json!({ "rest": rest, "delayMs": if rest.is_empty() { Value::Null } else { json!(TIMER_FLOOR_MS.max(at - now)) } })
+        }
+        Query::Count { posts, now } => {
+            let mut kept: Vec<f64> = posts.into_iter().skip_while(|t| *t <= now - POST_WINDOW_MS).collect();
+            kept.push(now);
+            json!(kept)
+        }
+        Query::Resends { touch } => json!(!touch),
+        Query::Present { touch, kinds } => {
+            let resend: Vec<usize> = if touch { Vec::new() } else { kinds.iter().enumerate().filter(|(_, k)| k.as_str() == "contact-share").map(|(i, _)| i).collect() };
+            json!({ "end": if kinds.is_empty() { json!([]) } else { json!(ANSWER_ENDS) }, "resend": resend })
+        }
+        Query::Online { touch, taken } => json!(!touch || taken),
         Query::Request { from_outbox, profile, unverified, approved, touch, learned, handed, saved, space, queued_space } => {
             request(from_outbox, profile, unverified, approved, touch, learned, handed, saved, space.as_deref(), queued_space.as_deref())
         }
