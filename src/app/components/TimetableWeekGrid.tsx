@@ -415,6 +415,26 @@ export function CellSheet({ plan, woche, start, onClose, onAnnounce, onPlace }: 
               </button>
             </div>
             <p className="text-xs text-fg-muted">{t("kreis.timetableCellSheetHint")}</p>
+            {/* 5113: Raum and Lehrkraft of a filled own cell — saved when the field is left. */}
+            {cell && lesson && (lesson.src ?? "own") === "own" && (
+              <OrtFelder
+                key={lesson.id}
+                lesson={lesson}
+                onSave={(room, teacher) => {
+                  geschrieben(setTimetableLesson(stand.id, {
+                    id: lesson.id,
+                    weekday: place.weekday,
+                    slotId: cell.slot.id,
+                    week: stand.alternating ? woche : undefined,
+                    part: cell.part,
+                    subject: lesson.subject,
+                    room,
+                    teacher,
+                    bring: gewaehlt?.bring ?? lesson.bring ?? [],
+                  }));
+                }}
+              />
+            )}
             <div className="flex gap-2">
               {lesson && (lesson.src ?? "own") === "own" && (
                 <Button variant="ghost" onClick={streichen} aria-describedby={fehlerId} className="flex-1 text-danger">
@@ -428,6 +448,32 @@ export function CellSheet({ plan, woche, start, onClose, onAnnounce, onPlace }: 
         <InlineError id={fehlerId}>{fehler}</InlineError>
       </div>
     </AdaptiveSheet>
+  );
+}
+
+/**
+ * „Raum“ and „Lehrkraft“ of one lesson in the cell sheet (5113): they were in
+ * the lesson sheet of the group area, which is only read now. Each field saves
+ * when it is left, and only when it changed.
+ */
+function OrtFelder({ lesson, onSave }: {
+  lesson: TimetableLesson;
+  onSave: (room: string, teacher: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [room, setRoom] = useState(lesson.room ?? "");
+  const [teacher, setTeacher] = useState(lesson.teacher ?? "");
+  const ablegen = () => {
+    const r = room.trim();
+    const l = teacher.trim();
+    if (r === (lesson.room ?? "") && l === (lesson.teacher ?? "")) return;
+    onSave(r, l);
+  };
+  return (
+    <div className="flex gap-2">
+      <TextField value={room} onChange={setRoom} onBlur={ablegen} maxLength={24} label={t("kreis.timetableRoom")} className="flex-1 min-w-0" />
+      <TextField value={teacher} onChange={setTeacher} onBlur={ablegen} maxLength={40} label={t("kreis.timetableTeacher")} className="flex-1 min-w-0" />
+    </div>
   );
 }
 

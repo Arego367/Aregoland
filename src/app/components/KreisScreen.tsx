@@ -2245,7 +2245,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     const announceBring = (list: BringList | null) => announceBringList(list, memberDevicesWithMe);
     const announceFood = (offer: FoodOffer | null) => announceFoodOffer(offer, memberDevicesWithMe);
     const announcePollTo = (p: Poll | null) => announcePoll(p, memberDevicesWithMe);
-    const announceTimetableTo = (p: TimetablePlan | null) => announceTimetablePlan(p, memberDevicesWithMe);
     const announceCostTo = (kind: "expense" | "settlement", item: Expense | import("@/app/lib/cost-split").Settlement | null) =>
       announceCostItem(kind, item, memberDevicesWithMe);
     const visible = visibleGroupAreas(chat.id, activity);
@@ -2330,10 +2329,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       } else if (area === "timetable") {
         sections.push(
           <GroupTimetableSection key="timetable" groupId={chat.id} groupName={chat.name}
-            memberDeviceIds={memberDevicesWithMe}
             plans={loadTimetablePlans(chat.id)}
             canEdit={contribute} mayChange={(p) => mayChangeTimetable(p, (id) => id === gMyId || gOwn.has(id))}
-            onAnnounce={announceTimetableTo}
             onHide={() => setAreaPage({ groupId: chat.id, area: "timetable" })} onOpenPage={setTimetablePage} />,
         );
       } else if (area === "budget") {
@@ -2457,6 +2454,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         plan={plan}
         draft={draft}
         plans={plans}
+        memberDeviceIds={Array.from(groupRecipientDevicesById[chat.id] ?? new Set<string>())}
         myDeviceId={draft ? kreisDeviceId(copyGroupId) ?? "" : gMyId}
         canEdit={canContribute && !ended && mayChange}
         canRemove={mine}

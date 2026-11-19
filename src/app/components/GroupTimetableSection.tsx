@@ -9,66 +9,50 @@
  * in Farbe). Die Wahl steht nur unter „Plan bearbeiten", nie über dem Plan.
  * Seit 4316 (Fassung 2 der Ansicht) hat der Bereich keine Tageszeile und
  * keine Knöpfe unter dem Plan: im Kopf stehen der Stift (die Seite, bei der
- * Karte „Stunden") und „Heute frei". Seit 5113 (Aras) ist die Woche hier nur
- * zum Lesen: ein Feld zu tippen ändert nichts, eingetragen wird hinter dem
- * Stift (Karte „Stunden", das schmale Fenster aus `TimetableWeekGrid.tsx`).
+ * Karte „Stunden"). Seit 5113 (Aras, Fassung 2 von Blatt
+ * `Stundenplan-Nur-ansehen-5113.html`) ist der Bereich nur zum Lesen: keine
+ * Stunde, kein Feld der Woche, kein Wochentag unter dem Foto ist ein Knopf, und
+ * „Heute frei", „Bild wechseln" und „Neu holen" stehen auf der Seite „Plan
+ * bearbeiten". Ändern geht nur hinter dem Stift. Was hier bleibt: die Häkchen
+ * bei „Was muss mit" (nur auf diesem Gerät), Plan-Namen, Woche A/B und „Ganze
+ * Woche" zum Aufklappen.
  *
  * Eigene Datei statt im `KreisScreen`: der ist mit über 6000 Zeilen ohnehin die
  * grösste Datei der App, und dieser Bereich bringt mehrere Blätter mit.
  */
 import { AreaSettingsButton } from "./GroupTasksArea";
-import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { TFunction } from "@/i18n/lookup";
-import { CalendarDays, Check, Image as ImageIcon, Link as LinkIcon, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { CalendarDays, Check, Link as LinkIcon, Pencil } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
-import { AdaptiveSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import ChoicePills from "@/app/components/ChoicePills";
 import CollapsibleSection from "@/app/components/CollapsibleSection";
-import SelectField from "@/app/components/SelectField";
-import TextField from "@/app/components/TextField";
-import SettingRow from "@/app/components/SettingRow";
-import Button from "@/app/components/Button";
 import Badge from "@/app/components/Badge";
 import AddEntryButton from "@/app/components/AddEntryButton";
-import InlineError from "@/app/components/InlineError";
 import { MissingAttachmentNotice } from "@/app/components/MissingMediaNotice";
 import { useAttachmentDataUrl } from "@/app/hooks/use-chat-media";
-import { WochenFarben, cellLabel, cellNumber, fachFarbe, istDoppel, tagName } from "@/app/components/TimetableWeekGrid";
+import { WochenFarben, fachFarbe, istDoppel, tagName } from "@/app/components/TimetableWeekGrid";
 import {
   PACKED_EVENT,
   VIEW_EVENT,
   anchoredWeek,
-  applyTimetableFromSpace,
   bringForDay,
   cellKey,
-  chainOf,
   chosenTimetableWeek,
   dayCells,
-  dayInfo,
   freeOn,
   heutigerTag,
-  isSplitOn,
-  layChain,
   lessonsForDay,
   liveLinks,
-  newSubjectId,
   planSlots,
   packedToday,
-  removeTimetableLesson,
   setChosenTimetableWeek,
   setPacked,
-  setTimetableDay,
-  setTimetableImage,
-  setTimetableLesson,
-  setTimetableSick,
-  setTimetableSlots,
-  setTimetableSubject,
   shortAddress,
   showTimetablePlan,
   shownTimetablePlan,
   sickOn,
   subjectOf,
-  timetableSubjects,
   timetableView,
   wirksameQuelle,
   zeigtRaster,
@@ -83,16 +67,9 @@ import {
   type TimetableWeek,
 } from "@/app/lib/group-timetable";
 import ContentLink from "@/app/components/ContentLink";
+import { BildTage } from "@/app/components/TimetableSourceSheets";
 import type { TimetablePageCard, TimetablePageOpen } from "@/app/components/GroupTimetablePage";
-import {
-  announceAttachment,
-  newAttachmentId,
-  putAttachment,
-} from "@/app/lib/group-attachments";
-import { compressPhotoToDataUrl } from "@/app/lib/moments";
-import { getEntriesBySpace } from "@/app/lib/timetable";
 import { getHolidayForDate } from "@/app/lib/school-schedule";
-import { loadSpaces } from "@/app/lib/spaces-domain";
 import { AreaNewsMark } from "./KreisAreaNews";
 
 /**
@@ -215,38 +192,15 @@ function StatusMarke({ lesson }: { lesson: TimetableLesson }) {
   );
 }
 
-/** Eine Zeile, die antippbar ist, wenn jemand ändern darf — sonst schlichter Inhalt. */
-function Antippbar({ onEdit, ariaLabel, className, children }: {
-  onEdit?: () => void;
-  ariaLabel: string;
-  className: string;
-  children: ReactNode;
-}) {
-  // Ohne Änder-Recht bleibt die Zeile Text — ein Knopf, der nichts tut, ist
-  // für die Sprachausgabe ein Bedienelement ohne Wirkung.
-  if (!onEdit) return <div className={className}>{children}</div>;
-  return (
-    <button
-      type="button"
-      onClick={onEdit}
-      aria-label={ariaLabel}
-      className={`w-full text-start hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${className}`}
-    >
-      {children}
-    </button>
-  );
-}
-
 /**
  * Zeitleiste (4123): Uhrzeit, Farbstreifen des Fachs, Raum darunter. Was gerade
  * dran ist, liegt auf der Akzent-Fläche mit „Jetzt"; Pausen sind eine dünne
  * Zeile „Pause · 20 Min"; eine Doppelstunde sagt es dazu.
  */
-function Zeitleiste({ plan, stunden, jetzt, onEdit }: {
+function Zeitleiste({ plan, stunden, jetzt }: {
   plan: TimetablePlan;
   stunden: TimetableLesson[];
   jetzt: number | null;
-  onEdit?: (l: TimetableLesson) => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -269,11 +223,7 @@ function Zeitleiste({ plan, stunden, jetzt, onEdit }: {
         const ort = [l.substituteRoom || l.room, l.substituteTeacher || l.teacher].filter(Boolean).join(" · ");
         return (
           <li key={l.id}>
-            <Antippbar
-              onEdit={onEdit && (l.src ?? "own") === "own" ? () => onEdit(l) : undefined}
-              ariaLabel={t("kreis.timetableEditLessonAria", { day: tagName(t, l.weekday), time: zeit, subject: l.subject })}
-              className={`flex items-stretch gap-2.5 py-1.5 min-h-[44px] rounded-lg px-1 -mx-1 ${lage === "jetzt" ? "bg-accent-soft" : ""}`}
-            >
+            <div className={`flex items-stretch gap-2.5 py-1.5 min-h-[44px] rounded-lg px-1 -mx-1 ${lage === "jetzt" ? "bg-accent-soft" : ""}`}>
               <span className="shrink-0 w-[6.5rem] tabular-nums text-[11px] text-fg-muted pt-0.5">{zeit}</span>
               <span className={`w-1 rounded-full shrink-0 ${streifen.className}`} style={streifen.style} aria-hidden="true" />
               <span className="min-w-0 flex-1">
@@ -286,7 +236,7 @@ function Zeitleiste({ plan, stunden, jetzt, onEdit }: {
                 {l.statusNote && <span className="block text-[11px] text-fg-muted">{l.statusNote}</span>}
               </span>
               {lage === "jetzt" && <span className="shrink-0 self-center"><JetztMarke /></span>}
-            </Antippbar>
+            </div>
             <FachLinks plan={plan} lesson={l} />
           </li>
         );
@@ -300,11 +250,10 @@ function Zeitleiste({ plan, stunden, jetzt, onEdit }: {
  * daneben, keine Uhrzeit. Vorbei ist blasser, „Jetzt" steht als Wort da, eine
  * Pause ist ein Apfel, am Ende steht „Schluss".
  */
-function Bilderweg({ plan, stunden, jetzt, onEdit }: {
+function Bilderweg({ plan, stunden, jetzt }: {
   plan: TimetablePlan;
   stunden: TimetableLesson[];
   jetzt: number | null;
-  onEdit?: (l: TimetableLesson) => void;
 }) {
   const { t } = useTranslation();
   const zeilen = tagesZeilen(plan, stunden);
@@ -326,11 +275,7 @@ function Bilderweg({ plan, stunden, jetzt, onEdit }: {
         const kreis = fachFarbe(fach?.color, "soft");
         return (
           <li key={l.id}>
-            <Antippbar
-              onEdit={onEdit && (l.src ?? "own") === "own" ? () => onEdit(l) : undefined}
-              ariaLabel={t("kreis.timetableEditLessonAria", { day: tagName(t, l.weekday), time: `${cell.from}–${cell.to}`, subject: l.subject })}
-              className={`flex items-center gap-3 py-1 min-h-[44px] rounded-lg ${lage === "vorbei" ? "opacity-60" : ""}`}
-            >
+            <div className={`flex items-center gap-3 py-1 min-h-[44px] rounded-lg ${lage === "vorbei" ? "opacity-60" : ""}`}>
               <span
                 className={`w-14 h-14 rounded-full flex items-center justify-center text-3xl shrink-0 ${kreis.className} ${lage === "jetzt" ? "ring-2 ring-accent" : ""}`}
                 style={kreis.style}
@@ -343,7 +288,7 @@ function Bilderweg({ plan, stunden, jetzt, onEdit }: {
                 <StatusMarke lesson={l} />
               </span>
               {lage === "jetzt" && <JetztMarke />}
-            </Antippbar>
+            </div>
             <FachLinks plan={plan} lesson={l} indent="ps-[4.25rem]" />
           </li>
         );
@@ -359,216 +304,6 @@ function Bilderweg({ plan, stunden, jetzt, onEdit }: {
 /** Wie eine Quelle heißt — für den Hinweis, wenn die gewählte leer ist. */
 function quellenName(t: TFunction, q: TimetableSource): string {
   return t(q === "space" ? "kreis.timetableSourceSpaceTitle" : q === "image" ? "kreis.timetableSourceImageTitle" : "kreis.timetableSourceOwnTitle");
-}
-
-/**
- * Blatt: eine Stunde eintragen oder ändern.
- *
- * Seit 4123 wählt man das Fach als Kärtchen mit seinem Bild statt es zu
- * tippen. Fächer anlegen und ändern geht seit 4234 auf der Seite „Plan
- * bearbeiten" (Karte Fächer) — „Neues Fach" öffnet sie dort. Was mitmuss,
- * hängt am FACH; Raum und Lehrkraft bleiben an der Stunde.
- *
- * Eine Doppelstunde gilt an jedem Tag; an einem einzelnen Tag lässt sie sich
- * hier in zwei Stunden trennen (4234) — dieselbe Angabe wie „Doppelstunde an
- * diesen Tagen" in der Karte Zeiten, beide zeigen sie.
- */
-function StundeBlatt({ plan, woche, vorgabe, onClose, onSubject, onSave, onRemove, onSplit, onOpenSubjects }: {
-  plan: TimetablePlan;
-  woche: TimetableWeek;
-  /** Beim Ändern die bestehende Stunde, beim Anlegen der Wunsch-Wochentag. */
-  vorgabe: { lesson: TimetableLesson } | { weekday: number; slotId?: string; part?: 2 };
-  onClose: () => void;
-  /** Ein Fach ablegen; liefert den neuen Plan (`null` = nicht abgelegt). */
-  onSubject: (f: Parameters<typeof setTimetableSubject>[1], renameFrom?: string) => TimetablePlan | null;
-  onSave: (l: Parameters<typeof setTimetableLesson>[1]) => void;
-  onRemove: (lessonId: string) => void;
-  /** Eine Doppelstunde an einem Tag trennen oder wieder zusammenlegen; liefert den neuen Plan. */
-  onSplit: (slotId: string, weekday: number, split: boolean) => TimetablePlan | null;
-  /** Die Seite „Plan bearbeiten" bei Fächer öffnen (neues Fach oder dieses ändern). */
-  onOpenSubjects: (subject?: string) => void;
-}) {
-  const { t } = useTranslation();
-  const bestand = "lesson" in vorgabe ? vorgabe.lesson : null;
-  const [stand, setStand] = useState(plan);
-  const alleSlots = planSlots(stand);
-  const [weekday, setWeekday] = useState(bestand?.weekday ?? ("weekday" in vorgabe ? vorgabe.weekday : 0));
-  const zellen = dayCells(stand, weekday);
-  const start = bestand ? cellKey(bestand.slotId, bestand.part) : "slotId" in vorgabe && vorgabe.slotId ? cellKey(vorgabe.slotId, vorgabe.part) : zellen[0]?.key ?? "";
-  const [zelle, setZelle] = useState(start);
-  const gewaehlteZelle = zellen.find((c) => c.key === zelle) ?? zellen.find((c) => c.slot.id === zelle.split("#")[0]) ?? null;
-  const [subject, setSubject] = useState(bestand?.subject ?? "");
-  const [room, setRoom] = useState(bestand?.room ?? "");
-  const [teacher, setTeacher] = useState(bestand?.teacher ?? "");
-  const [fehler, setFehler] = useState<string | null>(null);
-  const fehlerId = useId();
-  const faecher = timetableSubjects(stand);
-  const gewaehlt = subject ? subjectOf(stand, subject) : null;
-  const doppel = gewaehlteZelle && istDoppel(gewaehlteZelle.slot) ? gewaehlteZelle.slot : null;
-  const getrennt = !!doppel && isSplitOn(doppel, weekday);
-  // Getrennt: die andere Hälfte wählt man oben extra.
-  const andere = getrennt && gewaehlteZelle ? zellen.find((c) => c.slot.id === doppel!.id && c.key !== gewaehlteZelle.key) ?? null : null;
-
-  const trennen = (split: boolean) => {
-    if (!doppel) return;
-    const neu = onSplit(doppel.id, weekday, split);
-    if (!neu) { setFehler(t("kreis.timetablePlanRenameFailed")); return; }
-    setFehler(null);
-    setStand(neu);
-    setZelle(cellKey(doppel.id));
-  };
-
-  const speichern = () => {
-    if (!gewaehlteZelle) return;
-    let fach = gewaehlt;
-    // Ein Fach von vorher (nur Name an Stunden) wird beim ersten Speichern
-    // angelegt — samt dem, was seine Stunden bisher mitbringen hießen.
-    if (fach?.derived) {
-      const neu = onSubject({ id: newSubjectId(), name: fach.name, symbol: fach.symbol, color: fach.color, bring: fach.bring });
-      if (!neu) { setFehler(t("kreis.timetablePlanRenameFailed")); return; }
-      fach = { ...fach, derived: false };
-    }
-    onSave({
-      id: bestand?.id,
-      weekday,
-      slotId: gewaehlteZelle.slot.id,
-      week: stand.alternating ? woche : undefined,
-      part: gewaehlteZelle.part,
-      subject: subject.trim(),
-      room,
-      teacher,
-      // Für Geräte von vor 4123, die es an der Stunde lesen.
-      bring: fach?.bring ?? [],
-    });
-    onClose();
-  };
-
-  const tag = tagName(t, weekday);
-  return (
-    <AdaptiveSheet open onClose={onClose} size="md" ariaLabel={t("kreis.timetableLessonTitle")} layer="stacked">
-      <div className="p-4 space-y-3">
-        <DialogTitle className="text-base font-bold text-fg">{t("kreis.timetableLessonTitle")}</DialogTitle>
-        {stand.alternating && (
-          <p className="text-xs text-fg-muted">{t("kreis.timetableLessonWeekHint", { week: woche })}</p>
-        )}
-        {/* Untereinander und sichtbar beschriftet: nebeneinander bleiben auf
-            375 px je ~160 px, und „1. Stunde · 08:00" wird dort abgeschnitten
-            (0.1.32 — im Zweifel messen, nicht zählen). */}
-        <div>
-          <label htmlFor="tt-weekday" className="block mb-1.5 text-sm font-medium text-fg">
-            {t("kreis.timetableWeekday")}
-          </label>
-          <SelectField<number>
-            id="tt-weekday"
-            value={weekday}
-            onChange={(w) => { setWeekday(w); setZelle((k) => k.split("#")[0]); }}
-            options={[0, 1, 2, 3, 4].map((i) => ({ value: i, label: tagName(t, i) }))}
-            ariaLabel={t("kreis.timetableWeekday")}
-          />
-        </div>
-        <div>
-          <label htmlFor="tt-slot" className="block mb-1.5 text-sm font-medium text-fg">
-            {t("kreis.timetableSlot")}
-          </label>
-          <SelectField<string>
-            id="tt-slot"
-            value={gewaehlteZelle?.key ?? ""}
-            onChange={setZelle}
-            options={zellen.map((c) => ({ value: c.key, label: `${cellLabel(c, alleSlots, t)} · ${c.from}–${c.to}` }))}
-            ariaLabel={t("kreis.timetableSlot")}
-          />
-        </div>
-        {doppel && stand.source === "own" && (
-          <div className="rounded-xl border border-line bg-surface-2 px-3 py-2 space-y-1">
-            <p className="text-xs text-fg-muted">
-              {andere
-                ? t("kreis.timetableSplitDayLine", { day: tag, n: cellNumber(andere, alleSlots), from: andere.from, to: andere.to })
-                : t("kreis.timetableDoubleEveryDay")}
-            </p>
-            <Button variant="ghost" size="sm" block aria-describedby={fehlerId} onClick={() => trennen(!getrennt)} className="text-accent">
-              {getrennt ? t("kreis.timetableJoinDay", { day: tag }) : t("kreis.timetableSplitDay", { day: tag })}
-            </Button>
-          </div>
-        )}
-        <div role="group" aria-label={t("kreis.timetableSubject")}>
-          <span className="block mb-1.5 text-sm font-medium text-fg" aria-hidden="true">{t("kreis.timetableSubject")}</span>
-          <div className="flex flex-wrap gap-1.5">
-            {faecher.map((f) => {
-              const an = !!gewaehlt && gewaehlt.name === f.name;
-              return (
-                <button
-                  key={f.name}
-                  type="button"
-                  aria-pressed={an}
-                  onClick={() => setSubject(f.name)}
-                  className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-lg border text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${an ? "bg-accent-soft text-accent border-accent ring-1 ring-accent" : "bg-surface-2 text-fg-muted border-line-strong hover:border-fg-muted"}`}
-                >
-                  <span className="text-base leading-none" aria-hidden="true">{f.symbol}</span>
-                  {f.name}
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              onClick={() => onOpenSubjects()}
-              className="inline-flex items-center justify-center gap-1 min-h-[44px] px-3 rounded-lg border border-dashed border-line text-xs font-semibold text-accent hover:bg-accent-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            >
-              <Plus size={14} aria-hidden="true" /> {t("kreis.timetableNewSubject")}
-            </button>
-          </div>
-          {gewaehlt && (
-            <div className="mt-2 flex items-center gap-2">
-              <p className="flex-1 min-w-0 text-xs text-fg-muted">
-                {gewaehlt.bring.length > 0 ? t("kreis.timetableSubjectBringLine", { items: gewaehlt.bring.join(", ") }) : ""}
-              </p>
-              <Button variant="ghost" size="sm" onClick={() => onOpenSubjects(gewaehlt.name)} className="shrink-0 text-accent">
-                <Pencil size={14} aria-hidden="true" /> {t("kreis.timetableSubjectEdit")}
-              </Button>
-            </div>
-          )}
-        </div>
-        <div className="flex gap-2">
-          <TextField value={room} onChange={setRoom} maxLength={24} label={t("kreis.timetableRoom")} className="flex-1 min-w-0" />
-          <TextField value={teacher} onChange={setTeacher} maxLength={40} label={t("kreis.timetableTeacher")} className="flex-1 min-w-0" />
-        </div>
-        <div className="flex gap-2">
-          <Button variant="secondary" onClick={onClose} className="flex-1">{t("common.cancel")}</Button>
-          <Button onClick={speichern} disabled={!gewaehlt || !gewaehlteZelle} aria-describedby={fehlerId} className="flex-1">
-            {t("common.save")}
-          </Button>
-        </div>
-        <InlineError id={fehlerId}>{fehler}</InlineError>
-        {bestand && (
-          <Button
-            variant="ghost"
-            block
-            onClick={() => { onRemove(bestand.id); onClose(); }}
-            className="text-danger"
-          >
-            {t("kreis.timetableRemoveLesson")}
-          </Button>
-        )}
-      </div>
-    </AdaptiveSheet>
-  );
-}
-
-/** Häuser und Räume auf DIESEM Gerät, für die ein Stundenplan vorliegt. */
-function hausKandidaten(): { spaceId: string; spaceName: string; anzahl: number }[] {
-  const out: { spaceId: string; spaceName: string; anzahl: number }[] = [];
-  for (const space of loadSpaces()) {
-    const eigen = getEntriesBySpace(space.id);
-    if (eigen.length > 0) out.push({ spaceId: space.id, spaceName: space.name, anzahl: eigen.length });
-    // Räume liegen flach am Haus; ein Stundenplan kann an einem Raum hängen
-    // (die Klasse) statt an der ganzen Schule.
-    for (const room of space.rooms ?? []) {
-      const drin = getEntriesBySpace(room.id);
-      if (drin.length > 0) {
-        out.push({ spaceId: room.id, spaceName: `${space.name} · ${room.name}`, anzahl: drin.length });
-      }
-    }
-  }
-  return out;
 }
 
 /**
@@ -601,251 +336,6 @@ function PlanBild({ image, groupId }: { image: TimetableImage; groupId: string }
       alt={image.name}
       className="w-full max-h-[60vh] rounded-xl border border-line object-contain bg-surface-2"
     />
-  );
-}
-
-/**
- * Die Tage eines BILD-Plans: wann Schluss ist und was mitmuss.
- *
- * Aus einem Foto liest die App nichts heraus, also trägt der Mensch das ein,
- * wonach abends wirklich gefragt wird — mehr nicht. Der heutige Tag steht
- * hervorgehoben, und zwar mit einem WORT, nicht nur in Farbe (**R5**).
- */
-function BildTage({ plan, heute, onTag }: {
-  plan: TimetablePlan;
-  heute: number;
-  onTag?: (weekday: number) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <ul className="divide-y divide-line">
-      {[0, 1, 2, 3, 4].map((i) => {
-        const name = tagName(t, i);
-        const tag = dayInfo(plan, i);
-        const zeile = (
-          <>
-            <span className="shrink-0 w-24 text-start text-sm text-fg">
-              {name}
-              {i === heute && <span className="sr-only"> · {t("kreis.timetableTodayWord")}</span>}
-            </span>
-            <span className="min-w-0 flex-1 text-start text-[11px] text-fg-muted">
-              {tag?.endTime ? t("kreis.timetableEndsAt", { time: tag.endTime }) : t("kreis.timetableNoEndTime")}
-              {tag?.bring?.length ? ` · ${t("kreis.timetableBringWith", { items: tag.bring.join(", ") })}` : ""}
-            </span>
-          </>
-        );
-        const markiert = i === heute ? "bg-surface-2" : "";
-        if (!onTag) return <li key={name} className={`flex items-center gap-2 py-1.5 px-1 ${markiert}`}>{zeile}</li>;
-        return (
-          <li key={name}>
-            <button
-              type="button"
-              onClick={() => onTag(i)}
-              aria-label={t("kreis.timetableEditDayAria", { day: name })}
-              className={`w-full min-h-[44px] flex items-center gap-2 py-1.5 px-1 rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${markiert}`}
-            >
-              {zeile}
-            </button>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-/** Blatt: das Foto des Plans wählen (Bild + Name). */
-function BildBlatt({ plan, onClose, onSave, onRemove }: {
-  plan: TimetablePlan;
-  onClose: () => void;
-  onSave: (bild: { dataUrl: string; mime: string; name: string }) => void;
-  onRemove: () => void;
-}) {
-  const { t } = useTranslation();
-  const [foto, setFoto] = useState<{ dataUrl: string; mime: string } | null>(null);
-  const [name, setName] = useState(plan.image?.name ?? "");
-  const kannSpeichern = foto !== null && name.trim().length > 0;
-  return (
-    <AdaptiveSheet open onClose={onClose} size="md" ariaLabel={t("kreis.timetableImageTitle") as string}>
-      <div className="p-4 space-y-3">
-        <DialogTitle>{t("kreis.timetableImageTitle")}</DialogTitle>
-        {/* Kein PDF — die App zeigt nirgends eines (**S16**), und ein eigener
-            Betrachter wäre eine Fremd-Abhängigkeit (**P2**). Hier steht darum
-            der WEG, nicht eine Absage ohne Grund (**P14**). */}
-        <p className="text-xs text-fg-muted">{t("kreis.timetableImageHint")}</p>
-        {foto ? (
-          <div className="flex items-center gap-2">
-            <img src={foto.dataUrl} alt={name || t("kreis.timetableImageAlt")} className="h-20 w-20 rounded-lg border border-line object-cover" />
-            <button
-              type="button"
-              onClick={() => setFoto(null)}
-              className="min-h-[44px] px-2 text-xs font-semibold text-fg-muted hover:text-danger transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
-            >
-              {t("kreis.timetableImagePick")}
-            </button>
-          </div>
-        ) : (
-          <label className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-dashed border-line text-xs font-medium text-fg-muted hover:text-fg hover:bg-surface cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-accent">
-            <ImageIcon size={14} aria-hidden="true" /> {t("kreis.timetableImagePick")}
-            <input
-              type="file"
-              accept="image/*"
-              className="sr-only"
-              aria-label={t("kreis.timetableImagePick")}
-              onChange={async (e) => {
-                const file = e.currentTarget.files?.[0];
-                e.currentTarget.value = "";
-                if (!file) return;
-                try {
-                  // Ein Stundenplan wird GELESEN, nicht angeschaut: er darf
-                  // deutlich mehr Kantenlänge behalten als ein Moment-Foto,
-                  // sonst sind die Fächer nicht mehr zu entziffern.
-                  const dataUrl = await compressPhotoToDataUrl(file, 2000);
-                  setFoto({ dataUrl, mime: "image/jpeg" });
-                } catch { /* Foto-Fehler ignorieren */ }
-              }}
-            />
-          </label>
-        )}
-        <TextField
-          value={name}
-          onChange={setName}
-          maxLength={80}
-          placeholder={t("kreis.timetableImageNamePlaceholder")}
-          ariaLabel={t("kreis.timetableImageName")}
-        />
-        <p className="text-[11px] text-fg-muted">{t("kreis.timetableImageNameWhy")}</p>
-        <div className="flex gap-2">
-          <Button variant="secondary" onClick={onClose} className="flex-1">{t("common.cancel")}</Button>
-          <Button
-            onClick={() => { if (foto) { onSave({ ...foto, name: name.trim() }); onClose(); } }}
-            disabled={!kannSpeichern}
-            className="flex-1"
-          >
-            {t("common.save")}
-          </Button>
-        </div>
-        {plan.image && (
-          <button
-            type="button"
-            onClick={() => { onRemove(); onClose(); }}
-            className="w-full min-h-[44px] flex items-center justify-center gap-1.5 rounded-lg text-xs font-medium text-fg-muted hover:text-danger transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            <Trash2 size={14} aria-hidden="true" /> {t("kreis.timetableImageRemove")}
-          </button>
-        )}
-      </div>
-    </AdaptiveSheet>
-  );
-}
-
-/** Blatt: einen Wochentag des Bild-Plans füllen (Schluss-Zeit + was mitmuss). */
-function TagBlatt({ plan, weekday, onClose, onSave }: {
-  plan: TimetablePlan;
-  weekday: number;
-  onClose: () => void;
-  onSave: (patch: { endTime?: string; bring: string[] }) => void;
-}) {
-  const { t } = useTranslation();
-  const tag = dayInfo(plan, weekday);
-  const [ende, setEnde] = useState(tag?.endTime ?? "");
-  const [mit, setMit] = useState((tag?.bring ?? []).join(", "));
-  return (
-    <AdaptiveSheet open onClose={onClose} size="md" ariaLabel={tagName(t, weekday)}>
-      <div className="p-4 space-y-3">
-        <DialogTitle>{tagName(t, weekday)}</DialogTitle>
-        <label className="block">
-          <span className="text-[11px] font-medium text-fg-muted">{t("kreis.timetableEndTime")}</span>
-          <input
-            type="time"
-            value={ende}
-            onChange={(e) => setEnde(e.target.value)}
-            aria-label={t("kreis.timetableEndTime")}
-            className="mt-1 w-full min-w-0 min-h-[44px] rounded-lg border border-line bg-surface px-2 text-sm text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          />
-        </label>
-        <TextField
-          value={mit}
-          onChange={setMit}
-          maxLength={200}
-          placeholder={t("kreis.timetableBringPlaceholder")}
-          ariaLabel={t("kreis.timetableBring")}
-        />
-        <p className="text-[11px] text-fg-muted">{t("kreis.timetableBringDayHint")}</p>
-        <div className="flex gap-2">
-          <Button variant="secondary" onClick={onClose} className="flex-1">{t("common.cancel")}</Button>
-          <Button
-            onClick={() => {
-              onSave({ endTime: ende || undefined, bring: mit.split(",").map((x) => x.trim()).filter(Boolean) });
-              onClose();
-            }}
-            className="flex-1"
-          >
-            {t("common.save")}
-          </Button>
-        </div>
-      </div>
-    </AdaptiveSheet>
-  );
-}
-
-/**
- * Blatt: den Plan aus einem Haus holen.
- *
- * Gelesen wird nur, was auf DIESEM Gerät ohnehin liegt — am Haus wird nichts
- * geändert (6.40–6.45 gehört den Lehrkräften).
- */
-function HausBlatt({ plan, onClose, onTake }: {
-  plan: TimetablePlan;
-  onClose: () => void;
-  onTake: (spaceId: string, spaceName: string, withDetails: boolean) => void;
-}) {
-  const { t } = useTranslation();
-  const kandidaten = useMemo(() => hausKandidaten(), []);
-  const [wahl, setWahl] = useState(plan.spaceLink?.spaceId ?? kandidaten[0]?.spaceId ?? "");
-  // Standard ist WENIG (**R6**): Lehrkraft und Raum reisen nur mit, wenn der
-  // Mensch es einschaltet — beim erneuten Holen so, wie er es zuletzt wollte.
-  const [details, setDetails] = useState(plan.spaceLink?.withDetails === true);
-  const gewaehlt = kandidaten.find((k) => k.spaceId === wahl);
-  return (
-    <AdaptiveSheet open onClose={onClose} size="md" ariaLabel={t("kreis.timetableFromSpaceTitle") as string}>
-      <div className="p-4 space-y-3">
-        <DialogTitle>{t("kreis.timetableFromSpaceTitle")}</DialogTitle>
-        {kandidaten.length === 0 ? (
-          // **P14**: „geht nicht" ohne Grund ist keine Antwort. Hier steht,
-          // warum nichts kommt und wer es auflösen kann.
-          <p className="text-xs text-fg-muted">{t("kreis.timetableNoSpaces")}</p>
-        ) : (
-          <>
-            <SelectField
-              value={wahl}
-              onChange={setWahl}
-              ariaLabel={t("kreis.timetableFromSpacePick")}
-              options={kandidaten.map((k) => ({
-                value: k.spaceId,
-                label: t("kreis.timetableSpaceOption", { name: k.spaceName, count: k.anzahl }),
-              }))}
-            />
-            <SettingRow
-              title={t("kreis.timetableWithDetails")}
-              description={t("kreis.timetableWithDetailsDesc")}
-              checked={details}
-              onChange={setDetails}
-            />
-            <p className="text-[11px] text-fg-muted">{t("kreis.timetableFromSpaceCopyHint")}</p>
-          </>
-        )}
-        <div className="flex gap-2">
-          <Button variant="secondary" onClick={onClose} className="flex-1">{t("common.cancel")}</Button>
-          <Button
-            onClick={() => { if (gewaehlt) { onTake(gewaehlt.spaceId, gewaehlt.spaceName, details); onClose(); } }}
-            disabled={!gewaehlt}
-            className="flex-1"
-          >
-            {t("kreis.timetableFromSpaceTake")}
-          </Button>
-        </div>
-      </div>
-    </AdaptiveSheet>
   );
 }
 
@@ -949,17 +439,14 @@ function freiName(t: TFunction, f: TimetableFreeOn): string {
   return "own" in f ? f.own.name : t(`kreis.holiday${f.publicHoliday.key}`);
 }
 
-export default function GroupTimetableSection({ groupId, groupName, memberDeviceIds, plans, canEdit: mayAdd, mayChange, onAnnounce, onHide, onOpenPage }: {
+export default function GroupTimetableSection({ groupId, groupName, plans, canEdit: mayAdd, mayChange, onHide, onOpenPage }: {
   groupId: string;
   groupName: string;
-  /** Wohin das Foto des Plans reist (der Blob wandert getrennt, 11.20). */
-  memberDeviceIds: string[];
   plans: TimetablePlan[];
   /** Wer nichts anlegen darf (Kind-Modus ohne Freigabe), sieht den Plan trotzdem. */
   canEdit: boolean;
   /** 5017: may I change this plan („Wer darf ändern")? — on top of `canEdit`. */
   mayChange: (plan: TimetablePlan) => boolean;
-  onAnnounce: (p: TimetablePlan | null) => void;
   onHide: () => void;
   /** Die Seite „Plan bearbeiten" / „Stundenplan anlegen" öffnen (4234) — sie steht an Stelle des Gruppen-Fensters. */
   onOpenPage: (open: TimetablePageOpen) => void;
@@ -1010,11 +497,6 @@ export default function GroupTimetableSection({ groupId, groupName, memberDevice
     window.addEventListener(VIEW_EVENT, neu);
     return () => window.removeEventListener(VIEW_EVENT, neu);
   }, []);
-  const [bildBlatt, setBildBlatt] = useState(false);
-  const [hausBlatt, setHausBlatt] = useState(false);
-  const [tagBlatt, setTagBlatt] = useState<number | null>(null);
-  const [stunde, setStunde] = useState<{ lesson: TimetableLesson } | null>(null);
-  // 4316: the slim sheet behind a grid cell, and where it stands now.
 
   const { index: heute, wochenende } = useMemo(() => heuteIndex(tag), [tag]);
   const plan = plans.find((p) => p.id === planKey) ?? plans[0] ?? null;
@@ -1088,7 +570,6 @@ export default function GroupTimetableSection({ groupId, groupName, memberDevice
   }
 
   const morgenLabel = wochenende || morgenIdx === 0 ? tagName(t, morgenIdx) : t("kreis.timetableTomorrow");
-  const stundeAendern = canEdit ? (l: TimetableLesson) => setStunde({ lesson: l }) : undefined;
   // The page opens on „Stunden“ wherever that card exists (the pencil, 4316).
   const stundenKarte = canEdit && !!plan && zeigtTabelle && wirksam !== "space";
   const stiftKarte: TimetablePageCard = !canEdit ? "view" : stundenKarte ? "hours" : "plan";
@@ -1096,9 +577,6 @@ export default function GroupTimetableSection({ groupId, groupName, memberDevice
     if (plan) showTimetablePlan(groupId, plan.id);
     onOpenPage({ groupId, planId: plan?.id ?? null, card, ...extra });
   };
-  // „Heute frei“ (4316, was „Heute krank“): small, beside the pencil — only on a
-  // school day that is today, and only where there are lessons to be free of.
-  const freiKnopf = !!plan && canEdit && !wochenende && !freiHeute && !planLeer;
   // A school day without lessons still says so — the day's title line is gone.
   const tagOhneStunden = !!plan && zeigtTabelle && !ohneStunden && heutigeStunden.length === 0 && ansicht !== "week";
 
@@ -1112,16 +590,6 @@ export default function GroupTimetableSection({ groupId, groupName, memberDevice
           <AreaNewsMark />
         </span>
         <span className="flex items-center shrink-0">
-          {freiKnopf && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="shrink-0 -my-2.5 text-accent"
-              onClick={() => onAnnounce(setTimetableSick(plan.id, tag, !krank))}
-            >
-              {krank ? t("kreis.timetableSickBack") : t("kreis.timetableFreeToday")}
-            </Button>
-          )}
           {/* Für jeden da, auch ohne Änder-Recht: die Ansicht stellt jeder bei
               sich ein (Mias Tablet zeigt den Bilderweg). */}
           {plan && (
@@ -1222,10 +690,10 @@ export default function GroupTimetableSection({ groupId, groupName, memberDevice
                   </p>
                 )}
                 {zeigtTabelle && ansicht === "timeline" && heutigeStunden.length > 0 && (
-                  <Zeitleiste plan={plan} stunden={heutigeStunden} jetzt={jetzt} onEdit={stundeAendern} />
+                  <Zeitleiste plan={plan} stunden={heutigeStunden} jetzt={jetzt} />
                 )}
                 {zeigtTabelle && ansicht === "pictures" && heutigeStunden.length > 0 && (
-                  <Bilderweg plan={plan} stunden={heutigeStunden} jetzt={jetzt} onEdit={stundeAendern} />
+                  <Bilderweg plan={plan} stunden={heutigeStunden} jetzt={jetzt} />
                 )}
                 {zeigtTabelle && ansicht === "week" && (
                   <WochenFarben plan={plan} woche={woche} heute={wochenende ? -1 : heute} />
@@ -1263,7 +731,7 @@ export default function GroupTimetableSection({ groupId, groupName, memberDevice
           {!zeigtTabelle && plan.image && (
             <div className="space-y-2">
               <PlanBild image={plan.image} groupId={plan.groupId} />
-              <BildTage plan={plan} heute={heute} onTag={canEdit ? (wd) => setTagBlatt(wd) : undefined} />
+              <BildTage plan={plan} heute={heute} />
             </div>
           )}
 
@@ -1308,111 +776,8 @@ export default function GroupTimetableSection({ groupId, groupName, memberDevice
               )}
             </>
           )}
-
-          {canEdit && plan.source === "image" && (
-            <button
-              type="button"
-              onClick={() => setBildBlatt(true)}
-              className="w-full min-h-[44px] flex items-center justify-center gap-1.5 rounded-lg text-xs font-medium text-fg-muted hover:text-accent hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            >
-              <ImageIcon size={14} aria-hidden="true" />
-              {t(plan.image ? "kreis.timetableImageChange" : "kreis.timetableImageAdd")}
-            </button>
-          )}
-
-          {canEdit && plan.source === "space" && (
-            <button
-              type="button"
-              onClick={() => setHausBlatt(true)}
-              className="w-full min-h-[44px] flex items-center justify-center gap-1.5 rounded-lg text-xs font-medium text-fg-muted hover:text-accent hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            >
-              <RefreshCw size={14} aria-hidden="true" />
-              {t(plan.spaceLink ? "kreis.timetableFromSpaceAgain" : "kreis.timetableFromSpaceAdd")}
-            </button>
-          )}
         </>
       )}
-
-      {bildBlatt && plan && (
-        <BildBlatt
-          plan={plan}
-          onClose={() => setBildBlatt(false)}
-          onSave={async (bild) => {
-            // Erst der Blob lokal, dann die Referenz am Plan, dann beides raus:
-            // umgekehrt zeigte der eigene Plan kurz auf ein Bild, das es auf
-            // diesem Gerät noch gar nicht gibt.
-            const id = newAttachmentId();
-            await putAttachment(id, { dataUrl: bild.dataUrl, mime: bild.mime, groupId });
-            onAnnounce(setTimetableImage(plan.id, { attachmentId: id, mime: bild.mime, name: bild.name }));
-            announceAttachment(id, { dataUrl: bild.dataUrl, mime: bild.mime, groupId }, memberDeviceIds);
-          }}
-          onRemove={() => onAnnounce(setTimetableImage(plan.id, null))}
-        />
-      )}
-
-      {hausBlatt && plan && (
-        <HausBlatt
-          plan={plan}
-          onClose={() => setHausBlatt(false)}
-          onTake={(spaceId, spaceName, withDetails) => {
-            // Gelesen wird nur, was auf DIESEM Gerät ohnehin liegt — am Haus
-            // wird nichts angefasst (6.40–6.45 gehört den Lehrkräften).
-            const eintraege = getEntriesBySpace(spaceId).map((e) => ({
-              id: e.id,
-              subject: e.subject,
-              weekday: e.weekday,
-              startTime: e.startTime,
-              endTime: e.endTime,
-              room: e.room,
-              teacherName: e.teacherName,
-              status: e.status,
-              substituteTeacherName: e.substituteTeacherName,
-              substituteRoom: e.substituteRoom,
-              statusNote: e.statusNote,
-            }));
-            onAnnounce(applyTimetableFromSpace(plan.id, { spaceId, spaceName, withDetails }, eintraege));
-          }}
-        />
-      )}
-
-      {tagBlatt !== null && plan && (
-        <TagBlatt
-          plan={plan}
-          weekday={tagBlatt}
-          onClose={() => setTagBlatt(null)}
-          onSave={(patch) => onAnnounce(setTimetableDay(plan.id, tagBlatt, patch))}
-        />
-      )}
-
-      {stunde && plan && (
-        <StundeBlatt
-          plan={plan}
-          woche={woche}
-          vorgabe={stunde}
-          onClose={() => setStunde(null)}
-          onSubject={(f, renameFrom) => {
-            const neu = setTimetableSubject(plan.id, f, renameFrom);
-            if (neu) onAnnounce(neu);
-            return neu;
-          }}
-          onSave={(l) => onAnnounce(setTimetableLesson(plan.id, l))}
-          onRemove={(lessonId) => onAnnounce(removeTimetableLesson(plan.id, lessonId))}
-          onSplit={(slotId, weekday, split) => {
-            // Dieselbe Angabe wie „Doppelstunde an diesen Tagen" in der Karte Zeiten.
-            const { head, rows } = chainOf(plan);
-            const next = rows.map((r) => {
-              if (r.id !== slotId) return r;
-              const tage = (r.splitDays ?? []).filter((d) => d !== weekday);
-              return { ...r, splitDays: split ? [...tage, weekday].sort() : tage };
-            });
-            const neu = setTimetableSlots(plan.id, layChain(head, next), head);
-            if (neu) onAnnounce(neu);
-            return neu;
-          }}
-          onOpenSubjects={(subject) => { setStunde(null); seite("subjects", subject ? { subject } : { newSubject: true }); }}
-        />
-      )}
-
     </div>
   );
 }

@@ -62,7 +62,9 @@ test('time line first: now, breaks, double lesson, room — no source pills over
   for (const gone of ['Plan bearbeiten', 'Stunde eintragen', 'Zeiten der Stunden', 'Weiteren Stundenplan anlegen']) {
     await expect(host.getByRole('button', { name: gone, exact: true })).toHaveCount(0);
   }
-  await expect(host.getByRole('button', { name: 'Heute frei' })).toBeVisible();
+  // 5113: the area is only read — „Heute frei" moved to the page, no lesson row is a button.
+  await expect(host.getByRole('button', { name: 'Heute frei' })).toHaveCount(0);
+  await expect(host.getByRole('button', { name: /Sport/ })).toHaveCount(0);
   await expect(host.getByText('Namen ändern oder löschen')).toHaveCount(0);
 });
 
@@ -173,45 +175,49 @@ test('times as a chain: a later start and a removed row move every row after it'
   expect(live.map((x) => x.kind)).toEqual(['double', 'lesson', 'lesson', 'break', 'lesson', 'break']);
 });
 
-test('a double lesson split on one day is two lessons there; „Neues Fach" opens the page at Fächer', async ({ page }) => {
+test('5113: Raum and Lehrkraft in the cell sheet of a filled cell, saved when the field is left', async ({ page }) => {
   await start(page);
   const host = page.locator(HOST);
-  await host.getByRole('button', { name: /Mathe/ }).first().click();
-  const sheet = page.getByRole('dialog', { name: 'Stunde' });
-  await expect(sheet.getByText('Doppelstunde – gilt an jedem Tag.')).toBeVisible();
-  await sheet.getByRole('button', { name: 'Am Mittwoch in zwei Stunden trennen' }).click();
-  await expect(sheet.getByText('Am Mittwoch zwei einzelne Stunden. Die 2. Stunde (08:45–09:30) wählst du oben extra.')).toBeVisible();
-  await sheet.getByRole('button', { name: 'Abbrechen' }).click();
-  await expect(host.getByText('08:00–08:45')).toBeVisible();
-  await expect(host.getByText('· Doppelstunde')).toHaveCount(0);
-  // The same fact in the card Zeiten.
+  await expect(host.getByText('Raum 112')).toBeVisible();
   await host.getByRole('button', { name: 'Stundenplan von Emma bearbeiten' }).click();
-  await host.getByRole('button', { name: 'Zeiten der Stunden', exact: true }).click();
-  await expect(host.getByText('Doppelstunde · am Mi zwei einzelne')).toBeVisible();
-  await host.getByRole('button', { name: 'Zurück' }).click();
-  // „Neues Fach" in the lesson sheet opens the page at Fächer with an empty form.
-  await host.getByRole('button', { name: /Englisch/ }).first().click();
-  await page.getByRole('dialog', { name: 'Stunde' }).getByRole('button', { name: 'Neues Fach' }).click();
+  // An empty cell has no fields.
+  await host.getByRole('button', { name: /^Montag, 1\.–2\. Stunde/ }).click();
+  const leer = page.getByRole('dialog', { name: 'Montag · 1.–2. Stunde' });
+  await expect(leer.getByText('Ein Fach antippen – dann kommt gleich die nächste Stunde.')).toBeVisible();
+  await expect(leer.getByLabel('Raum')).toHaveCount(0);
+  await expect(leer.getByLabel('Lehrkraft')).toHaveCount(0);
+  await leer.getByRole('button', { name: 'Fertig' }).click();
+  // A filled cell (Mittwoch, Mathe in Raum 112): both fields under the hint.
+  await host.getByRole('button', { name: /^Mittwoch, 1\.–2\. Stunde.*Mathe/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Mittwoch · 1.–2. Stunde' });
+  await expect(sheet.getByLabel('Raum')).toHaveValue('Raum 112');
+  await sheet.getByLabel('Lehrkraft').fill('Frau Ahrens');
+  await sheet.getByLabel('Raum').fill('Turnhalle');
+  await sheet.getByRole('button', { name: 'Fertig' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(host.getByRole('button', { name: 'Fächer', exact: true })).toHaveAttribute('aria-expanded', 'true');
-  await host.getByLabel('Name', { exact: true }).fill('Werken');
-  await host.getByRole('radio', { name: 'Hammer' }).click();
-  await host.getByLabel('Was muss mit').fill('Schutzbrille, Kittel');
-  await host.getByRole('button', { name: 'Fach anlegen' }).click();
-  await expect(host.getByRole('button', { name: /Werken/ })).toBeVisible();
-  const p = await mountCall<{ subjects: { name: string; symbol: string; bring?: string[] }[] }>(page, 'plan');
-  expect(p.subjects.find((s) => s.name === 'Werken')).toMatchObject({ symbol: '🔨', bring: ['Schutzbrille', 'Kittel'] });
+  const p = await mountCall<{ lessons: { slotId: string; weekday: number; room?: string; teacher?: string; subject: string; removed?: boolean }[] }>(page, 'plan');
+  expect(p.lessons.find((l) => !l.removed && l.weekday === 2 && l.slotId === 's-08:00')).toMatchObject({ room: 'Turnhalle', teacher: 'Frau Ahrens', subject: 'Mathe' });
+  await host.getByRole('button', { name: 'Zurück' }).click();
+  await expect(host.getByText('Turnhalle · Frau Ahrens')).toBeVisible();
 });
 
 test('free days, „Heute frei" and links', async ({ page }) => {
   const id = await start(page);
   const host = page.locator(HOST);
-  // Heute frei (4316, was „Heute krank"): no lessons, no box, the sentence for everyone.
+  // Heute frei (4316, was „Heute krank"; 5113: on the page, first in „Freie Tage"):
+  // in the area no lessons, no box, the sentence for everyone.
+  await host.getByRole('button', { name: 'Stundenplan von Emma bearbeiten' }).click();
   await host.getByRole('button', { name: 'Heute frei' }).click();
   await expect(host.getByText('Heute: Emma hat frei')).toBeVisible();
   await expect(host.getByText('Alle in der Gruppe sehen das.')).toBeVisible();
+  await host.getByRole('button', { name: 'Zurück' }).click();
+  await expect(host.getByText('Heute: Emma hat frei')).toBeVisible();
   await expect(host.getByRole('checkbox', { name: 'Turnbeutel' })).toHaveCount(0);
+  await expect(host.getByRole('button', { name: 'Doch zur Schule' })).toHaveCount(0);
+  await host.getByRole('button', { name: 'Stundenplan von Emma bearbeiten' }).click();
   await host.getByRole('button', { name: 'Doch zur Schule' }).click();
+  await expect(host.getByRole('button', { name: 'Heute frei' })).toBeVisible();
+  await host.getByRole('button', { name: 'Zurück' }).click();
   await expect(host.getByRole('checkbox', { name: 'Turnbeutel' })).toBeVisible();
   // Public holidays computed on the device: Reformationstag in Niedersachsen, „Doch Schule".
   await host.getByRole('button', { name: 'Stundenplan von Emma bearbeiten' }).click();
@@ -419,4 +425,30 @@ test('„Wer darf ändern": the creator ticks a member; who may not sees only th
   }
   await expect(host.getByRole('heading', { name: 'Weitere Angaben' })).toHaveCount(0);
   await expect(host.getByText('Wer darf ändern', { exact: true })).toHaveCount(0);
+});
+
+test('5113: a photo plan — „Bild hinzufügen" and the card „Tage" stand on the page, not in the area', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-10-28T09:05:00Z') });
+  await page.goto('/');
+  await page.evaluate(async () => {
+    const m = await import('/tests/group-timetable-4123.mount.ts');
+    await m.photoPlan();
+    m.mount();
+  });
+  const host = page.locator(HOST);
+  await expect(host.getByRole('button', { name: 'Stundenplan von Mia bearbeiten' })).toBeVisible();
+  await expect(host.getByRole('button', { name: 'Bild hinzufügen' })).toHaveCount(0);
+  await expect(host.getByRole('button', { name: /Mittwoch/ })).toHaveCount(0);
+  await host.getByRole('button', { name: 'Stundenplan von Mia bearbeiten' }).click();
+  await expect(host.getByRole('button', { name: 'Bild hinzufügen' })).toBeVisible();
+  await expect(host.getByRole('heading', { name: 'Tage', exact: true })).toBeVisible();
+  await expect(host.getByText('Tippe auf einen Tag und trag ein, wann Schluss ist und was mitmuss.')).toBeVisible();
+  await expect(host.getByRole('heading', { name: 'Stunden', exact: true })).toHaveCount(0);
+  await host.getByRole('button', { name: /Mittwoch/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Mittwoch' });
+  await sheet.getByLabel('Schluss').fill('12:25');
+  await sheet.getByRole('button', { name: 'Speichern' }).click();
+  await expect(host.getByText('bis 12:25')).toBeVisible();
+  await host.getByRole('button', { name: 'Bild hinzufügen' }).click();
+  await expect(page.getByRole('dialog', { name: 'Bild des Plans' })).toBeVisible();
 });

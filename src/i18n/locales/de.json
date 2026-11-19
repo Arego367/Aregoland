@@ -1224,6 +1224,8 @@
     "timetableEmptyPlanFor": "Für {{name}} ist noch nichts eingetragen.",
     "timetableCardHours": "Stunden",
     "timetableHoursHint": "Tippe auf eine Stunde und wähle das Fach.",
+    "timetableCardDays": "Tage",
+    "timetableDaysHint": "Tippe auf einen Tag und trag ein, wann Schluss ist und was mitmuss.",
     "timetableCellSheetHint": "Ein Fach antippen – dann kommt gleich die nächste Stunde.",
     "timetableCellSaveFailed": "Der Speicher dieses Geräts ist voll. Die Stunde wurde nicht eingetragen — schaffe Platz, dann geht es.",
     "areaGroupTasks": "Gruppen-Aufgaben",

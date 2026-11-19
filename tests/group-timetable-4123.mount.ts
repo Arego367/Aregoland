@@ -68,6 +68,7 @@ function Harness({ canEdit }: { canEdit: boolean }) {
         plan: page.planId ? plans.find((p) => p.id === page.planId) ?? null : null,
         draft,
         plans,
+        memberDeviceIds: [],
         myDeviceId: 'testlauf-a',
         canEdit,
         canRemove: canEdit,
@@ -89,11 +90,9 @@ function Harness({ canEdit }: { canEdit: boolean }) {
   return React.createElement(GroupTimetableSection, {
     groupId: GROUP,
     groupName: 'Testfamilie',
-    memberDeviceIds: [],
     plans,
     canEdit,
     mayChange: () => canEdit,
-    onAnnounce: () => {},
     onHide: () => {},
     onOpenPage: setPage,
   });
@@ -154,6 +153,16 @@ export function mount(canEdit = true): void {
 export function freeToday(id: string): void {
   const day = heutigerTag();
   setTimetableFreeDay(id, { id: 'fd-test', kind: 'holidays', name: 'Herbstferien', from: day, to: day });
+}
+
+/** 5113: an empty plan switched to „Foto vom Plan" (no photo yet). */
+export async function photoPlan(): Promise<string> {
+  await whenCards();
+  const { createTimetablePlan, setTimetableSettings } = await import('@/app/lib/group-timetable');
+  const p = createTimetablePlan(GROUP, 'Mia', { deviceId: 'testlauf-a' });
+  if (!p) throw new Error('plan not stored');
+  setTimetableSettings(p.id, { source: 'image' });
+  return p.id;
 }
 
 export function plan(): TimetablePlan | null {

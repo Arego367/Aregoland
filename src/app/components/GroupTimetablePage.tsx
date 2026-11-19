@@ -22,7 +22,7 @@
  */
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import type { TFunction } from "@/i18n/lookup";
-import { BookOpen, CalendarDays, ChevronDown, ChevronRight, Clock, Copy, Eye, Home, Image as ImageIcon, Lock, Pencil, Plus, Trash2, X } from "lucide-react";
+import { BookOpen, CalendarDays, ChevronDown, ChevronRight, Clock, Copy, Eye, Home, Image as ImageIcon, Lock, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { AdaptiveSheet, ConfirmDialog, DialogTitle } from "@/app/components/ui/AppDialog";
 import AddEntryButton from "@/app/components/AddEntryButton";
@@ -42,9 +42,19 @@ import SettingRow from "@/app/components/SettingRow";
 import TextField from "@/app/components/TextField";
 import { SCREEN_BODY_TOP, SCREEN_EDGE } from "@/app/components/AppHeader";
 import { CellSheet, FACH_BILDER, WochenFarben, type CellPlace } from "@/app/components/TimetableWeekGrid";
+import { BildBlatt, BildTage, HausBlatt, TagBlatt } from "@/app/components/TimetableSourceSheets";
+import { announceAttachment, newAttachmentId, putAttachment } from "@/app/lib/group-attachments";
+import { getEntriesBySpace } from "@/app/lib/timetable";
 import type { EventColor } from "@/app/lib/event-colors";
 import { GERMAN_STATES, publicHolidays } from "@/app/lib/german-holidays";
 import {
+  applyTimetableFromSpace,
+  freeOn,
+  heutigerTag,
+  setTimetableDay,
+  setTimetableImage,
+  setTimetableSick,
+  sickOn,
   chainEnd,
   webAddress,
   shortAddress,
@@ -722,7 +732,7 @@ function GruppenKopf({ children }: { children: ReactNode }) {
   return <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 pt-1">{children}</h3>;
 }
 
-export default function GroupTimetablePage({ open, plan, draft, plans, myDeviceId, canEdit, canRemove, editPeople, myName, mayChangeNames, groupName, today, copyTargets, onAnnounce, onClose, onOpenPlan, onCopy }: {
+export default function GroupTimetablePage({ open, plan, draft, plans, memberDeviceIds, myDeviceId, canEdit, canRemove, editPeople, myName, mayChangeNames, groupName, today, copyTargets, onAnnounce, onClose, onOpenPlan, onCopy }: {
   open: TimetablePageOpen;
   /** Der Plan beim Bearbeiten; `null` = anlegen. */
   plan: TimetablePlan | null;
@@ -730,6 +740,8 @@ export default function GroupTimetablePage({ open, plan, draft, plans, myDeviceI
   draft?: TimetablePlan;
   /** The plans of this group, for the pills at the top (4938). */
   plans: TimetablePlan[];
+  /** Where the plan's photo travels (the blob goes separately, 11.20; 5113: „Bild wechseln" is here now). */
+  memberDeviceIds: string[];
   /** The device id under which the plan is created — in the draft's group. */
   myDeviceId: string;
   /** 5017: may I change this plan (creator, ticked, or „Alle")? Without, only the pills and „Ansicht". */
@@ -778,6 +790,18 @@ export default function GroupTimetablePage({ open, plan, draft, plans, myDeviceI
   const [rasterWoche, setRasterWoche] = useState<TimetableWeek>(() => anchoredWeek(stand, today) ?? "A");
   const zeigWoche: TimetableWeek = stand.alternating ? rasterWoche : "A";
   const [zelle, setZelle] = useState<CellPlace | null>(null);
+  // 5113: the sheets that left the group area — photo, house, a weekday of a photo plan.
+  const [bildBlatt, setBildBlatt] = useState(false);
+  const [hausBlatt, setHausBlatt] = useState(false);
+  const [tagBlatt, setTagBlatt] = useState<number | null>(null);
+  // 5113: „Heute frei" moved here from the area head — same rule as there: who
+  // may change, on a school day that is today, in a plan with lessons.
+  const echtHeute = heutigerTag();
+  const heuteWd = wochentag(echtHeute);
+  const heuteSchultag = heuteWd >= 0 && heuteWd <= 4;
+  const planLeer = zeigtRaster(stand) && !stand.lessons.some((l) => !l.removed);
+  const krank = heuteSchultag && sickOn(stand, echtHeute);
+  const freiKnopf = canEdit && !creating && heuteSchultag && !freeOn(stand, echtHeute) && !planLeer;
 
   /**
    * Eine Änderung: beim Bearbeiten sofort abgelegt und an die Gruppe gegeben
@@ -947,6 +971,38 @@ export default function GroupTimetablePage({ open, plan, draft, plans, myDeviceI
         {!canEdit && nurName && (
           <NoticeBox tone="info" icon={<Lock size={16} />}>{nurName}</NoticeBox>
         )}
+        {/* 5113: „Bild wechseln" / „Neu holen" — were under the plan in the group. */}
+        {canEdit && stand.source === "image" && (
+          <button
+            type="button"
+            onClick={() => setBildBlatt(true)}
+            className="w-full min-h-[44px] flex items-center justify-center gap-1.5 rounded-lg text-xs font-medium text-fg-muted hover:text-accent hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <ImageIcon size={14} aria-hidden="true" />
+            {t(stand.image ? "kreis.timetableImageChange" : "kreis.timetableImageAdd")}
+          </button>
+        )}
+        {canEdit && stand.source === "space" && (
+          <button
+            type="button"
+            onClick={() => setHausBlatt(true)}
+            className="w-full min-h-[44px] flex items-center justify-center gap-1.5 rounded-lg text-xs font-medium text-fg-muted hover:text-accent hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <RefreshCw size={14} aria-hidden="true" />
+            {t(stand.spaceLink ? "kreis.timetableFromSpaceAgain" : "kreis.timetableFromSpaceAdd")}
+          </button>
+        )}
+
+        {/* 5113: a photo plan's days — the same place as „Stunden" in a plan of its own. */}
+        {canEdit && !zeigtRaster(stand) && (
+          <>
+            <GruppenKopf>{t("kreis.timetableCardDays")}</GruppenKopf>
+            <div className="bg-surface border border-line rounded-2xl p-3 space-y-2">
+              <p className="text-xs text-fg-muted">{t("kreis.timetableDaysHint")}</p>
+              <BildTage plan={stand} heute={heuteSchultag ? heuteWd : -1} onTag={setTagBlatt} />
+            </div>
+          </>
+        )}
 
         {stundenKarte && (
           <>
@@ -1079,6 +1135,22 @@ export default function GroupTimetablePage({ open, plan, draft, plans, myDeviceI
               )}
               <div className="border-t border-line">
                 <p className="px-3 pt-3 text-sm font-semibold text-fg">{t("kreis.timetableCardFreeDays")}</p>
+                {/* 5113: „Heute frei" — first thing in „Freie Tage" (was in the area head). */}
+                {freiKnopf && (krank ? (
+                  <div className="mx-3 mt-2 rounded-xl border border-line bg-surface-2 px-3 py-2 space-y-1">
+                    <p className="text-sm font-medium text-fg">{t("kreis.timetableFreeLine", { name: stand.name })}</p>
+                    <p className="text-xs text-fg-muted">{t("kreis.timetableSickAll")}</p>
+                    <Button variant="ghost" size="sm" className="text-accent -ms-2" onClick={() => schreiben(() => setTimetableSick(stand.id, echtHeute, false), (p) => p)}>
+                      {t("kreis.timetableSickBack")}
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="px-3 pt-1">
+                    <Button variant="ghost" size="sm" className="text-accent -ms-2" onClick={() => schreiben(() => setTimetableSick(stand.id, echtHeute, true), (p) => p)}>
+                      {t("kreis.timetableFreeToday")}
+                    </Button>
+                  </div>
+                ))}
                 <FreieTageKarte
                   plan={stand}
                   today={today}
@@ -1151,6 +1223,54 @@ export default function GroupTimetablePage({ open, plan, draft, plans, myDeviceI
           onClose={() => setZelle(null)}
           onAnnounce={(p) => { setStand(p); onAnnounce(p); }}
           onPlace={setZelle}
+        />
+      )}
+      {bildBlatt && (
+        <BildBlatt
+          plan={stand}
+          onClose={() => setBildBlatt(false)}
+          onSave={async (bild) => {
+            // Erst der Blob lokal, dann die Referenz am Plan, dann beides raus:
+            // umgekehrt zeigte der eigene Plan kurz auf ein Bild, das es auf
+            // diesem Gerät noch gar nicht gibt.
+            const id = newAttachmentId();
+            await putAttachment(id, { dataUrl: bild.dataUrl, mime: bild.mime, groupId: stand.groupId });
+            schreiben(() => setTimetableImage(stand.id, { attachmentId: id, mime: bild.mime, name: bild.name }), (p) => p);
+            announceAttachment(id, { dataUrl: bild.dataUrl, mime: bild.mime, groupId: stand.groupId }, memberDeviceIds);
+          }}
+          onRemove={() => schreiben(() => setTimetableImage(stand.id, null), (p) => p)}
+        />
+      )}
+      {hausBlatt && (
+        <HausBlatt
+          plan={stand}
+          onClose={() => setHausBlatt(false)}
+          onTake={(spaceId, spaceName, withDetails) => {
+            // Gelesen wird nur, was auf DIESEM Gerät ohnehin liegt — am Haus
+            // wird nichts angefasst (6.40–6.45 gehört den Lehrkräften).
+            const eintraege = getEntriesBySpace(spaceId).map((e) => ({
+              id: e.id,
+              subject: e.subject,
+              weekday: e.weekday,
+              startTime: e.startTime,
+              endTime: e.endTime,
+              room: e.room,
+              teacherName: e.teacherName,
+              status: e.status,
+              substituteTeacherName: e.substituteTeacherName,
+              substituteRoom: e.substituteRoom,
+              statusNote: e.statusNote,
+            }));
+            schreiben(() => applyTimetableFromSpace(stand.id, { spaceId, spaceName, withDetails }, eintraege), (p) => p);
+          }}
+        />
+      )}
+      {tagBlatt !== null && (
+        <TagBlatt
+          plan={stand}
+          weekday={tagBlatt}
+          onClose={() => setTagBlatt(null)}
+          onSave={(patch) => schreiben(() => setTimetableDay(stand.id, tagBlatt, patch), (p) => p)}
         />
       )}
       {kopieren && (
