@@ -84,12 +84,12 @@ fn a_refused_tightening_leaves_no_looser_level() {
 fn a_refused_raise_keeps_the_lower_level_and_opens_nothing() {
     let (mut m, store) = rig();
     act(&mut m, json!({ "op": "init" }));
-    act(&mut m, json!({ "op": "self", "level": 6 }));
+    act(&mut m, json!({ "op": "self", "level": 12 })); // 6 is no own choice since 5022
     store.full.store(true, Ordering::SeqCst);
     let done = act(&mut m, json!({ "op": "self", "level": 18 }));
     assert_eq!(done["ret"], json!(false), "the raise did not land");
     // The refused 18 lies on the shelf — it opens nothing.
     assert!(store.get(&keys::AREGOLAND_FSK).unwrap().is_some_and(|b| String::from_utf8(b).unwrap().contains("18")));
-    assert_eq!(level(&m), json!(6));
+    assert_eq!(level(&m), json!(12));
     assert_eq!(m.query(Card::App, json!({ "fsk": { "q": "has", "feature": "tile:discover" } })).unwrap(), json!(false));
 }

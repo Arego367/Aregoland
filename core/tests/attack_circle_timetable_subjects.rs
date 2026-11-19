@@ -231,17 +231,19 @@ fn the_week_anchor_travels_with_the_settings() {
         assert_eq!(r.plan("p1")["weekAnchor"]["week"], "A");
     }
     // Merged with the settings' stamp: older loses, newer wins, garbled is none.
+    // From the creator's other device: a plan made here has no `editMode`, so
+    // only its creator changes it (5017).
     let mut theirs = r.plan("p1");
     theirs["weekAnchor"] = json!({ "monday": "2026-10-26", "week": "B" });
     theirs["settingsUpdatedAt"] = json!(iso(NOW - 60 * MIN));
-    r.received(&theirs, "ben");
+    r.received(&theirs, "anna");
     assert_eq!(r.plan("p1")["weekAnchor"]["week"], "A");
     theirs["settingsUpdatedAt"] = json!(iso(NOW + MIN));
-    assert!(r.received(&theirs, "ben"));
+    assert!(r.received(&theirs, "anna"));
     assert_eq!(r.plan("p1")["weekAnchor"], json!({ "monday": "2026-10-26", "week": "B" }));
     theirs["weekAnchor"] = json!({ "monday": 5, "week": "B" });
     theirs["settingsUpdatedAt"] = json!(iso(NOW + 2 * MIN));
-    assert!(r.received(&theirs, "ben"));
+    assert!(r.received(&theirs, "anna"));
     assert!(r.plan("p1").get("weekAnchor").is_none());
 }
 

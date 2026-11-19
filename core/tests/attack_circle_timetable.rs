@@ -129,7 +129,8 @@ fn only_the_creator_removes_a_plan() {
     let mut forged = plan("p1", "anna", NOW - 10 * MIN);
     forged["deleted"] = json!(true);
     forged["deletedAt"] = json!(iso(NOW));
-    assert!(r.received(&forged, "ben")); // taken as a packet: it changes nothing
+    // A member the plan does not let change it (5017): not taken at all.
+    assert!(!r.received(&forged, "ben"));
     assert_eq!(r.stored(), before);
     forged["createdBy"] = json!("ben");
     r.received(&forged, "ben");
@@ -266,7 +267,8 @@ fn a_plan_out_of_the_bounds_is_refused_whole() {
     ok["slots"] = json!((0..40).map(|i| json!({ "id": format!("s{i}"), "label": "", "from": "08:00", "to": "08:45", "updatedAt": iso(at) })).collect::<Vec<_>>());
     ok["lessons"] = json!((0..400).map(|i| json!({ "id": format!("l{i}"), "weekday": 0, "slotId": "s1", "subject": "M", "updatedAt": iso(at) })).collect::<Vec<_>>());
     assert!(!r.refused(&ok));
-    assert!(r.received(&ok, "anna"));
+    // From its creator: only the creator may change a plan without `editMode` (5017).
+    assert!(r.received(&ok, &"c".repeat(128)));
     let before = r.stored();
     // One unit or one piece more: refused whole, the same every time, from any way in.
     let mut over = Vec::new();
