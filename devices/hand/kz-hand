@@ -30,7 +30,10 @@ devices: iphone (the iPhone SE 3 at the Mac), mac (the Mac itself), galaxy
 
 The Mac (4238e): a tap is a mouse click; a page's buttons are found by their
 text (XCUITest's `title`); a labelled target outside the window is scrolled
-into it first, and `swipe up|down` is the wheel. macOS's privacy questions
+into it first, and `swipe up|down` is the wheel (5112: `swipe <x1> <y1> <x2> <y2>`
+and `swipe up <label>` are a mouse drag there — a drag selects, it scrolls no
+web page or list; take `swipe up|down` without a label, it turns the wheel at
+the page's centre). macOS's privacy questions
 („… möchte Zugriff auf …") are dialogs of `--app questions`; `alert Erlauben`
 finds them as well. The test app opens on
 „Testlauf“: `tap Anhalten`, then `tap Zurück` — paused, it stays on the app
