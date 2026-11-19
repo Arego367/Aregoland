@@ -148,6 +148,7 @@ final class ScreenCapture {
         window.addSubview(picker)
         defer { picker.removeFromSuperview() }
         let before = Self.topPresented(window)
+        let windowsBefore = Set(Self.allWindows().map { ObjectIdentifier($0) })
         for case let button as UIButton in picker.subviews { button.sendActions(for: .allTouchEvents) }
 
         let startedAt = Date()
@@ -160,7 +161,14 @@ final class ScreenCapture {
             let state = await withCheckedContinuation { (c: CheckedContinuation<(waiting: Bool, running: Bool), Never>) in
                 queue.async { c.resume(returning: (self.waitingToken == shareToken, self.lock.withLock { self.token } == shareToken)) }
             }
-            if state.running || !state.waiting { return }
+            if state.running {
+                // 5060as: iOS keeps the picker's status sheet („Bildschirmfreigabe … Teilen
+                // stoppen") open after the start; the person's first tap on „Teilen beenden"
+                // only closed it. The broadcast runs now — the sheet goes by itself.
+                Self.closeSheet(window, before: before, windowsBefore: windowsBefore)
+                return
+            }
+            if !state.waiting { return }
             // 5060h: the sheet is not always a presented controller of our own
             // window — any presented controller, another window or the app not
             // active counts as „open"; the broadcast itself shows as isCaptured.
@@ -192,6 +200,26 @@ final class ScreenCapture {
             }
             if now.timeIntervalSince(startedAt) > 180 { giveUp(shareToken, Self.cancelled); return }
         }
+    }
+
+    /// 5060as: dismisses what the picker presented on top of our window (and on
+    /// any other window of ours) once the broadcast runs — never what stood before.
+    @MainActor
+    private static func closeSheet(_ window: UIWindow, before: UIViewController?, windowsBefore: Set<ObjectIdentifier>) {
+        if let top = topPresented(window), top !== before {
+            let base = before ?? window.rootViewController
+            print("AregoScreen sheet closed by app")
+            base?.dismiss(animated: true)
+        }
+        // A window the picker opened for its sheet — only windows that came after the tap.
+        for other in allWindows() where other !== window && !windowsBefore.contains(ObjectIdentifier(other)) {
+            other.rootViewController?.presentedViewController?.dismiss(animated: true)
+        }
+    }
+
+    @MainActor
+    private static func allWindows() -> [UIWindow] {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
     }
 
     @MainActor
