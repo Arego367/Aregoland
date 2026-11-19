@@ -531,7 +531,10 @@ export default function CallOverlay({
   // ein Bild dekodiert wird.
   const hasRemoteVideo = remoteVideoLive;
   const isVideoCallActive = videoView;
-  const showControls = controlsVisible || !isVideoCallActive;
+  // 5060am (designer, sheet 5043 Fassung 2 „Zurück im Anruf"): while the own
+  // share runs in the phone app the controls stay — „Teilen beenden" works with
+  // one tap; the video call's auto-hide stays for camera and a watched share.
+  const showControls = controlsVisible || !isVideoCallActive || (isScreenSharing && ownShareHintOnly());
   // 5043: screen share from FSK 16 (under 16 the button is not there at all,
   // 1057m), and only where the device can share (3548b) — as in the group call.
   const screenShareOffered = !!onToggleScreenShare && callState === 'active'

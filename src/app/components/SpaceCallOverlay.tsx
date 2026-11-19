@@ -568,7 +568,8 @@ export default function SpaceCallOverlay({
 
   if (callState === 'idle') return null;
 
-  const showControls = controlsVisible || !isVideoCall || callState !== 'active';
+  // 5060am: while the own share runs in the phone app the controls stay (one tap stops it).
+  const showControls = controlsVisible || !isVideoCall || callState !== 'active' || (isScreenSharing && hintOnly);
   // 4893: with the switch, a camera that is off is no missing camera.
   const cameraSwitch = !!onSetCamera && callState === 'active';
   const cameraUnavailable = mediaType === 'video' && !cameraSwitch && !localStream?.getVideoTracks().some(t => t.readyState === 'live');
