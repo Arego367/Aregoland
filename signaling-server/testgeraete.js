@@ -480,6 +480,32 @@ export function short(id) {
   return id ? `${String(id).slice(0, 6)}…` : '-';
 }
 
+/**
+ * 4114af: a role whose device was at work this recently is not freed by the
+ * admin path without `force`. 19.11 the role kind was freed twice from CC while
+ * its device worked (10:16Z, 14:52Z) — a seat that wanted the role for the
+ * Galaxy took it from the emulator another seat had just set up for a check,
+ * and the emulator's page found it gone ("Dieses Gerät hält sie nicht mehr").
+ */
+export const ROLE_IN_USE_MS = 20 * 60_000;
+
+/**
+ * Is the held role at work: a result since it was taken, or (`seenAt`, the
+ * routes' memory of the holder's calls) a call within ROLE_IN_USE_MS? Null
+ * when free or idle; else the device's name and the last sign.
+ */
+export function roleInUse(db, role, at, seenAt = null) {
+  const held = rows(db, `SELECT device_label, taken_at FROM testgeraete_rollen WHERE role = ?`, [role]);
+  if (!held.length) return null;
+  const [device, takenAt] = held[0];
+  let last = seenAt ?? 0;
+  try {
+    const r = rows(db, `SELECT MAX(received_at) FROM testgeraete_ergebnisse WHERE role = ? AND received_at >= ?`, [role, takenAt]);
+    if (r.length && r[0][0] !== null) last = Math.max(last, Number(r[0][0]));
+  } catch {} // a database without the results table yet
+  return last && at - last < ROLE_IN_USE_MS ? { device, lastAt: last } : null;
+}
+
 /** Frees a role; the profiles saved in it go with it (3497). */
 export function freeRole(db, role) {
   const had = rows(db, `SELECT 1 FROM testgeraete_rollen WHERE role = ?`, [role]).length > 0;
@@ -728,6 +754,8 @@ export function listTombstones(db, limit = 30) {
 export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alIdOf, checkAdminAuth, sweepDeps, takeRateSlot, now = Date.now }) {
   const perRole = new Map();
   const queuePerRole = new Map();
+  // 4114af: when each role's holder last called (results, partner, order) — for roleInUse.
+  const seen = new Map();
   ensureTestgeraeteVorrangTable(db);
   ensureTestgeraeteQueueTable(db);
   ensureTestgeraeteAuftragTable(db);
@@ -773,6 +801,7 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
           reply(res, 403, { error: 'no_role' });
           return true;
         }
+        seen.set(holder.role, now());
         reply(res, 200, { role: holder.role, partners: partnersOf(db, alId) });
         return true;
       }
@@ -781,6 +810,7 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
         if (!deviceId) { reply(res, 401, { error: 'unauthorized' }); return true; }
         const holder = roleOf(db, alIdOf(deviceId));
         if (!holder) { reply(res, 403, { error: 'no_role' }); return true; }
+        seen.set(holder.role, now());
         reply(res, 200, { auftrag: auftragOf(db, holder.role) });
         return true;
       }
@@ -863,8 +893,15 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
           const body = await readJson(req);
           const role = String(body?.role ?? '');
           if (!isKnownRole(role)) { reply(res, 400, { error: 'unknown_role' }); return true; }
+          const busy = body?.force === true ? null : roleInUse(db, role, now(), seen.get(role) ?? null);
+          if (busy) {
+            roleLog(`free ${role} refused: in use by ${busy.device}, last sign ${Math.round((now() - busy.lastAt) / 60_000)} min ago`);
+            reply(res, 409, { error: 'role_in_use', device: busy.device, lastAt: busy.lastAt });
+            return true;
+          }
           const freed = freeRole(db, role);
-          roleLog(`freed ${role} by the admin: ${freed ? 'it was held' : 'it was free'}`);
+          seen.delete(role);
+          roleLog(`freed ${role} by the admin${body?.force === true ? ' (forced)' : ''}: ${freed ? 'it was held' : 'it was free'}`);
           reply(res, 200, { freed });
           return true;
         }

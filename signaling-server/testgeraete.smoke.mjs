@@ -24,7 +24,7 @@ import { dirname, resolve } from 'path';
 import { makeIdentity, online, signAccountDelete } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
-import { sweepPlayground, ensureTestgeraeteTables, ensureTestgeraeteProfileTable, takeRole, freeRole, isTestRolePair, listRoles, partnersOf, saveProfile, listProfiles, getProfile, deleteProfile, TEST_ROLES, TEST_SCENARIO_ROLES, TEST_SCRIPT_ROLES, partnerRank, ensureTestgeraeteVorrangTable, setVorrang, listVorrang, VORRANG_KEPT_MS, ensureTestgeraeteAuftragTable, setAuftrag, auftragOf, ensureTestgeraeteResultTable, storeResult, resultsAfter, RESULTS_KEPT_MS, listTombstones } from './testgeraete.js';
+import { sweepPlayground, ensureTestgeraeteTables, ensureTestgeraeteProfileTable, takeRole, freeRole, isTestRolePair, listRoles, partnersOf, saveProfile, listProfiles, getProfile, deleteProfile, TEST_ROLES, TEST_SCENARIO_ROLES, TEST_SCRIPT_ROLES, partnerRank, ensureTestgeraeteVorrangTable, setVorrang, listVorrang, VORRANG_KEPT_MS, ensureTestgeraeteAuftragTable, setAuftrag, auftragOf, ensureTestgeraeteResultTable, storeResult, resultsAfter, RESULTS_KEPT_MS, listTombstones, roleInUse, ROLE_IN_USE_MS } from './testgeraete.js';
 import { openDb } from './db.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -111,6 +111,15 @@ function truthy(cond, label) { if (!cond) throw new Error(label); }
     eq(setAuftrag(db, { role: 'chef', scenario: 'house.call', action: 'start', now: 1 }).error, 'unknown_role', 'unknown role');
     eq(setAuftrag(db, { role: 'kind', scenario: "x'; DROP", action: 'start', now: 1 }).error, 'bad_scenario', 'junk scenario');
     eq(setAuftrag(db, { role: 'kind', scenario: 'house.call', action: 'weg', now: 1 }).error, 'bad_action', 'junk action');
+  });
+  await check('4114af: a role is in use while its device works, idle after 20 min, and an old holder\'s results do not count', async () => {
+    ensureTestgeraeteResultTable(db);
+    eq(roleInUse(db, 'freund', 1000), null, 'free');
+    eq(takeRole(db, { role: 'freund', deviceId: 'f1', alId: 'AL-F', deviceLabel: 'Windows-PC', now: 1_000_000 }).ok, true, 'take');
+    eq(roleInUse(db, 'freund', 1_000_100), null, 'taken, no sign yet');
+    eq(roleInUse(db, 'freund', 1_000_100, 1_000_050), { device: 'Windows-PC', lastAt: 1_000_050 }, 'a call');
+    eq(roleInUse(db, 'freund', 1_000_050 + ROLE_IN_USE_MS, 1_000_050), null, 'idle after the window');
+    freeRole(db, 'freund');
   });
   await check('3479: two role devices are a test pair, a role device and a stranger are not', async () => {
     eq(takeRole(db, { role: 'elternteil', deviceId: 'e1', alId: 'AL-E', deviceLabel: 'iPhone', now: 7 }).ok, true, 'take');
@@ -372,6 +381,17 @@ try {
     eq((await r.json()).role, 'kind', 'own role');
     eq((await fetch(`${dev.base}/testgeraete/partner`, { headers: { 'x-session-token': tokens[other.id] } })).status, 403, 'no role');
     eq((await fetch(`${dev.base}/testgeraete/partner`)).status, 401, 'no session');
+  });
+  await check('4114af: the admin does not free a role whose device is at work, unless forced', async () => {
+    const free = (role, force) => post('/admin/testgeraete/freigeben', force ? { role, force: true } : { role }, { Authorization: `Bearer ${ADMIN}` });
+    const r = await free('kind');
+    const body = await r.json();
+    eq([r.status, body.error, body.device], [409, 'role_in_use', 'Galaxy A17'], 'refused while kind works');
+    eq((await (await fetch(`${dev.base}/testgeraete/rollen`)).json()).roles.find((x) => x.role === 'kind').taken, true, 'still held');
+    eq((await (await free('freund')).json()).freed, false, 'a free role answers as before');
+    const f = await free('kind', true);
+    eq([f.status, (await f.json()).freed], [200, true], 'forced');
+    eq((await post('/testgeraete/rolle', { role: 'kind', deviceLabel: 'Galaxy A17' }, { 'x-session-token': tokens[role.id] })).status, 200, 'taken again');
   });
   await check('CC fetches the results after an id, with dev\'s admin token only', async () => {
     eq((await fetch(`${dev.base}/admin/testgeraete/ergebnisse?nach=0`)).status, 401, 'no token');

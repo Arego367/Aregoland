@@ -9,7 +9,7 @@
  *
  *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs liste
  *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs sweep
- *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs freigeben <rolle>
+ *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs freigeben <rolle> [weg]
  *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs ergebnisse <nach-id>
  *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs vorrang <ms> <abschnitt>…
  *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs auftrag <rolle> <szenario> [ende]
@@ -23,6 +23,9 @@
  * `auftrag` (3964): the tester starts a scenario that runs only on order on
  * the role's device, or ends it (`ende`); prints `auftrag<TAB>gestartet` or
  * `auftrag<TAB>beendet|war nicht offen`.
+ * `freigeben` (4114af) refuses a role whose device was at work in the last
+ * 20 minutes (exit 3, the line names the device): someone uses it right now —
+ * agree with them, or `freigeben <rolle> weg` takes it all the same.
  * `grabsteine` (4848): the newest tombstones, one per line:
  * `<deleted_at><TAB><reason><TAB><role or ->` — never an id.
  */
@@ -40,6 +43,11 @@ async function ruf(pfad, init = {}) {
   const text = await res.text();
   let json = null;
   try { json = JSON.parse(text); } catch {}
+  if (res.status === 409 && json?.error === 'role_in_use') {
+    const min = Math.max(0, Math.round((Date.now() - Number(json.lastAt)) / 60_000));
+    console.error(`in Gebrauch: ${json.device ?? 'ein Gerät'} hat vor ${min} min zuletzt gearbeitet — sprich dich mit dem ab, der es nutzt, oder: freigeben <rolle> weg`);
+    process.exit(3);
+  }
   if (!res.ok) throw new Error(`${pfad}: HTTP ${res.status} ${text.slice(0, 200)}`);
   return json;
 }
@@ -64,11 +72,11 @@ try {
   } else if (cmd === 'grabsteine' && (arg === undefined || /^\d+$/.test(arg))) {
     const { tombstones } = await ruf(`/admin/testgeraete/grabsteine?n=${arg ?? 30}`, { method: 'GET' });
     for (const t of tombstones) console.log(`${t.deletedAt ?? '-'}\t${t.reason ?? '-'}\t${t.role ?? '-'}`);
-  } else if (cmd === 'freigeben' && arg) {
-    const r = await ruf('/admin/testgeraete/freigeben', { method: 'POST', body: JSON.stringify({ role: arg }) });
+  } else if (cmd === 'freigeben' && arg && (rest.length === 0 || (rest.length === 1 && rest[0] === 'weg'))) {
+    const r = await ruf('/admin/testgeraete/freigeben', { method: 'POST', body: JSON.stringify({ role: arg, force: rest[0] === 'weg' }) });
     console.log(r.freed ? `${arg}: frei` : `${arg}: war nicht vergeben`);
   } else {
-    console.error('Aufruf: node testgeraete-reset.mjs liste | sweep | freigeben <rolle> | ergebnisse <nach-id> | vorrang <ms> <abschnitt>… | auftrag <rolle> <szenario> [ende] | grabsteine [n]');
+    console.error('Aufruf: node testgeraete-reset.mjs liste | sweep | freigeben <rolle> [weg] | ergebnisse <nach-id> | vorrang <ms> <abschnitt>… | auftrag <rolle> <szenario> [ende] | grabsteine [n]');
     process.exit(2);
   }
 } catch (e) {
