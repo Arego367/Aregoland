@@ -19,6 +19,13 @@
 //       `sent=<epoch ms>` the moment it is handed to the chat (for the
 //       Galaxy's `mark-at`), then stays online --stay seconds so the Galaxy can
 //       wake, connect and fetch it.
+//   node scripts/devices/server-sender.mjs text <words> [--stay 360]
+//       4114w (card 0 P137): a text message <words> in the chat with kind —
+//       its notice is the one „Neue Nachricht", whose tap opens the chat. A
+//       picture brings „Neue Datei" and a „Neue Nachricht" beside it, which the
+//       emulator bundles; the tap then lands on the bundle, which opens the app
+//       without any notice's target. Prints `sent=<epoch ms>`, stays online
+//       --stay seconds like `send`.
 //   node scripts/devices/server-sender.mjs moment <group> [--mb 50] [--stay 600]
 //       3892 (P40, P86): the author of a moment video. Makes the group <group>
 //       with kind if this account has none of that name (moments switched on),
@@ -403,8 +410,8 @@ async function stayOnline(page, stay) {
 }
 
 async function main() {
-  if (!['setup', 'status', 'send', 'read', 'moment', 'online'].includes(cmd)) {
-    console.log('usage: server-sender.mjs setup | status | send <file name> [--mb 6] [--stay 360] | moment <group> [--mb 50] [--stay 600] | online [--after 0] [--stay 600] | read <names> [--wait 300] [--absent <names>]');
+  if (!['setup', 'status', 'send', 'text', 'read', 'moment', 'online'].includes(cmd)) {
+    console.log('usage: server-sender.mjs setup | status | send <file name> [--mb 6] [--stay 360] | text <words> [--stay 360] | moment <group> [--mb 50] [--stay 600] | online [--after 0] [--stay 600] | read <names> [--wait 300] [--absent <names>]');
     process.exit(2);
   }
   // 3892 (P86): the author's app is away until --after has passed.
@@ -471,6 +478,22 @@ async function main() {
       while (Date.now() < until) await page.waitForTimeout(5000);
       // 3522ct: no wake line is an answer too — B reached A over a line that stood.
       say(wakeLines ? `  [B] ${wakeLines} wake-up line(s) above` : '  [B] sent no wake-up — it reached the Galaxy over a line that stood (the app was not ended)');
+      say('done');
+      return;
+    }
+    if (cmd === 'text') {
+      const words = args[1];
+      if (!words || words.startsWith('--')) return fail(page, 'text wants the words, e.g. kz137a123456', 2);
+      const stay = Number(opt('stay', '360'));
+      await openChat(page, opt('to', null));
+      const box = page.getByPlaceholder('Nachricht…').first();
+      await box.fill(words);
+      const sent = Date.now();
+      await page.getByRole('button', { name: 'Senden', exact: true }).first().click();
+      say(`sent=${sent}`);
+      say(`  „${words}" sent in the chat with ${names[0]}; staying online ${stay} s`);
+      await stayOnline(page, stay);
+      say(wakeLines ? `  [B] ${wakeLines} wake-up line(s) above` : '  [B] sent no wake-up — it reached the device over a line that stood (the app was not ended)');
       say('done');
       return;
     }
