@@ -18,6 +18,10 @@ pub mod viewmodel;
 pub mod world;
 
 pub mod olm;
+// A report about a house's public page (cover 4457 piece 6): native builds;
+// on the web its own small module (ceo 4457j) — the public page loads no card.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod page_report;
 // The 1:1 wire forms: on the web too since the N2 P2P step (the data
 // channel's frames run from the start module, `wasm_p2p`); not in the cards
 // module, which does not read them.
