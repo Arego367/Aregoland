@@ -26347,6 +26347,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.module-gear",
+            "st": "reihe"
+          },
+          {
             "id": "media.moment-video-cellular",
             "st": "reihe"
           },
@@ -27054,6 +27058,10 @@
           },
           {
             "id": "connection.column-frame",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.module-gear",
             "st": "reihe"
           },
           {
@@ -27795,6 +27803,10 @@
           },
           {
             "id": "connection.column-frame",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.module-gear",
             "st": "reihe"
           },
           {
@@ -28510,6 +28522,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.module-gear",
+            "st": "reihe"
+          },
+          {
             "id": "media.moment-video-cellular",
             "st": "reihe"
           },
@@ -29204,6 +29220,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.module-gear",
+            "st": "reihe"
+          },
+          {
             "id": "media.moment-video-cellular",
             "st": "reihe"
           },
@@ -29512,6 +29532,7 @@
           "connection.link-safety",
           "connection.identity-start",
           "connection.column-frame",
+          "connection.module-gear",
           "chat.background-fetch",
           "media.moment-video-cellular",
           "media.moment-comment-emoji",
@@ -29652,6 +29673,7 @@
           "connection.link-safety",
           "connection.identity-start",
           "connection.column-frame",
+          "connection.module-gear",
           "chat.background-fetch",
           "media.moment-video-cellular",
           "media.moment-comment-emoji",
@@ -29795,6 +29817,7 @@
           "connection.link-safety",
           "connection.identity-start",
           "connection.column-frame",
+          "connection.module-gear",
           "chat.text",
           "chat.read-mark",
           "chat.background-fetch",
@@ -29946,6 +29969,7 @@
           "connection.link-safety",
           "connection.identity-start",
           "connection.column-frame",
+          "connection.module-gear",
           "chat.text",
           "chat.read-mark",
           "chat.background-fetch",
@@ -30109,6 +30133,7 @@
           "connection.link-safety",
           "connection.identity-start",
           "connection.column-frame",
+          "connection.module-gear",
           "chat.text",
           "chat.read-mark",
           "chat.background-fetch",
@@ -33881,6 +33906,21 @@
         "widths",
         "hidden",
         "memory"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.module-gear",
+      "needs": [],
+      "sections": [
+        "0.1.1",
+        "0.1.106",
+        "14.2"
+      ],
+      "steps": [
+        "gears",
+        "none",
+        "cooking"
       ]
     }
   ],
