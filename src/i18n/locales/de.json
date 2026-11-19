@@ -7557,7 +7557,10 @@
     "error_screenshare_unsupported": "Dieser Browser kann den Bildschirm nicht teilen.",
     "error_screenshare_no_track": "Es kam kein Bild vom geteilten Bildschirm.",
     "error_screenshare_failed": "Das Teilen des Bildschirms hat nicht geklappt.",
-    "guestBadge": "Gast"
+    "guestBadge": "Gast",
+    "ownTile": "Du",
+    "hideSelf": "Mich ausblenden",
+    "showSelf": "Mich einblenden"
   },
   "crisisHelp": {
     "title": "Du bist nicht allein",

@@ -266,7 +266,7 @@ import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manag
 import { sendWakeup, sendCallRejectPush, sendCallAcceptPush, sendCallPush, sendCallCancelPush } from "@/app/lib/signal/push-wakeup";
 import { defaultRejectTemplate } from "@/app/lib/reject-templates";
 
-import { buildGroupRecipients, buildGroupContentRecipients, resolveContactRequestName, getPeerIdFromRoomId, resolveSenderDisplayName, resolveShareableSenderName, ownShareableName, ownShareableNameAs, resolvePeerLabel } from "@/app/lib/app-helpers";
+import { buildGroupRecipients, buildGroupContentRecipients, resolveContactRequestName, getPeerIdFromRoomId, resolveSenderDisplayName, resolveShareableSenderName, ownShareableName, ownShareableNameAs, ownKnownDisplayName, resolvePeerLabel } from "@/app/lib/app-helpers";
 import {
   setActiveHouseCall, callPeerName, forgetCallPeerNames, registerCallKeySender,
   registerHouseCallGuestInviter, subscribeHouseCallRoster, noteHouseCallLinePeers, type GuestInvite,
@@ -6135,6 +6135,9 @@ export default function App() {
         myDeviceId={identity.deviceId}
         guestIds={groupCallGuestIds}
         asGuest={groupCallAsHouseGuest}
+        // 5058 (11.12): the split for 3 and 4 with the own tile „Du".
+        ownTile
+        ownName={ownKnownDisplayName()}
         // 2956 (0.1.93): the cascade with the snapshot that came with the call
         // key — my nickname and a contact still win, then the sender's own
         // name, then AL-ID, never the device ID.

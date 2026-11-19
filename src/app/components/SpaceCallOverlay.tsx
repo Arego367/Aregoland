@@ -16,6 +16,7 @@ import {
   Phone, PhoneOff, Video, VideoOff, Mic, MicOff,
   CameraOff, Users, Crown, X, Volume2,
   RotateCcw, Monitor, MonitorOff, UserPlus, WifiOff, MessageCircleQuestion,
+  Eye, EyeOff, User,
 } from 'lucide-react';
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation } from "@/i18n/react";
@@ -36,6 +37,7 @@ import InlineError from "@/app/components/InlineError";
 import LiveRegion from "@/app/components/LiveRegion";
 import StatusCard from "@/app/components/StatusCard";
 import CallQuestionsSheet from "@/app/components/CallQuestionsSheet";
+import { groupCallSplit, loadGroupCallSelfHidden, saveGroupCallSelfHidden } from '@/app/lib/group-call-self-view';
 import { callQuestionsBadgeCount, type CallQuestionAction, type CallQuestionsView } from '@/app/lib/call-questions';
 import type {
   SpaceCallState, SpaceCallParticipant, CallMediaType,
@@ -105,6 +107,15 @@ interface SpaceCallOverlayProps {
    * carries „Fragen" and the sheet; without it (the circle's group call)
    * neither exists.
    */
+  /**
+   * 5058 (card 11.12): the circle's group call shows the own tile („Du") in
+   * the split for 3 and 4 people instead of the draggable corner picture,
+   * and it can be hidden on this device. The house call leaves it off and
+   * keeps today's layout.
+   */
+  ownTile?: boolean;
+  /** 5058: the own name for the initials on the own tile (no picture). */
+  ownName?: string | null;
   questions?: {
     view: CallQuestionsView;
     /** The guardian turned the child's votes off (`areChildCallVotesBlocked`). */
@@ -174,13 +185,15 @@ interface ParticipantTileProps {
   isSpeakerView: boolean;
   isPrimarySpeaker: boolean;
   showModControls: boolean;
+  /** 5058: extra grid placement (the top tile of the 3-split spans both columns). */
+  spanClass?: string;
   onMute: () => void;
   onKick: () => void;
 }
 
 function ParticipantTile({
   participant, displayName, isModerator, isGuest, isActiveSpeaker,
-  isSpeakerView, isPrimarySpeaker, showModControls, onMute, onKick,
+  isSpeakerView, isPrimarySpeaker, showModControls, spanClass = '', onMute, onKick,
 }: ParticipantTileProps) {
   const { t } = useTranslation();
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -227,7 +240,7 @@ function ParticipantTile({
       transition={{ duration: 0.3 }}
       className={`relative rounded-2xl overflow-hidden ${
         isPrimarySpeaker && isSpeakerView ? 'col-span-2 row-span-2' : ''
-      } ${isActiveSpeaker ? 'ring-2 ring-accent' : 'ring-1 ring-line'} bg-background`}
+      } ${spanClass} ${isActiveSpeaker ? 'ring-2 ring-accent' : 'ring-1 ring-line'} bg-background`}
     >
       {/* Dauerhaftes Remote-<video>: trägt Bild UND Ton, nie display:none. Mit Bild
           füllt es die Kachel; ohne Bild auf 1px verkleinert — der Ton läuft weiter,
@@ -300,6 +313,76 @@ function ParticipantTile({
           </Button>
         </div>
       )}
+    </motion.div>
+  );
+}
+
+// ── Own Tile (5058) ─────────────────────────────────────────────────────────
+
+/**
+ * 5058: the own field in the split for 3 and 4 people — label „Du", the own
+ * camera mirrored like the corner picture, initials without a picture. The
+ * eye top right hides it on this device only.
+ */
+function OwnTile({
+  stream, hasVideo, initials, onHide,
+}: {
+  stream: MediaStream | null;
+  hasVideo: boolean;
+  /** `null`: no name to show (unknown, or behind a lock) — a person symbol. */
+  initials: string | null;
+  onHide: () => void;
+}) {
+  const { t } = useTranslation();
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const bindVideo = useCallback((el: HTMLVideoElement | null) => {
+    videoRef.current = el;
+    if (el && stream && el.srcObject !== stream) el.srcObject = stream;
+  }, [stream]);
+
+  return (
+    <motion.div
+      layout
+      initial={{ opacity: 0, scale: 0.8 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.8 }}
+      transition={{ duration: 0.3 }}
+      className="relative rounded-2xl overflow-hidden ring-1 ring-line bg-background"
+      data-own-tile=""
+    >
+      {hasVideo ? (
+        <video
+          ref={bindVideo}
+          autoPlay
+          playsInline
+          muted
+          aria-hidden="true"
+          className="w-full h-full object-cover pointer-events-none"
+          style={{ transform: 'scaleX(-1)' }}
+        />
+      ) : (
+        <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-background">
+          <div className="w-16 h-16 rounded-full flex items-center justify-center text-xl font-bold bg-surface-2 text-fg-muted">
+            {initials ?? <User size={28} aria-hidden="true" />}
+          </div>
+        </div>
+      )}
+      <MediaScrim side="bottom" />
+      <div className="absolute bottom-0 inset-x-0 px-3 py-2 flex items-center gap-1.5 text-white">
+        <span className="text-xs font-medium truncate">{t('spaceCall.ownTile')}</span>
+      </div>
+      <div className="absolute top-2 end-2 flex gap-1.5">
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={(e) => { e.stopPropagation(); onHide(); }}
+          className={MEDIA_SURFACE}
+          title={t('spaceCall.hideSelf')}
+          aria-label={t('spaceCall.hideSelf')}
+        >
+          <EyeOff size={14} aria-hidden="true" />
+        </Button>
+      </div>
     </motion.div>
   );
 }
@@ -412,6 +495,8 @@ export default function SpaceCallOverlay({
   onSwitchCamera, onToggleScreenShare, onMuteRemote, onKick, guestIds, asGuest,
   onAddParticipant,
   locked = false,
+  ownTile = false,
+  ownName = null,
   questions,
 }: SpaceCallOverlayProps) {
   const { t } = useTranslation();
@@ -494,6 +579,17 @@ export default function SpaceCallOverlay({
     return null;
   }, [isScreenSharing, localScreenStream, hintOnly, participants, namen, t]);
   const useSpeakerView = totalParticipants > 4;
+  // 5058: the split for 3 and 4 people with the own tile — only where the
+  // caller asks for it (circle group call), not with a big shared screen and
+  // not in the speaker view. The last show/hide choice stays on the device.
+  const [selfHidden, setSelfHidden] = useState(() => loadGroupCallSelfHidden());
+  const setSelfHiddenKept = useCallback((hidden: boolean) => {
+    setSelfHidden(hidden);
+    saveGroupCallSelfHidden(hidden);
+  }, []);
+  const splitPlan = groupCallSplit({ ownTile, totalParticipants, bigScreenShare: !!activeScreenShare, selfHidden });
+  const splitLayout = splitPlan.split;
+  const showOwnTile = splitPlan.showOwnTile;
   // 5059b: sharing from another app, the Android app's picture-in-picture window shows only the speaker.
   const inPictureInPicture = usePictureInPicture();
 
@@ -651,6 +747,18 @@ export default function SpaceCallOverlay({
               </span>
             </div>
             <div className="relative flex items-center gap-2">
+              {splitLayout && selfHidden && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={(e) => { e.stopPropagation(); setSelfHiddenKept(false); }}
+                  className={MEDIA_SURFACE}
+                  title={t('spaceCall.showSelf')}
+                  aria-label={t('spaceCall.showSelf')}
+                >
+                  <Eye size={14} aria-hidden="true" />
+                </Button>
+              )}
               <MediaLabel className="text-xs font-medium">{formatTime(elapsed)}</MediaLabel>
             </div>
           </motion.div>
@@ -728,13 +836,15 @@ export default function SpaceCallOverlay({
           ? 'flex gap-2 overflow-x-auto'
           : useSpeakerView
           ? 'grid grid-cols-3 grid-rows-[2fr_1fr] gap-2'
+          : splitLayout
+          ? `grid gap-2 grid-rows-2 ${splitPlan.cols === 1 ? 'grid-cols-1' : 'grid-cols-2'}`
           : `grid gap-2 ${
               totalParticipants <= 2 ? 'grid-cols-1' :
               totalParticipants <= 4 ? 'grid-cols-2' : 'grid-cols-2'
             }`
       }`}>
         <AnimatePresence mode="popLayout">
-          {participants.map(p => (
+          {participants.map((p, i) => (
             <ParticipantTile
               key={p.deviceId}
               participant={p}
@@ -745,15 +855,27 @@ export default function SpaceCallOverlay({
               isSpeakerView={!activeScreenShare && useSpeakerView}
               isPrimarySpeaker={!activeScreenShare && useSpeakerView && p.deviceId === activeSpeakerId}
               showModControls={isMod && p.deviceId !== myDeviceId}
+              // 5058: in the 3-split the first one spans the top row — with
+              // the own tile (2 others + you) and hidden with 3 others.
+              spanClass={splitPlan.firstSpans && i === 0 ? 'col-span-2' : ''}
               onMute={() => onMuteRemote(p.deviceId)}
               onKick={() => onKick(p.deviceId)}
             />
           ))}
+          {showOwnTile && (
+            <OwnTile
+              key="own-tile"
+              stream={localStream}
+              hasVideo={ownCameraLive && !cameraUnavailable}
+              initials={nameZeigen && ownName ? ownName.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() : null}
+              onHide={() => setSelfHiddenKept(true)}
+            />
+          )}
         </AnimatePresence>
       </div>
 
       {/* Local PiP (Video-Call) */}
-      {isVideoCall && callState === 'active' && (
+      {isVideoCall && callState === 'active' && !splitLayout && (
         <LocalPip
           stream={localStream}
           isCameraOff={isCameraOff}
