@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/reports/share.rs
++++ b/core/src/cards/app/reports/share.rs
+@@ -221,7 +221,7 @@
+                 }
+                 out.push_str(&pad(depth + 1));
+                 write_str(&u16s(k), out);
+-                out.push_str(": ");
++                out.push(':'); // mutant 4457af: no space after the colon
+                 write_pretty(x, depth + 1, out);
+             }
+             out.push('\n');

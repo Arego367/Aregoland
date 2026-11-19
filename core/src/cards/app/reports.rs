@@ -34,6 +34,7 @@ pub mod pages;
 /// The saved reports' records (`saved-reports.ts`, 4457d) — pure, the web keeps IndexedDB.
 pub mod saved;
 pub mod send;
+pub mod share;
 pub mod tickets;
 
 use crate::jsv::jv::{type_error, Jv};
@@ -148,6 +149,8 @@ pub enum ReportsQuery {
     Saved { op: String, input: String },
     /// 4457ae: the chat report's sending rules — `op` and its input as JSON text (`send::send_query`).
     Send { op: String, input: String },
+    /// 4457af: the files of a kept report — `op` and its input as JSON text (`share::query`).
+    Share { op: String, input: String },
 }
 
 impl<'de> Deserialize<'de> for ReportsAction {
@@ -210,6 +213,7 @@ impl ReportsQuery {
             "limits" => ReportsQuery::Limits,
             "saved" => ReportsQuery::Saved { op: m.string("op")?, input: m.string("input")? },
             "send" => ReportsQuery::Send { op: m.string("op")?, input: m.string("input")? },
+            "share" => ReportsQuery::Share { op: m.string("op")?, input: m.string("input")? },
             other => return Err(format!("reports query: unknown variant `{other}`")),
         };
         m.done()?;
@@ -352,6 +356,7 @@ impl Reports {
             ReportsQuery::Limits => send::limits(),
             ReportsQuery::Saved { op, input } => saved::query(&op, &input)?,
             ReportsQuery::Send { op, input } => send::send_query(&op, &input)?,
+            ReportsQuery::Share { op, input } => share::query(&op, &input)?,
         })
     }
 

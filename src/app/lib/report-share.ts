@@ -12,178 +12,159 @@
  * are drawn on a canvas and stored as JPEG images in a minimal PDF
  * (report-pdf.ts, shared with the public page since 3400); the text stands in
  * `meldung.txt` for whoever needs to search it. The ZIP is report-zip.ts.
+ *
+ * 4457af: which lines stand in it and in which order, `echtheit.txt`, the
+ * stamp, `pruefwert.json`/`meldung.json`, the media's names and the PDF's
+ * title are the core's (card 0 reports `share`); here the words (`t`), the
+ * dates as this device writes them, the drawing, the bytes and sharing.
  */
 import { buildZip, type ZipEntry } from "@/app/lib/report-zip";
 import { savedReportItems, savedReportMedia, type SavedReport } from "@/app/lib/saved-reports";
 import { reportCanonical } from "@/app/lib/report-canonical";
-import { reportMediaName } from "@/app/lib/report-send";
 import { buildPdf, handOverFiles, type PdfPiece } from "@/app/lib/report-pdf";
 import { loadPageCore, pageReportFingerprint, pageReportLines } from "@/app/lib/page-report";
-import { reportsReady } from "@/app/lib/reports-core";
+import { reportsAsk, reportsReady } from "@/app/lib/reports-core";
 
 type T = (key: string, opts?: Record<string, unknown>) => string;
 
 const LINE = 34;
+
+/** A line as the core plans it: texts, words by their key (with arguments), moments. */
+type Part = { s: string } | { t: string; args?: Record<string, Part[]> } | { date: number };
+type Line = Part[];
+interface LinesPlan {
+  head: Line[];
+  messages: Array<{ header: Line; media: Line | null; image: number | null; text: string[] }>;
+  proofTitle: Line;
+  proof: Line[];
+}
+
+const shareAsk = <R,>(op: string, input: unknown): R => reportsAsk<R>({ q: "share", op, input: JSON.stringify(input) });
 
 /** Date and time to the second, written out. */
 function when(ms: number, locale: string): string {
   return new Date(ms).toLocaleString(locale, { dateStyle: "medium", timeStyle: "medium" });
 }
 
-/** The report as lines of text — the PDF draws them, `meldung.txt` holds them. */
-export function reportTextLines(rep: SavedReport, t: T, locale: string): string[] {
-  const lines = [
-    t("help.reportViewTitle"),
-    "",
-    `${t("help.reportReported")}: ${rep.target.name}`,
-    `${t("help.reportTheirAlId")}: ${rep.target.alId ?? "—"}`,
-    `${t("help.reportFrom")}: ${t("chat.report.you")} (${t("help.reportOwnAlId")}: ${rep.reporter.alId ?? "—"})`,
-    `${t("help.reportDevice")}: ${rep.device || "—"}`,
-    `${t("help.reportSavedAt")}: ${when(rep.savedAt, locale)}`,
-    `${t("help.reportReasons")}: ${rep.reasons.map((r) => t(`chat.report.reason.${r}`)).join(", ") || "—"}`,
-    `${t("help.reportNote")}: ${rep.note || "—"}`,
-    rep.sentAt !== null ? t("help.reportSentAt", { when: when(rep.sentAt, locale) }) : t("help.reportNotSent"),
-    "",
-    t("help.reportMessages"),
-  ];
-  for (const m of rep.messages) {
-    lines.push("", `${m.mine ? t("chat.report.you") : m.name}${m.alId ? ` (${m.alId})` : ""} · ${when(m.at, locale)}${m.reported ? ` · ${t("chat.report.reportedLabel")}` : ""}`);
-    if (m.kind !== "text") {
-      lines.push(m.media
-        ? `[${t(`chat.report.kind.${m.kind}`)}: ${reportMediaName(m.media.n, { mime: m.media.mime, fileName: m.media.fileName ?? undefined })}]`
-        : `[${t("help.reportMediaMissing", { kind: t(`chat.report.kind.${m.kind}`) })}]`);
-    }
-    if (m.text) lines.push(...m.text.split("\n"));
-  }
-  lines.push("", t("help.reportProofTitle"));
-  if (rep.proof) {
-    lines.push(
-      t("help.reportProofSigned", { alId: rep.reporter.alId ?? "—" }),
-      rep.proof.confirmedAt !== null ? t("help.reportProofConfirmed", { when: when(rep.proof.confirmedAt, locale) }) : t("help.reportProofPending"),
-      `SHA-256: ${rep.proof.fingerprint}`,
-    );
-  } else {
-    lines.push(t("help.reportProofNone"));
-  }
-  return lines;
+function render(line: Line, t: T, locale: string): string {
+  return line.map((p) => {
+    if ("s" in p) return p.s;
+    if ("date" in p) return when(p.date, locale);
+    return p.args ? t(p.t, Object.fromEntries(Object.entries(p.args).map(([k, v]) => [k, render(v, t, locale)]))) : t(p.t);
+  }).join("");
 }
 
-/** `echtheit.txt` — what a third party needs to check the proof. */
-function proofText(rep: SavedReport): string {
-  if (!rep.proof) return "Kein Prüfwert.\n";
-  return [
-    `Prüfwert (SHA-256): ${rep.proof.fingerprint}`,
-    `Gerät (Aregoland-ID): ${rep.proof.deviceId}`,
-    `Unterschrieben: aregoland/report-proof/v1|${rep.proof.deviceId}|${rep.proof.fingerprint}`,
-    `Signatur (ECDSA P-256, Base64): ${rep.proof.signature}`,
-    `Bestätigt von Aregoland: ${rep.proof.confirmedAt !== null ? new Date(rep.proof.confirmedAt).toISOString() : "noch nicht"}${rep.proof.confirmedAlId ? ` für AL-ID ${rep.proof.confirmedAlId}` : ""}`,
-    "",
-  ].join("\n");
+/** The readable lines of a saved report — for `meldung.txt` and the PDF. */
+export function reportTextLines(rep: SavedReport, t: T, locale: string): string[] {
+  const plan = shareAsk<LinesPlan>("lines", { report: rep });
+  const r = (l: Line) => render(l, t, locale);
+  const lines = plan.head.map(r);
+  for (const m of plan.messages) {
+    lines.push("", r(m.header));
+    if (m.media) lines.push(r(m.media));
+    lines.push(...m.text);
+  }
+  lines.push("", r(plan.proofTitle), ...plan.proof.map(r));
+  return lines;
 }
 
 // ── Drawing the pages (report-pdf.ts, 3400) ────────────────────────────────
 
 async function pdfPieces(rep: SavedReport, t: T, locale: string): Promise<PdfPiece[]> {
+  const plan = shareAsk<LinesPlan>("lines", { report: rep });
+  const r = (l: Line) => render(l, t, locale);
   const pieces: PdfPiece[] = [];
   const text = (s: string, opts: { size?: number; bold?: boolean; color?: string } = {}) => pieces.push({ kind: "text", text: s, ...opts });
   const gap = (h: number) => pieces.push({ kind: "gap", height: h });
 
-  text(t("help.reportViewTitle"), { size: 40, bold: true });
+  text(r(plan.head[0]), { size: 40, bold: true });
   gap(10);
-  const head = reportTextLines(rep, t, locale);
-  // The facts (until the message list): head[2..10].
-  for (const l of head.slice(2, head.indexOf(t("help.reportMessages")))) {
+  // The facts (until the message list).
+  for (const l of plan.head.slice(2, -1).map(r)) {
     if (l) text(l); else gap(LINE / 2);
   }
   gap(10);
-  text(t("help.reportMessages"), { size: 30, bold: true });
-  for (const m of rep.messages) {
+  text(r(plan.head[plan.head.length - 1]), { size: 30, bold: true });
+  for (const m of plan.messages) {
     gap(14);
-    text(`${m.mine ? t("chat.report.you") : m.name}${m.alId ? ` (${m.alId})` : ""} · ${when(m.at, locale)}${m.reported ? ` · ${t("chat.report.reportedLabel")}` : ""}`, { size: 20, color: "#555555" });
-    if (m.kind === "photo" && m.media) {
-      const blob = await savedReportMedia(rep.id, m.media.n);
+    text(r(m.header), { size: 20, color: "#555555" });
+    if (m.image !== null) {
+      const blob = await savedReportMedia(rep.id, m.image);
       const bmp = blob ? await createImageBitmap(blob).catch(() => null) : null;
       if (bmp) pieces.push({ kind: "image", bitmap: bmp, maxSide: 640 });
-      text(`[${t("chat.report.kind.photo")}: ${reportMediaName(m.media.n, { mime: m.media.mime, fileName: m.media.fileName ?? undefined })}]`, { size: 20, color: "#555555" });
-    } else if (m.kind !== "text") {
-      text(m.media
-        ? `[${t(`chat.report.kind.${m.kind}`)}: ${reportMediaName(m.media.n, { mime: m.media.mime, fileName: m.media.fileName ?? undefined })}]`
-        : `[${t("help.reportMediaMissing", { kind: t(`chat.report.kind.${m.kind}`) })}]`, { size: 20, color: "#555555" });
     }
-    for (const l of m.text ? m.text.split("\n") : []) text(l);
+    if (m.media) text(r(m.media), { size: 20, color: "#555555" });
+    for (const l of m.text) text(l);
   }
   gap(20);
-  text(t("help.reportProofTitle"), { size: 30, bold: true });
-  for (const l of head.slice(head.lastIndexOf(t("help.reportProofTitle")) + 1)) text(l, { size: 22 });
+  text(r(plan.proofTitle), { size: 30, bold: true });
+  for (const l of plan.proof) text(r(l), { size: 22 });
   return pieces;
 }
 
 export interface ReportFiles { pdf: File; zip: File }
 
+interface FilesPlan {
+  names: { pdf: string; zip: string };
+  pdfTitle: Line;
+  json: { name: string; text: string };
+  proofText?: string;
+  media?: Array<{ n: number; name: string }>;
+}
+
 /**
- * 3400 — the two files of a kept PAGE report: the page as the node served it
- * (`meldung.json`, with the node's signature, so anyone can check it on
- * aregoland.eu/echtheit), its readable lines and the PDF of them. The same
- * shape the public page builds for a copy without an account, plus the
- * device's signature and our confirmation.
+ * 3400 — a kept page report as files: the readable lines (page-report.ts), the
+ * page as the node served it and the person's words in `meldung.json`.
  */
-async function buildPageReportFiles(rep: SavedReport, stamp: string): Promise<ReportFiles> {
+async function buildPageReportFiles(rep: SavedReport, t: T, locale: string): Promise<ReportFiles> {
   const page = rep.page!;
   const fingerprint = rep.proof?.fingerprint ?? await pageReportFingerprint(page.report);
   await loadPageCore();
   const lines = pageReportLines(page.report, {
     fingerprint, stampedAt: rep.proof?.confirmedAt ?? null, nodeOk: page.nodeOk, alId: rep.reporter.alId,
   });
-  const pdfBytes = await buildPdf(lines.map((l, i) => (i === 0 ? { kind: "text" as const, text: l, size: 36, bold: true } : l ? { kind: "text" as const, text: l } : { kind: "gap" as const, height: 16 })), `Meldung: ${page.report.snapshot.house}`);
+  const plan = shareAsk<FilesPlan>("files", { report: rep, fingerprint });
+  const pdfBytes = await buildPdf(lines.map((l, i) => (i === 0 ? { kind: "text" as const, text: l, size: 36, bold: true } : l ? { kind: "text" as const, text: l } : { kind: "gap" as const, height: 16 })), render(plan.pdfTitle, t, locale));
   const enc = new TextEncoder();
-  const json = {
-    kind: "aregoland-page-report", v: 1, report: page.report, fingerprint,
-    signed: rep.proof ? { device_id: rep.proof.deviceId, signature: rep.proof.signature, al_id: rep.reporter.alId } : null,
-    confirmed_at: rep.proof?.confirmedAt ?? null,
-  };
   const zip = buildZip([
-    { name: `Meldung-${stamp}.pdf`, bytes: pdfBytes },
+    { name: plan.names.pdf, bytes: pdfBytes },
     { name: "meldung.txt", bytes: enc.encode(lines.join("\n") + "\n") },
-    { name: "meldung.json", bytes: enc.encode(JSON.stringify(json, null, 1)) },
+    { name: plan.json.name, bytes: enc.encode(plan.json.text) },
   ]);
   return {
-    pdf: new File([pdfBytes as BlobPart], `Meldung-${stamp}.pdf`, { type: "application/pdf" }),
-    zip: new File([zip as BlobPart], `Meldung-${stamp}.zip`, { type: "application/zip" }),
+    pdf: new File([pdfBytes as BlobPart], plan.names.pdf, { type: "application/pdf" }),
+    zip: new File([zip as BlobPart], plan.names.zip, { type: "application/zip" }),
   };
 }
 
-/** Builds the two files of one saved report. */
+/** Builds the PDF and the ZIP of a saved report (the photos' bytes from IndexedDB). */
 export async function buildReportFiles(rep: SavedReport, t: T, locale: string): Promise<ReportFiles> {
   await reportsReady();
-  const stamp = new Date(rep.savedAt).toISOString().slice(0, 19).replace(/[:T]/g, "-");
-  if (rep.page) return buildPageReportFiles(rep, stamp);
+  if (rep.page) return buildPageReportFiles(rep, t, locale);
   const pieces = await pdfPieces(rep, t, locale);
-  const pdfBytes = await buildPdf(pieces, `${t("help.reportViewTitle")}: ${rep.target.name}`);
-  for (const p of pieces) if (p.kind === "image") p.bitmap.close();
-  const enc = new TextEncoder();
   // 3400 — what aregoland.eu/echtheit needs to check the copy without us
   // seeing it: the canonical form the fingerprint is taken over (its media by
   // their SHA-256 — the originals lie beside it), the device's signature and
   // our confirmation.
   const canonical = await reportCanonical({ target: rep.target, reasons: rep.reasons, note: rep.note, items: await savedReportItems(rep) });
+  const plan = shareAsk<FilesPlan>("files", { report: rep, canonical });
+  const pdfBytes = await buildPdf(pieces, render(plan.pdfTitle, t, locale));
+  for (const p of pieces) if (p.kind === "image") p.bitmap.close();
+  const enc = new TextEncoder();
   const entries: ZipEntry[] = [
-    { name: `Meldung-${stamp}.pdf`, bytes: pdfBytes },
+    { name: plan.names.pdf, bytes: pdfBytes },
     { name: "meldung.txt", bytes: enc.encode(reportTextLines(rep, t, locale).join("\n") + "\n") },
-    { name: "echtheit.txt", bytes: enc.encode(proofText(rep)) },
-    { name: "pruefwert.json", bytes: enc.encode(JSON.stringify({
-      kind: "aregoland-chat-report", v: 1, canonical, fingerprint: rep.proof?.fingerprint ?? null,
-      signed: rep.proof ? { device_id: rep.proof.deviceId, signature: rep.proof.signature, al_id: rep.reporter.alId } : null,
-      confirmed_at: rep.proof?.confirmedAt ?? null,
-    }, null, 1)) },
+    { name: "echtheit.txt", bytes: enc.encode(plan.proofText ?? "") },
+    { name: plan.json.name, bytes: enc.encode(plan.json.text) },
   ];
-  for (const m of rep.messages) {
-    if (!m.media) continue;
-    const blob = await savedReportMedia(rep.id, m.media.n);
-    if (blob) entries.push({ name: reportMediaName(m.media.n, { mime: m.media.mime, fileName: m.media.fileName ?? undefined }), bytes: new Uint8Array(await blob.arrayBuffer()), date: new Date(m.at) });
+  for (const [i, media] of (plan.media ?? []).entries()) {
+    const m = rep.messages.filter((x) => x.media)[i];
+    const blob = await savedReportMedia(rep.id, media.n);
+    if (blob) entries.push({ name: media.name, bytes: new Uint8Array(await blob.arrayBuffer()), date: new Date(m.at) });
   }
   return {
-    pdf: new File([pdfBytes as BlobPart], `Meldung-${stamp}.pdf`, { type: "application/pdf" }),
-    zip: new File([buildZip(entries) as BlobPart], `Meldung-${stamp}.zip`, { type: "application/zip" }),
+    pdf: new File([pdfBytes as BlobPart], plan.names.pdf, { type: "application/pdf" }),
+    zip: new File([buildZip(entries) as BlobPart], plan.names.zip, { type: "application/zip" }),
   };
 }
 

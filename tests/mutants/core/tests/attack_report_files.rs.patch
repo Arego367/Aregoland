@@ -1,0 +1,13 @@
+--- a/core/src/cards/app/reports/share.rs
++++ b/core/src/cards/app/reports/share.rs
+@@ -175,8 +175,8 @@
+     let Some(p) = rep.get("proof").filter(|p| p.truthy()) else { return Ok("Kein Prüfwert.\n".into()) };
+     let (fp, dev) = (tpl(p.get("fingerprint")), tpl(p.get("deviceId")));
+     let confirmed = match p.get("confirmedAt") {
+-        Some(Jv::Null) => "noch nicht".to_string(),
+-        at => iso_of(at)?,
++        // mutant 4457af: a pending proof reads as confirmed
++        _ => iso_of(Some(&Jv::Num(0.0)))?,
+     };
+     let al = p.get("confirmedAlId").filter(|a| a.truthy()).map(|a| format!(" für AL-ID {}", tpl(Some(a)))).unwrap_or_default();
+     Ok([
