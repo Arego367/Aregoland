@@ -34,6 +34,7 @@ import { isAppleApp } from "@/app/lib/apple-app";
 import { writeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
 import { clockTime, entryLines } from "@/app/lib/diag-time";
 import { DEVELOPMENT_PHASE } from "@/app/lib/development-phase";
+import { TEST_APP } from "@/app/lib/test-app";
 
 // Von vite.config.ts via `define` injiziert (siehe SettingsScreen/AppSecurityStatusBlock).
 declare const __BUILD_DATE__: string;
@@ -167,7 +168,11 @@ export function logCallDiag(ev: string, detail?: string): void {
   // course over the cable: the recording itself lies sealed in the device
   // vault and cannot be read off the device. Only while the person switched
   // the recording on; content-free like the recording (same text).
-  nativeDeviceLog(`call ${ev}${detail ? ` ${detail}` : ""}`);
+  // 5104: only in the test app's bundle (dev, `__TEST_APP__`) — the system log
+  // is not cleared with the switch or „Diagnose leeren", so the store bundle
+  // (what people run) keeps the recording in the app's own store alone, as the
+  // privacy statement §11 says.
+  if (TEST_APP) nativeDeviceLog(`call ${ev}${detail ? ` ${detail}` : ""}`);
 }
 
 /** Mitschnitt leeren (Knopf „Diagnose leeren"). */
