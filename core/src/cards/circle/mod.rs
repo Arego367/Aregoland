@@ -72,6 +72,11 @@
 //!   `attachmentHead`, live in the START module beside the groups: the line
 //!   reads every head before it lays a buffer, from the first connection on.
 //!
+//! * `school` — a house's school day (Spaces 6.40, 4459c): the children's
+//!   care configs and the holidays with their writers and the house sync's
+//!   replacement, which care blocks count, a child's day plan. In the START
+//!   module beside `timetable`: the house's full sync reads them.
+//!
 //! * `timetable` — the house timetable (Spaces 6.40, 4003): the record
 //!   `aregoland_timetable_entries`, its writers, the house sync's full
 //!   replacement of one house's lessons with its bounds and the readers. In
@@ -116,6 +121,8 @@ pub mod receipts;
 pub mod round;
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
 pub mod timetable;
+#[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+pub mod school;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod moment_feed;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -183,6 +190,8 @@ pub enum CircleAction {
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Timetable(timetable::TimetableAction),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    School(school::SchoolAction),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     AreaSwitches(switches::SwitchesAction),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Pinboard(pinboard::PinboardAction),
@@ -228,6 +237,8 @@ pub enum CircleQuery {
     FamilyMove(family::MoveQuery),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Timetable(timetable::TimetableQuery),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    School(school::SchoolQuery),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     AreaSwitches(switches::SwitchesQuery),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
@@ -291,6 +302,8 @@ impl<'de> Deserialize<'de> for CircleAction {
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             "timetable" => timetable::TimetableAction::parse(body).map(CircleAction::Timetable),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            "school" => school::SchoolAction::parse(body).map(CircleAction::School),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             "areaSwitches" => switches::SwitchesAction::parse(body).map(CircleAction::AreaSwitches),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "pinboard" => pinboard::PinboardAction::parse(body).map(CircleAction::Pinboard),
@@ -342,6 +355,8 @@ impl<'de> Deserialize<'de> for CircleQuery {
             "familyMove" => family::MoveQuery::parse(body).map(CircleQuery::FamilyMove),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             "timetable" => timetable::TimetableQuery::parse(body).map(CircleQuery::Timetable),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            "school" => school::SchoolQuery::parse(body).map(CircleQuery::School),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             "areaSwitches" => switches::SwitchesQuery::parse(body).map(CircleQuery::AreaSwitches),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
@@ -416,6 +431,8 @@ impl ViewModel for Circle {
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             CircleQuery::Timetable(q) => timetable::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            CircleQuery::School(q) => school::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             CircleQuery::AreaSwitches(q) => switches::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             CircleQuery::Receipts(q) => receipts::query(cx, q),
@@ -466,6 +483,8 @@ impl ViewModel for Circle {
             CircleAction::FamilyMove(a) => family::act_move(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             CircleAction::Timetable(a) => timetable::act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            CircleAction::School(a) => school::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             CircleAction::AreaSwitches(a) => switches::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]

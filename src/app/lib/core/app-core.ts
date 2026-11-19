@@ -105,7 +105,7 @@ const START_MODULE_ACCOUNT_PARTS: ReadonlySet<string> = new Set<string>(['identi
  * scenario asks without waiting). Card 11's other
  * parts (and its read model) are in the cards module.
  */
-const START_MODULE_CIRCLE_PARTS: ReadonlySet<string> = new Set<string>(['groups', 'rewards', 'familyMove', 'timetable', 'areaSwitches', 'receipts', 'attachmentHead', 'round']);
+const START_MODULE_CIRCLE_PARTS: ReadonlySet<string> = new Set<string>(['groups', 'rewards', 'familyMove', 'timetable', 'school', 'areaSwitches', 'receipts', 'attachmentHead', 'round']);
 
 function namesPart(payload: unknown, parts: ReadonlySet<string>): boolean {
   return !!payload && typeof payload === 'object' && Object.keys(payload).some((k) => parts.has(k));

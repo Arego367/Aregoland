@@ -36,7 +36,7 @@ import { getRoomTask, parseRoomTaskPhotoContainer, roomTaskPhotoSenders } from "
  * attachments' records (`attachments`, 4006) and their head and sender
  * binding (`attachmentHead`, START module: the line reads every head).
  */
-export type CircleAreaPart = "pinboard" | "bring" | "poll" | "momentView" | "momentLabels" | "momentKeep" | "momentFeed" | "costSplit" | "groupBudget" | "food" | "groupTimetable" | "timetable" | "areaSwitches" | "attachments" | "attachmentHead";
+export type CircleAreaPart = "pinboard" | "bring" | "poll" | "momentView" | "momentLabels" | "momentKeep" | "momentFeed" | "costSplit" | "groupBudget" | "food" | "groupTimetable" | "timetable" | "school" | "areaSwitches" | "attachments" | "attachmentHead";
 
 /** A rule the core needs answered, with its arguments as JSON text (`null` = `undefined`). */
 interface CircleNeed {

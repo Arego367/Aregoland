@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/circle/school.rs b/core/src/cards/circle/school.rs
+--- a/core/src/cards/circle/school.rs
++++ b/core/src/cards/circle/school.rs
+@@ -590,7 +590,8 @@
+     for w in lessons.windows(2) {
+         let gap_start = js::prop(Some(&w[0]), "endTime")?.cloned();
+         let gap_end = js::prop(Some(&w[1]), "startTime")?.cloned();
+-        if lt(gap_start.as_ref(), gap_end.as_ref()) {
++        // mutant 4459c: a break also where two lessons touch
++        if le(gap_start.as_ref(), gap_end.as_ref()) {
+             entries.push(js::lit_jv(&entry(gap_start, gap_end, "break", Some(Jv::s("Pause")))));
+         }
+     }

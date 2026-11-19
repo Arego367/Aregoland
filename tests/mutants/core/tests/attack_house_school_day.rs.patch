@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/circle/school.rs b/core/src/cards/circle/school.rs
+--- a/core/src/cards/circle/school.rs
++++ b/core/src/cards/circle/school.rs
+@@ -362,7 +362,8 @@
+         Some(Jv::Arr(a)) => a,
+         _ => return Err(js::type_err()),
+     };
+-    let incoming = of_space(remote, space, true)?;
++    // mutant 4459c: a sync carries configs of every house in
++    let incoming = remote.clone();
+     // `new Map(incoming.map((c) => [c.id, c]))`: the last one with an id wins.
+     let mut by_id = HashMap::new();
+     for (k, c) in incoming.iter().enumerate() {

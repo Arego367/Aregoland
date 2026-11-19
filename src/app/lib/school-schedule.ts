@@ -1,6 +1,17 @@
 /**
- * School Schedule — localStorage-based storage for child schedule configs
- * (OGS/Hort/Bus), school holidays, and day-plan aggregation.
+ * School Schedule — the children's care configs (OGS/Hort/Bus), the school
+ * holidays and a child's day plan (Spaces 6.40).
+ *
+ * Since 4459c the records, their writers, the house sync's replacement of
+ * one house's records, which care blocks count and the day plan run in the
+ * core (`core/src/cards/circle/school.rs`, card 11 part `school`, in the
+ * START module: `spaces-domain.ts` reads a house's configs and holidays
+ * synchronously for its full sync). This file is the adapter: it keeps the
+ * exported API, draws the ids (`crypto.randomUUID`), reads the weekday of a
+ * date on the device's calendar, and asks the caller's `keepLocal` rule for
+ * the configs the core names. Where the web code threw a `TypeError` (a
+ * stored text that is no list, a `null` entry), the core refuses and this
+ * file throws the `TypeError`.
  */
 
 import type {
@@ -8,42 +19,72 @@ import type {
   SchoolHoliday,
   DayPlanEntry,
 } from "@/app/types";
-import { getEntriesForDay } from "@/app/lib/timetable";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { CoreRefused } from "@/app/lib/core/app-core";
+import { circleAct, circleAsk, circleRead, jsonOrNull } from "@/app/lib/core/circle-core";
 
-const CONFIGS_KEY = localKey("aregoland_child_schedule_configs", {
+/** The records the core reads and writes (declared here for the store's key list). */
+localKey("aregoland_child_schedule_configs", {
   travels: "space",
   how: "Tagesplan-Konfigurationen reisen je Haus im Haus-Abgleich (childScheduleConfigs).",
 });
-const HOLIDAYS_KEY = localKey("aregoland_school_holidays", {
+localKey("aregoland_school_holidays", {
   travels: "space",
   how: "Ferien und Schließtage reisen je Haus im Haus-Abgleich (schoolHolidays).",
 });
 
+// ── The core (card 11, `school`) ──
+
+/** The core's refusal where JavaScript threw a `TypeError`. */
+function typeErrorOf(err: unknown): unknown {
+  if (err instanceof CoreRefused && err.rule === "people-type-error") {
+    return new TypeError("A stored school record has a shape the code cannot read");
+  }
+  return err;
+}
+
+function ask<T>(question: Record<string, unknown>): T {
+  try {
+    return circleRead<T>("school", question);
+  } catch (err) {
+    throw typeErrorOf(err);
+  }
+}
+
+function act<T>(action: Record<string, unknown>): T {
+  try {
+    return circleAct<T>("school", action);
+  } catch (err) {
+    throw typeErrorOf(err);
+  }
+}
+
+/** `Object.keys` of a caller's object (members set to `undefined` are only there). */
+// `...undefined` spreads nothing, as `...null` does: an absent object crosses as `null`.
+function keysOf(v: unknown): string[] | null {
+  return v && typeof v === "object" ? Object.keys(v) : null;
+}
+
+/** A JSON-text answer back as a value (`null` answer = `undefined`). */
+function valueOf<T>(answer: string | null): T {
+  return (answer === null ? undefined : JSON.parse(answer)) as T;
+}
+
 // ── ChildScheduleConfig CRUD ──
 
 export function loadScheduleConfigs(): ChildScheduleConfig[] {
-  try {
-    return JSON.parse(localStorage.getItem(CONFIGS_KEY) ?? "[]");
-  } catch { return []; }
+  return JSON.parse(ask<string>({ q: "loadConfigs" }));
 }
 
 export function saveScheduleConfigs(configs: ChildScheduleConfig[]): void {
-  writeLocal(CONFIGS_KEY, JSON.stringify(configs));
+  act({ op: "saveConfigs", text: JSON.stringify(configs) });
 }
 
 export function addScheduleConfig(
   config: Omit<ChildScheduleConfig, "id" | "updatedAt">,
 ): ChildScheduleConfig {
-  const all = loadScheduleConfigs();
-  const record: ChildScheduleConfig = {
-    ...config,
-    id: crypto.randomUUID(),
-    updatedAt: new Date().toISOString(),
-  };
-  all.push(record);
-  saveScheduleConfigs(all);
-  return record;
+  const id = crypto.randomUUID();
+  return JSON.parse(act<string>({ op: "addConfig", entry: JSON.stringify(config ?? null), keys: keysOf(config), id }));
 }
 
 export function updateScheduleConfig(
@@ -53,245 +94,130 @@ export function updateScheduleConfig(
     | "hortStart" | "hortEnd" | "notes" | "updatedBy"
   >>,
 ): void {
-  const all = loadScheduleConfigs();
-  const idx = all.findIndex((c) => c.id === id);
-  if (idx >= 0) {
-    all[idx] = { ...all[idx], ...patch, updatedAt: new Date().toISOString() };
-    saveScheduleConfigs(all);
-  }
+  act({ op: "updateConfig", id: jsonOrNull(id), patch: JSON.stringify(patch ?? null), keys: keysOf(patch) });
 }
 
 export function getConfigByChild(
   childId: string,
   spaceId: string,
 ): ChildScheduleConfig | undefined {
-  return loadScheduleConfigs().find(
-    (c) => c.childId === childId && c.spaceId === spaceId,
-  );
+  return valueOf(ask<string | null>({ q: "configByChild", childId: jsonOrNull(childId), spaceId: jsonOrNull(spaceId) }));
 }
 
 export function getConfigsBySpace(spaceId: string): ChildScheduleConfig[] {
-  return loadScheduleConfigs().filter((c) => c.spaceId === spaceId);
+  return JSON.parse(ask<string>({ q: "configsBySpace", spaceId: jsonOrNull(spaceId) }));
 }
 
 /**
  * Aufgabe 218c: Voll-Ersetzung der Kind-Konfigs EINES Hauses beim Empfang
- * eines Space-Vollsyncs — gleiches Muster wie `replaceTimetableForSpace`
- * (6.40, Aufgabe 214b). Nur Einträge mit `spaceId` werden ersetzt; Konfigs
- * anderer Häuser im gemeinsamen localStorage-Topf bleiben unberührt. LWW-Schutz
- * liegt eine Ebene höher über `versionMeta` — darum reine Ersetzung, so
- * propagieren auch Löschungen.
+ * eines Space-Vollsyncs (Kern). 3404: mit `keepLocal` bleibt eine Konfig des
+ * Hauses, die die Regel behält, sofern der Sync dieselbe nicht mindestens so
+ * neu bringt. Der Kern nennt die Plätze, die die Regel beurteilt; ihre
+ * Antworten gehen mit der Ersetzung zurück.
  */
 export function replaceConfigsForSpace(
   spaceId: string,
   remote: ChildScheduleConfig[],
   keepLocal?: (config: ChildScheduleConfig) => boolean,
 ): void {
-  const all = loadScheduleConfigs();
-  const others = all.filter((c) => c.spaceId !== spaceId);
-  const incoming = remote.filter((c) => c.spaceId === spaceId);
-  // 3404: the sender only sends the configs this device may hold, and a
-  // manager's device does not know who a child's guardians are — so a
-  // guardian's (or the child's) own config may be missing from the sync. It is
-  // kept unless the sync brings the same config in a version at least as new.
-  const byId = new Map(incoming.map((c) => [c.id, c] as const));
-  const incomingIsNewer = (c: ChildScheduleConfig): boolean => {
-    const inc = byId.get(c.id);
-    return !!inc && (inc.updatedAt ?? "") >= (c.updatedAt ?? "");
-  };
-  const kept = keepLocal
-    ? all.filter((c) => c.spaceId === spaceId && keepLocal(c) && !incomingIsNewer(c))
-    : [];
-  const keptIds = new Set(kept.map((c) => c.id));
-  saveScheduleConfigs([...others, ...incoming.filter((c) => !keptIds.has(c.id)), ...kept]);
+  const args = { spaceId: jsonOrNull(spaceId), remote: jsonOrNull(remote) };
+  let keep: boolean[] | undefined;
+  if (keepLocal) {
+    const places = ask<number[]>({ q: "configsKeep", ...args });
+    const all = places.length ? loadScheduleConfigs() : [];
+    keep = places.map((i) => !!keepLocal(all[i]));
+  }
+  act({ op: "replaceConfigs", ...args, ...(keep ? { keep } : {}) });
 }
 
 // ── SchoolHoliday CRUD ──
 
 export function loadHolidays(): SchoolHoliday[] {
-  try {
-    return JSON.parse(localStorage.getItem(HOLIDAYS_KEY) ?? "[]");
-  } catch { return []; }
+  return JSON.parse(ask<string>({ q: "loadHolidays" }));
 }
 
 export function saveHolidays(holidays: SchoolHoliday[]): void {
-  writeLocal(HOLIDAYS_KEY, JSON.stringify(holidays));
+  act({ op: "saveHolidays", text: JSON.stringify(holidays) });
 }
 
 export function addHoliday(
   holiday: Omit<SchoolHoliday, "id">,
 ): SchoolHoliday {
-  const all = loadHolidays();
-  const record: SchoolHoliday = {
-    ...holiday,
-    id: crypto.randomUUID(),
-  };
-  all.push(record);
-  saveHolidays(all);
-  return record;
+  const id = crypto.randomUUID();
+  return JSON.parse(act<string>({ op: "addHoliday", entry: JSON.stringify(holiday ?? null), keys: keysOf(holiday), id }));
 }
 
 export function updateHoliday(
   id: string,
   patch: Partial<Pick<SchoolHoliday, "title" | "startDate" | "endDate" | "type">>,
 ): void {
-  const all = loadHolidays();
-  const idx = all.findIndex((h) => h.id === id);
-  if (idx >= 0) {
-    all[idx] = { ...all[idx], ...patch };
-    saveHolidays(all);
-  }
+  act({ op: "updateHoliday", id: jsonOrNull(id), patch: JSON.stringify(patch ?? null), keys: keysOf(patch) });
 }
 
 export function deleteHoliday(id: string): void {
-  const all = loadHolidays().filter((h) => h.id !== id);
-  saveHolidays(all);
+  act({ op: "deleteHoliday", id: jsonOrNull(id) });
 }
 
 export function getHolidaysBySpace(spaceId: string): SchoolHoliday[] {
-  return loadHolidays().filter((h) => h.spaceId === spaceId);
+  return JSON.parse(ask<string>({ q: "holidaysBySpace", spaceId: jsonOrNull(spaceId) }));
 }
 
 /**
  * Aufgabe 218c: Voll-Ersetzung der Ferien/Schließtage EINES Hauses beim Empfang
- * eines Space-Vollsyncs — analog zu `replaceConfigsForSpace`. Ohne diesen Sync
- * waren Ferien (vom Moderator angelegt) bei Eltern/Kindern nie sichtbar:
- * `getHolidayForDate` blieb leer, das „Schulfrei"-Banner erschien nicht und an
- * echten Ferientagen zeigte `buildDayPlan` fälschlich den normalen Stundenplan.
+ * eines Space-Vollsyncs (Kern) — ohne sie zeigte `buildDayPlan` an echten
+ * Ferientagen fälschlich den normalen Stundenplan.
  */
 export function replaceHolidaysForSpace(
   spaceId: string,
   remote: SchoolHoliday[],
 ): void {
-  const all = loadHolidays();
-  const others = all.filter((h) => h.spaceId !== spaceId);
-  const incoming = remote.filter((h) => h.spaceId === spaceId);
-  saveHolidays([...others, ...incoming]);
+  act({ op: "replaceHolidays", spaceId: jsonOrNull(spaceId), remote: jsonOrNull(remote) });
 }
 
 export function getHolidayForDate(
   spaceId: string,
   date: string,
 ): SchoolHoliday | undefined {
-  return getHolidaysBySpace(spaceId).find(
-    (h) => h.startDate <= date && h.endDate >= date,
-  );
+  return valueOf(ask<string | null>({ q: "holidayForDate", spaceId: jsonOrNull(spaceId), date: jsonOrNull(date) }));
 }
 
 // ── Schedule Summary ──
 
 /**
- * Aufgabe 219b: Single source of truth for which care blocks count as "active"
- * for a child config. The parent list summary badge AND `buildDayPlan` both read
- * this, so the short badge and the full day plan can never disagree again:
- * - OGS/Hort need BOTH start and end — a lone time can't form a block.
- * - Bus counts as active if arrival OR departure is set — each is a point in time.
+ * Aufgabe 219b: which care blocks count as "active" for a child config (the
+ * core's rule; the parent list badge and `buildDayPlan` both read it):
+ * OGS/Hort need both start and end, the bus counts with arrival or departure.
  */
 export function getScheduleSummary(config: ChildScheduleConfig): {
   ogs: boolean;
   hort: boolean;
   bus: boolean;
 } {
-  return {
-    ogs: !!(config.ogsStart && config.ogsEnd),
-    hort: !!(config.hortStart && config.hortEnd),
-    bus: !!(config.busArrival || config.busDeparture),
-  };
+  return JSON.parse(ask<string>({ q: "summary", config: jsonOrNull(config) }));
 }
 
 // ── Day Plan Aggregation ──
 
 /**
- * Builds a sorted day plan for a child on a given date by merging:
- * - Timetable entries (lessons) for the space/weekday
- * - OGS/Hort/Bus blocks from the child's schedule config
- *
- * Returns empty array on holidays/closures.
+ * A child's sorted day plan on a date (the core): the lessons of the
+ * weekday, a break in every gap between two lessons, the bus and the care
+ * blocks of the child's config; empty on a holiday. The weekday is the
+ * device's calendar's (`getDay`); the weekend has no lessons.
  */
 export function buildDayPlan(
   childId: string,
   date: string,
   spaceId: string,
 ): DayPlanEntry[] {
-  // Check for holiday — no school on holidays
-  const holiday = getHolidayForDate(spaceId, date);
-  if (holiday) return [];
-
-  const entries: DayPlanEntry[] = [];
-
-  // Timetable lessons (sorted so gaps can be derived as breaks)
-  const lessons = getEntriesForDay(spaceId, date)
-    .slice()
-    .sort((a, b) => a.startTime.localeCompare(b.startTime));
-  for (const lesson of lessons) {
-    entries.push({
-      time: lesson.startTime,
-      endTime: lesson.endTime,
-      type: "lesson",
-      label: lesson.subject,
-      detail: lesson.status === "substitution"
-        ? `Vertretung: ${lesson.substituteTeacherName ?? "?"} (${lesson.substituteRoom ?? lesson.room})`
-        : `${lesson.teacherName} — ${lesson.room}`,
-      status: lesson.status,
-    });
+  const jsDay = new Date(date + "T00:00:00").getDay(); // 0=Sun, 1=Mon … 6=Sat
+  const day = jsDay === 0 || jsDay === 6
+    ? {}
+    : Number.isFinite(jsDay) ? { weekday: JSON.stringify(jsDay) } : { never: true };
+  try {
+    return JSON.parse(circleAsk<string>("school", {
+      q: "dayPlan", childId: jsonOrNull(childId), date: jsonOrNull(date), spaceId: jsonOrNull(spaceId), ...day,
+    }));
+  } catch (err) {
+    throw typeErrorOf(err);
   }
-
-  // Breaks: any gap between two consecutive lessons is a Pause. For primary-
-  // school children there are no free periods, so a gap means recess.
-  for (let i = 0; i < lessons.length - 1; i++) {
-    const gapStart = lessons[i].endTime;
-    const gapEnd = lessons[i + 1].startTime;
-    if (gapStart < gapEnd) {
-      entries.push({
-        time: gapStart,
-        endTime: gapEnd,
-        type: "break",
-        label: "Pause",
-      });
-    }
-  }
-
-  // Child schedule config (OGS/Bus/Hort) — gated through getScheduleSummary so
-  // the day plan and the parent list badge stay in lockstep (Aufgabe 219b).
-  const config = getConfigByChild(childId, spaceId);
-  if (config) {
-    const summary = getScheduleSummary(config);
-    if (config.busArrival) {
-      entries.push({
-        time: config.busArrival,
-        endTime: config.busArrival,
-        type: "bus",
-        label: "Bus Ankunft",
-      });
-    }
-    if (summary.ogs) {
-      entries.push({
-        time: config.ogsStart!,
-        endTime: config.ogsEnd!,
-        type: "ogs",
-        label: "OGS",
-      });
-    }
-    if (summary.hort) {
-      entries.push({
-        time: config.hortStart!,
-        endTime: config.hortEnd!,
-        type: "hort",
-        label: "Hort",
-      });
-    }
-    if (config.busDeparture) {
-      entries.push({
-        time: config.busDeparture,
-        endTime: config.busDeparture,
-        type: "bus",
-        label: "Bus Abfahrt",
-      });
-    }
-  }
-
-  // Sort by start time
-  entries.sort((a, b) => a.time.localeCompare(b.time));
-
-  return entries;
 }
