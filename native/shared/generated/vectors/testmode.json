@@ -26087,6 +26087,12 @@
             "t": 900
           },
           {
+            "id": "calls.accept-window",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.camera-switch",
             "s": "4.*",
             "st": "vorn",
@@ -26813,6 +26819,12 @@
             "t": 900
           },
           {
+            "id": "calls.accept-window",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.camera-switch",
             "s": "4.*",
             "st": "vorn",
@@ -27561,6 +27573,12 @@
           },
           {
             "id": "calls.audio-route",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "calls.accept-window",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -28270,6 +28288,12 @@
             "t": 900
           },
           {
+            "id": "calls.accept-window",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.camera-switch",
             "s": "4.*",
             "st": "vorn",
@@ -28980,6 +29004,12 @@
             "t": 900
           },
           {
+            "id": "calls.accept-window",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.camera-switch",
             "s": "4.*",
             "st": "vorn",
@@ -29640,6 +29670,7 @@
           "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
+          "calls.accept-window",
           "calls.camera-switch",
           "calls.screen-share",
           "calls.group-live",
@@ -29785,6 +29816,7 @@
           "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
+          "calls.accept-window",
           "calls.camera-switch",
           "calls.screen-share",
           "calls.group-live",
@@ -29937,6 +29969,7 @@
           "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
+          "calls.accept-window",
           "calls.camera-switch",
           "calls.screen-share",
           "calls.group-live",
@@ -30094,6 +30127,7 @@
           "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
+          "calls.accept-window",
           "calls.camera-switch",
           "calls.screen-share",
           "calls.group-live",
@@ -30261,6 +30295,7 @@
           "house.task-own",
           "calls.notif-permission",
           "calls.audio-route",
+          "calls.accept-window",
           "calls.camera-switch",
           "calls.screen-share",
           "calls.group-live",
@@ -32570,6 +32605,21 @@
         "route",
         "pick",
         "release"
+      ]
+    },
+    {
+      "category": "calls",
+      "id": "calls.accept-window",
+      "needs": [],
+      "sections": [
+        "4.59"
+      ],
+      "steps": [
+        "ring",
+        "pending",
+        "capped",
+        "accepted",
+        "timeout"
       ]
     },
     {
