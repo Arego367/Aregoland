@@ -383,17 +383,40 @@ export class CallManager {
 
   /** 4893 — a renegotiation offer for a change of our own media (camera on/off). */
   private async offerMediaChange(pc: RTCPeerConnection): Promise<void> {
-    if (this.pc !== pc || pc.signalingState !== 'stable') return;
+    if (this.pc !== pc) return;
+    // 5060bm: a change offered while the line was mid-negotiation was dropped in
+    // silence — the other side then kept a stopped screen share frozen for minutes.
+    // Now it waits for the line to settle and is offered then.
+    if (pc.signalingState !== 'stable') { this.offerWhenStable(pc); return; }
     try {
       const offer = await pc.createOffer();
-      if (this.pc !== pc || pc.signalingState !== 'stable') return;
+      if (this.pc !== pc) return;
+      if (pc.signalingState !== 'stable') { this.offerWhenStable(pc); return; }
       await pc.setLocalDescription(offer);
       console.log('[CallManager] Kamera-Wechsel — neuer Offer');
+      logCallDiag('Medien-Wechsel angeboten');
       // Marked like an ICE restart: a device without this call never takes it for a new one.
       this.act({ e: 'restartOfferMade', sdp: offer.sdp ?? '' });
     } catch (err) {
       console.warn('[CallManager] Kamera-Wechsel — Offer fehlgeschlagen:', err);
+      logCallDiag('Medien-Wechsel nicht angeboten', String(err).slice(0, 80));
     }
+  }
+
+  /** 5060bm: offer a media change once the line is stable again (one waiter per line). */
+  private offerWaiting: RTCPeerConnection | null = null;
+  private offerWhenStable(pc: RTCPeerConnection): void {
+    logCallDiag('Medien-Wechsel wartet', pc.signalingState);
+    if (this.offerWaiting === pc) return;
+    this.offerWaiting = pc;
+    const onChange = () => {
+      if (this.pc !== pc) { pc.removeEventListener('signalingstatechange', onChange); this.offerWaiting = null; return; }
+      if (pc.signalingState !== 'stable') return;
+      pc.removeEventListener('signalingstatechange', onChange);
+      this.offerWaiting = null;
+      void this.offerMediaChange(pc);
+    };
+    pc.addEventListener('signalingstatechange', onChange);
   }
 
   /**

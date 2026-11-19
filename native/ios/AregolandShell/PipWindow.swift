@@ -27,6 +27,8 @@ final class PipWindow: NSObject {
 
     struct Tile: Equatable {
         var name: String
+        /// 5060bm: as the call screen draws them (empty → taken from the name).
+        var initials: String = ""
         var speaking: Bool
     }
 
@@ -71,6 +73,8 @@ final class PipWindow: NSObject {
         let pip = AVPictureInPictureController(contentSource: source)
         pip.delegate = self
         pip.canStartPictureInPictureAutomaticallyFromInline = true
+        // 5060bm: a live call — no ±10-s skip buttons, only pause and back to the app.
+        pip.requiresLinearPlayback = true
         controller = pip
         possibleWatch = pip.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { pip, _ in
             print("AregoScreen pip possible: \(pip.isPictureInPicturePossible)")
@@ -177,7 +181,9 @@ final class PipWindow: NSObject {
             let circle = CGRect(x: size.width / 2 - 48, y: size.height / 2 - 70, width: 96, height: 96)
             UIColor.tintColor.setFill()
             UIBezierPath(ovalIn: circle).fill()
-            let initials = tile.name.split(separator: " ").compactMap { $0.first }.prefix(2).map(String.init).joined().uppercased()
+            let initials = tile.initials.isEmpty
+                ? tile.name.split(separator: " ").compactMap { $0.first }.prefix(2).map(String.init).joined().uppercased()
+                : tile.initials
             let big: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 36, weight: .bold), .foregroundColor: UIColor.white]
             let iSize = (initials as NSString).size(withAttributes: big)
             (initials as NSString).draw(at: CGPoint(x: circle.midX - iSize.width / 2, y: circle.midY - iSize.height / 2), withAttributes: big)

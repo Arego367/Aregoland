@@ -290,7 +290,7 @@ export default function CallOverlay({
   const pipSpeaking = !!remoteStream?.getAudioTracks().some((tr) => tr.readyState === 'live' && tr.enabled);
   const ownShareOnPhone = isScreenSharing && callState === 'active' && ownShareHintOnly();
   useEffect(() => {
-    setScreenSharePipTile(ownShareOnPhone ? { name: pipName, speaking: pipSpeaking } : null);
+    setScreenSharePipTile(ownShareOnPhone ? { name: pipName, initials: getInitials(pipName), speaking: pipSpeaking } : null);
   }, [ownShareOnPhone, pipName, pipSpeaking]);
   useEffect(() => () => setScreenSharePipTile(null), []);
 

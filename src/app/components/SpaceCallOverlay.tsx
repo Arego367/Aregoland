@@ -668,7 +668,7 @@ export default function SpaceCallOverlay({
   const pipTileSpeaking = !!pipSpeaker && pipSpeaker.deviceId === activeSpeakerId;
   const ownShareOnPhone = isScreenSharing && hintOnly && callState === 'active';
   useEffect(() => {
-    setScreenSharePipTile(ownShareOnPhone && pipTileName ? { name: pipTileName, speaking: pipTileSpeaking } : null);
+    setScreenSharePipTile(ownShareOnPhone && pipTileName ? { name: pipTileName, initials: pipTileName.split(' ').map((w) => w[0] ?? '').join('').slice(0, 2).toUpperCase(), speaking: pipTileSpeaking } : null);
   }, [ownShareOnPhone, pipTileName, pipTileSpeaking]);
   useEffect(() => () => setScreenSharePipTile(null), []);
 

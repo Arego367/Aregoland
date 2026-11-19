@@ -80,6 +80,8 @@ export function isScreenCaptureCancel(err: unknown): boolean {
  */
 export interface ScreenSharePipTile {
   name: string;
+  /** 5060bm: the initials exactly as the call screen draws them. */
+  initials: string;
   speaking: boolean;
 }
 
@@ -87,7 +89,7 @@ let pipTile: ScreenSharePipTile | null = null;
 
 /** The call screens set the speaker tile while their own share runs (null = none). */
 export function setScreenSharePipTile(tile: ScreenSharePipTile | null): void {
-  pipTile = tile ? { name: tile.name.slice(0, 80), speaking: tile.speaking } : null;
+  pipTile = tile ? { name: tile.name.slice(0, 80), initials: tile.initials.slice(0, 3), speaking: tile.speaking } : null;
 }
 
 // ── 5059: the Android app's own capture ─────────────────────────────────────
