@@ -1,0 +1,11 @@
+--- a/core/src/cards/people/list_order.rs	2026-11-19 23:34:35.137522645 +0100
++++ b/core/src/cards/people/list_order.rs	2026-11-19 23:34:35.210144478 +0100
+@@ -112,7 +112,7 @@
+             _ => sign(b.call - a.call),
+         },
+         2 => sign(a.rank - b.rank),
+-        _ => sign(b.rank - a.rank),
++        _ => sign(a.rank - b.rank), // mutant 4458ac: z-a reads a-z
+     }
+ }
+ 

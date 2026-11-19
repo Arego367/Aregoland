@@ -80,17 +80,10 @@ export interface MenschenEntry {
  * It sorts by the moment the child asked, like any activity.
  */
 export function guardianBitteEntry(b: { deviceId: string; displayName: string; askedAt: number }): MenschenEntry {
-  return {
-    id: b.deviceId,
-    kind: "person",
-    avatar: "",
-    name: resolvePeerLabel(b.deviceId, b.displayName),
-    unreadCount: 0,
-    missedCallCount: 0,
-    lastCallAt: 0,
-    lastActivity: { type: "message", timestamp: b.askedAt },
-    guardianBitte: true,
-  };
+  // 4458ac: the row is the core's (`listOrder`, `bitte`); the peer label is the platform's.
+  return JSON.parse(peopleAsk<string>("listOrder", {
+    q: "bitte", deviceId: b.deviceId, name: resolvePeerLabel(b.deviceId, b.displayName), askedAt: b.askedAt ?? null,
+  })) as MenschenEntry;
 }
 
 /**
@@ -102,8 +95,8 @@ export function guardianBitteEntry(b: { deviceId: string; displayName: string; a
  * „Unbekannt"; every other name stays as before.
  */
 function menschenRowName(id: string): string {
-  const named = resolveSenderDisplayName(id);
-  return named === i18n.t("menschen.unknownLabel") ? resolvePeerLabel(id) : named;
+  // 4458ac: which name the row takes is the core's (`listOrder`, `rowName`).
+  return peopleAsk<string>("listOrder", { q: "rowName", named: resolveSenderDisplayName(id), unknown: i18n.t("menschen.unknownLabel"), peer: resolvePeerLabel(id) });
 }
 
 /** Baut die unsortierte Liste aller bekannten Menschen-Einträge. */
@@ -118,11 +111,13 @@ export function buildMenschenEntries(): MenschenEntry[] {
   // Steuer-Nachricht (z.B. `{"_t":"device_roster",…}`) nie als Vorschau zeigen.
   // Nur die Vorschau wird geleert — ein echter Kontakt bleibt in der Liste.
   // (Nach dem Falten: das Falten übernimmt `lastActivity` nur nach seiner Zeit.)
-  for (const entry of entries) {
-    if (entry.lastActivity?.type === "message" && looksLikeInternalControlText(entry.lastActivity.preview)) {
-      entry.lastActivity = { ...entry.lastActivity, preview: undefined };
-    }
-  }
+  // 4458ac: which previews are emptied is the core's (`listOrder`, `guard`); the control-packet test is the receive path's.
+  const clear = peopleAsk<number[]>("listOrder", {
+    q: "guard",
+    types: entries.map((e) => e.lastActivity?.type ?? null),
+    control: entries.map((e) => looksLikeInternalControlText(e.lastActivity?.preview)),
+  });
+  for (const i of clear) entries[i].lastActivity = { ...entries[i].lastActivity!, preview: undefined };
   return entries;
 }
 

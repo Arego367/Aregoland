@@ -77,14 +77,9 @@ export function saveActiveTabId(id: string): boolean {
   return peopleAct<boolean>("menschen", { op: "saveActive", id });
 }
 
+/** 4458ac: a new own tab's defaults are the core's (`listOrder`); the clock and the random draw are the platform's. */
 export function newUserTab(label: string): MenschenTab {
-  return {
-    id: `user-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    label,
-    isDefault: false,
-    filter: emptyFilter(),
-    sortMode: "activity",
-  };
+  return JSON.parse(peopleAsk<string>("listOrder", { q: "newTab", label, now: Date.now(), rand: Math.random().toString(36).slice(2, 6) })) as MenschenTab;
 }
 
 /**
@@ -105,31 +100,22 @@ export function entryMatchesFilter(entry: MenschenEntry, filter: MenschenTabFilt
   });
 }
 
-/** Sortier-Modus anwenden. */
+/**
+ * Sortier-Modus anwenden. 4458ac: the orders are the core's (`listOrder`,
+ * `sort`); the name's place comes from the platform's collation
+ * (`localeCompare`), handed in as one rank per row — equal names share it.
+ */
 export function sortByMode(entries: MenschenEntry[], mode: MenschenSortMode): MenschenEntry[] {
   const list = [...entries];
-  switch (mode) {
-    case "activity":
-      return list.sort((a, b) => {
-        const aPrio = a.missedCallCount > 0 || a.unreadCount > 0 ? 1 : 0;
-        const bPrio = b.missedCallCount > 0 || b.unreadCount > 0 ? 1 : 0;
-        if (aPrio !== bPrio) return bPrio - aPrio;
-        const aTs = a.lastActivity?.timestamp ?? 0;
-        const bTs = b.lastActivity?.timestamp ?? 0;
-        if (aTs !== bTs) return bTs - aTs;
-        return a.name.localeCompare(b.name);
-      });
-    case "calls":
-      return list.sort((a, b) => {
-        // Einträge ohne Anrufe nach unten
-        if (a.lastCallAt === 0 && b.lastCallAt === 0) return a.name.localeCompare(b.name);
-        if (a.lastCallAt === 0) return 1;
-        if (b.lastCallAt === 0) return -1;
-        return b.lastCallAt - a.lastCallAt;
-      });
-    case "az":
-      return list.sort((a, b) => a.name.localeCompare(b.name));
-    case "za":
-      return list.sort((a, b) => b.name.localeCompare(a.name));
-  }
+  const byName = list.map((_, i) => i).sort((a, b) => list[a].name.localeCompare(list[b].name));
+  const rank = new Array<number>(list.length);
+  byName.forEach((at, n) => {
+    rank[at] = n > 0 && list[byName[n - 1]].name.localeCompare(list[at].name) === 0 ? rank[byName[n - 1]] : n;
+  });
+  const order = peopleAsk<number[] | null>("listOrder", {
+    q: "sort",
+    mode,
+    rows: list.map((e, i) => [e.missedCallCount ?? null, e.unreadCount ?? null, e.lastActivity?.timestamp ?? null, e.lastCallAt ?? null, rank[i]]),
+  });
+  return (order ? order.map((i) => list[i]) : undefined) as MenschenEntry[];
 }
