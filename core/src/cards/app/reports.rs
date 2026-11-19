@@ -146,6 +146,8 @@ pub enum ReportsQuery {
     Limits,
     /// A saved report's records (`saved-reports.ts`, 4457d) — `input` as JSON text.
     Saved { op: String, input: String },
+    /// 4457ae: the chat report's sending rules — `op` and its input as JSON text (`send::send_query`).
+    Send { op: String, input: String },
 }
 
 impl<'de> Deserialize<'de> for ReportsAction {
@@ -207,6 +209,7 @@ impl ReportsQuery {
             "pageReports" => ReportsQuery::PageReports { space: m.string("space")? },
             "limits" => ReportsQuery::Limits,
             "saved" => ReportsQuery::Saved { op: m.string("op")?, input: m.string("input")? },
+            "send" => ReportsQuery::Send { op: m.string("op")?, input: m.string("input")? },
             other => return Err(format!("reports query: unknown variant `{other}`")),
         };
         m.done()?;
@@ -348,6 +351,7 @@ impl Reports {
             ReportsQuery::PageReports { space } => json!(Jv::Arr(self.page_list(cx, &space)).text()),
             ReportsQuery::Limits => send::limits(),
             ReportsQuery::Saved { op, input } => saved::query(&op, &input)?,
+            ReportsQuery::Send { op, input } => send::send_query(&op, &input)?,
         })
     }
 

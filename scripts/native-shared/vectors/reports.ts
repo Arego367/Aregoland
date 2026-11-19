@@ -582,8 +582,9 @@ export async function build() {
         supportFilesSumMax: message.SUPPORT_FILES_SUM_MAX,
         supportFilesMax: message.SUPPORT_FILES_MAX,
         reportReasons: [...send.REPORT_REASONS],
-        reportNoteMax: send.REPORT_NOTE_MAX,
-        reportMediaMax: send.REPORT_MEDIA_MAX,
+        // Single constants before 4457ae, `REPORT_LIMITS` since.
+        reportNoteMax: (send as unknown as { REPORT_LIMITS?: { note: number } }).REPORT_LIMITS?.note ?? (send as unknown as { REPORT_NOTE_MAX: number }).REPORT_NOTE_MAX,
+        reportMediaMax: (send as unknown as { REPORT_LIMITS?: { media: number } }).REPORT_LIMITS?.media ?? (send as unknown as { REPORT_MEDIA_MAX: number }).REPORT_MEDIA_MAX,
         reportProofVersion: canonical.REPORT_PROOF_VERSION,
       },
       settings: settingSteps,

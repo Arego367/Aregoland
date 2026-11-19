@@ -251,6 +251,318 @@ pub fn limits() -> Value {
     })
 }
 
+fn bad(what: &str) -> CoreError {
+    CoreError::Format(format!("report send: {what}"))
+}
+
+// ── 4457ae: a chat report's own rules, from `report-send.ts` ───────────────
+
+/// `reportKindOf(msg)`: text, a call and a task marker read as text; a video
+/// by its type; else the media kind the chat names (card 4's
+/// `chatMediaKindOf`, handed in as `mediaKind`): voice, photo, else file.
+pub fn report_kind(m: &Jv) -> &'static str {
+    let ty = m.get("type");
+    if ty.is_some_and(|t| t.is_str("text") || t.is_str("call") || t.is_str("task_discussion_marker")) {
+        return "text";
+    }
+    if matches!(m.get("fileMime"), Some(Jv::Str(s)) if s.starts_with(&crate::jsv::jv::u16s("video/"))) {
+        return "video";
+    }
+    match m.get("mediaKind") {
+        Some(k) if k.is_str("voice") => "voice",
+        Some(k) if k.is_str("photo") => "photo",
+        _ => "file",
+    }
+}
+
+/// `reportTimeOf(msg)`: `at` when it is a number, else the timestamp, else 0.
+/// (`Date.parse` read for the forms the app writes, `parse_iso`.)
+pub fn report_time(m: &Jv) -> f64 {
+    if let Some(Jv::Num(n)) = m.get("at") {
+        if n.is_finite() {
+            return *n;
+        }
+    }
+    match m.get("timestamp") {
+        Some(Jv::Str(t)) => crate::js::parse_iso(&lossy(t)).map_or(0.0, |ms| ms as f64),
+        _ => 0.0,
+    }
+}
+
+fn member(m: &Jv, k: &str) -> Jv {
+    m.get(k).cloned().unwrap_or(Jv::Null)
+}
+
+/// `reportItems(chosen)` without the bytes: sorted by time (stable), each
+/// with `from` — the chosen message it came from, whose bytes the web adds.
+fn report_items(i: &Jv) -> Result<Jv, CoreError> {
+    let Some(Jv::Arr(chosen)) = i.get("chosen") else { return Err(bad("`chosen` is no list")) };
+    let mut order: Vec<(usize, f64)> = chosen.iter().enumerate().map(|(n, c)| (n, report_time(c.get("msg").unwrap_or(&Jv::Null)))).collect();
+    order.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+    let mut out = Vec::new();
+    for (n, at) in order {
+        let c = &chosen[n];
+        let msg = c.get("msg").cloned().unwrap_or(Jv::Null);
+        let kind = report_kind(&msg);
+        let mine = msg.get("sender").is_some_and(|s| s.is_str("me"));
+        let mut it = Jv::obj();
+        it.set("from", Jv::Num(n as f64));
+        it.set("mine", Jv::Bool(mine));
+        it.set("name", if mine { Jv::s("") } else { member(c, "senderName") });
+        it.set("deviceId", if mine { Jv::Null } else { member(c, "senderDeviceId") });
+        it.set("at", Jv::Num(at));
+        it.set("kind", Jv::s(kind));
+        let text = if kind == "voice" {
+            Jv::s("")
+        } else {
+            match msg.get("text") {
+                Some(t) if t.truthy() => t.clone(),
+                _ if kind == "file" => match msg.get("fileName") {
+                    None | Some(Jv::Null) => Jv::s(""),
+                    Some(f) => f.clone(),
+                },
+                _ => Jv::s(""),
+            }
+        };
+        it.set("text", text);
+        it.set("reported", Jv::Bool(c.get("reported").is_some_and(Jv::truthy)));
+        if kind != "text" {
+            if let Some(v) = msg.get("fileMime") {
+                it.set("mime", v.clone());
+            }
+            if let Some(v) = msg.get("fileName") {
+                it.set("fileName", v.clone());
+            }
+        }
+        out.push(Jv::Obj(it));
+    }
+    Ok(Jv::Arr(out))
+}
+
+/// The note as it goes: `note.trim()`; too long past [`REPORT_NOTE_MAX`].
+fn note_of(i: &Jv) -> (Jv, bool) {
+    let n = match i.get("note") {
+        Some(Jv::Str(s)) => trim(s).to_vec(),
+        _ => Vec::new(),
+    };
+    let long = n.len() as i64 > REPORT_NOTE_MAX;
+    (Jv::Str(n), long)
+}
+
+/// `{kind, name, deviceId?}` — the device only when there is one.
+fn target_of(t: Option<&Jv>) -> Jv {
+    let mut o = Jv::obj();
+    o.set("kind", t.and_then(|t| t.get("kind")).cloned().unwrap_or(Jv::Null));
+    o.set("name", t.and_then(|t| t.get("name")).cloned().unwrap_or(Jv::Null));
+    if let Some(d) = t.and_then(|t| t.get("deviceId")).filter(|d| d.truthy()) {
+        o.set("deviceId", d.clone());
+    }
+    Jv::Obj(o)
+}
+
+/// `version` and `platform`: the edition's version and the build's hash
+/// joined by „+" (blanks left out); the system, „" for an edition without
+/// one, „web" without an edition.
+fn version_platform(i: &Jv) -> (Jv, Jv) {
+    let ed = i.get("edition").filter(|e| !matches!(e, Jv::Null));
+    let mut parts = Vec::new();
+    for v in [ed.and_then(|e| e.get("version")), i.get("git")] {
+        if let Some(v) = v.filter(|v| v.truthy()) {
+            parts.push(match v {
+                Jv::Str(s) => lossy(s),
+                other => text_of(other).unwrap_or_default(),
+            });
+        }
+    }
+    let platform = match ed {
+        None => Jv::s("web"),
+        Some(e) => match e.get("system") {
+            None | Some(Jv::Null) => Jv::s(""),
+            Some(s) => s.clone(),
+        },
+    };
+    (Jv::s(&parts.join("+")), platform)
+}
+
+/// The body around its media: `head` ends with `"media":`, `tail` follows the
+/// media's JSON text — or `whole` without media.
+fn body_parts(before: &[(&str, Jv)], media: bool, after: &[(&str, Jv)]) -> Value {
+    let write = |out: &mut String, (k, v): &(&str, Jv), first: bool| {
+        if !first {
+            out.push(',');
+        }
+        crate::jsv::jv::write_str(&crate::jsv::jv::u16s(k), out);
+        out.push(':');
+        out.push_str(&v.text());
+    };
+    let mut head = String::from("{");
+    for (n, m) in before.iter().enumerate() {
+        write(&mut head, m, n == 0);
+    }
+    let mut tail = String::new();
+    for m in after {
+        write(&mut tail, m, false);
+    }
+    tail.push('}');
+    if media {
+        head.push_str(",\"media\":");
+        json!({ "head": head, "tail": tail })
+    } else {
+        json!({ "whole": head + &tail })
+    }
+}
+
+/// What `postReport` sends: the checks, the media's names and dates in the
+/// zip, how many have no bytes, the body and its timeout.
+fn post_plan(i: &Jv) -> Result<Value, CoreError> {
+    let (note, long) = note_of(i);
+    if long {
+        return Ok(json!({ "refuse": "too-long" }));
+    }
+    let now = match i.get("now") {
+        Some(Jv::Num(n)) => *n,
+        _ => return Err(bad("`now` is no number")),
+    };
+    let Some(Jv::Arr(items)) = i.get("items") else { return Err(bad("`items` is no list")) };
+    let (mut total, mut missing) = (0.0, 0);
+    let mut entries = Vec::new();
+    let mut messages = Vec::new();
+    for (n, it) in items.iter().enumerate() {
+        let mut file = None;
+        if !it.get("kind").is_some_and(|k| k.is_str("text")) {
+            match it.get("size") {
+                Some(Jv::Num(size)) => {
+                    total += size;
+                    if total > REPORT_MEDIA_MAX as f64 {
+                        return Ok(json!({ "refuse": "too-large" }));
+                    }
+                    let mut args = Jv::obj();
+                    args.set("n", Jv::Num((entries.len() + 1) as f64));
+                    for k in ["mime", "fileName", "blobType"] {
+                        if let Some(v) = it.get(k) {
+                            args.set(k, v.clone());
+                        }
+                    }
+                    let name = media_name(&Jv::Obj(args))?;
+                    let at = it.get("at").filter(|a| a.truthy()).and_then(|a| if let Jv::Num(x) = a { Some(*x) } else { None }).unwrap_or(now);
+                    entries.push(json!({ "index": n, "name": name, "date": at }));
+                    file = Some(name);
+                }
+                _ => missing += 1,
+            }
+        }
+        let mut m = Jv::obj();
+        for k in ["mine", "name", "deviceId", "at", "kind", "text"] {
+            if let Some(v) = it.get(k) {
+                m.set(k, v.clone());
+            }
+        }
+        if let Some(f) = file {
+            m.set("file", Jv::s(&f));
+        }
+        if let Some(v) = it.get("reported") {
+            m.set("reported", v.clone());
+        }
+        messages.push(Jv::Obj(m));
+    }
+    let page = i.get("page").filter(|p| !matches!(p, Jv::Null));
+    let extra = page.and_then(|p| p.get("extraReasons"));
+    let reasons = match (i.get("reasons"), extra) {
+        (Some(Jv::Arr(r)), Some(Jv::Arr(x))) if !x.is_empty() => Jv::Arr(r.iter().chain(x.iter()).cloned().collect()),
+        (r, _) => r.cloned().unwrap_or(Jv::Null),
+    };
+    let mut before: Vec<(&str, Jv)> = vec![("target", target_of(i.get("target"))), ("reasons", reasons), ("note", note), ("messages", Jv::Arr(messages))];
+    if let Some(part) = page.and_then(|p| p.get("part")).filter(|p| p.truthy()) {
+        before.push(("page", part.clone()));
+    }
+    let house = page.and_then(|p| p.get("house")).filter(|h| !matches!(h, Jv::Null));
+    if let Some(h) = house.filter(|h| h.get("space_id").is_some_and(Jv::truthy) || h.get("al_h_id").is_some_and(Jv::truthy)) {
+        before.push(("house", h.clone()));
+    }
+    if matches!(extra, Some(Jv::Arr(x)) if x.iter().any(|r| r.is_str("copyright"))) {
+        let p = page.unwrap();
+        before.push(("name", match p.get("name") {
+            None | Some(Jv::Null) => Jv::s(""),
+            Some(n) => n.clone(),
+        }));
+        before.push(("good_faith", Jv::Bool(matches!(p.get("goodFaith"), Some(Jv::Bool(true))))));
+    }
+    let mut after: Vec<(&str, Jv)> = Vec::new();
+    if let Some(proof) = i.get("proof").filter(|p| p.truthy()) {
+        after.push(("proof", proof.clone()));
+    }
+    let (version, platform) = version_platform(i);
+    after.push(("version", version));
+    after.push(("platform", platform));
+    after.push(("locale", member(i, "locale")));
+    let mut body = body_parts(&before, !entries.is_empty(), &after);
+    body["entries"] = Value::Array(entries.clone());
+    body["mediaMissing"] = json!(missing);
+    body["timeoutMs"] = json!(if entries.is_empty() { 30_000 } else { 400_000 });
+    Ok(body)
+}
+
+/// What `postReportAmend` sends: the note checked, the body.
+fn amend_plan(i: &Jv) -> Value {
+    let (note, long) = note_of(i);
+    if long {
+        return json!({ "refuse": "too-long" });
+    }
+    let messages: Vec<Jv> = match i.get("messages") {
+        Some(Jv::Arr(ms)) => ms.iter().map(|m| {
+            let mut o = Jv::obj();
+            for k in ["mine", "name", "deviceId", "at", "kind", "text", "reported"] {
+                if let Some(v) = m.get(k) {
+                    o.set(k, v.clone());
+                }
+            }
+            Jv::Obj(o)
+        }).collect(),
+        _ => Vec::new(),
+    };
+    let mut before: Vec<(&str, Jv)> = vec![("ticket", member(i, "ticket")), ("target", target_of(i.get("target"))), ("reasons", member(i, "reasons")), ("note", note), ("messages", Jv::Arr(messages))];
+    if let Some(proof) = i.get("proof").filter(|p| p.truthy()) {
+        before.push(("proof", proof.clone()));
+    }
+    let (version, platform) = version_platform(i);
+    before.push(("version", version));
+    before.push(("platform", platform));
+    before.push(("locale", member(i, "locale")));
+    body_parts(&before, false, &[])
+}
+
+/// What a server's answer means before the shared reading (`send_result`):
+/// a report too large (413, `attachments_too_large`), a change to an unknown
+/// ticket (404).
+fn answer(i: &Jv) -> Value {
+    let status = match i.get("status") {
+        Some(Jv::Num(n)) => *n,
+        _ => f64::NAN,
+    };
+    let amend = i.get("amend").is_some_and(Jv::truthy);
+    if amend {
+        if i.get("ok").is_some_and(Jv::truthy) {
+            return json!("ok");
+        }
+        return if status == 404.0 { json!("unknown") } else { Value::Null };
+    }
+    if status == 413.0 || i.get("error").is_some_and(|e| e.is_str("attachments_too_large")) { json!("too-large") } else { Value::Null }
+}
+
+/// The chat report's sending rules, one question each.
+pub fn send_query(op: &str, input: &str) -> Result<Value, CoreError> {
+    let i = Jv::parse(input).ok_or_else(|| bad("`input` is no JSON text"))?;
+    Ok(match op {
+        "kind" => json!(report_kind(&i)),
+        "time" => crate::jsv::jv::num_value(report_time(&i)),
+        "items" => Value::String(report_items(&i)?.text()),
+        "post" => post_plan(&i)?,
+        "amend" => amend_plan(&i),
+        "answer" => answer(&i),
+        other => return Err(bad(&format!("unknown send question `{other}`"))),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -26,18 +26,28 @@ import { buildZip, type ZipEntry } from "@/app/lib/report-zip";
 import { recordReportTicket } from "@/app/lib/support-tickets";
 import { newSupportRequestId, supportResultFromResponse, type SupportSendFailure } from "@/app/lib/support-message";
 import { reportsAsk, reportsReady } from "@/app/lib/reports-core";
+import { filledOnTouch } from "@/app/lib/core/lazy-table";
 
 declare const __GIT_HASH__: string;
 
 const BASE = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_SIGNALING_HTTP_URL ?? "";
 
 /** The reasons of the window, as the server knows them (`REPORT_REASONS`). */
-export const REPORT_REASONS = ["insult", "spam", "inappropriate", "threat", "mobbing", "other"] as const;
-export type ReportReason = (typeof REPORT_REASONS)[number];
-/** The note's length — `REPORT_NOTE_MAX` in report-intake.js. */
-export const REPORT_NOTE_MAX = 4000;
-/** The media zip — `REPORT_MEDIA_MAX` in report-intake.js. */
-export const REPORT_MEDIA_MAX = 80 * 1024 * 1024;
+export type ReportReason = "insult" | "spam" | "inappropriate" | "threat" | "mobbing" | "other";
+
+interface ReportLimitsTable { reportReasons: ReportReason[]; reportNoteMax: number; reportMediaMax: number }
+const limitsTable = (): ReportLimitsTable => reportsAsk<ReportLimitsTable>({ q: "limits" });
+
+/** The reasons of the report window, as the server knows them (the core's `REPORT_REASONS`, 4457ae). */
+export const REPORT_REASONS: readonly ReportReason[] = filledOnTouch<ReportReason[]>([], (t) => {
+  t.push(...limitsTable().reportReasons);
+});
+
+/** The note's length and the media zip's size the server takes (`report-intake.js`), from the core. */
+export const REPORT_LIMITS: { note: number; media: number } = filledOnTouch({ note: 0, media: 0 }, (t) => {
+  const l = limitsTable();
+  Object.assign(t, { note: l.reportNoteMax, media: l.reportMediaMax });
+});
 
 /** 3400: `space` — a house, reported to us for its age rating (page-report.ts). */
 export type ReportTargetKind = "message" | "person" | "group" | "space";
@@ -62,19 +72,22 @@ export interface ReportMessage {
 
 export type ReportKindWord = "text" | "photo" | "voice" | "video" | "file";
 
+const sendAsk = <T,>(op: string, input: unknown): T => reportsAsk<T>({ q: "send", op, input: JSON.stringify(input) });
+const sendText = <T,>(op: string, input: unknown): T => JSON.parse(sendAsk<string>(op, input)) as T;
+
+/** What the core reads of a message: its own fields and the media kind the chat names (card 4). */
+function msgFacts(msg: StoredMessage): Record<string, unknown> {
+  return { ...msg, mediaKind: chatMediaKindOf(msg.type, msg.fileMime) };
+}
+
 /** What kind of message it is for the report — voice, photo, video, file or text. */
 export function reportKindOf(msg: StoredMessage): ReportKindWord {
-  if (msg.type === "text" || msg.type === "call" || msg.type === "task_discussion_marker") return "text";
-  if (msg.fileMime?.startsWith("video/")) return "video";
-  const k = chatMediaKindOf(msg.type, msg.fileMime);
-  return k === "voice" ? "voice" : k === "photo" ? "photo" : "file";
+  return sendAsk<ReportKindWord>("kind", msgFacts(msg));
 }
 
 /** When it was written, in ms — `at`, else the stored timestamp, else 0. */
 export function reportTimeOf(msg: StoredMessage): number {
-  if (typeof msg.at === "number" && Number.isFinite(msg.at)) return msg.at;
-  const t = Date.parse(msg.timestamp);
-  return Number.isFinite(t) ? t : 0;
+  return sendAsk<number>("time", msg);
 }
 
 /**
@@ -129,24 +142,10 @@ export interface ReportItem {
 
 /** The chosen messages as items, oldest first, their media originals fetched. */
 export async function reportItems(chosen: ReadonlyArray<ReportMessage>): Promise<ReportItem[]> {
-  const sorted = [...chosen].sort((a, b) => reportTimeOf(a.msg) - reportTimeOf(b.msg));
+  const planned = sendText<Array<ReportItem & { from: number }>>("items", { chosen: chosen.map((c) => ({ ...c, msg: msgFacts(c.msg) })) });
   const items: ReportItem[] = [];
-  for (const m of sorted) {
-    const kind = reportKindOf(m.msg);
-    const mine = m.msg.sender === "me";
-    items.push({
-      mine,
-      name: mine ? "" : m.senderName,
-      deviceId: mine ? null : (m.senderDeviceId ?? null),
-      at: reportTimeOf(m.msg),
-      kind,
-      // A media message's text is its caption or file name — never the bytes.
-      text: kind === "voice" ? "" : (m.msg.text || (kind === "file" ? m.msg.fileName ?? "" : "")),
-      reported: !!m.reported,
-      ...(kind !== "text"
-        ? { mime: m.msg.fileMime, fileName: m.msg.fileName, blob: await reportMediaBytes(m.msg) }
-        : {}),
-    });
+  for (const { from, ...item } of planned) {
+    items.push(item.kind !== "text" ? { ...item, mime: item.mime, fileName: item.fileName, blob: await reportMediaBytes(chosen[from].msg) } : item);
   }
   return items;
 }
@@ -185,57 +184,34 @@ export async function postReport(input: {
   await reportsReady();
   const token = getSessionToken();
   if (!token) return { ok: false, reason: "no-session" };
-  if (input.note.trim().length > REPORT_NOTE_MAX) return { ok: false, reason: "too-long" };
-  const entries: ZipEntry[] = [];
-  let mediaMissing = 0;
-  let total = 0;
-  const messages = [];
-  for (const it of input.items) {
-    let file: string | null = null;
-    if (it.kind !== "text") {
-      if (it.blob) {
-        const bytes = new Uint8Array(await it.blob.arrayBuffer());
-        total += bytes.length;
-        if (total > REPORT_MEDIA_MAX) return { ok: false, reason: "too-large" };
-        file = reportMediaName(entries.length + 1, it);
-        entries.push({ name: file, bytes, date: new Date(it.at || Date.now()) });
-      } else {
-        mediaMissing++;
-      }
-    }
-    messages.push({
-      mine: it.mine, name: it.name, deviceId: it.deviceId, at: it.at, kind: it.kind, text: it.text,
-      ...(file ? { file } : {}), reported: it.reported,
-    });
-  }
-  const requestId = input.requestId ?? newSupportRequestId();
   const edition = await getEditionInfo().catch(() => null);
+  const git = typeof __GIT_HASH__ === "string" ? __GIT_HASH__ : "";
+  // 4457ae: the checks, the media's names and dates, the body — the core's (reports `send`).
+  const plan = sendAsk<{ refuse?: "too-long" | "too-large"; entries: Array<{ index: number; name: string; date: number }>; mediaMissing: number; head?: string; tail?: string; whole?: string; timeoutMs: number }>("post", {
+    target: input.target, reasons: input.reasons, note: input.note, locale: input.locale, proof: input.proof ?? null, page: input.page ?? null,
+    items: input.items.map(({ blob, ...it }) => ({ ...it, blobType: blob?.type, size: blob ? blob.size : null })),
+    edition, git, now: Date.now(),
+  });
+  if (plan.refuse) return { ok: false, reason: plan.refuse };
+  const entries: ZipEntry[] = [];
+  for (const e of plan.entries) {
+    entries.push({ name: e.name, bytes: new Uint8Array(await input.items[e.index].blob!.arrayBuffer()), date: new Date(e.date) });
+  }
+  const mediaMissing = plan.mediaMissing;
+  const requestId = input.requestId ?? newSupportRequestId();
   let res: Response;
   try {
     res = await fetch(`${BASE}/support/report`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-session-token": token, "x-support-request": requestId },
-      body: JSON.stringify({
-        target: { kind: input.target.kind, name: input.target.name, ...(input.target.deviceId ? { deviceId: input.target.deviceId } : {}) },
-        reasons: input.page?.extraReasons?.length ? [...input.reasons, ...input.page.extraReasons] : input.reasons,
-        note: input.note.trim(),
-        messages,
-        ...(input.page?.part ? { page: input.page.part } : {}),
-        ...(input.page?.house?.space_id || input.page?.house?.al_h_id ? { house: input.page.house } : {}),
-        ...(input.page?.extraReasons?.includes("copyright") ? { name: input.page.name ?? "", good_faith: input.page.goodFaith === true } : {}),
-        ...(entries.length ? { media: base64(buildZip(entries)) } : {}),
-        ...(input.proof ? { proof: input.proof } : {}),
-        version: [edition?.version, typeof __GIT_HASH__ === "string" ? __GIT_HASH__ : ""].filter(Boolean).join("+"),
-        platform: edition?.system ?? (edition ? "" : "web"),
-        locale: input.locale,
-      }),
-      signal: AbortSignal.timeout(entries.length ? 400_000 : 30_000),
+      body: plan.whole ?? `${plan.head}${JSON.stringify(base64(buildZip(entries)))}${plan.tail}`,
+      signal: AbortSignal.timeout(plan.timeoutMs),
     });
   } catch {
     return { ok: false, reason: "offline" };
   }
   const body = (await res.json().catch(() => null)) as { error?: unknown; ticket?: unknown; attachmentsMissing?: unknown; issue?: unknown } | null;
-  if (res.status === 413 || body?.error === "attachments_too_large") return { ok: false, reason: "too-large" };
+  if (sendAsk<string | null>("answer", { status: res.status, error: body?.error ?? null }) === "too-large") return { ok: false, reason: "too-large" };
   const r = supportResultFromResponse(res.status, body?.error, body?.ticket, body?.attachmentsMissing, body?.issue);
   if (!r.ok) return r;
   if (r.ticket) recordReportTicket(r.ticket, input.target.name, r.issue ?? null);
@@ -275,32 +251,29 @@ export async function postReportAmend(input: {
   await reportsReady();
   const token = getSessionToken();
   if (!token) return { ok: false, reason: "no-session" };
-  if (input.note.trim().length > REPORT_NOTE_MAX) return { ok: false, reason: "too-long" };
   const edition = await getEditionInfo().catch(() => null);
+  const git = typeof __GIT_HASH__ === "string" ? __GIT_HASH__ : "";
+  // 4457ae: the check and the body — the core's (reports `send`).
+  const plan = sendAsk<{ refuse?: "too-long"; whole?: string }>("amend", {
+    ticket: input.ticket, target: input.target, reasons: input.reasons, note: input.note, messages: input.messages,
+    proof: input.proof ?? null, locale: input.locale, edition, git,
+  });
+  if (plan.refuse) return { ok: false, reason: plan.refuse };
   let res: Response;
   try {
     res = await fetch(`${BASE}/support/report-amend`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-session-token": token, "x-support-request": input.requestId },
-      body: JSON.stringify({
-        ticket: input.ticket,
-        target: { kind: input.target.kind, name: input.target.name, ...(input.target.deviceId ? { deviceId: input.target.deviceId } : {}) },
-        reasons: input.reasons,
-        note: input.note.trim(),
-        messages: input.messages.map((m) => ({ mine: m.mine, name: m.name, deviceId: m.deviceId, at: m.at, kind: m.kind, text: m.text, reported: m.reported })),
-        ...(input.proof ? { proof: input.proof } : {}),
-        version: [edition?.version, typeof __GIT_HASH__ === "string" ? __GIT_HASH__ : ""].filter(Boolean).join("+"),
-        platform: edition?.system ?? (edition ? "" : "web"),
-        locale: input.locale,
-      }),
+      body: plan.whole!,
       signal: AbortSignal.timeout(30_000),
     });
   } catch {
     return { ok: false, reason: "offline" };
   }
-  if (res.ok) return { ok: true };
+  const meaning = sendAsk<string | null>("answer", { amend: true, ok: res.ok, status: res.status });
+  if (meaning === "ok") return { ok: true };
   const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
-  if (res.status === 404) return { ok: false, reason: "unknown" };
+  if (meaning === "unknown") return { ok: false, reason: "unknown" };
   const r = supportResultFromResponse(res.status, body?.error, undefined, undefined, undefined);
   return r.ok ? { ok: true } : r;
 }

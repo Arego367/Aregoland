@@ -48,7 +48,7 @@ import type { StoredMessage } from "@/app/lib/chats";
 import { blockContact } from "@/app/auth/contacts";
 import { newSupportRequestId } from "@/app/lib/support-message";
 import {
-  REPORT_NOTE_MAX, REPORT_REASONS, postReport, reportItems, reportKindOf,
+  REPORT_LIMITS, REPORT_REASONS, postReport, reportItems, reportKindOf,
   type ReportItem, type ReportMessage, type ReportReason, type ReportSendResult, type ReportTarget,
 } from "@/app/lib/report-send";
 import { ensureSavedReportProof, markSavedReportSent, saveReport } from "@/app/lib/saved-reports";
@@ -476,7 +476,7 @@ export default function ReportSheet(props: ReportSheetProps) {
               label={t("chat.report.noteLabel")}
               value={note}
               onChange={setNote}
-              maxLength={REPORT_NOTE_MAX}
+              maxLength={REPORT_LIMITS.note}
             />
 
             <ReportSwitchRow on={keep} onToggle={() => setKeep((k) => !k)} icon={<Lock size={18} />} tone="warning" label={t("chat.report.keep")} />

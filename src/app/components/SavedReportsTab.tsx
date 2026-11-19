@@ -41,7 +41,7 @@ import {
 import {
   hideSupportTicket, loadReportTickets, markSupportTicketRead, supportWhen, SUPPORT_TICKETS_EVENT, type SupportTicket,
 } from "@/app/lib/support-tickets";
-import { postReport, postReportAmend, reportItems, reportKindOf, reportTimeOf, REPORT_NOTE_MAX, REPORT_REASONS, type ReportReason } from "@/app/lib/report-send";
+import { postReport, postReportAmend, reportItems, reportKindOf, reportTimeOf, REPORT_LIMITS, REPORT_REASONS, type ReportReason } from "@/app/lib/report-send";
 import ReportMessagePicker from "./ReportMessagePicker";
 import { messageWhen } from "@/app/lib/message-when";
 import { markedIds } from "@/app/lib/message-marks";
@@ -650,7 +650,7 @@ function AmendView({ rep, onBack, ...slots }: { rep: SavedReport; onBack: () => 
               </NoticeBox>
             )}
           </section>
-          <TextField form="multiline" rows={3} label={t("chat.report.noteLabel")} value={note} onChange={setNote} maxLength={REPORT_NOTE_MAX} />
+          <TextField form="multiline" rows={3} label={t("chat.report.noteLabel")} value={note} onChange={setNote} maxLength={REPORT_LIMITS.note} />
           {blockOffered && (
             <ReportSwitchRow on={block} onToggle={() => setBlock((b) => !b)} icon={<Ban size={18} />} tone="danger" label={t("chat.report.alsoBlock", { name: firstName })} />
           )}

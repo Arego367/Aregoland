@@ -29,7 +29,7 @@ import TextField from "@/app/components/TextField";
 import { ToggleTrack } from "@/app/components/Toggle";
 import ReportCheckRow from "@/app/components/ReportCheckRow";
 import { newSupportRequestId } from "@/app/lib/support-message";
-import { REPORT_NOTE_MAX, REPORT_REASONS, postReport, type ReportReason, type ReportSendResult } from "@/app/lib/report-send";
+import { REPORT_LIMITS, REPORT_REASONS, postReport, type ReportReason, type ReportSendResult } from "@/app/lib/report-send";
 import { ensureSavedReportProof, getSavedReport, markSavedReportSent, savePageReport } from "@/app/lib/saved-reports";
 import { loadAlId, loadIdentity } from "@/app/auth/identity";
 import { getEditionInfo } from "@/app/lib/edition-version";
@@ -335,7 +335,7 @@ function PageReportSheetBody({ open, onClose, start }: PageReportSheetProps) {
               label={t("chat.report.noteLabel")}
               value={note}
               onChange={setNote}
-              maxLength={REPORT_NOTE_MAX}
+              maxLength={REPORT_LIMITS.note}
             />
 
             {!start.savedId && (
