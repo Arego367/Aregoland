@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/soft_blocks.rs b/core/src/cards/account/soft_blocks.rs
+--- a/core/src/cards/account/soft_blocks.rs
++++ b/core/src/cards/account/soft_blocks.rs
+@@ -190,7 +190,7 @@
+ 
+ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
+     Ok(match q {
+-        Query::CanonSet { caller, device, scope, target, days, sealed, ts } => json!(format!("soft-block-set:v3|{caller}|{device}|{scope}|{target}|{}|{sealed}|{}", js_str(&days), num(ts))),
++        Query::CanonSet { caller, device, scope, target, days, sealed, ts } => json!(format!("soft-block-set:v2|{caller}|{device}|{scope}|{target}|{}|{sealed}|{}", js_str(&days), num(ts))),
+         Query::CanonList { caller, device, ts } => json!(format!("soft-blocks-list|{caller}|{device}|{}", num(ts))),
+         Query::CanonRevoke { caller, id, ts } => json!(format!("soft-block-revoke|{caller}|{id}|{}", num(ts))),
+         Query::SelfTarget { target, set_by, caller } => json!(self_target(target.as_deref(), set_by.as_deref(), caller.as_deref())),

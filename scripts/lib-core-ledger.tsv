@@ -297,7 +297,6 @@ src/app/lib/signal/signal-store.ts	GLUE	0	platform: identity store IndexedDB (re
 src/app/lib/signal/wake-chat-tag.ts	MIXED	20	to move: merge wake chats (cap 4), coverage rule
 src/app/lib/signaling-line-state.ts	GLUE	0	platform: tab line state
 src/app/lib/socket-census.ts	TEST	0	test mode: diagnostics
-src/app/lib/soft-blocks.ts	MIXED	50	to move: active block/expiry, self-block rule; server calls
 src/app/lib/space-anchor-recheck.ts	MIXED	10	to move: which founder spaces to recheck
 src/app/lib/space-cloud-folder-key.ts	GLUE	0	platform: crypto wrap
 src/app/lib/space-download-stream-protocol.ts	GLUE	0	platform: SW protocol constants

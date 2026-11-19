@@ -133,6 +133,8 @@ pub mod pay;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod proof_state;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+pub mod soft_blocks;
+#[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod child_link_pending;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod child_account;
@@ -258,6 +260,8 @@ pub enum AccountAction {
     SealKeys(seal_keys::Action),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     ProofState(proof_state::Action),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    SoftBlocks(soft_blocks::Action),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Pairing(pairing::Action),
 }
@@ -342,6 +346,10 @@ pub enum AccountQuery {
     Pay(pay::Query),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     ProofState(proof_state::Query),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    SoftBlocks(soft_blocks::Query),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    FskActions(soft_blocks::FskQuery),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Pairing(pairing::Query),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -432,6 +440,8 @@ impl<'de> Deserialize<'de> for AccountAction {
             "sealKeys" => seal_keys::Action::from_value(inner).map(AccountAction::SealKeys),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "proofState" => proof_state::Action::from_value(inner).map(AccountAction::ProofState),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "softBlocks" => soft_blocks::Action::from_value(inner).map(AccountAction::SoftBlocks),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "pairing" => pairing::Action::from_value(inner).map(AccountAction::Pairing),
             other => Err(format!("account action: unknown part `{other}`")),
@@ -522,6 +532,10 @@ impl<'de> Deserialize<'de> for AccountQuery {
             "pay" => pay::Query::from_value(inner).map(AccountQuery::Pay),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "proofState" => proof_state::Query::from_value(inner).map(AccountQuery::ProofState),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "softBlocks" => soft_blocks::Query::from_value(inner).map(AccountQuery::SoftBlocks),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "fskActions" => soft_blocks::FskQuery::from_value(inner).map(AccountQuery::FskActions),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "pairing" => pairing::Query::from_value(inner).map(AccountQuery::Pairing),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -627,6 +641,10 @@ impl ViewModel for Account {
             AccountQuery::Pay(q) => pay::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountQuery::ProofState(q) => proof_state::query(&self.proof_state, q),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountQuery::SoftBlocks(q) => soft_blocks::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountQuery::FskActions(q) => soft_blocks::fsk_query(q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AccountQuery::Pairing(q) => self.pairing.query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -708,6 +726,8 @@ impl ViewModel for Account {
             AccountAction::SealKeys(a) => seal_keys::act(&self.lineage, cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountAction::ProofState(a) => proof_state::act(&mut self.proof_state, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountAction::SoftBlocks(a) => soft_blocks::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AccountAction::Pairing(a) => (self.pairing.act(cx, a)?, true),
         };

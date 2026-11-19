@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/soft_blocks.rs b/core/src/cards/account/soft_blocks.rs
+--- a/core/src/cards/account/soft_blocks.rs
++++ b/core/src/cards/account/soft_blocks.rs
+@@ -137,7 +137,7 @@
+ /// TS `isSelfBlockTarget`.
+ fn self_target(target: Option<&str>, set_by: Option<&str>, caller: Option<&str>) -> bool {
+     let Some(t) = target.filter(|t| !t.is_empty()) else { return false };
+-    set_by == Some(t) || caller.is_some_and(|c| !c.is_empty() && c == t)
++    set_by == Some(t) // mutant 4455s: the caller may block himself
+ }
+ 
+ fn text_of(v: Option<&Jv>) -> Option<String> {

@@ -1,11 +1,13 @@
---- a/src/app/lib/soft-blocks.ts
-+++ b/src/app/lib/soft-blocks.ts
-@@ -275,7 +275,7 @@
-     if (!block || typeof block.id !== 'string' || block.status !== 'active') continue;
-     // 4012x: a block set on oneself (possible before 4012x) is dropped — the
-     // server dropped it as well; it only held a moderator out of his house.
--    if (isSelfBlockTarget(block.device_id, block.set_by)) continue;
-+    void isSelfBlockTarget; // mutant 4012x: a self-set block stays on the device
-     const until = typeof block.expires_at === 'string' ? Date.parse(block.expires_at) : NaN;
-     if (!Number.isFinite(until) || until <= nowMs) continue;
-     out[reportId] = block as SoftBlock;
+# Measured through the core: needs `pnpm core:wasm` after applying (4455s moved the rule into core/src/cards/account/soft_blocks.rs).
+diff --git a/core/src/cards/account/soft_blocks.rs b/core/src/cards/account/soft_blocks.rs
+--- a/core/src/cards/account/soft_blocks.rs
++++ b/core/src/cards/account/soft_blocks.rs
+@@ -176,7 +176,7 @@
+         if !b.truthy() || !matches!(b.get("id"), Some(Jv::Str(_))) || !b.get("status").is_some_and(|s| s.is_str("active")) {
+             continue;
+         }
+-        if self_target(text_of(b.get("device_id")).as_deref(), text_of(b.get("set_by")).as_deref(), None) {
++        if false && self_target(text_of(b.get("device_id")).as_deref(), text_of(b.get("set_by")).as_deref(), None) { // mutant 4012x: a self-set block stays on the device
+             continue;
+         }
+         let until = text_of(b.get("expires_at")).and_then(|t| parse_iso(&t)).map_or(f64::NAN, |ms| ms as f64);

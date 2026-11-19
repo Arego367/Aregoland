@@ -9,7 +9,8 @@
  */
 import { proofHeaders } from '@/app/lib/proof-headers';
 import { signData, type SigningKey } from '@/app/auth/crypto';
-import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
+import { localKey } from '@/app/lib/local-store';
+import { actCard, queryCard, CoreCard } from '@/app/lib/core/app-core';
 import { encryptStringForRecipient, decryptStringFromSender, isEncryptedRecipientName } from '@/app/lib/cross-owner-crypto';
 import { getLearnedIdentityKey } from '@/app/lib/learned-identity-keys';
 import { getOpeningKey } from '@/app/lib/device-seal-key';
@@ -17,6 +18,16 @@ import { loadIdentity, type UserIdentity } from '@/app/auth/identity';
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
+
+/*
+ * 4455s: the signed strings, the active block, the self-block rule and the
+ * blocks set from reports run in the core's account card (part `softBlocks`,
+ * start module, `core/src/cards/account/soft_blocks.rs`; card 6.65). Here:
+ * the requests, signing, sealing and opening the reason, the German display.
+ */
+function blocksAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { softBlocks: question });
+}
 
 /**
  * Eigentümer-Nachweis für die Soft-Block-Schreib-/Lese-Endpoints (Aufgabe 240b,
@@ -96,7 +107,7 @@ export async function setSoftBlock(input: SetSoftBlockInput, auth: SoftBlockAuth
     const timestamp = Date.now();
     const reason = String(input.reason ?? '').trim();
     const reasonSealed = await sealReasonFor(input.device_id, reason);
-    const canonical = `soft-block-set:v3|${auth.callerId}|${input.device_id}|${input.scope}|${input.scope_target}|${input.duration_days}|${reasonSealed}|${timestamp}`;
+    const canonical = blocksAsk<string>({ q: 'canonSet', caller: auth.callerId, device: input.device_id, scope: input.scope, target: input.scope_target, days: input.duration_days ?? null, sealed: reasonSealed, ts: timestamp });
     const signature = await signData(auth.signingKey, canonical);
     const { reason: _readable, ...rest } = input;
     void _readable;
@@ -157,7 +168,7 @@ export async function listSoftBlocks(
     // Auth (240b/B2): Aufrufer signiert die Abfrage; volle Datensätze (inkl.
     // reason) bekommt nur der Betroffene selbst zurück, sonst nur `suggestion`.
     const timestamp = Date.now();
-    const canonical = `soft-blocks-list|${auth.callerId}|${deviceId}|${timestamp}`;
+    const canonical = blocksAsk<string>({ q: 'canonList', caller: auth.callerId, device: deviceId, ts: timestamp });
     const signature = await signData(auth.signingKey, canonical);
     // 2955cq: the proof in headers, not in the address.
     const res = await fetch(url.toString(), {
@@ -189,7 +200,7 @@ export async function listSpaceSoftBlocks(
   url.searchParams.set('space_id', spaceId);
   try {
     const timestamp = Date.now();
-    const canonical = `soft-blocks-list|${auth.callerId}|${deviceId}|${timestamp}`;
+    const canonical = blocksAsk<string>({ q: 'canonList', caller: auth.callerId, device: deviceId, ts: timestamp });
     const signature = await signData(auth.signingKey, canonical);
     const res = await fetch(url.toString(), {
       headers: { 'x-aregoland-id': auth.callerId, ...proofHeaders({ signature, timestamp, publicKeyJwk: auth.publicKeyJwk }) },
@@ -209,7 +220,7 @@ export async function listSpaceSoftBlocks(
 export async function revokeSoftBlock(id: string, revokedBy: string, auth: SoftBlockAuth): Promise<boolean> {
   try {
     const timestamp = Date.now();
-    const canonical = `soft-block-revoke|${auth.callerId}|${id}|${timestamp}`;
+    const canonical = blocksAsk<string>({ q: 'canonRevoke', caller: auth.callerId, id, ts: timestamp });
     const signature = await signData(auth.signingKey, canonical);
     const res = await fetch(`${BASE}/soft-block/${encodeURIComponent(id)}/revoke`, {
       method: 'POST',
@@ -229,16 +240,10 @@ export function findActiveBlock(
   scopeTarget: string,
   now: number = Date.now(),
 ): SoftBlock | null {
-  for (const b of blocks) {
-    if (b.scope !== scope || b.scope_target !== scopeTarget) continue;
-    if (b.status !== 'active') continue;
-    if (new Date(b.expires_at).getTime() <= now) continue;
-    return b;
-  }
-  return null;
+  const found = blocksAsk<string | null>({ q: 'active', blocks: JSON.stringify([...blocks]), scope, target: scopeTarget, now });
+  return found === null ? null : JSON.parse(found) as SoftBlock;
 }
 
-/** Formatiert ein ISO-Datum als deutsches Datum + Uhrzeit. */
 export function formatBlockExpiry(iso: string): string {
   const d = new Date(iso);
   const dd = d.getDate().toString().padStart(2, '0');
@@ -256,39 +261,20 @@ export function formatBlockExpiry(iso: string): string {
  * at the next reload and offered „Soft-Block setzen“ again while the block was
  * still in force. Only active, unexpired blocks are kept.
  */
-const SET_BLOCKS_KEY = localKey("aregoland_soft_blocks_set_from_reports", {
+localKey("aregoland_soft_blocks_set_from_reports", {
   stays: "device",
   why: "Welche Sperre dieses Gerät aus einer Meldung gesetzt hat — fremde Sperren gibt der Server nur dem Betroffenen heraus.",
 });
 
 /** 4012x: is the block's target the one who sets it? Such a block is no block. */
 export function isSelfBlockTarget(target: string | undefined, setBy: string | undefined, callerId?: string): boolean {
-  if (!target) return false;
-  return target === setBy || (!!callerId && target === callerId);
+  return blocksAsk<boolean>({ q: 'selfTarget', target: target ?? undefined, setBy: setBy ?? undefined, caller: callerId ?? undefined });
 }
 
-function liveBlocks(map: unknown, nowMs: number): Record<string, SoftBlock> {
-  const out: Record<string, SoftBlock> = {};
-  if (!map || typeof map !== 'object' || Array.isArray(map)) return out;
-  for (const [reportId, b] of Object.entries(map as Record<string, unknown>)) {
-    const block = b as Partial<SoftBlock> | null;
-    if (!block || typeof block.id !== 'string' || block.status !== 'active') continue;
-    // 4012x: a block set on oneself (possible before 4012x) is dropped — the
-    // server dropped it as well; it only held a moderator out of his house.
-    if (isSelfBlockTarget(block.device_id, block.set_by)) continue;
-    const until = typeof block.expires_at === 'string' ? Date.parse(block.expires_at) : NaN;
-    if (!Number.isFinite(until) || until <= nowMs) continue;
-    out[reportId] = block as SoftBlock;
-  }
-  return out;
-}
-
-/** The blocks this device set from reports that are still in force. */
 export function loadBlocksSetFromReports(nowMs: number = Date.now()): Record<string, SoftBlock> {
-  try { return liveBlocks(JSON.parse(readLocal(SET_BLOCKS_KEY) ?? '{}'), nowMs); } catch { return {}; }
+  return JSON.parse(blocksAsk<string>({ q: 'setFromReports', now: nowMs })) as Record<string, SoftBlock>;
 }
 
-/** Store the map (expired and revoked ones fall out). */
 export function saveBlocksSetFromReports(map: Record<string, SoftBlock>, nowMs: number = Date.now()): void {
-  writeLocal(SET_BLOCKS_KEY, JSON.stringify(liveBlocks(map, nowMs)));
+  actCard(CoreCard.Account, { softBlocks: { op: 'saveSetFromReports', map: JSON.stringify(map ?? null) ?? 'null', now: nowMs } });
 }
