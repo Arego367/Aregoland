@@ -414,12 +414,18 @@ const CALL_CHECK_MS = 10_000;
 /**
  * Hangs up a call on this test device that has run `CALL_MAX_MS`; answers since
  * when the current call runs (null when none runs or it was just ended).
+ * 5086: while a person has paused the run, the device's calls are theirs — the
+ * guard neither counts nor hangs up, and its clock starts afresh once the run
+ * goes on (a person's call cut by „Testlauf legt auf" looked like a screen-share
+ * bug, 5060ag).
  */
 export function endOverlongCall(
   calls: { inCall(): boolean; hangup(): void; leave(): void },
   since: number | null,
   now = Date.now(),
+  paused = pausedByPerson,
 ): number | null {
+  if (paused) return null;
   if (!calls.inCall()) return null;
   if (since === null) return now;
   if (now - since < CALL_MAX_MS) return since;

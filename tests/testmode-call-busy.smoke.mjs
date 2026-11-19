@@ -136,6 +136,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(since === null && hangups === 1 && leaves === 1, 'a call past the limit is hung up and left [core]');
   inCall = false;
   ok(endOverlongCall(calls, 5, 1000 + 10 * CALL_MAX_MS) === null && hangups === 1, 'no call → no clock, nothing hung up');
+  // 5086: a paused run leaves the person's call alone and restarts the clock on resume.
+  inCall = true;
+  since = endOverlongCall(calls, null, 2000);
+  since = endOverlongCall(calls, since, 2000 + CALL_MAX_MS - 1, true);
+  ok(since === null && hangups === 1 && leaves === 1, 'paused: a running call is neither counted nor hung up [core]');
+  since = endOverlongCall(calls, since, 2000 + 5 * CALL_MAX_MS, true);
+  ok(since === null && hangups === 1, 'paused: still nothing hung up long past the limit [core]');
+  since = endOverlongCall(calls, since, 2000 + 6 * CALL_MAX_MS, false);
+  ok(since === 2000 + 6 * CALL_MAX_MS && hangups === 1, 'resumed: the clock starts afresh, not from the paused time [core]');
+  since = endOverlongCall(calls, since, 2000 + 7 * CALL_MAX_MS, false);
+  ok(since === null && hangups === 2, 'resumed: the limit holds again from the restart');
 }
 
 // 3775: a restarted partner half neither answers stale announcements nor forgets a „bereit" it gave.
