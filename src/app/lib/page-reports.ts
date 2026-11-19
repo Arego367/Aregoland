@@ -16,7 +16,8 @@ import { localKeyFamily } from "@/app/lib/local-store";
 import { openFromNode } from "@/app/lib/space-wishes-node";
 import type { PageReportReason } from "@/app/lib/page-report";
 import { hausIdentity } from "@/app/lib/identities/haus-identity";
-import { findSpaceMember, loadSpaces, type Space } from "@/app/lib/spaces-domain";
+import { loadSpaces } from "@/app/lib/spaces-domain";
+import { houseAsk } from "@/app/lib/core/house-core";
 // 3642bi: reading a report, keeping it and the pause between two page
 // hand-overs run in the core (`core/src/cards/app/reports/pages.rs`); opening
 // the frame and the founder check (card 6) stay here.
@@ -83,31 +84,24 @@ export function storePageReport(rep: FounderPageReport): boolean {
  * founder's page packet named).
  */
 export async function applyIncomingPageReport(frame: { space_id?: unknown; node_id?: unknown; enc?: unknown }): Promise<boolean> {
-  const spaceId = typeof frame.space_id === "string" ? frame.space_id : "";
-  const nodeId = typeof frame.node_id === "string" ? frame.node_id : "";
-  if (!spaceId || !nodeId) return false;
-  const space = loadSpaces().find((x) => x.id === spaceId);
-  const me = hausIdentity(spaceId);
-  if (!space || !me || !isSpaceFounderDevice(space, me.deviceId)) return false;
+  // 4457ag: which frame counts, whose device this is and what the payload is — the core's (card 6 `intake`).
   await reportsReady();
-  const payload = await openFromNode(frame.enc, me) as { kind?: unknown; op?: unknown; space_id?: unknown; report?: unknown } | null;
-  // 3400u: the node asks for the page (it was offline or is new) — the founder's
-  // device hands it the whole page again, at most once in a while.
-  if (payload?.kind === "public-site" && payload.op === "request" && payload.space_id === spaceId) {
-    if (reportsAct<boolean>({ op: "pageAsk", space: spaceId }).ret) {
-      void import("@/app/lib/space-site-node").then((m) => m.publishSiteToNodes(spaceId)).catch(() => {});
+  const at = intakeAsk<{ spaceId: string; nodeId: string } | null>("frame", { frame: { space_id: frame.space_id, node_id: frame.node_id } });
+  if (!at) return false;
+  const space = loadSpaces().find((x) => x.id === at.spaceId);
+  const me = hausIdentity(at.spaceId);
+  if (!space || !me || !intakeAsk<boolean>("founder", { space, me: me.deviceId })) return false;
+  const payload = await openFromNode(frame.enc, me) as { report?: unknown } | null;
+  const what = intakeAsk<"site" | "report" | null>("payload", { payload, spaceId: at.spaceId });
+  if (what === "site") {
+    if (reportsAct<boolean>({ op: "pageAsk", space: at.spaceId }).ret) {
+      void import("@/app/lib/space-site-node").then((m) => m.publishSiteToNodes(at.spaceId)).catch(() => {});
     }
     return false;
   }
-  if (!payload || payload.kind !== "public-report" || payload.op !== "report" || payload.space_id !== spaceId) return false;
-  const rep = readFounderPageReport(spaceId, nodeId, payload.report);
+  if (what !== "report") return false;
+  const rep = readFounderPageReport(at.spaceId, at.nodeId, payload!.report);
   return rep ? storePageReport(rep) : false;
 }
 
-/** Is this device (an id of mine in this house) the founder's? The Wünsche's same rule. */
-function isSpaceFounderDevice(space: Space, deviceId: string): boolean {
-  if (!space.founderId || !deviceId) return false;
-  if (deviceId === space.founderId) return true;
-  const m = findSpaceMember(space.members, deviceId);
-  return !!m && m.deviceId === space.founderId;
-}
+const intakeAsk = <R,>(op: string, input: unknown): R => houseAsk<R>("intake", { q: op, input: JSON.stringify(input) });

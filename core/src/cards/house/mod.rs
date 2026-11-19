@@ -75,6 +75,7 @@ mod js;
 pub mod helper;
 pub mod house_images;
 pub mod ids;
+pub mod intake;
 pub mod line;
 pub mod lists;
 pub mod member_continue;
@@ -205,6 +206,7 @@ impl ViewModel for House {
             "rights" => rights::query(cx, &op, &mut m)?,
             "roles" => roles::query(cx, &op, &mut m)?,
             "gate" => gate::query(cx, &op, &mut m)?,
+            "intake" => intake::query(&op, &mut m)?,
             _ => return Err(unknown(&part, &op)),
         };
         m.done().map_err(bad)?;
