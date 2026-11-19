@@ -26363,6 +26363,10 @@
             "st": "reihe"
           },
           {
+            "id": "media.kreis-settings",
+            "st": "reihe"
+          },
+          {
             "id": "media.group-attachment",
             "st": "reihe"
           },
@@ -27078,6 +27082,10 @@
           },
           {
             "id": "media.moment-comment-emoji",
+            "st": "reihe"
+          },
+          {
+            "id": "media.kreis-settings",
             "st": "reihe"
           },
           {
@@ -27827,6 +27835,10 @@
           },
           {
             "id": "media.moment-comment-emoji",
+            "st": "reihe"
+          },
+          {
+            "id": "media.kreis-settings",
             "st": "reihe"
           },
           {
@@ -28550,6 +28562,10 @@
             "st": "reihe"
           },
           {
+            "id": "media.kreis-settings",
+            "st": "reihe"
+          },
+          {
             "id": "media.group-attachment",
             "st": "reihe"
           },
@@ -29252,6 +29268,10 @@
             "st": "reihe"
           },
           {
+            "id": "media.kreis-settings",
+            "st": "reihe"
+          },
+          {
             "id": "media.group-attachment",
             "st": "reihe"
           },
@@ -29557,6 +29577,7 @@
           "chat.background-fetch",
           "media.moment-video-cellular",
           "media.moment-comment-emoji",
+          "media.kreis-settings",
           "media.group-attachment",
           "media.phone-gallery",
           "media.member-copy",
@@ -29699,6 +29720,7 @@
           "chat.background-fetch",
           "media.moment-video-cellular",
           "media.moment-comment-emoji",
+          "media.kreis-settings",
           "media.group-attachment",
           "media.phone-gallery",
           "media.member-copy",
@@ -29848,6 +29870,7 @@
           "media.pictures",
           "media.moment-video-cellular",
           "media.moment-comment-emoji",
+          "media.kreis-settings",
           "media.group-attachment",
           "media.phone-gallery",
           "media.member-copy",
@@ -30001,6 +30024,7 @@
           "media.pictures",
           "media.moment-video-cellular",
           "media.moment-comment-emoji",
+          "media.kreis-settings",
           "media.group-attachment",
           "media.phone-gallery",
           "media.member-copy",
@@ -30166,6 +30190,7 @@
           "media.pictures",
           "media.moment-video-cellular",
           "media.moment-comment-emoji",
+          "media.kreis-settings",
           "media.group-attachment",
           "media.phone-gallery",
           "media.member-copy",
@@ -33151,6 +33176,24 @@
       ],
       "steps": [
         "picker",
+        "words"
+      ]
+    },
+    {
+      "category": "media",
+      "id": "media.kreis-settings",
+      "needs": [],
+      "sections": [
+        "11.8",
+        "11.9"
+      ],
+      "steps": [
+        "keep",
+        "receive",
+        "sharing",
+        "transfer",
+        "on-this-day",
+        "hidden",
         "words"
       ]
     },
