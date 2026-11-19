@@ -12,6 +12,7 @@ devices: iphone (the iPhone SE 3 at the Mac), mac (the Mac itself), galaxy
   hold <label> | hold <x> <y> [--secs S]   a long press
   swipe up|down|left|right [<label>]       across the screen, or across that element
   swipe <x1> <y1> <x2> <y2>         from one point to another
+  swipe up|down <x> <y>             Mac: the wheel at that point
   type <text> [--into <label>]      type into the field in focus (or tap <label> first)
   key <name> [--mod cmd,shift,alt,ctrl]    iPhone: home enter tab delete;
                                     Android: home back enter tab delete escape recent
@@ -30,10 +31,11 @@ devices: iphone (the iPhone SE 3 at the Mac), mac (the Mac itself), galaxy
 
 The Mac (4238e): a tap is a mouse click; a page's buttons are found by their
 text (XCUITest's `title`); a labelled target outside the window is scrolled
-into it first, and `swipe up|down` is the wheel (5112: `swipe <x1> <y1> <x2> <y2>`
-and `swipe up <label>` are a mouse drag there — a drag selects, it scrolls no
-web page or list; take `swipe up|down` without a label, it turns the wheel at
-the page's centre). macOS's privacy questions
+into it first, and `swipe up|down` is the wheel (5112): at the window's
+centre, at that element (`swipe up <label>`) or at that point (`swipe up|down
+<x> <y>`), always kept inside the window — over the list of an open sheet,
+since the page behind a sheet is locked. `swipe <x1> <y1> <x2> <y2>` stays a
+mouse drag there: it selects, it scrolls no web page or list. macOS's privacy questions
 („… möchte Zugriff auf …") are dialogs of `--app questions`; `alert Erlauben`
 finds them as well. The test app opens on
 „Testlauf“: `tap Anhalten`, then `tap Zurück` — paused, it stays on the app
@@ -186,12 +188,16 @@ def parse(argv):
         if len(words) == 4 and all(number(w) is not None for w in words):
             c["from"] = [number(words[0]), number(words[1])]
             c["to"] = [number(words[2]), number(words[3])]
+        elif len(words) == 3 and words[0] in ("up", "down") and all(number(w) is not None for w in words[1:]):
+            # 5112c: the Mac's wheel at that point (over a list in a sheet)
+            c["dir"] = words[0]
+            c["at"] = [number(words[1]), number(words[2])]
         elif words and words[0] in ("up", "down", "left", "right") and len(words) <= 2:
             c["dir"] = words[0]
             if len(words) == 2:
                 c["label"] = words[1]
         else:
-            raise Usage("swipe up|down|left|right [<label>] | swipe <x1> <y1> <x2> <y2>")
+            raise Usage("swipe up|down|left|right [<label>] | swipe up|down <x> <y> (Mac) | swipe <x1> <y1> <x2> <y2>")
     elif cmd == "type":
         allowed = {"--app", "--nth", "--into"}
         if len(words) != 1 or words[0] == "":

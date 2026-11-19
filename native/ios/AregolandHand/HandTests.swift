@@ -377,7 +377,7 @@ final class Hand {
             let off = mid < w.minY + 60 ? mid - (w.minY + 60) : mid > w.maxY - 20 ? mid - (w.maxY - 20) : 0
             if off == 0 { return }
             let step = min(abs(off) + w.height / 3, w.height * 0.8)
-            Hand.wheel(app).scroll(byDeltaX: 0, deltaY: sign * (off > 0 ? step : -step))
+            wheelAt(app, x: CGFloat(f[0]) + CGFloat(f[2]) / 2).scroll(byDeltaX: 0, deltaY: sign * (off > 0 ? step : -step))
             _ = RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.4))
             if let again = find(label, in: app, nth: c["nth"] as? Int ?? 0), let g = again["frame"] as? [Int] {
                 let mid2 = CGFloat(g[1]) + CGFloat(g[3]) / 2
@@ -387,11 +387,19 @@ final class Hand {
         }
     }
 
-    /// What takes the wheel: the page (a web view), else the window — the
-    /// window element itself is disabled for XCUITest, a scroll on it moved nothing.
-    static func wheel(_ app: XCUIApplication) -> XCUIElement {
-        let web = app.webViews.firstMatch
-        return web.exists ? web : app.windows.firstMatch
+    /// Where the wheel turns: a screen point inside the window, never an
+    /// element. 5112c: `scroll` on the web view element turns the wheel at a
+    /// point where the web view ITSELF is hit — with a sheet open that is the
+    /// backdrop, whose page is scroll-locked, so the sheet's member list never
+    /// moved (`swipe up` ×3 and tap-by-label left it on its first rows). The
+    /// point is the window's centre (where a centred sheet's body lies), or the
+    /// given x / y kept inside the window's band.
+    private func wheelAt(_ app: XCUIApplication, x: CGFloat? = nil, y: CGFloat? = nil) -> XCUICoordinate {
+        let window = app.windows.firstMatch
+        let w = window.exists ? window.frame : CGRect(x: 0, y: 0, width: 800, height: 600)
+        let px = min(max(x ?? w.midX, w.minX + 10), w.maxX - 10)
+        let py = min(max(y ?? w.midY, w.minY + 60), w.maxY - 20)
+        return point(app, Double(px), Double(py))
     }
     #endif
 
@@ -419,6 +427,17 @@ final class Hand {
             guard let e = find(label, in: app, nth: c["nth"] as? Int ?? 0), let f = e["frame"] as? [Int] else {
                 return ["ok": false, "app": bundle, "error": notFound(c)]
             }
+            #if os(macOS)
+            // 5112c: on the Mac up/down is the wheel at the element (kept inside
+            // the window) — a drag there selects, it scrolls no list
+            if dir == "up" || dir == "down" {
+                let window = app.windows.firstMatch
+                let h = window.exists ? window.frame.height * 0.6 : 400
+                wheelAt(app, x: CGFloat(f[0]) + CGFloat(f[2]) / 2, y: CGFloat(f[1]) + CGFloat(f[3]) / 2)
+                    .scroll(byDeltaX: 0, deltaY: dir == "up" ? -h : h)
+                return ["ok": true, "app": bundle, "element": e]
+            }
+            #endif
             // swiped from its own centre across its own width/height
             let mid = point(app, Double(f[0]) + Double(f[2]) / 2, Double(f[1]) + Double(f[3]) / 2)
             let dx = dir == "left" ? -Double(f[2]) * 0.45 : dir == "right" ? Double(f[2]) * 0.45 : 0
@@ -431,7 +450,10 @@ final class Hand {
         if dir == "up" || dir == "down" {
             let window = app.windows.firstMatch
             let h = window.exists ? window.frame.height * 0.6 : 400
-            Hand.wheel(app).scroll(byDeltaX: 0, deltaY: dir == "up" ? -h : h)
+            // 5112c: `swipe up|down <x> <y>` turns it at that point (over a list)
+            let at = c["at"] as? [Double]
+            let spot = wheelAt(app, x: (at?.count == 2) ? CGFloat(at![0]) : nil, y: (at?.count == 2) ? CGFloat(at![1]) : nil)
+            spot.scroll(byDeltaX: 0, deltaY: dir == "up" ? -h : h)
             return ["ok": true, "app": bundle]
         }
         #endif
