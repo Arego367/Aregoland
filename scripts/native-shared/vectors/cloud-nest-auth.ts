@@ -2,10 +2,10 @@
  * Nest sign-in vectors (N2, 3835k, card 10): how the app signs in to its own
  * Nest, written by the web app's own functions (`nest/nest-auth.ts`) —
  *
- *   * signature or bearer token: the open health call and what its answer
+ *   * always the signature (5124): the open health call and what its answer
  *     means (sig 1 remembered for good, a readable „no" asked again after 10
- *     minutes, unreachable / not ok / unreadable → sign), never the clear
- *     token to a Nest that once signed;
+ *     minutes and signed all the same, unreachable / not ok / unreadable →
+ *     sign) — the clear token never goes out, not even at a first contact;
  *   * the request signature with the clock offset a `401` with `X-Nest-Time`
  *     sets (and the one repeat), the repeat after a dead keep-alive line;
  *   * sealed or plain (4308): `seal: 1` on the health remembered for good
@@ -211,12 +211,12 @@ export async function build() {
 export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<string[]> {
   const problems: string[] = [];
   if (doc.scenarios.length !== SCENARIOS.length) problems.push('cloud-nest-auth: a scenario is missing');
-  // Once a Nest signed, the clear token never goes to it again.
+  // 5124: the clear token never goes out — to no Nest, not even at a first contact.
   for (const sc of doc.scenarios) {
     for (const st of sc.steps) {
       for (const c of st.calls as string[]) {
         const call = JSON.parse(c) as { url: string; authorization: string | null };
-        if (call.authorization?.startsWith('Bearer') && (st.after as string | null)?.includes(new URL(call.url).origin)) problems.push(`cloud-nest-auth: the token went to a signing Nest (${sc.name})`);
+        if (call.authorization?.startsWith('Bearer')) problems.push(`cloud-nest-auth: the clear token went out (${sc.name}, ${call.url})`);
         // 4308: a Nest that seals gets nothing plain but its open health.
         const u = new URL(call.url);
         if ((st.sealed as string | null)?.includes(u.origin) && u.pathname !== '/nest/health' && u.pathname !== '/nest/sealed') problems.push(`cloud-nest-auth: a plain request went to a sealing Nest (${sc.name})`);

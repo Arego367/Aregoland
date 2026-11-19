@@ -2,11 +2,17 @@
 //! `src/app/lib/nest/nest-auth.ts`). The web does the `fetch`; the core
 //! decides how a request is signed and whether it goes at all:
 //!
-//! * **Signature or bearer token.** A Nest that ever said `sig: 1` on its open
-//!   `/nest/health` is remembered for good (`aregoland_nest_signed_origins`)
-//!   and never gets the clear token again. Only a readable 200 without
-//!   `sig: 1` means an old Nest — asked again after 10 minutes; health
-//!   unreachable, not ok or unreadable → sign (3005).
+//! * **Always the signature, never the token (5124).** Up to 5124 a readable
+//!   200 without `sig: 1` on the open `/nest/health` made the app send the
+//!   clear `Bearer` token — and that decision stood per ORIGIN: a new device,
+//!   a new home address or a sister device's address had never seen the Nest
+//!   sign, so whoever answered that plain-http health on the home network
+//!   (ARP/DNS spoofing) got the account's Nest token. Now every request is
+//!   signed, whatever the health says; a Nest from before 2916f (no `sig`)
+//!   answers 401 and has to be updated. A Nest that said `sig: 1` is still
+//!   remembered (`aregoland_nest_signed_origins`) — it is what lets a later
+//!   `seal: 1` count. A readable „no" stands 10 minutes before health is
+//!   asked again.
 //! * **Sealed or plain (4308).** A Nest that ever said `seal: 1` on its
 //!   health is remembered for good too (`aregoland_nest_sealed_origins`):
 //!   every request to it goes inside one sealed envelope (`POST
@@ -74,10 +80,9 @@ fn num(n: f64) -> String {
 /// How the next request to a Nest is made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Plan {
-    /// Remembered as signing.
+    /// Sign without asking health first (remembered as signing, or said
+    /// „old Nest" less than 10 minutes ago — 5124: it is signed all the same).
     Signs,
-    /// Said „old Nest" less than 10 minutes ago: the bearer token.
-    Bearer,
     /// Ask `/nest/health` first.
     Ask,
 }
@@ -156,12 +161,13 @@ impl Session {
             return if sealed || recent { Plan::Signs } else { Plan::Ask };
         }
         match self.unsigned_seen.get(origin) {
-            Some(seen) if now - seen < UNSIGNED_RECHECK_MS => Plan::Bearer,
+            Some(seen) if now - seen < UNSIGNED_RECHECK_MS => Plan::Signs,
             _ => Plan::Ask,
         }
     }
 
     /// `probeSigns` after the health call: (signs, health reached nothing).
+    /// 5124: `signs` is always true — no answer gets the clear token out.
     pub fn health(&mut self, cx: &Context, origin: &str, now: f64, answer: Health) -> (bool, bool) {
         let body = match answer {
             Health::Unreachable => return (true, true),
@@ -202,8 +208,9 @@ impl Session {
             self.unsigned_seen.remove(origin);
             return (true, false);
         }
+        // 5124: an old Nest (or whoever answers in its place) still gets a signature.
         self.unsigned_seen.insert(origin.to_string(), now);
-        (false, false)
+        (true, false)
     }
 
     /// 4308 `nestSeals`: does every request to this Nest go sealed?

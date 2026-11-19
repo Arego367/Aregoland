@@ -560,7 +560,6 @@ pub(super) fn nest_auth_q(cx: &Context, s: &Session, v: Value) -> Result<Value, 
     let out = match q.as_str() {
         "plan" => Value::from(match s.plan(cx, &origin, now) {
             Plan::Signs => "signs",
-            Plan::Bearer => "bearer",
             Plan::Ask => "ask",
         }),
         "signature" => {

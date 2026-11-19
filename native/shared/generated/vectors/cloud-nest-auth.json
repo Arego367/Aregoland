@@ -65,7 +65,7 @@
           ],
           "calls": [
             "{\"url\":\"https://nest.example:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
-            "{\"url\":\"https://nest.example:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Bearer tok-AbC_123\"}"
+            "{\"url\":\"https://nest.example:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1792584000000,s=42a8efe7fd9681687fee9d00e478f92c9dabe4a2ffa9b03ef8143297a6a5edb3\"}"
           ],
           "diag": [],
           "now": 1792584000000,
@@ -85,7 +85,7 @@
             }
           ],
           "calls": [
-            "{\"url\":\"https://nest.example:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Bearer tok-AbC_123\"}"
+            "{\"url\":\"https://nest.example:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1792584540000,s=a5b30a864cd39fdaa359303460b848457bd65571cc08143547e71c8d1eb1d161\"}"
           ],
           "diag": [],
           "now": 1792584540000,
@@ -208,7 +208,7 @@
           "diag": [],
           "now": 1792584000000,
           "op": "signs",
-          "ret": false,
+          "ret": true,
           "sealed": null,
           "url": "http://c.example"
         },
@@ -219,7 +219,7 @@
           "diag": [],
           "now": 1792584060000,
           "op": "signs",
-          "ret": false,
+          "ret": true,
           "sealed": null,
           "url": "http://c.example"
         },
@@ -237,7 +237,7 @@
           "diag": [],
           "now": 1792584000000,
           "op": "signs",
-          "ret": false,
+          "ret": true,
           "sealed": null,
           "url": "http://d.example"
         },
@@ -509,7 +509,7 @@
           "diag": [],
           "now": 1792584000000,
           "op": "signs",
-          "ret": false,
+          "ret": true,
           "sealed": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\"]",
           "url": "http://g.example"
         },
@@ -1138,7 +1138,7 @@
           ],
           "calls": [
             "{\"url\":\"https://nest.example:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
-            "{\"url\":\"https://nest.example:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Bearer tok-AbC_123\"}"
+            "{\"url\":\"https://nest.example:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1792586738000,s=6f4f65e7476a63e2133b74f8c8be759594353629f7c4b7e5d1974e4b46764c1e\"}"
           ],
           "diag": [],
           "now": 1792586738000,

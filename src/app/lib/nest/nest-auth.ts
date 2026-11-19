@@ -24,6 +24,13 @@
  * dieses Gerät das dauerhaft und schickt ihm NIE wieder das Token — auch nicht,
  * wenn eine spätere Antwort (oder jemand dazwischen) etwas anderes behauptet.
  *
+ * 5124: GONE. That decision stood per origin — a new device, a new home
+ * address or a sister device's address had never seen the Nest sign, and
+ * whoever answered that plain-http health without `sig` (ARP/DNS spoofing at
+ * home) got the account's token, and with it every Nest of the account. Now
+ * every request is signed, whatever the health says; a Nest from before 2916f
+ * answers 401 and has to be updated (every Nest since 4225v updates itself).
+ *
  * 3005: The token goes out ONLY after a readable "no" — health answered 200 with
  * a body that has no `sig: 1` (every Nest since 577m has `/nest/health`, the old
  * ones answer exactly `{ ok: true }`). Health unreachable, timed out, non-2xx or
@@ -135,9 +142,8 @@ function isUnreachableFailure(err: unknown, signal: AbortSignal | null | undefin
 
 /**
  * Unterschreibt dieses Nest? Gemerkt → ja. Sonst `/nest/health` fragen (ohne
- * Anmeldung). Only a readable 200 without `sig: 1` says "old Nest" → Bearer.
- * 3005: unreachable / not ok / unreadable → sign for this attempt (nothing
- * remembered), never the clear token.
+ * Anmeldung). 5124: always yes — no answer makes this device send the clear
+ * token; the health call still tells whether the Nest seals.
  */
 export async function nestSigns(url: string): Promise<boolean> {
   return (await probeSigns(url)).signs;
@@ -147,9 +153,8 @@ export async function nestSigns(url: string): Promise<boolean> {
 async function probeSigns(url: string): Promise<{ signs: boolean; healthDown: boolean }> {
   await ready();
   const origin = new URL(url).origin;
-  const plan = ask<"signs" | "bearer" | "ask">({ q: "plan", origin, now: Date.now() });
+  const plan = ask<"signs" | "ask">({ q: "plan", origin, now: Date.now() });
   if (plan === "signs") return { signs: true, healthDown: false };
-  if (plan === "bearer") return { signs: false, healthDown: false };
   let outcome: "ok" | "notOk" | "unreachable";
   let body: string | null = null;
   try {
@@ -172,8 +177,8 @@ export async function nestSignature(authToken: string, method: string, url: stri
 }
 
 /**
- * `fetch` an das eigene Nest — unterschrieben, wenn das Nest es kann
- * ({@link nestSigns}), sonst mit dem Bearer-Token wie vor 2916f.
+ * `fetch` an das eigene Nest — immer unterschrieben (5124), versiegelt, wenn
+ * das Nest es kann.
  *
  * 3361: while the Nest waits out its backoff this throws
  * {@link NestUnreachableError} without a request; `force` asks anyway.
@@ -376,16 +381,17 @@ async function sealedFetch(url: string, init: RequestInit, authToken: string, au
 
 async function signedFetch(url: string, init: RequestInit, authToken: string): Promise<Response> {
   const method = (init.method ?? "GET").toUpperCase();
-  const { signs, healthDown } = await probeSigns(url);
+  // 5124: every request is signed — the clear token never leaves this device.
+  const { healthDown } = await probeSigns(url);
   // 4308: a Nest known to seal gets every request inside the envelope.
-  const sealed = signs && ask<boolean>({ q: "seals", origin: new URL(url).origin, now: Date.now() });
+  const sealed = ask<boolean>({ q: "seals", origin: new URL(url).origin, now: Date.now() });
   const once = async () => sealed
     ? sealedFetch(url, init, authToken, await nestSignature(authToken, method, url))
     : fetch(url, {
       ...init,
       headers: {
         ...(init.headers as Record<string, string> | undefined),
-        "Authorization": signs ? await nestSignature(authToken, method, url) : `Bearer ${authToken}`,
+        "Authorization": await nestSignature(authToken, method, url),
       },
     });
   let res: Response;
@@ -397,7 +403,7 @@ async function signedFetch(url: string, init: RequestInit, authToken: string): P
     if (init.signal?.aborted || healthDown) throw err;
     return once(); // tote Keep-Alive-Leitung nach einem Nest-Neustart
   }
-  if (signs && res.status === 401) {
+  if (res.status === 401) {
     if (act<boolean>({ op: "clockSkew", origin: new URL(url).origin, nestTime: res.headers.get("x-nest-time"), now: Date.now() })) {
       return once();
     }

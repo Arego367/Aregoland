@@ -197,11 +197,14 @@ async function main() {
   assert.ok(t2 - t1 > 3_500_000, 'die zweite Unterschrift trägt die Nest-Zeit');
   console.log('  ok  5. unterschrieben statt Token; Uhr-Abweichung einmal nachgeholt');
 
-  // ── 6. Ein Nest von VOR 2916f (nur Bearer) wird weiter bedient (2916j) ─────
-  // Nachgebaut genau wie `main` vor 2916b/f: /nest/health ohne `sig`, nur das
-  // Bearer-Token zählt, nur der Ganz-Weg (PUT /nest/object, GET am Stück), kein
-  // /nest/upload, kein ?offset. Nest-Geräte aktualisieren sich nicht selbst —
-  // so ein Nest steht beim Besitzer, wenn die neue App kommt.
+  // ── 6. A Nest from BEFORE 2916f (Bearer only) never gets the token (5124) ──
+  // Built exactly like `main` before 2916b/f: /nest/health without `sig`, only
+  // the Bearer token counts. 2916j still served it with the clear token — and
+  // because that stood per origin, whoever answered a plain health at an
+  // address this device had not seen sign yet (a new device, a new home
+  // address) got the account's token. Now it gets a signature like any Nest
+  // and answers 401: such a Nest has to be updated. This is also the first
+  // contact case: this origin was never seen before.
   const held = new Map();
   const authSeen = [];
   const oldNest = createServer(async (req, res) => {
@@ -241,18 +244,19 @@ async function main() {
   const oldUrl = `http://127.0.0.1:${oldNest.address().port}`;
   const { nestFetch: nf } = await import('../src/app/lib/nest/nest-auth.ts');
   const settings = await nf(`${oldUrl}/nest/settings`, {}, authToken);
-  assert.strictEqual(settings.status, 200, 'altes Nest: Einstellungen lesbar');
+  assert.strictEqual(settings.status, 401, 'old Nest: refuses the signature (to be updated)');
   const fileOld = randomBytes(300 * 1024);
   // 4307h: a Nest from before keeps plaintext — it gets no upload at all.
   const up = await uploadToNest(oldUrl, mat, { hash: sha(fileOld), area: 'photos', name: 'alt.jpg', mime: 'image/jpeg', blob: new Blob([fileOld]) });
   assert.strictEqual(up.kind, 'interrupted', 'altes Nest: kein Upload');
   assert.strictEqual(up.outdated, true, '… als „Nest bitte aktualisieren"');
   assert.strictEqual(held.size, 0, 'altes Nest bekam nichts');
-  // What it already holds (legacy plaintext) stays readable.
+  // What it holds is not handed out for the clear token either.
   held.set(sha(fileOld), fileOld);
-  const down = await downloadFromNest(oldUrl, mat, sha(fileOld));
-  assert.ok(down && Buffer.from(await down.arrayBuffer()).equals(fileOld), 'altes Nest: Zurückholen am Stück');
-  assert.ok(authSeen.length > 0 && authSeen.every((a) => a === `Bearer ${authToken}`), 'altes Nest bekam nur das Bearer-Token, nie eine Unterschrift');
+  const down = await downloadFromNest(oldUrl, mat, sha(fileOld)).catch(() => null);
+  assert.ok(!down, 'old Nest: nothing fetched with the clear token');
+  assert.ok(authSeen.length > 0 && authSeen.every((a) => a.startsWith('Nest-Sig ') && !a.includes(authToken)),
+    `old Nest (first contact): only signatures, never the token (${authSeen.join(' | ')})`);
   oldNest.close();
   oldNest.closeAllConnections();
 
@@ -275,7 +279,7 @@ async function main() {
   assert.ok(impostorAuth.length > 0 && impostorAuth.every((a) => a.startsWith('Nest-Sig ') || a === 'sealed'), 'früher unterschreibendes Nest: kein Rückfall aufs Token');
   impostor.close();
   impostor.closeAllConnections();
-  console.log('  ok  6. altes Nest (nur Bearer): Einstellungen + Zurückholen gehen, kein Upload; kein Rückfall für ein unterschreibendes');
+  console.log('  ok  6. old Nest (Bearer only) / first contact: signed, never the token; no upload; no fallback for a signing one');
 
   // ── 7. Health not readable → signed, never the clear token (3005) ─────────
   // Only a readable 200 without `sig: 1` means "old Nest". Whoever blocks or

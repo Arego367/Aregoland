@@ -85,7 +85,6 @@ impl Page {
     fn probe(&self, origin: &str, now: i64) -> (bool, bool) {
         match self.ask(json!({ "q": "plan", "origin": origin, "now": now })).as_str().unwrap() {
             "signs" => return (true, false),
-            "bearer" => return (false, false),
             _ => {}
         }
         let (outcome, body) = match self.fetch(&format!("{origin}/nest/health"), "GET", None) {
@@ -107,11 +106,9 @@ impl Page {
         let shown = method.unwrap_or("GET");
         let (signs, health_down) = self.probe(&origin, now);
         let once = || {
-            let auth = if signs {
-                self.ask(json!({ "q": "signature", "origin": origin, "token": TOKEN, "method": upper, "target": target, "now": now })).as_str().unwrap().to_string()
-            } else {
-                format!("Bearer {TOKEN}")
-            };
+            // 5124: always signed — the harness never builds a clear token line.
+            assert!(signs, "the core said: do not sign");
+            let auth = self.ask(json!({ "q": "signature", "origin": origin, "token": TOKEN, "method": upper, "target": target, "now": now })).as_str().unwrap().to_string();
             self.fetch(url, shown, Some(auth))
         };
         let failed = || {

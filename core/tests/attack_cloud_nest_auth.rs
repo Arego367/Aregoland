@@ -45,6 +45,22 @@ fn a_nest_that_signed_never_gets_the_token_again() {
 }
 
 #[test]
+fn a_first_contact_never_gets_the_token() {
+    // 5124: an origin this device never saw sign (new device, new home
+    // address) — whoever answers its plain health without `sig` (spoofed on
+    // the home network) must not get the clear token.
+    let mut m = model();
+    for body in ["{\"ok\":true}", "{\"sig\":0}", "{}", "[1]"] {
+        let d = health(&mut m, 0, body);
+        assert_eq!(d["signs"], true, "a first {body} brought the token out ({d})");
+    }
+    for now in [0, 1, 9 * 60_000, 11 * 60_000] {
+        assert_ne!(plan(&m, now), "bearer", "the first-contact Nest got the token at {now}");
+    }
+    assert_eq!(plan(&m, 1), "signs", "within 10 minutes of a „no“ nobody is asked, it is signed");
+}
+
+#[test]
 fn a_nest_that_sealed_is_never_asked_again() {
     let mut m = model();
     health(&mut m, 0, "{\"sig\":1,\"seal\":1}");
