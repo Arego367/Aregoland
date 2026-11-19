@@ -9580,6 +9580,14 @@
             "kept": "Stufe bleibt"
           }
         },
+        "eudi-wallet": {
+          "title": "EU-Wallet-Bestätigung startet",
+          "steps": {
+            "ready": "Server kann mit der EU-Wallet bestätigen",
+            "start": "Bestätigung starten",
+            "pending": "Bestätigung wartet auf die Wallet"
+          }
+        },
         "app-settings": {
           "title": "App- und Speicher-Einstellungen lesen",
           "steps": {

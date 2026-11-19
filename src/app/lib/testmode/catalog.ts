@@ -175,6 +175,7 @@ import { DEFAULT_TAB_ID, emptyFilter, entryMatchesFilter, loadActiveTabId, loadT
 import { searchMenschen } from '@/app/lib/menschen-search';
 import { NEW_CONTACT_CATEGORIES, PROFILE_VIS_FIELDS, isFieldVisibleTo, loadPrivacyVisibility } from '@/app/lib/privacy-visibility';
 import { setOwnFskLevel } from '@/app/lib/fsk-actions';
+import { eudiSandboxReady, readEudiSandboxStatus, startEudiSandbox } from '@/app/lib/eudi-sandbox';
 import { FSK_LEVELS, fskLevelAllowed, isOnboardingDone, loadFsk } from '@/app/auth/fsk';
 import { chatPeerId, clearChatUnread, getGroupUnread, loadPersistedChats, loadHistory } from '@/app/lib/chats';
 import { bootTimes, nextScreenTime } from '@/app/lib/load-times';
@@ -7124,6 +7125,39 @@ const fskLevel = scenarioOf({
 });
 
 /**
+ * 2.4.13c (4945k): the EU wallet round trip against the federal sandbox, as
+ * far as a device gets without a wallet — the server says it can run it
+ * (`/eudi/sandbox/info` ready: lever and access certificate; in the test world
+ * that is dev), a signed start gives a transaction with an `openid4vp://` link
+ * for the wallet, and asking after it reads „pending". No wallet answers, so
+ * the transaction runs out by itself after 10 minutes; nothing is raised. The
+ * proof with a real wallet stays the human point P107.
+ */
+const eudiWallet = scenarioOf({
+  id: 'connection.eudi-wallet',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    const { identity } = getTestBridge();
+    await ctx.step('ready', async () => {
+      if (!(await eudiSandboxReady())) throw new Error('the server cannot run the EU wallet round trip (/eudi/sandbox/info not ready)');
+    });
+    const tx = await ctx.step('start', async () => {
+      const s = await startEudiSandbox(identity);
+      // At most 3 open round trips per device (10 min, eudi-sandbox.js): a
+      // fourth run in that window is refused by count — the door still answers.
+      if (!s.ok && s.errorCode === 'too_many_open') return null;
+      if (!s.ok) throw new Error(`the round trip did not start (${s.errorCode})`);
+      return s.transactionId;
+    });
+    await ctx.step('pending', async () => {
+      if (tx === null) return;
+      const st = await readEudiSandboxStatus(tx);
+      if (st.state !== 'pending') throw new Error(`the open round trip reads ${st.state}, not pending`);
+    });
+  },
+});
+
+/**
  * 4937u: what Einstellungen › App Einstellungen and › Wolke (groups Speicher,
  * Übertragen) read on this device — the language list with its size lines,
  * the storage numbers of „Belegt", the „Vor großen Dateien fragen" rule and
@@ -9258,6 +9292,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   account,
   lineProof,
   fskLevel,
+  eudiWallet,
   appSettings,
   securitySettings,
   wakeSelf,
