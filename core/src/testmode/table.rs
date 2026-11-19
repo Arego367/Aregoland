@@ -247,6 +247,8 @@ pub const SCENARIOS: &[Row] = &[
     row("family.group-give-up", "family", &[], &["0.1.68", "11.2"], &["park", "ended", "giveup", "kept"], None),
     // 2837h: the group window's round on this device (11.2) — all its people in, mine aside; two rows and „more"; local only.
     row("family.group-round", "family", &[], &["11.2"], &["people", "mine", "rows"], None),
+    // 5092: creating a group, read only — no group in Menschen, the sheet texts, a touch field at 16 px (11.4, 0.1.37).
+    row("family.group-create", "family", &[], &["11.4", "0.1.37"], &["menschen", "words", "field"], None),
     // 2828f: split costs (11.22) — the cent split, pair debts, the two-sided settlement, the name a non-contact brought; test group, dropped at the end.
     row("family.cost-split", "family", &[], &["11.22"], &["split", "debts", "settle", "names", "gone"], None),
     // 4136: the group areas reach a member who is no contact (the 4.12 filter), and each area's own check keeps a non-member out; example ids only.

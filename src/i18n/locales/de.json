@@ -10205,6 +10205,14 @@
             "name": "Nur die Ausgewählten entscheiden, ob mein Name mitgeht"
           }
         },
+        "group-create": {
+          "title": "Gruppe anlegen: Menschen, Texte, Feldschrift",
+          "steps": {
+            "menschen": "Keine Gruppe steht in der Menschen-Liste",
+            "words": "Das Blatt „Neue Gruppe“ hat seine Texte",
+            "field": "Ein Eingabefeld zoomt auf dem Touch-Bildschirm nicht"
+          }
+        },
         "group-round": {
           "title": "Gruppen-Fenster: was dort steht",
           "steps": {
