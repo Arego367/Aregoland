@@ -158,6 +158,9 @@ import { LANGUAGES } from '@/app/lib/languages';
 import { computeStoragePressure, loadStorageLimit, measureKeyStore } from '@/app/lib/storage-limit';
 import { AUTO_FETCH_NONE, AUTO_FETCH_UNLIMITED, loadAutoFetchLimit, mayAutoFetch } from '@/app/lib/auto-fetch-limit';
 import { getTransferPriority, getTransferRateLimit } from '@/app/lib/transfer-gate';
+import { getRoomFloatingSettings } from '@/app/lib/menschen-rooms';
+import { getHelperConfig } from '@/app/lib/space-helper';
+import { hausDeviceId } from '@/app/lib/identities/haus-identity';
 import { loadLocale, loadLocaleFromBundle } from '@/i18n/locale-loader';
 import { getLineProof } from '@/app/auth/ownership-proof';
 import { appStorageGet, appStorageList, isAppStorageAvailable } from '@/app/lib/native/app-storage';
@@ -241,7 +244,7 @@ import {
   type OnlineWorld, type VirtualServer, type HouseSigner, type CodedHouse,
 } from '@/app/lib/testmode/virtual-accounts';
 import { closeHouse, issueHouseInvite, newHouseRecord, tryOwnerAuth } from '@/app/lib/house-actions';
-import { filterChannelsForRecipient, getTemplate, loadSpaces, mergeSpaceChannels, mergeSpaceRoster, saveSpaces, spaceSyncSenderAuthority, spaceSyncSenderMay, type Space, type SpaceChannel, type SpaceMember } from '@/app/lib/spaces-domain';
+import { filterChannelsForRecipient, getTemplate, loadSpaces, memberHasDevice, mergeSpaceChannels, mergeSpaceRoster, saveSpaces, spaceSyncSenderAuthority, spaceSyncSenderMay, type Space, type SpaceChannel, type SpaceMember } from '@/app/lib/spaces-domain';
 import { selectSpaceWakeTargets } from '@/app/lib/space-wake';
 import { admitSpaceSync } from '@/app/lib/space-sync-admission';
 import { syncLeavesGatedFieldsOpen } from '@/app/lib/space-sync-gated-hold';
@@ -7708,6 +7711,63 @@ const houseLeave = scenarioOf({
 });
 
 /**
+ * 4950i (cards 2.4.33, 2.4.24, 2.4.22): Einstellungen › Haus as read on this
+ * device — since 4950f a list of houses, each opening its own page. Nothing is
+ * set, so a real device keeps its own choices. `list`: every house this device
+ * is a member of has its two switches of the house page („In der Menschen-
+ * Liste zeigen", „Anruf-Knöpfe in der Menschen-Liste verbergen"); `notif`: each
+ * house's notification mode is one of the three pills Alle · Nur Erwähnungen ·
+ * Stumm (2.4.24); `helper`: the network helper reads two switches per house
+ * (2.4.22); `transfer`: „Anhänge und Bilder" under „Übertragen" reads one of its
+ * three pills; `words`: the group heads and renamed rows have their text, and
+ * the dropped explanations are gone.
+ */
+const houseSettings = scenarioOf({
+  id: 'house.settings',
+  timeoutMs: 10_000,
+  async run(ctx) {
+    await whenCards();
+    const me = loadIdentity()?.deviceId ?? '';
+    const mine = loadSpaces().filter((s) => s.members?.some((m) => memberHasDevice(m, hausDeviceId(s.id) ?? me)));
+    await ctx.step('list', async () => {
+      for (const s of mine) {
+        const f = getRoomFloatingSettings(s.id);
+        if (typeof f.showInMenschen !== 'boolean') throw new Error(`„In der Menschen-Liste zeigen“ liest in ${s.name} keinen Schalter`);
+        if (typeof f.hideCallButtons !== 'boolean') throw new Error(`„Anruf-Knöpfe … verbergen“ liest in ${s.name} keinen Schalter`);
+      }
+    });
+    await ctx.step('notif', async () => {
+      for (const s of mine) {
+        const mode = getRoomFloatingSettings(s.id).notifications;
+        if (!['all', 'mentions', 'muted'].includes(mode)) throw new Error(`Benachrichtigungen in ${s.name} lesen ${String(mode)}, keine der drei Pillen`);
+      }
+    });
+    await ctx.step('helper', async () => {
+      for (const s of mine) {
+        const h = getHelperConfig(s.id);
+        if (typeof h.enabled !== 'boolean' || typeof h.mobileData !== 'boolean') throw new Error(`Netzwerk-Helfer in ${s.name} liest keine zwei Schalter`);
+      }
+    });
+    await ctx.step('transfer', async () => {
+      const p = getTransferPriority('community');
+      if (!['sofort', 'normal', 'hintergrund'].includes(p)) throw new Error(`„Anhänge und Bilder“ liest ${p}`);
+    });
+    await ctx.step('words', async () => {
+      for (const key of [
+        'hausSettings.groupAllHouses', 'hausSettings.groupHouses', 'hausSettings.groupTransfer', 'hausSettings.transferRow',
+        'spaces.menschenShowInList', 'spaces.menschenNotifications', 'spaces.menschenHideCalls', 'spaces.networkHelperActive',
+      ]) {
+        const text = i18n.t(key);
+        if (!text || text === key) throw new Error(`no text for ${key}`);
+      }
+      for (const key of ['hausSettings.intro', 'spaces.menschenShowInListDesc', 'spaces.networkHelperProfileHint', 'spaces.rewards.starsHint']) {
+        if (i18n.t(key) !== key) throw new Error(`the dropped text ${key} is back`);
+      }
+    });
+  },
+});
+
+/**
  * 4882f (card 6.12): Buchungs-Slots on this device's core — a made-up
  * Vorlage in a Haus that does not exist (nothing is distributed, nothing
  * leaves the device), removed again at the end. The date reads like the
@@ -9459,6 +9519,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseLine,
   houseBooking,
   houseLeave,
+  houseSettings,
   chatText,
   readMark,
   backgroundFetch,

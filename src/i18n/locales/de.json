@@ -10037,6 +10037,16 @@
             "check": "Gründer nimmt ihn nur von diesem Gerät und unverändert an",
             "key": "Schlüssel des Gründers aus der Mitgliederliste"
           }
+        },
+        "settings": {
+          "title": "Haus-Einstellungen lesen",
+          "steps": {
+            "list": "Häuser und ihre Schalter",
+            "notif": "Benachrichtigungen je Haus",
+            "helper": "Netzwerk-Helfer",
+            "transfer": "Anhänge und Bilder",
+            "words": "Texte der Gruppen"
+          }
         }
       },
       "calls": {
