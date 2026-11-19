@@ -377,7 +377,9 @@ final class Hand {
             let off = mid < w.minY + 60 ? mid - (w.minY + 60) : mid > w.maxY - 20 ? mid - (w.maxY - 20) : 0
             if off == 0 { return }
             let step = min(abs(off) + w.height / 3, w.height * 0.8)
-            wheelAt(app, x: CGFloat(f[0]) + CGFloat(f[2]) / 2).scroll(byDeltaX: 0, deltaY: sign * (off > 0 ? step : -step))
+            // 5112h: near the edge the element lies beyond — a list in a sheet
+            // reaches there, the sheet's header (centre) does not scroll
+            wheelAt(app, x: CGFloat(f[0]) + CGFloat(f[2]) / 2, y: off > 0 ? w.maxY - 160 : w.minY + 160).scroll(byDeltaX: 0, deltaY: sign * (off > 0 ? step : -step))
             _ = RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.4))
             if let again = find(label, in: app, nth: c["nth"] as? Int ?? 0), let g = again["frame"] as? [Int] {
                 let mid2 = CGFloat(g[1]) + CGFloat(g[3]) / 2
@@ -392,13 +394,15 @@ final class Hand {
     /// point where the web view ITSELF is hit — with a sheet open that is the
     /// backdrop, whose page is scroll-locked, so the sheet's member list never
     /// moved (`swipe up` ×3 and tap-by-label left it on its first rows). The
-    /// point is the window's centre (where a centred sheet's body lies), or the
-    /// given x / y kept inside the window's band.
+    /// point lies at 70 % of the window's height (5112h: at the centre it hit a
+    /// centred sheet's header and name field, above its list — a sheet's list
+    /// fills its lower part above the footer), or the given x / y kept inside
+    /// the window's band.
     private func wheelAt(_ app: XCUIApplication, x: CGFloat? = nil, y: CGFloat? = nil) -> XCUICoordinate {
         let window = app.windows.firstMatch
         let w = window.exists ? window.frame : CGRect(x: 0, y: 0, width: 800, height: 600)
         let px = min(max(x ?? w.midX, w.minX + 10), w.maxX - 10)
-        let py = min(max(y ?? w.midY, w.minY + 60), w.maxY - 20)
+        let py = min(max(y ?? (w.minY + w.height * 0.7), w.minY + 60), w.maxY - 20)
         return point(app, Double(px), Double(py))
     }
     #endif
