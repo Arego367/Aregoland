@@ -13,8 +13,9 @@ import { test, expect, type Page } from '@playwright/test';
  * the plan knows by itself which week it is. 4316 (Fassung 2 of the view):
  * no day title, no buttons under the plan — the pencil in the head opens the
  * page at the card „Stunden"; „Heute frei" beside it; an empty plan is one
- * sentence and one button; a grid cell opens the slim sheet with only the
- * subjects, a tap saves and moves on, „Neues Fach" stays in the sheet.
+ * sentence and one button; a grid cell on the page (card „Stunden") opens the
+ * slim sheet with only the subjects, a tap saves and moves on, „Neues Fach"
+ * stays in the sheet. 5113: the week in the view itself is only read.
  *
  * The clock stands on Wednesday 28.10.2026, 10:05 in Berlin: Sport
  * (09:50–10:35) is on now.
@@ -130,8 +131,10 @@ test('the view is chosen on the page „Plan bearbeiten" and stays on this devic
   await host.getByRole('button', { name: 'Zurück' }).click();
   await expect(host.getByRole('table')).toBeVisible();
   // 4316: every filled cell with its picture above the name, in the subject's colour.
-  const sport = host.getByRole('button', { name: /Mittwoch, 3\. Stunde, 09:50 bis 10:35, Sport/ });
-  await expect(sport).toHaveText('⚽Sport');
+  // 5113: in the view a cell is read, not tapped — no button.
+  await expect(host.getByRole('button', { name: /Mittwoch, 3\. Stunde/ })).toHaveCount(0);
+  const sport = host.getByRole('cell', { name: /Mittwoch, 3\. Stunde, 09:50 bis 10:35, Sport/ }).locator('span').first();
+  await expect(sport).toContainText('⚽Sport');
   await expect(sport).toHaveClass(/bg-icon-green-soft/);
   await expect(host.getByText('Ganze Woche')).toHaveCount(0);
 });
@@ -342,7 +345,12 @@ test('alternating weeks: the plan knows this week and switches every Monday', as
 test('a grid cell: only the subjects, a tap saves and moves on, „Neues Fach" in the same sheet', async ({ page }) => {
   const id = await start(page);
   const host = page.locator(HOST);
+  // 5113: the week in the view is only read — its cells are no buttons.
   await host.getByRole('button', { name: 'Ganze Woche' }).click();
+  await expect(host.getByRole('columnheader', { name: /Montag/ })).toBeVisible();
+  await expect(host.getByRole('button', { name: /^Montag, 1\.–2\. Stunde/ })).toHaveCount(0);
+  // Cells are entered behind the pencil, card „Stunden".
+  await host.getByRole('button', { name: 'Stundenplan von Emma bearbeiten' }).click();
   await host.getByRole('button', { name: /^Montag, 1\.–2\. Stunde/ }).click();
   const sheet = page.getByRole('dialog', { name: 'Montag · 1.–2. Stunde' });
   await expect(sheet.getByText('08:00–09:30')).toBeVisible();

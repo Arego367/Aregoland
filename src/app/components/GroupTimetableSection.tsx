@@ -9,8 +9,9 @@
  * in Farbe). Die Wahl steht nur unter „Plan bearbeiten", nie über dem Plan.
  * Seit 4316 (Fassung 2 der Ansicht) hat der Bereich keine Tageszeile und
  * keine Knöpfe unter dem Plan: im Kopf stehen der Stift (die Seite, bei der
- * Karte „Stunden") und „Heute frei"; ein Feld der Woche öffnet das schmale
- * Fenster aus `TimetableWeekGrid.tsx` — nur die Fächer, antippen speichert.
+ * Karte „Stunden") und „Heute frei". Seit 5113 (Aras) ist die Woche hier nur
+ * zum Lesen: ein Feld zu tippen ändert nichts, eingetragen wird hinter dem
+ * Stift (Karte „Stunden", das schmale Fenster aus `TimetableWeekGrid.tsx`).
  *
  * Eigene Datei statt im `KreisScreen`: der ist mit über 6000 Zeilen ohnehin die
  * grösste Datei der App, und dieser Bereich bringt mehrere Blätter mit.
@@ -32,7 +33,7 @@ import AddEntryButton from "@/app/components/AddEntryButton";
 import InlineError from "@/app/components/InlineError";
 import { MissingAttachmentNotice } from "@/app/components/MissingMediaNotice";
 import { useAttachmentDataUrl } from "@/app/hooks/use-chat-media";
-import { CellSheet, WochenFarben, cellLabel, cellNumber, fachFarbe, istDoppel, tagName, type CellPlace } from "@/app/components/TimetableWeekGrid";
+import { WochenFarben, cellLabel, cellNumber, fachFarbe, istDoppel, tagName } from "@/app/components/TimetableWeekGrid";
 import {
   PACKED_EVENT,
   VIEW_EVENT,
@@ -1014,7 +1015,6 @@ export default function GroupTimetableSection({ groupId, groupName, memberDevice
   const [tagBlatt, setTagBlatt] = useState<number | null>(null);
   const [stunde, setStunde] = useState<{ lesson: TimetableLesson } | null>(null);
   // 4316: the slim sheet behind a grid cell, and where it stands now.
-  const [zelle, setZelle] = useState<CellPlace | null>(null);
 
   const { index: heute, wochenende } = useMemo(() => heuteIndex(tag), [tag]);
   const plan = plans.find((p) => p.id === planKey) ?? plans[0] ?? null;
@@ -1089,13 +1089,9 @@ export default function GroupTimetableSection({ groupId, groupName, memberDevice
 
   const morgenLabel = wochenende || morgenIdx === 0 ? tagName(t, morgenIdx) : t("kreis.timetableTomorrow");
   const stundeAendern = canEdit ? (l: TimetableLesson) => setStunde({ lesson: l }) : undefined;
-  // 4316: a grid cell opens the slim sheet with only the subjects — in a plan
-  // of its own (a plan from a house is read here, not changed).
-  const zelleAendern = canEdit && plan && zeigtTabelle && wirksam !== "space"
-    ? (weekday: number, slotId: string, part?: 2) => setZelle({ weekday, key: cellKey(slotId, part) })
-    : undefined;
   // The page opens on „Stunden“ wherever that card exists (the pencil, 4316).
-  const stiftKarte: TimetablePageCard = !canEdit ? "view" : zelleAendern ? "hours" : "plan";
+  const stundenKarte = canEdit && !!plan && zeigtTabelle && wirksam !== "space";
+  const stiftKarte: TimetablePageCard = !canEdit ? "view" : stundenKarte ? "hours" : "plan";
   const seite = (card: TimetablePageCard | null, extra?: Partial<TimetablePageOpen>) => {
     if (plan) showTimetablePlan(groupId, plan.id);
     onOpenPage({ groupId, planId: plan?.id ?? null, card, ...extra });
@@ -1232,7 +1228,7 @@ export default function GroupTimetableSection({ groupId, groupName, memberDevice
                   <Bilderweg plan={plan} stunden={heutigeStunden} jetzt={jetzt} onEdit={stundeAendern} />
                 )}
                 {zeigtTabelle && ansicht === "week" && (
-                  <WochenFarben plan={plan} woche={woche} heute={wochenende ? -1 : heute} onCell={zelleAendern} selected={zelle} />
+                  <WochenFarben plan={plan} woche={woche} heute={wochenende ? -1 : heute} />
                 )}
               </div>
             </>
@@ -1306,7 +1302,7 @@ export default function GroupTimetableSection({ groupId, groupName, memberDevice
                     {/* Bei Haus-Quelle ist das Raster reine ANZEIGE: der Plan gehört
                         den Lehrkräften, hier wird er gelesen, nicht geändert. 4316:
                         dasselbe Farbraster wie die Ansicht „Woche". */}
-                    <WochenFarben plan={plan} woche={woche} heute={wochenende ? -1 : heute} onCell={zelleAendern} selected={zelle} />
+                    <WochenFarben plan={plan} woche={woche} heute={wochenende ? -1 : heute} />
                   </div>
                 </CollapsibleSection>
               )}
@@ -1417,17 +1413,6 @@ export default function GroupTimetableSection({ groupId, groupName, memberDevice
         />
       )}
 
-      {zelle && plan && (
-        <CellSheet
-          key={plan.id}
-          plan={plan}
-          woche={woche}
-          start={zelle}
-          onClose={() => setZelle(null)}
-          onAnnounce={(p) => onAnnounce(p)}
-          onPlace={setZelle}
-        />
-      )}
     </div>
   );
 }
