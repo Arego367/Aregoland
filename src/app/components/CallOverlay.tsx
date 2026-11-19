@@ -26,7 +26,7 @@ import { setCallAnnouncement } from '@/app/lib/call-announcement';
 import { testCallsSilent } from '@/app/lib/test-app';
 import type { CallRecordingState, CallRecordingActions } from '@/app/hooks/useCallRecording';
 import { loadFsk } from '@/app/auth/fsk';
-import { isScreenShareSupported, ownShareHintOnly } from '@/app/lib/screen-capture';
+import { isScreenShareSupported, ownShareHintOnly, setScreenSharePipTile } from '@/app/lib/screen-capture';
 import { usePictureInPicture } from '@/app/hooks/use-picture-in-picture';
 import CallPipTile from './CallPipTile';
 
@@ -285,6 +285,14 @@ export default function CallOverlay({
   const nameZeigen = !locked || showCallerName();
   // 5059b: sharing from another app, the Android app's picture-in-picture window shows only the other side.
   const inPictureInPicture = usePictureInPicture();
+  // 5060bb: the iPhone shell draws its own small window — it gets the tile here.
+  const pipName = nameZeigen ? contactName : t('call.unknownCaller');
+  const pipSpeaking = !!remoteStream?.getAudioTracks().some((tr) => tr.readyState === 'live' && tr.enabled);
+  const ownShareOnPhone = isScreenSharing && callState === 'active' && ownShareHintOnly();
+  useEffect(() => {
+    setScreenSharePipTile(ownShareOnPhone ? { name: pipName, speaking: pipSpeaking } : null);
+  }, [ownShareOnPhone, pipName, pipSpeaking]);
+  useEffect(() => () => setScreenSharePipTile(null), []);
 
   // Den Zustand an die stehende Ansage an der App-Wurzel melden (1745at). Beim
   // Aushängen zurückziehen — sonst stünde „Eingehender Anruf" weiter im

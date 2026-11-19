@@ -125,7 +125,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
     /// app ended the share, or there is no share to send to. [why] goes into
     /// the shared keychain (NotifShared.saveScreenEnd); the app puts it into
     /// the call diagnostics (5060h). The system shows
-    /// its own note with the reason; the reason is „Teilen beenden" in the
+    /// its own note with the reason; the reason is „Teilen in Aregoland beendet." in the
     /// person's language (the texts the page handed over, NotifShared).
     private func end(_ why: String) {
         if ended { return }
@@ -133,7 +133,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         NotifShared.saveScreenEnd(why)
         connection?.cancel()
         connection = nil
-        let reason = NotifShared.text("screen_share_stop")
+        let reason = NotifShared.text("screen_share_ended") // 5060bb (Aras Q954)
         finishBroadcastWithError(NSError(domain: "eu.aregoland.broadcast", code: 1,
                                          userInfo: [NSLocalizedDescriptionKey: reason]))
     }

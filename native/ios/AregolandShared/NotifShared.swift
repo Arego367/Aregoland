@@ -153,6 +153,7 @@ enum NotifShared {
         "call_incoming_title": "Eingehender Anruf",
         "call_incoming_title_video": "Eingehender Videoanruf",
         "screen_share_stop": "Teilen beenden",
+        "screen_share_ended": "Teilen in Aregoland beendet.",
     ]
 
     static func text(_ key: String) -> String {

@@ -84,6 +84,8 @@ export const NOTIF_TEXT_TABLE = {
   screen_share_ongoing_title: { i18n: "call.screenShareActive", de: "Bildschirm wird geteilt" },
   // 5059b: the button of the Android app's picture-in-picture window while sharing.
   screen_share_stop: { i18n: "call.screenShareStop", de: "Teilen beenden" },
+  // 5060bb (Aras Q954): the reason in the iPhone's own end note of the broadcast.
+  screen_share_ended: { i18n: "call.screenShareEnded", de: "Teilen in Aregoland beendet." },
   // 4892s: the short foreground service of a wake-up (WakeFetchService).
   wake_fetch_channel_name: { i18n: "notifBackground.channelWakeFetch", de: "Abholen im Hintergrund" },
   wake_fetch_channel_desc: { i18n: "notifBackground.channelWakeFetchDesc", de: "Kurz sichtbar, während Aregoland Neues abholt, ohne dass du die App öffnest." },

@@ -49,4 +49,6 @@
     <string name="screen_share_ongoing_title">Bildschirm wird geteilt</string>
     <!-- 5059b: the button of the call's picture-in-picture window while the screen is shared. -->
     <string name="screen_share_stop">Teilen beenden</string>
+    <!-- 5060bb: the iPhone's end note of the broadcast (Android shows none; kept so the one table matches). -->
+    <string name="screen_share_ended">Teilen in Aregoland beendet.</string>
 </resources>

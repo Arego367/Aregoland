@@ -21,7 +21,7 @@ import {
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation } from "@/i18n/react";
 import { loadFsk } from '@/app/auth/fsk';
-import { ownShareHintOnly } from '@/app/lib/screen-capture';
+import { ownShareHintOnly, setScreenSharePipTile } from '@/app/lib/screen-capture';
 import { usePictureInPicture } from '@/app/hooks/use-picture-in-picture';
 import CallPipTile from './CallPipTile';
 import { showCallerName } from '@/app/lib/notif-content';
@@ -661,6 +661,16 @@ export default function SpaceCallOverlay({
     const enabled = onToggleCamera();
     setIsCameraOff(!enabled);
   }, [onToggleCamera, onSetCamera, callState, cameraBusy, ownCameraLive]);
+
+  // 5060bb: the iPhone shell draws its own small window — the speaker's tile goes to it.
+  const pipSpeaker = participants.find((p) => p.deviceId === activeSpeakerId) ?? participants[0];
+  const pipTileName = pipSpeaker ? namen(pipSpeaker.deviceId) : null;
+  const pipTileSpeaking = !!pipSpeaker && pipSpeaker.deviceId === activeSpeakerId;
+  const ownShareOnPhone = isScreenSharing && hintOnly && callState === 'active';
+  useEffect(() => {
+    setScreenSharePipTile(ownShareOnPhone && pipTileName ? { name: pipTileName, speaking: pipTileSpeaking } : null);
+  }, [ownShareOnPhone, pipTileName, pipTileSpeaking]);
+  useEffect(() => () => setScreenSharePipTile(null), []);
 
   if (callState === 'idle') return null;
 

@@ -4739,6 +4739,7 @@
     "screenShare": "Bildschirm teilen",
     "screenShareStop": "Teilen beenden",
     "screenShareActive": "Bildschirm wird geteilt",
+    "screenShareEnded": "Teilen in Aregoland beendet.",
     "screenShareRemote": "{{name}} teilt den Bildschirm",
     "addParticipant": "Teilnehmer hinzufügen",
     "searchContacts": "Kontakte suchen…",

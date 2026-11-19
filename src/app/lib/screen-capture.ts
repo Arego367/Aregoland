@@ -67,6 +67,29 @@ export function isScreenCaptureCancel(err: unknown): boolean {
   return err instanceof DOMException && err.name === 'NotAllowedError';
 }
 
+// ── 5060bb: the iPhone's small window while sharing ─────────────────────────
+
+/**
+ * What the iPhone app's picture-in-picture window shows while the person
+ * shares from another app (designer sheet Bildschirm-teilen-iPhone-Stopp-5060):
+ * the tile of the person speaking — name (already „Unbekannt" where the call
+ * hides it) and whether they speak. The window is drawn by the shell
+ * (PipWindow.swift), not by the page; the tile rides along with each picture
+ * request, so it needs no command of its own. Android's window shows the page
+ * itself (CallPipTile) and ignores this.
+ */
+export interface ScreenSharePipTile {
+  name: string;
+  speaking: boolean;
+}
+
+let pipTile: ScreenSharePipTile | null = null;
+
+/** The call screens set the speaker tile while their own share runs (null = none). */
+export function setScreenSharePipTile(tile: ScreenSharePipTile | null): void {
+  pipTile = tile ? { name: tile.name.slice(0, 80), speaking: tile.speaking } : null;
+}
+
 // ── 5059: the Android app's own capture ─────────────────────────────────────
 
 /** What the shell answers to `screen_capture_start` (ScreenCapture.kt). */
@@ -104,7 +127,7 @@ async function openNativeScreenCapture(): Promise<MediaStream> {
     async next(after) {
       let got: { n: number; jpegB64: string } | null;
       try {
-        got = await invokeNativePlugin<{ n: number; jpegB64: string } | null>('screen_capture_frame', { token: opened.token, after });
+        got = await invokeNativePlugin<{ n: number; jpegB64: string } | null>('screen_capture_frame', { token: opened.token, after, ...(pipTile ? { tile: pipTile } : {}) });
       } catch (err) {
         const text = String(err instanceof Error ? err.message : err);
         if (text.includes(NATIVE_ENDED)) {

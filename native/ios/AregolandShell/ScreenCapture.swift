@@ -257,6 +257,10 @@ final class ScreenCapture {
             self.waiter = nil
             w?.resume()
             self.readFrames(conn)
+            // 5060bb: the small window for when the person leaves the app (PipWindow.swift).
+            Task { @MainActor in
+                PipWindow.shared.start { ScreenCapture.shared.stopFromWindow() }
+            }
         }
     }
 
@@ -287,7 +291,9 @@ final class ScreenCapture {
 
     // MARK: frames, stop
 
-    func frame(token asked: String, after: Int64) async throws -> [String: Any]? {
+    /// [tile]: the speaker the page shows (5060bb) — handed on to the small window.
+    func frame(token asked: String, after: Int64, tile: PipWindow.Tile? = nil) async throws -> [String: Any]? {
+        if let tile { await MainActor.run { PipWindow.shared.update(tile) } }
         let deadline = Date().addingTimeInterval(Self.waitSeconds)
         while true {
             let (running, picture, n, why) = lock.withLock { (token, frame, frameNo, endReason) }
@@ -296,6 +302,11 @@ final class ScreenCapture {
             if Date() >= deadline { return nil }
             try? await Task.sleep(nanoseconds: 40_000_000)
         }
+    }
+
+    /// 5060bb: the small window's pause control ends the share (Aras Q953).
+    func stopFromWindow() {
+        queue.async { self.stopNow("pip pause") }
     }
 
     /// `screen_capture_stop` — only the running share's token ends it.
@@ -325,6 +336,7 @@ final class ScreenCapture {
         if let w = waiter { waiter = nil; w.resume(throwing: CommandError(Self.cancelled)) }
         NotifShared.clearScreenLink()
         if had { print("AregoScreen stop \(why ?? "by page")") }
+        if had { Task { @MainActor in PipWindow.shared.stop() } }
     }
 
     // MARK: helpers

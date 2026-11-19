@@ -128,7 +128,12 @@ final class IpcHandler: NSObject, WKScriptMessageHandlerWithReply {
         case "plugin:aregolandnative|screen_capture_start":
             return try await ScreenCapture.shared.start()
         case "plugin:aregolandnative|screen_capture_frame":
-            return try await ScreenCapture.shared.frame(token: try str(args, "token"), after: Int64(args["after"] as? Int ?? 0))
+            // 5060bb: the speaker tile for the small window rides along ({name, speaking}).
+            var tile: PipWindow.Tile? = nil
+            if let t = args["tile"] as? [String: Any], let name = t["name"] as? String {
+                tile = PipWindow.Tile(name: String(name.prefix(80)), speaking: t["speaking"] as? Bool ?? false)
+            }
+            return try await ScreenCapture.shared.frame(token: try str(args, "token"), after: Int64(args["after"] as? Int ?? 0), tile: tile)
         case "plugin:aregolandnative|screen_capture_stop":
             ScreenCapture.shared.stop(token: try str(args, "token"))
             return nil
