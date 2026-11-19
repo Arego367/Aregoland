@@ -42,12 +42,14 @@ const rules = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud,
 /**
  * Envelope form — mirrors `NEST_HANDOVER_VERSION` in `daemon/nest/nest-rotation.js`.
  * 4307g: v2 carries the Nest's byte key + token, never the account secret;
- * only a Nest that says `mat: 1` at `GET /nest/rotate` reads it. A Nest from
- * before still gets v1 — it holds the previous secret anyway, and wipes both
- * at its next start once updated (`daemon/nest/account-store.js`).
+ * only a Nest that says `mat: 1` at `GET /nest/rotate` reads it.
+ *
+ * 5123: v1 (`{ account_secret }`) is gone. `GET /nest/rotate` is unauthenticated
+ * and answered by whoever runs the Nest machine: a host that dropped `mat` got
+ * the ACCOUNT SECRET sealed to its own key. A Nest without `mat: 1` now gets
+ * nothing (`unsupported`, „Nest too old") — it updates itself or is re-paired.
  */
 const HANDOVER_VERSION = 2;
-const HANDOVER_VERSION_V1 = 1;
 const HANDOVER_TIMEOUT_MS = 15_000;
 /** A 401 from the same Nest triggers at most one silent hand-over in this window. */
 const SILENT_RETRY_MS = 10 * 60_000;
@@ -59,7 +61,7 @@ export type NestHandoverResult =
   | "current"
   /** No rotated secret here — nothing to hand over. */
   | "nothing"
-  /** A Nest from before 2949f — it has no door for this. */
+  /** A Nest from before 2949f — it has no door for this — or (5123) one that does not say `mat: 1`. */
   | "unsupported"
   /** The address does not answer as one of this account's storage devices. */
   | "not_own"
@@ -131,6 +133,9 @@ export async function handOverSecretToNest(url: string, ownRemoval = false): Pro
   const nestId = typeof info?.deviceId === "string" ? info.deviceId : "";
   const nestKey = info?.publicKeyJwk as JsonWebKey | undefined;
   if (!nestId || !nestKey) { because(info ? "no_nest_key" : "no_nest_key unreadable"); return "not_own"; }
+  // 5123: no v1 fallback — the account secret never leaves for an answer the
+  // Nest host can shape.
+  if (info?.mat !== 1) { because("no_mat"); return "unsupported"; }
   // 3005q: a Nest from before 3005q keeps a hand-over's stamp as sent, and a
   // device about to be removed could post its own secret stamped up to 10 min
   // ahead — then this device's real rotation looked older and was skipped (or
@@ -156,14 +161,11 @@ export async function handOverSecretToNest(url: string, ownRemoval = false): Pro
     return "not_own";
   }
 
-  const v2 = info?.mat === 1;
   const eudiHash = getEudiHash();
-  if (v2 && !eudiHash) return "nothing";
-  const version = v2 ? HANDOVER_VERSION : HANDOVER_VERSION_V1;
+  if (!eudiHash) return "nothing";
+  const version = HANDOVER_VERSION;
   const sealed = await encryptStringForRecipient(nestId, nestKey, JSON.stringify(
-    v2
-      ? { v: version, nest: nestId, ...(await nestMaterialWire(eudiHash as string, secret)), rotated_at: stamp }
-      : { v: version, nest: nestId, account_secret: secret, rotated_at: stamp },
+    { v: version, nest: nestId, ...(await nestMaterialWire(eudiHash, secret)), rotated_at: stamp },
   ));
   let sig: string;
   try {

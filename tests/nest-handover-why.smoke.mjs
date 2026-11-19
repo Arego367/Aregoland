@@ -17,6 +17,8 @@
 //   7. POST answers 403 refused                 → refused post=403 refused
 //   8. an error word that is no plain word is left out (the Nest's text never enters the line)
 //   9. POST 200 → handed, no reason
+//  11. 5123: a GET without `mat: 1` → unsupported no_mat, and NO POST (no v1
+//      with the account secret to a host-shaped answer)
 //  10. 5102f (#268, 18.11.): a second 401 within the 10 min says it skipped
 //      the quiet hand-over — before, that early return wrote no line at all
 //
@@ -136,6 +138,15 @@ async function lineFor(nest) {
   const handed = await handOverAfterUnauthorized(o);
   const line = diag.getProbeText("sync", "sync").split("\n").find((l) => l.includes("nest handover after 401")) ?? "";
   ok(handed === false && /result=skipped \(quiet hand-over tried within 10 min\)/.test(line), "10 a second 401 within 10 min says it skipped", line);
+}
+
+{
+  let posted = 0;
+  const { handed, line } = await lineFor({
+    get: () => json(200, { deviceId: nestId, publicKeyJwk: nestKeys.publicKeyJwk, rotatedAt: null }),
+    post: () => { posted++; return json(200, { ok: true }); },
+  });
+  ok(handed === false && posted === 0 && /result=unsupported no_mat\b/.test(line), "11 GET without mat → unsupported no_mat, nothing posted", line);
 }
 
 console.log(failed === 0 ? "\nALL PASS" : `\n${failed} failed`);

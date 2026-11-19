@@ -84,7 +84,7 @@ globalThis.fetch = async (input, init = {}) => {
   if (!nest) throw new TypeError("fetch failed (no such host)");
   if (url.pathname === "/nest/health") return json(200, { ok: true, sig: 1 });
   if (url.pathname === "/nest/rotate" && method === "GET") {
-    return json(200, { deviceId: nestId, publicKeyJwk: nestKeys.publicKeyJwk, rotatedAt: null });
+    return json(200, { deviceId: nestId, publicKeyJwk: nestKeys.publicKeyJwk, rotatedAt: null, mat: 1 });
   }
   if (url.pathname === "/nest/rotate" && method === "POST") {
     nest.posted = JSON.parse(init.body);
