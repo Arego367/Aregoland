@@ -79,7 +79,12 @@ pub fn answer(st: &Value, need: &Value) -> Value {
         "collate" => {
             // The vectors keep their sorted texts in printable ASCII; a rank
             // by code point stands in for anything else.
-            let list: Vec<String> = serde_json::from_str(&text(0)).unwrap();
+            // The list itself (`Ask::collation` sends it as JSON text, which
+            // the web parses into the array), or older callers' text of it.
+            let list: Vec<String> = match &args[0] {
+                Some(Value::Array(_)) => serde_json::from_value(args[0].clone().unwrap()).unwrap(),
+                _ => serde_json::from_str(&text(0)).unwrap(),
+            };
             let mut sorted = list.clone();
             sorted.sort();
             sorted.dedup();

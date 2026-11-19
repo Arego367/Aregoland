@@ -26,6 +26,12 @@ import { actsForFounder, isFounderDevice } from "@/app/lib/founder-acting";
 import { isSpaceDead } from "@/app/lib/space-death";
 import { tryOwnerAuth } from "@/app/lib/house-actions";
 import { initSpaceSubscription } from "@/app/lib/spaces-api";
+import { houseSyncValue, houseText } from "@/app/lib/core/house-core";
+
+// 4459d (N2): which house a failure note names and what the recheck hands the
+// anchor are the core's (`anchorRecheckPlan`/`anchorRecheckArgs` in
+// `core/src/cards/house/sync/small.rs`); the founder-device and acting
+// checks, the death book, the signing key and the anchor call stay here.
 
 /** The two steps that need the network and the device roles. Tests replace them. */
 export const anchorRecheckHooks = {
@@ -46,8 +52,10 @@ export function recheckSiblingAnchorFailures(): Promise<number> {
   running = (async () => {
     let asked = 0;
     const spaces = loadSpaces();
-    for (const note of loadSpaceAnchorFailures()) {
-      const space = spaces.find((s) => s.id === note.spaceId);
+    const notes = loadSpaceAnchorFailures();
+    const places = houseSyncValue<number[]>("anchorRecheckPlan", { notes: houseText(notes), spaces: houseText(spaces) });
+    for (const at of places) {
+      const space = at >= 0 ? spaces[at] : undefined;
       if (!space || isSpaceDead(space.id)) continue;
       const me = hausIdentity(space.id) ?? loadIdentity();
       if (!me || !anchorRecheckHooks.isFounderDevice(space, me)) continue;
@@ -55,10 +63,8 @@ export function recheckSiblingAnchorFailures(): Promise<number> {
       const auth = tryOwnerAuth(me);
       if (!auth) continue;
       asked++;
-      await anchorRecheckHooks.anchor(space.id, me.deviceId, auth, space.name, {
-        anchoredBefore: !!space.alId,
-        founderOf: space.founderId !== me.deviceId ? space.founderId : undefined,
-      }).catch(() => null);
+      const opts = houseSyncValue<{ anchoredBefore: boolean; founderOf?: string }>("anchorRecheckArgs", { space: houseText(space), me: houseText({ deviceId: me.deviceId }) });
+      await anchorRecheckHooks.anchor(space.id, me.deviceId, auth, space.name, opts).catch(() => null);
     }
     return asked;
   })().finally(() => { running = null; });

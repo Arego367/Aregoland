@@ -1,11 +1,13 @@
---- a/src/app/lib/space-list-show.ts
-+++ b/src/app/lib/space-list-show.ts
-@@ -82,7 +82,7 @@
-     const sp = read(spaceId);
-     if (!sp || !mayShowList(sp, me) || !listOwedTo(sp, peer)) { running.delete(key); return; }
-     void send(peer, sp);
--    if (i >= LIST_SHOW_RETRY_MS.length) { running.delete(key); return; }
-+    if (i >= 0) { running.delete(key); return; } // mutant 4012ad: shown once, as before
-     setTimer(() => rung(i + 1), LIST_SHOW_RETRY_MS[i]);
-   };
-   rung(0);
+diff --git a/core/src/cards/house/sync/small.rs b/core/src/cards/house/sync/small.rs
+--- a/core/src/cards/house/sync/small.rs
++++ b/core/src/cards/house/sync/small.rs
+@@ -298,7 +298,8 @@
+                 None => false,
+                 Some(s) => may_show(s, me.as_ref())? && owed(Some(s), peer.as_ref())?,
+             };
+-            rung_answer(send, i)
++            // mutant 4012ad: shown once, as before
++            rung_answer(send, f64::INFINITY)
+         }
+         "listGainedRung" => {
+             let (space, peer, me, ids, i) = (arg(m, "space")?, arg(m, "peer")?, arg(m, "me")?, arg(m, "ids")?, num(m, "i")?);

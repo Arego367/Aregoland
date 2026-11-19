@@ -1,10 +1,15 @@
---- a/src/app/lib/space-anchor-recheck.ts
-+++ b/src/app/lib/space-anchor-recheck.ts
-@@ -57,7 +57,6 @@
-       asked++;
-       await anchorRecheckHooks.anchor(space.id, me.deviceId, auth, space.name, {
-         anchoredBefore: !!space.alId,
--        founderOf: space.founderId !== me.deviceId ? space.founderId : undefined,
-       }).catch(() => null);
-     }
-     return asked;
+diff --git a/core/src/cards/house/sync/small.rs b/core/src/cards/house/sync/small.rs
+--- a/core/src/cards/house/sync/small.rs
++++ b/core/src/cards/house/sync/small.rs
+@@ -267,9 +267,8 @@
+     let founder = dot(space, "founderId")?;
+     let mut o = jsx::Lit::new();
+     o.set("anchoredBefore", Some(Jv::Bool(truthy(dot(space, "alId")?.as_ref()))));
+-    if !same(founder.as_ref(), dot(me, "deviceId")?.as_ref()) {
+-        o.set("founderOf", founder);
+-    }
++    // mutant 3505s: founderOf dropped
++    let _ = founder;
+     Ok(o.done())
+ }
+ 

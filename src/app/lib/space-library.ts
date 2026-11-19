@@ -41,6 +41,12 @@ import {
   type SpaceIndexDownloadRecord,
 } from "@/app/lib/space-cloud-index-sync";
 import { listVaultEntries, vaultKey } from "@/app/lib/space-download-vault";
+import { houseSync, houseSyncValue, houseText } from "@/app/lib/core/house-core";
+
+// 4459d (N2): when an entitlement ran out, how the shelf is built and sorted
+// and how often the house list may sweep are the core's
+// (`core/src/cards/house/sync/small.rs`); this file gathers the rows from
+// the stores and asks the houses.
 
 /** Ein Regal-Platz: ein Inhalt, den mein Konto öffnen darf. */
 export interface LibraryItem {
@@ -59,12 +65,6 @@ export interface LibraryItem {
   expiresAt: string | null;
   /** Die Berechtigung ist abgelaufen — sie öffnet nichts mehr. */
   expired: boolean;
-}
-
-function isExpired(expiresAt: string | null, now: number): boolean {
-  if (!expiresAt) return false;            // unbefristet ist der Regelfall
-  const until = Date.parse(expiresAt);
-  return Number.isFinite(until) && until < now;
 }
 
 /**
@@ -101,26 +101,20 @@ export async function listLibraryItems(opts?: { now?: number }): Promise<Library
     /* kein IndexedDB (SSR/Test) → nichts liegt hier, das ist die ehrliche Antwort */
   }
 
-  const items: LibraryItem[] = [];
+  // The rows as the stores hold them; the core builds and sorts the shelf.
+  const rows: unknown[] = [];
   for (const space of spaces) {
     for (const ent of listHeldEntitlements(space.id)) {
-      const entry = readSpaceRecord<SpaceIndexDownloadRecord>('download', ent.entry_id) ?? null;
-      items.push({
+      rows.push({
         spaceId: space.id,
-        spaceName: space.name ?? '',
-        entryId: ent.entry_id,
-        // Ein Datensatz, der inzwischen auf `open` steht, gehört nicht ins Regal:
-        // die Bibliothek ist die Sammlung der GEBUNDENEN Inhalte. Er wird dann
-        // wie ein noch unbekannter behandelt, statt hier als offener aufzutauchen.
-        entry: entry && entry.access === 'bound' ? entry : null,
+        name: space.name,
+        ent,
+        record: readSpaceRecord<SpaceIndexDownloadRecord>('download', ent.entry_id) ?? null,
         onDevice: onDevice.has(vaultKey(space.id, ent.entry_id)),
-        grantedAt: ent.granted_at,
-        expiresAt: ent.expires_at,
-        expired: isExpired(ent.expires_at, now),
       });
     }
   }
-  return items.sort((a, b) => (b.grantedAt ?? '').localeCompare(a.grantedAt ?? ''));
+  return houseSyncValue<LibraryItem[]>("libraryItems", { rows: houseText(rows), now: houseText(now) });
 }
 
 /**
@@ -143,9 +137,8 @@ export function refreshLibrary(): number {
   return asked;
 }
 
+/** Höchstens alle fünf Minuten (der Kern, `librarySweepDue`) — die Haus-Liste geht oft auf. */
 let lastSweepAt = 0;
-/** Höchstens alle fünf Minuten — die Haus-Liste geht oft auf. */
-const SWEEP_THROTTLE_MS = 5 * 60_000;
 
 /**
  * Dasselbe, aber gedrosselt — für die HAUS-LISTE, die weit häufiger aufgeht als
@@ -167,7 +160,7 @@ const SWEEP_THROTTLE_MS = 5 * 60_000;
  */
 export function refreshLibraryThrottled(): boolean {
   const now = Date.now();
-  if (now - lastSweepAt < SWEEP_THROTTLE_MS) return false;
+  if (!houseSync<boolean>("librarySweepDue", { now: houseText(now), last: houseText(lastSweepAt) })) return false;
   refreshLibrary();
   return true;
 }

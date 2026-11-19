@@ -19,12 +19,18 @@
  * itself once the sender's sync carries the entries, when this device has
  * lost the list right, or after the last rung. One run per house and sender.
  */
-import { filterChannelsForRecipient, filterRoomsForRecipient, spaceSyncSenderAuthority, spaceSyncSenderMay, SPACES_KEY } from "@/app/lib/spaces-domain";
-import { listGained, listIdsOf } from "@/app/lib/space-list-known-by";
+import { SPACES_KEY } from "@/app/lib/spaces-domain";
 import { readLocal } from "@/app/lib/local-store";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
+import { houseSync, houseSyncValue, houseText } from "@/app/lib/core/house-core";
 
-/** The pauses between the showings (the first one goes at once). */
+// 4459d (N2): the rules — what a sender lacks, each rung of the two ladders,
+// who is shown a gain, the ladder's pauses — run in the core
+// (`core/src/cards/house/sync/small.rs`); this file keeps the runs, the
+// timers and the sending.
+
+/** The pauses between the showings (the first one goes at once) — the core's
+ *  table (`listShowRetry`), held equal by the vectors `house-small-rules.json`. */
 export const LIST_SHOW_RETRY_MS = [15_000, 45_000, 120_000, 300_000] as const;
 
 type Send = (to: string, space: any) => unknown;
@@ -43,23 +49,11 @@ function storedSpace(spaceId: string): any {
 
 /** Does `peer` lack an entry it may see, judged by what it has shown this device? */
 export function listOwedTo(space: any, peer: string): boolean {
-  if (!space || !peer) return false;
-  const visible = listIdsOf(
-    filterChannelsForRecipient(space.channels ?? [], peer, space.members ?? []),
-    filterRoomsForRecipient(space.rooms ?? space.subrooms ?? [], peer, space.members ?? [], space.founderId),
-  );
-  const shown = new Set<string>(Array.isArray(space.listKnownBy?.[peer]) ? space.listKnownBy[peer] : []);
-  return listGained(shown, visible);
+  return houseSync<boolean>("listOwedTo", { space: houseText(space), peer: houseText(peer) });
 }
 
-/** May this device show chats and rooms at all (judged as the others judge it: by role)? */
-function mayShowList(space: any, me: string): boolean {
-  const mine = spaceSyncSenderAuthority({
-    members: space.members, customRoles: space.customRoles, founderId: space.founderId,
-    senderDeviceId: me, myDeviceId: undefined,
-  });
-  return spaceSyncSenderMay(mine, "channels") || spaceSyncSenderMay(mine, "rooms");
-}
+/** One rung of a ladder (the core): send now, and the pause before the next (`null` = the end). */
+interface Rung { send: boolean; next: number | null }
 
 /**
  * Show `peer` what it lacks of house `spaceId`, again on the ladder until its
@@ -80,10 +74,11 @@ export function showListToSender(
   running.add(key);
   const rung = (i: number) => {
     const sp = read(spaceId);
-    if (!sp || !mayShowList(sp, me) || !listOwedTo(sp, peer)) { running.delete(key); return; }
+    const r = houseSync<Rung>("listShowRung", { space: houseText(sp), peer: houseText(peer), me: houseText(me), i: houseText(i) });
+    if (!r.send) { running.delete(key); return; }
     void send(peer, sp);
-    if (i >= LIST_SHOW_RETRY_MS.length) { running.delete(key); return; }
-    setTimer(() => rung(i + 1), LIST_SHOW_RETRY_MS[i]);
+    if (r.next === null) { running.delete(key); return; }
+    setTimer(() => rung(i + 1), r.next);
   };
   rung(0);
 }
@@ -120,7 +115,7 @@ const gainedRuns = new Map<string, Set<string>>();
 
 /** The ids `after` holds that `before` did not. */
 export function gainedIdsOf(before: ReadonlySet<string>, after: ReadonlySet<string>): string[] {
-  return [...after].filter((id) => !before.has(id));
+  return houseSyncValue<string[]>("gainedIdsOf", { before: houseText([...before]), after: houseText([...after]) });
 }
 
 export function showGainedList(
@@ -129,15 +124,13 @@ export function showGainedList(
   gained: Iterable<string>,
   opts: { send?: Send; setTimer?: Timer; read?: (id: string) => any } = {},
 ): void {
-  const ids = [...gained].filter((x) => typeof x === "string" && x);
+  const ids = houseSyncValue<string[]>("gainedClean", { gained: houseText([...gained]) });
   if (!spaceId || !me || ids.length === 0) return;
   const send = opts.send ?? ((to: string, sp: any) => sendSpaceSyncTo(to, sp));
   const setTimer = opts.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
   const read = opts.read ?? storedSpace;
   const start = read(spaceId);
-  for (const m of start?.members ?? []) {
-    const peer = m?.deviceId;
-    if (typeof peer !== "string" || !peer || peer === me) continue;
+  for (const peer of houseSyncValue<string[]>("gainedPeers", { space: houseText(start), me: houseText(me) })) {
     const key = `${spaceId}|${peer}`;
     const going = gainedRuns.get(key);
     if (going) { for (const id of ids) going.add(id); continue; }
@@ -145,25 +138,12 @@ export function showGainedList(
     gainedRuns.set(key, mine);
     const rung = (i: number) => {
       const sp = read(spaceId);
-      if (!sp || !mayShowList(sp, me) || !findMember(sp, peer) || !seesAny(sp, peer, mine)) { gainedRuns.delete(key); return; }
+      const r = houseSync<Rung>("listGainedRung", { space: houseText(sp), peer: houseText(peer), me: houseText(me), ids: houseText([...mine]), i: houseText(i) });
+      if (!r.send) { gainedRuns.delete(key); return; }
       void send(peer, sp);
-      if (i >= LIST_SHOW_RETRY_MS.length) { gainedRuns.delete(key); return; }
-      setTimer(() => rung(i + 1), LIST_SHOW_RETRY_MS[i]);
+      if (r.next === null) { gainedRuns.delete(key); return; }
+      setTimer(() => rung(i + 1), r.next);
     };
     rung(0);
   }
-}
-
-function findMember(space: any, peer: string): boolean {
-  return Array.isArray(space?.members) && space.members.some((m: any) => m?.deviceId === peer);
-}
-
-/** Does this house still hold one of `ids` for `peer` to see? */
-function seesAny(space: any, peer: string, ids: ReadonlySet<string>): boolean {
-  const visible = listIdsOf(
-    filterChannelsForRecipient(space.channels ?? [], peer, space.members ?? []),
-    filterRoomsForRecipient(space.rooms ?? space.subrooms ?? [], peer, space.members ?? [], space.founderId),
-  );
-  for (const id of ids) if (visible.has(id)) return true;
-  return false;
 }

@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/house/sync/small.rs b/core/src/cards/house/sync/small.rs
+--- a/core/src/cards/house/sync/small.rs
++++ b/core/src/cards/house/sync/small.rs
+@@ -100,7 +100,8 @@
+ /// The answer of one rung: send now, and the pause before the next one
+ /// (`null` = the ladder ends here).
+ fn rung_answer(send: bool, i: f64) -> Value {
+-    let next = if !send || i >= LIST_SHOW_RETRY_MS.len() as f64 || i < 0.0 || i.fract() != 0.0 { None } else { Some(LIST_SHOW_RETRY_MS[i as usize]) };
++    // mutant 4459d: the ladder ends one rung early
++    let next = if !send || i >= LIST_SHOW_RETRY_MS.len() as f64 - 1.0 || i < 0.0 || i.fract() != 0.0 { None } else { Some(LIST_SHOW_RETRY_MS[i as usize]) };
+     serde_json::json!({ "send": send, "next": next.map(crate::jsv::jv::num_value) })
+ }
+ 

@@ -290,16 +290,12 @@ src/app/lib/signal/signal-store.ts	GLUE	0	platform: identity store IndexedDB (re
 src/app/lib/signal/wake-chat-tag.ts	MIXED	20	to move: merge wake chats (cap 4), coverage rule
 src/app/lib/signaling-line-state.ts	GLUE	0	platform: tab line state
 src/app/lib/socket-census.ts	TEST	0	test mode: diagnostics
-src/app/lib/space-anchor-recheck.ts	MIXED	10	to move: which founder spaces to recheck
 src/app/lib/space-cloud-folder-key.ts	GLUE	0	platform: crypto wrap
 src/app/lib/space-download-stream-protocol.ts	GLUE	0	platform: SW protocol constants
-src/app/lib/space-library.ts	MIXED	20	to move: entitlement expiry, sweep throttle
 src/app/lib/space-list-diag.ts	TEST	0	test mode: diagnostics
-src/app/lib/space-list-show.ts	MIXED	40	to move: list-owed rule, retry schedule
 src/app/lib/space-sync-answer.ts	GLUE	0	platform: answer via buildSyncPayload
 src/app/lib/space-sync-send.ts	GLUE	0	platform: send
 src/app/lib/space-tiles.ts	GLUE	0	platform: key
-src/app/lib/space-truth.ts	MIXED	40	to move: trust house standing only from server
 src/app/lib/space-wishes-node.ts	GLUE	0	platform: seal/post to node
 src/app/lib/space-wishes-notify.ts	GLUE	0	platform: in-app notice
 src/app/lib/spaces-events.ts	GLUE	0	platform: events

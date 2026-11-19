@@ -16,6 +16,9 @@
 //!   and which channels and rooms a received sync may delete here.
 //! * `roster` — the reward ledgers, the roster merge with its removal
 //!   tombstones.
+//! * `small` — the house's small rules beside the sync (4459d): the list
+//!   showing's ladder, the standing from the server, the library's expiry,
+//!   shelf and sweep, the anchor recheck's plan.
 //!
 //! Every op is a question: the sync's rules write nothing themselves, the
 //! web stores what they answer. An op's name is the web function's; its
@@ -30,6 +33,7 @@ pub mod merges;
 pub mod payload;
 pub mod roster;
 pub mod rooms;
+pub mod small;
 
 use serde_json::Value;
 
@@ -67,7 +71,10 @@ pub fn query(cx: &Context, op: &str, m: &mut Members) -> R<Value> {
                     Some(r) => r,
                     None => match rooms::run(op, m) {
                         Some(r) => r,
-                        None => return Err(super::unknown("sync", op)),
+                        None => match small::run(&mut ask, op, m) {
+                            Some(r) => r,
+                            None => return Err(super::unknown("sync", op)),
+                        },
                     },
                 },
             },

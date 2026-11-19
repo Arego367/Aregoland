@@ -1,11 +1,13 @@
---- a/src/app/lib/space-list-show.ts
-+++ b/src/app/lib/space-list-show.ts
-@@ -147,7 +147,7 @@
-       const sp = read(spaceId);
-       if (!sp || !mayShowList(sp, me) || !findMember(sp, peer) || !seesAny(sp, peer, mine)) { gainedRuns.delete(key); return; }
-       void send(peer, sp);
--      if (i >= LIST_SHOW_RETRY_MS.length) { gainedRuns.delete(key); return; }
-+      if (i >= 0) { gainedRuns.delete(key); return; } // mutant 4012an: shown once, as before
-       setTimer(() => rung(i + 1), LIST_SHOW_RETRY_MS[i]);
-     };
-     rung(0);
+diff --git a/core/src/cards/house/sync/small.rs b/core/src/cards/house/sync/small.rs
+--- a/core/src/cards/house/sync/small.rs
++++ b/core/src/cards/house/sync/small.rs
+@@ -313,7 +313,8 @@
+                     }
+                 }
+             };
+-            rung_answer(send, i)
++            // mutant 4012an: shown once, as before
++            rung_answer(send, f64::INFINITY)
+         }
+         "gainedIdsOf" => {
+             // `[...after].filter((id) => !before.has(id))`, the sets as lists.

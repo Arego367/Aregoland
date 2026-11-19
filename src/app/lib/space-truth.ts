@@ -46,6 +46,7 @@
 import { hausSessionToken } from '@/app/lib/identities/haus-identity';
 
 import { signalingBaseUrl } from "@/app/lib/signal/base-url";
+import { houseSync, houseSyncValue, houseText } from "@/app/lib/core/house-core";
 
 /**
  * The signaling server's HTTP origin — the same one the other house reads use
@@ -70,35 +71,26 @@ export type SpaceStanding =
 
 /**
  * Fragt den Server nach dem Stand eines Hauses. Wirft nie; jeder Fehlschlag ist
- * `unknown`, nie `gone`.
+ * `unknown`, nie `gone`. 4459d: wann gefragt wird und was die Antwort sagt,
+ * entscheidet der Kern (`standingAsk`/`standingOf` in
+ * `core/src/cards/house/sync/small.rs`); hier bleiben Sitzungs-Token und Abruf.
  */
 export async function askSpaceStanding(spaceId: string): Promise<SpaceStanding> {
   try {
-    if (!spaceId) return { status: 'unknown' };
-    // Ohne Sitzung gar nicht erst fragen: die Antwort wäre 401, und die ist
-    // `unknown` — aber so steht der Grund im Code statt in einer Statuszahl.
-    const token = hausSessionToken(spaceId) /* 3301 (H1) */;
-    if (!token) return { status: 'unknown' };
+    // Ohne Haus oder ohne Sitzung gar nicht erst fragen: die Antwort wäre 401,
+    // und die ist `unknown` — so steht der Grund im Code statt in einer Statuszahl.
+    const token = spaceId ? hausSessionToken(spaceId) /* 3301 (H1) */ : null;
+    if (!houseSync<boolean>("standingAsk", { spaceId: houseText(spaceId), hasToken: houseText(!!token) })) return { status: 'unknown' };
     const r = await fetch(`${serverBase()}/spaces/${encodeURIComponent(spaceId)}/subscription`, {
-      headers: { 'x-session-token': token },
+      headers: { 'x-session-token': token as string },
     });
-    if (r.status === 404) {
-      // `gone` only on the server's own JSON answer (`{error:'not_found'}`).
-      // Any other 404 (a static host, a proxy page) is no statement.
-      const body: unknown = await r.json().catch(() => null);
-      const err = body && typeof body === 'object' ? (body as { error?: unknown }).error : undefined;
-      return err === 'not_found' ? { status: 'gone' } : { status: 'unknown' };
-    }
-    if (!r.ok) return { status: 'unknown' };
-    const data = await r.json();
-    if (!data || typeof data !== 'object') return { status: 'unknown' };
-    const fg = (data as { founder_gone_at?: unknown }).founder_gone_at;
-    const ge = (data as { grace_ends_at?: unknown }).grace_ends_at;
-    return {
-      status: 'alive',
-      founderGoneAt: typeof fg === 'string' && fg ? fg : null,
-      graceEndsAt: typeof ge === 'string' && ge ? ge : null,
-    };
+    // The platform's own JSON reader; a body it cannot read is told as such.
+    let body: unknown;
+    let readable = true;
+    try { body = await r.json(); } catch { readable = false; }
+    return houseSyncValue<SpaceStanding>("standingOf", {
+      status: houseText(r.status), ok: houseText(r.ok), readable: houseText(readable), body: houseText(body),
+    });
   } catch {
     return { status: 'unknown' };
   }
