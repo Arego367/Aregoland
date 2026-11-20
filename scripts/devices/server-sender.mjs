@@ -9,8 +9,8 @@
 // src/app/lib/testmode/script-roles.ts); its page runs no test round but the
 // contacts scenario, and is only online while this script runs.
 //
-//   node scripts/devices/server-sender.mjs setup
-//       first time: a new test account in the role, waits (up to 15 min) until
+//   node scripts/devices/server-sender.mjs setup [--to <kind's AL-ID>]
+//       first time (or after a kind rebuild, then with --to): a new test account in the role, waits (up to 15 min) until
 //       kind is its contact; prints kind's chat name (= toA) and its own (= toB).
 //   node scripts/devices/server-sender.mjs status
 //       role, chat names, whether kind is a contact.
@@ -43,6 +43,9 @@
 //       the --absent names (nor the listed ones) in any other chat. Exit 0 =
 //       green, 1 = red (the line says why), 2 = could not run.
 //
+// --to <AL-ID>: the chat to use (kind's AL-ID). Required as soon as this
+// account has more than one chat — every kind rebuild leaves the former kind
+// account here (3529aa); `status` lists them.
 // Options for every command: --profile <dir> (default ~/skript-sender-profile,
 // the account's keys live there — keep it), --base <url> (default dev),
 // --shots <dir> (screenshots on red, default ./server-sender-shots).
@@ -447,33 +450,50 @@ async function main() {
         }
       }
       say(`role ${ROLE} held; own name toB=${await ownName(page)}`);
+      // 3529aa: after a kind rebuild the former kind accounts stand here already —
+      // with --to <new kind's AL-ID> setup waits for THAT contact, not for any.
+      const want = opt('to', null);
+      let names = [];
       while (Date.now() < end) {
-        if (await toMenschen(page, 30_000)) break;
+        if (await toMenschen(page, 30_000)) {
+          names = await chatNames(page);
+          if (!want || names.includes(want)) break;
+        }
         await page.waitForTimeout(5000);
       }
-      const names = await chatNames(page);
+      if (want && !names.includes(want)) return fail(page, `${want} did not become a contact within 15 min (chats: ${names.join(', ') || 'none'}; is kind's test loop running?)`);
       if (!names.length) return fail(page, 'kind did not become a contact within 15 min (is kind\'s test loop running on the Galaxy?)');
-      say(`contact: ${names.join(', ')} — toA=${names[0]} toB=${await ownName(page)}`);
+      const toA = want ?? (names.length === 1 ? names[0] : null);
+      say(`contact: ${names.join(', ')} — ${toA ? `toA=${toA}` : 'more than one chat: name the current kind with --to <AL-ID> (setup and every command)'} toB=${await ownName(page)}`);
       return;
     }
     if (!(await heldRole(page))) return fail(page, `this profile holds no role — run "setup" first`, 2);
     if (!(await toMenschen(page))) return fail(page, 'the Menschen list with a chat did not come up', 2);
     const names = await chatNames(page);
     if (cmd === 'status') {
-      say(`role ${await heldRole(page)}; own name toB=${await ownName(page)}; chats: ${names.join(', ') || '(none)'} (toA=${names[0] ?? '?'})`);
+      say(`role ${await heldRole(page)}; own name toB=${await ownName(page)}; chats: ${names.join(', ') || '(none)'}`
+        + (names.length > 1 ? ' — more than one: name kind\'s AL-ID with --to <AL-ID> on every command' : ` (toA=${names[0] ?? '?'})`));
       return;
     }
+    // 3529aa: every rebuild of the kind world leaves the former kind account as
+    // a contact here, and the list sorts a new contact without messages BELOW
+    // an old one. The first row was then a former kind account: P137's text
+    // went there, so A never got a wake for it. With more than one chat the
+    // target is named, never guessed.
+    const to = opt('to', null) ?? (names.length === 1 ? names[0] : null);
+    if (!to) return fail(page, `this account has ${names.length} chats (${names.join(', ')}) — name kind's AL-ID with --to <AL-ID> (A's Profil, or the AL-ID the kind world rebuild printed)`, 2);
+    if (!names.includes(to)) return fail(page, `no chat with ${to} here (chats: ${names.join(', ') || 'none'}) — pair it with "setup" first`, 2);
     if (cmd === 'send') {
       const file = args[1];
       if (!file || file.startsWith('--')) return fail(page, 'send wants a file name, e.g. kz98a123456.jpg', 2);
       const mb = Number(opt('mb', '6'));
       const stay = Number(opt('stay', '360'));
-      await openChat(page, opt('to', null));
+      await openChat(page, to);
       const buffer = await noiseJpeg(page, mb);
       const sent = Date.now();
       await page.locator('input[type="file"][multiple]').first().setInputFiles({ name: file, mimeType: 'image/jpeg', buffer });
       say(`sent=${sent}`);
-      say(`  ${file} (${(buffer.length / 1048576).toFixed(1)} MB) handed to the chat with ${names[0]}; staying online ${stay} s so the Galaxy can fetch it`);
+      say(`  ${file} (${(buffer.length / 1048576).toFixed(1)} MB) handed to the chat with ${to}; staying online ${stay} s so the Galaxy can fetch it`);
       const until = Date.now() + stay * 1000;
       while (Date.now() < until) await page.waitForTimeout(5000);
       // 3522ct: no wake line is an answer too — B reached A over a line that stood.
@@ -485,13 +505,13 @@ async function main() {
       const words = args[1];
       if (!words || words.startsWith('--')) return fail(page, 'text wants the words, e.g. kz137a123456', 2);
       const stay = Number(opt('stay', '360'));
-      await openChat(page, opt('to', null));
+      await openChat(page, to);
       const box = page.getByPlaceholder('Nachricht…').first();
       await box.fill(words);
       const sent = Date.now();
       await page.getByRole('button', { name: 'Senden', exact: true }).first().click();
       say(`sent=${sent}`);
-      say(`  „${words}" sent in the chat with ${names[0]}; staying online ${stay} s`);
+      say(`  „${words}" sent in the chat with ${to}; staying online ${stay} s`);
       await stayOnline(page, stay);
       say(wakeLines ? `  [B] ${wakeLines} wake-up line(s) above` : '  [B] sent no wake-up — it reached the device over a line that stood (the app was not ended)');
       say('done');
@@ -509,7 +529,7 @@ async function main() {
       if (!group || group.startsWith('--')) return fail(page, 'moment wants a group name, e.g. Video3892', 2);
       const mb = Number(opt('mb', '50'));
       const stay = Number(opt('stay', '600'));
-      page = await ensureMomentGroup(page, group, names[0]);
+      page = await ensureMomentGroup(page, group, to);
       await page.getByRole('button', { name: 'Moment teilen' }).first().click();
       const sheet = page.getByRole('dialog', { name: new RegExp(`Moment an .* teilen`) });
       await sheet.waitFor({ timeout: 30_000 });
@@ -522,7 +542,7 @@ async function main() {
       await sheet.waitFor({ state: 'hidden', timeout: 300_000 });
       const sent = Date.now();
       say(`sent=${sent}`);
-      say(`  ${file} (${(picked.bytes / 1048576).toFixed(1)} MB) shared as a moment in ${group} with ${names[0]}; staying online ${stay} s`);
+      say(`  ${file} (${(picked.bytes / 1048576).toFixed(1)} MB) shared as a moment in ${group} with ${to}; staying online ${stay} s`);
       await stayOnline(page, stay);
       say(wakeLines ? `  [B] ${wakeLines} wake-up line(s) above` : '  [B] sent no wake-up');
       say('done — the author\'s app is closed now');
@@ -533,7 +553,7 @@ async function main() {
       if (!want.length || args[1].startsWith('--')) return fail(page, 'read wants the names, e.g. kz99a1.jpg,kz99b1.jpg', 2);
       const absent = (opt('absent', '') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
       const waitS = Number(opt('wait', '300'));
-      await openChat(page, opt('to', null));
+      await openChat(page, to);
       const end = Date.now() + waitS * 1000;
       let hits = [];
       while (Date.now() < end) {
@@ -551,7 +571,7 @@ async function main() {
       if (order !== want.join(',')) return fail(page, `order ${order}, wanted ${want.join(',')}`);
       say(`each once, in order: ${want.join(', ')}`);
       // none of them in any other chat of this account
-      const others = names.slice(1);
+      const others = names.filter((n) => n !== to);
       for (const other of others) {
         await toMenschen(page);
         await openChat(page, other);
@@ -560,7 +580,7 @@ async function main() {
       }
       if (absent.length) {
         await toMenschen(page);
-        await openChat(page, opt('to', null));
+        await openChat(page, to);
         const there = await messagesNaming(page, absent);
         if (there.length) return fail(page, `shows here although it should not: ${[...new Set(there.map((h) => h.name))].join(', ')}`);
       }

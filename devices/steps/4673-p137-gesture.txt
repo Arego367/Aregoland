@@ -19,7 +19,7 @@ on {a}
 logcat-watch
 mark-at {sent}
 # a wake held in the sender's pause series comes within 5 min (1924, 3522am)
-# 4114w: a TEXT from the sender (`server-sender.mjs text <msg>`) - one notice
+# 4114w: a TEXT from the sender (`server-sender.mjs text <msg> --to <kind's AL-ID>`) - one notice
 # „Neue Nachricht" (or, enriched, holding the words). A picture brought „Neue
 # Datei" and a „Neue Nachricht" beside it; the emulator bundled them, the tap
 # hit the bundle and the app opened without any notice's target.
