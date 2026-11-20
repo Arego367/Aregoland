@@ -253,6 +253,11 @@ if [[ "${build_linux}" == true ]]; then
     # pipefail turns that into a fail although WebRTC is there (run 11424, 3461ds).
     strings -n 6 "${wk}" | grep webrtcbin >/dev/null \
       || fail "$(basename "$img"): die WebKit-Fassung im AppImage hat kein WebRTC (Cache von linux-webkit/build-webkit.sh fehlt?)"
+    # 5133: without our pad-1.24 patch no call audio leaves the Linux app
+    # (GStreamer 1.24's webrtcbin, desktop/linux-webkit/build-webkit.sh) — its
+    # placeholder name is compiled into the library.
+    strings -n 6 "${wk}" | grep X-AREGOLAND-NO-MATCH >/dev/null \
+      || fail "$(basename "$img"): die WebKit-Fassung im AppImage hat unseren Patch pad-1.24 nicht (ohne ihn verlässt kein Anruf-Ton die Linux-App; Cache von linux-webkit/build-webkit.sh zu alt?)"
     for plugin in webrtc nice dtls srtp sctp; do
       [[ -f "${root}/usr/lib/gstreamer-1.0/libgst${plugin}.so" ]] \
         || fail "$(basename "$img"): GStreamer-Baustein ${plugin} fehlt im AppImage"
