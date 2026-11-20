@@ -26,7 +26,7 @@ import {
 import AppMenu, { AppMenuDotsButton, type AppMenuAction } from './AppMenu';
 import {
   ArrowLeft, Bookmark, Cloud, ExternalLink, Folder, FileText,
-  Settings, Pencil, Trash2, Download,
+  Pencil, Trash2, Download,
   FolderInput, ChevronRight, Loader2, X, Clock, Send, Filter,
   LayoutGrid, List as ListIcon, Video as VideoIcon,
   Undo2, History,
@@ -583,14 +583,6 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       setBusy(null);
     }
   }, [createName, signingKey, owner, currentParentId, reload, t]);
-
-  const handleUploadClick = useCallback(() => {
-    if (!currentParentId) {
-      setError(t('cloud.uploadNeedsFolder'));
-      return;
-    }
-    fileInputRef.current?.click();
-  }, [currentParentId, t]);
 
   // 1224c: Lesezeichen-Modus pro Top-Ordner umschalten + Lesezeichen-Datei anlegen.
   const handleToggleBookmarkMode = useCallback(async (folderId: string, enabled: boolean) => {
@@ -1263,10 +1255,14 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         bookmarkMode={topBookmarkMode}
         onBack={() => setAddView(false)}
         onAddNest={() => openSub(() => setNestView('pair'))}
-        onConnectOwnCloud={() => setWalletOpen(true)}
+        // 5121ad: the sheet stands in the Wolke level, which a narrow window
+        // does not draw while this page is open — close the page first.
+        onConnectOwnCloud={() => { setAddView(false); setWalletOpen(true); }}
         onConnectDevice={() => openSub(() => { setDevicesConnect(true); setNestView('home'); })}
         onNewFolder={() => { setAddView(false); setCreateName(''); setCreateDialogOpen(true); }}
-        onUpload={() => { handleUploadClick(); setAddView(false); }}
+        // 5121ad: the page picks the file itself (the Wolke's own input is not
+        // drawn on a narrow window while this page is open).
+        onUploadFile={(e) => { void handleFileSelected(e); setAddView(false); }}
         onAddBookmark={() => { setAddView(false); handleOpenBookmarkDialog(); }}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}

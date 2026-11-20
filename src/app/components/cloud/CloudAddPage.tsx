@@ -45,7 +45,8 @@ export interface CloudAddPageProps extends HeaderProps {
   onConnectOwnCloud: () => void;
   onConnectDevice: () => void;
   onNewFolder: () => void;
-  onUpload: () => void;
+  /** „Datei hochladen": the file this page's own picker gave (5121ad — the Wolke's input is not drawn on a narrow window meanwhile). */
+  onUploadFile: (e: ChangeEvent<HTMLInputElement>) => void;
   onAddBookmark: () => void;
 }
 
@@ -56,11 +57,12 @@ function RowIcon({ icon: Icon, tone }: { icon: LucideIcon; tone: string }) {
 
 export default function CloudAddPage({
   onBack, atRoot, hasNest, bookmarkMode,
-  onAddNest, onConnectOwnCloud, onConnectDevice, onNewFolder, onUpload, onAddBookmark,
+  onAddNest, onConnectOwnCloud, onConnectDevice, onNewFolder, onUploadFile, onAddBookmark,
   ...header
 }: CloudAddPageProps) {
   const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const uploadRef = useRef<HTMLInputElement | null>(null);
   const [putting, setPutting] = useState(false);
   const [putFailed, setPutFailed] = useState<string[]>([]);
 
@@ -122,7 +124,7 @@ export default function CloudAddPage({
               <ListRow
                 icon={<RowIcon icon={Upload} tone="text-icon-violet" />}
                 label={t("cloud.uploadFile")}
-                onClick={onUpload}
+                onClick={() => uploadRef.current?.click()}
               />
             ))}
             {atRoot && hasNest && (
@@ -142,6 +144,16 @@ export default function CloudAddPage({
               </NoticeBox>
             )}
           </LiveRegion>
+          {!atRoot && !bookmarkMode && (
+            <input
+              ref={uploadRef}
+              type="file"
+              className="hidden"
+              onChange={onUploadFile}
+              aria-hidden="true"
+              tabIndex={-1}
+            />
+          )}
           {atRoot && hasNest && (
             <input
               ref={inputRef}
