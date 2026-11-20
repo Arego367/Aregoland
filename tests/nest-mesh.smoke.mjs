@@ -67,6 +67,18 @@ const PHONE = await deriveDeviceIdFromJwk(phoneId_.publicKeyJwk);
   ok(j.take(JSON.stringify({ __dsc: 'c', i: 1, n: 3, d: 'x' })).drop, '[core] another total for the same frame is dropped');
   ok(j.take('plain').whole === 'plain', '[core] a plain frame passes as it is');
 }
+{
+  // 5126: all open frames of one link together hold at most maxChars.
+  const j = createPieceJoiner({ maxChars: 100 });
+  const piece = (id, i, n, d) => JSON.stringify({ __dsc: id, i, n, d });
+  ok(j.take(piece('a', 0, 3, 'x'.repeat(40))).wait && j.take(piece('b', 0, 3, 'y'.repeat(40))).wait, '[core] 5126: pieces under the cap wait');
+  ok(j.heldChars() === 80, '[core] 5126: …and are counted');
+  ok(j.take(piece('b', 1, 3, 'y'.repeat(40))).drop, '[core] 5126: a piece past the cap drops its frame');
+  ok(j.heldChars() === 40 && j.openCount() === 1, '[core] 5126: …and frees what that frame held');
+  j.take(piece('a', 1, 3, 'x'.repeat(30)));
+  const r = j.take(piece('a', 2, 3, 'x'.repeat(30)));
+  ok(r.whole === 'x'.repeat(100) && j.heldChars() === 0, '[core] 5126: a frame that fits comes whole, the count back to 0');
+}
 
 // ── two meshes over a stand-in server, real werift ─────────────────────────
 const rooms = new Map(); // room → Set(side)

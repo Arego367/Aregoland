@@ -19,6 +19,9 @@
 //   [core] a broken-off transfer resumes where the Nest stands
 //   [core] a wrong hash, a full disk, and a receipt by another key are refused
 //   [core] the server's relay path carries nothing on this line
+//   [core] 5126: two offers at once cannot share the same free space; an offer
+//          without pieces is let go after INCOMING_IDLE_MS; one peer holds at most
+//          MAX_INCOMING_PER_PEER open transfers
 //   [core] the other way: the Nest knocks, the app opens, the Nest's transfer
 //          arrives and the app's receipt holds at the Nest
 //
@@ -245,6 +248,43 @@ ok(kept.length === before && relayed === 0, '[core] the server\'s relay path car
   const keptRecent = existsSync(join(sweepDir, 'AB-old-0000001.part'));
   nest.createFsBodies(sweepDir, { now: () => Date.now() + 8 * 24 * 3600_000 });
   ok(keptRecent && !existsSync(join(sweepDir, 'AB-old-0000001.part')), '[core] a half-finished body untouched for a week is swept, a younger one stays');
+}
+
+// ── 5126: offers that never send a piece, offers at the same time ──────────
+{
+  const d = await nest.deriveLine('k'.repeat(43));
+  const ME = 'NEST-0000-0000-0001';
+  const PEER = 'PEER-0000-0000-0002';
+  let t = 1_000_000;
+  const replies = [];
+  let release = null;
+  const gate = new Promise((r) => { release = r; });
+  const asked = [];
+  const engine = nest.createLineTransfers({
+    me: ME, identity: ben, sealKey: d.sealKey, now: () => t,
+    sendRaw: async (_p, raw) => { replies.push(await nest.openFrame(d.sealKey, ME, PEER, raw)); return true; },
+    peerJwk: () => null,
+    bodies: nest.createFsBodies(mkdtempSync(join(tmpdir(), 'ncl-5126-'))),
+    onTransfer: async () => ({ ok: true }),
+    mayTake: async (_p, size, reserved) => { asked.push(reserved); await gate; return size + reserved <= 1000; },
+  });
+  const offer = async (id, size) => engine.take(await nest.sealFrame(d.sealKey, PEER, ME, { t: 'offer', id, size, sha: 'a'.repeat(64), head: 'h' }), PEER);
+  await offer('race-0000001', 600);
+  await offer('race-0000002', 600);
+  await wait(20);
+  release();
+  await wait(50);
+  const needs = replies.filter((m) => m?.t === 'need').length;
+  const fulls = replies.filter((m) => m?.t === 'refuse' && m.why === 'full').length;
+  ok(asked[1] === 600 && needs === 1 && fulls === 1, '[core] two offers at once: the second counts the first one\'s space, only one is taken');
+  ok(engine.incomingCount() === 1, '[core] …one transfer open');
+  t += nest.INCOMING_IDLE_MS + 1;
+  ok(engine.incomingCount() === 0, '[core] an offer with no piece for INCOMING_IDLE_MS is let go (its space free again)');
+  replies.length = 0;
+  for (let k = 0; k < nest.MAX_INCOMING_PER_PEER + 1; k++) await offer(`many-${String(k).padStart(7, '0')}`, 1);
+  await wait(50);
+  ok(engine.incomingCount() === nest.MAX_INCOMING_PER_PEER && replies.some((m) => m?.t === 'refuse' && m.why === 'busy'),
+    '[core] one peer holds at most MAX_INCOMING_PER_PEER open transfers, the next is refused busy');
 }
 
 // ── 5. the other way: my Nest → contact ────────────────────────────────────

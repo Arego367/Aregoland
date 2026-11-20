@@ -87,10 +87,16 @@ export function splitFrame(frame, size = CHUNK_SIZE) {
  * Puts pieces back together, with the core's guards: whole numbers only, 1..4000
  * pieces, the same total for one id, a repeated piece counts once, at most 32
  * frames open, a frame without a new piece for CHUNK_STALE_MS is dropped.
+ * 5126: all open frames together hold at most `maxChars` (one largest frame) —
+ * the pieces come before anything is opened, so a peer in the room (or the
+ * server over `_dsrelay`) could otherwise fill the memory with 32 such frames.
+ * A piece that would go past the cap drops the frame it belongs to.
  * `take(data)` → `{ whole }` (a finished or plain frame), `{ wait: true }`, or `{ drop: true }`.
  */
-export function createPieceJoiner({ now = () => Date.now(), maxOpen = 32 } = {}) {
+export function createPieceJoiner({ now = () => Date.now(), maxOpen = 32, maxChars = MAX_CHUNKS * CHUNK_SIZE } = {}) {
   const open = new Map();
+  let held = 0;
+  const forget = (id) => { const e = open.get(id); if (e) { held -= e.chars; open.delete(id); } };
   return {
     take(data) {
       let p = null;
@@ -101,23 +107,29 @@ export function createPieceJoiner({ now = () => Date.now(), maxOpen = 32 } = {})
       const { i, n } = p;
       if (!Number.isInteger(i) || !Number.isInteger(n) || n < 1 || n > MAX_CHUNKS || i < 0 || i >= n) return { drop: true };
       const t = now();
-      for (const [id, e] of open) if (t - e.at > CHUNK_STALE_MS) open.delete(id);
+      for (const [id, e] of open) if (t - e.at > CHUNK_STALE_MS) forget(id);
       let e = open.get(p.__dsc);
       if (!e) {
         if (open.size >= maxOpen) return { drop: true };
-        e = { n, parts: new Map(), at: t };
+        e = { n, parts: new Map(), at: t, chars: 0 };
         open.set(p.__dsc, e);
       }
-      if (e.n !== n) { open.delete(p.__dsc); return { drop: true }; }
+      if (e.n !== n) { forget(p.__dsc); return { drop: true }; }
       e.at = t;
-      if (!e.parts.has(i)) e.parts.set(i, p.d);
+      if (!e.parts.has(i)) {
+        if (held + p.d.length > maxChars) { forget(p.__dsc); return { drop: true }; }
+        e.parts.set(i, p.d);
+        e.chars += p.d.length;
+        held += p.d.length;
+      }
       if (e.parts.size < n) return { wait: true };
-      open.delete(p.__dsc);
+      forget(p.__dsc);
       let whole = '';
       for (let k = 0; k < n; k++) whole += e.parts.get(k);
       return { whole };
     },
     openCount: () => open.size,
+    heldChars: () => held,
   };
 }
 
@@ -133,6 +145,8 @@ export function createNestMesh({
   // 4353c: the contact line runs the same mesh in its own rooms (`ncl:`), and
   // takes nothing over the server's relay path — its pieces go direct or over TURN.
   prefix = NEST_ROOM_PREFIX, relay = true,
+  // 5126: what one link may hold of frames still in pieces (see createPieceJoiner).
+  joinerMaxChars = MAX_CHUNKS * CHUNK_SIZE,
 }) {
   const links = new Map(); // peerId → link
   const byRoom = new Map(); // room → link
@@ -142,7 +156,7 @@ export function createNestMesh({
     let l = links.get(peerId);
     if (!l) {
       const room = nestPairRoom(channelId, deviceId, peerId, prefix);
-      l = { peerId, room, pc: null, channel: null, present: false, joined: false, joiner: createPieceJoiner(), gen: 0, retry: null, pendingIce: [] };
+      l = { peerId, room, pc: null, channel: null, present: false, joined: false, joiner: createPieceJoiner({ maxChars: joinerMaxChars }), gen: 0, retry: null, pendingIce: [] };
       links.set(peerId, l);
       byRoom.set(room, l);
     }

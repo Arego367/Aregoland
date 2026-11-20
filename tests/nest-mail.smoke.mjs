@@ -11,6 +11,8 @@
 //   [core] 5125: an id already kept for ANOTHER sender is refused ('taken') —
 //          the first frame with a read id does not swallow the real mail, and
 //          it gets no receipt (the real sender keeps it and sends again)
+//   [core] 5126: one sender keeps at most MAIL_SENDER_MAX_ITEMS; another
+//          sender still gets in; taking frees the share; plain rows count after a restart
 //   [core] the mailbox joins `inbox:<Nest>` with the line proof on login, and
 //          answers a kept item with a receipt in the SENDER's inbox, signed by
 //          the Nest — also for the same id again (the sender may have missed it);
@@ -23,7 +25,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
-import { checkMail, mailSignedData, mailAckSignedData, openMailStore, createNestMailbox, MAIL_MAX_SEALED_CHARS } from '../daemon/nest/nest-mail.js';
+import { checkMail, mailSignedData, mailAckSignedData, openMailStore, createNestMailbox, MAIL_MAX_SEALED_CHARS, MAIL_SENDER_MAX_ITEMS } from '../daemon/nest/nest-mail.js';
 import { sealFor } from '../daemon/wishes-crypto.js';
 import { loadOrCreateIdentity, importPrivateKey, signWithKey } from '../daemon/identity.js';
 import { deriveDeviceIdFromJwk } from '../daemon/nest/account-crypto.js';
@@ -80,6 +82,22 @@ const mail = openMailStore(db);
   ok(mail.take(['mail-aaaa-000001']) === 1 && mail.count() === 1, '[core] my devices take an item: it goes');
   const squat = (await check(await mailFrom(other, nest, { id: 'mail-bbbb-000002', inner: '{"t":"chat","text":"fake"}' }))).item;
   ok((await mail.put(squat)) === 'taken' && mail.count() === 1 && mail.list(0)[0].from === contact.id, '[core] 5125: the same id from another sender is refused; the kept mail stays');
+}
+{
+  // 5126: one sender fills only its share; a contact still gets in.
+  const db2 = new Database(':memory:');
+  const box2 = openMailStore(db2);
+  const base = (await check(await mailFrom(other, nest, { id: 'fill-0000000000' }))).item;
+  let kept = 0;
+  for (let k = 0; k < MAIL_SENDER_MAX_ITEMS; k++) if ((await box2.put({ ...base, id: `fill-${String(k).padStart(10, '0')}` })) === true) kept++;
+  const over = await box2.put({ ...base, id: 'fill-over-000001' });
+  const real = (await check(await mailFrom(contact, nest, { id: 'mail-real-000001' }))).item;
+  ok(kept === MAIL_SENDER_MAX_ITEMS && over === null, '[core] 5126: one sender keeps at most MAIL_SENDER_MAX_ITEMS — the next is full (no receipt)');
+  ok((await box2.put(real)) === true, '[core] 5126: …while another sender still gets in');
+  box2.take(['fill-0000000000']);
+  ok((await box2.put({ ...base, id: 'fill-over-000001' })) === true, '[core] 5126: what my devices took frees the share again');
+  // Plain rows from before a restart count again.
+  ok((await openMailStore(db2).put({ ...base, id: 'fill-over-000002' })) === null, '[core] 5126: after a restart the plain rows count for the share');
 }
 
 // ── the mailbox on the line ─────────────────────────────────────────────────

@@ -51,6 +51,17 @@ export const MAIL_MAX_SEALED_CHARS = Math.ceil((8 * 1024 * 1024 * 16) / 9) + 128
 /** All kept mail together; above it the Nest takes nothing more (no receipt) until my devices took some. */
 export const MAIL_MAX_BYTES = 2 * 1024 * 1024 * 1024;
 export const MAIL_MAX_ITEMS = 20_000;
+/**
+ * 5126: one sender's share of the caps above. Anyone with a self-certified key
+ * may leave mail (no contact check, card 10.62) — without a share ONE such key
+ * could fill the box, and then real contacts get no receipt. Counted on the
+ * rows (the head text), like MAIL_MAX_BYTES; a body's size is the disk's matter.
+ * The share is held in memory only: at rest a sealed row names its sender only
+ * by a per-id tag (5145), and a lasting per-sender count would link them. After
+ * a restart the share counts from what comes anew (plain rows from before count).
+ */
+export const MAIL_SENDER_MAX_ITEMS = 1_000;
+export const MAIL_SENDER_MAX_BYTES = 256 * 1024 * 1024;
 export const MAIL_KEEP_MS = 60 * 24 * 60 * 60 * 1000;
 const ID_RE = /^[A-Za-z0-9_-]{8,80}$/;
 const DEVICE_RE = /^[A-Za-z0-9-]{8,80}$/;
@@ -247,8 +258,31 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, lo
   const rowBytes = () => db.prepare('SELECT COALESCE(SUM(LENGTH(body)), 0) AS b FROM nest_mail').get().b;
   /** Rows and bodies — what counts against the Nest's storage limit. */
   const bytesUsed = () => db.prepare('SELECT COALESCE(SUM(LENGTH(body) + body_size), 0) AS b FROM nest_mail').get().b;
+  // 5126: the per-sender share, in memory only (see MAIL_SENDER_MAX_ITEMS).
+  const shares = new Map(); // idHex(sender) → { n, bytes }
+  const shareOf = new Map(); // mail id → { who, bytes }
+  const shareAdd = (id, from, bytes) => {
+    const who = idHex(from);
+    const sh = shares.get(who) ?? { n: 0, bytes: 0 };
+    sh.n++; sh.bytes += bytes;
+    shares.set(who, sh);
+    shareOf.set(id, { who, bytes });
+  };
+  const shareDrop = (id) => {
+    const o = shareOf.get(id);
+    if (!o) return;
+    shareOf.delete(id);
+    const sh = shares.get(o.who);
+    if (!sh) return;
+    sh.n--; sh.bytes -= o.bytes;
+    if (sh.n <= 0) shares.delete(o.who);
+  };
+  for (const r of db.prepare('SELECT id, sender, LENGTH(body) AS b FROM nest_mail WHERE sealed = 0').all()) shareAdd(r.id, r.sender, r.b);
   const expire = (t) => {
-    for (const r of db.prepare('SELECT id FROM nest_mail WHERE kept_at < ? AND body_size > 0').all(t - MAIL_KEEP_MS)) dropBody(r.id);
+    for (const r of db.prepare('SELECT id, body_size FROM nest_mail WHERE kept_at < ?').all(t - MAIL_KEEP_MS)) {
+      if (r.body_size > 0) dropBody(r.id);
+      shareDrop(r.id);
+    }
     db.prepare('DELETE FROM nest_mail WHERE kept_at < ?').run(t - MAIL_KEEP_MS);
   };
   /** 5145: the account's mail key `{ jwk, wrapped }`, or null while no device laid one. */
@@ -344,6 +378,8 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, lo
       }
       const count = db.prepare('SELECT COUNT(*) AS n FROM nest_mail').get().n;
       if (count >= MAIL_MAX_ITEMS) return null; // full: no receipt, the sender keeps it
+      const mine = shares.get(idHex(item.from));
+      if (mine && mine.n >= MAIL_SENDER_MAX_ITEMS) return null; // 5126: this sender's share is full
       const key = mailKey();
       if (key && body && !body.rest) return null;
       const kept = body
@@ -351,6 +387,7 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, lo
         : item;
       const text = key ? await sealRow(key.jwk, kept) : JSON.stringify(kept);
       if (rowBytes() + text.length > MAIL_MAX_BYTES) return null;
+      if ((shares.get(idHex(item.from))?.bytes ?? 0) + text.length > MAIL_SENDER_MAX_BYTES) return null;
       // Sealing took a moment: the same id may have come meanwhile.
       if (db.prepare('SELECT 1 FROM nest_mail WHERE id = ?').get(item.id)) return false;
       if (body) {
@@ -360,6 +397,7 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, lo
       }
       db.prepare('INSERT INTO nest_mail (id, sender, body, kept_at, seq, body_size, sealed) VALUES (?, ?, ?, ?, ?, ?, ?)')
         .run(item.id, key ? senderTag(item.id, item.from) : item.from, text, t, nextSeq(), body ? (body.rest ? body.rest.size : body.size) : 0, key ? 1 : 0);
+      shareAdd(item.id, item.from, text.length);
       return true;
     },
     /** 4353d: where the body of a kept mail lies — null when it has none. Its size is what lies there (sealed). */
@@ -384,6 +422,7 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, lo
       for (const id of ids) {
         if (typeof id !== 'string') continue;
         const gone = del.run(id).changes;
+        if (gone) shareDrop(id);
         if (gone && bodiesDir && ID_RE.test(id)) dropBody(id);
         n += gone;
       }

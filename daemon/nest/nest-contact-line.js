@@ -95,6 +95,16 @@ export const IDLE_TIMEOUT_MS = 30_000;
 export const DONE_TIMEOUT_MS = 5 * 60_000;
 /** A knocked peer without traffic for this long is let go (its room left). */
 export const PEER_IDLE_MS = 10 * 60_000;
+/**
+ * 5126: an incoming transfer with no new piece for this long is let go (head
+ * out of memory, its space no longer reserved). The `.part` stays on disk, so
+ * the sender's next offer resumes from it; one being hashed is never let go.
+ */
+export const INCOMING_IDLE_MS = 2 * 60_000;
+/** 5126: at most this many transfers from one peer are open at once. */
+export const MAX_INCOMING_PER_PEER = 8;
+/** 5126: what one line link may hold of frames still in pieces (a head + a window of pieces). */
+export const LINE_JOINER_MAX_CHARS = 16 * 1024 * 1024;
 /** How long `deliver` waits for the channel to open after a knock. */
 export const OPEN_WAIT_MS = 45_000;
 const ID_RE = /^[A-Za-z0-9_-]{8,80}$/;
@@ -306,11 +316,22 @@ export function createFsBodies(dir, { now = () => Date.now(), seal = () => false
 export function createLineTransfers({
   me, identity, sealKey, sendRaw, peerJwk, bodies, onTransfer, mayTake = () => true, log = () => {},
   now = () => Date.now(), replyMs = REPLY_TIMEOUT_MS, idleMs = IDLE_TIMEOUT_MS, doneMs = DONE_TIMEOUT_MS,
+  incomingIdleMs = INCOMING_IDLE_MS, maxPerPeer = MAX_INCOMING_PER_PEER,
 }) {
   const incoming = new Map(); // `${peer}|${id}` → state
   const doneCache = new Map(); // `${peer}|${id}` → {sha, frame}
   const outgoing = new Map(); // `${peer}|${id}` → { onFrame }
-  const reservedBytes = () => { let n = 0; for (const st of incoming.values()) n += Math.max(0, st.size - st.got); return n; };
+  // 5126: space of offers still asking `mayTake` — two offers at once cannot both pass on the same free space.
+  let asking = 0;
+  const reservedBytes = () => { let n = asking; for (const st of incoming.values()) n += Math.max(0, st.size - st.got); return n; };
+  /** 5126: lets go of transfers idle for `incomingIdleMs` (not one whose last piece is in). */
+  const sweepIdle = () => {
+    const t = now();
+    for (const [key, st] of incoming) {
+      if (st.got < st.size && t - st.at > incomingIdleMs) incoming.delete(key);
+    }
+  };
+  const openFrom = (peerId) => { let n = 0; for (const k of incoming.keys()) if (k.startsWith(`${peerId}|`)) n++; return n; };
   let signKey = null;
   const sign = async (data) => {
     signKey ??= await importPrivateKey(identity.privateKeyJwk);
@@ -356,15 +377,22 @@ export function createLineTransfers({
     if (running) {
       await running.chain.catch(() => {});
       if (incoming.get(key) === running && running.sha === m.sha && running.size === m.size && running.headSha === headSha) {
+        running.at = now();
         await out(peerId, { t: 'need', id: m.id, from: running.got });
         return;
       }
       incoming.delete(key);
     }
+    sweepIdle();
+    if (openFrom(peerId) >= maxPerPeer) { await out(peerId, { t: 'refuse', id: m.id, why: 'busy' }); return; }
     // What the half-finished bodies still need counts too — many open transfers cannot overrun the disk together.
-    if (!(await mayTake(peerId, m.size, reservedBytes()))) { await out(peerId, { t: 'refuse', id: m.id, why: 'full' }); return; }
+    const reserved = reservedBytes();
+    asking += m.size;
+    let may = false;
+    try { may = await mayTake(peerId, m.size, reserved); } finally { asking -= m.size; }
+    if (!may) { await out(peerId, { t: 'refuse', id: m.id, why: 'full' }); return; }
     const have = bodies.open(peerId, m.id, { size: m.size, sha: m.sha, headSha });
-    const st = { id: m.id, size: m.size, sha: m.sha, head: m.head, headSha, got: have, pieces: 0, chain: Promise.resolve() };
+    const st = { id: m.id, size: m.size, sha: m.sha, head: m.head, headSha, got: have, pieces: 0, at: now(), chain: Promise.resolve() };
     incoming.set(key, st);
     if (have === m.size) { st.chain = st.chain.then(() => finishIncoming(peerId, key, st)); return; }
     await out(peerId, { t: 'need', id: m.id, from: have });
@@ -374,6 +402,7 @@ export function createLineTransfers({
     const key = `${peerId}|${m.id}`;
     const st = incoming.get(key);
     if (!st || typeof m.d !== 'string') return;
+    st.at = now();
     st.chain = st.chain.then(async () => {
       if (incoming.get(key) !== st) return;
       if (m.at !== st.got) { await out(peerId, { t: 'need', id: st.id, from: st.got }); return; }
@@ -387,6 +416,7 @@ export function createLineTransfers({
       await bodies.append(peerId, st.id, bytes);
       st.got += bytes.length;
       st.pieces++;
+      st.at = now();
       if (st.got === st.size) { await out(peerId, { t: 'ack', id: st.id, upto: st.got }); await finishIncoming(peerId, key, st); return; }
       if (st.pieces % ACK_EVERY === 0) await out(peerId, { t: 'ack', id: st.id, upto: st.got });
     }).catch((err) => log(`[nest-line] Stück verworfen: ${err.message}`));
@@ -400,7 +430,7 @@ export function createLineTransfers({
       order.set(peerId, run);
       return run;
     },
-    incomingCount: () => incoming.size,
+    incomingCount: () => { sweepIdle(); return incoming.size; },
     send,
   };
 
@@ -495,7 +525,7 @@ export function createContactLine({
     const d = await deriveLine(lineKey);
     mesh = createNestMesh({
       line, deviceId: nestId, identity, channelId: d.channelId, RTCPeerConnection, iceServers,
-      prefix: LINE_ROOM_PREFIX, relay: false, log,
+      prefix: LINE_ROOM_PREFIX, relay: false, log, joinerMaxChars: LINE_JOINER_MAX_CHARS,
       onFrame: (raw, peerId) => { touch(peerId); void engine.take(raw, peerId); },
       onPeerReachable: (peerId) => { for (const r of waiting.get(peerId) ?? []) r(true); waiting.delete(peerId); },
     });
@@ -614,7 +644,7 @@ export function createContactLine({
         const client = c;
         client.mesh = createNestMesh({
           line, deviceId: nestId, identity, channelId: d.channelId, RTCPeerConnection, iceServers,
-          prefix: LINE_ROOM_PREFIX, relay: false, log,
+          prefix: LINE_ROOM_PREFIX, relay: false, log, joinerMaxChars: LINE_JOINER_MAX_CHARS,
           onFrame: (raw, peerId) => { client.at = now(); void client.engine.take(raw, peerId); },
           onPeerReachable: () => { for (const r of client.waiting.splice(0)) r(true); },
         });
