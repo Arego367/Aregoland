@@ -26,6 +26,11 @@ import { desktopFolderShell, desktopFolderSupported } from "@/app/lib/nest/folde
 import { androidFolderShell, androidFolderSupported, isAndroidFolderShell } from "@/app/lib/nest/folder-shell-android";
 import { folderInside } from "@/app/lib/nest/folder-place";
 import { logDiag } from "@/app/lib/diagnostics";
+import { CoreCard, queryCard, whenCards } from "@/app/lib/core/app-core";
+
+// 4459h: the retry waits and the add checks are card 10's (part `nestSeal`,
+// cards module); this file keeps the shells, the timers and the store.
+const ask = <T>(q: string, args: Record<string, unknown> = {}): T => queryCard<T>(CoreCard.Cloud, { nestSeal: { q, ...args } });
 
 export const FOLDER_SYNC_CHANGED_EVENT = "aregoland:folder-sync-changed";
 
@@ -33,7 +38,7 @@ const ROUND_EVERY_MS = 15 * 60_000;
 const AFTER_CHANGE_MS = 4_000;
 /** While a round runs, the card's numbers are measured again this often (4239aj). */
 const LIVE_MEASURE_MS = 20_000;
-/** The first wait after a round that did not finish; it doubles up to ROUND_EVERY_MS. */
+/** The first wait after a round that did not finish; it doubles up to ROUND_EVERY_MS (the core's, `limits`). */
 export const RETRY_FIRST_MS = 60_000;
 
 export interface FolderStatus {
@@ -136,9 +141,8 @@ export function afterRound(
 ): number | null {
   const old = retryTimers.get(id);
   if (old) { clearTimeout(old); retryTimers.delete(id); }
-  if (ok) { retryWait.delete(id); return null; }
-  const prev = retryWait.get(id);
-  const wait = prev === undefined ? RETRY_FIRST_MS : Math.min(prev * 2, ROUND_EVERY_MS);
+  const wait = ask<number | null>("retry", { ok, prev: retryWait.get(id) });
+  if (wait === null) { retryWait.delete(id); return null; }
   retryWait.set(id, wait);
   retryTimers.set(id, schedule(wait));
   return wait;
@@ -208,6 +212,7 @@ export type AddFolderResult =
 /** „Ordner hinzufügen": the system's picker, then the folder joins as „Behalten", switched on. */
 export async function addFolder(nestUrl: string): Promise<AddFolderResult> {
   if (!(await folderSyncAvailable())) return { kind: "failed" };
+  await whenCards();
   // 4237r: a pick that never answered left no trace (Windows, C:\kz) — start and
   // end go to the probe „cloud" (the outcome and the shell's error code, no path).
   logDiag("cloud", "folder-pick", "start");
@@ -218,12 +223,15 @@ export async function addFolder(nestUrl: string): Promise<AddFolderResult> {
   }
   if (!picked) { logDiag("cloud", "folder-pick", "cancelled"); return { kind: "cancelled" }; }
   const list = loadFolders();
-  if (list.some((f) => f.root === picked.root)) { logDiag("cloud", "folder-pick", "already"); return { kind: "already" }; }
-  if (list.some((f) => folderInside(picked.root, f.root) || folderInside(f.root, picked.root))) {
+  // Where the roots lie is the platform's (`folderInside`); what follows, the core's.
+  const rows = list.map((f) => ({ root: f.root, inside: folderInside(picked.root, f.root), holds: folderInside(f.root, picked.root) }));
+  const kind = ask<"already" | "nested" | null>("addCheck", { root: picked.root, folders: JSON.stringify(rows) });
+  if (kind === "already") { logDiag("cloud", "folder-pick", "already"); return { kind: "already" }; }
+  if (kind === "nested") {
     logDiag("cloud", "folder-pick", "nested");
     return { kind: "nested" };
   }
-  const folder: SyncedFolder = { id: newFolderId(), name: picked.name, root: picked.root, mode: "keep", on: true, nestUrl };
+  const folder = JSON.parse(ask<string>("newFolder", { id: newFolderId(), name: picked.name, root: picked.root, nestUrl })) as SyncedFolder;
   if (!saveFolders([...list, folder])) { logDiag("cloud", "folder-pick", "failed store"); return { kind: "failed" }; }
   logDiag("cloud", "folder-pick", "added");
   rewatch();

@@ -12,6 +12,8 @@
 import assert from 'node:assert';
 
 const { afterRound, RETRY_FIRST_MS } = await import('../src/app/lib/nest/folder-sync-runner.ts');
+// 4459h: the waits are the core's (card 10 part `nestSeal`, cards module) — asked once it stands, as after a round in the app.
+await (await import('../src/app/lib/core/app-core.ts')).whenCards();
 
 let failed = 0;
 function check(name, fn) {

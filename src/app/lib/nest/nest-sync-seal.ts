@@ -27,59 +27,41 @@
  */
 
 import type { NestChangeEntry } from "@/app/lib/sync-engine";
+import { CoreCard, queryCard, whenCards } from "@/app/lib/core/app-core";
 import {
   nestRestSyncPot, nestRestSyncId, nestRestSyncSeal, nestRestSyncOpen, type NestRestKeys,
 } from "@/app/lib/nest/nest-rest-crypto";
 
+// 4459h: the rules are card 10's part `nestSeal` (cards module); this file
+// keeps the seals and tags (`nest-rest-crypto.ts`).
+const ask = <T>(q: string, args: Record<string, unknown> = {}): T => queryCard<T>(CoreCard.Cloud, { nestSeal: { q, ...args } });
+const jt = (v: unknown): string => JSON.stringify(v ?? null);
+
 /** The pot the Nest reads by name (its carrier). */
 export const CARRIER_POT = "delivery_order";
-const CARRIER_FIELDS = ["target", "carry", "triesUntil", "attemptsBy"] as const;
 
 interface SealedItem { v: 2; s: string; carrier?: Record<string, unknown> }
 interface Inner { pot: string; id: string; origin?: string; item?: unknown }
 
-/** Is this change's item sealed on a device (`{ v: 2, s }`)? */
+/** Is this change's item sealed on a device (`{ v: 2, s }`)? Asked once the cards module stands (after the Nest's keys). */
 export function isSealedSyncItem(item: unknown): item is SealedItem {
-  return !!item && typeof item === "object" && (item as SealedItem).v === 2 && typeof (item as SealedItem).s === "string";
+  return ask<boolean>("sealed", { item: jt(item) });
 }
 
 async function fields(keys: NestRestKeys, pot: string, id: string): Promise<{ potF: string; idF: string }> {
   return {
-    potF: pot === CARRIER_POT ? CARRIER_POT : await nestRestSyncPot(keys, pot),
+    potF: ask<boolean>("potPlain", { pot: String(pot) }) ? CARRIER_POT : await nestRestSyncPot(keys, pot),
     idF: await nestRestSyncId(keys, pot, id),
   };
 }
 
 /** One local change as the Nest keeps it. */
 export async function sealSyncChange(keys: NestRestKeys, c: NestChangeEntry): Promise<NestChangeEntry> {
+  await whenCards();
   const { potF, idF } = await fields(keys, c.pot, c.id);
-  const inner: Inner = c.op === "remove"
-    ? { pot: c.pot, id: c.id }
-    : { pot: c.pot, id: c.id, ...(c.origin ? { origin: c.origin } : {}), item: c.item };
-  const item: SealedItem = { v: 2, s: await nestRestSyncSeal(keys, potF, idF, inner) };
-  if (c.op === "upsert" && c.pot === CARRIER_POT && c.item && typeof c.item === "object") {
-    const o = c.item as Record<string, unknown>;
-    const carrier: Record<string, unknown> = {};
-    for (const f of CARRIER_FIELDS) if (o[f] !== undefined) carrier[f] = o[f];
-    item.carrier = carrier;
-  }
-  return {
-    pot: potF, id: idF, op: c.op, updatedAt: c.updatedAt,
-    ...(c.deletedAt !== undefined ? { deletedAt: c.deletedAt } : {}),
-    item,
-  };
-}
-
-/** Each slot's higher try count (the carrier counts in its own slot on the Nest). */
-function mergeAttempts(a: unknown, b: unknown): Record<string, number> | undefined {
-  const out: Record<string, number> = {};
-  for (const src of [a, b]) {
-    if (!src || typeof src !== "object") continue;
-    for (const [k, v] of Object.entries(src as Record<string, unknown>)) {
-      if (typeof v === "number" && Number.isFinite(v)) out[k] = Math.max(out[k] ?? 0, v);
-    }
-  }
-  return Object.keys(out).length ? out : undefined;
+  const inner = JSON.parse(ask<string>("sealInner", { c: jt(c) })) as Inner;
+  const sealed = await nestRestSyncSeal(keys, potF, idF, inner);
+  return JSON.parse(ask<string>("sealOut", { c: jt(c), potF, idF, s: sealed })) as NestChangeEntry;
 }
 
 /**
@@ -89,24 +71,14 @@ function mergeAttempts(a: unknown, b: unknown): Record<string, number> | undefin
  * back as it is.
  */
 export async function openSyncChange(keys: NestRestKeys, c: NestChangeEntry): Promise<(NestChangeEntry & { legacy?: boolean }) | null> {
-  if (!c || typeof c.pot !== "string" || typeof c.id !== "string") return null;
-  if (!isSealedSyncItem(c.item)) {
-    // A row from before 4307j (plain on the Nest): its pot is a real name, never a tag.
-    if (/^[0-9a-f]{64}$/.test(c.pot)) return null;
-    return { ...c, legacy: true };
-  }
-  const inner = await nestRestSyncOpen<Inner>(keys, c.pot, c.id, c.item.s);
-  if (!inner || typeof inner.pot !== "string" || typeof inner.id !== "string") return null;
+  await whenCards();
+  const plan = JSON.parse(ask<string>("openPlan", { c: jt(c) })) as { do: "drop" | "legacy" | "open"; out?: NestChangeEntry & { legacy: true } };
+  if (plan.do === "drop") return null;
+  if (plan.do === "legacy") return plan.out ?? null;
+  const inner = await nestRestSyncOpen<Inner>(keys, c.pot, c.id, (c.item as SealedItem).s);
+  if (!ask<boolean>("innerOk", { inner: jt(inner) })) return null;
   // The row must be the one of this entry (the AAD binds it; this says so in names).
-  const { potF, idF } = await fields(keys, inner.pot, inner.id);
-  if (potF !== c.pot || idF !== c.id) return null;
-  if (c.op === "remove") {
-    return { pot: inner.pot, id: inner.id, op: "remove", updatedAt: c.updatedAt, ...(c.deletedAt !== undefined ? { deletedAt: c.deletedAt } : {}) };
-  }
-  let item = inner.item;
-  if (inner.pot === CARRIER_POT && item && typeof item === "object" && c.item.carrier) {
-    const attempts = mergeAttempts((item as Record<string, unknown>).attemptsBy, c.item.carrier.attemptsBy);
-    if (attempts) item = { ...(item as Record<string, unknown>), attemptsBy: attempts };
-  }
-  return { pot: inner.pot, id: inner.id, op: "upsert", updatedAt: c.updatedAt, ...(inner.origin ? { origin: inner.origin } : {}), item };
+  const { potF, idF } = await fields(keys, (inner as Inner).pot, (inner as Inner).id);
+  const out = ask<string | null>("openOut", { c: jt(c), inner: jt(inner), potF, idF });
+  return out === null ? null : (JSON.parse(out) as NestChangeEntry);
 }

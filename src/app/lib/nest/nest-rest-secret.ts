@@ -34,6 +34,7 @@ import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
 import { nestFetch } from "@/app/lib/nest/nest-auth";
 import { sealPiece, openPiece } from "@/app/lib/nest/nest-byte-crypto";
 import { logDiag } from "@/app/lib/diagnostics";
+import { CoreCard, queryCard, whenCards } from "@/app/lib/core/app-core";
 import {
   nestRestKeys, nestRestNewSecret, nestRestWrap, nestRestWrapKid, nestRestUnwrap, nestRestOpenMeta,
   type NestRestKeys,
@@ -45,8 +46,11 @@ const CACHE_KEY = localKey("aregoland_nest_rest_secrets", {
 });
 
 const FETCH_TIMEOUT_MS = 15_000;
-/** How long a found R holds before the Nest's wraps are read again. */
-const MEMO_MS = 10 * 60_000;
+
+// 4459h: the way to R is card 10's (part `nestSeal`, cards module); this file
+// keeps the requests, the seals and the cache.
+const ask = <T>(q: string, args: Record<string, unknown> = {}): T => queryCard<T>(CoreCard.Cloud, { nestSeal: { q, ...args } });
+const jt = (v: unknown): string => JSON.stringify(v ?? null);
 
 interface Wrap { kid: string; wrapped: string }
 interface Mat { key: Uint8Array; authToken: string }
@@ -78,9 +82,8 @@ async function readWraps(url: string, mat: Mat): Promise<Wrap[] | null> {
     if (!res.ok) return null;
     const plain = await openPiece(mat.key, new Uint8Array(await res.arrayBuffer()));
     if (!plain) return null;
-    const body = JSON.parse(new TextDecoder().decode(plain)) as { wraps?: unknown };
-    if (!Array.isArray(body.wraps)) return null;
-    return (body.wraps as Partial<Wrap>[]).filter((w): w is Wrap => !!w && typeof w.kid === "string" && typeof w.wrapped === "string");
+    const list = ask<string | null>("wraps", { body: new TextDecoder().decode(plain) });
+    return list === null ? null : (JSON.parse(list) as Wrap[]);
   } catch {
     return null;
   }
@@ -114,12 +117,12 @@ async function opensThisNest(url: string, mat: Mat, keys: NestRestKeys): Promise
     if (!res.ok) return false;
     const plain = await openPiece(mat.key, new Uint8Array(await res.arrayBuffer()));
     if (!plain) return false;
-    const body = JSON.parse(new TextDecoder().decode(plain)) as { objects?: unknown };
-    const sealed = (Array.isArray(body.objects) ? body.objects as Record<string, unknown>[] : [])
-      .filter((o) => o && typeof o.addr === "string" && typeof o.meta === "string" && o.meta);
-    if (sealed.length === 0) return true;
-    for (const o of sealed.slice(0, 5)) {
-      if ((await nestRestOpenMeta(keys, o.meta as string)) !== null) return true;
+    const text = ask<string | null>("sealedMetas", { body: new TextDecoder().decode(plain) });
+    if (text === null) return false;
+    const metas = JSON.parse(text) as string[];
+    if (metas.length === 0) return true;
+    for (const meta of metas) {
+      if ((await nestRestOpenMeta(keys, meta)) !== null) return true;
     }
     return false;
   } catch {
@@ -127,42 +130,42 @@ async function opensThisNest(url: string, mat: Mat, keys: NestRestKeys): Promise
   }
 }
 
+type Step =
+  | { do: "use"; r: string; rewrap: boolean; create: boolean }
+  | { do: "check" } | { do: "mismatch" } | { do: "create" } | { do: "wait" };
+
 async function find(url: string, mat: Mat, secret: string, prev: string | null, origin: string, kid: string): Promise<NestRestKeys | null> {
   for (let attempt = 0; attempt < 2; attempt++) {
     const wraps = await readWraps(url, mat);
     if (!wraps) return null; // not reachable now — the caller tries again later
+    const prevKid = prev ? await nestRestWrapKid(prev) : null;
+    const tries = JSON.parse(ask<string>("restTry", { wraps: jt(wraps), kid, prevKid: prevKid ?? undefined })) as { cur: string[]; prev: string[]; hasKid: boolean };
     let r: string | null = null;
     let fromWrap = false;
     // 1. the wrap of the current secret
-    for (const w of wraps) {
-      if (w.kid !== kid) continue;
-      r = await nestRestUnwrap(secret, w.kid, w.wrapped);
+    for (const wrapped of tries.cur) {
+      r = await nestRestUnwrap(secret, kid, wrapped);
       if (r) { fromWrap = true; break; }
     }
     // 2. the wrap of the secret before (read grace of the rotation)
-    if (!r && prev) {
-      const prevKid = await nestRestWrapKid(prev);
-      for (const w of wraps) {
-        if (w.kid !== prevKid) continue;
-        r = await nestRestUnwrap(prev, w.kid, w.wrapped);
+    if (!r && prev && prevKid) {
+      for (const wrapped of tries.prev) {
+        r = await nestRestUnwrap(prev, prevKid, wrapped);
         if (r) { fromWrap = true; break; }
       }
     }
-    const hasCurrent = wraps.some((w) => w.kid === kid) && fromWrap;
-    // 3. what this device cached
-    if (!r) {
-      const cached = cache()[origin] ?? null;
-      if (cached && /^[0-9a-f]{64}$/.test(cached)) {
-        const keys = await nestRestKeys(cached);
-        if (wraps.length > 0 && !(await opensThisNest(url, mat, keys))) {
-          logDiag("sync", "nest rest secret", "state=cached-mismatch");
-          return null;
-        }
-        r = cached;
-      }
+    // 3.–5. what the core says next: R, the cache (checked first), a fresh R, or waiting.
+    const cached = r ? null : (cache()[origin] ?? null);
+    const decide = (cachedOpens?: boolean) => JSON.parse(ask<string>("restDecide", {
+      wraps: wraps.length, r: jt(r), fromWrap, hasKid: tries.hasKid, cached: jt(cached), cachedOpens,
+    })) as Step;
+    let next = decide();
+    if (next.do === "check") next = decide(await opensThisNest(url, mat, await nestRestKeys(cached as string)));
+    if (next.do === "mismatch") {
+      logDiag("sync", "nest rest secret", "state=cached-mismatch");
+      return null;
     }
-    // 4. a fresh Nest: this device makes R
-    if (!r && wraps.length === 0) {
+    if (next.do === "create") {
       const fresh = await nestRestNewSecret();
       const out = await postWrap(url, mat, await nestRestWrap(secret, fresh), true);
       if (out === "exists") continue; // another device was first — read its wrap
@@ -171,19 +174,19 @@ async function find(url: string, mat: Mat, secret: string, prev: string | null, 
       logDiag("sync", "nest rest secret", "state=created");
       return nestRestKeys(fresh);
     }
-    // 5. wraps lie there, none opens, nothing cached: wait for a device that knows R
-    if (!r) {
+    if (next.do === "wait") {
       logDiag("sync", "nest rest secret", `state=waiting wraps=${wraps.length}`);
       return null;
     }
-    if (!hasCurrent) {
-      const out = await postWrap(url, mat, await nestRestWrap(secret, r), wraps.length === 0);
+    if (next.do !== "use") return null;
+    if (next.rewrap) {
+      const out = await postWrap(url, mat, await nestRestWrap(secret, next.r), next.create);
       if (out === "exists") continue;
       if (out === "ok") logDiag("sync", "nest rest secret", `state=rewrapped from=${fromWrap ? "prev" : "cache"}`);
       // A failed re-wrap does not stop this device: it knows R; it tries again next time.
     }
-    remember(origin, r);
-    return nestRestKeys(r);
+    remember(origin, next.r);
+    return nestRestKeys(next.r);
   }
   return null;
 }
@@ -196,10 +199,11 @@ async function find(url: string, mat: Mat, secret: string, prev: string | null, 
 export async function nestRestKeysFor(url: string, mat: Mat, secret: string, prev: string | null = null): Promise<NestRestKeys | null> {
   let origin: string;
   try { origin = new URL(url).origin; } catch { return null; }
+  await whenCards();
   const kid = await nestRestWrapKid(secret);
   const slot = `${origin}\n${kid}`;
   const hit = memo.get(slot);
-  if (hit && Date.now() - hit.at < MEMO_MS) return hit.keys;
+  if (hit && ask<boolean>("memoFresh", { at: hit.at, now: Date.now() })) return hit.keys;
   const run = running.get(slot);
   if (run) return run;
   const p = find(url, mat, secret, prev, origin, kid)

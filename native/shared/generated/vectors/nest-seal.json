@@ -1,0 +1,1048 @@
+{
+  "note": "Card 10 Nest seal (4459h): sync changes sealed for the Nest and opened from its answer, a Nest's rest secret found against a stand-in Nest (its wraps, the requests asked, the cache after), the retry waits after unfinished folder rounds and a folder added under a stand-in desktop shell; secrets as role names (fresh per run).",
+  "scenarios": [
+    {
+      "name": "a sync change sealed for the Nest",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "c": "{\"pot\":\"calendar\",\"id\":\"e1\",\"op\":\"upsert\",\"updatedAt\":\"2026-11-20T10:00:00.000Z\",\"origin\":\"Laptop\",\"item\":{\"title\":\"Arzt\",\"at\":5}}",
+          "events": [],
+          "now": 1792584000000,
+          "op": "seal",
+          "ret": "{\"pot\":\"fa2b148c28195ffb8ed92df2a6b963e201324bfda47d7b191446b8f68124b264\",\"id\":\"446dc3b497102acce0117082bdc87ca03d9918fe993f6857a4ff4f2bdd86100b\",\"op\":\"upsert\",\"updatedAt\":\"2026-11-20T10:00:00.000Z\",\"item\":{\"v\":2,\"s\":{\"pot\":\"calendar\",\"id\":\"e1\",\"origin\":\"Laptop\",\"item\":{\"title\":\"Arzt\",\"at\":5}}}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "c": "{\"pot\":\"calendar\",\"id\":\"e2\",\"op\":\"upsert\",\"updatedAt\":\"2026-11-20T10:00:00.000Z\",\"item\":{\"title\":\"x\"}}",
+          "events": [],
+          "now": 1792584060000,
+          "op": "seal",
+          "ret": "{\"pot\":\"fa2b148c28195ffb8ed92df2a6b963e201324bfda47d7b191446b8f68124b264\",\"id\":\"03ad5a0fdf5596a4474430f417943a34241d9d73258fb93c1c948fd2e4d0f3e0\",\"op\":\"upsert\",\"updatedAt\":\"2026-11-20T10:00:00.000Z\",\"item\":{\"v\":2,\"s\":{\"pot\":\"calendar\",\"id\":\"e2\",\"item\":{\"title\":\"x\"}}}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "c": "{\"pot\":\"calendar\",\"id\":\"e1\",\"op\":\"remove\",\"updatedAt\":\"2026-11-20T11:00:00.000Z\",\"deletedAt\":1792584000000,\"origin\":\"Laptop\"}",
+          "events": [],
+          "now": 1792584120000,
+          "op": "seal",
+          "ret": "{\"pot\":\"fa2b148c28195ffb8ed92df2a6b963e201324bfda47d7b191446b8f68124b264\",\"id\":\"446dc3b497102acce0117082bdc87ca03d9918fe993f6857a4ff4f2bdd86100b\",\"op\":\"remove\",\"updatedAt\":\"2026-11-20T11:00:00.000Z\",\"deletedAt\":1792584000000,\"item\":{\"v\":2,\"s\":{\"pot\":\"calendar\",\"id\":\"e1\"}}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "c": "{\"pot\":\"delivery_order\",\"id\":\"o1\",\"op\":\"upsert\",\"updatedAt\":\"2026-11-20T10:00:00.000Z\",\"item\":{\"target\":\"AC-T\",\"carry\":{\"sealed\":\"x\"},\"triesUntil\":99,\"attemptsBy\":{\"a\":1},\"receipt\":\"r\",\"extra\":true}}",
+          "events": [],
+          "now": 1792584180000,
+          "op": "seal",
+          "ret": "{\"pot\":\"delivery_order\",\"id\":\"51c50c509b2b0748562f54b79b199440efe3e2595ee99569087c9eb92f8f69f5\",\"op\":\"upsert\",\"updatedAt\":\"2026-11-20T10:00:00.000Z\",\"item\":{\"v\":2,\"s\":{\"pot\":\"delivery_order\",\"id\":\"o1\",\"item\":{\"target\":\"AC-T\",\"carry\":{\"sealed\":\"x\"},\"triesUntil\":99,\"attemptsBy\":{\"a\":1},\"receipt\":\"r\",\"extra\":true}},\"carrier\":{\"target\":\"AC-T\",\"carry\":{\"sealed\":\"x\"},\"triesUntil\":99,\"attemptsBy\":{\"a\":1}}}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "c": "{\"pot\":\"delivery_order\",\"id\":\"o2\",\"op\":\"upsert\",\"updatedAt\":\"2026-11-20T10:00:00.000Z\",\"item\":{\"receipt\":\"r\"}}",
+          "events": [],
+          "now": 1792584240000,
+          "op": "seal",
+          "ret": "{\"pot\":\"delivery_order\",\"id\":\"c82493cb2c3c275495ca2dd7a87a629d4ff37a43d096fa61ea4497cd9593915d\",\"op\":\"upsert\",\"updatedAt\":\"2026-11-20T10:00:00.000Z\",\"item\":{\"v\":2,\"s\":{\"pot\":\"delivery_order\",\"id\":\"o2\",\"item\":{\"receipt\":\"r\"}},\"carrier\":{}}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "c": "{\"pot\":\"delivery_order\",\"id\":\"o3\",\"op\":\"upsert\",\"updatedAt\":\"2026-11-20T10:00:00.000Z\",\"item\":null}",
+          "events": [],
+          "now": 1792584300000,
+          "op": "seal",
+          "ret": "{\"pot\":\"delivery_order\",\"id\":\"dd5f442e10c13b304b4ef32523d458f3b698d51e6e9f5290df42ddc16f814ddb\",\"op\":\"upsert\",\"updatedAt\":\"2026-11-20T10:00:00.000Z\",\"item\":{\"v\":2,\"s\":{\"pot\":\"delivery_order\",\"id\":\"o3\",\"item\":null}}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "c": "{\"pot\":\"delivery_order\",\"id\":\"o1\",\"op\":\"remove\",\"updatedAt\":\"2026-11-20T12:00:00.000Z\",\"deletedAt\":7}",
+          "events": [],
+          "now": 1792584360000,
+          "op": "seal",
+          "ret": "{\"pot\":\"delivery_order\",\"id\":\"51c50c509b2b0748562f54b79b199440efe3e2595ee99569087c9eb92f8f69f5\",\"op\":\"remove\",\"updatedAt\":\"2026-11-20T12:00:00.000Z\",\"deletedAt\":7,\"item\":{\"v\":2,\"s\":{\"pot\":\"delivery_order\",\"id\":\"o1\"}}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "c": "{\"pot\":\"delivery_order\",\"id\":\"o4\",\"op\":\"upsert\",\"updatedAt\":\"2026-11-20T10:00:00.000Z\",\"item\":\"text\"}",
+          "events": [],
+          "now": 1792584420000,
+          "op": "seal",
+          "ret": "{\"pot\":\"delivery_order\",\"id\":\"511a14081dea90c8ffaaef183b4c1ac009b490edded22f86d014fcfc5264988d\",\"op\":\"upsert\",\"updatedAt\":\"2026-11-20T10:00:00.000Z\",\"item\":{\"v\":2,\"s\":{\"pot\":\"delivery_order\",\"id\":\"o4\",\"item\":\"text\"}}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "item": "{\"v\":2,\"s\":\"x\"}",
+          "now": 1792584480000,
+          "op": "isSealed",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "item": "{\"v\":2,\"s\":5}",
+          "now": 1792584540000,
+          "op": "isSealed",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "item": "{\"v\":1,\"s\":\"x\"}",
+          "now": 1792584600000,
+          "op": "isSealed",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "item": "null",
+          "now": 1792584660000,
+          "op": "isSealed",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "item": "\"x\"",
+          "now": 1792584720000,
+          "op": "isSealed",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "item": "{\"s\":\"x\"}",
+          "now": 1792584780000,
+          "op": "isSealed",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "item": "{\"v\":2,\"s\":\"\"}",
+          "now": 1792584840000,
+          "op": "isSealed",
+          "ret": "true"
+        }
+      ]
+    },
+    {
+      "name": "changes the Nest answered, opened",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "c": "{\"pot\":\"calendar\",\"id\":\"e1\",\"op\":\"upsert\",\"updatedAt\":\"u\",\"origin\":\"Laptop\",\"item\":{\"title\":\"Arzt\"}}",
+          "events": [],
+          "kind": "\"roundTrip\"",
+          "now": 1792584000000,
+          "op": "open",
+          "ret": "{\"pot\":\"calendar\",\"id\":\"e1\",\"op\":\"upsert\",\"updatedAt\":\"u\",\"origin\":\"Laptop\",\"item\":{\"title\":\"Arzt\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "c": "{\"pot\":\"calendar\",\"id\":\"e1\",\"op\":\"remove\",\"updatedAt\":\"u\",\"deletedAt\":9}",
+          "events": [],
+          "kind": "\"roundTrip\"",
+          "now": 1792584060000,
+          "op": "open",
+          "ret": "{\"pot\":\"calendar\",\"id\":\"e1\",\"op\":\"remove\",\"updatedAt\":\"u\",\"deletedAt\":9}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "c": "{\"pot\":\"calendar\",\"id\":\"e1\",\"op\":\"remove\",\"updatedAt\":\"u\"}",
+          "events": [],
+          "kind": "\"roundTrip\"",
+          "now": 1792584120000,
+          "op": "open",
+          "ret": "{\"pot\":\"calendar\",\"id\":\"e1\",\"op\":\"remove\",\"updatedAt\":\"u\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "c": "{\"pot\":\"calendar\",\"id\":\"e1\",\"op\":\"upsert\",\"updatedAt\":\"u\",\"item\":1}",
+          "events": [],
+          "kind": "\"otherKeys\"",
+          "now": 1792584180000,
+          "op": "open",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "c": "{\"pot\":\"calendar\",\"id\":\"e1\",\"op\":\"upsert\",\"updatedAt\":\"u\",\"item\":1}",
+          "events": [],
+          "kind": "\"moved\"",
+          "now": 1792584240000,
+          "op": "open",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "inner": "{\"pot\":5,\"id\":\"e1\"}",
+          "kind": "\"innerPot\"",
+          "now": 1792584300000,
+          "op": "open",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "inner": "{\"pot\":\"calendar\",\"id\":\"e9\"}",
+          "kind": "\"innerPot\"",
+          "now": 1792584360000,
+          "op": "open",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "c": "{\"pot\":\"calendar\",\"id\":\"e1\",\"op\":\"upsert\",\"updatedAt\":\"u\",\"item\":{\"title\":\"alt\"}}",
+          "events": [],
+          "kind": "\"plain\"",
+          "now": 1792584420000,
+          "op": "open",
+          "ret": "{\"pot\":\"calendar\",\"id\":\"e1\",\"op\":\"upsert\",\"updatedAt\":\"u\",\"item\":{\"title\":\"alt\"},\"legacy\":true}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "c": "{\"pot\":\"abababababababababababababababababababababababababababababababab\",\"id\":\"e1\",\"op\":\"upsert\",\"updatedAt\":\"u\",\"item\":{\"title\":\"alt\"}}",
+          "events": [],
+          "kind": "\"plain\"",
+          "now": 1792584480000,
+          "op": "open",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "c": "{\"pot\":5,\"id\":\"e1\",\"op\":\"upsert\",\"updatedAt\":\"u\"}",
+          "events": [],
+          "kind": "\"plain\"",
+          "now": 1792584540000,
+          "op": "open",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "c": "null",
+          "events": [],
+          "kind": "\"plain\"",
+          "now": 1792584600000,
+          "op": "open",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "carrier": "{\"attemptsBy\":{\"a\":3,\"c\":2,\"d\":\"x\",\"e\":null}}",
+          "events": [],
+          "item": "{\"target\":\"AC-T\",\"attemptsBy\":{\"a\":1,\"b\":5}}",
+          "kind": "\"carrier\"",
+          "now": 1792584660000,
+          "op": "open",
+          "ret": "{\"pot\":\"delivery_order\",\"id\":\"o1\",\"op\":\"upsert\",\"updatedAt\":\"u\",\"item\":{\"target\":\"AC-T\",\"attemptsBy\":{\"a\":3,\"b\":5,\"c\":2}}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "carrier": "{\"attemptsBy\":{\"a\":2}}",
+          "events": [],
+          "item": "{\"target\":\"AC-T\"}",
+          "kind": "\"carrier\"",
+          "now": 1792584720000,
+          "op": "open",
+          "ret": "{\"pot\":\"delivery_order\",\"id\":\"o1\",\"op\":\"upsert\",\"updatedAt\":\"u\",\"item\":{\"target\":\"AC-T\",\"attemptsBy\":{\"a\":2}}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "carrier": "{}",
+          "events": [],
+          "item": "{\"target\":\"AC-T\",\"attemptsBy\":{\"a\":1}}",
+          "kind": "\"carrier\"",
+          "now": 1792584780000,
+          "op": "open",
+          "ret": "{\"pot\":\"delivery_order\",\"id\":\"o1\",\"op\":\"upsert\",\"updatedAt\":\"u\",\"item\":{\"target\":\"AC-T\",\"attemptsBy\":{\"a\":1}}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "carrier": "{\"attemptsBy\":[]}",
+          "events": [],
+          "item": "{\"target\":\"AC-T\",\"attemptsBy\":{\"a\":\"x\"}}",
+          "kind": "\"carrier\"",
+          "now": 1792584840000,
+          "op": "open",
+          "ret": "{\"pot\":\"delivery_order\",\"id\":\"o1\",\"op\":\"upsert\",\"updatedAt\":\"u\",\"item\":{\"target\":\"AC-T\",\"attemptsBy\":{\"a\":\"x\"}}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "item": "{\"target\":\"AC-T\"}",
+          "kind": "\"carrier\"",
+          "now": 1792584900000,
+          "op": "open",
+          "ret": "{\"pot\":\"delivery_order\",\"id\":\"o1\",\"op\":\"upsert\",\"updatedAt\":\"u\",\"item\":{\"target\":\"AC-T\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "carrier": "{\"attemptsBy\":{\"a\":2}}",
+          "events": [],
+          "item": "null",
+          "kind": "\"carrier\"",
+          "now": 1792584960000,
+          "op": "open",
+          "ret": "{\"pot\":\"delivery_order\",\"id\":\"o1\",\"op\":\"upsert\",\"updatedAt\":\"u\",\"item\":null}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "carrier": "{\"attemptsBy\":{\"a\":-9}}",
+          "events": [],
+          "item": "{\"target\":\"AC-T\",\"attemptsBy\":{\"a\":-4,\"b\":0}}",
+          "kind": "\"carrier\"",
+          "now": 1792585020000,
+          "op": "open",
+          "ret": "{\"pot\":\"delivery_order\",\"id\":\"o1\",\"op\":\"upsert\",\"updatedAt\":\"u\",\"item\":{\"target\":\"AC-T\",\"attemptsBy\":{\"a\":0,\"b\":0}}}"
+        }
+      ]
+    },
+    {
+      "name": "a Nest's rest secret",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "dev": "\"A\"",
+          "events": [],
+          "nest": "\"n1\"",
+          "now": 1792584000000,
+          "op": "rest",
+          "ret": "{\"keys\":[\"R1\"],\"wraps\":[\"S1\"],\"asked\":[\"GET /nest/health\",\"GET /nest/rest-wraps\",\"GET /nest/health\",\"POST /nest/rest-wrap\"],\"cache\":{\"n1\":\"R1\"}}",
+          "secret": "1"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "dev": "\"A\"",
+          "events": [],
+          "memo": "true",
+          "nest": "\"n1\"",
+          "now": 1792584060000,
+          "op": "rest",
+          "ret": "{\"keys\":[\"R1\"],\"wraps\":[\"S1\"],\"asked\":[],\"cache\":{\"n1\":\"R1\"}}",
+          "secret": "1"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "dev": "\"B\"",
+          "events": [],
+          "nest": "\"n1\"",
+          "now": 1792584120000,
+          "op": "rest",
+          "ret": "{\"keys\":[\"R1\"],\"wraps\":[\"S1\"],\"asked\":[\"GET /nest/health\",\"GET /nest/rest-wraps\"],\"cache\":{\"n1\":\"R1\"}}",
+          "secret": "1"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "dev": "\"B\"",
+          "events": [],
+          "nest": "\"n1\"",
+          "now": 1792584180000,
+          "op": "rest",
+          "prev": "1",
+          "ret": "{\"keys\":[\"R1\"],\"wraps\":[\"S1\",\"S2\"],\"asked\":[\"GET /nest/health\",\"GET /nest/rest-wraps\",\"GET /nest/health\",\"POST /nest/rest-wrap\"],\"cache\":{\"n1\":\"R1\"}}",
+          "secret": "2"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "dev": "\"C\"",
+          "events": [],
+          "nest": "\"n1\"",
+          "now": 1792584240000,
+          "op": "rest",
+          "ret": "{\"keys\":[\"R1\"],\"wraps\":[\"S1\",\"S2\"],\"asked\":[\"GET /nest/health\",\"GET /nest/rest-wraps\"],\"cache\":{\"n1\":\"R1\"}}",
+          "secret": "2"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "dev": "\"D\"",
+          "events": [],
+          "nest": "\"n1\"",
+          "now": 1792584300000,
+          "op": "rest",
+          "ret": "{\"keys\":[null],\"wraps\":[\"S1\",\"S2\"],\"asked\":[\"GET /nest/health\",\"GET /nest/rest-wraps\"],\"cache\":null}",
+          "secret": "3"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "dev": "\"A\"",
+          "events": [],
+          "nest": "\"n1\"",
+          "now": 1792584360000,
+          "op": "rest",
+          "ret": "{\"keys\":[\"R1\"],\"wraps\":[\"S1\",\"S2\",\"S3\"],\"asked\":[\"GET /nest/health\",\"GET /nest/rest-wraps\",\"GET /nest/health\",\"GET /nest/objects\",\"GET /nest/health\",\"POST /nest/rest-wrap\"],\"cache\":{\"n1\":\"R1\"}}",
+          "secret": "3"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "cache": "\"other\"",
+          "dev": "\"E\"",
+          "events": [],
+          "nest": "\"n1\"",
+          "now": 1792584420000,
+          "objects": "true",
+          "op": "rest",
+          "ret": "{\"keys\":[null],\"wraps\":[\"S1\",\"S2\",\"S3\"],\"asked\":[\"GET /nest/health\",\"GET /nest/rest-wraps\",\"GET /nest/health\",\"GET /nest/objects\"],\"cache\":{\"n1\":\"R-other\"}}",
+          "secret": "4"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "dev": "\"A\"",
+          "events": [],
+          "nest": "\"n1\"",
+          "now": 1792584480000,
+          "objects": "true",
+          "op": "rest",
+          "ret": "{\"keys\":[\"R1\"],\"wraps\":[\"S1\",\"S2\",\"S3\",\"S4\"],\"asked\":[\"GET /nest/health\",\"GET /nest/rest-wraps\",\"GET /nest/health\",\"GET /nest/objects\",\"GET /nest/health\",\"POST /nest/rest-wrap\"],\"cache\":{\"n1\":\"R1\"}}",
+          "secret": "4"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "cache": "\"nothex\"",
+          "dev": "\"G\"",
+          "events": [],
+          "nest": "\"n1\"",
+          "now": 1792584540000,
+          "op": "rest",
+          "ret": "{\"keys\":[null],\"wraps\":[\"S1\",\"S2\",\"S3\",\"S4\"],\"asked\":[\"GET /nest/health\",\"GET /nest/rest-wraps\"],\"cache\":{\"n1\":\"nothex\"}}",
+          "secret": "5"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "dev": "\"A\"",
+          "events": [],
+          "memo": "true",
+          "nest": "\"n1\"",
+          "now": 1792585800000,
+          "op": "rest",
+          "ret": "{\"keys\":[\"R1\"],\"wraps\":[\"S1\",\"S2\",\"S3\",\"S4\"],\"asked\":[\"GET /nest/health\",\"GET /nest/rest-wraps\"],\"cache\":{\"n1\":\"R1\"}}",
+          "secret": "4"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "dev": "\"A\"",
+          "events": [],
+          "memo": "true",
+          "nest": "\"n1\"",
+          "now": 1792586100000,
+          "op": "rest",
+          "ret": "{\"keys\":[\"R1\"],\"wraps\":[\"S1\",\"S2\",\"S3\",\"S4\"],\"asked\":[],\"cache\":{\"n1\":\"R1\"}}",
+          "secret": "4"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "dev": "\"B\"",
+          "events": [],
+          "nest": "\"n1\"",
+          "now": 1792584720000,
+          "op": "rest",
+          "ret": "{\"keys\":[\"R1\",\"R1\"],\"same\":true,\"wraps\":[\"S1\",\"S2\",\"S3\",\"S4\"],\"asked\":[\"GET /nest/health\",\"GET /nest/rest-wraps\"],\"cache\":{\"n1\":\"R1\"}}",
+          "secret": "4",
+          "twice": "true"
+        }
+      ]
+    },
+    {
+      "name": "a Nest's rest secret when things go wrong",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "dev": "\"A\"",
+          "events": [],
+          "nest": "\"race\"",
+          "now": 1792584000000,
+          "op": "rest",
+          "race": "true",
+          "ret": "{\"keys\":[\"R-other\"],\"wraps\":[\"S1\"],\"asked\":[\"GET /nest/health\",\"GET /nest/rest-wraps\",\"GET /nest/health\",\"POST /nest/rest-wrap\",\"GET /nest/health\",\"GET /nest/rest-wraps\"],\"cache\":{\"n1\":\"R1\",\"race\":\"R-other\"}}",
+          "secret": "1"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "dev": "\"A\"",
+          "events": [],
+          "nest": "\"down\"",
+          "now": 1792584060000,
+          "op": "rest",
+          "ret": "{\"keys\":[null],\"wraps\":[],\"asked\":[\"GET /nest/health\",\"GET /nest/rest-wraps\"],\"cache\":{\"n1\":\"R1\",\"race\":\"R-other\"}}",
+          "secret": "1",
+          "wrapsStatus": "500"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "dev": "\"A\"",
+          "events": [],
+          "nest": "\"notList\"",
+          "now": 1792584120000,
+          "op": "rest",
+          "ret": "{\"keys\":[null],\"wraps\":[],\"asked\":[\"GET /nest/health\",\"GET /nest/rest-wraps\"],\"cache\":{\"n1\":\"R1\",\"race\":\"R-other\"}}",
+          "secret": "1",
+          "wrapsBody": "{\"wraps\":\"x\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "dev": "\"A\"",
+          "events": [],
+          "nest": "\"sealedWrong\"",
+          "now": 1792584180000,
+          "op": "rest",
+          "ret": "{\"keys\":[null],\"wraps\":[],\"asked\":[\"GET /nest/health\",\"GET /nest/rest-wraps\"],\"cache\":{\"n1\":\"R1\",\"race\":\"R-other\"}}",
+          "secret": "1",
+          "wrongSeal": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "dev": "\"A\"",
+          "events": [],
+          "nest": "\"badForm\"",
+          "now": 1792584240000,
+          "op": "rest",
+          "ret": "{\"keys\":[\"R2\"],\"wraps\":[\"S1\"],\"asked\":[\"GET /nest/health\",\"GET /nest/rest-wraps\",\"GET /nest/health\",\"POST /nest/rest-wrap\"],\"cache\":{\"n1\":\"R1\",\"race\":\"R-other\",\"badForm\":\"R2\"}}",
+          "secret": "1",
+          "wrapsBody": "{\"wraps\":[{\"kid\":5,\"wrapped\":\"x\"},null,{\"kid\":\"k\"}]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "dev": "\"A\"",
+          "events": [],
+          "nest": "\"refuse\"",
+          "now": 1792584300000,
+          "op": "rest",
+          "postStatus": "500",
+          "ret": "{\"keys\":[null],\"wraps\":[],\"asked\":[\"GET /nest/health\",\"GET /nest/rest-wraps\",\"GET /nest/health\",\"POST /nest/rest-wrap\"],\"cache\":{\"n1\":\"R1\",\"race\":\"R-other\",\"badForm\":\"R2\"}}",
+          "secret": "1"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "dev": "\"A\"",
+          "events": [],
+          "nest": "\"rewrapRefused\"",
+          "now": 1792584360000,
+          "op": "rest",
+          "plant": "1",
+          "postStatus": "500",
+          "prev": "1",
+          "ret": "{\"keys\":[\"R-fixed\"],\"wraps\":[\"S1\"],\"asked\":[\"GET /nest/health\",\"GET /nest/rest-wraps\",\"GET /nest/health\",\"POST /nest/rest-wrap\"],\"cache\":{\"n1\":\"R1\",\"race\":\"R-other\",\"badForm\":\"R2\",\"rewrapRefused\":\"R-fixed\"}}",
+          "secret": "2"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "dev": "\"A\"",
+          "events": [],
+          "nest": "\"rewrapRefused\"",
+          "now": 1792584420000,
+          "op": "rest",
+          "prev": "1",
+          "ret": "{\"keys\":[\"R-fixed\"],\"wraps\":[\"S1\",\"S2\"],\"asked\":[\"GET /nest/health\",\"GET /nest/rest-wraps\",\"GET /nest/health\",\"POST /nest/rest-wrap\"],\"cache\":{\"n1\":\"R1\",\"race\":\"R-other\",\"badForm\":\"R2\",\"rewrapRefused\":\"R-fixed\"}}",
+          "secret": "2"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "dev": "\"A\"",
+          "events": [],
+          "now": 1792584480000,
+          "op": "rest",
+          "ret": "{\"keys\":[null],\"wraps\":null,\"asked\":null,\"cache\":{\"n1\":\"R1\",\"race\":\"R-other\",\"badForm\":\"R2\",\"rewrapRefused\":\"R-fixed\"}}",
+          "secret": "1",
+          "url": "\"not a url\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "cache": "\"fixed\"",
+          "dev": "\"H\"",
+          "events": [],
+          "nest": "\"objectsDown\"",
+          "now": 1792584540000,
+          "objectsStatus": "500",
+          "op": "rest",
+          "plant": "1",
+          "ret": "{\"keys\":[null],\"wraps\":[\"S1\"],\"asked\":[\"GET /nest/health\",\"GET /nest/rest-wraps\",\"GET /nest/health\",\"GET /nest/objects\"],\"cache\":{\"objectsDown\":\"R-fixed\"}}",
+          "secret": "6"
+        }
+      ]
+    },
+    {
+      "name": "folder rounds and an added folder",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"f1\"",
+          "now": 1792584000000,
+          "ok": "false",
+          "op": "round",
+          "ret": "{\"wait\":60000,\"laid\":[60000]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"f1\"",
+          "now": 1792584060000,
+          "ok": "false",
+          "op": "round",
+          "ret": "{\"wait\":120000,\"laid\":[120000]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"f1\"",
+          "now": 1792584120000,
+          "ok": "false",
+          "op": "round",
+          "ret": "{\"wait\":240000,\"laid\":[240000]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"f1\"",
+          "now": 1792584180000,
+          "ok": "false",
+          "op": "round",
+          "ret": "{\"wait\":480000,\"laid\":[480000]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"f1\"",
+          "now": 1792584240000,
+          "ok": "false",
+          "op": "round",
+          "ret": "{\"wait\":900000,\"laid\":[900000]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"f1\"",
+          "now": 1792584300000,
+          "ok": "false",
+          "op": "round",
+          "ret": "{\"wait\":900000,\"laid\":[900000]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"f1\"",
+          "now": 1792584360000,
+          "ok": "true",
+          "op": "round",
+          "ret": "{\"wait\":null,\"laid\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"f1\"",
+          "now": 1792584420000,
+          "ok": "false",
+          "op": "round",
+          "ret": "{\"wait\":60000,\"laid\":[60000]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"f1\"",
+          "now": 1792584480000,
+          "ok": "true",
+          "op": "round",
+          "ret": "{\"wait\":null,\"laid\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"f1\"",
+          "now": 1792584540000,
+          "ok": "true",
+          "op": "round",
+          "ret": "{\"wait\":null,\"laid\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"f2\"",
+          "now": 1792584600000,
+          "ok": "false",
+          "op": "round",
+          "ret": "{\"wait\":60000,\"laid\":[60000]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"f1\"",
+          "now": 1792584660000,
+          "ok": "false",
+          "op": "round",
+          "ret": "{\"wait\":60000,\"laid\":[60000]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584720000,
+          "op": "add",
+          "pick": "null",
+          "ret": "{\"result\":{\"kind\":\"cancelled\"},\"folders\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland:folder-sync-changed",
+            "aregoland:folder-sync-changed",
+            "aregoland:folder-sync-changed",
+            "aregoland:folder-sync-changed",
+            "aregoland:folder-sync-changed"
+          ],
+          "now": 1792584780000,
+          "op": "add",
+          "pick": "{\"root\":\"/home/a/Bilder\",\"name\":\"Bilder\"}",
+          "ret": "{\"result\":{\"kind\":\"added\",\"folder\":{\"id\":\"id\",\"name\":\"Bilder\",\"root\":\"/home/a/Bilder\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"}},\"folders\":[{\"id\":\"id\",\"name\":\"Bilder\",\"root\":\"/home/a/Bilder\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"}]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584840000,
+          "op": "add",
+          "pick": "{\"root\":\"/home/a/Bilder\",\"name\":\"Bilder\"}",
+          "ret": "{\"result\":{\"kind\":\"already\"},\"folders\":[{\"id\":\"id\",\"name\":\"Bilder\",\"root\":\"/home/a/Bilder\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"}]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584900000,
+          "op": "add",
+          "pick": "{\"root\":\"/home/a/Bilder/2026\",\"name\":\"2026\"}",
+          "ret": "{\"result\":{\"kind\":\"nested\"},\"folders\":[{\"id\":\"id\",\"name\":\"Bilder\",\"root\":\"/home/a/Bilder\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"}]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584960000,
+          "op": "add",
+          "pick": "{\"root\":\"/home/a\",\"name\":\"a\"}",
+          "ret": "{\"result\":{\"kind\":\"nested\"},\"folders\":[{\"id\":\"id\",\"name\":\"Bilder\",\"root\":\"/home/a/Bilder\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"}]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland:folder-sync-changed",
+            "aregoland:folder-sync-changed",
+            "aregoland:folder-sync-changed",
+            "aregoland:folder-sync-changed",
+            "aregoland:folder-sync-changed"
+          ],
+          "now": 1792585020000,
+          "op": "add",
+          "pick": "{\"root\":\"/home/a/Bilderbuch\",\"name\":\"Bilderbuch\"}",
+          "ret": "{\"result\":{\"kind\":\"added\",\"folder\":{\"id\":\"id\",\"name\":\"Bilderbuch\",\"root\":\"/home/a/Bilderbuch\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"}},\"folders\":[{\"id\":\"id\",\"name\":\"Bilder\",\"root\":\"/home/a/Bilder\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"},{\"id\":\"id\",\"name\":\"Bilderbuch\",\"root\":\"/home/a/Bilderbuch\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"}]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland:folder-sync-changed",
+            "aregoland:folder-sync-changed",
+            "aregoland:folder-sync-changed",
+            "aregoland:folder-sync-changed",
+            "aregoland:folder-sync-changed"
+          ],
+          "now": 1792585080000,
+          "op": "add",
+          "pick": "{\"root\":\"C:\\\\Users\\\\a\\\\Docs\",\"name\":\"Docs\"}",
+          "ret": "{\"result\":{\"kind\":\"added\",\"folder\":{\"id\":\"id\",\"name\":\"Docs\",\"root\":\"C:\\\\Users\\\\a\\\\Docs\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"}},\"folders\":[{\"id\":\"id\",\"name\":\"Bilder\",\"root\":\"/home/a/Bilder\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"},{\"id\":\"id\",\"name\":\"Bilderbuch\",\"root\":\"/home/a/Bilderbuch\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"},{\"id\":\"id\",\"name\":\"Docs\",\"root\":\"C:\\\\Users\\\\a\\\\Docs\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"}]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585140000,
+          "op": "add",
+          "pick": "{\"root\":\"C:\\\\Users\\\\a\\\\Docs\\\\x\",\"name\":\"x\"}",
+          "ret": "{\"result\":{\"kind\":\"nested\"},\"folders\":[{\"id\":\"id\",\"name\":\"Bilder\",\"root\":\"/home/a/Bilder\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"},{\"id\":\"id\",\"name\":\"Bilderbuch\",\"root\":\"/home/a/Bilderbuch\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"},{\"id\":\"id\",\"name\":\"Docs\",\"root\":\"C:\\\\Users\\\\a\\\\Docs\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"}]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585200000,
+          "op": "add",
+          "ret": "{\"result\":{\"kind\":\"failed\"},\"folders\":[{\"id\":\"id\",\"name\":\"Bilder\",\"root\":\"/home/a/Bilder\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"},{\"id\":\"id\",\"name\":\"Bilderbuch\",\"root\":\"/home/a/Bilderbuch\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"},{\"id\":\"id\",\"name\":\"Docs\",\"root\":\"C:\\\\Users\\\\a\\\\Docs\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"}]}",
+          "throws": "\"path_not_a_directory: /x\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585260000,
+          "op": "add",
+          "ret": "{\"result\":{\"kind\":\"failed\"},\"folders\":[{\"id\":\"id\",\"name\":\"Bilder\",\"root\":\"/home/a/Bilder\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"},{\"id\":\"id\",\"name\":\"Bilderbuch\",\"root\":\"/home/a/Bilderbuch\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"},{\"id\":\"id\",\"name\":\"Docs\",\"root\":\"C:\\\\Users\\\\a\\\\Docs\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"}]}",
+          "throws": "\"Pick-Panicked\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585320000,
+          "op": "add",
+          "ret": "{\"result\":{\"kind\":\"failed\"},\"folders\":[{\"id\":\"id\",\"name\":\"Bilder\",\"root\":\"/home/a/Bilder\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"},{\"id\":\"id\",\"name\":\"Bilderbuch\",\"root\":\"/home/a/Bilderbuch\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"},{\"id\":\"id\",\"name\":\"Docs\",\"root\":\"C:\\\\Users\\\\a\\\\Docs\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"}]}",
+          "throws": "\"a_very_long_error_code_that_goes_on_and_on_and_on_beyond_forty\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585380000,
+          "op": "add",
+          "ret": "{\"result\":{\"kind\":\"failed\"},\"folders\":[{\"id\":\"id\",\"name\":\"Bilder\",\"root\":\"/home/a/Bilder\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"},{\"id\":\"id\",\"name\":\"Bilderbuch\",\"root\":\"/home/a/Bilderbuch\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"},{\"id\":\"id\",\"name\":\"Docs\",\"root\":\"C:\\\\Users\\\\a\\\\Docs\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"}]}",
+          "throwsText": "\"pick_cancelled_by_shell\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585440000,
+          "op": "add",
+          "ret": "{\"result\":{\"kind\":\"failed\"},\"folders\":[{\"id\":\"id\",\"name\":\"Bilder\",\"root\":\"/home/a/Bilder\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"},{\"id\":\"id\",\"name\":\"Bilderbuch\",\"root\":\"/home/a/Bilderbuch\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"},{\"id\":\"id\",\"name\":\"Docs\",\"root\":\"C:\\\\Users\\\\a\\\\Docs\",\"mode\":\"keep\",\"on\":true,\"nestUrl\":\"http://nest.example:8765\"}]}",
+          "throwsText": "\"\""
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "src/app/lib/nest/nest-sync-seal.ts",
+    "src/app/lib/nest/nest-rest-secret.ts",
+    "src/app/lib/nest/folder-sync-runner.ts"
+  ]
+}

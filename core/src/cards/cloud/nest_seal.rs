@@ -1,0 +1,375 @@
+//! The Nest's sync store sealed at rest, a Nest's rest secret and the folder
+//! rounds (4459h; card 10 „Nest — content sealed at rest", 4307j/4307p,
+//! 4237/4238r), moved into the core from `nest-sync-seal.ts`,
+//! `nest-rest-secret.ts` and `folder-sync-runner.ts`:
+//!
+//! * a change's sealed form (`sealed`: `{v: 2, s}`), which pot keeps its name
+//!   (`potPlain`: the carrier's `delivery_order`), what is sealed (`sealInner`:
+//!   pot and id, with origin and entry unless removed) and the entry the Nest
+//!   keeps (`sealOut`: the tags, the stamps, the carrier's clear part);
+//! * a change the Nest answered (`openPlan`: refused, a row from before kept
+//!   as it is, or opened; `innerOk`; `openOut`: only the row of this entry,
+//!   the carrier's try counts merged slot by slot to the higher);
+//! * a Nest's rest secret R (`wraps`: the wraps of the Nest's answer,
+//!   `restTry`: which of them to open, `restDecide`: R from a wrap, the
+//!   cache checked against the Nest's sealed objects, a fresh Nest's first R,
+//!   or waiting — never a second R beside one that lies there; `sealedMetas`:
+//!   up to five sealed objects to check; `cachedOk`; `memoFresh`: a found R
+//!   holds 10 minutes);
+//! * the folder rounds (`retry`: 1 minute after an unfinished round, doubling
+//!   up to the 15-minute beat; `addCheck`: a picked folder already there or
+//!   nested; `newFolder`: a new folder kept and switched on).
+//!
+//! What stays on the web: the requests to the Nest, the seals and tags
+//! (`nest-rest-crypto.ts`), the stores, the shells, the timers and the
+//! diagnostics lines.
+
+use serde_json::Value;
+
+use super::Obj;
+use crate::jsv::jv::Jv;
+use crate::viewmodel::CoreError;
+
+/// The pot the Nest reads by name (its carrier).
+pub const CARRIER_POT: &str = "delivery_order";
+const CARRIER_FIELDS: [&str; 4] = ["target", "carry", "triesUntil", "attemptsBy"];
+/// How long a found R holds before the Nest's wraps are read again.
+pub const MEMO_MS: f64 = 10.0 * 60_000.0;
+/// Sealed objects a cached R is checked against.
+const CHECK_OBJECTS: usize = 5;
+/// The folder rounds' beat.
+pub const ROUND_EVERY_MS: f64 = 15.0 * 60_000.0;
+/// The first wait after a round that did not finish.
+pub const RETRY_FIRST_MS: f64 = 60_000.0;
+
+fn bad(e: String) -> CoreError {
+    CoreError::Format(e)
+}
+
+fn arg(m: &mut Obj, k: &str) -> Result<Option<Jv>, CoreError> {
+    match m.opt_string(k).map_err(bad)? {
+        None => Ok(None),
+        Some(t) => Jv::parse(&t).map(Some).ok_or_else(|| bad(format!("cloud nestSeal: `{k}` is no JSON"))),
+    }
+}
+
+/// A text that may not be JSON at all (a Nest's answer): `None` then.
+fn loose(m: &mut Obj, k: &str) -> Result<Option<Jv>, CoreError> {
+    Ok(m.opt_string(k).map_err(bad)?.and_then(|t| Jv::parse(&t)))
+}
+
+fn get<'a>(v: Option<&'a Jv>, k: &str) -> Option<&'a Jv> {
+    v.and_then(|v| v.get(k))
+}
+
+fn str_of(v: Option<&Jv>) -> Option<&[u16]> {
+    v.and_then(Jv::as_str)
+}
+
+fn is_hex64(s: &[u16]) -> bool {
+    s.len() == 64 && s.iter().all(|&c| matches!(c, 0x30..=0x39 | 0x61..=0x66))
+}
+
+/// `typeof v === "object" && v !== null`.
+fn is_object(v: Option<&Jv>) -> bool {
+    matches!(v, Some(Jv::Obj(_) | Jv::Arr(_)))
+}
+
+fn answer(v: Jv) -> Value {
+    Value::String(v.text())
+}
+
+/// `isSealedSyncItem`: `{v: 2, s: <text>}`.
+fn sealed(item: Option<&Jv>) -> bool {
+    is_object(item) && matches!(get(item, "v"), Some(Jv::Num(n)) if *n == 2.0) && str_of(get(item, "s")).is_some()
+}
+
+fn put(o: &mut crate::transport::sync::json::JsObject<Jv>, k: &str, v: Option<&Jv>) {
+    if let Some(v) = v {
+        o.set(k, v.clone());
+    }
+}
+
+/// What a change seals: `{pot, id}` for a removal, else with origin and entry.
+fn seal_inner(c: Option<&Jv>) -> Jv {
+    let mut o = Jv::obj();
+    put(&mut o, "pot", get(c, "pot"));
+    put(&mut o, "id", get(c, "id"));
+    if !get(c, "op").is_some_and(|v| v.is_str("remove")) {
+        if let Some(origin) = get(c, "origin").filter(|v| v.truthy()) {
+            o.set("origin", origin.clone());
+        }
+        put(&mut o, "item", get(c, "item"));
+    }
+    Jv::Obj(o)
+}
+
+/// The entry the Nest keeps.
+fn seal_out(c: Option<&Jv>, pot_f: Jv, id_f: Jv, s: Jv) -> Jv {
+    let mut item = Jv::obj();
+    item.set("v", Jv::Num(2.0));
+    item.set("s", s);
+    let upsert = get(c, "op").is_some_and(|v| v.is_str("upsert"));
+    if upsert && get(c, "pot").is_some_and(|p| p.is_str(CARRIER_POT)) && is_object(get(c, "item")) {
+        let src = get(c, "item");
+        let mut carrier = Jv::obj();
+        for f in CARRIER_FIELDS {
+            put(&mut carrier, f, get(src, f));
+        }
+        item.set("carrier", Jv::Obj(carrier));
+    }
+    let mut o = Jv::obj();
+    o.set("pot", pot_f);
+    o.set("id", id_f);
+    put(&mut o, "op", get(c, "op"));
+    put(&mut o, "updatedAt", get(c, "updatedAt"));
+    put(&mut o, "deletedAt", get(c, "deletedAt"));
+    o.set("item", Jv::Obj(item));
+    Jv::Obj(o)
+}
+
+/// Each slot's higher try count; `None` when no slot counts.
+fn merge_attempts(a: Option<&Jv>, b: Option<&Jv>) -> Option<Jv> {
+    let mut out = Jv::obj();
+    for src in [a, b] {
+        if !is_object(src) {
+            continue;
+        }
+        for (k, v) in src.map(Jv::spread).unwrap_or_default().iter() {
+            if let Jv::Num(n) = v {
+                if n.is_finite() {
+                    let had = match out.get(k) {
+                        Some(Jv::Num(h)) => *h,
+                        _ => 0.0,
+                    };
+                    out.set(k, Jv::Num(had.max(*n)));
+                }
+            }
+        }
+    }
+    (!out.is_empty()).then_some(Jv::Obj(out))
+}
+
+/// The opened change, or `None` when the row is not this entry's.
+fn open_out(c: Option<&Jv>, inner: Option<&Jv>, pot_f: &Jv, id_f: &Jv) -> Option<Jv> {
+    if !get(c, "pot").is_some_and(|p| p.strict_eq(pot_f)) || !get(c, "id").is_some_and(|i| i.strict_eq(id_f)) {
+        return None;
+    }
+    let mut o = Jv::obj();
+    put(&mut o, "pot", get(inner, "pot"));
+    put(&mut o, "id", get(inner, "id"));
+    if get(c, "op").is_some_and(|v| v.is_str("remove")) {
+        o.set("op", Jv::s("remove"));
+        put(&mut o, "updatedAt", get(c, "updatedAt"));
+        put(&mut o, "deletedAt", get(c, "deletedAt"));
+        return Some(Jv::Obj(o));
+    }
+    let mut item = get(inner, "item").cloned();
+    let carrier = get(get(c, "item"), "carrier");
+    if get(inner, "pot").is_some_and(|p| p.is_str(CARRIER_POT)) && item.as_ref().is_some_and(|i| i.truthy() && is_object(Some(i))) && carrier.is_some_and(Jv::truthy) {
+        let i = item.as_ref().unwrap();
+        if let Some(att) = merge_attempts(i.get("attemptsBy"), get(carrier, "attemptsBy")) {
+            let mut next = i.spread();
+            next.set("attemptsBy", att);
+            item = Some(Jv::Obj(next));
+        }
+    }
+    o.set("op", Jv::s("upsert"));
+    put(&mut o, "updatedAt", get(c, "updatedAt"));
+    if let Some(origin) = get(inner, "origin").filter(|v| v.truthy()) {
+        o.set("origin", origin.clone());
+    }
+    put(&mut o, "item", item.as_ref());
+    Some(Jv::Obj(o))
+}
+
+/// The wraps of a Nest's answer: `{kid, wrapped}` texts only; `None` = no list.
+fn wraps_of(body: Option<&Jv>) -> Option<Jv> {
+    let list = match get(body, "wraps") {
+        Some(Jv::Arr(a)) => a,
+        _ => return None,
+    };
+    let kept = list.iter().filter(|w| w.truthy() && str_of(w.get("kid")).is_some() && str_of(w.get("wrapped")).is_some()).cloned().collect();
+    Some(Jv::Arr(kept))
+}
+
+/// What a device does next on its way to R.
+fn rest_decide(m: &mut Obj) -> Result<Jv, CoreError> {
+    let count = match m.value("wraps") {
+        Some(Jv::Num(n)) => n,
+        _ => 0.0,
+    };
+    let r = arg(m, "r")?.filter(|r| r.as_str().is_some());
+    let from_wrap = matches!(m.value("fromWrap"), Some(Jv::Bool(true)));
+    let has_kid = matches!(m.value("hasKid"), Some(Jv::Bool(true)));
+    let cached = arg(m, "cached")?.filter(|c| c.as_str().is_some_and(is_hex64));
+    let opens = match m.value("cachedOpens") {
+        Some(Jv::Bool(b)) => Some(b),
+        _ => None,
+    };
+    let mut o = Jv::obj();
+    let use_r = |o: &mut crate::transport::sync::json::JsObject<Jv>, r: &Jv, has_current: bool| {
+        o.set("do", Jv::s("use"));
+        o.set("r", r.clone());
+        o.set("rewrap", Jv::Bool(!has_current));
+        o.set("create", Jv::Bool(count == 0.0));
+    };
+    match (r, cached) {
+        // 1./2. a wrap opened: R; the current secret's wrap is laid if missing.
+        (Some(r), _) => use_r(&mut o, &r, has_kid && from_wrap),
+        // 3. the cache — checked against the Nest's sealed objects first.
+        (None, Some(c)) => match (count > 0.0, opens) {
+            (true, None) => o.set("do", Jv::s("check")),
+            (true, Some(false)) => o.set("do", Jv::s("mismatch")),
+            _ => use_r(&mut o, &c, false),
+        },
+        // 4. a fresh Nest: this device makes R.
+        (None, None) if count == 0.0 => o.set("do", Jv::s("create")),
+        // 5. wraps lie there, none opens, nothing cached: wait.
+        (None, None) => o.set("do", Jv::s("wait")),
+    }
+    Ok(Jv::Obj(o))
+}
+
+pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
+    let s = |m: &mut Obj, k: &str| -> Result<String, CoreError> { m.string(k).map_err(bad) };
+    let num = |m: &mut Obj, k: &str| -> Option<f64> {
+        match m.value(k) {
+            Some(Jv::Num(n)) => Some(n),
+            _ => None,
+        }
+    };
+    Ok(match q {
+        "sealed" => Value::Bool(sealed(arg(m, "item")?.as_ref())),
+        "potPlain" => Value::Bool(s(m, "pot")? == CARRIER_POT),
+        "sealInner" => answer(seal_inner(arg(m, "c")?.as_ref())),
+        "sealOut" => {
+            let c = arg(m, "c")?;
+            let (pot_f, id_f, sealed_text) = (s(m, "potF")?, s(m, "idF")?, s(m, "s")?);
+            answer(seal_out(c.as_ref(), Jv::s(&pot_f), Jv::s(&id_f), Jv::s(&sealed_text)))
+        }
+        "openPlan" => {
+            let c = arg(m, "c")?;
+            let mut o = Jv::obj();
+            let cr = c.as_ref().filter(|c| c.truthy());
+            if cr.is_none() || str_of(get(cr, "pot")).is_none() || str_of(get(cr, "id")).is_none() {
+                o.set("do", Jv::s("drop"));
+            } else if !sealed(get(cr, "item")) {
+                // A row from before 4307j (plain on the Nest): its pot is a real name, never a tag.
+                if str_of(get(cr, "pot")).is_some_and(is_hex64) {
+                    o.set("do", Jv::s("drop"));
+                } else {
+                    let mut out = cr.map(Jv::spread).unwrap_or_default();
+                    out.set("legacy", Jv::Bool(true));
+                    o.set("do", Jv::s("legacy"));
+                    o.set("out", Jv::Obj(out));
+                }
+            } else {
+                o.set("do", Jv::s("open"));
+            }
+            answer(Jv::Obj(o))
+        }
+        "innerOk" => {
+            let inner = arg(m, "inner")?;
+            let i = inner.as_ref().filter(|i| i.truthy());
+            Value::Bool(i.is_some() && str_of(get(i, "pot")).is_some() && str_of(get(i, "id")).is_some())
+        }
+        "openOut" => {
+            let (c, inner) = (arg(m, "c")?, arg(m, "inner")?);
+            let (pot_f, id_f) = (s(m, "potF")?, s(m, "idF")?);
+            match open_out(c.as_ref(), inner.as_ref(), &Jv::s(&pot_f), &Jv::s(&id_f)) {
+                Some(v) => answer(v),
+                None => Value::Null,
+            }
+        }
+        "wraps" => match wraps_of(loose(m, "body")?.as_ref()) {
+            Some(w) => answer(w),
+            None => Value::Null,
+        },
+        "restTry" => {
+            // The wrapped texts to open, in the Nest's order, per account secret.
+            let wraps = arg(m, "wraps")?;
+            let kid = s(m, "kid")?;
+            let prev = m.opt_string("prevKid").map_err(bad)?;
+            let list = match &wraps {
+                Some(Jv::Arr(a)) => a.as_slice(),
+                _ => &[],
+            };
+            let of = |k: &str| Jv::Arr(list.iter().filter(|w| w.get("kid").is_some_and(|x| x.is_str(k))).filter_map(|w| w.get("wrapped").cloned()).collect());
+            let mut o = Jv::obj();
+            o.set("cur", of(&kid));
+            o.set("prev", prev.as_deref().map(of).unwrap_or(Jv::Arr(Vec::new())));
+            o.set("hasKid", Jv::Bool(list.iter().any(|w| w.get("kid").is_some_and(|x| x.is_str(&kid)))));
+            answer(Jv::Obj(o))
+        }
+        "restDecide" => answer(rest_decide(m)?),
+        "sealedMetas" => {
+            // Up to five sealed objects' metas; `null` when the answer is no JSON.
+            let body = loose(m, "body")?;
+            match body.as_ref().filter(|b| b.truthy()) {
+                None => Value::Null,
+                Some(b) => {
+                    let metas: Vec<Jv> = match b.get("objects") {
+                        Some(Jv::Arr(a)) => a
+                            .iter()
+                            .filter(|o| o.truthy() && str_of(o.get("addr")).is_some() && str_of(o.get("meta")).is_some_and(|t| !t.is_empty()))
+                            .take(CHECK_OBJECTS)
+                            .filter_map(|o| o.get("meta").cloned())
+                            .collect(),
+                        _ => Vec::new(),
+                    };
+                    answer(Jv::Arr(metas))
+                }
+            }
+        }
+        "cachedOk" => Value::Bool(arg(m, "cached")?.as_ref().and_then(Jv::as_str).is_some_and(is_hex64)),
+        "memoFresh" => {
+            let (at, now) = (num(m, "at").unwrap_or(f64::NAN), num(m, "now").unwrap_or(f64::NAN));
+            Value::Bool(now - at < MEMO_MS)
+        }
+        "retry" => {
+            let ok = matches!(m.value("ok"), Some(Jv::Bool(true)));
+            let prev = num(m, "prev");
+            if ok {
+                Value::Null
+            } else {
+                let wait = match prev {
+                    None => RETRY_FIRST_MS,
+                    Some(p) => (p * 2.0).min(ROUND_EVERY_MS),
+                };
+                crate::jsv::jv::num_value(wait)
+            }
+        }
+        "addCheck" => {
+            // `already` (the same root), `nested` (inside one, or holding one), else none.
+            let picked = s(m, "root")?;
+            let list = arg(m, "folders")?;
+            let rows = match &list {
+                Some(Jv::Arr(a)) => a.as_slice(),
+                _ => &[],
+            };
+            let same = rows.iter().any(|f| f.get("root").is_some_and(|r| r.is_str(&picked)));
+            let nested = rows.iter().any(|f| matches!(f.get("inside"), Some(Jv::Bool(true))) || matches!(f.get("holds"), Some(Jv::Bool(true))));
+            if same {
+                Value::String("already".into())
+            } else if nested {
+                Value::String("nested".into())
+            } else {
+                Value::Null
+            }
+        }
+        "newFolder" => {
+            let (id, name, root, nest) = (s(m, "id")?, s(m, "name")?, s(m, "root")?, s(m, "nestUrl")?);
+            let mut o = Jv::obj();
+            o.set("id", Jv::s(&id));
+            o.set("name", Jv::s(&name));
+            o.set("root", Jv::s(&root));
+            o.set("mode", Jv::s("keep"));
+            o.set("on", Jv::Bool(true));
+            o.set("nestUrl", Jv::s(&nest));
+            answer(Jv::Obj(o))
+        }
+        "limits" => serde_json::json!({ "memoMs": MEMO_MS, "roundMs": ROUND_EVERY_MS, "retryFirstMs": RETRY_FIRST_MS, "checkObjects": CHECK_OBJECTS }),
+        other => return Err(bad(format!("cloud nestSeal: unknown question `{other}`"))),
+    })
+}

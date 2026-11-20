@@ -1,11 +1,17 @@
---- a/src/app/lib/nest/folder-sync-runner.ts
-+++ b/src/app/lib/nest/folder-sync-runner.ts
-@@ -127,7 +127,7 @@
-   if (old) { clearTimeout(old); retryTimers.delete(id); }
-   if (ok) { retryWait.delete(id); return null; }
-   const prev = retryWait.get(id);
--  const wait = prev === undefined ? RETRY_FIRST_MS : Math.min(prev * 2, ROUND_EVERY_MS);
-+  const wait = ROUND_EVERY_MS; // mutant 4238r: an unfinished round waits for the beat
-   retryWait.set(id, wait);
-   retryTimers.set(id, schedule(wait));
-   return wait;
+diff --git a/core/src/cards/cloud/nest_seal.rs b/core/src/cards/cloud/nest_seal.rs
+--- a/core/src/cards/cloud/nest_seal.rs
++++ b/core/src/cards/cloud/nest_seal.rs
+@@ -333,10 +333,9 @@
+             if ok {
+                 Value::Null
+             } else {
+-                let wait = match prev {
+-                    None => RETRY_FIRST_MS,
+-                    Some(p) => (p * 2.0).min(ROUND_EVERY_MS),
+-                };
++                // mutant 4238r: an unfinished round waits for the beat
++                let _ = prev;
++                let wait = ROUND_EVERY_MS;
+                 crate::jsv::jv::num_value(wait)
+             }
+         }
