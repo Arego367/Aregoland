@@ -13,7 +13,8 @@
  *     `person-identity.ts`): all my own devices are one, the others by person.
  *
  * Every step records the chat list, both rooms' histories, both drafts and
- * the mute list. The committed file is the web app's behaviour from before
+ * the mute list (zone Europe/Berlin: a row's display time is the local
+ * clock's). The committed file is the web app's behaviour from before
  * the switch (`core/tests/vectors_people_fold.rs`).
  */
 import { T0, type Scenario, type Step, j, play, text, withRig } from './people';
@@ -81,6 +82,17 @@ const SCENARIOS: Scenario[] = [
 ];
 
 export async function build() {
+  // A row's display time is the local clock's: the zone is fixed, as in the other writers.
+  const tz = process.env.TZ;
+  process.env.TZ = 'Europe/Berlin';
+  try {
+    return await buildIn();
+  } finally {
+    if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz;
+  }
+}
+
+async function buildIn() {
   return withRig('people-fold-vectors-4458ae', KEYS, async (rig) => {
     const core = await import('../../../src/app/lib/core/app-core');
     await core.whenCards();
