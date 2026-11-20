@@ -1,0 +1,38 @@
+# 3202cg, card 0 P146 - the two parts 4872-start-after-restart.txt does not
+# reach: (1) the app ended by Android in the background (`kill-bg`: kill -9
+# through run-as, NOT `am kill`, 4937ad) - the next start opens the
+# start-screen setting, never the chat, and runs under a new pid; (2) the page
+# reloaded inside the running app (`reload-page`, as an update does) - the
+# only case in which the open chat stands again. Run it with „App öffnet mit"
+# on „Übersicht" (the default). Needs a debuggable build (the test app).
+#   adb-steps devices/steps/4872-start-after-kill.txt a=RZGL618P50X apkg=eu.aregoland.app.test toB=<B's name at A>
+# toB: a contact in A's Menschen list (a part of the name is enough).
+pkg {apkg}
+on {a}
+unlock
+launch
+leave-testlauf 40
+# ── part 1: from an open chat, the process ended in the background ───────
+reach Menschen|People
+tap Menschen|People
+tap~ Chat mit {toB}
+wait~ Kontakt-Details|contact details 120
+kill-bg
+sleep 3
+launch
+pid-new
+leave-testlauf 40
+screen
+gone Kontakt-Details öffnen|Open contact details 30
+gone Zurück|Back 30
+shot k1-start
+# ── part 2: the page reloads inside the running app at an open chat ──────
+reach Menschen|People
+tap Menschen|People
+tap~ Chat mit {toB}
+wait~ Kontakt-Details|contact details 120
+reload-page
+sleep 5
+# over a chat the overlay does not open (TestModeHost); the chat stands again
+wait~ Kontakt-Details|contact details 60
+shot k2-reload

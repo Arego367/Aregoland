@@ -39,8 +39,10 @@
 #   tap-end @ <a>          the rightmost clickable element in the row of text <a>
 #                          (the header avatar beside a title, when its name is missing)
 #   tap-start @ <a>        the leftmost one (a nameless "+" left of the voice button)
-#   leave-testlauf         close the test app's Testlauf screen by its header arrow and
-#                          check it is gone (up to three tries, 3522bq)
+#   leave-testlauf [s]     close the test app's Testlauf screen by its header arrow and
+#                          check it is gone (up to three tries, 3522bq); with [s]: wait
+#                          up to s seconds for it first (after a cold start it comes
+#                          late), and check it stays gone (3202cg)
 #   tap-field <label>      the text input nearest below <label> (a code field's
 #                          six boxes have no text; tap it, then `type`);
 #                          `tap-field~ <part>` by a part of the label,
@@ -53,6 +55,13 @@
 #   read <regex> into <x>  the first screen text matching <regex> (group 1 if any),
 #                          spaces removed, becomes {x} for the following lines -
 #                          so a code shown on one device is typed on the next
+#   kill-bg                HOME, then `run-as <pkg> kill -9` the app's process: Android's
+#                          own clean-up of a background app (NOT `am kill`, 4937ad); a
+#                          debuggable build only (the test app is) - 3202cg, P146
+#   pid-new                after `launch`: the app runs under a NEW pid (not the one
+#                          kill-bg ended) - proves the start was a real cold start
+#   reload-page            reload the page inside the running app (as an update does),
+#                          through the WebView's devtools socket - debuggable build only
 #   wipe-app               pm clear: DESTROYS the app's data and account on that
 #                          device - only for a device to be linked afresh
 #   wait <text> [s]        wait for it (default 20 s);  gone <text> [s]: until it is not there
@@ -1033,6 +1042,63 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			}
 			if (-not $found) { Fail "could not reach a screen with '$rest'" }
 		}
+		'kill-bg' {
+			# 3202cg (P146): the app cleared by Android in the background - its
+			# process ended hard, nothing of the page told. `am kill` leaves a
+			# recent app running (4937ad); `run-as` reaches the app's own uid and
+			# works on a debuggable build (the test app is one).
+			Need-Dev
+			Adb shell input keyevent 3 | Out-Null
+			Start-Sleep -Seconds 2
+			$old = (Adb shell pidof $script:pkg).Trim()
+			if (-not $old) { Fail "kill-bg: $($script:pkg) has no process to end" }
+			$out = (Adb shell run-as $script:pkg kill -9 $old).Trim()
+			if ($out) { Fail "kill-bg: run-as $($script:pkg) kill -9 ${old}: $out" }
+			Start-Sleep -Seconds 2
+			$left = (Adb shell pidof $script:pkg).Trim()
+			if ($left -eq $old) { Fail "kill-bg: process $old still runs" }
+			$script:killedPid = $old
+			Say "  process $old ended (kill -9)$(if ($left) { ", Android started $left at once" })"
+		}
+		'pid-new' {
+			Need-Dev
+			if (-not $script:killedPid) { Fail 'pid-new wants a kill-bg before it' }
+			$now = (Adb shell pidof $script:pkg).Trim()
+			if (-not $now) { Fail 'pid-new: the app has no process' }
+			if ($now -eq $script:killedPid) { Fail "pid-new: still the old process $now" }
+			Say "  new process $now (was $($script:killedPid))"
+		}
+		'reload-page' {
+			# 3202cg (P146): the page reloads inside the running app, as after an
+			# update - the process stays. Through the WebView's devtools socket
+			# (webview_devtools_remote_<pid>): Page.reload on the app's page.
+			Need-Dev
+			$procId = (Adb shell pidof $script:pkg).Trim()
+			if (-not $procId) { Fail 'reload-page: the app has no process' }
+			$port = 9300 + (Get-Random -Maximum 500)
+			$fwd = (Adb forward "tcp:$port" "localabstract:webview_devtools_remote_$procId").Trim()
+			if ($fwd -and $fwd -notmatch '^\d+$') { Fail "reload-page: no devtools socket for $procId ($fwd) - not a debuggable build?" }
+			try {
+				$pages = Invoke-RestMethod -Uri "http://127.0.0.1:$port/json" -TimeoutSec 10
+				$page = @($pages | Where-Object { $_.type -eq 'page' -and $_.webSocketDebuggerUrl }) | Select-Object -First 1
+				if (-not $page) { Fail 'reload-page: the WebView shows no page' }
+				$ws = New-Object System.Net.WebSockets.ClientWebSocket
+				$ws.ConnectAsync([Uri]$page.webSocketDebuggerUrl, [Threading.CancellationToken]::None).Wait(10000) | Out-Null
+				if ($ws.State -ne 'Open') { Fail 'reload-page: devtools socket did not open' }
+				$msg = [Text.Encoding]::UTF8.GetBytes('{"id":1,"method":"Page.reload","params":{}}')
+				$ws.SendAsync((New-Object ArraySegment[byte] -ArgumentList (,$msg)), 'Text', $true, [Threading.CancellationToken]::None).Wait(10000) | Out-Null
+				$buf = New-Object byte[] 4096
+				$got = $ws.ReceiveAsync((New-Object ArraySegment[byte] -ArgumentList (,$buf)), [Threading.CancellationToken]::None)
+				if (-not $got.Wait(10000)) { Fail 'reload-page: no answer to Page.reload' }
+				$answer = [Text.Encoding]::UTF8.GetString($buf, 0, $got.Result.Count)
+				if ($answer -match '"error"') { Fail "reload-page: $answer" }
+				try { $ws.CloseAsync('NormalClosure', '', [Threading.CancellationToken]::None).Wait(3000) | Out-Null } catch { }
+				Say "  page reloaded inside process $procId ($($page.url -replace '\?.*$',''))"
+			} finally {
+				Adb forward --remove "tcp:$port" | Out-Null
+			}
+			Start-Sleep -Seconds 3
+		}
 		'close' {
 			Need-Dev
 			Adb shell input keyevent 3 | Out-Null
@@ -1176,6 +1242,16 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 				$t = Find-Node 'Testlauf' $false $true
 				$t -and $t.y -le $band -and (Find-Node 'Anhalten|Weiter|Angehalten' $false $true)
 			}
+			# 3202cg: `leave-testlauf <s>` - after a cold start the overlay comes only
+			# once the run's role check answered, seconds after the page stands:
+			# wait up to <s> for it (a warm start brings none - then go on).
+			$waitFor = 0
+			if ($rest -match '^\d+$') { $waitFor = [int]$rest }
+			if ($waitFor -gt 0) {
+				$until = (Get-Date).AddSeconds($waitFor)
+				while (-not (& $standing) -and (Get-Date) -lt $until) { Start-Sleep -Seconds 2 }
+				if (-not (& $standing)) { Say "  no Testlauf overlay within $waitFor s"; break }
+			}
 			for ($try = 1; $try -le 3 -and (& $standing); $try++) {
 				$title = Find-Node 'Testlauf' $false $true
 				$row = @(Ui-Nodes | Where-Object { $_.click -and $_.vis -and $_.top -le $title.y -and $_.bottom -ge $title.y })
@@ -1192,6 +1268,11 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 				if ($try -gt 1) { Say "  the Testlauf screen still stood - tapped its arrow again ($try)" }
 			}
 			if (& $standing) { Fail "the Testlauf screen stays after three taps on its arrow" }
+			if ($waitFor -gt 0) {
+				# it must stay away: the page under it is read next
+				Start-Sleep -Seconds 6
+				if (& $standing) { Fail "the Testlauf screen came back after it was closed" }
+			}
 			Say "  the Testlauf screen is closed"
 		}
 		'tap-end' {

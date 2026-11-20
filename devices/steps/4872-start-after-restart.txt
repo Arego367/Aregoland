@@ -7,12 +7,15 @@
 # the value by hand and reads the first screen after `close` + `launch`.
 #   adb-steps devices/steps/4872-start-after-restart.txt a=emulator-5554 apkg=eu.aregoland.app.test toB=<B's name at A>
 # toB: a contact in A's Menschen list (a part of the name is enough).
+# 3202cg: a test app lays its Testlauf overlay over the page after a cold
+# start, but only once its role check answered - seconds after the page
+# stands. `leave-testlauf 40` waits for it, leaves it and checks it stays
+# away before the page under it is read.
 pkg {apkg}
 on {a}
 unlock
 launch
-sleep 8
-leave-testlauf
+leave-testlauf 40
 # ── round 1: from an open chat ───────────────────────────────────────────
 reach Menschen|People
 tap Menschen|People
@@ -22,9 +25,7 @@ wait~ Kontakt-Details|contact details 120
 close
 sleep 3
 launch
-sleep 10
-leave-testlauf
-sleep 5
+leave-testlauf 40
 screen
 gone Kontakt-Details öffnen|Open contact details 30
 gone Zurück|Back 30
@@ -36,9 +37,7 @@ wait Zurück|Back 30
 close
 sleep 3
 launch
-sleep 10
-leave-testlauf
-sleep 5
+leave-testlauf 40
 screen
 gone Zurück|Back 30
 shot r2-start
