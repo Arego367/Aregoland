@@ -200,6 +200,27 @@ export class CallManager {
     const pairText = Object.entries(pairs).map(([s, n]) => `${s} ${n}`).join(' ') || 'keine';
     return `${iceTallyText(this.iceTally, pc.iceConnectionState, pc.iceGatheringState)}, Paare ${pairText}`;
   }
+  /**
+   * 5188 — the picture path of the running call in one line, for an error
+   * text when the other side sees no picture: the own camera track's state,
+   * the signaling state and the video counters out (encoded/sent frames)
+   * and in (received/decoded frames). Counts and states only.
+   */
+  async videoReport(): Promise<string> {
+    const pc = this.pc;
+    if (!pc) return 'keine Verbindung';
+    const cam = this.media.getStream()?.getVideoTracks()[0];
+    const camText = cam ? `${cam.readyState}${cam.muted ? ' stumm' : ''}${cam.enabled ? '' : ' aus'}` : 'keine';
+    const counts: string[] = [];
+    try {
+      (await pc.getStats()).forEach((r: Record<string, unknown>) => {
+        if (r.kind !== 'video' && r.mediaType !== 'video') return;
+        if (r.type === 'outbound-rtp') counts.push(`raus ${r.framesEncoded ?? '?'}/${r.framesSent ?? '?'} Bilder ${r.bytesSent ?? '?'} B`);
+        if (r.type === 'inbound-rtp') counts.push(`rein ${r.framesReceived ?? '?'}/${r.framesDecoded ?? '?'} Bilder ${r.bytesReceived ?? '?'} B`);
+      });
+    } catch { /* an engine without getStats */ }
+    return `Kamera ${camText}, ${pc.signalingState}, ${counts.join(', ') || 'keine Bildzähler'}`;
+  }
   /** Caller: the callee's device confirmed it rings (or the fallback passed). */
   isPeerRinging(): boolean { return this.machine.read().peerRinging; }
 

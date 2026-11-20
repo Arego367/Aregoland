@@ -3774,7 +3774,9 @@ const cameraSwitch = scenarioOf({
         }
         const live = await pollFor(async () => remoteVideo().some((t) => t.readyState === 'live' && !t.muted), CAMERA_SWITCH_WAIT_MS, ctx.signal);
         if (!bothActive()) throw new Error(`der Anruf endete beim Einschalten (A ${a.getState()}, B ${b.getState()})`);
-        if (!live) throw new Error(`das Bild kam bei der Gegenseite nicht an (${remoteVideo().length} Bildspur(en))`);
+        // 5188: a lone firefox-laptop red gave only the track count — the text
+        // now says whether the camera gave frames, they went out, and came in.
+        if (!live) throw new Error(`das Bild kam bei der Gegenseite nicht an (${remoteVideo().length} Bildspur(en); A: ${await a.videoReport()}; B: ${await b.videoReport()})`);
       });
       await ctx.step('off', async () => {
         if (!await a.setCamera(false)) throw new Error('die Kamera ging nicht aus');
