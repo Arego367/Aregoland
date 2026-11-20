@@ -9009,6 +9009,81 @@ const worldSettings = scenarioOf({
 });
 
 /**
+ * 5121n (card 10 10.60, 10.1): what the Wolke's „Hinzufügen" and the Nest
+ * page's „Zustand" card decide on this device. `attention`: the reasons of
+ * „Braucht deine Aufmerksamkeit" for a failed update, a version waiting under
+ * „Nie", a Nest without content sealed at rest, one without updater and a
+ * full one — each with its key; a newer waiting version is a new key, hidden
+ * keys hide the box, a gone reason drops out of the hidden set. `kind`: „In
+ * mein Nest legen" sorts a photo, a video, a PDF and a typeless .heic into
+ * Fotos, Videos, Dokumente, Fotos. `route`: an answer at an address is kept
+ * as the way it came (memory only, an address of this run's own, no device
+ * id behind it — nothing is stamped), and home addresses read as home, a
+ * public one not. `words`: the new texts stand, „Neu" of the old menu is gone.
+ * Nothing is sent and nothing of the person's is written.
+ */
+const nestView = scenarioOf({
+  id: 'connection.nest-view',
+  timeoutMs: 10_000,
+  async run(ctx) {
+    await whenCards();
+    const { attentionReasons, attentionShown, keptHidden, isHomeHost } = await import('@/app/components/cloud/nest-state');
+    const { nestAreaOfFile } = await import('@/app/components/cloud/nest-put');
+    const { noteNestAnswer, nestLastRoute } = await import('@/app/lib/nest/nest-seen');
+    const tt = (k: string) => k;
+    const nest = (update: Record<string, unknown> | null, rest = 1) => ({ rest, version: '1.4', update }) as never;
+    const up = (o: Record<string, unknown>) => ({ installed: true, mode: 'sofort', available: null, state: 'idle', lastError: null, ...o });
+    await ctx.step('attention', async () => {
+      const keys = (s: never, full = false) => attentionReasons(s, full, tt).map((r) => r.key);
+      const calm = keys(nest(up({})));
+      if (calm.length) throw new Error(`a calm Nest has reasons: ${calm.join(', ')}`);
+      const failed = keys(nest(up({ state: 'failed', lastError: 'x' })));
+      if (failed.join() !== 'failed:x') throw new Error(`a failed update gives ${failed.join()}`);
+      const never = keys(nest(up({ mode: 'nie', available: '1.5' })));
+      if (never.join() !== 'never:1.5') throw new Error(`a version under „Nie" gives ${never.join()}`);
+      if (keys(nest(up({ mode: 'sofort', available: '1.5' }))).length) throw new Error('a version under „Sofort" counts as a reason');
+      if (keys(nest(up({}), 0)).join() !== 'rest') throw new Error('rest !== 1 is no reason');
+      if (keys(nest(null)).join() !== 'noUpdater') throw new Error('a Nest without updater is no reason');
+      if (keys(nest(up({ installed: false }))).join() !== 'noUpdater') throw new Error('installed:false is no reason');
+      if (keys(nest(up({})), true).join() !== 'full') throw new Error('a full Nest is no reason');
+      const r15 = attentionReasons(nest(up({ mode: 'nie', available: '1.5' })), false, tt);
+      const r16 = attentionReasons(nest(up({ mode: 'nie', available: '1.6' })), false, tt);
+      if (attentionShown(r15, ['never:1.5'])) throw new Error('the hidden reason still shows');
+      if (!attentionShown(r16, ['never:1.5'])) throw new Error('a newer waiting version stays hidden');
+      if (keptHidden(['never:1.5', 'full'], ['full']).join() !== 'full') throw new Error('a gone reason stays in the hidden set');
+    });
+    await ctx.step('kind', async () => {
+      const f = (name: string, type: string) => new File([new Uint8Array(1)], name, { type });
+      const got = [f('a.jpg', 'image/jpeg'), f('b.mp4', 'video/mp4'), f('c.pdf', 'application/pdf'), f('d.HEIC', '')].map(nestAreaOfFile);
+      if (got.join() !== 'photos,videos,documents,photos') throw new Error(`the files go to ${got.join(', ')}`);
+    });
+    await ctx.step('route', async () => {
+      const url = `https://route-${newNonce().toLowerCase()}.invalid:8765/nest/settings`;
+      if (nestLastRoute(url) !== null) throw new Error('an address never asked has a way');
+      noteNestAnswer(url, Date.now(), 'line');
+      if (nestLastRoute(url) !== 'line') throw new Error(`the way reads ${String(nestLastRoute(url))}, not line`);
+      for (const home of ['http://192.168.1.5:8765', 'http://10.0.0.2', 'http://nest.local:8765', 'http://[fd00::1]:8765', 'http://nest']) {
+        if (!isHomeHost(home)) throw new Error(`${home} does not read as home`);
+      }
+      for (const pub of ['https://nest.example.com', 'http://8.8.8.8', 'https://[2001:db8::1]']) {
+        if (isHomeHost(pub)) throw new Error(`${pub} reads as home`);
+      }
+    });
+    await ctx.step('words', async () => {
+      for (const key of [
+        'cloud.add.title', 'cloud.add.groupStorage', 'cloud.add.groupContent', 'cloud.add.ownCloud', 'cloud.add.nestPutLine',
+        'cloud.root.inNest', 'cloud.nestPage.stateTitle', 'cloud.nestPage.attentionTitle', 'cloud.nestPage.attentionHide',
+        'cloud.nestPage.connectionHome', 'cloud.nestPage.connectionInternet', 'cloud.nestPage.settingsSubtitle',
+      ]) {
+        const text = i18n.t(key);
+        if (!text || text === key) throw new Error(`no text for ${key}`);
+      }
+      if (i18n.language === 'de' && i18n.exists('cloud.newEntry')) throw new Error('the old menu text „Neu" still stands');
+    });
+  },
+});
+
+/**
  * 3825k: link safety (card 2 2.4.47; its core part is card 7's `links`, 3825)
  * on this device's core — the browser's URL parse handed to the core's host
  * rule, the list-line reader, a small table built, finished and asked, and the
@@ -9775,6 +9850,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   groupCallAccept,
   world,
   worldSettings,
+  nestView,
   linkSafety,
   identityStart,
   columnFrameScenario,

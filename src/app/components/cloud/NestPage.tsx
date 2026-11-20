@@ -30,6 +30,7 @@ import { forwardRef, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { NEST_SEEN_EVENT, nestLastRoute, nestLastSeen, type NestAnswerRoute, type NestSeenState } from "@/app/lib/nest/nest-seen";
 import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
+import { attentionReasons, attentionShown, isHomeHost, keptHidden } from "./nest-state";
 import { formatDeviceLastSeen } from "../settings/device-list-parts";
 import {
   Activity, CircleCheck, FolderOpen, Globe, HardDrive, History, House, Image as ImageIcon, KeyRound, Loader2, Package,
@@ -222,29 +223,6 @@ function useNestQueue(url: string) {
 
 // ── „Braucht deine Aufmerksamkeit" (5121) ─────────────────────────────────────
 
-/** One reason the Nest needs the person: `key` names it (a newer case = a new key), `text` says it. */
-interface NestAttentionReason { key: string; text: string }
-
-/**
- * The reasons the page knows today, in the box's order: the last update failed
- * (a new failure = a new error text), a version waits under „Nie" (a newer
- * version = a new key), the Nest keeps nothing sealed at rest (rest !== 1), it
- * has no updater, it is full.
- */
-function attentionReasons(settings: NestSettings, full: boolean, t: TFn): NestAttentionReason[] {
-  const up = settings.update ?? null;
-  const updating = up?.state === "updating" || up?.state === "requested";
-  const out: NestAttentionReason[] = [];
-  if (up?.state === "failed") out.push({ key: `failed:${up.lastError ?? ""}`, text: t("cloud.nestPage.updateFailed", { v: settings.version ?? "" }) });
-  if (up?.installed && up.mode === "nie" && up.available && !updating) {
-    out.push({ key: `never:${up.available}`, text: t("cloud.nestPage.waitsUnderNever", { v: up.available }) });
-  }
-  if (settings.rest !== 1) out.push({ key: "rest", text: t("cloud.nestPage.restOutdated") });
-  if (!up || !up.installed) out.push({ key: "noUpdater", text: t("cloud.nestPage.noUpdater") });
-  if (full) out.push({ key: "full", text: `${t("settings.nestFullTitle")}. ${t("settings.nestFullKept")}` });
-  return out;
-}
-
 /** Per Nest address the reason keys the person hid with „Ausblenden" — this device only. */
 const ATTENTION_HIDDEN_KEY = localKey("aregoland_nest_attention_hidden", {
   stays: "marker",
@@ -291,26 +269,12 @@ function useNestAttention(url: string, settings: NestSettings | null, full: bool
   useEffect(() => {
     if (!settings) return;
     const current = new Set(reasonKeys ? reasonKeys.split("\n") : []);
-    const kept = hidden.filter((k) => current.has(k));
+    const kept = keptHidden(hidden, [...current]);
     if (kept.length !== hidden.length) writeHidden(url, kept);
   }, [settings, reasonKeys, hidden, url]);
-  const shown = reasons.length > 0 && reasons.some((r) => !hidden.includes(r.key));
+  const shown = attentionShown(reasons, hidden);
   const hide = useCallback(() => writeHidden(url, reasons.map((r) => r.key)), [url, reasons]);
   return { reasons, shown, hide };
-}
-
-/** A host at home: a private, link-local or loopback address, or a local name. */
-function isHomeHost(url: string): boolean {
-  let host: string;
-  try { host = new URL(url).hostname.replace(/^\[|\]$/g, "").toLowerCase(); } catch { return false; }
-  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".lan")
-    || host.endsWith(".home.arpa") || host.endsWith(".internal") || (!host.includes(".") && !host.includes(":"))) return true;
-  const v4 = host.match(/^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/);
-  if (v4) {
-    const a = Number(v4[1]); const b = Number(v4[2]);
-    return a === 10 || a === 127 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
-  }
-  return host === "::1" || /^f[cd][0-9a-f]{0,2}:/.test(host) || /^fe[89ab][0-9a-f]?:/.test(host);
 }
 
 /**

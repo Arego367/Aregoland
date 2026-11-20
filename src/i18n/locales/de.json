@@ -9762,6 +9762,15 @@
             "switches": "Aufgaben-Schalter vollständig, Haupt-Schalter sperrt",
             "texts": "Aufgaben-Meldung verrät nur, was die Vorschau erlaubt"
           }
+        },
+        "nest-view": {
+          "title": "Wolke und Nest-Zustand lesen",
+          "steps": {
+            "attention": "Gründe für „Braucht deine Aufmerksamkeit“",
+            "kind": "Dateien nach Art ins Nest",
+            "route": "Weg zum Nest und Heimnetz",
+            "words": "Texte der Seiten"
+          }
         }
       },
       "chat": {

@@ -326,6 +326,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.world", "connection", &[], &["7", "7.16", "7.17", "7.18", "7.19", "7.22", "7.23", "7.*"], &["filter", "override", "ceiling", "list", "seen", "remove"], None),
     // 4951i: Einstellungen › Welt as read on this device — nothing set.
     row("connection.world-settings", "connection", &[], &["7.20"], &["display", "start", "words"], None),
+    // 5121n: the Wolke's „Hinzufügen" and the Nest page's „Zustand" rules, local only.
+    row("connection.nest-view", "connection", &[], &["10.60", "10.1"], &["attention", "kind", "route", "words"], None),
     // 3825k: link safety on the core (card 2 2.4.47, card 7 part `links`), local only.
     row("connection.link-safety", "connection", &[], &["2.4.47", "2.*"], &["host", "table", "status"], None),
     // 3824k: card 2's identity on this device's start module (0.134.5), read only.
