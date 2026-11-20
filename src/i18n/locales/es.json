@@ -2307,7 +2307,6 @@
     "yourCloud": "Tus documentos",
     "emptyHint": "Pronto llegarán aquí todos tus archivos — fotos, vídeos, contratos, documentos. Para cada carpeta eliges tú dónde se guardan: en tu PC, en tu propio proveedor de nube o en tu propio servidor. Aregoland solo te conecta con tu almacenamiento y no vende ninguno.",
     "noProviderYet": "Esta carpeta aún no tiene almacenamiento. En la nube, abre en la carpeta el menú de los tres puntos y elige «Gestionar proveedores» — allí conectas primero tu propio almacenamiento (PC, tu propia nube o tu propio servidor). Después podrás subir archivos.",
-    "newEntry": "Nuevo",
     "newFolder": "Nueva carpeta",
     "nest": {
       "title": "Dispositivos",

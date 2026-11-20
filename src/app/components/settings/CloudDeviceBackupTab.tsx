@@ -155,6 +155,8 @@ interface Props {
   onOpenSearch?: () => void;
   /** 4225y: the Nest's row opens the Nest page (from the Wolke). */
   onOpenNest?: (url: string) => void;
+  /** 5121: opened from Wolke › Hinzufügen › „Gerät verbinden" — the panel stands open. */
+  initialConnectOpen?: boolean;
 }
 
 export default function CloudDeviceBackupTab(props: Props) {
@@ -162,15 +164,16 @@ export default function CloudDeviceBackupTab(props: Props) {
   return <MainView {...props} t={t} />;
 }
 
-function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch, onOpenNest }: {
+function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch, onOpenNest, initialConnectOpen }: {
   onBack: () => void;
   t: TFn;
   onOpenProfile: () => void; onOpenQRCode: () => void; onOpenSettings: () => void; onOpenHelp?: () => void; onOpenSearch?: () => void;
   onOpenNest?: (url: string) => void;
+  initialConnectOpen?: boolean;
 }) {
   // 4225y: a device's own page (null = the list), and the „Gerät verbinden" panel.
   const [deviceView, setDeviceView] = useState<string | null>(null);
-  const [connectOpen, setConnectOpen] = useState(false);
+  const [connectOpen, setConnectOpen] = useState(!!initialConnectOpen);
   // The Nest addresses — their rows stand in the device frame (native only).
   const [nestEndpoints] = useState<NestDeviceEndpoint[]>(() => (isTauri() ? getNestByteTransport().getEndpoints() : []));
   const ownIdentity = useMemo(() => loadIdentity(), []);

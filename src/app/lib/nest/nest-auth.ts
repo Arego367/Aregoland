@@ -192,26 +192,26 @@ export async function nestFetch(
   // the direct line can; nothing is tried at the address (no mixed-content call).
   if (addressBlockedHere(url)) {
     const viaLine = await overLine(url, init, authToken);
-    if (viaLine) { noteNestAnswer(url); return viaLine; }
+    if (viaLine) { noteNestAnswer(url, Date.now(), "line"); return viaLine; }
     throw new NestUnreachableError(origin, Date.now() + LINE_ONLY_RETRY_MS);
   }
   const retryAt = act<number | null>({ op: "held", origin, now: Date.now(), force: !!opts.force });
   if (retryAt !== null) {
     // 4220ax: its address is out of reach — the direct line may still carry it.
     const viaLine = await overLine(url, init, authToken);
-    if (viaLine) { noteNestAnswer(url); return viaLine; }
+    if (viaLine) { noteNestAnswer(url, Date.now(), "line"); return viaLine; }
     throw new NestUnreachableError(origin, retryAt);
   }
   try {
     const res = await signedFetch(url, init, authToken);
     log(act({ op: "reachable", origin, now: Date.now() }));
-    noteNestAnswer(url); // 4220bb: any answer = the Nest runs
+    noteNestAnswer(url, Date.now(), "address"); // 4220bb: any answer = the Nest runs
     return res;
   } catch (err) {
     if (isUnreachableFailure(err, init.signal)) {
       log(act({ op: "unreachable", origin, now: Date.now() }));
       const viaLine = await overLine(url, init, authToken);
-      if (viaLine) { noteNestAnswer(url); return viaLine; }
+      if (viaLine) { noteNestAnswer(url, Date.now(), "line"); return viaLine; }
     }
     throw err;
   }

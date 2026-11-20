@@ -2,8 +2,9 @@
  * NestAreaPage + NestAreaRows — Fotos, Videos, Dokumente on the Nest (4225x,
  * sheet Designer/In-Bau/Nest-Wolke-4225.html, Fassung 7; card 10 Cloud 10.14).
  *
- * NestAreaRows: on the Wolke root under the Nest card, three rows with count
- * and size (from GET /nest/settings `areas`, summed over the entered Nests).
+ * NestAreaRows: on the Wolke root under the Nest card, the group „Im Nest"
+ * (5121) with three rows, count and size (from GET /nest/settings `areas`,
+ * summed over the entered Nests).
  *
  * NestAreaPage: one page per area, no tabs — the same page opens from the
  * Nest page's „Was im Nest liegt". Fotos and Videos are the gallery the Wolke
@@ -38,6 +39,8 @@ import { getNestPreview } from "@/app/lib/nest/nest-preview-store";
 import { folderLevel } from "@/app/lib/nest/folder-tree";
 import { loadIdentity } from "@/app/auth/identity";
 import { NestCaptureControls } from "./NestCapture";
+import ListRow from "../ListRow";
+import { Group } from "../settings/SettingsGroup";
 
 export type NestByteArea = "photos" | "videos" | "documents";
 
@@ -88,33 +91,23 @@ export function NestAreaRows({ endpoints, onOpen }: { endpoints: NestDeviceEndpo
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [transport, key]);
+  // 5121: the group „Im Nest" of the Wolke root (settings group + one row per area).
   return (
-    <ul className="space-y-1">
+    <Group title={t("cloud.root.inNest")}>
       {(["photos", "videos", "documents"] as const).map((a) => {
         const m = AREA[a];
         const Icon = m.icon;
         return (
-          <li key={a} className="flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] hover:bg-surface">
-            <button
-              type="button"
-              onClick={() => onOpen(a)}
-              className="flex items-center gap-3 flex-1 min-w-0 text-start focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded -m-1 p-1"
-            >
-              <Icon size={22} className={`${m.tone} shrink-0`} aria-hidden="true" />
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-fg">{t(m.title)}</div>
-                {sums && (
-                  <div className="truncate text-xs text-fg-muted">
-                    {t(m.count, { count: sums[a].count, size: formatSize(sums[a].bytes) })}
-                  </div>
-                )}
-              </div>
-              <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
-            </button>
-          </li>
+          <ListRow
+            key={a}
+            icon={<Icon size={22} className={m.tone} aria-hidden="true" />}
+            label={t(m.title)}
+            sublabel={sums ? t(m.count, { count: sums[a].count, size: formatSize(sums[a].bytes) }) : undefined}
+            onClick={() => onOpen(a)}
+          />
         );
       })}
-    </ul>
+    </Group>
   );
 }
 

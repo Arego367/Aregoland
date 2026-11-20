@@ -21,7 +21,7 @@ import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import i18n from "@/i18n/i18n";
 import {
   Cloud, Check, Loader2, RefreshCcw, HardDrive, AlertTriangle, ShieldCheck,
-  Upload, Download, Users, Calendar, BookHeart, LayoutGrid, Globe, Euro, UserCog, Vault,
+  Upload, Download, Users, Calendar, BookHeart, LayoutGrid, Globe, Euro, UserCog, Vault, Settings,
   type LucideIcon,
 } from "lucide-react";
 import CircleOfPeople from "../icons/CircleOfPeople";
@@ -88,11 +88,15 @@ interface SubHeaderProps {
  * und die Aufnahmen-Sicherung. Er sitzt hier, weil beide in diese Wolke laufen.
  */
 export function CloudOffloadEntryCard({
-  t, onOpenScope, onOpenRestore,
+  t, onOpenScope, onOpenRestore, onOpenStoragePath, onOpenProviders,
 }: {
   t: TFn;
   onOpenScope: () => void;
   onOpenRestore: () => void;
+  /** 5121: „Speicher-Pfad wählen" — moved here from the Wolke menu's top level. */
+  onOpenStoragePath?: () => void;
+  /** 5121: „Verbundene Anbieter" — moved here from the Wolke menu's top level. */
+  onOpenProviders?: () => void;
 }) {
   const [allowCellular, setAllowCellular] = useState(() => isCellularAutoUploadAllowed());
   const [onCellular, setOnCellular] = useState(() => isOnCellular());
@@ -122,6 +126,26 @@ export function CloudOffloadEntryCard({
         actionAriaLabel={t('settings.cloudRestoreEntryTitle')}
         onAction={onOpenRestore}
       />
+      {onOpenStoragePath && (
+        <ActionRow
+          icon={<Cloud size={16} aria-hidden="true" />}
+          iconTone="accent"
+          title={t('cloud.firstSetup.menuEntry')}
+          actionLabel={t('settings.backupOpenAction')}
+          actionAriaLabel={t('cloud.firstSetup.menuEntry')}
+          onAction={onOpenStoragePath}
+        />
+      )}
+      {onOpenProviders && (
+        <ActionRow
+          icon={<Settings size={16} aria-hidden="true" />}
+          iconTone="accent"
+          title={t('cloud.providers.walletTitle')}
+          actionLabel={t('settings.backupOpenAction')}
+          actionAriaLabel={t('cloud.providers.walletTitle')}
+          onAction={onOpenProviders}
+        />
+      )}
       {/* 939 — Standard ist WLAN; Mobilfunk schaltet der Nutzer selbst dazu.
           Warn-Zeile in derselben Zeile, sobald wirklich Mobilfunk erkannt ist. */}
       <SwitchRow

@@ -2686,6 +2686,14 @@
       "declaredIn": "src/app/lib/chat-mute.ts"
     },
     {
+      "name": "aregoland_nest_attention_hidden",
+      "family": false,
+      "reach": {
+        "stays": "marker"
+      },
+      "declaredIn": "src/app/components/cloud/NestPage.tsx"
+    },
+    {
       "name": "aregoland_nest_byte_confirmed",
       "family": false,
       "reach": {

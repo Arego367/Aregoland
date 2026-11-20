@@ -5049,7 +5049,6 @@
     "yourCloud": "Deine Wolke",
     "emptyHint": "Hier landen bald alle deine Dateien — Fotos, Videos, Verträge, Akten. Pro Ordner wählst du selbst, wo sie liegen: auf deinem PC, bei deinem eigenen Cloud-Anbieter oder auf deinem eigenen Server. Aregoland verbindet dich nur mit deinem Speicher und verkauft selbst keinen.",
     "noProviderYet": "Dieser Ordner hat noch keinen Speicher. Öffne in der Wolke beim Ordner das Menü mit den drei Punkten und wähle „Anbieter verwalten“ — dort bindest du zuerst deinen eigenen Speicher an (PC, eigene Cloud oder eigener Server). Danach kannst du Dateien hochladen.",
-    "newEntry": "Neu",
     "newFolder": "Neuer Ordner",
     "nest": {
       "title": "Geräte",
@@ -5505,7 +5504,24 @@
       "folderNested": "Dieser Ordner wird ganz oder zum Teil schon abgeglichen. Wähle einen anderen.",
       "folderAddFailed": "Der Ordner ließ sich nicht hinzufügen. Versuch es noch einmal.",
       "folderSpace": "Platz auf diesem Gerät",
-      "folderSpaceLine": "{{here}} hier · {{free}} frei"
+      "folderSpaceLine": "{{here}} hier · {{free}} frei",
+      "stateTitle": "Zustand",
+      "attentionTitle": "Braucht deine Aufmerksamkeit",
+      "attentionHide": "Ausblenden",
+      "waitsUnderNever": "Version {{v}} wartet. Bei „Nie“ spielst du sie selbst ein.",
+      "connection": "Verbindung",
+      "connectionHome": "Im Heimnetz",
+      "connectionInternet": "Über das Internet",
+      "versionRow": "Version",
+      "versionCurrentValue": "{{v}} · aktuell",
+      "versionPendingValue": "{{v}} · {{a}} bereit",
+      "versionUpdatedTodayValue": "{{v}} · heute aktualisiert",
+      "versionUnknownValue": "unbekannt",
+      "lastUpdate": "Letztes Update",
+      "lastUpdateAt": "{{day}}, {{date}} um {{time}}",
+      "lastUpdateFailed": "hat nicht geklappt",
+      "checkedRow": "Nach Updates gesucht",
+      "settingsSubtitle": "Updates, Name, Speicher-Limit"
     },
     "nestArea": {
       "hintMedia": "Liegt im {{name}}. Hier siehst du kleine Vorschauen, das Original kommt beim Öffnen.",
@@ -5577,6 +5593,19 @@
       "tapFile": "Tippe eine Datei an",
       "emptyFolder": "In diesem Ordner liegt nichts.",
       "readFailed": "Die Datei ließ sich nicht lesen."
+    },
+    "add": {
+      "title": "Hinzufügen",
+      "groupStorage": "Speicher und Geräte",
+      "groupContent": "Inhalt",
+      "ownCloud": "Eigene Cloud verbinden",
+      "nestLine": "Dein eigener Server, der immer an ist",
+      "ownCloudLine": "Google Drive, NextCloud, S3 oder WebDAV",
+      "deviceLine": "Handy, Tablet oder PC mit deinem Konto",
+      "nestPutLine": "Fotos, Videos oder Dokumente auswählen"
+    },
+    "root": {
+      "inNest": "Im Nest"
     }
   },
   "spaceCloud": {

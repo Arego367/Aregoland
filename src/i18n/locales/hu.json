@@ -2307,7 +2307,6 @@
     "yourCloud": "A felhőd",
     "emptyHint": "Itt gyűlik majd össze az összes fájlod — fotók, videók, szerződések, iratok. Mappánként te választod meg, hol legyenek: a saját PC-den, a saját felhőszolgáltatódnál vagy a saját szervereden. Az Aregoland csak összeköt a tárhelyeddel, és maga nem árul tárhelyet.",
     "noProviderYet": "Ehhez a mappához még nincs tárhely. A felhőben nyisd meg a mappa háromponttal jelölt menüjét, és válaszd a „Szolgáltatók kezelése” pontot — ott előbb a saját tárhelyedet kötöd be (PC, saját felhő vagy saját szerver). Utána tudsz fájlokat feltölteni.",
-    "newEntry": "Új",
     "newFolder": "Új mappa",
     "nest": {
       "title": "Eszközök",

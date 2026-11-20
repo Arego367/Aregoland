@@ -8,6 +8,8 @@
 //   [core] „running" ends when no answer came for NEST_RUNNING_MS; the last
 //          seen time stays
 //   [core] an address no Nest of mine stands behind stamps nothing
+//   [core] 5121: the way of the last answer — at the address — is kept per
+//          address, also where no device id stands behind it yet
 //
 // Runs as:  npx tsx tests/nest-seen.smoke.mjs
 
@@ -56,6 +58,9 @@ const later = seen.nestLastSeen(NEST, Date.now() + seen.NEST_RUNNING_MS + 1);
 ok(!later.running && later.lastSeen === s1.lastSeen, '[core] without an answer for NEST_RUNNING_MS it no longer runs; the last seen time stays');
 await call('https://someone-else.test/nest/settings');
 ok(seen.nestLastSeen('AC-OTHER').lastSeen === null, '[core] an address without a Nest of mine stamps nothing');
+ok(seen.nestLastRoute(`${BASE}/x`) === 'address', '[core] 5121: an answer at the address is kept as the way it came');
+ok(seen.nestLastRoute('https://someone-else.test/') === 'address', '[core] 5121: …per address, also without a device id behind it');
+ok(seen.nestLastRoute('https://never-asked.test/') === null, '[core] 5121: an address that never answered has no way');
 
 console.log(failed ? `\n${failed} checks failed.` : '\nall checks passed.');
 process.exit(failed ? 1 : 0);

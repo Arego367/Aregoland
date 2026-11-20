@@ -22,7 +22,7 @@ import {
 import {
   hasMediaPermissions, isPhotoBackupAvailable, type MediaAccessMode,
 } from "@/app/lib/native/photo-backup-bridge";
-import { getNestByteTransport } from "@/app/lib/nest/nest-byte-transport";
+import { putFilesIntoNest } from "./nest-put";
 import NoticeBox from "../NoticeBox";
 import LiveRegion from "../LiveRegion";
 import ActionRow from "../ActionRow";
@@ -142,32 +142,9 @@ export function NestCaptureControls({
     if (!files.length) return;
     setBusy(true);
     setPickFailed([]);
-    const failed: string[] = [];
+    let failed: string[] = [];
     try {
-      const transport = getNestByteTransport();
-      for (const file of files) {
-        // Die Datei selbst (ein Blob) — der Transport liest sie stückweise
-        // (2916c), sie kommt nie am Stück in den Speicher.
-        // `area` ist explizit gesetzt — der MIME dient nur als Metadatum;
-        // fehlt er, neutral „octet-stream".
-        // BEWUSST OHNE `{ auto: true }` (939): „In mein Nest legen" hat der
-        // Nutzer gerade angetippt. Die Mobilfunk-Bremse gilt nur fürs
-        // Selbsttätige — eine gerade gedrückte Taste darf nie stumm warten.
-        // 2949an: one file that fails does not stop the others, and it is
-        // named below the button (P14) — before, the error went only to the
-        // console and the person saw the button come back as if all went in.
-        try {
-          await transport.offerObject({
-            name: file.name,
-            mime: file.type || "application/octet-stream",
-            blob: file,
-            area,
-          });
-        } catch (err) {
-          console.warn("[nest] manual offerObject failed", err);
-          failed.push(file.name);
-        }
-      }
+      failed = await putFilesIntoNest(files, area);
     } finally {
       setPickFailed(failed);
       setBusy(false);

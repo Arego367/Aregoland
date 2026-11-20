@@ -25,8 +25,8 @@ import {
 } from '@/app/components/ui/AppDialog';
 import AppMenu, { AppMenuDotsButton, type AppMenuAction } from './AppMenu';
 import {
-  ArrowLeft, Bookmark, Cloud, ExternalLink, Folder, FileText, Link2, Plus,
-  FolderPlus, Settings, Upload, Pencil, Trash2, Download,
+  ArrowLeft, Bookmark, Cloud, ExternalLink, Folder, FileText,
+  Settings, Pencil, Trash2, Download,
   FolderInput, ChevronRight, Loader2, X, Clock, Send, Filter,
   LayoutGrid, List as ListIcon, Video as VideoIcon,
   Undo2, History,
@@ -107,6 +107,11 @@ import AddNestCard from '@/app/components/settings/AddNestCard';
 // 4225w: the Nest card on the root and the Nest page.
 import NestPage, { NestRootCard } from '@/app/components/cloud/NestPage';
 import NestAreaPage, { NestAreaRows, type NestByteArea } from '@/app/components/cloud/NestAreaPage';
+import CloudAddPage from '@/app/components/cloud/CloudAddPage';
+import AddEntryButton from '@/app/components/AddEntryButton';
+import ListRow from '@/app/components/ListRow';
+import SettingsCard from '@/app/components/SettingsCard';
+import { Group } from '@/app/components/settings/SettingsGroup';
 import { NestRecoveryCard, NestStorageAddCard } from '@/app/components/settings/NestSection';
 import { normalizeNestEndpointUrl } from '@/app/lib/nest/nest-byte-transport';
 import { getNestByteTransport, NEST_ENDPOINTS_CHANGED_EVENT, NEST_ENDPOINTS_SYNCED_EVENT, type NestDeviceEndpoint } from '@/app/lib/nest/nest-byte-transport';
@@ -228,6 +233,10 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // (Reset im App-State), damit ein späteres normales Wolke-Öffnen wieder die
   // Datei-Wurzel zeigt.
   const [nestView, setNestView] = useState<null | 'home' | 'pair'>(initialNestView ?? null);
+  // 5121: „Hinzufügen" as its own page (the „Neu" submenu moved there), and
+  // „Gerät verbinden" from it opens the Geräte page with its panel open.
+  const [addView, setAddView] = useState(false);
+  const [devicesConnect, setDevicesConnect] = useState(false);
   // 4317: Wolke › „Auf diesem Handy" — the phone's own photos (Android app only),
   // and the „Wohin in der Wolke?" dialog its tiles open.
   const phoneGalleryHere = isDeviceGalleryAvailable();
@@ -299,6 +308,8 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const listRef = useRef<HTMLUListElement | null>(null);
 
   const currentParentId = crumbs[crumbs.length - 1].id;
+  // 5121: „Hinzufügen" belongs to the level it was opened on.
+  useEffect(() => { setAddView(false); }, [currentParentId]);
   // Top-Ordner = das zweite Breadcrumb-Element (das erste ist die virtuelle
   // Wolke-Root mit id=null). Wenn wir auf der Root-Ebene sind, gibt's keinen
   // Top-Ordner.
@@ -317,6 +328,8 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // Trash-Liste; Wechsel zurück über den Zurück-Knopf in der Trash-Toolbar.
   // Soft-Delete-Datei-Bytes liegen weiter beim Provider — erst Purge räumt.
   const [showTrash, setShowTrash] = useState(false);
+  // 5121: the Wolke root with a Nest entered — its own layout (groups, Papierkorb card).
+  const nestRoot = !!owner && !showTrash && currentParentId === null && nestEndpoints.length > 0;
   const [trashFiles, setTrashFiles] = useState<CloudFile[]>([]);
   const [trashLoading, setTrashLoading] = useState(false);
   const [trashError, setTrashError] = useState<string | null>(null);
@@ -1148,8 +1161,10 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // Verteilung). Zuvor nur unter Wolke → Einstellungen erreichbar.
   const homeNode = owner && nestView === 'home' ? (
       <CloudDeviceBackupTab
-        onBack={() => setNestView(null)}
-        onOpenNest={(url) => { setNestView(null); setNestPageUrl(url); }}
+        key={devicesConnect ? "connect" : "list"}
+        initialConnectOpen={devicesConnect}
+        onBack={() => { setNestView(null); setDevicesConnect(false); }}
+        onOpenNest={(url) => { setNestView(null); setDevicesConnect(false); setNestPageUrl(url); }}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
@@ -1262,9 +1277,31 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // One page at a time next to the folders: opening one closes the one before.
   const openSub = (open: () => void) => {
     setPhoneView(false); setNestView(null); setNestPageUrl(null); setNestRescueFrom(null); setNestArea(null);
+    setAddView(false); setDevicesConnect(false);
     open();
   };
-  const subOpen = phoneNode ? "phone" : homeNode ? "devices" : (rescueNode || areaNode || nestPageNode) ? "nest" : pairNode ? "pair" : null;
+
+  // 5121: „Hinzufügen" — every row opens what the „Neu" submenu and the menu opened before.
+  const addNode = owner && addView ? (
+      <CloudAddPage
+        atRoot={currentParentId === null}
+        hasNest={nestEndpoints.length > 0}
+        bookmarkMode={topBookmarkMode}
+        onBack={() => setAddView(false)}
+        onAddNest={() => openSub(() => setNestView('pair'))}
+        onConnectOwnCloud={() => setWalletOpen(true)}
+        onConnectDevice={() => openSub(() => { setDevicesConnect(true); setNestView('home'); })}
+        onNewFolder={() => { setAddView(false); setCreateName(''); setCreateDialogOpen(true); }}
+        onUpload={() => { handleUploadClick(); setAddView(false); }}
+        onAddBookmark={() => { setAddView(false); handleOpenBookmarkDialog(); }}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+      />
+  ) : null;
+
+  const subOpen = phoneNode ? "phone" : homeNode ? "devices" : (rescueNode || areaNode || nestPageNode) ? "nest" : pairNode ? "pair" : addNode ? "add" : null;
   const subLevels: ColumnLevel[] = [];
   if (phoneNode) subLevels.push({ id: "phone", title: t('cloud.title'), node: phoneNode });
   else if (homeNode) subLevels.push({ id: "devices", title: t('cloud.title'), node: homeNode });
@@ -1276,6 +1313,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     subLevels.push({ id: "area", title: t('cloud.title'), node: areaNode });
   } else if (nestPageNode) subLevels.push({ id: "nest", key: nestPageShownUrl ?? undefined, title: t('cloud.title'), node: nestPageNode });
   else if (pairNode) subLevels.push({ id: "pair", title: t('settings.nestAddTitle'), node: pairNode });
+  else if (addNode) subLevels.push({ id: "add", title: t('cloud.add.title'), node: addNode });
 
   const mainNode = (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans overflow-hidden">
@@ -1306,30 +1344,21 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             className="flex-1"
           />
         }
+        // 5121: the „Neu" submenu moved to the page „Hinzufügen" (button at the
+        // bottom). On the top level only the global entries stay; the filter,
+        // the view mode, the storage path and the providers only in a folder
+        // (both of those also stand in Einstellungen › Wolke › Eigene Cloud).
         actions={[
-          ...(owner
+          ...(currentParentId !== null
             ? [{
-                id: "add",
-                label: t('cloud.newEntry'),
-                icon: Plus,
-                submenu: [
-                  { id: "newFolder", label: t('cloud.newFolder'), icon: FolderPlus, onClick: () => { setCreateName(''); setCreateDialogOpen(true); } },
-                  topBookmarkMode
-                    ? { id: "addBookmark", label: t('cloud.addBookmark'), icon: Link2, disabled: !currentParentId, onClick: handleOpenBookmarkDialog }
-                    : { id: "upload", label: t('cloud.uploadFile'), icon: Upload, disabled: !currentParentId, onClick: handleUploadClick },
-                  // 598k: Nest-Kopplung — aus den Einstellungen ins „+"-Menü verlegt.
-                  { id: "addNest", label: t('cloud.nest.addEntry'), icon: Server, onClick: () => openSub(() => setNestView('pair')) },
-                ],
+                // 1226b: Aufräum-Filter — nur Dateien anzeigen, die jetzt gelöscht werden dürfen.
+                id: "filterDeletable",
+                label: filterDeletableReady ? t('cloud.filterDeletableReadyOff') : t('cloud.filterDeletableReady'),
+                icon: Filter,
+                active: filterDeletableReady,
+                onClick: () => setFilterDeletableReady((v) => !v),
               }]
             : []),
-          {
-            // 1226b: Aufräum-Filter — nur Dateien anzeigen, die jetzt gelöscht werden dürfen.
-            id: "filterDeletable",
-            label: filterDeletableReady ? t('cloud.filterDeletableReadyOff') : t('cloud.filterDeletableReady'),
-            icon: Filter,
-            active: filterDeletableReady,
-            onClick: () => setFilterDeletableReady((v) => !v),
-          },
           // 1228a (Card 10.6): Anzeige-Modus pro Ordner. Nur in Unterordnern.
           ...(currentParentId !== null
             ? [{
@@ -1345,20 +1374,22 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             : []),
           // 603a: Speicher-Wahl-Wizard manuell öffnen — ersetzt das frühere
           // erzwungene Auto-Aufploppen beim ersten Wolke-Besuch.
-          {
-            id: "storagePath",
-            label: t('cloud.firstSetup.menuEntry'),
-            icon: Cloud,
-            disabled: !owner,
-            onClick: () => setWizardOpen(true),
-          },
-          {
-            id: "wallet",
-            label: t('cloud.providers.walletOpenAria'),
-            icon: Settings,
-            disabled: !owner,
-            onClick: () => setWalletOpen(true),
-          },
+          ...(currentParentId !== null
+            ? [{
+                id: "storagePath",
+                label: t('cloud.firstSetup.menuEntry'),
+                icon: Cloud,
+                disabled: !owner,
+                onClick: () => setWizardOpen(true),
+              },
+              {
+                id: "wallet",
+                label: t('cloud.providers.walletOpenAria'),
+                icon: Settings,
+                disabled: !owner,
+                onClick: () => setWalletOpen(true),
+              }]
+            : []),
         ]}
       />
 
@@ -1551,9 +1582,11 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         )}
         </LiveRegion>
 
-        {/* 4225w: the Nest on top of the Wolke root — name, state, version, storage. */}
-        {owner && !showTrash && currentParentId === null && nestEndpoints.length > 0 && (
-          <div className="space-y-2 mb-4">
+        {/* 5121 (4225w): the Wolke root with a Nest — the Nest card, the groups
+            „Im Nest" and „Deine Geräte", the root's own entries, Papierkorb,
+            and „Hinzufügen" at the very bottom (rendered below with the list). */}
+        {nestRoot && (
+          <div className="space-y-4 mb-4">
             {nestEndpoints.map((ep) => (
               <NestRootCard key={ep.url} endpoint={ep} current={nestPageShownUrl === ep.url} onOpen={() => openSub(() => setNestPageUrl(ep.url))} />
             ))}
@@ -1562,10 +1595,31 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               endpoints={nestEndpoints}
               onOpen={(area) => openSub(() => setNestArea({ area, nestName: null, fromNest: null }))}
             />
+            <Group title={t('settings.devicesListTitle')}>
+              {/* 4317: „Auf diesem Handy" — the phone's own photos; Android app only. */}
+              {phoneGalleryHere && (
+                <ListRow
+                  icon={<Smartphone size={22} className="text-icon-teal" aria-hidden="true" />}
+                  label={t('cloud.phoneGallery.title')}
+                  sublabel={t('cloud.phoneGallery.rootSubtitle')}
+                  ariaLabel={t('cloud.phoneGallery.openAria')}
+                  current={subOpen === "phone"}
+                  onClick={() => openSub(() => setPhoneView(true))}
+                />
+              )}
+              <ListRow
+                icon={<MonitorSmartphone size={22} className="text-icon-teal" aria-hidden="true" />}
+                label={t('cloud.nest.title')}
+                sublabel={t('cloud.nest.rootSubtitle')}
+                ariaLabel={t('cloud.nest.openAria')}
+                current={subOpen === "devices"}
+                onClick={() => openSub(() => setNestView('home'))}
+              />
+            </Group>
           </div>
         )}
 
-        {owner && !showTrash && !loading && entries.length === 0 && (
+        {owner && !showTrash && !loading && entries.length === 0 && !nestRoot && (
           <div className="flex flex-col items-center justify-center py-12 text-center space-y-4">
             <div className="w-20 h-20 bg-surface rounded-full flex items-center justify-center text-icon-teal mb-2">
               <Cloud size={40} aria-hidden="true" />
@@ -1707,7 +1761,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             className="space-y-1 focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded"
           >
             {/* 4317: „Auf diesem Handy" — the phone's own photos, above „Geräte"; Android app only. */}
-            {currentParentId === null && phoneGalleryHere && (
+            {currentParentId === null && !nestRoot && phoneGalleryHere && (
               <li className={`flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] hover:bg-surface ${subOpen === "phone" ? "bg-surface-2" : ""}`}>
                 <button
                   type="button"
@@ -1730,7 +1784,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 („Geräte & Sicherung"). Die Geräte-Liste ist vom Nest entkoppelt:
                 immer erreichbar, auch ohne Nest. Das Nest sitzt als eigene
                 Sektion („Dein Nest") auf demselben Screen darunter. */}
-            {currentParentId === null && (
+            {currentParentId === null && !nestRoot && (
               <li className={`flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] hover:bg-surface ${subOpen === "devices" ? "bg-surface-2" : ""}`}>
                 <button
                   type="button"
@@ -1750,7 +1804,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             )}
             {/* 1242: Top-Level Papierkorb-Eintrag. Nur auf der Wolke-Wurzel
                 sichtbar; öffnet den Trash-View statt eines Ordners. */}
-            {currentParentId === null && (
+            {currentParentId === null && !nestRoot && (
               <li className="flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] hover:bg-surface">
                 <button
                   type="button"
@@ -1910,6 +1964,30 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               </li>
             ))}
           </ul>
+        )}
+
+        {/* 5121: with a Nest, Papierkorb stands as its own card under the root's entries. */}
+        {nestRoot && (
+          <SettingsCard padding="none" className={entries.length > 0 ? "mt-4" : undefined}>
+            <ListRow
+              icon={<Trash2 size={22} className="text-fg-muted" aria-hidden="true" />}
+              label={t('cloud.trash.title')}
+              ariaLabel={t('cloud.trash.openAria')}
+              onClick={() => setShowTrash(true)}
+            />
+          </SettingsCard>
+        )}
+
+        {/* 5121: „Hinzufügen" at the very bottom — on the root and in every folder. */}
+        {owner && !showTrash && !loading && (
+          <div className="mt-4">
+            <AddEntryButton
+              form="card"
+              label={t('cloud.add.title')}
+              aria-current={subOpen === "add" ? "true" : undefined}
+              onClick={() => openSub(() => setAddView(true))}
+            />
+          </div>
         )}
       </div>
 

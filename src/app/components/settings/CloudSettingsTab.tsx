@@ -29,6 +29,7 @@ import DataDeletionSection from "./DataDeletionSection";
 import OffloadCleanupCard from "./OffloadCleanupCard";
 import { CloudOffloadEntryCard, CloudBackupScopeView, CloudRestoreView } from "./CloudOffloadViews";
 import GdprExportDialog from "./GdprExportDialog";
+import CloudStorageSetupDialogs from "../cloud/CloudStorageSetupDialogs";
 import { loadIdentity, getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import {
   getCloudSettings, setCloudSettings, getCloudStats, listFolders,
@@ -72,6 +73,9 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
   const [identity, setIdentity] = useState<UserIdentity | null>(null);
 
   const [gdprOpen, setGdprOpen] = useState(false);
+  // 5121: „Speicher-Pfad wählen" and „Verbundene Anbieter" (from the Wolke menu).
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [walletOpen, setWalletOpen] = useState(false);
 
   const [retentionMode, setRetentionMode] = useState<RetentionMode>('all');
   const [retentionValue, setRetentionValue] = useState<string>('10');
@@ -176,6 +180,15 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
             t={t}
             onOpenScope={() => setView('cloud-scope')}
             onOpenRestore={() => setView('cloud-restore')}
+            onOpenStoragePath={identity ? () => setWizardOpen(true) : undefined}
+            onOpenProviders={identity ? () => setWalletOpen(true) : undefined}
+          />
+          <CloudStorageSetupDialogs
+            wizardOpen={wizardOpen}
+            onWizardClose={() => setWizardOpen(false)}
+            walletOpen={walletOpen}
+            onWalletOpen={() => setWalletOpen(true)}
+            onWalletClose={() => setWalletOpen(false)}
           />
 
           {/* Auf Geräten bereinigen (577d, 578: aus der Nest-Seite hierher

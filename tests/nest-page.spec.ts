@@ -121,17 +121,24 @@ test('the Nest page: updates, limit check, content, remove', async ({ page }) =>
   const host = page.locator('#nest-host');
   const v = readNestVersion();
 
-  // 2. Einstellungen, open: reachable, version + waiting one, Sofort.
-  await expect(host.getByRole('heading', { name: 'Einstellungen' })).toBeVisible();
+  // 1. Zustand, open (5121): reachable, the way it came, the version row, the waiting one.
+  await expect(host.getByRole('heading', { name: 'Zustand' })).toBeVisible();
   await expect(host.getByText('Erreichbar', { exact: true })).toBeVisible();
-  await expect(host.getByText(`Version ${v} · 9.9 bereit`)).toBeVisible();
-  await expect(host.getByRole('radio', { name: 'Sofort' })).toHaveAttribute('aria-checked', 'true');
+  await expect(host.getByText('Im Heimnetz', { exact: true })).toBeVisible();
+  await expect(host.getByText(`${v} · 9.9 bereit`, { exact: true })).toBeVisible();
   await expect(host.getByText('Version 9.9 kommt gleich.')).toBeVisible();
+  // Sofort is no reason for „Braucht deine Aufmerksamkeit".
+  await expect(host.getByText('Braucht deine Aufmerksamkeit')).toHaveCount(0);
   await host.getByRole('button', { name: 'Jetzt aktualisieren' }).click();
   await expect.poll(() => existsSync(join(dataDir, 'update', 'now'))).toBe(true);
-  await expect(host.getByText('Wird aktualisiert …')).toBeVisible();
+  await expect(host.getByText('Wird aktualisiert …', { exact: true })).toBeVisible();
   // What the root updater does with the request: it takes it away.
   rmSync(join(dataDir, 'update', 'now'));
+
+  // 2. Einstellungen, closed (5121): opened, the version head and Sofort.
+  await expect(host.getByRole('radio', { name: 'Sofort' })).toHaveCount(0);
+  await host.getByRole('button', { name: /^Einstellungen/ }).click();
+  await expect(host.getByRole('radio', { name: 'Sofort' })).toHaveAttribute('aria-checked', 'true');
 
   await host.getByRole('radio', { name: 'Geplant' }).click();
   await expect(host.getByText('Eine neue Version wartet bis zu deiner Zeit.')).toBeVisible();

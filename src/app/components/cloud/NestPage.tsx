@@ -5,26 +5,35 @@
  * NestRootCard: on the Wolke root, one per entered Nest address — name, state
  * („Erreichbar · Version 1.4 · Update bereit"), storage bar. A tap opens:
  *
- * NestPage: AppHeader with the Nest's name, then
- *   1. ONE open card „Einstellungen" (not collapsible): the state line and the
- *      storage bar · Updates with the version on the right and the three modes
- *      Sofort / Geplant / Nie (Geplant: Jeden Tag | Einmal pro Woche, Tag,
- *      Uhrzeit) and „Jetzt aktualisieren" when a version waits · Name and
- *      Speicher-Limit side by side (number + GB/TB, checked against the disk)
- *      · Speichern and Entfernen in one row.
- *   2. Collapsible „Was im Nest liegt": what this Nest holds, as a list.
+ * NestPage (5121, sheet Designer/In-Bau/Wolke-Nest-Fassung4-5121.html): AppHeader
+ * with the Nest's name, then
+ *   1. ONE open card „Zustand": on top „Braucht deine Aufmerksamkeit" when the
+ *      page knows a reason (see {@link attentionReasons}), the state line, the
+ *      rows Verbindung / Version / Letztes Update / Nach Updates gesucht, the
+ *      waiting version with „Jetzt aktualisieren", the storage bar, waiting files.
+ *   2. Collapsible „Einstellungen" (closed): Updates with the version on the
+ *      right and the three modes Sofort / Geplant / Nie (Geplant: Jeden Tag |
+ *      Einmal pro Woche, Tag, Uhrzeit) · Name and Speicher-Limit side by side
+ *      (number + GB/TB, checked against the disk) · Speichern and Entfernen.
+ *   3. Collapsible „Was im Nest liegt": what this Nest holds, as a list.
  *
  * Every state the old Nest card knew stays: no answer, refused by the browser
  * (4225a), answers but lets this device not in (Schlüssel übergeben, 2949al),
- * full (2916d), blocked by the page (2098br). They stand in the Einstellungen
- * card where „Erreichbar" stands otherwise.
+ * full (2916d), blocked by the page (2098br). They stand in the Zustand card
+ * where „Erreichbar" stands otherwise.
+ *
+ * „Ausblenden" (5121): the box and the card's line go away until the set of
+ * reasons gains something new; the hidden set lies per Nest on this device
+ * ({@link ATTENTION_HIDDEN_KEY}).
  */
 import { forwardRef, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
-import { NEST_SEEN_EVENT, nestLastSeen, type NestSeenState } from "@/app/lib/nest/nest-seen";
+import { NEST_SEEN_EVENT, nestLastRoute, nestLastSeen, type NestAnswerRoute, type NestSeenState } from "@/app/lib/nest/nest-seen";
+import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
 import { formatDeviceLastSeen } from "../settings/device-list-parts";
 import {
-  CircleCheck, FolderOpen, HardDrive, Image as ImageIcon, KeyRound, Loader2, Server, SlidersHorizontal,
+  Activity, CircleCheck, FolderOpen, Globe, HardDrive, History, House, Image as ImageIcon, KeyRound, Loader2, Package,
+  RefreshCw, Server, SlidersHorizontal,
   TriangleAlert, User, Users, CalendarDays, Video, FileText, ChevronRight, Folder, Monitor,
   type LucideIcon, type LucideProps,
 } from "lucide-react";
@@ -193,6 +202,154 @@ export function nestSeenText(seen: NestSeenState, t: (k: string, o?: Record<stri
 const nestIdOf = (endpoint: NestDeviceEndpoint, state: NestDeviceState) =>
   endpoint.deviceId || (state.kind === "ok" ? state.settings.deviceId : null);
 
+type TFn = (k: string, o?: Record<string, unknown>) => string;
+
+/** Full Nest + waiting files of this device (2916d), live — the page and the card read it. */
+function useNestQueue(url: string) {
+  const read = useCallback(() => ({
+    full: nestFullReports().get(url) ?? null,
+    waiting: nestWaitingCount(url),
+  }), [url]);
+  const [queue, setQueue] = useState(read);
+  useEffect(() => {
+    const update = () => setQueue(read());
+    update();
+    window.addEventListener(NEST_QUEUE_CHANGED_EVENT, update);
+    return () => window.removeEventListener(NEST_QUEUE_CHANGED_EVENT, update);
+  }, [read]);
+  return queue;
+}
+
+// ── „Braucht deine Aufmerksamkeit" (5121) ─────────────────────────────────────
+
+/** One reason the Nest needs the person: `key` names it (a newer case = a new key), `text` says it. */
+interface NestAttentionReason { key: string; text: string }
+
+/**
+ * The reasons the page knows today, in the box's order: the last update failed
+ * (a new failure = a new error text), a version waits under „Nie" (a newer
+ * version = a new key), the Nest keeps nothing sealed at rest (rest !== 1), it
+ * has no updater, it is full.
+ */
+function attentionReasons(settings: NestSettings, full: boolean, t: TFn): NestAttentionReason[] {
+  const up = settings.update ?? null;
+  const updating = up?.state === "updating" || up?.state === "requested";
+  const out: NestAttentionReason[] = [];
+  if (up?.state === "failed") out.push({ key: `failed:${up.lastError ?? ""}`, text: t("cloud.nestPage.updateFailed", { v: settings.version ?? "" }) });
+  if (up?.installed && up.mode === "nie" && up.available && !updating) {
+    out.push({ key: `never:${up.available}`, text: t("cloud.nestPage.waitsUnderNever", { v: up.available }) });
+  }
+  if (settings.rest !== 1) out.push({ key: "rest", text: t("cloud.nestPage.restOutdated") });
+  if (!up || !up.installed) out.push({ key: "noUpdater", text: t("cloud.nestPage.noUpdater") });
+  if (full) out.push({ key: "full", text: `${t("settings.nestFullTitle")}. ${t("settings.nestFullKept")}` });
+  return out;
+}
+
+/** Per Nest address the reason keys the person hid with „Ausblenden" — this device only. */
+const ATTENTION_HIDDEN_KEY = localKey("aregoland_nest_attention_hidden", {
+  stays: "marker",
+  why: "Merker dieses Geräts: welche Gründe von „Braucht deine Aufmerksamkeit“ der Mensch je Nest ausgeblendet hat.",
+});
+const ATTENTION_HIDDEN_EVENT = "aregoland-nest-attention-hidden";
+
+function readHiddenAll(): Record<string, string[]> {
+  try {
+    const v = JSON.parse(readLocal(ATTENTION_HIDDEN_KEY) || "{}") as unknown;
+    return v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, string[]> : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeHidden(url: string, keys: string[]): void {
+  const all = readHiddenAll();
+  if (keys.length) all[url] = keys; else delete all[url];
+  writeLocal(ATTENTION_HIDDEN_KEY, JSON.stringify(all));
+  window.dispatchEvent(new CustomEvent(ATTENTION_HIDDEN_EVENT, { detail: { url } }));
+}
+
+/**
+ * The box's reasons, whether it shows, and „Ausblenden". Shown while one reason
+ * is not among the hidden ones; a reason that went away drops out of the hidden
+ * set, so when it comes back it counts as new.
+ */
+function useNestAttention(url: string, settings: NestSettings | null, full: boolean) {
+  const { t } = useTranslation();
+  const reasons = useMemo(() => (settings ? attentionReasons(settings, full, t) : []), [settings, full, t]);
+  const readHidden = useCallback(() => {
+    const v = readHiddenAll()[url];
+    return Array.isArray(v) ? v.filter((k): k is string => typeof k === "string") : [];
+  }, [url]);
+  const [hidden, setHidden] = useState<string[]>(readHidden);
+  useEffect(() => {
+    const update = () => setHidden(readHidden());
+    update();
+    window.addEventListener(ATTENTION_HIDDEN_EVENT, update);
+    return () => window.removeEventListener(ATTENTION_HIDDEN_EVENT, update);
+  }, [readHidden]);
+  const reasonKeys = reasons.map((r) => r.key).join("\n");
+  useEffect(() => {
+    if (!settings) return;
+    const current = new Set(reasonKeys ? reasonKeys.split("\n") : []);
+    const kept = hidden.filter((k) => current.has(k));
+    if (kept.length !== hidden.length) writeHidden(url, kept);
+  }, [settings, reasonKeys, hidden, url]);
+  const shown = reasons.length > 0 && reasons.some((r) => !hidden.includes(r.key));
+  const hide = useCallback(() => writeHidden(url, reasons.map((r) => r.key)), [url, reasons]);
+  return { reasons, shown, hide };
+}
+
+/** A host at home: a private, link-local or loopback address, or a local name. */
+function isHomeHost(url: string): boolean {
+  let host: string;
+  try { host = new URL(url).hostname.replace(/^\[|\]$/g, "").toLowerCase(); } catch { return false; }
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".lan")
+    || host.endsWith(".home.arpa") || host.endsWith(".internal") || (!host.includes(".") && !host.includes(":"))) return true;
+  const v4 = host.match(/^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/);
+  if (v4) {
+    const a = Number(v4[1]); const b = Number(v4[2]);
+    return a === 10 || a === 127 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
+  }
+  return host === "::1" || /^f[cd][0-9a-f]{0,2}:/.test(host) || /^fe[89ab][0-9a-f]?:/.test(host);
+}
+
+/**
+ * „Im Heimnetz" when the last answer came at the Nest's address and that
+ * address is one at home; „Über das Internet" over the direct line or at a
+ * public address (a rented Nest, 10.25). `null` before the first answer.
+ */
+function connectionText(route: NestAnswerRoute | null, url: string, t: TFn): { text: string; home: boolean } | null {
+  if (!route) return null;
+  const home = route === "address" && isHomeHost(url);
+  return { text: home ? t("cloud.nestPage.connectionHome") : t("cloud.nestPage.connectionInternet"), home };
+}
+
+/** The way of this Nest's last answer, read again when it changes (NEST_SEEN_EVENT) and every 30 s. */
+function useNestRoute(url: string): NestAnswerRoute | null {
+  const [route, setRoute] = useState<NestAnswerRoute | null>(() => nestLastRoute(url));
+  useEffect(() => {
+    const update = () => setRoute(nestLastRoute(url));
+    update();
+    window.addEventListener(NEST_SEEN_EVENT, update);
+    const timer = window.setInterval(update, 30_000);
+    return () => { window.removeEventListener(NEST_SEEN_EVENT, update); window.clearInterval(timer); };
+  }, [url]);
+  return route;
+}
+
+/** „Di., 17.11. um 03:04" — the reader's language. */
+function formatUpdateAt(iso: string | null, t: TFn): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const lang = i18n.language || "de";
+  return t("cloud.nestPage.lastUpdateAt", {
+    day: new Intl.DateTimeFormat(lang, { weekday: "short" }).format(d),
+    date: new Intl.DateTimeFormat(lang, { day: "2-digit", month: "2-digit" }).format(d),
+    time: `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`,
+  });
+}
+
 // ── The card on the Wolke root ────────────────────────────────────────────────
 
 export function NestRootCard({ endpoint, onOpen, current = false }: { endpoint: NestDeviceEndpoint; onOpen: () => void; current?: boolean }) {
@@ -203,6 +360,9 @@ export function NestRootCard({ endpoint, onOpen, current = false }: { endpoint: 
   const u = state.kind === "ok" ? usage(state.settings, t) : null;
   // Not answering now: when it last did (4225av).
   const lastSeen = state.kind !== "ok" && state.kind !== "loading" ? nestSeenText(seen, t) : null;
+  // 5121: the reasons of the page's box turn the line into „Braucht deine Aufmerksamkeit".
+  const queue = useNestQueue(endpoint.url);
+  const attention = useNestAttention(endpoint.url, state.kind === "ok" ? state.settings : null, !!queue.full);
   return (
     <button
       type="button"
@@ -215,9 +375,13 @@ export function NestRootCard({ endpoint, onOpen, current = false }: { endpoint: 
         <SectionTile icon={Server} tone="teal" />
         <div className="flex-1 min-w-0">
           <div className="font-medium text-fg truncate">{name}</div>
-          <div className={`text-xs truncate ${state.kind === "ok" || state.kind === "loading" ? "text-fg-muted" : "text-warning"}`}>
-            {[stateLine(state, t), lastSeen].filter(Boolean).join(" · ")}
-          </div>
+          {attention.shown ? (
+            <div className="text-xs truncate text-warning font-medium">{t("cloud.nestPage.attentionTitle")}</div>
+          ) : (
+            <div className={`text-xs truncate ${state.kind === "ok" || state.kind === "loading" ? "text-fg-muted" : "text-warning"}`}>
+              {[stateLine(state, t), lastSeen].filter(Boolean).join(" · ")}
+            </div>
+          )}
           {/* 4307ak: its own line, wrapped — in the state line it was cut off. */}
           {resealLeft(state) > 0 && (
             <div className="text-xs text-fg-muted">{t("cloud.nestPage.resealLeft", { count: resealLeft(state) })}</div>
@@ -284,6 +448,8 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
   const [saveError, setSaveError] = useState<string | null>(null);
   const [updateBusy, setUpdateBusy] = useState(false);
   const [updateError, setUpdateError] = useState<string | null>(null);
+  /** 5121: „Jetzt aktualisieren" stands in Zustand — its error stands there too. */
+  const [updateNowError, setUpdateNowError] = useState<string | null>(null);
   const [contentOpen, setContentOpen] = useState(false);
 
   // Hand-over of the account secret (2949al) — the same as the old card.
@@ -299,17 +465,11 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
   };
 
   // Full Nest + waiting files (2916d), live.
-  const readQueue = useCallback(() => ({
-    full: nestFullReports().get(endpoint.url) ?? null,
-    waiting: nestWaitingCount(endpoint.url),
-  }), [endpoint.url]);
-  const [queue, setQueue] = useState(readQueue);
-  useEffect(() => {
-    const update = () => setQueue(readQueue());
-    update();
-    window.addEventListener(NEST_QUEUE_CHANGED_EVENT, update);
-    return () => window.removeEventListener(NEST_QUEUE_CHANGED_EVENT, update);
-  }, [readQueue]);
+  const queue = useNestQueue(endpoint.url);
+  // 5121: „Braucht deine Aufmerksamkeit", „Verbindung", Einstellungen closed.
+  const attention = useNestAttention(endpoint.url, settings, !!queue.full);
+  const route = useNestRoute(endpoint.url);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   // While the Nest updates itself, look again every few seconds.
   const updating = settings?.update?.state === "updating" || settings?.update?.state === "requested";
@@ -367,11 +527,11 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
 
   const updateNow = async () => {
     setUpdateBusy(true);
-    setUpdateError(null);
+    setUpdateNowError(null);
     const r = await transport.requestNestUpdateNow(endpoint.url);
     setUpdateBusy(false);
-    if (r === "no_updater") { setUpdateError(t("cloud.nestPage.noUpdater")); return; }
-    if (r !== "ok") { setUpdateError(t("cloud.nestPage.updateNowFailed")); return; }
+    if (r === "no_updater") { setUpdateNowError(t("cloud.nestPage.noUpdater")); return; }
+    if (r !== "ok") { setUpdateNowError(t("cloud.nestPage.updateNowFailed")); return; }
     refresh();
   };
 
@@ -394,6 +554,19 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
     }
     return t("cloud.nestPage.versionCurrent", { v: settings.version });
   })();
+  // 5121: the row „Version" — the same values without the leading word.
+  const versionValue = (() => {
+    if (!settings?.version) return t("cloud.nestPage.versionUnknownValue");
+    if (updating) return t("cloud.nestPage.updating");
+    if (up?.available) return t("cloud.nestPage.versionPendingValue", { v: settings.version, a: up.available });
+    if (up?.lastUpdateAt && new Date(up.lastUpdateAt).toDateString() === new Date().toDateString()) {
+      return t("cloud.nestPage.versionUpdatedTodayValue", { v: settings.version });
+    }
+    return t("cloud.nestPage.versionCurrentValue", { v: settings.version });
+  })();
+  const connection = settings ? connectionText(route, endpoint.url, t) : null;
+  const lastUpdate = up?.state === "failed" ? null : formatUpdateAt(up?.lastUpdateAt ?? null, t);
+  const checked = up && !updating ? formatDeviceLastSeen(up.checkedAt, t, i18n.language) : null;
 
   // „Version 1.5 kommt am Mittwoch um 03:00." / „… heute um 03:00." / „Version 1.5 ist bereit."
   const pendingText = (() => {
@@ -419,14 +592,38 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
       />
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-lg mx-auto space-y-4">
-          {/* ── 1. Einstellungen — open, not collapsible ── */}
-          <section aria-labelledby="nest-page-settings" className="bg-surface rounded-2xl border border-line p-4 space-y-3">
+          {/* ── 1. Zustand — open, not collapsible (5121) ── */}
+          <section aria-labelledby="nest-page-state" className="bg-surface rounded-2xl border border-line p-4 space-y-3">
             <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg shrink-0 bg-icon-amber-soft text-icon-amber">
-                <SlidersHorizontal size={20} aria-hidden="true" />
+              <div className="p-2 rounded-lg shrink-0 bg-icon-teal-soft text-icon-teal">
+                <Activity size={20} aria-hidden="true" />
               </div>
-              <h2 id="nest-page-settings" className="text-sm font-medium text-fg">{t("cloud.nestPage.settings")}</h2>
+              <h2 id="nest-page-state" className="text-sm font-medium text-fg">{t("cloud.nestPage.stateTitle")}</h2>
             </div>
+
+            {/* 5121: „Braucht deine Aufmerksamkeit" — one bullet per reason the page knows. */}
+            {attention.shown && (
+              <StatusCard
+                tone="warning"
+                icon={<TriangleAlert size={20} aria-hidden="true" />}
+                title={t("cloud.nestPage.attentionTitle")}
+              >
+                <ul className="mt-1 space-y-1 text-xs text-fg-muted leading-relaxed list-disc ps-4">
+                  {attention.reasons.map((r) => <li key={r.key}>{r.text}</li>)}
+                </ul>
+                <div className="mt-3 flex items-center gap-2">
+                  {up?.installed && up.available && !updating && (
+                    <Button variant="primary" size="sm" onClick={updateNow} disabled={updateBusy}>
+                      {updateBusy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
+                      {t("cloud.nestPage.updateNow")}
+                    </Button>
+                  )}
+                  <Button variant="secondary" size="sm" className="ms-auto" onClick={attention.hide}>
+                    {t("cloud.nestPage.attentionHide")}
+                  </Button>
+                </div>
+              </StatusCard>
+            )}
 
             <LiveRegion tone="polite">
               {state.kind === "loading" ? (
@@ -475,12 +672,44 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
               </div>
             )}
 
+            {/* 5121: the rows — icon, name, value at the end. */}
+            {settings && (
+              <>
+                {connection && (
+                  <StateRow icon={connection.home ? House : Globe} label={t("cloud.nestPage.connection")} value={connection.text} />
+                )}
+                <StateRow icon={Package} label={t("cloud.nestPage.versionRow")} value={versionValue} />
+                {(lastUpdate || up?.state === "failed") && (
+                  <StateRow
+                    icon={History}
+                    label={t("cloud.nestPage.lastUpdate")}
+                    value={up?.state === "failed" ? t("cloud.nestPage.lastUpdateFailed") : lastUpdate ?? ""}
+                    warn={up?.state === "failed"}
+                  />
+                )}
+                {checked && <StateRow icon={RefreshCw} label={t("cloud.nestPage.checkedRow")} value={checked} />}
+              </>
+            )}
+
+            {/* The waiting version — not repeated while the box offers „Jetzt aktualisieren". */}
+            {up?.installed && pendingText && !attention.shown && (
+              <div className="flex items-center gap-3">
+                <p className="text-xs text-fg-muted flex-1 min-w-0">{pendingText}</p>
+                <Button variant={up.mode === "nie" ? "primary" : "secondary"} size="sm" onClick={updateNow} disabled={updateBusy}>
+                  {updateBusy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
+                  {t("cloud.nestPage.updateNow")}
+                </Button>
+              </div>
+            )}
+            {up?.installed && updating && <p className="text-xs text-fg-muted px-1">{t("cloud.nestPage.updatingHint")}</p>}
+            <InlineError>{updateNowError}</InlineError>
+
             {u ? (u.cap
               ? <ProgressBar title={t("cloud.nestPage.storage")} value={u.used} max={u.cap} label={u.label} warnAt={90} />
               : <p className="text-xs text-fg-muted">{u.label}</p>) : null}
 
             <LiveRegion tone="polite">
-              {queue.full ? (
+              {queue.full && !attention.shown ? (
                 <StatusCard
                   tone="warning"
                   icon={<TriangleAlert size={20} aria-hidden="true" />}
@@ -491,129 +720,130 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
                 <p className="text-sm text-fg-muted">{t("settings.nestWaiting", { count: queue.waiting })}</p>
               ) : null}
             </LiveRegion>
-
-            {/* ── Updates ── */}
-            {settings && (
-              <>
-                <div className="border-t border-line" />
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-medium text-fg">{t("cloud.nestPage.updates")}</span>
-                  <span className={`ms-auto text-xs ${up?.available && !updating ? "text-accent font-semibold" : "text-fg-muted"}`}>{versionText}</span>
-                </div>
-                {settings.rest !== 1 && <NoticeBox tone="warning">{t("cloud.nestPage.restOutdated")}</NoticeBox>}
-                {resealLeft(state) > 0 && <NoticeBox tone="info">{t("cloud.nestPage.resealLeft", { count: resealLeft(state) })}</NoticeBox>}
-                {up && up.installed ? (
-                  <>
-                    <div>
-                      <ChoicePills<NestUpdateMode>
-                        ariaLabel={t("cloud.nestPage.updates")}
-                        value={up.mode}
-                        onChange={(mode) => setUpdate({ mode })}
-                        disabled={updateBusy}
-                        options={[
-                          { value: "sofort", label: t("cloud.nestPage.modeNow") },
-                          { value: "geplant", label: t("cloud.nestPage.modePlanned") },
-                          { value: "nie", label: t("cloud.nestPage.modeNever") },
-                        ]}
-                      />
-                      <p className="text-xs text-fg-muted mt-1 px-1">
-                        {up.mode === "sofort" ? t("cloud.nestPage.modeNowHint")
-                          : up.mode === "geplant" ? t("cloud.nestPage.modePlannedHint") : t("cloud.nestPage.modeNeverHint")}
-                      </p>
-                    </div>
-                    {up.mode === "geplant" && (
-                      <>
-                        <ChoicePills<NestUpdateEvery>
-                          ariaLabel={t("cloud.nestPage.everyAria")}
-                          value={up.every}
-                          onChange={(every) => setUpdate({ every })}
-                          disabled={updateBusy}
-                          options={[
-                            { value: "day", label: t("cloud.nestPage.everyDay") },
-                            { value: "week", label: t("cloud.nestPage.everyWeek") },
-                          ]}
-                        />
-                        <div className="grid grid-cols-2 gap-2">
-                          {up.every === "week" && (
-                            <SelectField<string>
-                              label={t("cloud.nestPage.dayLabel")}
-                              value={String(up.day)}
-                              onChange={(d) => setUpdate({ day: Number(d) })}
-                              options={DAY_KEYS.map((k, i) => ({ value: String(i + 1), label: t(`cloud.nestPage.day.${k}`) }))}
-                              disabled={updateBusy}
-                              size="sm"
-                            />
-                          )}
-                          <NestTimeField value={up.time} disabled={updateBusy} onCommit={(time) => setUpdate({ time })} />
-                        </div>
-                      </>
-                    )}
-                    {pendingText && (
-                      <div className="flex items-center gap-3">
-                        <p className="text-xs text-fg-muted flex-1 min-w-0">{pendingText}</p>
-                        <Button variant={up.mode === "nie" ? "primary" : "secondary"} size="sm" onClick={updateNow} disabled={updateBusy}>
-                          {updateBusy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
-                          {t("cloud.nestPage.updateNow")}
-                        </Button>
-                      </div>
-                    )}
-                    {updating && <p className="text-xs text-fg-muted px-1">{t("cloud.nestPage.updatingHint")}</p>}
-                    {up.state === "failed" && (
-                      <NoticeBox tone="warning">{t("cloud.nestPage.updateFailed", { v: settings.version ?? "" })}</NoticeBox>
-                    )}
-                  </>
-                ) : (
-                  <NoticeBox tone="info">{t("cloud.nestPage.noUpdater")}</NoticeBox>
-                )}
-                <InlineError>{updateError}</InlineError>
-              </>
-            )}
-
-            {/* ── Name + Speicher-Limit ── */}
-            <div className="border-t border-line" />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <TextField
-                id={`nest-page-name-${endpoint.url}`}
-                value={nameDraft ?? ""}
-                maxLength={80}
-                onChange={(v) => { setNameDraft(v); setSaved(false); }}
-                label={t("cloud.nestPage.nameLabel")}
-                placeholder={t("cloud.nestPage.namePlaceholder")}
-                size="sm"
-                disabled={!settings}
-              />
-              <CapacityInput
-                value={limitDraft?.value ?? ""}
-                unit={limitDraft?.unit ?? "GB"}
-                onValue={(value) => { setLimitDraft((cur) => ({ value, unit: cur?.unit ?? "GB" })); setSaved(false); }}
-                onUnit={(unit) => { setLimitDraft((cur) => ({ value: cur?.value ?? "", unit })); setSaved(false); }}
-                label={t("settings.nestSettingsLimitLabel")}
-                placeholder={t("cloud.nestPage.limitPlaceholder")}
-                help={settings && settings.diskFreeBytes == null ? t("settings.nestSettingsNoDiskMeasure") : t("settings.nestSettingsLimitHint")}
-                error={limitError}
-              />
-            </div>
-            <LiveRegion tone="assertive">
-              {saveError && <NoticeBox tone="warning">{saveError}</NoticeBox>}
-            </LiveRegion>
-            <div className="flex items-center gap-2">
-              <Button variant="secondary" size="sm" onClick={save} disabled={saving || !settings || !!limitError}>
-                {saving ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
-                {saved ? t("settings.nestSettingsSaved") : t("common.save")}
-              </Button>
-              <Button
-                variant="danger"
-                size="sm"
-                className="ms-auto"
-                onClick={remove}
-                aria-label={t("settings.nestStorageRemoveAria", { url: endpoint.url })}
-              >
-                {t("settings.nestStorageRemove")}
-              </Button>
-            </div>
           </section>
 
-          {/* ── 2. Was im Nest liegt ── */}
+          {/* ── 2. Einstellungen — collapsible, closed (5121) ── */}
+          <CollapsibleSection
+            variant="card"
+            title={t("cloud.nestPage.settings")}
+            subtitle={t("cloud.nestPage.settingsSubtitle")}
+            leading={<SectionTile icon={SlidersHorizontal} tone="amber" />}
+            isOpen={settingsOpen}
+            onToggle={() => setSettingsOpen((o) => !o)}
+          >
+            <div className="p-3 space-y-3">
+              {/* ── Updates ── */}
+              {settings && (
+                <>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium text-fg">{t("cloud.nestPage.updates")}</span>
+                    <span className={`ms-auto text-xs ${up?.available && !updating ? "text-accent font-semibold" : "text-fg-muted"}`}>{versionText}</span>
+                  </div>
+                  {settings.rest !== 1 && <NoticeBox tone="warning">{t("cloud.nestPage.restOutdated")}</NoticeBox>}
+                  {resealLeft(state) > 0 && <NoticeBox tone="info">{t("cloud.nestPage.resealLeft", { count: resealLeft(state) })}</NoticeBox>}
+                  {up && up.installed ? (
+                    <>
+                      <div>
+                        <ChoicePills<NestUpdateMode>
+                          ariaLabel={t("cloud.nestPage.updates")}
+                          value={up.mode}
+                          onChange={(mode) => setUpdate({ mode })}
+                          disabled={updateBusy}
+                          options={[
+                            { value: "sofort", label: t("cloud.nestPage.modeNow") },
+                            { value: "geplant", label: t("cloud.nestPage.modePlanned") },
+                            { value: "nie", label: t("cloud.nestPage.modeNever") },
+                          ]}
+                        />
+                        <p className="text-xs text-fg-muted mt-1 px-1">
+                          {up.mode === "sofort" ? t("cloud.nestPage.modeNowHint")
+                            : up.mode === "geplant" ? t("cloud.nestPage.modePlannedHint") : t("cloud.nestPage.modeNeverHint")}
+                        </p>
+                      </div>
+                      {up.mode === "geplant" && (
+                        <>
+                          <ChoicePills<NestUpdateEvery>
+                            ariaLabel={t("cloud.nestPage.everyAria")}
+                            value={up.every}
+                            onChange={(every) => setUpdate({ every })}
+                            disabled={updateBusy}
+                            options={[
+                              { value: "day", label: t("cloud.nestPage.everyDay") },
+                              { value: "week", label: t("cloud.nestPage.everyWeek") },
+                            ]}
+                          />
+                          <div className="grid grid-cols-2 gap-2">
+                            {up.every === "week" && (
+                              <SelectField<string>
+                                label={t("cloud.nestPage.dayLabel")}
+                                value={String(up.day)}
+                                onChange={(d) => setUpdate({ day: Number(d) })}
+                                options={DAY_KEYS.map((k, i) => ({ value: String(i + 1), label: t(`cloud.nestPage.day.${k}`) }))}
+                                disabled={updateBusy}
+                                size="sm"
+                              />
+                            )}
+                            <NestTimeField value={up.time} disabled={updateBusy} onCommit={(time) => setUpdate({ time })} />
+                          </div>
+                        </>
+                      )}
+                      {up.state === "failed" && !attention.shown && (
+                        <NoticeBox tone="warning">{t("cloud.nestPage.updateFailed", { v: settings.version ?? "" })}</NoticeBox>
+                      )}
+                    </>
+                  ) : (
+                    <NoticeBox tone="info">{t("cloud.nestPage.noUpdater")}</NoticeBox>
+                  )}
+                  <InlineError>{updateError}</InlineError>
+                  <div className="border-t border-line" />
+                </>
+              )}
+
+              {/* ── Name + Speicher-Limit ── */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <TextField
+                  id={`nest-page-name-${endpoint.url}`}
+                  value={nameDraft ?? ""}
+                  maxLength={80}
+                  onChange={(v) => { setNameDraft(v); setSaved(false); }}
+                  label={t("cloud.nestPage.nameLabel")}
+                  placeholder={t("cloud.nestPage.namePlaceholder")}
+                  size="sm"
+                  disabled={!settings}
+                />
+                <CapacityInput
+                  value={limitDraft?.value ?? ""}
+                  unit={limitDraft?.unit ?? "GB"}
+                  onValue={(value) => { setLimitDraft((cur) => ({ value, unit: cur?.unit ?? "GB" })); setSaved(false); }}
+                  onUnit={(unit) => { setLimitDraft((cur) => ({ value: cur?.value ?? "", unit })); setSaved(false); }}
+                  label={t("settings.nestSettingsLimitLabel")}
+                  placeholder={t("cloud.nestPage.limitPlaceholder")}
+                  help={settings && settings.diskFreeBytes == null ? t("settings.nestSettingsNoDiskMeasure") : t("settings.nestSettingsLimitHint")}
+                  error={limitError}
+                />
+              </div>
+              <LiveRegion tone="assertive">
+                {saveError && <NoticeBox tone="warning">{saveError}</NoticeBox>}
+              </LiveRegion>
+              <div className="flex items-center gap-2">
+                <Button variant="secondary" size="sm" onClick={save} disabled={saving || !settings || !!limitError}>
+                  {saving ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
+                  {saved ? t("settings.nestSettingsSaved") : t("common.save")}
+                </Button>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  className="ms-auto"
+                  onClick={remove}
+                  aria-label={t("settings.nestStorageRemoveAria", { url: endpoint.url })}
+                >
+                  {t("settings.nestStorageRemove")}
+                </Button>
+              </div>
+            </div>
+          </CollapsibleSection>
+
+          {/* ── 3. Was im Nest liegt ── */}
           {settings && (
             <CollapsibleSection
               variant="card"
@@ -646,7 +876,7 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
               </div>
             </CollapsibleSection>
           )}
-          {/* ── 3. Ordner auf diesem Gerät (4237) — only where the device has folder hands ── */}
+          {/* ── 4. Ordner auf diesem Gerät (4237) — only where the device has folder hands ── */}
           <NestFolderCard nestUrl={endpoint.url} />
           {!settings && state.kind !== "loading" && (
             <p className="text-xs text-fg-muted px-1 flex items-center gap-2">
@@ -655,6 +885,17 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** 5121: one row of the Zustand card — icon 16, name, value at the end. */
+function StateRow({ icon: Icon, label, value, warn = false }: { icon: LucideIcon; label: string; value: string; warn?: boolean }) {
+  return (
+    <div className="flex items-center gap-2">
+      <Icon size={16} className={`${warn ? "text-warning" : "text-fg-muted"} shrink-0`} aria-hidden="true" />
+      <span className="text-sm text-fg">{label}</span>
+      <span className={`ms-auto text-xs text-end ${warn ? "text-warning" : "text-fg-muted"}`}>{value}</span>
     </div>
   );
 }

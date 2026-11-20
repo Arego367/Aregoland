@@ -2307,7 +2307,6 @@
     "yourCloud": "Vos documents",
     "emptyHint": "Bientôt, tous tes fichiers arriveront ici — photos, vidéos, contrats, documents. Pour chaque dossier, tu choisis toi-même où ils se trouvent : sur ton PC, chez ton propre fournisseur cloud ou sur ton propre serveur. Aregoland te connecte seulement à ton stockage et n'en vend pas lui-même.",
     "noProviderYet": "Ce dossier n'a encore aucun stockage. Dans le nuage, sur le dossier, ouvre le menu à trois points et choisis « Gérer les fournisseurs » — tu y relies d'abord ton propre stockage (PC, ton propre cloud ou ton propre serveur). Ensuite, tu pourras charger des fichiers.",
-    "newEntry": "Nouveau",
     "newFolder": "Nouveau dossier",
     "nest": {
       "title": "Appareils",
