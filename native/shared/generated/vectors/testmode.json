@@ -26293,6 +26293,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-sign-in",
+            "st": "reihe"
+          },
+          {
             "id": "connection.notif-switches",
             "st": "reihe"
           },
@@ -27026,6 +27030,10 @@
           },
           {
             "id": "connection.nest-at-rest",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.nest-sign-in",
             "st": "reihe"
           },
           {
@@ -27789,6 +27797,10 @@
           },
           {
             "id": "connection.nest-at-rest",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.nest-sign-in",
             "st": "reihe"
           },
           {
@@ -28530,6 +28542,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-sign-in",
+            "st": "reihe"
+          },
+          {
             "id": "connection.notif-switches",
             "st": "reihe"
           },
@@ -29250,6 +29266,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-sign-in",
+            "st": "reihe"
+          },
+          {
             "id": "connection.notif-switches",
             "st": "reihe"
           },
@@ -29620,6 +29640,7 @@
           "connection.nest-folders",
           "connection.folder-sync-round",
           "connection.nest-at-rest",
+          "connection.nest-sign-in",
           "connection.notif-switches",
           "connection.native-handover",
           "connection.hardware-key",
@@ -29766,6 +29787,7 @@
           "connection.nest-folders",
           "connection.folder-sync-round",
           "connection.nest-at-rest",
+          "connection.nest-sign-in",
           "connection.notif-switches",
           "connection.native-handover",
           "connection.hardware-key",
@@ -29912,6 +29934,7 @@
           "connection.nest-folders",
           "connection.folder-sync-round",
           "connection.nest-at-rest",
+          "connection.nest-sign-in",
           "connection.notif-switches",
           "connection.native-handover",
           "connection.hardware-key",
@@ -30069,6 +30092,7 @@
           "connection.nest-folders",
           "connection.folder-sync-round",
           "connection.nest-at-rest",
+          "connection.nest-sign-in",
           "connection.notif-switches",
           "connection.native-handover",
           "connection.hardware-key",
@@ -30238,6 +30262,7 @@
           "connection.nest-folders",
           "connection.folder-sync-round",
           "connection.nest-at-rest",
+          "connection.nest-sign-in",
           "connection.notif-switches",
           "connection.native-handover",
           "connection.hardware-key",
@@ -32589,6 +32614,20 @@
         "seal",
         "round",
         "drop"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.nest-sign-in",
+      "needs": [],
+      "sections": [
+        "10.34",
+        "10.63"
+      ],
+      "steps": [
+        "sign",
+        "seal",
+        "kept"
       ]
     },
     {
