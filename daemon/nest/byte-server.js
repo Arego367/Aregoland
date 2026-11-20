@@ -95,8 +95,10 @@
 //     im Klartext, auch nicht auf dem direkten Konto-eigenen Weg)
 //
 // Postfach (4220ba — was Kontakte abgaben, während meine Geräte weg waren):
-//   GET  /nest/mail?since=<seq>  — Antwort iv||ct||tag über JSON
-//     { ok, nest:{id,jwk}, items:[{seq,id,from,jwk,inner,sig,to,kind,at}], more }
+//   GET  /nest/mail?since=<seq>[&v=2]  — Antwort iv||ct||tag über JSON
+//     { ok, nest:{id,jwk}, items:[{seq,id,from,jwk,inner,sig,to,kind,at}], more, mailKey, plainLeft }
+//     5145: mit v=2 nur die versiegelten Zeilen [{seq,id,sealed}] (PWv1 an den Postschlüssel)
+//   POST /nest/mail/key          — Body iv||ct||tag über JSON { jwk, wrapped } → { ok, state } | 409 exists
 //   POST /nest/mail/taken        — Body iv||ct||tag über JSON { ids } → { ok, taken }
 //
 // Konto-Rettung (867 — der Weg zurück OHNE Bestandsgerät):
@@ -143,6 +145,7 @@ import { createUploadManager, PIECE_MAX_BYTES } from './nest-uploads.js';
 import { deriveNestByteMaterial, tokenMatches, signatureMatches, decryptUploadBody, encryptResponseBody, SIGNATURE_WINDOW_MS, sealedKey, sealEnvelope, openEnvelope } from './nest-byte-crypto.js';
 import { runHandler } from './nest-line-http.js';
 import { contactLineKey } from './nest-contact-line.js';
+import { checkMailKey } from './nest-mail-seal.js';
 import { parseStorageLimit } from './storage-quota.js';
 import { createRotationDoor, HANDOVER_MAX_BYTES } from './nest-rotation.js';
 import { readFileSync as readFileSyncFs, openSync, readSync, closeSync } from 'fs';
@@ -1116,13 +1119,21 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
         if (!authed) { deny(); return; }
         if (!mailStore) { sendJson(res, 503, { ok: false, error: 'mail_unavailable' }); return; }
         let since = 0;
-        try { since = Number(new URL(req.url, 'http://x').searchParams.get('since') || 0) || 0; } catch { since = 0; }
+        let v2 = false;
+        try {
+          const q = new URL(req.url, 'http://x').searchParams;
+          since = Number(q.get('since') || 0) || 0;
+          v2 = q.get('v') === '2';
+        } catch { since = 0; }
+        // 5145: `v=2` — an app that opens the sealed rows gets only those; an
+        // app from before only the plain rows from before the mail key.
+        const opts = { sealed: v2 };
         // A page stays well under what the line carries (LINE_HTTP_MAX_BODY): at
         // least one item, then only while the page is below MAIL_PAGE_BYTES.
         const items = [];
         let bytes = 0;
-        for (const it of mailStore.list(since, MAIL_PAGE)) {
-          const size = (it.inner?.length ?? 0) + 2048;
+        for (const it of mailStore.list(since, MAIL_PAGE, opts)) {
+          const size = (it.inner?.length ?? it.sealed?.length ?? 0) + 2048;
           if (items.length && bytes + size > MAIL_PAGE_BYTES) break;
           items.push(it);
           bytes += size;
@@ -1135,7 +1146,11 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
           ok: true,
           nest: own ? { id: account?.deviceId ?? '', jwk: { kty: own.kty, crv: own.crv, x: own.x, y: own.y }, ...(line ? { line } : {}) } : null,
           items,
-          more: mailStore.list(items.length ? items[items.length - 1].seq : since, 1).length > 0,
+          more: mailStore.list(items.length ? items[items.length - 1].seq : since, 1, opts).length > 0,
+          // 5145: the account's mail key (public half + the wrapped private
+          // half the Nest cannot open), null while no device laid one.
+          mailKey: mailStore.mailKey?.() ?? null,
+          plainLeft: mailStore.plainCount?.() ?? 0,
         };
         const encrypted = encryptResponseBody(key, Buffer.from(JSON.stringify(answer), 'utf8'));
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': encrypted.length });
@@ -1177,6 +1192,27 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
         const encrypted = encryptResponseBody(key, buf);
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': encrypted.length });
         res.end(encrypted);
+        return;
+      }
+      // 5145: the account's mail key — set once by the first device; the Nest
+      // seals every kept mail to it and then its plain rows from before.
+      // 200 {ok, state: set|same}, 409 {error: exists, mailKey} (another key lies here).
+      if (req.url === '/nest/mail/key' && req.method === 'POST') {
+        if (!authed) { deny(); return; }
+        if (!mailStore?.setMailKey) { sendJson(res, 503, { ok: false, error: 'mail_unavailable' }); return; }
+        let body;
+        try { body = await readBody(req, SETTINGS_MAX_BYTES); }
+        catch { sendTooLarge(req, res); return; }
+        const plain = decryptUploadBody(key, body);
+        if (!plain) { sendJson(res, 400, { ok: false, error: 'decrypt_failed' }); return; }
+        let payload;
+        try { payload = JSON.parse(plain.toString('utf8')); } catch { payload = null; }
+        const mk = await checkMailKey(payload);
+        if (!mk) { sendJson(res, 400, { ok: false, error: 'bad_request' }); return; }
+        const state = mailStore.setMailKey(mk);
+        if (state === 'exists') { sendJson(res, 409, { ok: false, error: 'exists' }); return; }
+        log(`[nest-mail] Postschlüssel ${state === 'set' ? 'gelegt' : 'bestätigt'}.`);
+        sendJson(res, 200, { ok: true, state });
         return;
       }
       if (req.url === '/nest/mail/taken' && req.method === 'POST') {

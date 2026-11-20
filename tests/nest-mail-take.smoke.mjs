@@ -109,7 +109,7 @@ async function handIn(sender, senderId, id, tag, payload, { forge = false } = {}
     // a broken Nest kept it: the device must refuse it on its own.
     const opened = await nestMail.checkMail({ ...frame }, { nestId, nestPrivateJwk: nestKeys.privateKeyJwk });
     ok(!opened.ok, 'setup: the Nest itself refuses the forged mail');
-    mailStore.put({ id, from: senderId, jwk: { kty, crv, x, y }, inner, sig, to: aras.deviceId, kind: tag, at: '' });
+    await mailStore.put({ id, from: senderId, jwk: { kty, crv, x, y }, inner, sig, to: aras.deviceId, kind: tag, at: '' });
     return;
   }
   box.handle(frame);

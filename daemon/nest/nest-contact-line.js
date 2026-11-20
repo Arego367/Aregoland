@@ -17,12 +17,13 @@
 //     room nor prove a knock.
 
 import { randomBytes, createHash } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, readdirSync, statSync, writeFileSync, readFileSync, unlinkSync, truncateSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readdirSync, statSync, writeFileSync, readFileSync, unlinkSync, truncateSync, openSync, writeSync, fsyncSync, closeSync } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createNestMesh, buildRoomJoin } from './nest-mesh.js';
 import { importPrivateKey, signWithKey } from '../identity.js';
 import { deriveDeviceIdFromJwk } from './account-crypto.js';
+import { createBodySealer } from './nest-mail-seal.js';
 
 export const CONTACT_LINE_KEY = 'contact_line_key';
 /** 32 bytes in b64url without padding. */
@@ -206,8 +207,16 @@ export const PART_STALE_MS = 7 * 24 * 60 * 60_000;
 /**
  * Bodies on the Nest's disk: `<dir>/<peer>-<id>.part` + `.json` (size, sha,
  * headSha) for resume. On start, what lay untouched for PART_STALE_MS goes.
+ *
+ * 5145: `seal()` true (the account laid its mail key, `nest-mail.js`) = the
+ * body is sealed AS IT COMES (`createBodySealer`, the nest-rest piece format
+ * under a fresh key of this one mail): the `.part` holds only sealed pieces,
+ * the rest of an unfinished piece waits in memory, and no `.json` names the
+ * plain hash. Its key lies only in memory until the mail is kept (inside the
+ * sealed row); a transfer broken off resumes from memory, after a restart it
+ * starts again at 0. `finish` then answers `rest: { key, size }` too.
  */
-export function createFsBodies(dir, { now = () => Date.now() } = {}) {
+export function createFsBodies(dir, { now = () => Date.now(), seal = () => false } = {}) {
   mkdirSync(dir, { recursive: true });
   try {
     for (const f of readdirSync(dir)) {
@@ -217,9 +226,33 @@ export function createFsBodies(dir, { now = () => Date.now() } = {}) {
     }
   } catch { /* unreadable: nothing swept */ }
   const base = (peerId, id) => join(dir, `${idHex(peerId)}-${id}`);
+  /** 5145: `<base>` → { meta, sealer } of a body sealed as it comes. */
+  const sealing = new Map();
+  /** A plain `.part` from before the mail key: overwritten with zeros, not just cut. */
+  const zeroPart = (path) => {
+    let fd = null;
+    try {
+      const size = statSync(path).size;
+      if (!size) return;
+      fd = openSync(path, 'r+');
+      const zero = Buffer.alloc(Math.min(size, 1024 * 1024));
+      for (let at = 0; at < size; at += zero.length) writeSync(fd, zero, 0, Math.min(zero.length, size - at), at);
+      fsyncSync(fd);
+    } catch { /* none */ } finally { if (fd !== null) { try { closeSync(fd); } catch { /* closed */ } } }
+  };
   return {
     open(peerId, id, meta) {
       const b = base(peerId, id);
+      if (seal() && meta.size > 0) {
+        const had = sealing.get(b);
+        if (had && had.meta.size === meta.size && had.meta.sha === meta.sha && had.meta.headSha === meta.headSha && existsSync(`${b}.part`)) return had.sealer.got();
+        sealing.delete(b);
+        if (existsSync(`${b}.json`)) { zeroPart(`${b}.part`); try { unlinkSync(`${b}.json`); } catch { /* gone */ } }
+        writeFileSync(`${b}.part`, '', { mode: 0o600 });
+        sealing.set(b, { meta: { size: meta.size, sha: meta.sha, headSha: meta.headSha }, sealer: createBodySealer(meta.size) });
+        return 0;
+      }
+      sealing.delete(b);
       let had = null;
       try { had = JSON.parse(readFileSync(`${b}.json`, 'utf8')); } catch { had = null; }
       const same = had && had.size === meta.size && had.sha === meta.sha && had.headSha === meta.headSha;
@@ -232,9 +265,23 @@ export function createFsBodies(dir, { now = () => Date.now() } = {}) {
       if (have > meta.size) { truncateSync(`${b}.part`, 0); return 0; }
       return have;
     },
-    async append(peerId, id, bytes) { await appendFile(`${base(peerId, id)}.part`, bytes); },
+    async append(peerId, id, bytes) {
+      const b = base(peerId, id);
+      const st = sealing.get(b);
+      if (!st) { await appendFile(`${b}.part`, bytes); return; }
+      const out = st.sealer.push(bytes);
+      if (out.length) await appendFile(`${b}.part`, out);
+    },
     async finish(peerId, id) {
-      const path = `${base(peerId, id)}.part`;
+      const b = base(peerId, id);
+      const path = `${b}.part`;
+      const st = sealing.get(b);
+      if (st) {
+        sealing.delete(b);
+        // Not whole: a hash nobody signed — the engine refuses it.
+        if (!st.sealer.done()) return { sha: '', path };
+        return { sha: st.sealer.sha(), path, rest: { key: st.sealer.key, size: st.sealer.sealedSize } };
+      }
       const h = createHash('sha256');
       await new Promise((resolve, reject) => {
         createReadStream(path).on('data', (c) => h.update(c)).on('end', resolve).on('error', reject);
@@ -243,6 +290,7 @@ export function createFsBodies(dir, { now = () => Date.now() } = {}) {
     },
     drop(peerId, id) {
       const b = base(peerId, id);
+      sealing.delete(b);
       for (const f of [`${b}.part`, `${b}.json`]) { try { unlinkSync(f); } catch { /* gone */ } }
     },
   };
@@ -271,7 +319,7 @@ export function createLineTransfers({
   const out = async (peerId, obj) => sendRaw(peerId, await sealFrame(sealKey, me, peerId, obj));
 
   const finishIncoming = async (peerId, key, st) => {
-    const { sha, path } = await bodies.finish(peerId, st.id);
+    const { sha, path, rest } = await bodies.finish(peerId, st.id);
     if (sha !== st.sha) {
       bodies.drop(peerId, st.id);
       incoming.delete(key);
@@ -279,7 +327,7 @@ export function createLineTransfers({
       return;
     }
     let verdict;
-    try { verdict = await onTransfer({ peerId, id: st.id, head: st.head, body: { path }, size: st.size, sha }); } catch (err) { verdict = { ok: false, why: 'handler' }; log(`[nest-line] Fehler beim Annehmen: ${err.message}`); }
+    try { verdict = await onTransfer({ peerId, id: st.id, head: st.head, body: { path, rest: rest ?? null }, size: st.size, sha }); } catch (err) { verdict = { ok: false, why: 'handler' }; log(`[nest-line] Fehler beim Annehmen: ${err.message}`); }
     bodies.drop(peerId, st.id);
     incoming.delete(key);
     if (!verdict?.ok) { await out(peerId, { t: 'refuse', id: st.id, why: String(verdict?.why ?? 'refused').slice(0, 40) }); return; }
@@ -434,7 +482,7 @@ export function createLineTransfers({
  */
 export function createContactLine({
   line, nestId, identity, store, RTCPeerConnection, iceServers = async () => [], dataDir,
-  onTransfer = async () => ({ ok: false, why: 'unknown' }), mayTake = () => true, joinInbox = false,
+  onTransfer = async () => ({ ok: false, why: 'unknown' }), mayTake = () => true, joinInbox = false, sealBodies = () => false,
   log = () => {}, now = () => Date.now(), peerIdleMs = PEER_IDLE_MS, openWaitMs = OPEN_WAIT_MS,
 }) {
   const lineKey = contactLineKey(store);
@@ -455,7 +503,7 @@ export function createContactLine({
       me: nestId, identity, sealKey: d.sealKey, log, now, mayTake, onTransfer,
       sendRaw: (peerId, raw) => { touch(peerId); return mesh.send(peerId, raw); },
       peerJwk: (peerId) => peers.get(peerId)?.jwk ?? null,
-      bodies: createFsBodies(join(dataDir, 'contact-line')),
+      bodies: createFsBodies(join(dataDir, 'contact-line'), { seal: sealBodies }),
     });
     return d;
   })();

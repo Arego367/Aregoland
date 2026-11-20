@@ -233,7 +233,9 @@ async function main() {
 
   // 4220ay/ba: the mailbox's store — filled from the line, emptied by my devices over the byte server.
   try {
-    mailStore = openMailStore(store.db, { bodiesDir: join(cfg.dataDir, 'mail-bodies') });
+    mailStore = openMailStore(store.db, { bodiesDir: join(cfg.dataDir, 'mail-bodies'), log });
+    // 5145: what lay plain before the mail key came (or a run broken off) is sealed now.
+    if (mailStore.mailKey() && mailStore.plainCount() > 0) void mailStore.resealPlain();
   } catch (err) {
     log(`[nest] Postfach nicht verfügbar: ${err.message}`);
   }
@@ -304,6 +306,8 @@ async function main() {
         line, nestId: account.deviceId, identity, store, RTCPeerConnection, dataDir: cfg.dataDir,
         iceServers: createIceSource({ serverUrl: cfg.serverUrl, getToken: () => line.sessionToken() }),
         joinInbox: !mailbox, log,
+        // 5145: a body is sealed as it comes once the account laid its mail key.
+        sealBodies: () => !!mailStore?.sealsBodies(),
         // Limits only for the disk (the storage limit and the free space), never per item.
         mayTake: async (_peer, size, reservedBytes = 0) => {
           if (!nestStorage) return false;

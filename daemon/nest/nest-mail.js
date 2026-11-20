@@ -29,6 +29,11 @@
 // contact's signature THEMSELVES and run `inner` through the same receive
 // handlers as a packet from the line. Kept items wait for my devices for at
 // most MAIL_KEEP_MS; at most MAIL_MAX_ITEMS lie here.
+//
+// 5145 (Aras 5120 Q984): the Nest reads a mail while it takes it, but KEEPS it
+// only sealed to the account's mail key, which it cannot open
+// (`nest-mail-seal.js`; card 10 10.64 „The mail"): a rented host or a disk
+// thief reads no message, no sender and no body.
 
 import { createHash } from 'node:crypto';
 import { mkdirSync, renameSync, unlinkSync } from 'node:fs';
@@ -37,6 +42,7 @@ import { openSealed } from '../wishes-crypto.js';
 import { importPrivateKey, signWithKey } from '../identity.js';
 import { deriveDeviceIdFromJwk } from './account-crypto.js';
 import { buildRoomJoin } from './nest-mesh.js';
+import { sealRow, senderTag, sealFile, wipeFile } from './nest-mail-seal.js';
 
 // 4220bo: 8 MiB of medium (a file, a moment, an attachment as ONE mail), base64
 // in the frame and base64 again in the seal (16/9), plus room — under the
@@ -213,8 +219,15 @@ export async function buildMailAck({ id, from, nestId, identity, at = new Date()
 /**
  * The kept items, in the Nest's account database (`store.db`, better-sqlite3).
  * Only this Nest's own devices read them (over its HTTP door, part 5).
+ *
+ * 5145: once a device laid the account's mail key (`setMailKey`), every item
+ * is kept SEALED to it (`nest-mail-seal.js`): the row holds the PWv1 text
+ * (`sealed = 1`), the sender only as its tag, a body only as the nest-rest
+ * object under the mail's own key — the Nest cannot open any of it. Rows from
+ * before the key (plain) are sealed by the Nest itself as soon as the key is
+ * here and their plain copies wiped (`resealPlain`).
  */
-export function openMailStore(db, { now = () => Date.now(), bodiesDir = null } = {}) {
+export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, log = () => {} } = {}) {
   db.exec(`CREATE TABLE IF NOT EXISTS nest_mail (
     id TEXT PRIMARY KEY, sender TEXT NOT NULL, body TEXT NOT NULL, kept_at INTEGER NOT NULL, seq INTEGER NOT NULL
   )`);
@@ -223,6 +236,9 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null } =
   // size — it lies as a file in `bodiesDir` (named by the mail id), its size here.
   const cols = db.prepare('PRAGMA table_info(nest_mail)').all().map((c) => c.name);
   if (!cols.includes('body_size')) db.exec('ALTER TABLE nest_mail ADD COLUMN body_size INTEGER NOT NULL DEFAULT 0');
+  // 5145: 1 = `body` is the PWv1 text to the mail key, `sender` its tag, the body file sealed.
+  if (!cols.includes('sealed')) db.exec('ALTER TABLE nest_mail ADD COLUMN sealed INTEGER NOT NULL DEFAULT 0');
+  db.exec('CREATE TABLE IF NOT EXISTS nest_mail_key (k INTEGER PRIMARY KEY CHECK (k = 1), jwk TEXT NOT NULL, wrapped TEXT NOT NULL, created_at INTEGER NOT NULL)');
   if (bodiesDir) mkdirSync(bodiesDir, { recursive: true });
   const bodyPath = (id) => (bodiesDir ? join(bodiesDir, id) : null);
   const dropBody = (id) => { const p = bodyPath(id); if (p) { try { unlinkSync(p); } catch { /* none */ } } };
@@ -235,42 +251,131 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null } =
     for (const r of db.prepare('SELECT id FROM nest_mail WHERE kept_at < ? AND body_size > 0').all(t - MAIL_KEEP_MS)) dropBody(r.id);
     db.prepare('DELETE FROM nest_mail WHERE kept_at < ?').run(t - MAIL_KEEP_MS);
   };
+  /** 5145: the account's mail key `{ jwk, wrapped }`, or null while no device laid one. */
+  const mailKey = () => {
+    const r = db.prepare('SELECT jwk, wrapped FROM nest_mail_key WHERE k = 1').get();
+    if (!r) return null;
+    try { return { jwk: JSON.parse(r.jwk), wrapped: r.wrapped }; } catch { return null; }
+  };
+  /** The plain copy of everything gone for good: freed pages overwritten, WAL cut, file rebuilt (4307g). */
+  const compact = () => {
+    try {
+      db.pragma('secure_delete = ON');
+      db.pragma('wal_checkpoint(TRUNCATE)');
+      db.exec('VACUUM');
+      db.pragma('wal_checkpoint(TRUNCATE)');
+    } catch (err) { log(`[nest-mail] Verdichten fehlgeschlagen: ${err.message}`); }
+  };
+  let resealing = null;
+  /**
+   * 5145: every plain row (and its plain body) sealed to the mail key, the
+   * plain copies wiped. One run at a time; a row that fails stays as it was
+   * for the next run (the start, the next key read). Answers how many moved.
+   */
+  const resealPlain = () => {
+    resealing ??= (async () => {
+      const key = mailKey();
+      if (!key) return 0;
+      let moved = 0;
+      for (const r of db.prepare('SELECT id, sender, body, body_size FROM nest_mail WHERE sealed = 0 ORDER BY seq').all()) {
+        try {
+          const item = JSON.parse(r.body);
+          let size = 0;
+          if (r.body_size > 0 && item.body) {
+            const plain = bodyPath(r.id);
+            const tmp = `${plain}.sealing`;
+            const s = await sealFile(plain, tmp, r.body_size);
+            if (s.sha !== item.body.sha) { await wipeFile(tmp); throw new Error('body hash'); }
+            renameSync(tmp, plain);
+            item.body = { size: item.body.size, sha: item.body.sha, rest: { key: s.key.toString('base64'), size: s.sealedSize } };
+            size = s.sealedSize;
+          }
+          const sealed = await sealRow(key.jwk, item);
+          db.prepare('UPDATE nest_mail SET body = ?, sender = ?, sealed = 1, body_size = ? WHERE id = ? AND sealed = 0')
+            .run(sealed, senderTag(r.id, r.sender), size, r.id);
+          moved++;
+        } catch (err) {
+          log(`[nest-mail] Versiegeln fehlgeschlagen (${r.id}): ${err.message}`);
+        }
+      }
+      if (moved) { compact(); log(`[nest-mail] ${moved} ältere Post versiegelt.`); }
+      return moved;
+    })().finally(() => { resealing = null; });
+    return resealing;
+  };
   return {
+    mailKey,
+    /**
+     * 5145: lays the account's mail key — taken only while none lies here
+     * (`'set'`), the same again is `'same'`, another one `'exists'`: the first
+     * device's key stays (every device opens it through the rest secret).
+     * Then the plain rows from before are sealed.
+     */
+    setMailKey(key) {
+      const had = mailKey();
+      if (had) return had.jwk.x === key.jwk.x && had.jwk.y === key.jwk.y && had.wrapped === key.wrapped ? 'same' : 'exists';
+      db.prepare('INSERT OR IGNORE INTO nest_mail_key (k, jwk, wrapped, created_at) VALUES (1, ?, ?, ?)').run(JSON.stringify(key.jwk), key.wrapped, now());
+      void resealPlain();
+      return 'set';
+    },
+    resealPlain,
+    /** How many rows still lie plain. */
+    plainCount: () => db.prepare('SELECT COUNT(*) AS n FROM nest_mail WHERE sealed = 0').get().n,
+    /** 5145: the key a body coming over the line is sealed to — null while there is none (then it lies plain as before). */
+    sealsBodies: () => !!mailKey(),
     /**
      * `true` = newly kept, `false` = already here (the same id again from the
      * same sender), `'taken'` = the id is kept for ANOTHER sender (5125: the
      * id is readable in the inbox frame — whoever sees it first must not throw
      * the real mail away while its sender gets a receipt), `null` = full. 4353d: `body = { path, size, sha }` — a checked body file, moved
      * into `bodiesDir`; there is no cap on its size here (the line asked the
-     * disk before it took a byte).
+     * disk before it took a byte). 5145: `body.rest = { key, size }` when the
+     * line sealed it as it came (`createFsBodies` with `seal`); with a mail
+     * key the row is kept sealed — a body that came plain is refused then
+     * (`null`, the sender tries again and it comes sealed).
      */
-    put(item, body = null) {
+    async put(item, body = null) {
       const t = now();
       expire(t);
-      const known = db.prepare('SELECT sender FROM nest_mail WHERE id = ?').get(item.id);
-      if (known) return idHex(known.sender) === idHex(item.from) ? false : 'taken';
+      const known = db.prepare('SELECT sender, sealed FROM nest_mail WHERE id = ?').get(item.id);
+      if (known) {
+        const same = known.sealed ? known.sender === senderTag(item.id, item.from) : idHex(known.sender) === idHex(item.from);
+        return same ? false : 'taken';
+      }
       const count = db.prepare('SELECT COUNT(*) AS n FROM nest_mail').get().n;
       if (count >= MAIL_MAX_ITEMS) return null; // full: no receipt, the sender keeps it
-      const text = JSON.stringify(body ? { ...item, body: { size: body.size, sha: body.sha } } : item);
+      const key = mailKey();
+      if (key && body && !body.rest) return null;
+      const kept = body
+        ? { ...item, body: body.rest ? { size: body.size, sha: body.sha, rest: { key: body.rest.key.toString('base64'), size: body.rest.size } } : { size: body.size, sha: body.sha } }
+        : item;
+      const text = key ? await sealRow(key.jwk, kept) : JSON.stringify(kept);
       if (rowBytes() + text.length > MAIL_MAX_BYTES) return null;
+      // Sealing took a moment: the same id may have come meanwhile.
+      if (db.prepare('SELECT 1 FROM nest_mail WHERE id = ?').get(item.id)) return false;
       if (body) {
         const to = bodyPath(item.id);
         if (!to) return null;
         renameSync(body.path, to);
       }
-      db.prepare('INSERT INTO nest_mail (id, sender, body, kept_at, seq, body_size) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(item.id, item.from, text, t, nextSeq(), body ? body.size : 0);
+      db.prepare('INSERT INTO nest_mail (id, sender, body, kept_at, seq, body_size, sealed) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(item.id, key ? senderTag(item.id, item.from) : item.from, text, t, nextSeq(), body ? (body.rest ? body.rest.size : body.size) : 0, key ? 1 : 0);
       return true;
     },
-    /** 4353d: where the body of a kept mail lies — null when it has none. */
+    /** 4353d: where the body of a kept mail lies — null when it has none. Its size is what lies there (sealed). */
     bodyFile(id) {
       const r = db.prepare('SELECT body_size FROM nest_mail WHERE id = ?').get(String(id));
       return r && r.body_size > 0 ? { path: bodyPath(String(id)), size: r.body_size } : null;
     },
-    /** Items after `since` (seq), oldest first. */
-    list(since = 0, limit = 200) {
-      return db.prepare('SELECT seq, body FROM nest_mail WHERE seq > ? ORDER BY seq LIMIT ?').all(since, limit)
-        .map((r) => ({ seq: r.seq, ...JSON.parse(r.body) }));
+    /**
+     * Items after `since` (seq), oldest first. 5145: `sealed: true` (an app
+     * that opens them, `?v=2`) = the sealed rows `{ seq, id, sealed }`; without
+     * it only the plain rows from before, as ever — an older app never gets
+     * what it cannot open, so it never drops it.
+     */
+    list(since = 0, limit = 200, { sealed = false } = {}) {
+      return db.prepare('SELECT seq, id, body FROM nest_mail WHERE seq > ? AND sealed = ? ORDER BY seq LIMIT ?').all(since, sealed ? 1 : 0, limit)
+        .map((r) => (sealed ? { seq: r.seq, id: r.id, sealed: r.body } : { seq: r.seq, ...JSON.parse(r.body) }));
     },
     /** My devices took these: they go. */
     take(ids) {
@@ -325,7 +430,7 @@ export function createNestMailbox({ line, nestId, identity, mailStore, log = () 
         ? await checkCarriedLineMail(head, { nestId, nestPrivateJwk: identity.privateKeyJwk, peerId, size, sha })
         : await checkLineMail(head, { nestId, peerId, size, sha });
       if (!r.ok) { log(`[nest-mail] Leitungspost verworfen: ${r.why}`); return { ok: false, why: r.why }; }
-      const kept = mailStore.put(r.item, r.body ? { path: body.path, size, sha } : null);
+      const kept = await mailStore.put(r.item, r.body ? { path: body.path, size, sha, rest: body.rest ?? null } : null);
       if (kept === null) return { ok: false, why: 'full' };
       if (kept === 'taken') { log('[nest-mail] Leitungspost verworfen: id eines anderen Absenders'); return { ok: false, why: 'id-taken' }; }
       return { ok: true, extra: await buildMailAck({ id: r.item.id, from: r.item.from, nestId, identity }) };
@@ -344,7 +449,7 @@ export function createNestMailbox({ line, nestId, identity, mailStore, log = () 
       void (async () => {
         const r = await checkMail(msg, { nestId, nestPrivateJwk: identity.privateKeyJwk });
         if (!r.ok) { log(`[nest-mail] verworfen: ${r.why}`); return; }
-        const kept = mailStore.put(r.item);
+        const kept = await mailStore.put(r.item);
         if (kept === null) { log('[nest-mail] Postfach voll — keine Quittung, der Absender behält es.'); return; }
         // 5125: the id is kept for another sender — no receipt, the sender keeps it and sends again.
         if (kept === 'taken') { log('[nest-mail] verworfen: id eines anderen Absenders — keine Quittung.'); return; }

@@ -73,13 +73,13 @@ const mail = openMailStore(db);
 {
   const a = (await check(await mailFrom(contact, nest, { id: 'mail-aaaa-000001' }))).item;
   const b = (await check(await mailFrom(contact, nest, { id: 'mail-bbbb-000002' }))).item;
-  ok(mail.put(a) === true && mail.put(a) === false && mail.put(b) === true, '[core] an item is kept once; the same id again is no second item');
+  ok((await mail.put(a)) === true && (await mail.put(a)) === false && (await mail.put(b)) === true, '[core] an item is kept once; the same id again is no second item');
   const all = mail.list(0);
   ok(all.length === 2 && all[0].id === 'mail-aaaa-000001' && all[1].seq > all[0].seq, '[core] listed oldest first with a growing seq');
   ok(mail.list(all[0].seq).length === 1, '[core] …and after a seq only the newer ones');
   ok(mail.take(['mail-aaaa-000001']) === 1 && mail.count() === 1, '[core] my devices take an item: it goes');
   const squat = (await check(await mailFrom(other, nest, { id: 'mail-bbbb-000002', inner: '{"t":"chat","text":"fake"}' }))).item;
-  ok(mail.put(squat) === 'taken' && mail.count() === 1 && mail.list(0)[0].from === contact.id, '[core] 5125: the same id from another sender is refused; the kept mail stays');
+  ok((await mail.put(squat)) === 'taken' && mail.count() === 1 && mail.list(0)[0].from === contact.id, '[core] 5125: the same id from another sender is refused; the kept mail stays');
 }
 
 // ── the mailbox on the line ─────────────────────────────────────────────────
