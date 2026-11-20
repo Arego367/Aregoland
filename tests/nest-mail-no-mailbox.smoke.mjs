@@ -26,7 +26,9 @@ globalThis.localStorage = {
   get length() { return store.size; },
 };
 globalThis.window = globalThis;
-globalThis.location = { protocol: 'https:', host: 'localhost', hostname: 'localhost', href: 'https://localhost/', origin: 'https://localhost' };
+// 5136: an http page — the Nest at http://nest.test is reached by address here
+// (4354e: an https browser page reaches a plain-http Nest only over its line).
+globalThis.location = { protocol: 'http:', host: 'localhost', hostname: 'localhost', href: 'http://localhost/', origin: 'http://localhost' };
 globalThis.addEventListener = () => {};
 globalThis.removeEventListener = () => {};
 globalThis.dispatchEvent = () => true;
