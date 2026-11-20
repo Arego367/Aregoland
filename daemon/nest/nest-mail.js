@@ -237,15 +237,18 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null } =
   };
   return {
     /**
-     * `true` = newly kept, `false` = already here (the same id again), `null` =
-     * full. 4353d: `body = { path, size, sha }` — a checked body file, moved
+     * `true` = newly kept, `false` = already here (the same id again from the
+     * same sender), `'taken'` = the id is kept for ANOTHER sender (5125: the
+     * id is readable in the inbox frame — whoever sees it first must not throw
+     * the real mail away while its sender gets a receipt), `null` = full. 4353d: `body = { path, size, sha }` — a checked body file, moved
      * into `bodiesDir`; there is no cap on its size here (the line asked the
      * disk before it took a byte).
      */
     put(item, body = null) {
       const t = now();
       expire(t);
-      if (db.prepare('SELECT 1 FROM nest_mail WHERE id = ?').get(item.id)) return false;
+      const known = db.prepare('SELECT sender FROM nest_mail WHERE id = ?').get(item.id);
+      if (known) return idHex(known.sender) === idHex(item.from) ? false : 'taken';
       const count = db.prepare('SELECT COUNT(*) AS n FROM nest_mail').get().n;
       if (count >= MAIL_MAX_ITEMS) return null; // full: no receipt, the sender keeps it
       const text = JSON.stringify(body ? { ...item, body: { size: body.size, sha: body.sha } } : item);
@@ -324,6 +327,7 @@ export function createNestMailbox({ line, nestId, identity, mailStore, log = () 
       if (!r.ok) { log(`[nest-mail] Leitungspost verworfen: ${r.why}`); return { ok: false, why: r.why }; }
       const kept = mailStore.put(r.item, r.body ? { path: body.path, size, sha } : null);
       if (kept === null) return { ok: false, why: 'full' };
+      if (kept === 'taken') { log('[nest-mail] Leitungspost verworfen: id eines anderen Absenders'); return { ok: false, why: 'id-taken' }; }
       return { ok: true, extra: await buildMailAck({ id: r.item.id, from: r.item.from, nestId, identity }) };
     },
     async lineUp() {
@@ -342,6 +346,8 @@ export function createNestMailbox({ line, nestId, identity, mailStore, log = () 
         if (!r.ok) { log(`[nest-mail] verworfen: ${r.why}`); return; }
         const kept = mailStore.put(r.item);
         if (kept === null) { log('[nest-mail] Postfach voll — keine Quittung, der Absender behält es.'); return; }
+        // 5125: the id is kept for another sender — no receipt, the sender keeps it and sends again.
+        if (kept === 'taken') { log('[nest-mail] verworfen: id eines anderen Absenders — keine Quittung.'); return; }
         await sendAck(r.item, msg.ackTo);
       })().catch((err) => log(`[nest-mail] Fehler: ${err.message}`));
       return true;

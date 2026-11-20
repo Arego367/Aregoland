@@ -8,6 +8,9 @@
 //          device; an oversized seal; a bad id
 //   [core] the store keeps an item once (the same id again is no second item),
 //          lists them oldest first after a seq, and lets my devices take them
+//   [core] 5125: an id already kept for ANOTHER sender is refused ('taken') —
+//          the first frame with a read id does not swallow the real mail, and
+//          it gets no receipt (the real sender keeps it and sends again)
 //   [core] the mailbox joins `inbox:<Nest>` with the line proof on login, and
 //          answers a kept item with a receipt in the SENDER's inbox, signed by
 //          the Nest — also for the same id again (the sender may have missed it);
@@ -75,6 +78,8 @@ const mail = openMailStore(db);
   ok(all.length === 2 && all[0].id === 'mail-aaaa-000001' && all[1].seq > all[0].seq, '[core] listed oldest first with a growing seq');
   ok(mail.list(all[0].seq).length === 1, '[core] …and after a seq only the newer ones');
   ok(mail.take(['mail-aaaa-000001']) === 1 && mail.count() === 1, '[core] my devices take an item: it goes');
+  const squat = (await check(await mailFrom(other, nest, { id: 'mail-bbbb-000002', inner: '{"t":"chat","text":"fake"}' }))).item;
+  ok(mail.put(squat) === 'taken' && mail.count() === 1 && mail.list(0)[0].from === contact.id, '[core] 5125: the same id from another sender is refused; the kept mail stays');
 }
 
 // ── the mailbox on the line ─────────────────────────────────────────────────
@@ -101,6 +106,10 @@ sent.length = 0;
 box.handle(await mailFrom(contact, nest, { id: 'mail-dddd-000004', signInner: 'forged' }));
 await wait(200);
 ok(sent.length === 0, '[core] a refused packet gets no receipt');
+sent.length = 0;
+box.handle(await mailFrom(other, nest, { id: 'mail-cccc-000003' }));
+await wait(200);
+ok(sent.length === 0, '[core] 5125: the same id from another sender gets no receipt (neither for it nor for the first sender)');
 ok(box.handle({ type: 'something_else' }) === false, '[core] other frames are not the mailbox\'s');
 sent.length = 0;
 box.handle({ ...(await mailFrom(contact, nest, { id: 'mail-eeee-000005' })), ackTo: other.id });
