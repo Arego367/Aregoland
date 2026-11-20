@@ -120,8 +120,8 @@ const DIALOG_PAD_DEFAULT = 'p-4';
  * entstünde die Regel nie.
  *
  *   `FIXED_SHEET_*` — unten klebendes Blatt: Unterkante auf die Tastatur legen.
- *   `KB_TOP_SM`     — ab `sm:` zentriert (AdaptiveSheet): Mittelpunkt in die
- *                     sichtbare Fläche rücken, also um die halbe Tastatur hoch.
+ *   `KB_CENTER_SM`  — ab `sm:` zentriert (AdaptiveSheet): in die Mitte der
+ *                     sichtbaren Fläche, also um die halbe Tastatur hoch.
  *   `FIXED_CENTER`  — dasselbe für die immer zentrierten Karten.
  *   `max-h-[…]`     — Höhen-Deckel in jedem der drei. Ohne ihn bliebe das Blatt
  *                     so hoch wie vorher und ragte oben aus dem Bild, sobald es
@@ -142,10 +142,21 @@ const DIALOG_PAD_DEFAULT = 'p-4';
  * eine Quelltext-Prüfung jede `fixed`-Fläche an ihrer Stelle ganz sieht (der
  * Smoke dazu fiel im Schnitt 2870a69d).
  */
-const KB_TOP_SM = 'sm:top-[calc(50%_+_(var(--banner-row-bottom,0px)_-_var(--kb-inset,0px))_*_0.5)]';
+/*
+ * 5137: Centred WITHOUT a transform. The card spans the visible strip
+ * (`top` = hint row, `bottom` = keyboard, `inset-x-0`), takes its own content
+ * height (`h-fit`, capped by `max-h`) and auto margins put it in the middle —
+ * the same spot the old `top: 50% …` + `translate(-50%,-50%)` gave. The
+ * static translate made WebKit's accessibility frames of rows inside the
+ * card's scrolling list wrong (Mac test app, 5112: every row reported the
+ * union of its true box and that box shifted by half the card), so VoiceOver
+ * and the test hand hit the wrong spot. The open animations still use
+ * transforms, but only while they run.
+ */
+const KB_CENTER_SM = 'sm:top-[var(--banner-row-bottom,0px)] sm:my-auto sm:mx-auto sm:h-fit';
 /** Immer zentrierte Karte. */
 const FIXED_CENTER =
-  'fixed start-1/2 -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2 top-[calc(50%_+_(var(--banner-row-bottom,0px)_-_var(--kb-inset,0px))_*_0.5)] max-h-[max(6rem,calc(90vh_-_var(--kb-inset,0px)_-_var(--banner-row-bottom,0px)))]';
+  'fixed inset-x-0 mx-auto top-[var(--banner-row-bottom,0px)] bottom-[var(--kb-inset,0px)] my-auto h-fit max-h-[max(6rem,calc(90vh_-_var(--kb-inset,0px)_-_var(--banner-row-bottom,0px)))]';
 /** Unten klebendes Blatt, bis 92 % hoch. */
 const FIXED_SHEET_92 =
   'fixed inset-x-0 bottom-[var(--kb-inset,0px)] max-h-[max(6rem,calc(92vh_-_var(--kb-inset,0px)_-_var(--banner-row-bottom,0px)))]';
@@ -527,9 +538,9 @@ export function AdaptiveSheet(props: AdaptiveSheetProps): JSX.Element {
         'rounded-t-2xl border-t',
         padCls,
         safeBottomCls,
-        'sm:inset-x-auto sm:start-1/2 sm:bottom-auto',
-        KB_TOP_SM,
-        'sm:-translate-x-1/2 sm:rtl:translate-x-1/2 sm:-translate-y-1/2',
+        // 5137: centred by insets + auto margins, no translate (see FIXED_CENTER).
+        // `inset-x-0` and `bottom` = keyboard come from FIXED_SHEET_90.
+        KB_CENTER_SM,
         'sm:w-[92vw]',
         SIZE_MAX_WIDTH_SM[size],
         'sm:rounded-2xl sm:border',
