@@ -343,11 +343,8 @@ type FoldAnswer = { persons: [string, string[]][]; main: string[] } | { need: { 
  * places counted device rows, and a member with two devices was two.
  */
 export function countPersons(deviceIds: readonly string[], own: ReadonlySet<string>, index: PersonIndex): number {
-  const seen = new Set<string>();
-  let me = false;
-  for (const id of deviceIds) {
-    if (own.has(id)) { me = true; continue; }
-    seen.add(index.personIdOf(id));
-  }
-  return seen.size + (me ? 1 : 0);
+  // 4458ae: the count is the core's (`fold`, `count`); the person of each device is the index's answer.
+  return peopleAsk<number>("fold", {
+    q: "count", own: deviceIds.map((id) => own.has(id)), persons: deviceIds.map((id) => (own.has(id) ? id : index.personIdOf(id))),
+  });
 }

@@ -52,10 +52,9 @@ interface FoldPlan {
 const stamp = (m: StoredMessage) => ({ id: m.id, at: m.at, timestamp: m.timestamp });
 
 /** The row id a pair chat of `room` has (the page's: the peer; a further identity's: its identity chat id). */
-function rowIdFor(room: string, me: string, identityId: string | undefined): string | null {
-  const peer = getPeerIdFromRoomId(room, me);
-  if (!peer) return null;
-  return identityId ? identityChatId(identityId, peer) : peer;
+function rowIdFor(room: string, me: string, identityId: string | undefined): { row: string | null; peer: string | null } {
+  // 4458ae: the core's (`fold`, `row`): the peer, or a further identity's chat id `peer@identity`.
+  return peopleAsk("fold", { q: "row", to: room, me, identity: identityId ?? null });
 }
 
 /**
@@ -65,7 +64,7 @@ function rowIdFor(room: string, me: string, identityId: string | undefined): str
  */
 export function foldPairChatLocal(from: PersistedChat, toRoom: string, me: string): boolean {
   if (!from.roomId || from.roomId === toRoom) return false;
-  const targetId = rowIdFor(toRoom, me, from.identityId);
+  const { row: targetId, peer } = rowIdFor(toRoom, me, from.identityId);
   if (!targetId) return false;
 
   const old = loadHistory(from.roomId);
@@ -86,10 +85,11 @@ export function foldPairChatLocal(from: PersistedChat, toRoom: string, me: strin
 
   // (1) History — the core's order; the old room only goes once every message stands.
   if (old.length > 0) {
-    const byId = new Map<string, StoredMessage>();
-    for (const m of old) byId.set(m.id, m);
-    for (const m of there) byId.set(m.id, m);
-    const merged = plan.order.map((id) => byId.get(id)).filter((m): m is StoredMessage => !!m);
+    // 4458ae: whose copy stands per id is the core's (`fold`, `pick`): the person's room keeps its own.
+    const oldById = new Map(old.map((m) => [m.id, m] as const));
+    const thereById = new Map(there.map((m) => [m.id, m] as const));
+    const pick = peopleAsk<("there" | "old")[]>("fold", { q: "pick", order: plan.order, there: there.map((m) => m.id) });
+    const merged = plan.order.map((id, i) => (pick[i] === "there" ? thereById.get(id) : oldById.get(id))).filter((m): m is StoredMessage => !!m);
     const write = saveHistory(toRoom, merged, { mirror: false });
     if (!old.every((m) => write.holds(m.id))) return false;
   }
@@ -100,8 +100,7 @@ export function foldPairChatLocal(from: PersistedChat, toRoom: string, me: strin
     for (let i = 0; i < plan.unreadAdd; i++) incrementChatUnread(targetId);
     if (plan.preview !== null) updateChatLastMessage(targetId, plan.preview, from.sortKey);
   } else {
-    const peer = getPeerIdFromRoomId(toRoom, me) ?? undefined;
-    if (!savePersistedChat({ ...from, id: targetId, roomId: toRoom, ...(from.identityId ? { peerId: peer } : {}) })) return false;
+    if (!savePersistedChat({ ...from, id: targetId, roomId: toRoom, ...(from.identityId ? { peerId: peer ?? undefined } : {}) })) return false;
   }
 
   // (3) Draft and (4) mute — as the plan says.
@@ -122,7 +121,8 @@ export function foldPairChatLocal(from: PersistedChat, toRoom: string, me: strin
 export function foldPersonChats(): number {
   let folded = 0;
   for (const chat of loadPersistedChats()) {
-    if (chat.isGroup || !chat.roomId || !chat.roomId.includes(":")) continue;
+    // 4458ae: which rows may fold is the core's (`fold`, `candidate`).
+    if (!peopleAsk<boolean>("fold", { q: "candidate", isGroup: !!chat.isGroup, room: chat.roomId || null })) continue;
     const me = ownIdentityForRoom(chat.roomId)?.deviceId;
     if (!me) continue;
     const canonical = resolveCanonicalRoomId(chat.roomId, me);

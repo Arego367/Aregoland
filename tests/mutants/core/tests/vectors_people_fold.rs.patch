@@ -1,0 +1,11 @@
+--- a/core/src/cards/people/fold.rs	2026-11-20 03:58:34.123619231 +0100
++++ b/core/src/cards/people/fold.rs	2026-11-20 03:58:34.196351899 +0100
+@@ -68,7 +68,7 @@
+                 json!({ "row": row, "peer": peer })
+             }
+         },
+-        Query::Pick { order, there } => json!(order.iter().map(|id| if there.contains(id) { "there" } else { "old" }).collect::<Vec<_>>()),
++        Query::Pick { order, there } => json!(order.iter().map(|id| if there.contains(id) { "old" } else { "there" } /* mutant 4458ae: the old copy wins */).collect::<Vec<_>>()),
+         Query::Count { own, persons } => {
+             let mut seen: Vec<&str> = Vec::new();
+             let mut me = false;

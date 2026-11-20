@@ -96,6 +96,7 @@ pub mod crisis;
 pub mod crisis_terms;
 pub mod contacts;
 pub mod family;
+pub mod fold;
 pub mod history;
 pub mod link;
 pub mod list_order;
@@ -206,6 +207,7 @@ pub enum PeopleQuery {
     HouseRows(house_rows::Query),
     ListOrder(list_order::Query),
     Purge(purge::Query),
+    Fold(fold::Query),
 }
 
 impl ViewModel for People {
@@ -259,6 +261,7 @@ impl ViewModel for People {
             PeopleQuery::HouseRows(q) => house_rows::query(cx, q),
             PeopleQuery::ListOrder(q) => list_order::query(q),
             PeopleQuery::Purge(q) => purge::query(q),
+            PeopleQuery::Fold(q) => fold::query(q),
         }
     }
 
@@ -750,6 +753,7 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("houseRows", o) => PeopleQuery::HouseRows(house_rows::query_of(o, &mut m)?),
         ("listOrder", o) => PeopleQuery::ListOrder(list_order::query_of(o, &mut m)?),
         ("purge", o) => PeopleQuery::Purge(purge::query_of(o, &mut m)?),
+        ("fold", o) => PeopleQuery::Fold(fold::query_of(o, &mut m)?),
         ("added", o) => PeopleQuery::Added(added::query_of(o, &mut m)?),
         ("absence", o) => PeopleQuery::Absence(absence::query_of(o, &mut m)?),
         ("ownName", o) => PeopleQuery::OwnName(own_name::query_of(o, &mut m)?),
