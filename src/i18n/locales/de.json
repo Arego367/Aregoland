@@ -7550,6 +7550,7 @@
     "errorGeneric": "Der Anruf hat nicht geklappt.",
     "errorSoftBlocked": "Gesperrt bis {{date}}.",
     "error_call_full": "Der Anruf ist voll.",
+    "error_frames_unsupported": "Ab dieser Größe kann der Anruf hier nicht verschlüsselt werden. Komm mit dem Handy dazu.",
     "error_already_joined": "Du bist schon im Anruf.",
     "error_ownership_required": "Für den Beitritt fehlt der Nachweis, dass dir dieses Konto gehört.",
     "error_not_invited": "Zu diesem Anruf sind nur Eingeladene zugelassen.",
