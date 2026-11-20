@@ -95,9 +95,6 @@ import {
 import {
   type CloudFolderMode, resolveFolderMode, saveFolderModeOverride, topFolderBookmarkMode,
 } from '@/app/lib/cloud-folder-mode';
-import {
-  CloudFirstSetupWizard, markFirstSetupDone,
-} from '@/app/components/CloudFirstSetupWizard';
 // 598k: Das Nest lebt jetzt in der Wolke, nicht mehr unter Einstellungen — die
 // Kopplung („Nest hinzufügen") steckt im „+"-Menü, die Nest-Verwaltung (Geräte,
 // Abgleich, Bereichs-Verteilung) hinter einem ordner-ähnlichen Eintrag auf der
@@ -298,11 +295,6 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [bookmarkTarget, setBookmarkTarget] = useState<string | null>(null);
   const [bookmarkName, setBookmarkName] = useState('');
   const [bookmarkUrl, setBookmarkUrl] = useState('');
-
-  // 1227e/603a: Speicher-Wahl-Wizard — der Nutzer wählt einen Pfad (PC/Mac,
-  // Google Drive, Eigener Server). Seit 603a kein Auto-Aufploppen mehr; der
-  // Nutzer öffnet ihn selbst über das Wolke-Menü.
-  const [wizardOpen, setWizardOpen] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -957,24 +949,6 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     }
   }, [owner, t]);
 
-  // 1227e: „Eigener Server"-Pfad aus dem Wizard. Legt einen ersten Top-Ordner
-  // an und öffnet die Anbieter-Liste darauf — der Nutzer wählt dort S3 oder
-  // WebDAV (Card 10.4 Protokoll-Adapter aus 1224d).
-  const handleWizardOwnServer = useCallback(async () => {
-    if (!signingKey || !owner) return;
-    setBusy('first-setup-own-server');
-    setError(null);
-    try {
-      const folder = await createFolder(signingKey, owner, t('cloud.firstSetup.ownServerFolderName'), null);
-      await reload();
-      void openChainSheet(folder.id, folder.name);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'first_setup_own_server_failed');
-    } finally {
-      setBusy(null);
-    }
-  }, [signingKey, owner, t, reload, openChainSheet]);
-
   const handleChainSave = useCallback(async (next: ProviderChainEntry[]) => {
     if (!chainTarget || !signingKey || !owner) return;
     setChainBusy(true);
@@ -1345,9 +1319,10 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           />
         }
         // 5121: the „Neu" submenu moved to the page „Hinzufügen" (button at the
-        // bottom). On the top level only the global entries stay; the filter,
-        // the view mode, the storage path and the providers only in a folder
-        // (both of those also stand in Einstellungen › Wolke › Eigene Cloud).
+        // bottom). On the top level only the global entries stay; the filter
+        // and the view mode only in a folder. „Speicher-Pfad wählen" and
+        // „Verbundene Anbieter" left the menu (5121p): Einstellungen › Wolke ›
+        // „Eigene Cloud", and „Eigene Cloud verbinden" under „Hinzufügen".
         actions={[
           ...(currentParentId !== null
             ? [{
@@ -1370,24 +1345,6 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   { id: "mode-gallery", label: t('cloud.gallery.modeGallery'), icon: LayoutGrid, active: folderMode === 'gallery', onClick: () => handlePickMode('gallery') },
                   { id: "mode-video", label: t('cloud.gallery.modeVideoGallery'), icon: VideoIcon, active: folderMode === 'video-gallery', onClick: () => handlePickMode('video-gallery') },
                 ],
-              }]
-            : []),
-          // 603a: Speicher-Wahl-Wizard manuell öffnen — ersetzt das frühere
-          // erzwungene Auto-Aufploppen beim ersten Wolke-Besuch.
-          ...(currentParentId !== null
-            ? [{
-                id: "storagePath",
-                label: t('cloud.firstSetup.menuEntry'),
-                icon: Cloud,
-                disabled: !owner,
-                onClick: () => setWizardOpen(true),
-              },
-              {
-                id: "wallet",
-                label: t('cloud.providers.walletOpenAria'),
-                icon: Settings,
-                disabled: !owner,
-                onClick: () => setWalletOpen(true),
               }]
             : []),
         ]}
@@ -2132,23 +2089,6 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         onTestConnection={signingKey && owner
           ? (provider, config) => testCloudProviderConnection(signingKey, owner, provider, config)
           : undefined}
-      />
-
-      {/* 1227e: Erst-Setup-Wizard — beim ersten Öffnen der Wolke. Setzt sich
-          selbst auf „done", wenn der Nutzer einen Pfad gewählt oder den
-          Dialog mit X geschlossen hat. */}
-      <CloudFirstSetupWizard
-        open={wizardOpen}
-        owner={owner}
-        signingKey={signingKey}
-        onClose={() => {
-          if (owner) markFirstSetupDone(owner);
-          setWizardOpen(false);
-        }}
-        onOpenOwnServer={() => {
-          setWizardOpen(false);
-          void handleWizardOwnServer();
-        }}
       />
 
       {/* 1224c: Lesezeichen-Datei anlegen (Modell b). */}
