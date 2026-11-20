@@ -4263,6 +4263,7 @@ export default function App() {
         line: mgr.isPeerConnected(id),
         track: !!stream?.getAudioTracks().some((t) => t.readyState === "live"),
         bytes: await mgr.peerAudioBytesReceived(id),
+        sent: await mgr.peerAudioBytesSent(id),
       };
     },
     talking: () => groupCallConnected,

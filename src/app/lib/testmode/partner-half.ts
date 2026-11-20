@@ -310,9 +310,21 @@ export async function groupMediaCheck(
   if (!second.track) missing.push('keine Audio-Spur');
   const rising = first.bytes !== null && second.bytes !== null && second.bytes > first.bytes;
   if (!rising) missing.push(second.bytes === null ? 'kein Audio-Empfang gemeldet' : `Audio-Bytes stehen (${second.bytes})`);
+  const sent = sentText(first.sent, second.sent);
   return missing.length
-    ? { ok: false, text: missing.join(', ') }
-    : { ok: true, text: `Ton kommt an (${first.bytes}→${second.bytes} B)` };
+    ? { ok: false, text: `${missing.join(', ')}${sent}` }
+    : { ok: true, text: `Ton kommt an (${first.bytes}→${second.bytes} B)${sent}` };
+}
+
+/**
+ * 5155: what this device sends to the peer over the same two reads — so a red
+ * „hier kein Ton von X" next to X's own report says which side stays silent
+ * (safari-mac heard nothing from the iPhone, the iPhone heard it).
+ */
+export function sentText(first: number | null | undefined, second: number | null | undefined): string {
+  if (second === undefined) return '';
+  if (second === null || first === null || first === undefined) return '; sendet: kein Audio-Versand gemeldet';
+  return second > first ? `; sendet ${first}→${second} B` : `; sendet nichts (${second} B)`;
 }
 
 /** 5021: a group call's report starts with this when it ended and let go of the ongoing-call service. */
@@ -362,7 +374,8 @@ export function serveGroupCall(
     checking = true;
     void groupMediaCheck(group, caller).then((m) => {
       if (m.ok) { heard = true; o.hears(m.text); }
-      else if (m.text !== lastDeaf) { lastDeaf = m.text; o.deaf(m.text); }
+      // 5155: the sent bytes move each time — only a change in what is missing is news.
+      else if (m.text.split(';')[0] !== lastDeaf.split(';')[0]) { lastDeaf = m.text; o.deaf(m.text); }
     }).catch(() => {}).finally(() => { checking = false; });
   };
   const finish = (how: string) => {

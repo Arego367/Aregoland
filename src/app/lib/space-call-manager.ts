@@ -418,6 +418,21 @@ export class SpaceCallManager {
     return seen ? bytes : null;
   }
 
+  /**
+   * 5155: the audio bytes this device sent to this participant so far (its
+   * outbound-rtp reports), null without a mesh line or report — beside
+   * `peerAudioBytesReceived` the test mode says which side stays silent.
+   */
+  async peerAudioBytesSent(deviceId: string): Promise<number | null> {
+    const pc = this.meshPeers.get(deviceId)?.pc;
+    if (!pc) return null;
+    let bytes = 0, seen = false;
+    (await pc.getStats()).forEach((r: { type?: string; kind?: string; bytesSent?: number }) => {
+      if (r.type === 'outbound-rtp' && r.kind === 'audio') { bytes += r.bytesSent ?? 0; seen = true; }
+    });
+    return seen ? bytes : null;
+  }
+
   getParticipants(): SpaceCallParticipant[] {
     const v = this.machine.read();
     return this.participantsOf(callParticipantIds({ mode: v.mode, sfuStranded: !!v.sfuStranded, participantIds: v.participantIds, myDeviceId: v.myDeviceId ?? null }));

@@ -3360,6 +3360,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           ...(!houseGuest && typeof msg.groupId === 'string' && msg.groupId ? { groupId: msg.groupId } : {}),
         },
       });
+      // 5155: the visible page rings this group call itself — claim the room on
+      // the native side as the 1:1 ring does (538q). Without it the call push
+      // that comes just after the ring (the pair line is faster) made the iPhone
+      // shell report a CallKit call over the group call the page had already
+      // taken, and iOS silenced the page's microphone: the iPhone heard its
+      // partners, nobody heard it (calls.group-accept on safari-mac and kind2).
+      suppressSystemIncomingCallUi(roomId);
       // Empfänger-seitiges Ring-Ende: ohne Annahme verschwindet das Banner nach
       // 30 s von selbst (der Rufende schickt zusätzlich cancel beim Auflegen).
       if (groupRingDismissTimer) clearTimeout(groupRingDismissTimer);

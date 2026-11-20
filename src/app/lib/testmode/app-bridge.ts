@@ -56,6 +56,11 @@ export interface TestGroupCallMedia {
   track: boolean;
   /** Audio bytes received from it so far; null without a line or report. */
   bytes: number | null;
+  /**
+   * 5155: audio bytes this device sent to it so far (outbound-rtp); null
+   * without a line or report — a red names which side stays silent.
+   */
+  sent?: number | null;
 }
 
 /** 5021: the App's group call — rung, answered and hung up as a person does it. */
