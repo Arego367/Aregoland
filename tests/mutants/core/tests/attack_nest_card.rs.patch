@@ -1,0 +1,15 @@
+diff --git a/core/src/cards/cloud/nest_card.rs b/core/src/cards/cloud/nest_card.rs
+--- a/core/src/cards/cloud/nest_card.rs
++++ b/core/src/cards/cloud/nest_card.rs
+@@ -252,9 +252,8 @@
+             o.set("deviceId", Jv::Str(d.to_vec()));
+         }
+         out.push(Jv::Obj(o));
+-        if out.len() >= MAX_ENDPOINTS {
+-            break;
+-        }
++        // mutant 4459g: the list from another device grows without end
++        let _ = MAX_ENDPOINTS;
+     }
+     Some(Jv::Arr(out))
+ }

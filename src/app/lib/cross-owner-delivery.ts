@@ -479,6 +479,7 @@ export async function carryCopyForOwnNest(item: CrossOwnerOutboxItem, bytes: Uin
   const target = item.recipientDeviceId;
   if (!me?.deviceId || !target || target === me.deviceId) return false;
   const { getOwnNestCard } = await import('@/app/lib/nest/nest-card');
+  if (!cardsReady()) await whenCards(); // 4459g: the own card is read by the core
   const own = getOwnNestCard();
   if (!own?.nestId || !own.line?.key) return false;
   const queue = await import('@/app/lib/delivery-queue');
@@ -534,6 +535,7 @@ export async function carryCopyForOwnNest(item: CrossOwnerOutboxItem, bytes: Uin
 async function putCopyBody(orderId: string, bytes: Uint8Array, blob?: Blob, sha?: string): Promise<boolean> {
   if (bodyPut.has(orderId)) return true;
   const { getOwnNestCard } = await import('@/app/lib/nest/nest-card');
+  if (!cardsReady()) await whenCards(); // 4459g: the own card is read by the core
   const own = getOwnNestCard();
   if (!own?.nestId) return false;
   const { getNestByteTransport } = await import('@/app/lib/nest/nest-byte-transport');

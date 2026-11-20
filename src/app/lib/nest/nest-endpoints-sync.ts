@@ -18,6 +18,7 @@
  */
 import { defineValuePot, registerSyncedValue } from "@/app/lib/sync-engine";
 import { localKey } from "@/app/lib/local-store";
+import { CoreCard, cardsReady, queryCard, whenCards } from "@/app/lib/core/app-core";
 import {
   getNestByteTransport, NEST_ENDPOINTS_CHANGED_EVENT, NEST_ENDPOINTS_SYNCED_EVENT, type NestDeviceEndpoint,
 } from "@/app/lib/nest/nest-byte-transport";
@@ -28,29 +29,24 @@ const SYNC_AT_KEY = localKey("aregoland_nest_endpoints_at", {
   why: "Änderungs-Stempel des Nest-Adressen-Topfs; die Adressen reisen, der Stempel ist Buchhaltung des Verteilers auf diesem Gerät.",
 });
 
-/** At most this many Nests in a list from another device. */
-const MAX_ENDPOINTS = 20;
+/** The protocol `new URL` reads from an entry's address — the platform's parse (null: none). */
+function protocolOf(e: unknown): string | null {
+  const url = e && typeof e === "object" ? (e as { url?: unknown }).url : undefined;
+  if (typeof url !== "string") return null;
+  try { return new URL(url).protocol; } catch { return null; }
+}
 
-/** A list from another device, cleaned: http(s) addresses only, each once, a device id if it is a string. */
+/**
+ * A list from another device, cleaned: http(s) addresses only, each once, a
+ * device id if it is a string (card 10 part `nestCard`, 4459g). Asks the
+ * cards module.
+ */
 export function cleanEndpoints(value: unknown): NestDeviceEndpoint[] | null {
-  if (value === null) return [];
-  if (!Array.isArray(value)) return null;
-  const out: NestDeviceEndpoint[] = [];
-  const seen = new Set<string>();
-  for (const e of value) {
-    if (!e || typeof e !== "object") continue;
-    const url = (e as { url?: unknown }).url;
-    if (typeof url !== "string" || url.length > 300) continue;
-    let u: URL;
-    try { u = new URL(url); } catch { continue; }
-    if (u.protocol !== "http:" && u.protocol !== "https:") continue;
-    if (seen.has(url)) continue;
-    seen.add(url);
-    const deviceId = (e as { deviceId?: unknown }).deviceId;
-    out.push(typeof deviceId === "string" && deviceId.length <= 100 ? { url, deviceId } : { url });
-    if (out.length >= MAX_ENDPOINTS) break;
-  }
-  return out;
+  const protos = Array.isArray(value) ? value.map(protocolOf) : [];
+  const text = queryCard<string | null>(CoreCard.Cloud, {
+    nestCard: { q: "clean", value: value === undefined ? undefined : JSON.stringify(value), protos: JSON.stringify(protos) },
+  });
+  return text === null ? null : (JSON.parse(text) as NestDeviceEndpoint[]);
 }
 
 let wired = false;
@@ -67,6 +63,8 @@ export function initNestEndpointsSync(): void {
       return list.length ? list : null;
     },
     apply: (value) => {
+      // Not yet while the cards module loads: the value comes again.
+      if (!cardsReady()) { void whenCards(); return false; }
       const list = cleanEndpoints(value);
       if (list === null) return true; // not a list: nothing to take, nothing to retry
       return getNestByteTransport().applySyncedEndpoints(list);

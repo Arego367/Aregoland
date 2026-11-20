@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/cloud/nest_card.rs b/core/src/cards/cloud/nest_card.rs
+--- a/core/src/cards/cloud/nest_card.rs
++++ b/core/src/cards/cloud/nest_card.rs
+@@ -76,7 +76,8 @@
+ 
+ /// `areaForMime`: `image/*` photos, `video/*` videos, else documents.
+ pub fn area_for_mime(mime: &str) -> &'static str {
+-    let m = mime.to_lowercase();
++    // mutant 4459g: the type is read as written, not lower-cased
++    let m = mime.to_string();
+     if m.starts_with("image/") {
+         "photos"
+     } else if m.starts_with("video/") {

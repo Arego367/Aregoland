@@ -30,7 +30,7 @@ import { signData } from "@/app/auth/crypto";
 import { deriveDeviceIdFromJwk } from "@/app/auth/device-id";
 import { DeviceSyncMesh } from "@/app/lib/device-sync-mesh";
 import { getSignalingMux } from "@/app/lib/signaling-mux";
-import { contactNests, sameDeviceId, type ContactNest } from "@/app/lib/nest/nest-card";
+import { contactNests, nestCardReady, sameDeviceId, type ContactNest } from "@/app/lib/nest/nest-card";
 import { logDiag } from "@/app/lib/diagnostics";
 
 export const LINE_ROOM_PREFIX = "ncl:";
@@ -145,6 +145,7 @@ export async function buildKnock(to: string, knockKey: CryptoKey, now = Date.now
 export async function checkNestKnock(
   msg: unknown, ownId: string, now = Date.now(),
 ): Promise<{ ok: true; nest: ContactNest; door?: { author: string; space: string } } | { ok: false; why: string }> {
+  await nestCardReady(); // 4459g: the device id compare is the core's
   const m = msg as Partial<NestLineKnock> | null;
   if (!m || m.type !== "nest_line_knock" || m.v !== 1) return { ok: false, why: "form" };
   if (typeof m.from !== "string" || !DEVICE_RE.test(m.from) || typeof m.to !== "string" || !sameDeviceId(m.to, ownId)) return { ok: false, why: "to" };
@@ -506,6 +507,7 @@ function armIdle(l: OpenLine, key: string): void {
 }
 
 async function lineFor(nest: ContactNest, door?: { author: string }): Promise<OpenLine | null> {
+  await nestCardReady(); // 4459g: the frames' sender check is the core's
   const me = loadIdentity()?.deviceId;
   if (!me || !nest.line) return null;
   const key = `${nest.nestId}|${nest.line.key}`;

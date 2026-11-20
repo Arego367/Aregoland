@@ -37,6 +37,15 @@
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { deriveDeviceIdFromJwk } from "@/app/auth/device-id";
 import { signWithAccountKey, getAccountPublicKeyJwk } from "@/app/lib/account-key";
+import { CoreCard, queryCard, queryCardOr, whenCards } from "@/app/lib/core/app-core";
+
+// 4459g: the card's rules are card 10's part `nestCard` (cards module); this
+// file keeps WebCrypto, the account key and the stores.
+const ask = <T>(q: string, args: Record<string, unknown> = {}): T => queryCard<T>(CoreCard.Cloud, { nestCard: { q, ...args } });
+const jt = (v: unknown): string => JSON.stringify(v ?? null);
+
+/** Resolves once the card's rules stand (the cards module) — for callers that may not import the core. */
+export const nestCardReady = (): Promise<void> => whenCards();
 
 /** 4353b: the line part of a card — the Nest's contact-line key, signed by the account key. */
 export interface NestLinePart {
@@ -63,9 +72,6 @@ export interface ContactNest {
   line?: { key: string; at: string };
 }
 
-/** 32 bytes in b64url without padding (`LINE_KEY_RE` in nest-contact-line.js). */
-export const NEST_LINE_KEY_RE = /^[A-Za-z0-9_-]{43}$/;
-
 const CONTACT_NESTS_KEY = localKey("aregoland_contact_nests", {
   travels: "sender",
   how: "Die Nest-Karte reist mit der Geräte-Liste, die ein Kontakt bei jedem Verbinden schickt.",
@@ -75,18 +81,22 @@ const OWN_NEST_CARD_KEY = localKey("aregoland_own_nest_card", {
   why: "Jedes eigene Gerät signiert die Karte selbst aus dem gekoppelten Nest; sie ist jederzeit neu erzeugbar.",
 });
 
-/** One device id in both written forms (`AC-XXXX-…` and bare hex), as the server compares them. */
+/**
+ * One device id in both written forms (`AC-XXXX-…` and bare hex), as the
+ * server compares them (the core's). Closed (`false`) while the cards module
+ * loads (card 0.134.5, condition 1).
+ */
 export function sameDeviceId(a: string, b: string): boolean {
-  const hex = (id: string) => id.replace(/^AC-/i, "").replace(/-/g, "").toUpperCase();
-  return !!a && !!b && hex(a) === hex(b);
+  return queryCardOr<boolean, boolean>(CoreCard.Cloud, { nestCarry: { q: "sameDevice", a: jt(a), b: jt(b) } }, false);
 }
 
 export function nestCardSignedData(nestId: string, x: string, y: string, at: string): string {
-  return `aregoland/nest-card/v1|${nestId}|${x}|${y}|${at}`;
+  // `String()` of each part, as the template string read them.
+  return ask<string>("cardSigned", { nestId: String(nestId), x: String(x), y: String(y), at: String(at) });
 }
 
 export function nestLineSignedData(nestId: string, key: string, at: string): string {
-  return `aregoland/nest-line/v1|${nestId}|${key}|${at}`;
+  return ask<string>("lineSigned", { nestId: String(nestId), key: String(key), at: String(at) });
 }
 
 function b64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
@@ -126,57 +136,26 @@ export async function absorbContactNestCard(
   card: unknown,
   accountKeyJwk: JsonWebKey | null | undefined,
 ): Promise<boolean> {
-  if (!contactDeviceId || !accountKeyJwk || !card || typeof card !== "object") return false;
-  const c = card as Partial<NestCard>;
-  if (c.v !== 1 || typeof c.at !== "string" || !c.at || typeof c.sig !== "string" || typeof c.nestId !== "string") return false;
-  const gone = c.nestId === "";
-  const x = gone ? "" : c.jwk?.x;
-  const y = gone ? "" : c.jwk?.y;
-  if (!gone && (c.jwk?.kty !== "EC" || c.jwk?.crv !== "P-256" || typeof x !== "string" || typeof y !== "string" || !x || !y)) return false;
-  if (!(await verifyWith(accountKeyJwk, c.sig, nestCardSignedData(c.nestId, x ?? "", y ?? "", c.at)))) return false;
-  if (!gone) {
+  await whenCards();
+  const formText = ask<string | null>("cardForm", { contact: contactDeviceId ?? "", key: !!accountKeyJwk, card: jt(card) });
+  if (formText === null || !accountKeyJwk) return false;
+  const form = JSON.parse(formText) as { gone: boolean; nestId: string; x: string; y: string; signed: string; sig: string; line: { key: string; at: string; sig: string; signed: string } | null };
+  if (!(await verifyWith(accountKeyJwk, form.sig, form.signed))) return false;
+  if (!form.gone) {
     let derived = "";
-    try { derived = await deriveDeviceIdFromJwk({ kty: "EC", crv: "P-256", x, y }); } catch { derived = ""; }
-    if (!sameDeviceId(derived, c.nestId)) return false;
+    try { derived = await deriveDeviceIdFromJwk({ kty: "EC", crv: "P-256", x: form.x, y: form.y }); } catch { derived = ""; }
+    if (!sameDeviceId(derived, form.nestId)) return false;
   }
+  // The line part counts only when its signature holds for this Nest.
+  const line = form.line && (await verifyWith(accountKeyJwk, form.line.sig, form.line.signed)) ? { key: form.line.key, at: form.line.at } : null;
   const all = readAll();
-  const had = all[contactDeviceId];
-  if (gone) {
-    if (!had || had.at >= c.at) return false;
-    delete all[contactDeviceId];
-    writeLocal(CONTACT_NESTS_KEY, JSON.stringify(all));
-    return true;
-  }
-  // The card itself: newest `at` wins. The same card again may still bring a
-  // newer line part (my contact's device learned the key after the card).
-  const sameCard = !!had && had.at === c.at && had.nestId === c.nestId;
-  if (had && had.at >= c.at && !sameCard) return false;
-  const next: ContactNest = sameCard
-    ? { ...had }
-    : { nestId: c.nestId, jwk: { kty: "EC", crv: "P-256", x: x as string, y: y as string }, at: c.at };
-  const line = await goodLinePart(c.line, c.nestId, accountKeyJwk);
-  let changed = !sameCard;
-  if (line && (!next.line || next.line.at < line.at)) {
-    next.line = line;
-    changed = true;
-  }
-  if (!changed) return false;
-  all[contactDeviceId] = next;
+  const plan = ask<string | false>("absorbPlan", { had: jt(all[contactDeviceId]), form: formText, line: jt(line) });
+  if (plan === false) return false;
+  const next = (JSON.parse(plan) as { next: ContactNest | null }).next;
+  if (next === null) delete all[contactDeviceId];
+  else all[contactDeviceId] = next;
   writeLocal(CONTACT_NESTS_KEY, JSON.stringify(all));
   return true;
-}
-
-/** 4353b: a line part that holds for this Nest under this account key — or null. */
-async function goodLinePart(
-  part: unknown,
-  nestId: string,
-  accountKeyJwk: JsonWebKey,
-): Promise<{ key: string; at: string } | null> {
-  if (!part || typeof part !== "object") return null;
-  const p = part as Partial<NestLinePart>;
-  if (typeof p.key !== "string" || !NEST_LINE_KEY_RE.test(p.key) || typeof p.at !== "string" || !p.at || typeof p.sig !== "string") return null;
-  if (!(await verifyWith(accountKeyJwk, p.sig, nestLineSignedData(nestId, p.key, p.at)))) return null;
-  return { key: p.key, at: p.at };
 }
 
 /** The Nest of the contact known under this device id — or null. */
@@ -189,14 +168,15 @@ export function contactNests(): Array<[string, ContactNest]> {
   return Object.entries(readAll());
 }
 
-/** My own card, as it goes out with my `device_roster` — null when I have no Nest. */
+/**
+ * My own card, as it goes out with my `device_roster` — null when I have no
+ * Nest. Null (no card) while the cards module loads (card 0.134.5,
+ * condition 1): a roster from then goes without one, which changes nothing
+ * at the contact.
+ */
 export function getOwnNestCard(): NestCard | null {
-  try {
-    const c = JSON.parse(readLocal(OWN_NEST_CARD_KEY) ?? "null") as NestCard | null;
-    return c && c.v === 1 && typeof c.sig === "string" ? c : null;
-  } catch {
-    return null;
-  }
+  const text = queryCardOr<string | null, null>(CoreCard.Cloud, { nestCard: { q: "ownRead", stored: readLocal(OWN_NEST_CARD_KEY) ?? undefined } }, null);
+  return text === null ? null : (JSON.parse(text) as NestCard);
 }
 
 /**
@@ -209,15 +189,12 @@ export async function signOwnNestCard(
   at: string = new Date().toISOString(),
 ): Promise<NestCard | null> {
   if (!getAccountPublicKeyJwk()) return null;
-  const nestId = nest?.nestId ?? "";
-  const x = nest ? String(nest.jwk.x ?? "") : "";
-  const y = nest ? String(nest.jwk.y ?? "") : "";
-  if (nest && (!x || !y)) return null;
-  const sig = await signWithAccountKey(nestCardSignedData(nestId, x, y, at));
+  await whenCards();
+  const fields = ask<string | null>("ownFields", { nest: jt(nest), at });
+  if (fields === null) return null;
+  const sig = await signWithAccountKey((JSON.parse(fields) as { signed: string }).signed);
   if (!sig) return null;
-  const card: NestCard = nest
-    ? { v: 1, nestId, jwk: { kty: "EC", crv: "P-256", x, y }, at, sig }
-    : { v: 1, nestId: "", at, sig };
+  const card = JSON.parse(ask<string>("ownBuild", { nest: jt(nest), at, sig })) as NestCard;
   writeLocal(OWN_NEST_CARD_KEY, JSON.stringify(card));
   return card;
 }
@@ -232,13 +209,15 @@ export async function signOwnNestLine(
   key: string,
   at: string = new Date().toISOString(),
 ): Promise<NestCard | null> {
+  await whenCards();
   const card = getOwnNestCard();
-  if (!card?.nestId || !sameDeviceId(card.nestId, nestId) || !NEST_LINE_KEY_RE.test(key)) return null;
-  if (card.line?.key === key) return card;
+  const plan = JSON.parse(ask<string>("linePlan", { card: jt(card), nestId, key, at })) as { do: "none" | "same" | "sign"; signed?: string };
+  if (plan.do === "none") return null;
+  if (plan.do === "same") return card;
   if (!getAccountPublicKeyJwk()) return null;
-  const sig = await signWithAccountKey(nestLineSignedData(card.nestId, key, at));
+  const sig = await signWithAccountKey(plan.signed as string);
   if (!sig) return null;
-  const next: NestCard = { ...card, line: { key, at, sig } };
+  const next = JSON.parse(ask<string>("lineBuild", { card: jt(card), key, at, sig })) as NestCard;
   writeLocal(OWN_NEST_CARD_KEY, JSON.stringify(next));
   return next;
 }

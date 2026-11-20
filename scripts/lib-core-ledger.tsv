@@ -190,16 +190,13 @@ src/app/lib/nest/folder-sync-runner.ts	MIXED	15	to move: round scheduling, retry
 src/app/lib/nest/folder-tree.ts	VIEW	0	screens: folder level listing
 src/app/lib/nest/nest-areas.ts	VIEW	0	screens: byte area sums
 src/app/lib/nest/nest-byte-store.ts	GLUE	0	platform: IndexedDB byte store
-src/app/lib/nest/nest-card.ts	MIXED	50	to move: verify/absorb contact Nest card, sign own
 src/app/lib/nest/nest-contact-line.ts	GLUE	0	platform: WebRTC line (DeviceSyncMesh, mux knock) + WebCrypto seal and piece wire to a contact's Nest — byte twin of daemon/nest/nest-contact-line.js
-src/app/lib/nest/nest-endpoints-sync.ts	MIXED	30	to move: endpoint clean/validation for sync
 src/app/lib/nest/nest-mail-sink.ts	GLUE	0	platform: sink registry
 src/app/lib/nest/nest-preview-store.ts	GLUE	0	platform: IndexedDB
 src/app/lib/nest/nest-rest-secret.ts	MIXED	50	to move: rest secret derivation/rotation (mostly crypto glue)
 src/app/lib/nest/nest-seen.ts	GLUE	0	platform: last-seen/running state
 src/app/lib/nest/nest-sync-bridge.ts	GLUE	0	platform: nest sync transport/markers (class unsure)
 src/app/lib/nest/nest-sync-seal.ts	MIXED	25	to move: carrier split, attempts max-merge, opened-item checks
-src/app/lib/nest/nest-types.ts	MIXED	8	to move: types + mime-to-area mapping
 src/app/lib/network-type.ts	GLUE	0	platform: network detection
 src/app/lib/node-grant-duty.ts	MIXED	40	to move: founder grant duty: throttle, who acts, sign/post
 src/app/lib/node-mls.ts	MIXED	40	to move: node key package offers, welcome handling

@@ -1,11 +1,13 @@
+diff --git a/src/app/lib/nest/nest-card.ts b/src/app/lib/nest/nest-card.ts
 --- a/src/app/lib/nest/nest-card.ts
 +++ b/src/app/lib/nest/nest-card.ts
-@@ -175,7 +175,7 @@
-   if (!part || typeof part !== "object") return null;
-   const p = part as Partial<NestLinePart>;
-   if (typeof p.key !== "string" || !NEST_LINE_KEY_RE.test(p.key) || typeof p.at !== "string" || !p.at || typeof p.sig !== "string") return null;
--  if (!(await verifyWith(accountKeyJwk, p.sig, nestLineSignedData(nestId, p.key, p.at)))) return null;
-+  void verifyWith(accountKeyJwk, p.sig, nestLineSignedData(nestId, p.key, p.at)); // mutant 4353b: the line part's signature is not checked
-   return { key: p.key, at: p.at };
- }
- 
+@@ -146,7 +146,8 @@
+     if (!sameDeviceId(derived, form.nestId)) return false;
+   }
+   // The line part counts only when its signature holds for this Nest.
+-  const line = form.line && (await verifyWith(accountKeyJwk, form.line.sig, form.line.signed)) ? { key: form.line.key, at: form.line.at } : null;
++  if (form.line) void verifyWith(accountKeyJwk, form.line.sig, form.line.signed); // mutant 4353b: the line part's signature is not checked
++  const line = form.line ? { key: form.line.key, at: form.line.at } : null;
+   const all = readAll();
+   const plan = ask<string | false>("absorbPlan", { had: jt(all[contactDeviceId]), form: formText, line: jt(line) });
+   if (plan === false) return false;

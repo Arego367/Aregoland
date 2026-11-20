@@ -691,11 +691,11 @@ export class NestByteTransport {
   async offerObject(input: {
     name: string; mime: string; blob: Blob; area?: ByteArea;
   }, opts: { auto?: boolean } = {}): Promise<NestOfferResult> {
+    // 3835c: the queue below is the core's (cards module); 4459g: the area too.
+    if (!cardsReady()) await whenCards();
     const area = input.area ?? areaForMime(input.mime);
     // Fingerabdruck mitlaufend (2916c) — die Datei kommt nie am Stück in den Speicher.
     const hash = await sha256HexOfBlob(input.blob);
-    // 3835c: the queue below is the core's (cards module).
-    if (!cardsReady()) await whenCards();
     const map: NestPlacementMap = getNestPlacements();
     const known = this.knownHolderCandidates();
     const plan = routingPlan(map, area, this.ownDeviceId ?? "", known);
@@ -1166,6 +1166,7 @@ export class NestByteTransport {
       }
       // 4352c: hashed and sent from the Blob piecewise — a big medium never
       // lies whole in the working memory on the answering side either.
+      if (!cardsReady()) await whenCards(); // 4459g: the area is the core's
       void this.sendToPeer(fromPeer, await sha256HexOfBlob(held.blob), areaForMime(held.mime), {
         name: msg.mediaId, mime: held.mime, blob: held.blob,
       }, { mediaId: msg.mediaId, gate: held.gate });

@@ -10,9 +10,13 @@
  *
  * Hier nur die reinen Typen + die Bereichs-/MIME-Zuordnung (kein Laufzeit-Zustand,
  * kein localStorage, keine Krypto) — damit das Modell eigenständig testbar bleibt.
+ * Since 4459g the mapping is card 10's (part `nestCard`, cards module): the
+ * callers ask once the cards module stands.
  * Der P2P-Abgleich der Wahl liegt in `nest-placement-sync.ts`, die
  * Verteilungs-Entscheidungen in `nest-distribution.ts`.
  */
+
+import { CoreCard, queryCard } from "@/app/lib/core/app-core";
 
 /**
  * Die fünf Nest-Bereiche. Code englisch, UI deutsch:
@@ -70,13 +74,10 @@ export type NestPlacementMap = Record<string, NestDevicePlacement>;
  * `CloudStatsCategory`): `image/*` → Fotos, `video/*` → Videos, sonst Dokumente.
  */
 export function areaForMime(mimeType: string | null | undefined): Extract<NestArea, "photos" | "videos" | "documents"> {
-  const mime = (mimeType ?? "").toLowerCase();
-  if (mime.startsWith("image/")) return "photos";
-  if (mime.startsWith("video/")) return "videos";
-  return "documents";
+  return queryCard(CoreCard.Cloud, { nestCard: { q: "area", mime: mimeType ?? "" } });
 }
 
 /** Die drei Byte-Bereiche (große Dateien) — abgegrenzt von den Metadaten-Bereichen. */
 export function isByteArea(area: NestArea): area is Extract<NestArea, "photos" | "videos" | "documents"> {
-  return area === "photos" || area === "videos" || area === "documents";
+  return queryCard<boolean>(CoreCard.Cloud, { nestCard: { q: "byteArea", area: String(area) } });
 }

@@ -4086,7 +4086,8 @@ export class P2PManager {
       const { targetOfRoom, attachCarry, loadOrders } = await import('@/app/lib/delivery-queue');
       const target = targetOfRoom(roomId);
       if (!target || target !== peerId) return;
-      const { getOwnNestCard } = await import('@/app/lib/nest/nest-card');
+      const { getOwnNestCard, nestCardReady } = await import('@/app/lib/nest/nest-card');
+      await nestCardReady(); // 4459g: the own card is read by the core
       const own = getOwnNestCard();
       if (!own) return;
       const { getNestByteTransport } = await import('@/app/lib/nest/nest-byte-transport');
@@ -4745,7 +4746,8 @@ export class P2PManager {
     try {
       const target = this.peerForRoom(roomId);
       if (!target) return;
-      const { getOwnNestCard } = await import('@/app/lib/nest/nest-card');
+      const { getOwnNestCard, nestCardReady } = await import('@/app/lib/nest/nest-card');
+      await nestCardReady(); // 4459g: the own card is read by the core
       if (!getOwnNestCard()) return;
       const m = await import('@/app/lib/mls/welcome-pending');
       const receipt = m.parkWelcomeOrder(target, inner);

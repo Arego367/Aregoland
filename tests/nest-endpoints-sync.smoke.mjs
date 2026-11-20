@@ -74,6 +74,12 @@ const stateA = engine.buildFullState();
 store = new Map([["aregoland_identity", identity]]);
 ok(t.getEndpoints().length === 0, "2 B has no Nest yet");
 const before = ours().length;
+// 4459g: the list is cleaned by the core (cards module) — before it stands,
+// B takes nothing yet and the value comes again.
+await engine.applySyncState(stateA, SISTER);
+await wait(20);
+ok(t.getEndpoints().length === 0 && synced === 0, "2 before the cards module, B does not take it yet");
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 await engine.applySyncState(stateA, SISTER);
 await wait(20);
 ok(JSON.stringify(t.getEndpoints()) === JSON.stringify([{ url: NEST }]), "2 B took A's address");

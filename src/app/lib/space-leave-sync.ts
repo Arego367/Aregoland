@@ -454,6 +454,7 @@ export async function carryLeaveForOwnNest(p: PendingLeave, space: Pick<Space, '
   // The applier takes it only from a device its roster names for the member.
   if (p.leave.device_id !== me.deviceId && !(p.memberDevices ?? []).includes(me.deviceId)) return 0;
   const { getOwnNestCard } = await import('@/app/lib/nest/nest-card');
+  await (await import('@/app/lib/core/app-core')).whenCards(); // 4459g: the own card is read by the core
   if (!getOwnNestCard()) return 0;
   const queue = await import('@/app/lib/delivery-queue');
   const { buildCarry, deviceKeyOf } = await import('@/app/lib/nest/nest-carry-send');
@@ -480,6 +481,7 @@ export async function carryLeaveForOwnNest(p: PendingLeave, space: Pick<Space, '
 /** 4895: the parked requests my Nest could carry — none without a Nest card (the list is then not read). */
 async function carriableLeaves(): Promise<Map<string, PendingLeave>> {
   const { getOwnNestCard } = await import('@/app/lib/nest/nest-card');
+  await (await import('@/app/lib/core/app-core')).whenCards(); // 4459g: the own card is read by the core
   if (!getOwnNestCard()) return new Map();
   return new Map(readPending().filter(leaveTravels).map((p) => [p.spaceId, p]));
 }
