@@ -357,18 +357,20 @@ final class Hand {
             #if os(macOS)
             // 5112j: a web page's row reported a frame far larger than the row
             // ([560,401 751x307] for a 66 pt row in a 705 pt window at x 703):
-            // its top and right edge were true, it reached left out of the
-            // window and down over the next four rows, so its centre ticked
-            // the row below. The frame is clipped to the window and pressed
-            // near its top (at most 20 pt down) — inside any element whose top
-            // is true, the centre still for one up to 40 pt high.
+            // it reached left out of the window and over four more rows, so its
+            // centre ticked another row. 5112m: its top was not true either —
+            // the real row lies at the frame's BOTTOM right (in two runs its
+            // centre was the frame's bottom − 30 pt; pressed at the top, the
+            // first row's tap hit the backdrop and closed the sheet). So the
+            // frame is clipped to the window and pressed near its bottom (at
+            // most 30 pt up) — the centre still for an element up to 60 pt high.
             let window = app.windows.firstMatch
             var r = CGRect(x: f[0], y: f[1], width: f[2], height: f[3])
             if window.exists {
                 let clipped = r.intersection(window.frame)
                 if !clipped.isNull, clipped.width >= 2, clipped.height >= 2 { r = clipped }
             }
-            return (Double(r.midX), Double(r.minY + min(r.height / 2, 20)), e)
+            return (Double(r.midX), Double(r.maxY - min(r.height / 2, 30)), e)
             #else
             return (Double(f[0]) + Double(f[2]) / 2, Double(f[1]) + Double(f[3]) / 2, e)
             #endif
@@ -390,7 +392,7 @@ final class Hand {
         var sign: CGFloat = -1
         for _ in 0..<12 {
             guard let e = find(label, in: app, nth: c["nth"] as? Int ?? 0), let f = e["frame"] as? [Int] else { return }
-            let mid = CGFloat(f[1]) + min(CGFloat(f[3]) / 2, 20) // 5112j: the point spot() presses
+            let mid = CGFloat(f[1]) + CGFloat(f[3]) - min(CGFloat(f[3]) / 2, 30) // 5112m: the point spot() presses
             let off = mid < w.minY + 60 ? mid - (w.minY + 60) : mid > w.maxY - 20 ? mid - (w.maxY - 20) : 0
             if off == 0 { return }
             let step = min(abs(off) + w.height / 3, w.height * 0.8)
@@ -399,7 +401,7 @@ final class Hand {
             wheelAt(app, x: CGFloat(f[0]) + CGFloat(f[2]) / 2, y: off > 0 ? w.maxY - 160 : w.minY + 160).scroll(byDeltaX: 0, deltaY: sign * (off > 0 ? step : -step))
             _ = RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.4))
             if let again = find(label, in: app, nth: c["nth"] as? Int ?? 0), let g = again["frame"] as? [Int] {
-                let mid2 = CGFloat(g[1]) + min(CGFloat(g[3]) / 2, 20)
+                let mid2 = CGFloat(g[1]) + CGFloat(g[3]) - min(CGFloat(g[3]) / 2, 30)
                 if abs(mid2 - mid) < 1 { return } // nothing scrolls here
                 if (off > 0 && mid2 > mid) || (off < 0 && mid2 < mid) { sign = -sign }
             }
