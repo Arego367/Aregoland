@@ -99,6 +99,7 @@ import { isTauri } from '@/app/lib/tauri-bridge';
 import { isDesktopFolderShell } from '@/app/lib/nest/folder-shell-desktop';
 import { folderLevel } from '@/app/lib/nest/folder-tree';
 import { getNestByteTransport } from '@/app/lib/nest/nest-byte-transport';
+import { nestFetch } from '@/app/lib/nest/nest-auth';
 import { matchesOrder } from '@/app/lib/file-order-fetch';
 import { getChatMediaBlob } from '@/app/lib/chat-media';
 import { nestRestKeys, nestRestNewSecret, nestRestOpenMeta, nestRestOpenObject, nestRestSealMeta, nestRestSealObject, nestRestUnwrap, nestRestWrap } from '@/app/lib/nest/nest-rest-crypto';
@@ -4192,6 +4193,85 @@ const folderSyncRound = scenarioOf({
       }
     } finally {
       forgetFolderState(folder.id);
+    }
+  },
+});
+
+/**
+ * 5124 (card 10 10.34, 10.63): the sign-in to the own Nest on the wire, against
+ * a stand-in Nest at an address this device never met before (a `.invalid`
+ * origin; only calls to it are answered here, every other call goes out as
+ * usual, and `fetch` is put back at the end). `sign`: its health says nothing
+ * of `sig` — as a spoofed answer on the home network would — and still no
+ * request carries the account token, only a signature or the sealed envelope.
+ * `seal`: a second stand-in says `sig: 1, seal: 1`; the request goes as
+ * `POST /nest/sealed` with no route and no `Authorization` line. `kept`: the
+ * same Nest now answers its health without `seal` — the request still goes
+ * sealed (remembered for good; the health is not even asked).
+ */
+const nestSignIn = scenarioOf({
+  id: 'connection.nest-sign-in',
+  timeoutMs: 60_000,
+  async run(ctx) {
+    await whenCards();
+    const run = Math.random().toString(36).slice(2, 10);
+    const token = `testlauf-token-${run}`;
+    const plainNest = `https://nest-testlauf-${run}.invalid`;
+    // The sealing one is fixed: remembered for good, it must not grow the list each round.
+    const sealNest = 'https://nest-testlauf-sealed.invalid';
+    type Seen = { url: string; method: string; auth: string; body: string };
+    const seen: Seen[] = [];
+    let sealHealth = '{"ok":true,"sig":1,"seal":1}';
+    const realFetch = globalThis.fetch;
+    const standIn: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const origin = (() => { try { return new URL(url).origin; } catch { return ''; } })();
+      if (origin !== plainNest && origin !== sealNest) return realFetch(input, init);
+      const headers = new Headers(init?.headers);
+      const raw = init?.body;
+      const body = typeof raw === 'string' ? raw : raw instanceof Uint8Array ? new TextDecoder('latin1').decode(raw) : '';
+      seen.push({ url, method: (init?.method ?? 'GET').toUpperCase(), auth: headers.get('authorization') ?? '', body });
+      if (url.endsWith('/nest/health')) return new Response(origin === sealNest ? sealHealth : '{"ok":true}', { status: 200 });
+      // 401 without a known error: no clock repeat, no hand-over — the answer is enough.
+      if (url.endsWith('/nest/sealed')) return new Response('{}', { status: 401 });
+      return new Response('{}', { status: 200 });
+    };
+    const leaks = (list: Seen[]) => list.filter((c) => c.auth.includes(token) || c.auth.startsWith('Bearer') || c.url.includes(token) || c.body.includes(token));
+    globalThis.fetch = standIn;
+    try {
+      await ctx.step('sign', async () => {
+        seen.length = 0;
+        await nestFetch(`${plainNest}/nest/settings`, {}, token);
+        const asked = seen.filter((c) => !c.url.endsWith('/nest/health'));
+        if (asked.length === 0) throw new Error('die Anfrage ging nicht hinaus');
+        if (leaks(seen).length > 0) throw new Error(`das Konto-Token ging hinaus: ${JSON.stringify(leaks(seen).map((c) => c.url))}`);
+        for (const c of asked) {
+          if (!c.url.endsWith('/nest/sealed') && !c.auth.startsWith('Nest-Sig ')) throw new Error(`weder unterschrieben noch versiegelt: ${c.url} (${c.auth || 'ohne Anmeldung'})`);
+        }
+      });
+      const sealedOnly = (label: string) => {
+        const asked = seen.filter((c) => !c.url.endsWith('/nest/health'));
+        if (asked.length === 0) throw new Error(`${label}: die Anfrage ging nicht hinaus`);
+        if (leaks(seen).length > 0) throw new Error(`${label}: das Konto-Token ging hinaus`);
+        for (const c of asked) {
+          if (!c.url.endsWith('/nest/sealed') || c.method !== 'POST') throw new Error(`${label}: offen gesendet: ${c.method} ${c.url}`);
+          if (c.auth) throw new Error(`${label}: der Umschlag trägt eine Anmeldung`);
+          if (c.body.includes('/nest/settings')) throw new Error(`${label}: der Weg steht lesbar im Umschlag`);
+        }
+      };
+      await ctx.step('seal', async () => {
+        seen.length = 0;
+        await nestFetch(`${sealNest}/nest/settings`, {}, token);
+        sealedOnly('versiegeln');
+      });
+      await ctx.step('kept', async () => {
+        seen.length = 0;
+        sealHealth = '{"ok":true}';
+        await nestFetch(`${sealNest}/nest/settings`, {}, token);
+        sealedOnly('später ohne seal');
+      });
+    } finally {
+      if (globalThis.fetch === standIn) globalThis.fetch = realFetch;
     }
   },
 });
@@ -9597,6 +9677,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   nestFolders,
   folderSyncRound,
   nestAtRest,
+  nestSignIn,
   notifPermission,
   notifSwitches,
   audioRoute,

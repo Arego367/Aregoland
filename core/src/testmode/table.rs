@@ -143,6 +143,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.nest-folders", "connection", &[], &["10.14", "10.61"], &["level", "nest"], None),
     row("connection.folder-sync-round", "connection", &[], &["10.61", "10.13"], &["plan", "round", "drop"], None),
     row("connection.nest-at-rest", "connection", &[], &["10.64", "10.13"], &["seal", "round", "drop"], None),
+    // 5124: the Nest sign-in on the wire against stand-ins — never the token, sealed and remembered.
+    row("connection.nest-sign-in", "connection", &[], &["10.34", "10.63"], &["sign", "seal", "kept"], None),
     row("calls.notif-permission", "calls", &[], &["2.4.9"], &["state", "notice", "allowed"], None),
     // 4943m (card 2 2.4.12, 2.4.31): sound, trigger switches and trigger texts as the gate reads them; read only.
     row("connection.notif-switches", "connection", &[], &["2.4.12", "2.4.31"], &["sound", "switches", "texts"], None),

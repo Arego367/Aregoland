@@ -9308,6 +9308,14 @@
             "drop": "Test-Ordner aus dem Nest entfernen"
           }
         },
+        "nest-sign-in": {
+          "title": "Anmeldung beim Nest ohne Konto-Token",
+          "steps": {
+            "sign": "Fremde Adresse ohne Unterschrift-Angabe: kein Token",
+            "seal": "Nest, das versiegelt: nur der Umschlag geht hinaus",
+            "kept": "Spätere Antwort ohne Versiegeln: bleibt versiegelt"
+          }
+        },
         "nest-carry": {
           "title": "Nest trägt wartende Sendungen",
           "steps": {
