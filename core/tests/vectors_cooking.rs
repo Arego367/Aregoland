@@ -17,7 +17,6 @@ use std::sync::{Arc, Mutex};
 use aregoland_core::jsv::jv::Jv;
 use aregoland_core::crypto;
 use aregoland_core::doors::{KeyFamily, LocalKey};
-use aregoland_core::js::parse_iso;
 use aregoland_core::store::{MemoryStore, Store, StoreError};
 use aregoland_core::viewmodel::{AppModel, Card, Changes, Clock, Context, CoreError};
 use aregoland_core::world::World;
@@ -33,7 +32,6 @@ const BLOCKS: &str = "aregoland_calendar_time_blocks";
 /// `local-store.ts`: what the shelf of refused writes takes.
 const SHELF_MAX: usize = 512 * 1024;
 const SHELF_TOTAL: usize = 2 * 1024 * 1024;
-const FUTURE_TOLERANCE_MS: i64 = 5 * 60 * 1000;
 
 /// The browser's store with the web's shelf: while `full`, a write is refused
 /// and kept on the shelf if it fits (`readLocal` then gives it back).
@@ -92,6 +90,8 @@ struct Rig {
     now: Arc<AtomicI64>,
     /// `loadIdentity().deviceId` and `loadOwnLinkedDeviceIds()`.
     own: Vec<String>,
+    /// The web's `Date.parse` answers (`dateParse` of the vector file).
+    parse: Map<String, Value>,
 }
 
 fn rig() -> Rig {
@@ -99,7 +99,8 @@ fn rig() -> Rig {
     let now = Arc::new(AtomicI64::new(0));
     let clock_now = now.clone();
     let cx = Context { store: store.clone(), world: World::Test, changes: Changes::new(), clock: Clock::from_fn(move || clock_now.load(Ordering::SeqCst)) };
-    Rig { m: AppModel::new(cx), store, now, own: Vec::new() }
+    let parse = vectors()["dateParse"].as_object().cloned().unwrap_or_default();
+    Rig { m: AppModel::new(cx), store, now, own: Vec::new(), parse }
 }
 
 /// What the adapter makes of a refusal: the TypeError JavaScript threw.
@@ -189,20 +190,18 @@ impl Rig {
     }
 
     // The other cards' answers the adapter gives (see the file header).
-    fn stamp_ms(&self, v: &Value) -> Option<i64> {
-        let t = serde_json::from_str::<Value>(v.as_str()?).ok()?;
-        let ms = parse_iso(t.as_str().filter(|t| !t.is_empty())?)?;
-        (ms <= self.now.load(Ordering::SeqCst) + FUTURE_TOLERANCE_MS).then_some(ms)
-    }
-    fn answer(&self, need: &Value) -> bool {
+    fn answer(&self, need: &Value) -> Value {
         let args = need["args"].as_array().unwrap();
         match need["fn"].as_str().unwrap() {
-            "stampOk" => self.stamp_ms(&args[0]).is_some(),
-            "stampNewer" => self.stamp_ms(&args[0]).is_some_and(|a| a > self.stamp_ms(&args[1]).unwrap_or(0)),
-            "accountProven" => args.iter().all(|a| {
+            // What the web's `Date.parse` made of a text in another form (the writer kept every answer).
+            "dateParse" => {
+                let text: String = serde_json::from_str(args[0].as_str().unwrap()).unwrap();
+                self.parse.get(&text).cloned().unwrap_or_else(|| panic!("the web never parsed {text:?}"))
+            }
+            "accountProven" => Value::Bool(args.iter().all(|a| {
                 let id = a.as_str().and_then(|t| serde_json::from_str::<Value>(t).ok());
                 id.as_ref().and_then(Value::as_str).is_some_and(|id| self.own.iter().any(|o| o == id))
-            }),
+            })),
             other => panic!("no rule {other}"),
         }
     }
@@ -215,7 +214,7 @@ impl Rig {
             match d.get("need") {
                 Some(need) => {
                     for n in need.as_array().unwrap() {
-                        answers.insert(s(&n["key"]), Value::Bool(self.answer(n)));
+                        answers.insert(s(&n["key"]), self.answer(n));
                     }
                 }
                 None => return Ok(d),

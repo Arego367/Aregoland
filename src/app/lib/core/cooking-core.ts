@@ -55,7 +55,7 @@ export interface CookingWritten {
   record?: string | null;
 }
 
-/** A rule of another card the core needs answered (`{need}`), with its arguments as JSON text. */
+/** A question the core needs answered (`{need}`) — another card's rule, or `Date.parse` — with its arguments as JSON text. */
 export interface CookingNeed {
   key: string;
   fn: string;
@@ -69,9 +69,10 @@ export interface CookingNeed {
 export function cookingActAsking<T extends object>(
   part: CookingPart,
   action: Record<string, unknown>,
-  rules: Record<string, (...args: unknown[]) => boolean>,
+  rules: Record<string, (...args: unknown[]) => boolean | number>,
 ): T {
-  const answers: Record<string, boolean> = {};
+  // A number that JSON cannot carry (`Date.parse`'s NaN) travels as `null`, which the core reads as NaN.
+  const answers: Record<string, boolean | number> = {};
   for (;;) {
     const done = cookingAct<T | { need: CookingNeed[] }>(part, { ...action, answers });
     if (!("need" in done)) return done;

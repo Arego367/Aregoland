@@ -12,7 +12,6 @@ src/app/lib/app-notification.ts	GLUE	0	platform: browser Notification posting
 src/app/lib/app-state.ts	VIEW	0	screens: app state label
 src/app/lib/app-toast.ts	VIEW	0	screens: toast store/stacking
 src/app/lib/apple-app.ts	GLUE	0	platform: origin check
-src/app/lib/area-stamp.ts	LOGIC	25	to move: LWW area stamp accept/newer rule (core has copy; legacy users)
 src/app/lib/audience-summary.ts	VIEW	0	screens: audience summary words
 src/app/lib/auto-fetch-limit.ts	MIXED	25	to move: auto-fetch size threshold default and mayAutoFetch
 src/app/lib/auto-upload-policy.ts	MIXED	8	to move: defer auto-upload on cellular unless allowed

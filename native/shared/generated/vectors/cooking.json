@@ -56,6 +56,10 @@
       "meals": "[{\"name\":\"Zeile\",\"from\":\"10:00\",\"to\":\"10:01\"}]"
     }
   ],
+  "dateParse": {
+    "bald": null,
+    "gestern": null
+  },
   "defaults": "{\"meals\":[{\"id\":\"breakfast\",\"factory\":\"breakfast\",\"from\":\"07:00\",\"to\":\"07:30\"},{\"id\":\"snack\",\"factory\":\"snack\",\"from\":\"10:00\",\"to\":\"10:30\"},{\"id\":\"lunch\",\"factory\":\"lunch\",\"from\":\"12:30\",\"to\":\"13:00\"},{\"id\":\"dinner\",\"factory\":\"dinner\",\"from\":\"18:30\",\"to\":\"19:00\"}],\"sorts\":[{\"id\":\"meat\",\"factory\":\"meat\"},{\"id\":\"fish\",\"factory\":\"fish\"},{\"id\":\"vegetarian\",\"factory\":\"vegetarian\"},{\"id\":\"vegan\",\"factory\":\"vegan\"},{\"id\":\"quick\",\"factory\":\"quick\"},{\"id\":\"side\",\"factory\":\"side\"},{\"id\":\"sweet\",\"factory\":\"sweet\"}],\"allergens\":[],\"view\":{\"mode\":\"tiles\",\"groupByMeal\":true,\"favoritesFirst\":true},\"shops\":[],\"kcal\":false,\"filters\":[{\"id\":\"favorites\",\"meals\":[],\"sorts\":[],\"favoritesOnly\":true,\"withoutMyAllergens\":false,\"origin\":\"any\",\"factory\":\"favorites\"}],\"mealBlocks\":false,\"sources\":{\"wikibooks\":true}}",
   "scenarios": [
     {

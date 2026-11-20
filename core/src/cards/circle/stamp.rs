@@ -14,8 +14,8 @@
 //! Compared in milliseconds, never as text. `Date.parse` is [`Ask::date_parse`].
 //!
 //! Both modules read it (the area switches in the start module, 4005).
-//! `area-stamp.ts` stays on the web while cost split, budget, timetable, food
-//! offers, Kochen's shared meals and pocket money read it there.
+//! Kochen's shared meals read it too (`cards::cooking::suggestions`, 4928d);
+//! the web's `area-stamp.ts` went with its last reader.
 
 use super::ask::Ask;
 use crate::jsv::jv::Jv;
@@ -48,4 +48,12 @@ pub fn newer(ask: &mut Ask, a: Option<&Jv>, b: Option<&Jv>, now: f64) -> bool {
         return false;
     }
     ms(ask, a, now) > ms(ask, b, now)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn kochen_reads_the_same_tolerance() {
+        assert_eq!(super::FUTURE_TOLERANCE_MS, crate::cards::cooking::suggestions::STAMP_FUTURE_TOLERANCE_MS);
+    }
 }

@@ -45,14 +45,23 @@ type Step = Record<string, unknown> & { op: string };
 interface Scenario { name: string; steps: Step[] }
 
 let clock = T0;
+/** What the platform's `Date.parse` made of every text not in the form `toISOString` writes (4928d: the core asks those). */
+const parsed = new Map<string, number | null>();
+const ISO_FORM = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
 function installClock(): () => void {
   const RealDate = Date;
+  const realParse = RealDate.parse.bind(RealDate);
   class ClockDate extends RealDate {
     constructor(...args: unknown[]) {
       if (args.length === 0) super(clock);
       else super(...(args as [number]));
     }
     static now(): number { return clock; }
+    static parse(s: string): number {
+      const ms = realParse(s);
+      if (!ISO_FORM.test(String(s))) parsed.set(String(s), Number.isFinite(ms) ? ms : null);
+      return ms;
+    }
   }
   (globalThis as { Date: DateConstructor }).Date = ClockDate as unknown as DateConstructor;
   return () => { (globalThis as { Date: DateConstructor }).Date = RealDate; };
@@ -535,6 +544,7 @@ export async function build() {
     return {
       about: 'Kochen: recipes, meal plan, Settings › Kochen, shared meals (receiver), meals as time blocks (3642aa)',
       scenarios,
+      dateParse: Object.fromEntries([...parsed].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),
       clean: CLEAN_INPUTS.map((input) => ({ input, meals: text(sugg.cleanMeals(JSON.parse(input))) })),
       build: BUILD_INPUTS.map(([mealsIn, me]) => {
         let made: unknown;

@@ -309,7 +309,11 @@ fn read_suggestions_action(v: Value) -> Result<suggestions::SuggestionsAction, S
             let mut answers = Vec::new();
             if let Some(Value::Object(o)) = m.opt_value("answers") {
                 for (k, v) in o {
-                    answers.push((k, v.as_bool().ok_or("an answer is no boolean")?));
+                    // A rule's yes/no, or what `Date.parse` made of a stamp (`null` = NaN).
+                    if !matches!(v, Value::Bool(_) | Value::Number(_) | Value::Null) {
+                        return Err("an answer is no boolean, number or null".into());
+                    }
+                    answers.push((k, v));
                 }
             }
             suggestions::SuggestionsAction::Merge {

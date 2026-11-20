@@ -10,13 +10,15 @@ use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::Arc;
 
 use aregoland_core::doors::{keys, KeyFamily, LocalKey};
-use aregoland_core::js::{iso, parse_iso};
+use aregoland_core::js::iso;
 use aregoland_core::store::{MemoryStore, Store, StoreError};
 use aregoland_core::viewmodel::{AppModel, Card, Changes, Clock, Context};
 use aregoland_core::world::World;
 use serde_json::{json, Map, Value};
 
 const T0: i64 = 1_792_584_000_000; // 2026-10-21T12:00:00Z
+/// T0 as `toUTCString` writes it — a form only `Date.parse` reads.
+const RFC_T0: &str = "Wed, 21 Oct 2026 12:00:00 GMT";
 const MIN: i64 = 60_000;
 
 /// A store that refuses every write while `full` and has no shelf.
@@ -69,21 +71,18 @@ fn sugg(id: &str, from: &str, sent: i64, extra: Value) -> String {
 }
 
 impl Rig {
-    fn stamp(&self, arg: &Value) -> Option<i64> {
-        let t: Value = serde_json::from_str(arg.as_str()?).ok()?;
-        let ms = parse_iso(t.as_str()?)?;
-        (ms <= self.now.load(Ordering::SeqCst) + 5 * MIN).then_some(ms)
-    }
-
-    fn answer(&self, n: &Value) -> bool {
+    fn answer(&self, n: &Value) -> Value {
         let a = n["args"].as_array().unwrap();
         let id = |v: &Value| serde_json::from_str::<Value>(v.as_str().unwrap()).unwrap().as_str().map(str::to_string);
         match n["fn"].as_str().unwrap() {
-            "stampOk" => self.stamp(&a[0]).is_some(),
-            "stampNewer" => self.stamp(&a[0]).is_some_and(|x| x > self.stamp(&a[1]).unwrap_or(0)),
+            // `Date.parse` of the one non-ISO form these attacks send; anything else NaN.
+            "dateParse" => match serde_json::from_str::<Value>(a[0].as_str().unwrap()).unwrap().as_str() {
+                Some(RFC_T0) => json!(T0),
+                _ => Value::Null,
+            },
             "accountProven" => {
                 let (x, y) = (id(&a[0]), id(&a[1]));
-                self.accounts.iter().any(|acc| x.as_deref().is_some_and(|x| acc.contains(&x)) && y.as_deref().is_some_and(|y| acc.contains(&y)))
+                Value::Bool(self.accounts.iter().any(|acc| x.as_deref().is_some_and(|x| acc.contains(&x)) && y.as_deref().is_some_and(|y| acc.contains(&y))))
             }
             other => panic!("{other}"),
         }
@@ -100,7 +99,7 @@ impl Rig {
             match d.get("need") {
                 Some(need) => {
                     for n in need.as_array().unwrap() {
-                        answers.insert(n["key"].as_str().unwrap().into(), Value::Bool(self.answer(n)));
+                        answers.insert(n["key"].as_str().unwrap().into(), self.answer(n));
                     }
                 }
                 None => return d,
@@ -199,17 +198,20 @@ fn nothing_is_written_before_every_answer_is_in() {
     let mut r = rig();
     r.merge("received", &sugg("s1", "karin", T0 - MIN, json!({})), Some("karin"));
     let before = r.raw();
-    // Without answers the core only asks.
-    let d = r.m.act(Card::Cooking, json!({ "suggestions": { "op": "received", "incoming": sugg("s2", "karin", T0, json!({})), "sender": "\"karin\"" } })).unwrap();
+    // A stamp in a form the core does not read itself: without answers the core only asks.
+    let late = sugg("s2", "karin", T0, json!({ "sentAt": RFC_T0 }));
+    let d = r.m.act(Card::Cooking, json!({ "suggestions": { "op": "received", "incoming": late, "sender": "\"karin\"" } })).unwrap();
     assert!(d.get("need").is_some());
     assert_eq!(r.raw(), before);
     // A wrong answer table entry for another question does not count as an answer.
     let d = r
         .m
-        .act(Card::Cooking, json!({ "suggestions": { "op": "received", "incoming": sugg("s2", "karin", T0, json!({})), "sender": "\"karin\"", "answers": { "[\"stampOk\",null]": true } } }))
+        .act(Card::Cooking, json!({ "suggestions": { "op": "received", "incoming": late, "sender": "\"karin\"", "answers": { "[\"dateParse\",null]": 0 } } }))
         .unwrap();
     assert!(d.get("need").is_some());
     assert_eq!(r.raw(), before);
+    // Answered, it is taken.
+    assert_eq!(r.merge("received", &late, Some("karin"))["ok"], true);
 }
 
 #[test]

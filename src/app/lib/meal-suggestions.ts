@@ -18,7 +18,9 @@
  * Sending (the outbox event, the recipients, the pending queue per line),
  * who may send, the id of a new suggestion, the events, the sync registration
  * and the time-block store stay here; the rules of other cards the merge
- * needs (account proof, area stamps) are answered here when the core asks.
+ * needs (account proof) and `Date.parse` of a stamp in a form the core does
+ * not read itself are answered here when the core asks; whether a stamp is
+ * acceptable or newer is the core's (`cards::circle::stamp`, 4928d).
  * Nothing here calls the core while modules load.
  */
 import { announceCirclePending, stampReceipt } from "@/app/lib/circle-receipts";
@@ -28,7 +30,6 @@ import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { localKey, localKeyFamily } from "@/app/lib/local-store";
 import { loadCircleQueue, writeCircleQueue, circleQueueRooms, moveLegacyCircleQueue } from "@/app/lib/circle-pot";
 import { cookingAct, cookingActAsking, cookingAsk } from "@/app/lib/core/cooking-core";
-import { isAcceptableAreaStamp, isAreaStampNewer } from "@/app/lib/area-stamp";
 import { definePot, registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
 import { loadTimeBlocks, persistTimeBlockList } from "@/app/lib/time-blocks-store";
@@ -89,11 +90,10 @@ function rid(): string {
   return `meals-${Array.from(r, (b) => b.toString(16).padStart(2, "0")).join("")}`;
 }
 
-/** The other cards' rules the core asks for while it merges (see suggestions.rs). */
-const RULES: Record<string, (...args: unknown[]) => boolean> = {
-  stampOk: (iso) => isAcceptableAreaStamp(iso),
-  stampNewer: (a, b) => isAreaStampNewer(a, b),
+/** What the core asks while it merges (see suggestions.rs): another card's rule, and the platform's `Date.parse`. */
+const RULES: Record<string, (...args: unknown[]) => boolean | number> = {
   accountProven: (a, b) => isSenderAccountProven(a as string, b as string),
+  dateParse: (s) => Date.parse(s as string),
 };
 
 /** The meals as they travel: named, with a time span; the rest is left out. */

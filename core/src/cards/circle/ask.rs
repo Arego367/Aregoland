@@ -20,7 +20,7 @@
 
 use serde_json::{json, Map, Value};
 
-use crate::jsv::jv::{lossy, Jv};
+use crate::jsv::jv::Jv;
 use crate::viewmodel::CoreError;
 
 /// Why a run stopped before its end.
@@ -295,39 +295,11 @@ impl Ask {
     }
 }
 
-/// `Date.parse` of the form `toISOString` writes (`YYYY-MM-DDTHH:mm:ss.sssZ`,
-/// years 0000–9999) — V8 takes day 29–31 of any month and counts on into the
-/// next one, as the day arithmetic here does. Anything else: `None` (asked).
-fn iso_ms(s: &[u16]) -> Option<f64> {
-    if s.len() != 24 {
-        return None;
-    }
-    let t = lossy(s);
-    let b = t.as_bytes();
-    if b.len() != 24 || b[4] != b'-' || b[7] != b'-' || b[10] != b'T' || b[13] != b':' || b[16] != b':' || b[19] != b'.' || b[23] != b'Z' {
-        return None;
-    }
-    let num = |from: usize, len: usize| -> Option<i64> {
-        let d = &b[from..from + len];
-        d.iter().all(u8::is_ascii_digit).then(|| d.iter().fold(0i64, |n, c| n * 10 + (c - b'0') as i64))
-    };
-    let (y, mo, d) = (num(0, 4)?, num(5, 2)?, num(8, 2)?);
-    let (h, mi, se, ms) = (num(11, 2)?, num(14, 2)?, num(17, 2)?, num(20, 3)?);
-    if !(1..=12).contains(&mo) || !(1..=31).contains(&d) || h > 23 || mi > 59 || se > 59 {
-        return None;
-    }
-    let days = days_from_civil(y, mo, d);
-    Some((days * 86_400_000 + h * 3_600_000 + mi * 60_000 + se * 1000 + ms) as f64)
-}
-
-fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let mp = (m + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
+/// `Date.parse` of the form `toISOString` writes — [`crate::js::iso_form_ms`]
+/// (moved there in 4928d: Kochen's shared meals read it too, and card 14 is
+/// built into the test module, card 11 is not).
+pub(crate) fn iso_ms(s: &[u16]) -> Option<f64> {
+    crate::js::iso_form_ms(s)
 }
 
 #[cfg(test)]

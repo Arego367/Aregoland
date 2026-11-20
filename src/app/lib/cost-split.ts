@@ -291,7 +291,7 @@ export function isCostItemCovered(kind: CostItemKind, item: { id?: unknown; upda
  *  - `malformed` — form or bounds broken (amount, participants, shares, stamp
  *    not a date). The same packet is refused the same way every time.
  *  - `future` — stamped more than `FUTURE_TOLERANCE_MS` ahead of this device's
- *    clock (`area-stamp.ts`). A later try can pass.
+ *    clock (the group areas' stamp rule, `cards::circle::stamp`). A later try can pass.
  *  - `unauthorized` — the sender may not make this change. Only the CREATOR of
  *    an expense changes or deletes it; a settlement is claimed and retracted
  *    only by the debtor (`fromDeviceId`), confirmed only by the creditor

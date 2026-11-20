@@ -21,14 +21,17 @@
 //! and the time-block store itself (Alltag's; the adapter persists the plan
 //! [`plan`] computes).
 //!
-//! **Other cards' rules are asked, not ported.** Whether two device ids are
-//! one account (`isSenderAccountProven`, card 4) and whether a stamp is
-//! acceptable or newer (`area-stamp.ts`, card 11 2950c) are the web's
-//! answers: an action that needs one answers `{need: [...]}` — each entry a
-//! `key`, the function `fn` (`accountProven`, `stampOk`, `stampNewer`) and its
-//! `args` as JSON text (`null` = `undefined`) — and the adapter asks again
-//! with `answers: {key: bool}`. The core asks exactly what the web code
-//! evaluated, so nothing is asked that the code would not have asked.
+//! **What the web answers.** Whether two device ids are one account
+//! (`isSenderAccountProven`, card 4's rule over the contact book) and what
+//! `Date.parse` makes of a stamp that is not in the form `toISOString`
+//! writes: an action that needs one answers `{need: [...]}` — each entry a
+//! `key`, the function `fn` (`accountProven`, `dateParse`) and its `args` as
+//! JSON text (`null` = `undefined`) — and the adapter asks again with
+//! `answers: {key: bool | number | null}`. The core asks exactly what the web
+//! code evaluated, so nothing is asked that the code would not have asked.
+//! Whether a stamp is acceptable or newer is the group areas' rule, read
+//! here from the core (`cards::circle::stamp`, 2950c; 4928d — until then the
+//! web answered it from `area-stamp.ts`).
 
 use serde_json::{json, Value};
 
@@ -46,6 +49,10 @@ const MEALS_MAX: usize = 12;
 const NAME_MAX: usize = 60;
 const ID_MAX: usize = 128;
 const BLOCK_PREFIX: &str = "shared-meal-";
+/// How far ahead a stamp may lie: the group areas' tolerance
+/// (`cards::circle::stamp::FUTURE_TOLERANCE_MS`, five minutes; a test
+/// there holds both equal).
+pub const STAMP_FUTURE_TOLERANCE_MS: f64 = 5.0 * 60.0 * 1000.0;
 
 #[derive(Debug, Clone)]
 pub enum SuggestionsAction {
@@ -56,7 +63,7 @@ pub enum SuggestionsAction {
     /// `incoming` as JSON text, `None` = `undefined`. Answers `{need}` or
     /// `{ok, event, placed}` — `placed`: the stored suggestion the web mirrors
     /// to my other devices after a received one.
-    Merge { received: bool, incoming: Option<String>, sender: Option<String>, answers: Vec<(String, bool)> },
+    Merge { received: bool, incoming: Option<String>, sender: Option<String>, answers: Vec<(String, Value)> },
     /// `decideMealSuggestion(id, decision)` after the web laid the blocks of a
     /// taken one: answers `{ok, record}`.
     Decide { id: Option<String>, decision: Option<String> },
@@ -92,19 +99,21 @@ impl From<CoreError> for Halt {
     }
 }
 
-/// The answers of the web's rules, and what is still missing.
+/// The answers of the web, and what is still missing.
 struct Oracle {
-    answers: Vec<(String, bool)>,
+    answers: Vec<(String, Value)>,
     need: Vec<Value>,
+    /// The clock the stamp rule reads (`Date.now()` of the web's call).
+    now: f64,
 }
 
 impl Oracle {
-    /// The answer of `f(args)`, or `None` (and it is asked for).
-    fn try_ask(&mut self, f: &str, args: &[Option<&Jv>]) -> Option<bool> {
+    /// The answer to `f(args)`, or `None` (and it is asked for).
+    fn answer(&mut self, f: &str, args: &[Option<&Jv>]) -> Option<Value> {
         let texts: Vec<Value> = args.iter().map(|a| jsx::text_or_null(*a)).collect();
         let key = Value::Array(std::iter::once(Value::String(f.into())).chain(texts.iter().cloned()).collect()).to_string();
         if let Some((_, v)) = self.answers.iter().find(|(k, _)| *k == key) {
-            return Some(*v);
+            return Some(v.clone());
         }
         if !self.need.iter().any(|n| n["key"] == key.as_str()) {
             self.need.push(json!({ "key": key, "fn": f, "args": texts }));
@@ -112,8 +121,43 @@ impl Oracle {
         None
     }
 
-    fn ask(&mut self, f: &str, args: &[Option<&Jv>]) -> Result<bool, Halt> {
-        self.try_ask(f, args).ok_or(Halt::Need)
+    /// A yes/no rule of the web, or `None` (asked for).
+    fn try_ask(&mut self, f: &str, args: &[Option<&Jv>]) -> Option<bool> {
+        self.answer(f, args).map(|v| v.as_bool().unwrap_or(false))
+    }
+
+    /// `Date.parse(s)`: the form the app writes read here, any other asked.
+    fn date_parse(&mut self, s: &[u16]) -> Result<Option<f64>, Halt> {
+        if let Some(ms) = crate::js::iso_form_ms(s) {
+            return Ok(Some(ms));
+        }
+        match self.answer("dateParse", &[Some(&Jv::Str(s.to_vec()))]) {
+            None => Err(Halt::Need),
+            Some(v) => Ok(v.as_f64()),
+        }
+    }
+
+    /// `isAcceptableAreaStamp(iso)` (`cards::circle::stamp::acceptable`):
+    /// a non-empty text whose date is valid and at most five minutes ahead.
+    fn stamp_ok(&mut self, v: Option<&Jv>) -> Result<bool, Halt> {
+        Ok(self.stamp_at(v)?.is_some())
+    }
+
+    /// `areaStampMs`'s reading: the stamp's time, `None` when it is no
+    /// acceptable stamp (which counts as the oldest, 0).
+    fn stamp_at(&mut self, v: Option<&Jv>) -> Result<Option<f64>, Halt> {
+        let Some(Jv::Str(s)) = v else { return Ok(None) };
+        if s.is_empty() {
+            return Ok(None);
+        }
+        let tol = STAMP_FUTURE_TOLERANCE_MS;
+        Ok(self.date_parse(s)?.filter(|ms| ms.is_finite() && *ms <= self.now + tol))
+    }
+
+    /// `isAreaStampNewer(a, b)`: `a` acceptable and strictly later than `b`.
+    fn stamp_newer(&mut self, a: Option<&Jv>, b: Option<&Jv>) -> Result<bool, Halt> {
+        let Some(at) = self.stamp_at(a)? else { return Ok(false) };
+        Ok(at > self.stamp_at(b)?.unwrap_or(0.0))
     }
 
     /// `sameAccount(a, b)`: both set and equal, or proven one account.
@@ -220,7 +264,7 @@ fn merge(cx: &Context, incoming: Option<&Jv>, sender: Option<&Jv>, o: &mut Oracl
     if !jsx::as_str(from).is_some_and(|t| !t.is_empty()) {
         return Ok(no);
     }
-    if !o.ask("stampOk", &[field("sentAt")])? {
+    if !o.stamp_ok(field("sentAt"))? {
         return Ok(no);
     }
     let from_sender = sender.is_some();
@@ -237,7 +281,7 @@ fn merge(cx: &Context, incoming: Option<&Jv>, sender: Option<&Jv>, o: &mut Oracl
             return Ok(yes);
         }
         let local = all[idx].clone();
-        if !jsx::truthy(field("decision")) || !o.ask("stampNewer", &[field("decidedAt"), jsx::get(Some(&local), "decidedAt")])? {
+        if !jsx::truthy(field("decision")) || !o.stamp_newer(field("decidedAt"), jsx::get(Some(&local), "decidedAt"))? {
             return Ok(yes);
         }
         let mut next = Lit::new();
@@ -259,7 +303,7 @@ fn merge(cx: &Context, incoming: Option<&Jv>, sender: Option<&Jv>, o: &mut Oracl
     }
     clean.set("meals", Some(Jv::Arr(meals))).set("sentAt", sent_at.clone());
     let decision = field("decision");
-    if !from_sender && decision.is_some_and(|d| d.is_str("taken") || d.is_str("left")) && o.ask("stampOk", &[field("decidedAt")])? {
+    if !from_sender && decision.is_some_and(|d| d.is_str("taken") || d.is_str("left")) && o.stamp_ok(field("decidedAt"))? {
         clean.set("decision", decision.cloned()).set("decidedAt", field("decidedAt").cloned());
     }
     // `sameAccount(s.fromDeviceId, clean.fromDeviceId)` is the first test of
@@ -350,7 +394,7 @@ pub fn act(cx: &Context, a: SuggestionsAction) -> Result<Value, CoreError> {
             if received && !jsx::truthy(sender.as_ref()) {
                 return Ok(json!({ "ok": false, "event": false, "placed": null }));
             }
-            let mut o = Oracle { answers, need: Vec::new() };
+            let mut o = Oracle { answers, need: Vec::new(), now: cx.clock.now() as f64 };
             let merged = match merge(cx, incoming.as_ref(), if received { sender.as_ref() } else { None }, &mut o) {
                 Ok(m) => m,
                 Err(Halt::Need) => return Ok(json!({ "need": o.need })),
