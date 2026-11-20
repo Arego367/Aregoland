@@ -30,7 +30,9 @@ devices: iphone (the iPhone SE 3 at the Mac), mac (the Mac itself), galaxy
                                     and end themselves after 3 / 10 idle minutes)
 
 The Mac (4238e): a tap is a mouse click; a page's buttons are found by their
-text (XCUITest's `title`); a labelled target outside the window is scrolled
+text (XCUITest's `title`); a labelled tap presses near the element's top (at
+most 20 pt down, its frame clipped to the window — 5112j: a row's frame came
+four rows too tall and its centre ticked another row); a labelled target outside the window is scrolled
 into it first, and `swipe up|down` is the wheel (5112): at 70 % of the
 window's height (a sheet's list, not its header), at that element
 (`swipe up <label>`) or at that point (`swipe up|down <x> <y>`), always kept
