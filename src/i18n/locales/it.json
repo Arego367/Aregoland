@@ -2307,6 +2307,7 @@
     "yourCloud": "I tuoi documenti",
     "emptyHint": "Presto arriveranno qui tutti i tuoi file — foto, video, contratti, documenti. Per ogni cartella scegli tu dove si trovano: sul tuo PC, presso il tuo provider cloud oppure sul tuo server. Aregoland ti collega solo al tuo archivio e non ne vende uno proprio.",
     "noProviderYet": "Questa cartella non ha ancora un archivio. Nella Nuvola, sulla cartella, apri il menu con i tre punti e scegli «Gestisci provider» — lì colleghi prima il tuo archivio personale (PC, cloud personale o server proprio). Dopodiché puoi caricare file.",
+    "newEntry": "Nuovo",
     "newFolder": "Nuova cartella",
     "nest": {
       "title": "Dispositivi",

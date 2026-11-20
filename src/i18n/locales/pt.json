@@ -2307,6 +2307,7 @@
     "yourCloud": "Os seus documentos",
     "emptyHint": "Aqui vão aparecer em breve todos os teus ficheiros — fotos, vídeos, contratos, documentos. Por pasta, escolhes onde ficam: no teu PC, no teu fornecedor de cloud próprio ou no teu próprio servidor. O Aregoland só te liga ao teu armazenamento — não vende nenhum.",
     "noProviderYet": "Esta pasta ainda não tem armazenamento. Na Nuvem, abre o menu de três pontos na pasta e escolhe «Gerir fornecedores» — aí ligas primeiro o teu próprio armazenamento (PC, nuvem própria ou servidor próprio). Depois podes carregar ficheiros.",
+    "newEntry": "Novo",
     "newFolder": "Nova pasta",
     "nest": {
       "title": "Dispositivos",

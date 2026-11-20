@@ -2423,6 +2423,7 @@
     "yourCloud": "Your Documents",
     "emptyHint": "All your files will land here soon — photos, videos, contracts, records. For each folder you choose yourself where they live: on your PC, with your own cloud provider or on your own server. Aregoland only connects you to your storage and sells none of its own.",
     "noProviderYet": "This folder doesn't have any storage yet. In the Cloud, open the three-dots menu on the folder and choose „Manage providers“ — there you first connect your own storage (a PC, your own cloud or your own server). After that you can upload files.",
+    "newEntry": "New",
     "newFolder": "New folder",
     "nest": {
       "title": "Devices",

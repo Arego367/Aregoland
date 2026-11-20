@@ -60,10 +60,9 @@ export function noteNestAnswer(url: string, now: number = Date.now(), route?: Ne
   const routeChanged = route !== undefined && lastRoute.get(origin) !== route;
   if (route) lastRoute.set(origin, route);
   const nestId = resolver?.(origin) ?? null;
-  if (!nestId) {
-    if (routeChanged) announce(undefined);
-    return;
-  }
+  // No device id behind it: the way is kept, but nothing is announced (the
+  // event names a Nest; the page reads the way again every 30 s anyway).
+  if (!nestId) return;
   const before = answeredAt.get(nestId);
   answeredAt.set(nestId, now);
   markDeviceSeen(nestId, new Date(now).toISOString());
@@ -71,7 +70,7 @@ export function noteNestAnswer(url: string, now: number = Date.now(), route?: Ne
   if (!wasRunning || routeChanged) announce(nestId);
 }
 
-function announce(nestId: string | undefined): void {
+function announce(nestId: string): void {
   if (typeof window !== "undefined" && typeof window.dispatchEvent === "function" && typeof CustomEvent === "function") {
     window.dispatchEvent(new CustomEvent(NEST_SEEN_EVENT, { detail: { nestId } }));
   }

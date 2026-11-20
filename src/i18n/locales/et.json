@@ -2306,6 +2306,7 @@
     "yourCloud": "Sinu dokumendid",
     "emptyHint": "Siit leiad peagi kõik oma olulised failid, lepingud ja dokumendid ühest kohast.",
     "noProviderYet": "Sellel kaustal pole veel salvestusruumi. Ava pilves kausta juures kolme punkti menüü ja vali „Halda teenusepakkujaid” — seal ühendad kõigepealt oma salvestusruumi (arvuti, oma pilv või oma server). Seejärel saad faile üles laadida.",
+    "newEntry": "Loo",
     "newFolder": "Uus kaust",
     "nest": {
       "title": "Seadmed",

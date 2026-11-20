@@ -2772,6 +2772,7 @@
     "yourCloud": "Documentele tale",
     "emptyHint": "Aici vor ajunge în curând toate fișierele tale — fotografii, video, contracte, acte. Pentru fiecare dosar alegi tu unde sunt păstrate: pe PC-ul tău, la furnizorul tău de cloud sau pe propriul tău server. Aregoland te conectează doar cu spațiul tău de stocare și nu vinde el însuși stocare.",
     "noProviderYet": "Acest dosar nu are încă spațiu de stocare. Deschide în Nor, la dosar, meniul cu cele trei puncte și alege «Administrează furnizorii» — acolo îți conectezi mai întâi propriul spațiu de stocare (PC, propriul nor sau propriul server). După aceea poți încărca fișiere.",
+    "newEntry": "Nou",
     "newFolder": "Dosar nou",
     "nest": {
       "title": "Dispozitive",

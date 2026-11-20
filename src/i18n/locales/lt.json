@@ -2305,6 +2305,7 @@
     "yourCloud": "Jūsų dokumentai",
     "emptyHint": "Netrukus čia rasite visus svarbius failus, sutartis ir dokumentus vienoje vietoje.",
     "noProviderYet": "Šis aplankas dar neturi saugyklos. Debesyje prie aplanko atidarykite meniu su trimis taškais ir pasirinkite „Tvarkyti teikėjus“ — ten pirmiausia prijunkite savo saugyklą (kompiuterį, savo debesį arba savo serverį). Po to galėsite įkelti failus.",
+    "newEntry": "Sukurti",
     "newFolder": "Naujas aplankas",
     "nest": {
       "title": "Įrenginiai",

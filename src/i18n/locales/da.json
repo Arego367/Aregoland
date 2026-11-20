@@ -2304,6 +2304,7 @@
     "yourCloud": "Dine dokumenter",
     "emptyHint": "Her finder du snart alle dine vigtige filer, kontrakter og dokumenter samlet ét sted.",
     "noProviderYet": "Denne mappe har endnu ikke noget lager. Åbn menuen med de tre prikker ved mappen i skyen, og vælg «Administrer udbydere» — der tilslutter du først dit eget lager (pc, egen sky eller egen server). Bagefter kan du uploade filer.",
+    "newEntry": "Ny",
     "newFolder": "Ny mappe",
     "nest": {
       "title": "Enheder",

@@ -2304,6 +2304,7 @@
     "yourCloud": "Tvé dokumenty",
     "emptyHint": "Zde brzy najdeš všechny své důležité soubory, smlouvy a podklady na jednom místě.",
     "noProviderYet": "Tato složka zatím nemá žádné úložiště. V cloudu otevři u složky nabídku se třemi tečkami a vyber «Spravovat poskytovatele» — tam nejprve připojíš vlastní úložiště (PC, vlastní cloud nebo vlastní server). Poté můžeš nahrávat soubory.",
+    "newEntry": "Nový",
     "newFolder": "Nová složka",
     "nest": {
       "title": "Zařízení",

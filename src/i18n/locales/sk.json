@@ -2304,6 +2304,7 @@
     "yourCloud": "Tvoje dokumenty",
     "emptyHint": "Tu čoskoro nájdeš všetky svoje dôležité súbory, zmluvy a dokumenty na jednom mieste.",
     "noProviderYet": "Tento priečinok ešte nemá úložisko. V cloude otvor pri priečinku ponuku s tromi bodkami a vyber «Spravovať poskytovateľov» — tam si najprv pripojíš vlastné úložisko (PC, vlastný cloud alebo vlastný server). Potom môžeš nahrávať súbory.",
+    "newEntry": "Nový",
     "newFolder": "Nový priečinok",
     "nest": {
       "title": "Zariadenia",

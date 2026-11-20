@@ -2307,6 +2307,7 @@
     "yourCloud": "Is-Sħaba Tiegħek",
     "emptyHint": "Dalwaqt hawn jaslu l-fajls kollha tiegħek — ritratti, vidjos, kuntratti, inkartamenti. Għal kull kartella tagħżel int fejn jinżammu: fuq il-PC tiegħek, għand il-fornitur tas-sħaba tiegħek stess jew fuq server tiegħek stess. Aregoland jqabbdek biss mal-ħażna tiegħek u hu stess ma jbigħ l-ebda ħażna.",
     "noProviderYet": "Din il-kartella għadha m’għandhiex ħażna. Fis-sħaba, iftaħ il-menu bit-tliet tikek fuq il-kartella u agħżel “Amministra l-fornituri” — hemmhekk l-ewwel tqabbad il-ħażna tiegħek stess (PC, sħaba tiegħek jew server tiegħek). Wara tkun tista’ ttella’ l-fajls.",
+    "newEntry": "Ġdid",
     "newFolder": "Kartella ġdida",
     "nest": {
       "title": "Apparati",
