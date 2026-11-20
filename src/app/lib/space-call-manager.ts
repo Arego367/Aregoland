@@ -288,6 +288,11 @@ interface MeshPeer {
   plainFrames: boolean;
 }
 
+/** 5133: how long, after a description of a mesh line was applied, its receivers are looked at for a track no `ontrack` announced. */
+const UNANNOUNCED_TRACK_WATCH_MS = 15_000;
+/** 5133: how often within that time. */
+const UNANNOUNCED_TRACK_LOOK_MS = 1_000;
+
 // ── Manager ─────────────────────────────────────────────────────────────────
 
 export class SpaceCallManager {
@@ -1309,6 +1314,7 @@ export class SpaceCallManager {
         return;
       }
       this.wsSend(houseSdpFrame(this.spaceId, fromId, 'answer', sealedSdp));
+      this.adoptUnannouncedTracks(meshPeer);
 
       this.emitParticipants();
     } else if (sdpType === 'answer') {
@@ -1318,6 +1324,7 @@ export class SpaceCallManager {
       if (peerPlain) this.dropFrameLayer(peer);
 
       await peer.pc.setRemoteDescription({ type: 'answer', sdp });
+      this.adoptUnannouncedTracks(peer);
 
       // Gepufferte ICE Candidates
       for (const candidate of peer.pendingIce) {
@@ -1357,6 +1364,7 @@ export class SpaceCallManager {
     }
     this.wsSend(houseSdpFrame(this.spaceId, peer.deviceId, 'answer', sealedSdp));
     this.pruneEndedRemoteScreen(peer);
+    this.adoptUnannouncedTracks(peer);
     if (rolledBack) await this.sendMeshOffer(peer);
   }
 
@@ -1424,49 +1432,93 @@ export class SpaceCallManager {
     }
   }
 
+  /**
+   * A remote track of a mesh peer goes into its stream (or is its screen) —
+   * from `ontrack`, and (5133) from `adoptUnannouncedTracks` where the engine
+   * never raised `ontrack` for it.
+   */
+  private takeRemoteTrack(meshPeer: MeshPeer, track: MediaStreamTrack, receiver: RTCRtpReceiver, streams: readonly MediaStream[]): void {
+    const { deviceId } = meshPeer;
+
+    // 4893: a track that comes again (its line sends again after camera off)
+    // is the one we hold — no second worker, no second place.
+    if (meshPeer.remoteStream.getTracks().includes(track)) {
+      meshPeer.remoteStream = new MediaStream(meshPeer.remoteStream.getTracks());
+      this.emitParticipants();
+      return;
+    }
+
+    // Decrypt-Worker fuer diesen Receiver setzen (RTCRtpReceiver existiert
+    // erst nach SDP-Aushandlung — daher hier statt in setupInsertableStreams).
+    if (!receiver.transform) void this.attachDecryptWorker(meshPeer, receiver);
+
+    // 4893: the peer's own stream (its microphone's) carries its camera; a
+    // video track of another stream is a screen share. Where the stream is
+    // not known yet: the old rule — a second video track is the screen.
+    if (track.kind === 'audio' && streams[0]) meshPeer.mainStreamId = streams[0].id;
+    const existingVideoTracks = meshPeer.remoteStream.getVideoTracks();
+    const screen = track.kind === 'video' && (meshPeer.mainStreamId && streams[0]
+      ? streams[0].id !== meshPeer.mainStreamId
+      : existingVideoTracks.length > 0);
+    if (screen) {
+      const screenStream = new MediaStream([track]);
+      this.remoteScreenStreams.set(deviceId, screenStream);
+      track.onended = () => {
+        this.remoteScreenStreams.delete(deviceId);
+        this.emitParticipants();
+      };
+      this.emitParticipants();
+      return;
+    }
+
+    // 4893: the stream of the moment — the first one is replaced on every new track.
+    meshPeer.remoteStream.addTrack(track);
+    // Neuen Stream erzeugen damit React re-rendert
+    meshPeer.remoteStream = new MediaStream(meshPeer.remoteStream.getTracks());
+    this.emitParticipants();
+  }
+
+  /**
+   * 5133: WebKitGTK (the Linux app, GStreamer backend) raises no `ontrack` on
+   * the side that ANSWERS — its receiving transceiver appears only after the
+   * answer, beside a muted one, and no event names it (measured with the build
+   * probe on the Linux app's WebKit: no `ontrack` either way round, the
+   * unmuted receiver's track carries the sound). Every other engine announced
+   * such a track already. So after each description of a line has been
+   * applied, the peer's receivers are looked at for a while: a live, unmuted
+   * track the call does not hold yet is taken as if `ontrack` had brought it.
+   * A muted one is left: that is a line nothing arrives on (a camera that is off).
+   */
+  private adoptUnannouncedTracks(meshPeer: MeshPeer): void {
+    const until = Date.now() + UNANNOUNCED_TRACK_WATCH_MS;
+    const look = () => {
+      if (this.meshPeers.get(meshPeer.deviceId) !== meshPeer || meshPeer.pc.signalingState === 'closed') return;
+      const known = new Set([
+        ...meshPeer.remoteStream.getTracks(),
+        ...(this.remoteScreenStreams.get(meshPeer.deviceId)?.getTracks() ?? []),
+      ]);
+      for (const transceiver of meshPeer.pc.getTransceivers()) {
+        const dir = transceiver.currentDirection;
+        if (dir !== 'sendrecv' && dir !== 'recvonly') continue;
+        const { receiver } = transceiver;
+        const track = receiver.track;
+        if (!track || track.readyState !== 'live' || track.muted || known.has(track)) continue;
+        logCallDiag('Haus-Anruf Spur ohne Meldung', `von=${meshPeer.deviceId.slice(0, 12)}… art=${track.kind}`);
+        this.takeRemoteTrack(meshPeer, track, receiver, []);
+        known.add(track);
+      }
+      if (Date.now() < until) setTimeout(look, UNANNOUNCED_TRACK_LOOK_MS);
+    };
+    setTimeout(look, UNANNOUNCED_TRACK_LOOK_MS);
+  }
+
   private setupMeshPcCallbacks(meshPeer: MeshPeer) {
     const { pc, remoteStream, deviceId } = meshPeer;
 
     pc.ontrack = ({ track, receiver, streams }) => {
       console.log(`[SpaceCallManager] Mesh ontrack von ${deviceId}:`, track.kind, track.label);
       logCallDiag('Haus-Anruf Spur da', `von=${deviceId.slice(0, 12)}… art=${track.kind}`);
-
-      // 4893: a track that comes again (its line sends again after camera off)
-      // is the one we hold — no second worker, no second place.
-      if (meshPeer.remoteStream.getTracks().includes(track)) {
-        meshPeer.remoteStream = new MediaStream(meshPeer.remoteStream.getTracks());
-        this.emitParticipants();
-        return;
-      }
-
-      // Decrypt-Worker fuer diesen Receiver setzen (RTCRtpReceiver existiert
-      // erst nach SDP-Aushandlung — daher hier statt in setupInsertableStreams).
-      if (!receiver.transform) void this.attachDecryptWorker(meshPeer, receiver);
-
-      // 4893: the peer's own stream (its microphone's) carries its camera; a
-      // video track of another stream is a screen share. Where the stream is
-      // not known yet: the old rule — a second video track is the screen.
-      if (track.kind === 'audio' && streams[0]) meshPeer.mainStreamId = streams[0].id;
-      const existingVideoTracks = meshPeer.remoteStream.getVideoTracks();
-      const screen = track.kind === 'video' && (meshPeer.mainStreamId && streams[0]
-        ? streams[0].id !== meshPeer.mainStreamId
-        : existingVideoTracks.length > 0);
-      if (screen) {
-        const screenStream = new MediaStream([track]);
-        this.remoteScreenStreams.set(deviceId, screenStream);
-        track.onended = () => {
-          this.remoteScreenStreams.delete(deviceId);
-          this.emitParticipants();
-        };
-        this.emitParticipants();
-        return;
-      }
-
-      // 4893: the stream of the moment — the first one is replaced on every new track.
-      meshPeer.remoteStream.addTrack(track);
-      // Neuen Stream erzeugen damit React re-rendert
-      meshPeer.remoteStream = new MediaStream(meshPeer.remoteStream.getTracks());
-      this.emitParticipants();
+      this.takeRemoteTrack(meshPeer, track, receiver, streams);
     };
 
     pc.onicecandidate = ({ candidate }) => {

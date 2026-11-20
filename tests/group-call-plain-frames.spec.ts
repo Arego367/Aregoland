@@ -26,6 +26,9 @@ import {
  * either side and none on B, and sound flows both ways (decoded audio energy
  * on both, hardly any concealed samples).
  * Before 5133 A encrypted toward B and dropped B's plain frames: no sound.
+ * Second test (5133, the answering side): WebKitGTK raises no `ontrack` there;
+ * both contexts ignore `ontrack` and must still hear each other — the call
+ * takes the receivers' tracks itself (`adoptUnannouncedTracks`).
  * Counter-check: tests/mutants/tests/group-call-plain-frames.spec.ts.patch.
  */
 
@@ -118,12 +121,19 @@ async function setupParticipant(
   ownKey: number[],
   peerKey: number[],
   userAgent?: string,
+  noOntrack = false,
 ): Promise<{ ctx: BrowserContext; page: Page }> {
   const deviceId = wer.id;
   const ctx = await browser.newContext({ permissions: ['camera', 'microphone'], ignoreHTTPSErrors: true, ...(userAgent ? { userAgent } : {}) });
   // Card 0.31: eigener Kontext = eigener Speicher, und der ist leer — ohne
   // gemerkte Sprach-Wahl käme beim Start die Sprachwahl statt der App.
   await ctx.addInitScript(() => localStorage.setItem('aregoland_language', 'de'));
+  // 5133: as WebKitGTK on the answering side — `ontrack` is never raised.
+  if (noOntrack) {
+    await ctx.addInitScript(() => {
+      Object.defineProperty(RTCPeerConnection.prototype, 'ontrack', { configurable: true, get: () => null, set: () => {} });
+    });
+  }
 
   await ctx.addInitScript((wsBase) => {
     const Orig = window.WebSocket;
@@ -330,6 +340,31 @@ test.describe('Gruppen-Anruf mit der Linux-App: ohne Frame-Schicht (5133)', () =
         expect(wire.some((f) => f.includes('x-arego-frames')), 'Markierung nie im Klartext').toBe(false);
         expect(wire.some((f) => { try { const m = JSON.parse(f); return m.type === 'space_call_sdp' && typeof m.sdp === 'string'; } catch { return false; } }), 'kein Klartext-SDP').toBe(false);
       }
+    } finally {
+      await a.ctx.close();
+      await b.ctx.close();
+    }
+  });
+
+  test('Ohne ontrack (wie WebKitGTK als Antwortender): der Anruf nimmt die Spuren selbst, Ton in beide Richtungen', async ({ browser }) => {
+    const spaceId = SPACE_ID;
+    const KEY_A = Array.from({ length: 32 }, (_, i) => (i * 5 + 3) & 0xff);
+    const KEY_B = Array.from({ length: 32 }, (_, i) => (i * 11 + 7) & 0xff);
+    const a = await setupParticipant(browser, identA, spaceId, KEY_A, KEY_B, undefined, true);
+    const b = await setupParticipant(browser, identB, spaceId, KEY_B, KEY_A, LINUX_WEBKIT_UA, true);
+    try {
+      expect(await waitPeerStream(a.page, 45_000), 'A hat Bs Spur ohne ontrack').toBe(true);
+      expect(await waitPeerStream(b.page, 45_000), 'B hat As Spur ohne ontrack').toBe(true);
+      let la = await peerLook(a.page), lb = await peerLook(b.page);
+      const end = Date.now() + 30_000;
+      while (Date.now() < end && !((la?.energy ?? 0) > 0.01 && (lb?.energy ?? 0) > 0.01)) {
+        await sleep(500);
+        la = await peerLook(a.page); lb = await peerLook(b.page);
+      }
+      expect(la!.energy, 'A hört B').toBeGreaterThan(0.01);
+      expect(lb!.energy, 'B hört A').toBeGreaterThan(0.01);
+      expect(la!.concealed / Math.max(1, la!.samples), 'A: kaum verdeckte Samples').toBeLessThan(0.2);
+      expect(lb!.concealed / Math.max(1, lb!.samples), 'B: kaum verdeckte Samples').toBeLessThan(0.2);
     } finally {
       await a.ctx.close();
       await b.ctx.close();
