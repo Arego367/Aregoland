@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-call-manager.ts
++++ b/src/app/lib/space-call-manager.ts
+@@ -468,7 +468,7 @@
+    * device's frame transforms do nothing (`frame-e2ee.ts`).
+    */
+   private sealSdp(sdp: string): Promise<SealedHouseSignal | null> {
+-    return this.sealOutgoing(this.ownFramesWork ? sdp : markPlainFrames(sdp));
++    return this.sealOutgoing(sdp);
+   }
+ 
+   private async sealOutgoing(plaintext: string): Promise<SealedHouseSignal | null> {

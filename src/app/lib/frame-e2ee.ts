@@ -1,0 +1,73 @@
+/**
+ * 5133 — group calls with a device whose frame transforms do nothing.
+ *
+ * THE FAULT. The mesh of a group call encrypts every media frame once more
+ * (`e2ee-worker.ts` behind `RTCRtpScriptTransform`, card 6.24). WebKit on
+ * Linux — WebKitGTK, which the Linux app carries (`desktop/linux-webkit/`),
+ * and WPE — has that API, but with its GStreamer backend both sides are stubs
+ * (WebKitGTK 2.52.6, `GStreamerRtpSenderTransformBackend` /
+ * `GStreamerRtpReceiverTransformBackend`: `notImplemented()`): the worker never
+ * sees a frame. Such a device sent its voice unencrypted at the frame level,
+ * every partner's decrypt worker threw it away (AES-GCM check failed), and what
+ * it got it played still encrypted: nobody heard the Linux app, and it heard
+ * nobody (5133: kind2 in calls.group-accept).
+ *
+ * THE WAY OUT. Such a device says so in each SDP it sends (`PLAIN_FRAMES_LINE`,
+ * a session line), and for the pair with it both sides leave the frame layer
+ * off — in both directions. What stays is the mesh line itself: DTLS-SRTP
+ * straight between the two devices, a TURN relay carries it without the key,
+ * and the DTLS fingerprints travel in the SDP, which is sealed with the call's
+ * sender keys (448bs) — the server can neither read nor swap them, nor add or
+ * take this mark. Pairs of two devices with working transforms stay as they are.
+ *
+ * The mark is taken off again before an SDP reaches the browser.
+ */
+
+/** The session-level line a device without working frame transforms adds. */
+export const PLAIN_FRAMES_LINE = 'a=x-arego-frames:plain';
+
+/**
+ * Do frame transforms really reach the frames here? No where the API is
+ * missing, and no on WebKit on Linux (GStreamer backend, see above). Chrome,
+ * Edge and Firefox on Linux have working transforms (Firefox is no WebKit);
+ * Android says „Linux" too and is never WebKit-on-Linux.
+ */
+export function frameTransformsWork(userAgent: string, hasScriptTransform: boolean): boolean {
+  if (!hasScriptTransform) return false;
+  const ua = String(userAgent || '');
+  const linuxWebKit = /X11|Linux/i.test(ua)
+    && /AppleWebKit/i.test(ua)
+    && !/Android|Chrome|Chromium|CriOS|Edg|OPR/i.test(ua);
+  return !linuxWebKit;
+}
+
+/** This device's answer to `frameTransformsWork`. */
+export function ownFrameTransformsWork(): boolean {
+  return frameTransformsWork(
+    typeof navigator !== 'undefined' ? String(navigator.userAgent || '') : '',
+    typeof RTCRtpScriptTransform !== 'undefined',
+  );
+}
+
+/** Add the mark to an SDP (once, at the end of its session part). */
+export function markPlainFrames(sdp: string): string {
+  if (hasPlainFramesMark(sdp)) return sdp;
+  const eol = sdp.includes('\r\n') ? '\r\n' : '\n';
+  const nl = sdp.indexOf('\nm=');
+  const at = sdp.startsWith('m=') ? 0 : nl < 0 ? -1 : nl + 1;
+  if (at < 0) return `${sdp}${sdp === '' || sdp.endsWith('\n') ? '' : eol}${PLAIN_FRAMES_LINE}${eol}`;
+  return `${sdp.slice(0, at)}${PLAIN_FRAMES_LINE}${eol}${sdp.slice(at)}`;
+}
+
+/** Does an SDP carry the mark? Only a whole line counts. */
+export function hasPlainFramesMark(sdp: string): boolean {
+  return String(sdp || '').split(/\r?\n/).some((l) => l.trim() === PLAIN_FRAMES_LINE);
+}
+
+/** The SDP without the mark — what the browser gets. */
+export function stripPlainFramesMark(sdp: string): string {
+  return String(sdp || '')
+    .split(/(?<=\n)/)
+    .filter((l) => l.replace(/\r?\n$/, '').trim() !== PLAIN_FRAMES_LINE)
+    .join('');
+}

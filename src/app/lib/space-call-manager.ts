@@ -44,6 +44,7 @@ import {
   sealHouseSignal,
   type SealedHouseSignal,
 } from '@/app/lib/p2p-signal';
+import { hasPlainFramesMark, markPlainFrames, ownFrameTransformsWork, stripPlainFramesMark } from './frame-e2ee';
 import {
   SpaceCallMachine,
   type CallMediaType,
@@ -279,6 +280,12 @@ interface MeshPeer {
   decryptWorkers: Worker[];
   /** 4893: the id of the peer's own stream (its microphone's) — its camera comes on it, a screen share on another. */
   mainStreamId?: string;
+  /**
+   * 5133: this pair runs without the frame layer — one of the two (this device
+   * or the peer, whose sealed SDP says so) has frame transforms that never see
+   * a frame (WebKit on Linux, `frame-e2ee.ts`). DTLS-SRTP between the two stays.
+   */
+  plainFrames: boolean;
 }
 
 // ── Manager ─────────────────────────────────────────────────────────────────
@@ -286,6 +293,8 @@ interface MeshPeer {
 export class SpaceCallManager {
   /** N2 (3851k): every decision — state, roster, moderators, guests, mesh/SFU, reconnect — is the machine's. */
   private machine = new SpaceCallMachine();
+  /** 5133: do this device's frame transforms reach the frames (`frame-e2ee.ts`)? */
+  private readonly ownFramesWork = ownFrameTransformsWork();
   /**
    * Gruppen-Call (11.12): Beitritts-Allowlist (reine Geräte-Ids), die JEDER
    * Teilnehmer beim join mitschickt. Der Server nimmt sie nur beim ERSTEN
@@ -454,6 +463,14 @@ export class SpaceCallManager {
    *                        Praktisch tot: `buildCallE2EE` erzeugt den eigenen
    *                        Key synchron vor dem Join (getOrCreateOwnSenderKey).
    */
+  /**
+   * 5133: an SDP of ours, sealed — with the mark „no frame layer" where this
+   * device's frame transforms do nothing (`frame-e2ee.ts`).
+   */
+  private sealSdp(sdp: string): Promise<SealedHouseSignal | null> {
+    return this.sealOutgoing(this.ownFramesWork ? sdp : markPlainFrames(sdp));
+  }
+
   private async sealOutgoing(plaintext: string): Promise<SealedHouseSignal | null> {
     if (!this.e2ee) return null;
     const ownKey = await this.e2ee.loadOwnKey().catch(() => null);
@@ -1125,6 +1142,7 @@ export class SpaceCallManager {
       pendingIce: this.takeEarlyIce(peerId),
       encryptWorkers: [],
       decryptWorkers: [],
+      plainFrames: !this.ownFramesWork,
     };
     this.meshPeers.set(peerId, meshPeer);
 
@@ -1148,7 +1166,7 @@ export class SpaceCallManager {
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
 
-    const sealedSdp = await this.sealOutgoing(offer.sdp ?? '');
+    const sealedSdp = await this.sealSdp(offer.sdp ?? '');
     if (!sealedSdp) {
       // Halb aufgebauten Peer entfernen — ein haengender Eintrag wuerde den
       // Neuaufbau blockieren (handleJoined ueberspringt vorhandene meshPeers).
@@ -1172,7 +1190,10 @@ export class SpaceCallManager {
     const resolved = await this.resolveIncoming(fromId, read.sealed);
     if (resolved === 'buffer') { this.bufferSealedSignal(msg); return; }
     if (!resolved) return;
-    const sdp = resolved.text;
+    // 5133: the peer's frame transforms do nothing — this pair runs without
+    // the frame layer. The mark comes inside the sealed SDP; the browser never sees it.
+    const peerPlain = hasPlainFramesMark(resolved.text);
+    const sdp = peerPlain ? stripPlainFramesMark(resolved.text) : resolved.text;
 
     if (sdpType === 'offer') {
       // 529: Im stabilen SFU-Modus entstehen ohnehin keine Offers (handleJoined/
@@ -1190,6 +1211,7 @@ export class SpaceCallManager {
       const existing = this.meshPeers.get(fromId);
       const plan = sdpOfferPlan(existing ? { signalingState: existing.pc.signalingState, hasRemote: !!existing.pc.remoteDescription } : null);
       if (existing && plan === 'renegotiate') {
+        if (peerPlain) this.dropFrameLayer(existing);
         try {
           await this.answerRenegotiation(existing, sdp);
           return;
@@ -1224,6 +1246,7 @@ export class SpaceCallManager {
         pendingIce: this.takeEarlyIce(fromId),
         encryptWorkers: [],
         decryptWorkers: [],
+        plainFrames: !this.ownFramesWork || peerPlain,
       };
       this.meshPeers.set(fromId, meshPeer);
       this.setupMeshPcCallbacks(meshPeer);
@@ -1248,7 +1271,7 @@ export class SpaceCallManager {
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
 
-      const sealedSdp = await this.sealOutgoing(answer.sdp ?? '');
+      const sealedSdp = await this.sealSdp(answer.sdp ?? '');
       if (!sealedSdp) {
         console.warn('[SpaceCallManager] Answer nicht gesendet — Call-Sender-Key fehlt (fail-closed)');
         this.terminatePeerWorkers(meshPeer);
@@ -1263,6 +1286,7 @@ export class SpaceCallManager {
       const peer = this.meshPeers.get(fromId);
       // An answer only fits an offer of ours that is still open.
       if (!peer || sdpAnswerPlan({ signalingState: peer.pc.signalingState }) !== 'apply') return;
+      if (peerPlain) this.dropFrameLayer(peer);
 
       await peer.pc.setRemoteDescription({ type: 'answer', sdp });
 
@@ -1297,7 +1321,7 @@ export class SpaceCallManager {
     peer.pendingIce = [];
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
-    const sealedSdp = await this.sealOutgoing(answer.sdp ?? '');
+    const sealedSdp = await this.sealSdp(answer.sdp ?? '');
     if (!sealedSdp) {
       console.warn('[SpaceCallManager] Renegotiation-Answer nicht gesendet — Call-Sender-Key fehlt (fail-closed)');
       return;
@@ -1331,7 +1355,7 @@ export class SpaceCallManager {
     if (peer.pc.signalingState === 'closed') return;
     const offer = await peer.pc.createOffer();
     await peer.pc.setLocalDescription(offer);
-    const sealedSdp = await this.sealOutgoing(offer.sdp ?? '');
+    const sealedSdp = await this.sealSdp(offer.sdp ?? '');
     if (!sealedSdp) {
       console.warn('[SpaceCallManager] Renegotiation-Offer nicht gesendet — Call-Sender-Key fehlt (fail-closed)');
       return;
@@ -1501,6 +1525,7 @@ export class SpaceCallManager {
    */
   private attachEncryptWorker(meshPeer: MeshPeer, sender: RTCRtpSender, ownKey: Uint8Array | null) {
     if (typeof RTCRtpScriptTransform === 'undefined') return;
+    if (meshPeer.plainFrames) return; // 5133: this pair runs without the frame layer
     // Ohne E2EE-Hooks keinen Worker anhaengen: der Worker ist fail-closed
     // (droppt ohne Key) und wuerde sonst jeden Nicht-E2EE-Call stummschalten.
     if (!this.e2ee) return;
@@ -1522,6 +1547,7 @@ export class SpaceCallManager {
   private async attachDecryptWorker(meshPeer: MeshPeer, receiver: RTCRtpReceiver) {
     if (typeof RTCRtpScriptTransform === 'undefined') return;
     if (!this.e2ee) return;
+    if (meshPeer.plainFrames) return; // 5133: this pair runs without the frame layer
     const peerKey = this.e2ee ? await this.e2ee.loadPeerKey(meshPeer.deviceId).catch(() => null) : null;
     const worker = new Worker(
       new URL('./e2ee-worker.ts', import.meta.url),
@@ -1553,6 +1579,20 @@ export class SpaceCallManager {
         }
       }
     }
+  }
+
+  /**
+   * 5133: the peer said its frame transforms do nothing — the frame layer of
+   * this pair goes off in both directions. The encrypt workers already on our
+   * senders (our offer went out before its answer came) pass the frames on as
+   * they are; no decrypt worker is attached any more (`attachDecryptWorker`),
+   * and one already there passes on too.
+   */
+  private dropFrameLayer(peer: MeshPeer): void {
+    if (peer.plainFrames) return;
+    peer.plainFrames = true;
+    for (const w of [...peer.encryptWorkers, ...peer.decryptWorkers]) w.postMessage({ type: 'plain' });
+    logCallDiag('Haus-Anruf: ohne Frame-Schicht', `mit=${peer.deviceId.slice(0, 12)}… (Gegenseite kann sie nicht)`);
   }
 
   private terminatePeerWorkers(peer: MeshPeer) {

@@ -13,6 +13,12 @@ const IV_LENGTH = 12;
 let encryptKey: CryptoKey | null = null;
 let decryptKey: CryptoKey | null = null;
 let frameCounter = 0;
+/**
+ * 5133: this worker's pair runs without the frame layer — the peer's frame
+ * transforms do nothing (WebKit on Linux, `frame-e2ee.ts`); its sealed SDP said
+ * so. Frames pass as they are, both ways; DTLS-SRTP between the two stays.
+ */
+let plain = false;
 
 function generateIV(): Uint8Array {
   const iv = new Uint8Array(IV_LENGTH);
@@ -28,6 +34,10 @@ async function encryptFrame(
   frame: RTCEncodedVideoFrame | RTCEncodedAudioFrame,
   controller: TransformStreamDefaultController,
 ) {
+  if (plain) {
+    controller.enqueue(frame);
+    return;
+  }
   if (!encryptKey) {
     // Fail-closed: ohne Key wird NICHT im Klartext gesendet — der Frame wird
     // verworfen, bis `setKey` den Call-Sender-Key nachschiebt (kurze
@@ -61,7 +71,7 @@ async function decryptFrame(
   frame: RTCEncodedVideoFrame | RTCEncodedAudioFrame,
   controller: TransformStreamDefaultController,
 ) {
-  if (!decryptKey) {
+  if (plain || !decryptKey) {
     controller.enqueue(frame);
     return;
   }
@@ -108,6 +118,7 @@ async function decryptFrame(
 // Key-Import via postMessage
 self.addEventListener('message', async (event: MessageEvent) => {
   const { type, keyData } = event.data;
+  if (type === 'plain') { plain = true; return; }
   if (type === 'setKey' && keyData) {
     const key = await crypto.subtle.importKey(
       'raw',

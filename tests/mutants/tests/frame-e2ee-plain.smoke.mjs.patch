@@ -1,0 +1,11 @@
+--- a/src/app/lib/frame-e2ee.ts
++++ b/src/app/lib/frame-e2ee.ts
+@@ -37,7 +37,7 @@
+   const ua = String(userAgent || '');
+   const linuxWebKit = /X11|Linux/i.test(ua)
+     && /AppleWebKit/i.test(ua)
+-    && !/Android|Chrome|Chromium|CriOS|Edg|OPR/i.test(ua);
++    && !/Android|Chromium|CriOS|Edg|OPR/i.test(ua);
+   return !linuxWebKit;
+ }
+ 
