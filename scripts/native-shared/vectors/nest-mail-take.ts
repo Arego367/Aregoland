@@ -84,6 +84,8 @@ async function rigOps() {
   const card = await import('../../../src/app/lib/nest/nest-card');
   const sinks = await import('../../../src/app/lib/nest/nest-mail-sink');
   const { nestMailSignedData } = await import('../../../src/app/lib/nest/nest-mail-send');
+  // 4459w: the Nest's database over node:sqlite — the gate builds no native better-sqlite3.
+  (await import('node:module')).register(new URL('./sqlite-hook.mjs', import.meta.url));
   const nestMail = await import('../../../daemon/nest/nest-mail.js');
   const { sealFor } = await import('../../../daemon/wishes-crypto.js');
   const daemonIdentity = await import('../../../daemon/identity.js');
