@@ -44,7 +44,7 @@ import {
   sealHouseSignal,
   type SealedHouseSignal,
 } from '@/app/lib/p2p-signal';
-import { hasPlainFramesMark, markPlainFrames, ownFrameTransformsWork, stripPlainFramesMark } from './frame-e2ee';
+import { FRAMES_UNSUPPORTED_ERROR, hasPlainFramesMark, markPlainFrames, ownFrameTransformsWork, stripPlainFramesMark } from './frame-e2ee';
 import {
   SpaceCallMachine,
   type CallMediaType,
@@ -997,6 +997,20 @@ export class SpaceCallManager {
    * abreissen. Schlaegt etwas fehl, bleiben wir im Mesh (Fallback).
    */
   private async runSwitchToSfu(): Promise<void> {
+    if (!this.ownFramesWork) {
+      // 5134: the SFU call's end-to-end layer is the frame transform
+      // (livekit-client's E2EE). Here it does nothing (frame-e2ee.ts): this
+      // device would publish its voice and picture to the SFU without that
+      // layer — the SFU ends SRTP and could read them — and get only frames
+      // it cannot open. So it never connects to the SFU: it leaves the call
+      // and says why. The mesh (up to the SFU threshold) stays open to it.
+      // Out of the running `act` first — this command came from inside one.
+      await Promise.resolve();
+      logCallDiag('Haus-Anruf: SFU ohne Frame-Schicht abgelehnt', `Teilnehmer=${this.machine.read().participantIds.length}`);
+      this.callbacks.onError({ code: FRAMES_UNSUPPORTED_ERROR });
+      this.act({ e: 'leave' });
+      return;
+    }
     let livekit: LiveKitManager | null = null;
     try {
       const { url, token } = await this.requestSfuToken();

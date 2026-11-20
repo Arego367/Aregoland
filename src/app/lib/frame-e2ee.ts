@@ -41,6 +41,14 @@ export function frameTransformsWork(userAgent: string, hasScriptTransform: boole
   return !linuxWebKit;
 }
 
+/**
+ * 5134: the call error such a device ends a house call with when the call goes
+ * over the SFU — there the frame transform is the only end-to-end layer, so the
+ * device stays out (`space-call-manager.ts`, `runSwitchToSfu`). The screen's
+ * text is `spaceCall.error_frames_unsupported`.
+ */
+export const FRAMES_UNSUPPORTED_ERROR = 'frames_unsupported';
+
 /** This device's answer to `frameTransformsWork`. */
 export function ownFrameTransformsWork(): boolean {
   return frameTransformsWork(
