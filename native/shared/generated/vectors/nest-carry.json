@@ -1,0 +1,629 @@
+{
+  "note": "Card 10 Nest carry (4459e): signed strings and the packet id exact; a carried frame's outcome, the receipt's form and what the sinks were handed, and a built carry's form, with device ids as role names (keys, signatures and seals are fresh and random per run).",
+  "scenarios": [
+    {
+      "name": "the signed strings and the packet id",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "from": "\"ac-ef01-2345\"",
+          "id": "\"carry-0001\"",
+          "now": 1792584000000,
+          "op": "carrySigned",
+          "ret": "\"aregoland/nest-carry/v1|ABCD1234|EF012345|carry-0001|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+          "sha": "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+          "to": "\"AC-ABCD-1234\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "from": "\"AC-AC-11\"",
+          "id": "\"x\"",
+          "now": 1792584060000,
+          "op": "carrySigned",
+          "ret": "\"aregoland/nest-carry/v1|ABCD1234|AC11|x|\"",
+          "sha": "\"\"",
+          "to": "\"abcd1234\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "at": "\"2026-11-20T10:00:00.000Z\"",
+          "events": [],
+          "from": "\"AC-ABCD-1234\"",
+          "id": "\"carry-0001\"",
+          "now": 1792584120000,
+          "op": "ackSigned",
+          "ret": "\"aregoland/nest-carry-ack/v1|carry-0001|ABCD1234|EF012345|2026-11-20T10:00:00.000Z\"",
+          "to": "\"ef01-2345\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "door": "{\"to\":\"AC-1111\",\"from\":\"2222\",\"nest\":\"ac-33-33\",\"x\":\"X\",\"y\":\"Y\",\"line\":\"LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL\",\"space\":\"haus-1\",\"at\":\"2026-11-20T10:00:00.000Z\"}",
+          "events": [],
+          "now": 1792584180000,
+          "op": "doorSigned",
+          "ret": "\"aregoland/nest-door/v1|1111|2222|3333|X|Y|LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL|haus-1|2026-11-20T10:00:00.000Z\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "inner": "\"{\\\"tag\\\":\\\"t\\\",\\\"payload\\\":\\\"p\\\"}\"",
+          "now": 1792584240000,
+          "op": "carryId",
+          "ret": "\"zedcXTIdnxMmyJWIe1lbd7v2EGB5efwS\"",
+          "roomId": "\"AAAA:BBBB\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "inner": "\"\"",
+          "now": 1792584300000,
+          "op": "carryId",
+          "ret": "\"y-XP33whGKnD147x1oTzr6CJIBNSiGRJ\"",
+          "roomId": "\"\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "inner": "\"{\\\"tag\\\":\\\"€\\\",\\\"payload\\\":\\\"😀\\\"}\"",
+          "now": 1792584360000,
+          "op": "carryId",
+          "ret": "\"_ujB4amdfrhZvsLNiuwhjN9zkbXSTX9U\"",
+          "roomId": "\"ÄÖ:ü\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584420000,
+          "op": "inlineMax",
+          "ret": "262144"
+        }
+      ]
+    },
+    {
+      "name": "a carried frame",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"filed\",\"acks\":[{\"carrier\":\"AC-BENS-NEST-0000-0000-0000-0001\",\"keys\":[\"type\",\"v\",\"id\",\"from\",\"to\",\"at\",\"jwk\",\"sig\"],\"type\":\"nest_carry_ack\",\"v\":1,\"id\":\"carry-ben-0001\",\"from\":\"me\",\"to\":\"ben\"}],\"handed\":[{\"room\":true,\"tag\":\"untagged:message\",\"payload\":\"{\\\"_t\\\":\\\"msg\\\",\\\"id\\\":\\\"m1\\\",\\\"text\\\":\\\"Hallo\\\"}\"}]}",
+          "variant": "\"good\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584060000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"filed\",\"acks\":[{\"carrier\":\"AC-BENS-NEST-0000-0000-0000-0001\",\"keys\":[\"type\",\"v\",\"id\",\"from\",\"to\",\"at\",\"jwk\",\"sig\"],\"type\":\"nest_carry_ack\",\"v\":1,\"id\":\"carry-ben-0001\",\"from\":\"me\",\"to\":\"ben\"},{\"carrier\":\"AC-BENS-NEST-0000-0000-0000-0001\",\"keys\":[\"type\",\"v\",\"id\",\"from\",\"to\",\"at\",\"jwk\",\"sig\"],\"type\":\"nest_carry_ack\",\"v\":1,\"id\":\"carry-ben-0001\",\"from\":\"me\",\"to\":\"ben\"}],\"handed\":[{\"room\":true,\"tag\":\"untagged:message\",\"payload\":\"{\\\"_t\\\":\\\"msg\\\",\\\"id\\\":\\\"m1\\\",\\\"text\\\":\\\"Hallo\\\"}\"},{\"room\":true,\"tag\":\"untagged:message\",\"payload\":\"{\\\"_t\\\":\\\"msg\\\",\\\"id\\\":\\\"m1\\\",\\\"text\\\":\\\"Hallo\\\"}\"}]}",
+          "variant": "\"goodTwice\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584120000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"refused\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"type\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584180000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"refused\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"version\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584240000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"refused\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"idShort\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584300000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"refused\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"idChars\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584360000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"refused\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"fromBad\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584420000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"refused\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"carrierBad\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584480000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"refused\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"viaOther\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584540000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"filed\",\"acks\":[{\"carrier\":\"AC-BENS-NEST-0000-0000-0000-0001\",\"keys\":[\"type\",\"v\",\"id\",\"from\",\"to\",\"at\",\"jwk\",\"sig\"],\"type\":\"nest_carry_ack\",\"v\":1,\"id\":\"carry-ben-0001\",\"from\":\"me\",\"to\":\"ben\"}],\"handed\":[{\"room\":true,\"tag\":\"untagged:message\",\"payload\":\"{\\\"_t\\\":\\\"msg\\\",\\\"id\\\":\\\"m1\\\",\\\"text\\\":\\\"Hallo\\\"}\"}]}",
+          "variant": "\"viaSame\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584600000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"refused\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"sealedEmpty\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584660000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"refused\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"sealedLong\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584720000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"refused\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"jwkCurve\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584780000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"refused\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"jwkMissing\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584840000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"refused\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"fromMe\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584900000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"refused\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"fromNotKey\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584960000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"refused\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"sealOther\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585020000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"refused\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"toOther\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585080000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"refused\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"sigMallory\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585140000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"refused\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"innerNotJson\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585200000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"refused\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"tagNumber\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585260000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"refused\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"payloadObject\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585320000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"not-filed\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"noSink\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585380000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"not-filed\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"sinkFalse\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585440000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"not-filed\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"sinkThrows\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585500000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"refused\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"mailWithBody\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585560000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"refused\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"bodyNoBody\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585620000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"refused\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"copyNoBody\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585680000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"refused\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"leaveWithBody\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585740000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"refused\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"doorMail\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585800000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"refused\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"doorOther\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585860000,
+          "op": "receive",
+          "ret": "{\"outcome\":\"refused\",\"acks\":[],\"handed\":[]}",
+          "variant": "\"furtherMail\""
+        }
+      ]
+    },
+    {
+      "name": "a carry built for the own Nest",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "send",
+          "ret": "null",
+          "variant": "\"noNest\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584060000,
+          "op": "send",
+          "ret": "{\"keys\":[\"v\",\"id\",\"from\",\"jwk\",\"sealed\"],\"v\":1,\"id\":\"carryIdOf(room, inner)\",\"from\":\"me\",\"jwkKeys\":[\"kty\",\"crv\",\"x\",\"y\"],\"sealed\":true,\"nest\":null,\"body\":null,\"door\":null}",
+          "variant": "\"good\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584120000,
+          "op": "send",
+          "ret": "null",
+          "variant": "\"toMe\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584180000,
+          "op": "send",
+          "ret": "null",
+          "variant": "\"foreignRoom\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584240000,
+          "op": "send",
+          "ret": "null",
+          "variant": "\"noKey\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584300000,
+          "op": "send",
+          "ret": "{\"keys\":[\"v\",\"id\",\"from\",\"jwk\",\"sealed\",\"nest\"],\"v\":1,\"id\":\"carryIdOf(room, inner)\",\"from\":\"me\",\"jwkKeys\":[\"kty\",\"crv\",\"x\",\"y\"],\"sealed\":true,\"nest\":{\"keys\":[\"id\",\"sealed\"],\"id\":\"other\",\"line\":null},\"body\":null,\"door\":null}",
+          "variant": "\"withNest\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584360000,
+          "op": "send",
+          "ret": "{\"keys\":[\"v\",\"id\",\"from\",\"jwk\",\"sealed\"],\"v\":1,\"id\":\"carryIdOf(room, inner)\",\"from\":\"me\",\"jwkKeys\":[\"kty\",\"crv\",\"x\",\"y\"],\"sealed\":true,\"nest\":null,\"body\":null,\"door\":null}",
+          "variant": "\"nestIsMe\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584420000,
+          "op": "send",
+          "ret": "{\"keys\":[\"v\",\"id\",\"from\",\"jwk\",\"sealed\",\"nest\",\"body\"],\"v\":1,\"id\":\"carryIdOf(room, inner)\",\"from\":\"me\",\"jwkKeys\":[\"kty\",\"crv\",\"x\",\"y\"],\"sealed\":true,\"nest\":{\"keys\":[\"id\",\"sealed\",\"line\"],\"id\":\"other\",\"line\":\"LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL\"},\"body\":{\"addr\":\"obj-1\",\"size\":10,\"sha\":\"ab\"},\"door\":null}",
+          "variant": "\"withNestBody\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584480000,
+          "op": "send",
+          "ret": "{\"keys\":[\"v\",\"id\",\"from\",\"jwk\",\"sealed\",\"body\",\"door\"],\"v\":1,\"id\":\"carryIdOf(room, inner)\",\"from\":\"me\",\"jwkKeys\":[\"kty\",\"crv\",\"x\",\"y\"],\"sealed\":true,\"nest\":null,\"body\":{\"addr\":\"obj-1\",\"size\":10,\"sha\":\"ab\"},\"door\":\"DOOR\"}",
+          "variant": "\"withBodyDoor\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584540000,
+          "op": "send",
+          "ret": "{\"keys\":[\"v\",\"id\",\"from\",\"jwk\",\"sealed\"],\"v\":1,\"id\":\"carryIdOf(room, inner)\",\"from\":\"me\",\"jwkKeys\":[\"kty\",\"crv\",\"x\",\"y\"],\"sealed\":true,\"nest\":null,\"body\":null,\"door\":null}",
+          "variant": "\"doorNoBody\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584600000,
+          "op": "send",
+          "ret": "null",
+          "variant": "\"tooBig\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584660000,
+          "op": "send",
+          "ret": "{\"door\":\"sealed\"}",
+          "variant": "\"doorGood\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584720000,
+          "op": "send",
+          "ret": "{\"door\":null}",
+          "variant": "\"doorNoLine\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584780000,
+          "op": "send",
+          "ret": "{\"door\":null}",
+          "variant": "\"doorNoSpace\""
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "src/app/lib/nest/nest-carry-receive.ts",
+    "src/app/lib/nest/nest-carry-send.ts"
+  ]
+}

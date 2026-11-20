@@ -51,6 +51,13 @@ import { getLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
 import { getOwnNestCard, sameDeviceId, type ContactNest } from "@/app/lib/nest/nest-card";
 import { nestCarrySignedData, nestDoorSignedData } from "@/app/lib/nest/nest-carry-receive";
 import { nestMailSignedData } from "@/app/lib/nest/nest-mail-send";
+import { queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
+
+// 4459e (N2): who may carry, the packet id, the inline cap and the order's
+// form are the core's (card 10 part `nestCarry`); this file keeps WebCrypto
+// (the seals, the signatures) and the stores it reads.
+const carry = <T>(q: string, args: Record<string, unknown> = {}): T => queryCard<T>(CoreCard.Cloud, { nestCarry: { q, ...args } });
+const jt = (v: unknown): string | undefined => (v === undefined ? undefined : JSON.stringify(v));
 
 /**
  * The largest sealed packet an order carries inline (characters of base64,
@@ -58,7 +65,7 @@ import { nestMailSignedData } from "@/app/lib/nest/nest-mail-send";
  * and travels in the device sync; a packet above this goes as a reference to
  * its bytes (4332j).
  */
-export const CARRY_INLINE_MAX_CHARS = 256 * 1024;
+export const CARRY_INLINE_MAX_CHARS = 256 * 1024; // the core's (`inlineMax`), held equal by vectors/nest-carry.json
 
 /** What the order carries — the form `nest-carrier.js` reads (`validCarry`). */
 export interface OrderCarry {
@@ -103,13 +110,10 @@ function b64(bytes: Uint8Array): string {
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
 }
-function b64url(bytes: Uint8Array): string {
-  return b64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-/** The id of a packet on a pair room — the same as the direct Nest hand-over's. */
+/** The id of a packet on a pair room — the same as the direct Nest hand-over's (the core's). */
 export async function carryIdOf(roomId: string, inner: string): Promise<string> {
-  return b64url(await sha256(`${roomId}|${inner}`)).slice(0, 32);
+  await whenCards();
+  return carry<string>("carryId", { roomId, inner });
 }
 
 /** The identity key of a contact's device: the contact itself, else a key learned for it. */
@@ -142,14 +146,17 @@ export async function buildCarry(args: {
   /** 4896: the door for a target without my Nest's card ({@link buildNestDoor}). */
   door?: string;
 }): Promise<OrderCarry | null> {
+  await whenCards();
   const identity = loadIdentity();
-  if (!identity || requiresTouchToSign(identity)) return null;
+  if (!identity) return null;
   const me = identity.deviceId;
-  if (!me || !args.target || sameDeviceId(args.target, me)) return null;
-  // Only a line of my own identity: a further identity signs as itself and its orders stay put.
-  if (!args.roomId.split(":").includes(me)) return null;
-  if (!getOwnNestCard()) return null;
-  const targetJwk = args.targetJwk ?? deviceKeyOf(args.target);
+  // The reasons not to carry (the core): a touch to sign, no target or myself,
+  // a line of another identity (its orders stay put), no Nest of mine, no key.
+  const targetJwk = args.target ? (args.targetJwk ?? deviceKeyOf(args.target)) : null;
+  if (!carry<boolean>("carryMay", {
+    me: jt(me), target: jt(args.target), roomId: args.roomId, touch: requiresTouchToSign(identity),
+    nestCard: !!getOwnNestCard(), targetKey: !!targetJwk,
+  })) return null;
   if (!targetJwk) return null;
 
   const at = new Date((args.now ?? Date.now)()).toISOString();
@@ -166,23 +173,18 @@ export async function buildCarry(args: {
   }
   let nest: OrderCarry["nest"];
   const tn = args.targetNest;
-  if (tn && !sameDeviceId(tn.nestId, me)) {
+  if (tn && carry<boolean>("nestSealFor", { targetNest: jt({ nestId: tn.nestId }), me })) {
     try {
       const sig = await signData(key, nestMailSignedData(tn.nestId, me, id, innerSha));
-      nest = {
-        id: tn.nestId, sealed: await sealTo(tn.nestId, tn.jwk, { inner, sig, to: args.target, kind: args.tag, at }),
-        ...(args.body && tn.line?.key ? { line: tn.line.key } : {}),
-      };
+      nest = { id: tn.nestId, sealed: await sealTo(tn.nestId, tn.jwk, { inner, sig, to: args.target, kind: args.tag, at }), ...(tn.line?.key ? { line: tn.line.key } : {}) };
     } catch {
       nest = undefined; // the target device's own seal still goes
     }
   }
-  if (sealed.length + (nest?.sealed.length ?? 0) + (args.door?.length ?? 0) > CARRY_INLINE_MAX_CHARS) return null;
+  if (!carry<boolean>("carryFits", { sealed: sealed.length, nest: nest?.sealed.length ?? 0, door: args.door?.length ?? 0 })) return null;
   const { kty, crv, x, y } = identity.publicKeyJwk;
-  return {
-    v: 1, id, from: me, jwk: { kty: kty ?? "EC", crv: crv ?? "P-256", x: x!, y: y! }, sealed,
-    ...(nest ? { nest } : {}), ...(args.body ? { body: args.body } : {}), ...(args.body && args.door ? { door: args.door } : {}),
-  };
+  // The order's carry as it travels (the core): the nest seal's line key and the door only with a body.
+  return JSON.parse(carry<string>("carryForm", { carry: jt({ id, from: me, jwk: { kty, crv, x, y }, sealed, nest, body: args.body, door: args.door }) })) as OrderCarry;
 }
 
 /**
@@ -207,10 +209,11 @@ export async function buildNestDoor(args: {
   space: string;
   now?: () => number;
 }): Promise<string | null> {
+  await whenCards();
   const identity = loadIdentity();
-  if (!identity?.deviceId || requiresTouchToSign(identity)) return null;
   const card = getOwnNestCard();
-  if (!card?.nestId || !card.jwk?.x || !card.jwk?.y || !card.line?.key || !args.space) return null;
+  if (!carry<boolean>("doorMay", { me: jt(identity?.deviceId), touch: !!identity && requiresTouchToSign(identity), card: jt(card), space: jt(args.space) })) return null;
+  if (!identity || !card?.line || !card.jwk) return null;
   const at = new Date((args.now ?? Date.now)()).toISOString();
   const fields = { nest: card.nestId, x: card.jwk.x, y: card.jwk.y, line: card.line.key, space: args.space, to: args.target, at };
   try {

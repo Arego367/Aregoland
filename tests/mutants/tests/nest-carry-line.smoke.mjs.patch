@@ -1,11 +1,17 @@
---- a/src/app/lib/nest/nest-carry-receive.ts
-+++ b/src/app/lib/nest/nest-carry-receive.ts
-@@ -104,7 +104,7 @@
-   if (typeof id !== "string" || !ID_RE.test(id)) return "refused";
-   if (typeof from !== "string" || !DEVICE_RE.test(from)) return "refused";
-   if (typeof carrier !== "string" || !DEVICE_RE.test(carrier)) return "refused";
--  if (deps.viaNest !== undefined && !sameDeviceId(deps.viaNest, carrier)) return "refused";
-+  void deps.viaNest; // mutant 4353f: the Nest of the line is not held against the frame's carrier
-   if (typeof sealed !== "string" || !sealed || sealed.length > NEST_MAIL_MAX_SEALED_CHARS) return "refused";
-   if (!jwk || jwk.kty !== "EC" || jwk.crv !== "P-256" || typeof jwk.x !== "string" || typeof jwk.y !== "string") return "refused";
-   const me = loadIdentity();
+diff --git a/core/src/cards/cloud/nest_carry.rs b/core/src/cards/cloud/nest_carry.rs
+--- a/core/src/cards/cloud/nest_carry.rs
++++ b/core/src/cards/cloud/nest_carry.rs
+@@ -128,11 +128,8 @@
+         if !id_ok(get(msg, "id")) || !device_ok(get(msg, "from")) || !device_ok(get(msg, "carrier")) {
+             return false;
+         }
+-        if let Some(via) = via {
+-            if !same_device(text(Some(via)).as_deref(), text(get(msg, "carrier")).as_deref()) {
+-                return false;
+-            }
+-        }
++        // mutant 4353f: the Nest of the line is not held against the frame's carrier
++        let _ = via;
+         match units(get(msg, "sealed")) {
+             Some(n) if n > 0 && (n as f64) <= sealed_max => {}
+             _ => return false,

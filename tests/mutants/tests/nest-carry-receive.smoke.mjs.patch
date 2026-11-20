@@ -1,9 +1,10 @@
+diff --git a/src/app/lib/nest/nest-carry-receive.ts b/src/app/lib/nest/nest-carry-receive.ts
 --- a/src/app/lib/nest/nest-carry-receive.ts
 +++ b/src/app/lib/nest/nest-carry-receive.ts
-@@ -111,7 +111,7 @@
+@@ -199,7 +199,7 @@
    }
-   const { inner, sig, to } = opened;
-   if (typeof inner !== "string" || typeof sig !== "string" || typeof to !== "string" || !sameDeviceId(to, me.deviceId)) return "refused";
+   if (!passes(carry("opened", { opened: jt(opened), me: me.deviceId }))) return "refused";
+   const { inner, sig, to } = opened as { inner: string; sig: string; to: string };
 -  if (!(await verify(jwk, sig, nestCarrySignedData(to, from, id, await sha256hex(inner))))) {
 +  if (false) { // mutant 4220cl: the sender's signature is not checked
      logDiag("sync", "nest carry dropped", "signature");

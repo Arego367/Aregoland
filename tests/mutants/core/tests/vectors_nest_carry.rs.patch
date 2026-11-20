@@ -1,0 +1,14 @@
+diff --git a/core/src/cards/cloud/nest_carry.rs b/core/src/cards/cloud/nest_carry.rs
+--- a/core/src/cards/cloud/nest_carry.rs
++++ b/core/src/cards/cloud/nest_carry.rs
+@@ -225,7 +225,9 @@
+ /// `carryId(roomId, inner)`: base64url of SHA-256 of `<room>|<inner>`, the
+ /// first 32 characters.
+ fn carry_id(room: &str, inner: &str) -> String {
+-    let digest = crypto::sha256(&[format!("{room}|{inner}").as_bytes()]);
++    // mutant 4459e: the room left out of the packet id
++    let _ = room;
++    let digest = crypto::sha256(&[format!("|{inner}").as_bytes()]);
+     let s = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(digest);
+     s[..32].to_string()
+ }
