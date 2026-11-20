@@ -33,7 +33,7 @@
  * goes out with its `device_roster` (`nest-card.ts`).
  */
 
-import { loadIdentity } from "@/app/auth/identity";
+import { loadIdentity, readOwnClusterDevices } from "@/app/auth/identity";
 import { deriveDeviceIdFromJwk } from "@/app/auth/device-id";
 import { deriveRoomId } from "@/app/auth/share";
 import { nestFetch } from "@/app/lib/nest/nest-auth";
@@ -132,9 +132,28 @@ export async function nestMailItemHolds(item: NestMailItem, nestId: string): Pro
 }
 
 /**
+ * 5129: is this Nest id in my own device list as a storage device? Only such a
+ * Nest gets my signed card. The mail answer comes from whoever holds the Nest
+ * token at that address — without this, a token holder could name a key of its
+ * own and my contacts would take it as my Nest. The list is the server's
+ * (`/identity/list`, the pairing put the Nest there); a list that does not
+ * answer signs nothing this round. A recent answer is reused (tick, 3536i).
+ */
+export async function nestIsOwnStorageDevice(nestId: string): Promise<boolean> {
+  try {
+    const cluster = await readOwnClusterDevices(undefined, { tick: true });
+    if (cluster.self !== "listed") return false;
+    return cluster.devices.some((d) => d.isStorageDevice && sameDeviceId(d.deviceId, nestId));
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Signs my Nest card from the Nest's answer when there is none for a Nest I
- * still have — and (4353b) puts the Nest's contact-line key on it when the
- * card is of THIS Nest and does not carry that key yet.
+ * still have — only for a Nest my device list holds as storage device (5129) —
+ * and (4353b) puts the Nest's contact-line key on it when the card is of THIS
+ * Nest and does not carry that key yet.
  */
 async function keepOwnCard(nest: MailAnswer["nest"], knownNestIds: string[]): Promise<void> {
   if (!take<boolean>("cardFields", { nest: jt(nest) })) return;
@@ -146,7 +165,13 @@ async function keepOwnCard(nest: MailAnswer["nest"], knownNestIds: string[]): Pr
     return;
   }
   const card = getOwnNestCard();
-  if (take<boolean>("cardSign", { card: jt(card), known: jt(knownNestIds) })) await signOwnNestCard({ nestId: id, jwk });
+  if (take<boolean>("cardSign", { card: jt(card), known: jt(knownNestIds) })) {
+    if (!(await nestIsOwnStorageDevice(id))) {
+      logDiag("sync", "nest card not signed", "reason=not_own_storage_device");
+      return;
+    }
+    await signOwnNestCard({ nestId: id, jwk });
+  }
   const line = take<string | null>("cardLine", { nest: jt(nest) });
   if (line) await signOwnNestLine(id, line);
 }

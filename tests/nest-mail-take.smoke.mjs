@@ -14,6 +14,8 @@
 //   [core] an item whose signature does not hold is dropped and not run
 //   [core] a packet from a blocked sender is not filed and stays at the Nest
 //   [core] the Nest's answer names the Nest; A signs its Nest card from it
+//   [core] 5129: only for a Nest A's own device list holds as storage device —
+//          an answer naming any other Nest signs no card
 //   [core] a file in several frames (one mail) arrives whole; a frame list with
 //          another tag is not run
 //   [core] the same text handed again is not shown twice (the history knows its id) and leaves the Nest
@@ -77,6 +79,24 @@ saveContact({ deviceId: ben, displayName: 'Ben', publicKeyJwk: benKeys.publicKey
 saveContact({ deviceId: eveId, displayName: 'Eve', publicKeyJwk: eve.publicKeyJwk, addedAt: new Date().toISOString() });
 blockContact(eveId);
 
+// 5129: A's own device list (the server's `/identity/list`) — the card is
+// signed only for a Nest it holds as storage device. `listed` = what it names.
+const listed = { storage: [] };
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (input, init = {}) => {
+  const url = typeof input === 'string' ? input : input.url;
+  if (url === '/identity/list') {
+    return new Response(JSON.stringify({ linked_identities: [
+      { device_id: aras.deviceId, created_at: '2026-01-01T00:00:00Z', last_seen_at: '2026-11-20T00:00:00Z' },
+      ...listed.storage.map((id) => ({ device_id: id, is_storage_device: true, created_at: '2026-01-01T00:00:00Z', last_seen_at: '2026-11-20T00:00:00Z' })),
+    ] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }
+  return realFetch(input, init);
+};
+store.set('aregoland_eudi_hash', vec.material.eudiHash);
+const { setSessionToken } = await import('../src/app/auth/session-token.ts');
+setSessionToken('session-5129-a');
+
 // ── Aras' Nest: identity, store, mailbox, HTTP door ─────────────────────────
 const dir = mkdtempSync(join(tmpdir(), 'take-nest-'));
 const nestKeys = await daemonIdentity.loadOrCreateIdentity(dir);
@@ -135,6 +155,7 @@ manager.onMessage((roomId, m) => {
   return Promise.resolve(receiptFromWrite(saveHistory(roomId, merged), m.senderMsgId));
 });
 
+listed.storage = [nestId];
 const round1 = await takeNestMail(ep, material, [nestId]);
 ok(got.length === 1 && got[0].text === 'Hallo Aras, bist du da?', '[core] A has Ben\'s text');
 ok(got[0]?.roomId === deriveRoomId(aras.deviceId, ben) && got[0]?.senderMsgId === 'msg-ben-1', '[core] …from Ben\'s pair room, with its message id');
@@ -173,6 +194,22 @@ ok(got.length === before && !mailStore.list(0).some((m) => m.id === 'mail-good-0
   const m = got.length;
   await takeNestMail(ep, material, [nestId]);
   ok(got.length === m && mailStore.list(0).some((x) => x.id === 'mail-bad-0000006'), '[core] a frame list with a tag outside files, moments and attachments is not run');
+}
+
+// ── 5129: no card for a Nest the device list does not hold as storage device ──
+{
+  const { signOwnNestCard } = await import('../src/app/lib/nest/nest-card.ts');
+  await signOwnNestCard(null);
+  ok(!getOwnNestCard()?.nestId, 'setup: A\'s card names no Nest');
+  // A fresh session: the list is asked anew (a recent answer is reused, 3536i).
+  listed.storage = [];
+  setSessionToken('session-5129-b');
+  await takeNestMail(ep, material, [nestId]);
+  ok(!getOwnNestCard()?.nestId, '[core] 5129: a Nest the device list does not name as storage device gets no signed card');
+  listed.storage = [nestId];
+  setSessionToken('session-5129-c');
+  await takeNestMail(ep, material, [nestId]);
+  ok(getOwnNestCard()?.nestId === nestId, '[core] 5129: …once the list names it as storage device, A signs the card');
 }
 
 server.close();

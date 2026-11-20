@@ -88,6 +88,20 @@ const raw = await nestFetch(`${ep.url}/nest/mail?since=0`, {}, material.authToke
 const rawBytes = Buffer.from(await raw.arrayBuffer());
 ok(raw.ok && !rawBytes.toString('latin1').includes(k1), '[core] the key travels only sealed: the raw answer of GET /nest/mail does not carry it');
 
+// 5129: my own device list names this Nest as storage device — only then my
+// device signs the card (the server's `/identity/list`, stood in here).
+const me = JSON.parse(store.get('aregoland_identity')).deviceId;
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (input, init = {}) => {
+  if ((typeof input === 'string' ? input : input.url) !== '/identity/list') return realFetch(input, init);
+  return new Response(JSON.stringify({ linked_identities: [
+    { device_id: me, created_at: '2026-01-01T00:00:00Z', last_seen_at: '2026-11-20T00:00:00Z' },
+    { device_id: nestId, is_storage_device: true, created_at: '2026-01-01T00:00:00Z', last_seen_at: '2026-11-20T00:00:00Z' },
+  ] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+};
+store.set('aregoland_eudi_hash', vec.material.eudiHash);
+(await import('../src/app/auth/session-token.ts')).setSessionToken('session-5129');
+
 // ── my device takes a round: the card gets the line part ───────────────────
 await takeNestMail(ep, material, [nestId]);
 const own = card.getOwnNestCard();
