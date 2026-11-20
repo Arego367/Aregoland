@@ -1,7 +1,7 @@
 {
   "built_by": "scripts/core-wasm.sh (3534c)",
   "wasm_bindgen": "0.2.129",
-  "sources": "4fc89cc821b30f367faa9b26bd4d1f33ac5ffdeffe94ef1ef3b2d6f47fef3c83",
+  "sources": "e04e2d7e7969de68c32e8fa45dd1adf4deb483f1b87d55ecabdc7c24e4586547",
   "files": {
     "aregoland_core.js": "4b5cba22b956e3feb0906adde0fe07c313d4cc954d219f6a9c69dcd5f7512773",
     "aregoland_core.d.ts": "0471f5a3eb6c6285f0b71faf72548a9b03fad65e078dea6ff0fdc812333c09f8",
