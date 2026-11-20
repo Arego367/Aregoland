@@ -112,6 +112,7 @@ pub mod own_name;
 pub mod pairing;
 pub mod persons;
 pub mod policy;
+pub mod purge;
 pub mod read;
 pub mod reject;
 pub mod requests;
@@ -204,6 +205,7 @@ pub enum PeopleQuery {
     Pairing(pairing::Query),
     HouseRows(house_rows::Query),
     ListOrder(list_order::Query),
+    Purge(purge::Query),
 }
 
 impl ViewModel for People {
@@ -256,6 +258,7 @@ impl ViewModel for People {
             PeopleQuery::Pairing(q) => pairing::query(q),
             PeopleQuery::HouseRows(q) => house_rows::query(cx, q),
             PeopleQuery::ListOrder(q) => list_order::query(q),
+            PeopleQuery::Purge(q) => purge::query(q),
         }
     }
 
@@ -746,6 +749,7 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("pairing", o) => PeopleQuery::Pairing(pairing::query_of(o, &mut m)?),
         ("houseRows", o) => PeopleQuery::HouseRows(house_rows::query_of(o, &mut m)?),
         ("listOrder", o) => PeopleQuery::ListOrder(list_order::query_of(o, &mut m)?),
+        ("purge", o) => PeopleQuery::Purge(purge::query_of(o, &mut m)?),
         ("added", o) => PeopleQuery::Added(added::query_of(o, &mut m)?),
         ("absence", o) => PeopleQuery::Absence(absence::query_of(o, &mut m)?),
         ("ownName", o) => PeopleQuery::OwnName(own_name::query_of(o, &mut m)?),

@@ -49,6 +49,9 @@ import { dropCallGrantsForChildren } from "@/app/lib/contact-grants";
 import { forgetCoGuardianConsents } from "@/app/lib/co-guardian-consents";
 import { forgetPeerDeviceNames } from "@/app/lib/peer-device-names";
 import { forgetDeviceLastSeen } from "@/app/lib/device-last-seen";
+import { removeContactRoster } from "@/app/lib/contact-device-rosters";
+import { removeSharedContactProfile } from "@/app/lib/shared-contact-profiles";
+import { clearGuardianTarget } from "@/app/lib/signal/guardian-targets";
 
 /**
  * Die beiden Verwalter-Töpfe, die je Kind-Kennung ablegen und die bis 1589
@@ -104,14 +107,8 @@ export function purgePersonLocally(
   // als eigener Eintrag stehen und lässt sich dort einzeln löschen — ein Rest
   // ist reparierbar, ein fremder gelöschter Verlauf nicht.
   const targets = purgeTargets(contactId, opts.zusaetzlicheIds ?? [], gatherPersonInputs());
-
-  for (const id of targets) {
-    removeContact(id, "purge");
-    removeContactCategories(id);
-    // 3641: the own devices forget this person too (see the head).
-    syncRemove(POT_PERSON_REMOVED, id);
-  }
-  forgetPersonData(targets, opts.meDeviceId ?? null);
+  // 3641: the own devices forget this person too (the removal note, see the head).
+  runPurgePlan("person", targets, opts.meDeviceId ?? null);
 
   return { deviceIds: [...targets] };
 }
@@ -128,27 +125,41 @@ export function purgeTargets(contactId: string, extra: readonly string[], gather
 }
 
 /**
- * Everything of a person that lives on this device besides the contact row and
- * its categories — the part both the purge here and an own device's removal
- * note clear. Nothing is sent from here.
+ * Runs one purge as the core plans it: a person (`person` — the contact, its
+ * categories and the removal note first), a dead device the sweep found
+ * (`sweep`, `contact-tombstone-prune.ts`) or a sister device's removal note
+ * (`sister`). Each clears the same scope of what lives on this device; only
+ * the person purge sends anything (the categories and the note).
  */
-function forgetPersonData(targets: ReadonlySet<string>, meDeviceId: string | null): void {
-  for (const id of targets) {
-    deleteContactStatus(id);
-    removePersistedChat(id);
-    removeCallLogEntriesFor(id);
-    clearCallsSeenFor(id);
-    if (meDeviceId) clearChatLocal(deriveRoomId(meDeviceId, id));
+export function runPurgePlan(mode: "person" | "sweep" | "sister", ids: ReadonlySet<string>, meDeviceId: string | null): void {
+  // 4458ad: one scope, the core's (`purge.rs`, `plan`) — the union of the two
+  // lists that had drifted apart (4458j); here only what each step calls.
+  const set = new Set(ids);
+  const steps = peopleAsk<[string, string | null][]>("purge", { q: "plan", mode, ids: [...ids], me: meDeviceId });
+  for (const [op, id] of steps) {
+    switch (op) {
+      case "contact": removeContact(id!, mode === "sweep" ? "sweep" : "purge"); break;
+      case "categories": removeContactCategories(id!); break;
+      case "categoriesLocal": removeContactCategoriesLocal(id!); break;
+      case "note": syncRemove(POT_PERSON_REMOVED, id!); break;
+      case "status": deleteContactStatus(id!); break;
+      case "chat": removePersistedChat(id!); break;
+      case "callLog": removeCallLogEntriesFor(id!); break;
+      case "callsSeen": clearCallsSeenFor(id!); break;
+      case "pairRoom": clearChatLocal(deriveRoomId(meDeviceId!, id!)); break;
+      case "roster": removeContactRoster(id!); break;
+      case "sharedProfile": removeSharedContactProfile(id!); break;
+      case "guardianTarget": clearGuardianTarget(id!); break;
+      // 2943: self-given device names and „zuletzt gesehen" are observations about one who is gone (R6).
+      case "kids": toepfeRaeumen(set); break;
+      case "deviceNames": forgetPeerDeviceNames(set); break;
+      case "lastSeen": forgetDeviceLastSeen(set); break;
+      // 1707: the contact grants per child; 4616a: a co-guardian yes for a removed child witnesses nothing.
+      case "callGrants": dropCallGrantsForChildren((childId) => set.has(childId)); break;
+      case "consents": forgetCoGuardianConsents({ drop: set }); break;
+      default: throw new Error(`purge: unknown step ${op}`);
+    }
   }
-  toepfeRaeumen(targets);
-  // 2943: selbst vergebene Geräte-Namen und „zuletzt gesehen" hängen an
-  // denselben Kennungen — Beobachtungen über einen Menschen, der weg ist (R6).
-  forgetPeerDeviceNames(targets);
-  forgetDeviceLastSeen(targets);
-  // 1707: die Kontakt-Freigaben je Kind — sie liegen als Liste, nicht als Map.
-  dropCallGrantsForChildren((childId) => targets.has(childId));
-  // 4616a: a co-guardian yes for a removed child witnesses nothing any more.
-  forgetCoGuardianConsents({ drop: targets });
 }
 
 /**
@@ -185,10 +196,8 @@ export function initPersonRemovedSync(): void {
     applyUpsert: () => false,
     applyRemove: (id) => {
       const held = personTraces().some((t) => t.id === id);
-      const ids = new Set([id]);
-      forgetPersonData(ids, loadIdentity()?.deviceId ?? null);
-      // Without a re-broadcast: the sister that purged sent the categories itself.
-      removeContactCategoriesLocal(id);
+      // Without a re-broadcast of the categories: the sister that purged sent them itself.
+      runPurgePlan("sister", new Set([id]), loadIdentity()?.deviceId ?? null);
       if (held) {
         try { window.dispatchEvent(new CustomEvent("aregoland-contacts-changed")); } catch { /* no window */ }
       }

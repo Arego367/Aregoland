@@ -56,6 +56,7 @@ import { fetchAccountStatus } from "@/app/lib/account-existence";
 import { getDeviceLastSeen } from "@/app/lib/device-last-seen";
 import { localKey } from "@/app/lib/local-store";
 import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
+import { runPurgePlan } from "@/app/lib/person-purge";
 
 /** Wann der Rundgang zuletzt gelaufen ist — rein lokal, `localStorage.clear()` räumt mit. */
 const LAST_SWEEP_KEY = localKey("aregoland_tombstone_sweep_at", {
@@ -90,23 +91,13 @@ export const HEARD_RECENTLY_MS = 7 * 24 * 60 * 60 * 1000;
 let sweptThisSession = false;
 
 /**
- * Volle lokale Tilgung EINER toten Geräte-ID — gleiche Quellen wie die
- * Kontakt-Entfernung in App.tsx (purgeContactEverywhere), nur ohne Personen-
- * Expansion und ohne Live-Verbindungsabbau (ein totes Gerät hat keine).
+ * Volle lokale Tilgung EINER toten Geräte-ID — 4458ad: the one purge scope of
+ * the core (`runPurgePlan`, mode `sweep`): the contact, everything of the
+ * device on this device, the categories only here (each device sweeps itself;
+ * a re-broadcast would overtake the others).
  */
 function purgeDeadDeviceLocally(selfDeviceId: string, id: string): void {
-  removeContact(id, "sweep");
-  deleteContactStatus(id);
-  removePersistedChat(id);
-  removeCallLogEntriesFor(id);
-  clearCallsSeenFor(id);
-  removeContactRoster(id);
-  removeSharedContactProfile(id);
-  clearGuardianTarget(id);
-  if (selfDeviceId) clearChatLocal(deriveRoomId(selfDeviceId, id));
-  // Ohne Re-Broadcast: der Prune läuft auf jedem Gerät selbst — nur der lokale
-  // Kategorien-Eintrag wird geräumt, sonst überholte ein Gerät die anderen.
-  removeContactCategoriesLocal(id);
+  runPurgePlan("sweep", new Set([id]), selfDeviceId || null);
 }
 
 /**
@@ -131,36 +122,23 @@ export async function pruneTombstonedKnownDevices(selfDeviceId: string): Promise
   // — der Rundgang ist ein Hausmeister, kein Notdienst (the core's rule).
   if (!peopleAct<boolean>("sweep", { op: "begin", now })) return false;
 
-  const candidates = new Set<string>();
-  try {
-    for (const c of loadContacts()) if (c.deviceId) candidates.add(c.deviceId);
-  } catch { /* kein Kontakt-Store */ }
-  try {
-    for (const r of getAllContactRosters()) for (const d of r.devices) if (d?.deviceId) candidates.add(d.deviceId);
-  } catch { /* kein Roster-Store */ }
-  try {
-    for (const chat of loadPersistedChats()) if (!chat.isGroup && chat.id) candidates.add(chat.id);
-  } catch { /* kein Chat-Store */ }
-  // Eingehende Anrufe sind ein zweiter Beleg „von dem kam was" — beim Durchgehen
-  // des Logs gleich mitnehmen, damit dafür nichts ein zweites Mal geladen wird.
-  const lastIncomingCall = new Map<string, number>();
-  try {
-    for (const call of loadCallLog()) {
-      if (!call.contactId) continue;
-      candidates.add(call.contactId);
-      // Ein verpasster Anruf zählt genauso: er kam von DORT, das Konto lebte also.
-      if (call.direction === 'outgoing') continue;
-      const at = Number(call.timestamp);
-      if (Number.isFinite(at) && at > (lastIncomingCall.get(call.contactId) ?? 0)) {
-        lastIncomingCall.set(call.contactId, at);
-      }
-    }
-  } catch { /* kein Anruf-Log */ }
-  const guardians = new Set<string>();
-  try {
-    for (const g of getVerwalter()) { candidates.add(g); guardians.add(g); }
-  } catch { /* kein Kind-Konto */ }
-  if (selfDeviceId) candidates.delete(selfDeviceId);
+  // 4458ad: which devices are candidates (contacts, rosters' devices, 1:1
+  // chats, the call log, my guardians — never myself) and each one's last
+  // incoming call (a missed one counts: it came from THERE) are the core's
+  // (`purge`, `candidates`); here the stores of the other cards are read.
+  const read = <T,>(f: () => T, empty: T): T => { try { return f(); } catch { return empty; } };
+  const gathered = peopleAsk<{ candidates: string[]; lastIncoming: Record<string, number>; guardians: string[] }>("purge", {
+    q: "candidates",
+    contacts: read(() => loadContacts().map((c) => ({ deviceId: c.deviceId })), []),
+    rosters: read(() => getAllContactRosters().map((r) => ({ devices: r.devices.map((d) => ({ deviceId: d?.deviceId })) })), []),
+    chats: read(() => loadPersistedChats().map((c) => ({ id: c.id, isGroup: !!c.isGroup })), []),
+    calls: read(() => loadCallLog().map((c) => ({ contactId: c.contactId, direction: c.direction, timestamp: c.timestamp })), []),
+    guardians: read(() => getVerwalter(), []),
+    me: selfDeviceId || null,
+  });
+  const candidates = new Set(gathered.candidates);
+  const lastIncomingCall = new Map(Object.entries(gathered.lastIncoming));
+  const guardians = new Set(gathered.guardians);
   if (!candidates.size) return false;
 
   /**
@@ -185,12 +163,12 @@ export async function pruneTombstonedKnownDevices(selfDeviceId: string): Promise
     // first (one bad answer must not purge); a 200 clears the first-404 note.
     if (!peopleAct<boolean>("sweep", { op: "verdict", id, status, now })) continue;
 
-    // Verwalter-Sonderfall: Kind nie ohne Verwalter zurücklassen.
-    if (guardians.has(id)) {
-      const remaining = getVerwalter().filter((g) => g !== id);
-      if (remaining.length === 0) continue; // letzter Verwalter → stehen lassen
-      removeVerwalter(id);
-    }
+    // Verwalter-Sonderfall: Kind nie ohne Verwalter zurücklassen (the core's `guardian`).
+    const g = peopleAsk<"go" | "skip" | "remove">("purge", {
+      q: "guardian", guardian: guardians.has(id), remaining: guardians.has(id) ? getVerwalter().filter((x) => x !== id).length : 0,
+    });
+    if (g === "skip") continue;
+    if (g === "remove") removeVerwalter(id);
     purgeDeadDeviceLocally(selfDeviceId, id);
     changed = true;
   }

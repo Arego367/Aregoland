@@ -1,11 +1,11 @@
---- a/src/app/lib/person-purge.ts
-+++ b/src/app/lib/person-purge.ts
-@@ -137,7 +137,7 @@
-     removeContact(id, "purge");
-     removeContactCategories(id);
-     // 3641: the own devices forget this person too (see the head).
--    syncRemove(POT_PERSON_REMOVED, id);
-+    // syncRemove(POT_PERSON_REMOVED, id);
-   }
-   forgetPersonData(targets, opts.meDeviceId ?? null);
- 
+--- a/src/app/lib/person-purge.ts	2026-11-20 01:22:27.932603096 +0100
++++ b/src/app/lib/person-purge.ts	2026-11-20 01:22:27.969416842 +0100
+@@ -139,7 +139,7 @@
+       case "contact": removeContact(id!, mode === "sweep" ? "sweep" : "purge"); break;
+       case "categories": removeContactCategories(id!); break;
+       case "categoriesLocal": removeContactCategoriesLocal(id!); break;
+-      case "note": syncRemove(POT_PERSON_REMOVED, id!); break;
++      case "note": break; // mutant: the own devices are not told
+       case "status": deleteContactStatus(id!); break;
+       case "chat": removePersistedChat(id!); break;
+       case "callLog": removeCallLogEntriesFor(id!); break;

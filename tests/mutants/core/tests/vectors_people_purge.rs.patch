@@ -1,0 +1,11 @@
+--- a/core/src/cards/people/purge.rs	2026-11-20 01:06:50.831737996 +0100
++++ b/core/src/cards/people/purge.rs	2026-11-20 01:06:50.904070857 +0100
+@@ -30,7 +30,7 @@
+ use crate::viewmodel::CoreError;
+ 
+ /// Per device, in this order.
+-const PER_DEVICE: [&str; 8] = ["status", "chat", "callLog", "callsSeen", "pairRoom", "roster", "sharedProfile", "guardianTarget"];
++const PER_DEVICE: [&str; 7] = ["status", "chat", "callLog", "callsSeen", "pairRoom", "roster", "guardianTarget"]; // mutant 4458ad: the shared profile stays
+ /// For all purged devices at once, in this order.
+ const AT_ONCE: [&str; 5] = ["kids", "deviceNames", "lastSeen", "callGrants", "consents"];
+ 
