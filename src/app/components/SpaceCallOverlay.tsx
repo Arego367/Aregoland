@@ -39,6 +39,7 @@ import StatusCard from "@/app/components/StatusCard";
 import CallQuestionsSheet from "@/app/components/CallQuestionsSheet";
 import { groupCallSplit, loadGroupCallSelfHidden, saveGroupCallSelfHidden } from '@/app/lib/group-call-self-view';
 import { callQuestionsBadgeCount, type CallQuestionAction, type CallQuestionsView } from '@/app/lib/call-questions';
+import { testCallsSilent } from '@/app/lib/test-app';
 import type {
   SpaceCallState, SpaceCallParticipant, CallMediaType,
 } from '@/app/lib/space-call-manager';
@@ -226,6 +227,8 @@ function ParticipantTile({
     if (!el) return;
     const stream = participant.stream ?? null;
     if (el.srcObject !== stream) el.srcObject = stream;
+    // 5144: on a test device the other members are not played (the call still runs).
+    el.muted = testCallsSilent();
     if (stream) void el.play().catch(() => {});
   }, [participant.stream]);
 
@@ -528,7 +531,8 @@ export default function SpaceCallOverlay({
     [nameZeigen, getDisplayName, t],
   );
   const containerRef = useRef<HTMLDivElement>(null);
-  const [isMuted, setIsMuted] = useState(false);
+  // 5144: a test device's microphone starts off (media-stream-manager) — the button says so.
+  const [isMuted, setIsMuted] = useState(() => testCallsSilent());
   const [isCameraOff, setIsCameraOff] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   // 504o — Lautsprecher/Hörer wie im 1:1-Anruf (CallOverlay): Start IMMER Hörer,

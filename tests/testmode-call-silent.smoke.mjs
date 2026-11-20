@@ -47,5 +47,32 @@ const overlay = readFileSync(new URL('../src/app/components/CallOverlay.tsx', im
 ok(/useState\(\(\) => testCallsSilent\(\)\)/.test(overlay), 'the call screen starts with the microphone muted on a test device');
 ok(/el\.muted = testCallsSilent\(\);/.test(overlay), 'the call screen does not play the other side on a test device');
 
+// 5144 (Aras): group calls kept their microphone on, and two test phones side
+// by side howled at night. The microphone is now turned off where every call
+// (1:1 and group) gets it — the media manager — and stays live (silence still
+// flows, the group scenarios' rising audio bytes still prove the line).
+setHost('dev.aregoland.eu');
+const { setTestHooks } = await import('../src/app/lib/test-app.ts');
+setTestHooks({ isTestMode: () => true, onTestModeChange: () => () => {}, callsSilent: testCallsSilent, isPartnerDevice: async () => false });
+const track = (kind) => ({ kind, enabled: true, readyState: 'live', label: kind, stop() { this.readyState = 'ended'; } });
+const fakeStream = () => {
+  const tracks = [track('audio'), track('video')];
+  return { getTracks: () => tracks, getAudioTracks: () => tracks.filter((t) => t.kind === 'audio'), getVideoTracks: () => tracks.filter((t) => t.kind === 'video') };
+};
+globalThis.navigator.mediaDevices = { getUserMedia: async () => fakeStream() };
+globalThis.navigator.permissions = { query: async () => ({ state: 'granted' }) };
+const { MediaStreamManager } = await import('../src/app/lib/media-stream-manager.ts');
+const msm = new MediaStreamManager();
+const got = await msm.acquire('video');
+ok(got.stream.getAudioTracks().every((t) => !t.enabled && t.readyState === 'live'), 'a test device\'s call gets its microphone off but live [core]');
+ok(got.stream.getVideoTracks().every((t) => t.enabled), 'the camera is not touched');
+setHost('app.aregoland.eu');
+const real = await new MediaStreamManager().acquire('audio');
+ok(real.stream.getAudioTracks().every((t) => t.enabled), 'the real world gets its microphone on [core]');
+
+const group = readFileSync(new URL('../src/app/components/SpaceCallOverlay.tsx', import.meta.url), 'utf8');
+ok(/useState\(\(\) => testCallsSilent\(\)\)/.test(group), 'the group call screen shows the microphone off on a test device');
+ok(/el\.muted = testCallsSilent\(\);/.test(group), 'the group call screen does not play the other members on a test device');
+
 console.log(failed ? `\n${failed} failed` : '\nall green');
 process.exit(failed ? 1 : 0);

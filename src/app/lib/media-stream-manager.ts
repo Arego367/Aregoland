@@ -15,6 +15,7 @@
 
 import { logCallDiag } from '@/app/lib/call-diagnostics';
 import { logDiag } from '@/app/lib/diagnostics';
+import { testCallsSilent } from '@/app/lib/test-app';
 
 export type MediaKind = 'audio' | 'video';
 
@@ -193,6 +194,12 @@ export class MediaStreamManager {
       throw new MediaAcquireCancelledError();
     }
     this.stream = stream;
+    // 5144 (Aras): on a test device every call — 1:1 and group — starts with the
+    // microphone off, right at the source, so no screen can forget it. Two test
+    // phones side by side fed back into a loud howl at night. The track stays
+    // live and keeps sending silence: the scenarios' rising audio bytes (5021d)
+    // still prove the line; clones of this stream (739ae fan-out) inherit it.
+    if (testCallsSilent()) stream.getAudioTracks().forEach((t) => { t.enabled = false; });
 
     console.log(
       '[MediaStreamManager] Stream erhalten — Tracks:',
