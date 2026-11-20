@@ -1,0 +1,1195 @@
+{
+  "note": "Card 6 own-house mirror (4459i): a house between one person's own devices — scans, entries handed on or held, leaves and their checks, re-joins, a house cleared here, the 30-day leave, the echo brake, a closed house, entries of the wrong form, the content hash; each step's answer, sent entries, marks, applied and cleared houses.",
+  "scenarios": [
+    {
+      "name": "a house between one person's own devices",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"AC-PHON-1111-2222-3333-4444-0001\"",
+          "now": 1792584000000,
+          "op": "dev",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "name": "\"Schule\"",
+          "now": 1792584060000,
+          "op": "house",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "at": "\"2026-10-20T10:00:00.000Z\"",
+          "events": [],
+          "now": 1792584120000,
+          "op": "scan",
+          "ret": "{\"ret\":1,\"sent\":[{\"item\":{\"id\":\"space-3505\",\"updatedAt\":\"2026-10-20T10:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"263jkmfnrok\",\"payload\":{\"space_id\":\"space-3505\",\"name\":\"Schule\",\"description\":\"\",\"color\":\"blue\",\"founderId\":\"AC-FNDR-1111-2222-3333-4444-0001\",\"members\":[{\"deviceId\":\"AC-FNDR-1111-2222-3333-4444-0001\",\"displayName\":\"Gründer\",\"role\":\"founder\",\"roles\":[\"founder\"],\"joinedAt\":\"2026-10-01T09:00:00.000Z\"},{\"deviceId\":\"AC-PHON-1111-2222-3333-4444-0001\",\"displayName\":\"Aras\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-01T10:00:00.000Z\",\"memberDevices\":{\"v\":2,\"spaceId\":\"space-3505\",\"memberId\":\"AC-PHON-1111-2222-3333-4444-0001\",\"devices\":[{\"deviceId\":\"AC-PCPC-1111-2222-3333-4444-0001\"},{\"deviceId\":\"AC-TRDD-1111-2222-3333-4444-0001\"}],\"issuedAt\":1}},{\"deviceId\":\"AC-OTHR-1111-2222-3333-4444-0001\",\"displayName\":\"Mia\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-01T11:00:00.000Z\"}],\"removedMembers\":[],\"channels\":[],\"customRoles\":[],\"posts\":[],\"rooms\":[],\"tags\":[],\"paidUntil\":null,\"autoRenew\":true,\"payStatus\":\"active\",\"features\":{\"channels\":true,\"rooms\":true,\"tasks\":true,\"events\":true,\"news\":true,\"timetable\":true,\"absence\":true,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":true,\"wishes\":false},\"restrictReactions\":false,\"fsk\":18,\"joinIdentityRequirement\":\"displayName\",\"reports\":[],\"taskTemplates\":[],\"timetableEntries\":[],\"schoolHolidays\":[],\"childScheduleConfigs\":[],\"founderGoneAction\":\"transfer\",\"attachmentCloudFolder\":null,\"roleDelegations\":[],\"versionMeta\":{\"version\":0,\"lastChangedBy\":\"\",\"lastChangedRole\":\"member\",\"lastChangedAt\":\"\"}}},\"vol\":true}],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"263jkmfnrok\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "at": "\"2026-10-20T10:01:00.000Z\"",
+          "events": [],
+          "now": 1792584180000,
+          "op": "scan",
+          "ret": "{\"ret\":0,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"263jkmfnrok\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "name": "\"Schule am See\"",
+          "now": 1792584240000,
+          "op": "house",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"263jkmfnrok\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "at": "\"2026-10-20T10:02:00.000Z\"",
+          "events": [],
+          "keep": "\"changed\"",
+          "now": 1792584300000,
+          "op": "scan",
+          "ret": "{\"ret\":1,\"sent\":[{\"item\":{\"id\":\"space-3505\",\"updatedAt\":\"2026-10-20T10:02:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"1xyaem6vdib\",\"payload\":{\"space_id\":\"space-3505\",\"name\":\"Schule am See\",\"description\":\"\",\"color\":\"blue\",\"founderId\":\"AC-FNDR-1111-2222-3333-4444-0001\",\"members\":[{\"deviceId\":\"AC-FNDR-1111-2222-3333-4444-0001\",\"displayName\":\"Gründer\",\"role\":\"founder\",\"roles\":[\"founder\"],\"joinedAt\":\"2026-10-01T09:00:00.000Z\"},{\"deviceId\":\"AC-PHON-1111-2222-3333-4444-0001\",\"displayName\":\"Aras\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-01T10:00:00.000Z\",\"memberDevices\":{\"v\":2,\"spaceId\":\"space-3505\",\"memberId\":\"AC-PHON-1111-2222-3333-4444-0001\",\"devices\":[{\"deviceId\":\"AC-PCPC-1111-2222-3333-4444-0001\"},{\"deviceId\":\"AC-TRDD-1111-2222-3333-4444-0001\"}],\"issuedAt\":1}},{\"deviceId\":\"AC-OTHR-1111-2222-3333-4444-0001\",\"displayName\":\"Mia\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-01T11:00:00.000Z\"}],\"removedMembers\":[],\"channels\":[],\"customRoles\":[],\"posts\":[],\"rooms\":[],\"tags\":[],\"paidUntil\":null,\"autoRenew\":true,\"payStatus\":\"active\",\"features\":{\"channels\":true,\"rooms\":true,\"tasks\":true,\"events\":true,\"news\":true,\"timetable\":true,\"absence\":true,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":true,\"wishes\":false},\"restrictReactions\":false,\"fsk\":18,\"joinIdentityRequirement\":\"displayName\",\"reports\":[],\"taskTemplates\":[],\"timetableEntries\":[],\"schoolHolidays\":[],\"childScheduleConfigs\":[],\"founderGoneAction\":\"transfer\",\"attachmentCloudFolder\":null,\"roleDelegations\":[],\"versionMeta\":{\"version\":0,\"lastChangedBy\":\"\",\"lastChangedRole\":\"member\",\"lastChangedAt\":\"\"}}},\"vol\":true}],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:02:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"1xyaem6vdib\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"AC-PCPC-1111-2222-3333-4444-0001\"",
+          "now": 1792584360000,
+          "op": "dev",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "name": "\"Schule\"",
+          "now": 1792584420000,
+          "op": "house",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"AC-PCPC-1111-2222-3333-4444-0001\"",
+          "now": 1792584480000,
+          "op": "applier",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "item": "\"changed\"",
+          "now": 1792584540000,
+          "op": "apply",
+          "ret": "{\"ret\":true,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:02:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"1xyaem6vdib\"}},\"applied\":[{\"name\":\"Schule am See\",\"spaceId\":\"space-3505\",\"sender\":\"AC-PHON-1111-2222-3333-4444-0001\"}],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "at": "\"2026-10-20T10:03:00.000Z\"",
+          "events": [],
+          "now": 1792584600000,
+          "op": "scan",
+          "ret": "{\"ret\":0,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:02:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"1xyaem6vdib\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "item": "\"changed\"",
+          "now": 1792584660000,
+          "op": "apply",
+          "ret": "{\"ret\":false,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:02:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"1xyaem6vdib\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"AC-PCPC-1111-2222-3333-4444-0001\"",
+          "now": 1792584720000,
+          "op": "unapplier",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:02:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"1xyaem6vdib\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"AC-PHON-1111-2222-3333-4444-0001\"",
+          "now": 1792584780000,
+          "op": "dev",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:02:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"1xyaem6vdib\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "name": "\"Schule im Wald\"",
+          "now": 1792584840000,
+          "op": "house",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:02:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"1xyaem6vdib\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "at": "\"2026-10-20T10:05:00.000Z\"",
+          "events": [],
+          "keep": "\"third\"",
+          "now": 1792584900000,
+          "op": "scan",
+          "ret": "{\"ret\":1,\"sent\":[{\"item\":{\"id\":\"space-3505\",\"updatedAt\":\"2026-10-20T10:05:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"17420x34r3l\",\"payload\":{\"space_id\":\"space-3505\",\"name\":\"Schule im Wald\",\"description\":\"\",\"color\":\"blue\",\"founderId\":\"AC-FNDR-1111-2222-3333-4444-0001\",\"members\":[{\"deviceId\":\"AC-FNDR-1111-2222-3333-4444-0001\",\"displayName\":\"Gründer\",\"role\":\"founder\",\"roles\":[\"founder\"],\"joinedAt\":\"2026-10-01T09:00:00.000Z\"},{\"deviceId\":\"AC-PHON-1111-2222-3333-4444-0001\",\"displayName\":\"Aras\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-01T10:00:00.000Z\",\"memberDevices\":{\"v\":2,\"spaceId\":\"space-3505\",\"memberId\":\"AC-PHON-1111-2222-3333-4444-0001\",\"devices\":[{\"deviceId\":\"AC-PCPC-1111-2222-3333-4444-0001\"},{\"deviceId\":\"AC-TRDD-1111-2222-3333-4444-0001\"}],\"issuedAt\":1}},{\"deviceId\":\"AC-OTHR-1111-2222-3333-4444-0001\",\"displayName\":\"Mia\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-01T11:00:00.000Z\"}],\"removedMembers\":[],\"channels\":[],\"customRoles\":[],\"posts\":[],\"rooms\":[],\"tags\":[],\"paidUntil\":null,\"autoRenew\":true,\"payStatus\":\"active\",\"features\":{\"channels\":true,\"rooms\":true,\"tasks\":true,\"events\":true,\"news\":true,\"timetable\":true,\"absence\":true,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":true,\"wishes\":false},\"restrictReactions\":false,\"fsk\":18,\"joinIdentityRequirement\":\"displayName\",\"reports\":[],\"taskTemplates\":[],\"timetableEntries\":[],\"schoolHolidays\":[],\"childScheduleConfigs\":[],\"founderGoneAction\":\"transfer\",\"attachmentCloudFolder\":null,\"roleDelegations\":[],\"versionMeta\":{\"version\":0,\"lastChangedBy\":\"\",\"lastChangedRole\":\"member\",\"lastChangedAt\":\"\"}}},\"vol\":true}],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:05:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"17420x34r3l\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"AC-PCPC-1111-2222-3333-4444-0001\"",
+          "now": 1792584960000,
+          "op": "dev",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:02:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"1xyaem6vdib\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "item": "\"third\"",
+          "now": 1792585020000,
+          "op": "apply",
+          "ret": "{\"ret\":true,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:02:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"1xyaem6vdib\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"AC-PCPC-1111-2222-3333-4444-0001\"",
+          "now": 1792585080000,
+          "op": "applier",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:05:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"17420x34r3l\"}},\"applied\":[{\"name\":\"Schule im Wald\",\"spaceId\":\"space-3505\",\"sender\":\"AC-PHON-1111-2222-3333-4444-0001\"}],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"AC-PHON-1111-2222-3333-4444-0001\"",
+          "now": 1792585140000,
+          "op": "dev",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:05:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"17420x34r3l\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "at": "\"2026-10-21T08:00:00.000Z\"",
+          "events": [],
+          "now": 1792585200000,
+          "op": "left",
+          "ret": "{\"ret\":null,\"sent\":[{\"item\":{\"id\":\"space-3505\",\"updatedAt\":\"2026-10-21T08:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"left:1792569600000\",\"left\":{\"v\":1,\"space_id\":\"space-3505\",\"member_id\":\"AC-PHON-1111-2222-3333-4444-0001\",\"device_id\":\"AC-PHON-1111-2222-3333-4444-0001\",\"founder_id\":\"AC-FNDR-1111-2222-3333-4444-0001\",\"left_at\":1792569600000,\"identity_public_key_jwk\":{},\"account_key_jwk\":{},\"account_key_cert\":\"c\",\"account_signature\":\"s\"}}}],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-21T08:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"left:1792569600000\",\"left\":{\"v\":1,\"space_id\":\"space-3505\",\"member_id\":\"AC-PHON-1111-2222-3333-4444-0001\",\"device_id\":\"AC-PHON-1111-2222-3333-4444-0001\",\"founder_id\":\"AC-FNDR-1111-2222-3333-4444-0001\",\"left_at\":1792569600000,\"identity_public_key_jwk\":{},\"account_key_jwk\":{},\"account_key_cert\":\"c\",\"account_signature\":\"s\"}}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "name": "null",
+          "now": 1792585260000,
+          "op": "house",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-21T08:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"left:1792569600000\",\"left\":{\"v\":1,\"space_id\":\"space-3505\",\"member_id\":\"AC-PHON-1111-2222-3333-4444-0001\",\"device_id\":\"AC-PHON-1111-2222-3333-4444-0001\",\"founder_id\":\"AC-FNDR-1111-2222-3333-4444-0001\",\"left_at\":1792569600000,\"identity_public_key_jwk\":{},\"account_key_jwk\":{},\"account_key_cert\":\"c\",\"account_signature\":\"s\"}}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "at": "\"2026-10-21T08:01:00.000Z\"",
+          "events": [],
+          "now": 1792585320000,
+          "op": "scan",
+          "ret": "{\"ret\":0,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-21T08:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"left:1792569600000\",\"left\":{\"v\":1,\"space_id\":\"space-3505\",\"member_id\":\"AC-PHON-1111-2222-3333-4444-0001\",\"device_id\":\"AC-PHON-1111-2222-3333-4444-0001\",\"founder_id\":\"AC-FNDR-1111-2222-3333-4444-0001\",\"left_at\":1792569600000,\"identity_public_key_jwk\":{},\"account_key_jwk\":{},\"account_key_cert\":\"c\",\"account_signature\":\"s\"}}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"AC-PCPC-1111-2222-3333-4444-0001\"",
+          "now": 1792585380000,
+          "op": "dev",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:05:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"17420x34r3l\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "item": "\"left\"",
+          "leaveOf": "\"AC-OTHR-1111-2222-3333-4444-0001\"",
+          "now": 1792585440000,
+          "op": "apply",
+          "ret": "{\"ret\":false,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:05:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"17420x34r3l\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "leave": "false",
+          "now": 1792585500000,
+          "op": "genuine",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:05:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"17420x34r3l\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "item": "\"left\"",
+          "now": 1792585560000,
+          "op": "apply",
+          "ret": "{\"ret\":false,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:05:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"17420x34r3l\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "leave": "true",
+          "now": 1792585620000,
+          "op": "genuine",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:05:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"17420x34r3l\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "joinedAt": "\"2026-10-21T09:00:00.000Z\"",
+          "name": "\"Schule\"",
+          "now": 1792585680000,
+          "op": "house",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:05:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"17420x34r3l\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "item": "\"left\"",
+          "now": 1792585740000,
+          "op": "apply",
+          "ret": "{\"ret\":false,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:05:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"17420x34r3l\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "name": "\"Schule im Wald\"",
+          "now": 1792585800000,
+          "op": "house",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:05:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"17420x34r3l\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "item": "\"left\"",
+          "now": 1792585860000,
+          "op": "apply",
+          "ret": "{\"ret\":true,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-21T08:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"left:1792569600000\",\"left\":{\"v\":1,\"space_id\":\"space-3505\",\"member_id\":\"AC-PHON-1111-2222-3333-4444-0001\",\"device_id\":\"AC-PHON-1111-2222-3333-4444-0001\",\"founder_id\":\"AC-FNDR-1111-2222-3333-4444-0001\",\"left_at\":1792569600000,\"identity_public_key_jwk\":{},\"account_key_jwk\":{},\"account_key_cert\":\"c\",\"account_signature\":\"s\"}}},\"applied\":[],\"purged\":[\"space-3505\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "from": "\"AC-TRDD-1111-2222-3333-4444-0001\"",
+          "hash": "\"older\"",
+          "item": "\"third\"",
+          "now": 1792585920000,
+          "op": "apply",
+          "ret": "{\"ret\":false,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-21T08:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"left:1792569600000\",\"left\":{\"v\":1,\"space_id\":\"space-3505\",\"member_id\":\"AC-PHON-1111-2222-3333-4444-0001\",\"device_id\":\"AC-PHON-1111-2222-3333-4444-0001\",\"founder_id\":\"AC-FNDR-1111-2222-3333-4444-0001\",\"left_at\":1792569600000,\"identity_public_key_jwk\":{},\"account_key_jwk\":{},\"account_key_cert\":\"c\",\"account_signature\":\"s\"}}},\"applied\":[],\"purged\":[]}",
+          "updatedAt": "\"2026-10-21T09:30:00.000Z\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "from": "\"AC-PHON-1111-2222-3333-4444-0001\"",
+          "hash": "\"rejoined\"",
+          "item": "\"third\"",
+          "now": 1792585980000,
+          "op": "apply",
+          "rejoinAt": "\"2026-10-21T10:00:00.000Z\"",
+          "ret": "{\"ret\":true,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:05:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"rejoined\"}},\"applied\":[{\"name\":\"Schule im Wald\",\"spaceId\":\"space-3505\",\"sender\":\"AC-PHON-1111-2222-3333-4444-0001\"}],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792586040000,
+          "op": "offered",
+          "ret": "{\"ret\":[{\"id\":\"space-3505\",\"updatedAt\":\"\",\"from\":\"AC-PCPC-1111-2222-3333-4444-0001\",\"hash\":\"17420x34r3l\",\"payload\":{\"space_id\":\"space-3505\",\"name\":\"Schule im Wald\",\"description\":\"\",\"color\":\"blue\",\"founderId\":\"AC-FNDR-1111-2222-3333-4444-0001\",\"members\":[{\"deviceId\":\"AC-FNDR-1111-2222-3333-4444-0001\",\"displayName\":\"Gründer\",\"role\":\"founder\",\"roles\":[\"founder\"],\"joinedAt\":\"2026-10-01T09:00:00.000Z\"},{\"deviceId\":\"AC-PHON-1111-2222-3333-4444-0001\",\"displayName\":\"Aras\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-01T10:00:00.000Z\",\"memberDevices\":{\"v\":2,\"spaceId\":\"space-3505\",\"memberId\":\"AC-PHON-1111-2222-3333-4444-0001\",\"devices\":[{\"deviceId\":\"AC-PCPC-1111-2222-3333-4444-0001\"},{\"deviceId\":\"AC-TRDD-1111-2222-3333-4444-0001\"}],\"issuedAt\":1}},{\"deviceId\":\"AC-OTHR-1111-2222-3333-4444-0001\",\"displayName\":\"Mia\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-01T11:00:00.000Z\"}],\"removedMembers\":[],\"channels\":[],\"customRoles\":[],\"posts\":[],\"rooms\":[],\"tags\":[],\"paidUntil\":null,\"autoRenew\":true,\"payStatus\":\"active\",\"features\":{\"channels\":true,\"rooms\":true,\"tasks\":true,\"events\":true,\"news\":true,\"timetable\":true,\"absence\":true,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":true,\"wishes\":false},\"restrictReactions\":false,\"fsk\":18,\"joinIdentityRequirement\":\"displayName\",\"reports\":[],\"taskTemplates\":[],\"timetableEntries\":[],\"schoolHolidays\":[],\"childScheduleConfigs\":[],\"founderGoneAction\":\"transfer\",\"attachmentCloudFolder\":null,\"roleDelegations\":[],\"versionMeta\":{\"version\":0,\"lastChangedBy\":\"\",\"lastChangedRole\":\"member\",\"lastChangedAt\":\"\"}}}],\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:05:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"rejoined\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792586100000,
+          "op": "notMirrored",
+          "ret": "{\"ret\":[\"space-3505\"],\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:05:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"rejoined\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"AC-FRTH-1111-2222-3333-4444-0001\"",
+          "now": 1792586160000,
+          "op": "dev",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "fourth": "true",
+          "name": "\"Schule\"",
+          "now": 1792586220000,
+          "op": "house",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "at": "\"2026-10-21T11:00:00.000Z\"",
+          "events": [],
+          "now": 1792586280000,
+          "op": "scan",
+          "ret": "{\"ret\":1,\"sent\":[{\"item\":{\"id\":\"space-3505\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\",\"from\":\"AC-FRTH-1111-2222-3333-4444-0001\",\"hash\":\"br8cn1bjga\",\"payload\":{\"space_id\":\"space-3505\",\"name\":\"Schule\",\"description\":\"\",\"color\":\"blue\",\"founderId\":\"AC-FNDR-1111-2222-3333-4444-0001\",\"members\":[{\"deviceId\":\"AC-FNDR-1111-2222-3333-4444-0001\",\"displayName\":\"Gründer\",\"role\":\"founder\",\"roles\":[\"founder\"],\"joinedAt\":\"2026-10-01T09:00:00.000Z\"},{\"deviceId\":\"AC-PHON-1111-2222-3333-4444-0001\",\"displayName\":\"Aras\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-01T10:00:00.000Z\",\"memberDevices\":{\"v\":2,\"spaceId\":\"space-3505\",\"memberId\":\"AC-PHON-1111-2222-3333-4444-0001\",\"devices\":[{\"deviceId\":\"AC-PCPC-1111-2222-3333-4444-0001\"},{\"deviceId\":\"AC-TRDD-1111-2222-3333-4444-0001\"}],\"issuedAt\":1}},{\"deviceId\":\"AC-OTHR-1111-2222-3333-4444-0001\",\"displayName\":\"Mia\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-01T11:00:00.000Z\"},{\"deviceId\":\"AC-FRTH-1111-2222-3333-4444-0001\",\"displayName\":\"Aras\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-01T12:00:00.000Z\"}],\"removedMembers\":[],\"channels\":[],\"customRoles\":[],\"posts\":[],\"rooms\":[],\"tags\":[],\"paidUntil\":null,\"autoRenew\":true,\"payStatus\":\"active\",\"features\":{\"channels\":true,\"rooms\":true,\"tasks\":true,\"events\":true,\"news\":true,\"timetable\":true,\"absence\":true,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":true,\"wishes\":false},\"restrictReactions\":false,\"fsk\":18,\"joinIdentityRequirement\":\"displayName\",\"reports\":[],\"taskTemplates\":[],\"timetableEntries\":[],\"schoolHolidays\":[],\"childScheduleConfigs\":[],\"founderGoneAction\":\"transfer\",\"attachmentCloudFolder\":null,\"roleDelegations\":[],\"versionMeta\":{\"version\":0,\"lastChangedBy\":\"\",\"lastChangedRole\":\"member\",\"lastChangedAt\":\"\"}}},\"vol\":true}],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-21T11:00:00.000Z\",\"from\":\"AC-FRTH-1111-2222-3333-4444-0001\",\"hash\":\"br8cn1bjga\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "name": "null",
+          "now": 1792586340000,
+          "op": "house",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-21T11:00:00.000Z\",\"from\":\"AC-FRTH-1111-2222-3333-4444-0001\",\"hash\":\"br8cn1bjga\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "ids": "[\"space-3505\"]",
+          "now": 1792586400000,
+          "op": "deleted",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-21T11:00:00.000Z\",\"from\":\"AC-FRTH-1111-2222-3333-4444-0001\",\"hash\":\"br8cn1bjga\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "at": "\"2026-10-21T11:01:00.000Z\"",
+          "events": [],
+          "now": 1792586460000,
+          "op": "scan",
+          "ret": "{\"ret\":0,\"sent\":[],\"meta\":{},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"AC-PHON-1111-2222-3333-4444-0001\"",
+          "now": 1792586520000,
+          "op": "dev",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-21T08:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"left:1792569600000\",\"left\":{\"v\":1,\"space_id\":\"space-3505\",\"member_id\":\"AC-PHON-1111-2222-3333-4444-0001\",\"device_id\":\"AC-PHON-1111-2222-3333-4444-0001\",\"founder_id\":\"AC-FNDR-1111-2222-3333-4444-0001\",\"left_at\":1792569600000,\"identity_public_key_jwk\":{},\"account_key_jwk\":{},\"account_key_cert\":\"c\",\"account_signature\":\"s\"}}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "at": "\"2026-10-22T08:00:00.000Z\"",
+          "events": [],
+          "now": 1792586580000,
+          "op": "scan",
+          "ret": "{\"ret\":0,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-21T08:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"left:1792569600000\",\"left\":{\"v\":1,\"space_id\":\"space-3505\",\"member_id\":\"AC-PHON-1111-2222-3333-4444-0001\",\"device_id\":\"AC-PHON-1111-2222-3333-4444-0001\",\"founder_id\":\"AC-FNDR-1111-2222-3333-4444-0001\",\"left_at\":1792569600000,\"identity_public_key_jwk\":{},\"account_key_jwk\":{},\"account_key_cert\":\"c\",\"account_signature\":\"s\"}}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792586640000,
+          "op": "offered",
+          "ret": "{\"ret\":[{\"id\":\"space-3505\",\"updatedAt\":\"2026-10-21T08:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"left:1792569600000\",\"left\":{\"v\":1,\"space_id\":\"space-3505\",\"member_id\":\"AC-PHON-1111-2222-3333-4444-0001\",\"device_id\":\"AC-PHON-1111-2222-3333-4444-0001\",\"founder_id\":\"AC-FNDR-1111-2222-3333-4444-0001\",\"left_at\":1792569600000,\"identity_public_key_jwk\":{},\"account_key_jwk\":{},\"account_key_cert\":\"c\",\"account_signature\":\"s\"}}],\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-21T08:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"left:1792569600000\",\"left\":{\"v\":1,\"space_id\":\"space-3505\",\"member_id\":\"AC-PHON-1111-2222-3333-4444-0001\",\"device_id\":\"AC-PHON-1111-2222-3333-4444-0001\",\"founder_id\":\"AC-FNDR-1111-2222-3333-4444-0001\",\"left_at\":1792569600000,\"identity_public_key_jwk\":{},\"account_key_jwk\":{},\"account_key_cert\":\"c\",\"account_signature\":\"s\"}}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "at": "\"2026-11-20T07:59:59.999Z\"",
+          "events": [],
+          "now": 1792586700000,
+          "op": "scan",
+          "ret": "{\"ret\":0,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-21T08:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"left:1792569600000\",\"left\":{\"v\":1,\"space_id\":\"space-3505\",\"member_id\":\"AC-PHON-1111-2222-3333-4444-0001\",\"device_id\":\"AC-PHON-1111-2222-3333-4444-0001\",\"founder_id\":\"AC-FNDR-1111-2222-3333-4444-0001\",\"left_at\":1792569600000,\"identity_public_key_jwk\":{},\"account_key_jwk\":{},\"account_key_cert\":\"c\",\"account_signature\":\"s\"}}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "at": "\"2026-11-20T08:00:00.001Z\"",
+          "events": [],
+          "now": 1792586760000,
+          "op": "scan",
+          "ret": "{\"ret\":0,\"sent\":[],\"meta\":{},\"applied\":[],\"purged\":[]}"
+        }
+      ]
+    },
+    {
+      "name": "the echo brake",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"AC-PHON-1111-2222-3333-4444-0001\"",
+          "now": 1792584000000,
+          "op": "dev",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "name": "\"A\"",
+          "now": 1792584060000,
+          "op": "house",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "at": "\"2026-10-20T10:00:00.000Z\"",
+          "events": [],
+          "keep": "\"a\"",
+          "now": 1792584120000,
+          "op": "scan",
+          "ret": "{\"ret\":1,\"sent\":[{\"item\":{\"id\":\"space-3505\",\"updatedAt\":\"2026-10-20T10:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"70cfl3885y\",\"payload\":{\"space_id\":\"space-3505\",\"name\":\"A\",\"description\":\"\",\"color\":\"blue\",\"founderId\":\"AC-FNDR-1111-2222-3333-4444-0001\",\"members\":[{\"deviceId\":\"AC-FNDR-1111-2222-3333-4444-0001\",\"displayName\":\"Gründer\",\"role\":\"founder\",\"roles\":[\"founder\"],\"joinedAt\":\"2026-10-01T09:00:00.000Z\"},{\"deviceId\":\"AC-PHON-1111-2222-3333-4444-0001\",\"displayName\":\"Aras\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-01T10:00:00.000Z\",\"memberDevices\":{\"v\":2,\"spaceId\":\"space-3505\",\"memberId\":\"AC-PHON-1111-2222-3333-4444-0001\",\"devices\":[{\"deviceId\":\"AC-PCPC-1111-2222-3333-4444-0001\"},{\"deviceId\":\"AC-TRDD-1111-2222-3333-4444-0001\"}],\"issuedAt\":1}},{\"deviceId\":\"AC-OTHR-1111-2222-3333-4444-0001\",\"displayName\":\"Mia\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-01T11:00:00.000Z\"}],\"removedMembers\":[],\"channels\":[],\"customRoles\":[],\"posts\":[],\"rooms\":[],\"tags\":[],\"paidUntil\":null,\"autoRenew\":true,\"payStatus\":\"active\",\"features\":{\"channels\":true,\"rooms\":true,\"tasks\":true,\"events\":true,\"news\":true,\"timetable\":true,\"absence\":true,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":true,\"wishes\":false},\"restrictReactions\":false,\"fsk\":18,\"joinIdentityRequirement\":\"displayName\",\"reports\":[],\"taskTemplates\":[],\"timetableEntries\":[],\"schoolHolidays\":[],\"childScheduleConfigs\":[],\"founderGoneAction\":\"transfer\",\"attachmentCloudFolder\":null,\"roleDelegations\":[],\"versionMeta\":{\"version\":0,\"lastChangedBy\":\"\",\"lastChangedRole\":\"member\",\"lastChangedAt\":\"\"}}},\"vol\":true}],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"70cfl3885y\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"AC-PCPC-1111-2222-3333-4444-0001\"",
+          "now": 1792584180000,
+          "op": "dev",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "name": "\"Z\"",
+          "now": 1792584240000,
+          "op": "house",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"AC-PCPC-1111-2222-3333-4444-0001\"",
+          "now": 1792584300000,
+          "op": "applierEcho",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "item": "\"a\"",
+          "now": 1792490400000,
+          "op": "apply",
+          "ret": "{\"ret\":true,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"70cfl3885y\"}},\"applied\":[{\"name\":\"A\",\"spaceId\":\"space-3505\",\"sender\":\"AC-PHON-1111-2222-3333-4444-0001\"}],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "name": "\"B\"",
+          "now": 1792584420000,
+          "op": "house",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"70cfl3885y\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "at": "\"2026-10-20T10:00:10.000Z\"",
+          "events": [],
+          "now": 1792584480000,
+          "op": "scan",
+          "ret": "{\"ret\":0,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"70cfl3885y\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "name": "\"C\"",
+          "now": 1792584540000,
+          "op": "house",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"70cfl3885y\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "at": "\"2026-10-20T10:00:11.000Z\"",
+          "events": [],
+          "now": 1792584600000,
+          "op": "scan",
+          "ret": "{\"ret\":0,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"70cfl3885y\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "name": "\"D\"",
+          "now": 1792584660000,
+          "op": "house",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"70cfl3885y\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "at": "\"2026-10-20T10:00:12.000Z\"",
+          "events": [],
+          "now": 1792584720000,
+          "op": "scan",
+          "ret": "{\"ret\":0,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"70cfl3885y\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "name": "\"E\"",
+          "now": 1792584780000,
+          "op": "house",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"70cfl3885y\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "at": "\"2026-10-20T10:00:13.000Z\"",
+          "events": [],
+          "now": 1792584840000,
+          "op": "scan",
+          "ret": "{\"ret\":0,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"70cfl3885y\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "name": "\"F\"",
+          "now": 1792584900000,
+          "op": "house",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"70cfl3885y\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "at": "\"2026-10-20T10:00:14.000Z\"",
+          "events": [],
+          "now": 1792584960000,
+          "op": "scan",
+          "ret": "{\"ret\":0,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"70cfl3885y\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "name": "\"G\"",
+          "now": 1792585020000,
+          "op": "house",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"70cfl3885y\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "at": "\"2026-10-20T10:00:31.000Z\"",
+          "events": [],
+          "now": 1792585080000,
+          "op": "scan",
+          "ret": "{\"ret\":1,\"sent\":[{\"item\":{\"id\":\"space-3505\",\"updatedAt\":\"2026-10-20T10:00:31.000Z\",\"from\":\"AC-PCPC-1111-2222-3333-4444-0001\",\"hash\":\"mj3zilv1k0\",\"payload\":{\"space_id\":\"space-3505\",\"name\":\"G\",\"description\":\"\",\"color\":\"blue\",\"founderId\":\"AC-FNDR-1111-2222-3333-4444-0001\",\"members\":[{\"deviceId\":\"AC-FNDR-1111-2222-3333-4444-0001\",\"displayName\":\"Gründer\",\"role\":\"founder\",\"roles\":[\"founder\"],\"joinedAt\":\"2026-10-01T09:00:00.000Z\"},{\"deviceId\":\"AC-PHON-1111-2222-3333-4444-0001\",\"displayName\":\"Aras\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-01T10:00:00.000Z\",\"memberDevices\":{\"v\":2,\"spaceId\":\"space-3505\",\"memberId\":\"AC-PHON-1111-2222-3333-4444-0001\",\"devices\":[{\"deviceId\":\"AC-PCPC-1111-2222-3333-4444-0001\"},{\"deviceId\":\"AC-TRDD-1111-2222-3333-4444-0001\"}],\"issuedAt\":1}},{\"deviceId\":\"AC-OTHR-1111-2222-3333-4444-0001\",\"displayName\":\"Mia\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-01T11:00:00.000Z\"}],\"removedMembers\":[],\"channels\":[],\"customRoles\":[],\"posts\":[],\"rooms\":[],\"tags\":[],\"paidUntil\":null,\"autoRenew\":true,\"payStatus\":\"active\",\"features\":{\"channels\":true,\"rooms\":true,\"tasks\":true,\"events\":true,\"news\":true,\"timetable\":true,\"absence\":true,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":true,\"wishes\":false},\"restrictReactions\":false,\"fsk\":18,\"joinIdentityRequirement\":\"displayName\",\"reports\":[],\"taskTemplates\":[],\"timetableEntries\":[],\"schoolHolidays\":[],\"childScheduleConfigs\":[],\"founderGoneAction\":\"transfer\",\"attachmentCloudFolder\":null,\"roleDelegations\":[],\"versionMeta\":{\"version\":0,\"lastChangedBy\":\"\",\"lastChangedRole\":\"member\",\"lastChangedAt\":\"\"}}},\"vol\":true}],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:00:31.000Z\",\"from\":\"AC-PCPC-1111-2222-3333-4444-0001\",\"hash\":\"mj3zilv1k0\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "name": "\"H\"",
+          "now": 1792585140000,
+          "op": "house",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:00:31.000Z\",\"from\":\"AC-PCPC-1111-2222-3333-4444-0001\",\"hash\":\"mj3zilv1k0\"}},\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "at": "\"2026-10-20T10:00:32.000Z\"",
+          "events": [],
+          "now": 1792585200000,
+          "op": "scan",
+          "ret": "{\"ret\":1,\"sent\":[{\"item\":{\"id\":\"space-3505\",\"updatedAt\":\"2026-10-20T10:00:32.000Z\",\"from\":\"AC-PCPC-1111-2222-3333-4444-0001\",\"hash\":\"29mfg3r8iyx\",\"payload\":{\"space_id\":\"space-3505\",\"name\":\"H\",\"description\":\"\",\"color\":\"blue\",\"founderId\":\"AC-FNDR-1111-2222-3333-4444-0001\",\"members\":[{\"deviceId\":\"AC-FNDR-1111-2222-3333-4444-0001\",\"displayName\":\"Gründer\",\"role\":\"founder\",\"roles\":[\"founder\"],\"joinedAt\":\"2026-10-01T09:00:00.000Z\"},{\"deviceId\":\"AC-PHON-1111-2222-3333-4444-0001\",\"displayName\":\"Aras\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-01T10:00:00.000Z\",\"memberDevices\":{\"v\":2,\"spaceId\":\"space-3505\",\"memberId\":\"AC-PHON-1111-2222-3333-4444-0001\",\"devices\":[{\"deviceId\":\"AC-PCPC-1111-2222-3333-4444-0001\"},{\"deviceId\":\"AC-TRDD-1111-2222-3333-4444-0001\"}],\"issuedAt\":1}},{\"deviceId\":\"AC-OTHR-1111-2222-3333-4444-0001\",\"displayName\":\"Mia\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-01T11:00:00.000Z\"}],\"removedMembers\":[],\"channels\":[],\"customRoles\":[],\"posts\":[],\"rooms\":[],\"tags\":[],\"paidUntil\":null,\"autoRenew\":true,\"payStatus\":\"active\",\"features\":{\"channels\":true,\"rooms\":true,\"tasks\":true,\"events\":true,\"news\":true,\"timetable\":true,\"absence\":true,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":true,\"wishes\":false},\"restrictReactions\":false,\"fsk\":18,\"joinIdentityRequirement\":\"displayName\",\"reports\":[],\"taskTemplates\":[],\"timetableEntries\":[],\"schoolHolidays\":[],\"childScheduleConfigs\":[],\"founderGoneAction\":\"transfer\",\"attachmentCloudFolder\":null,\"roleDelegations\":[],\"versionMeta\":{\"version\":0,\"lastChangedBy\":\"\",\"lastChangedRole\":\"member\",\"lastChangedAt\":\"\"}}},\"vol\":true}],\"meta\":{\"space-3505\":{\"updatedAt\":\"2026-10-20T10:00:32.000Z\",\"from\":\"AC-PCPC-1111-2222-3333-4444-0001\",\"hash\":\"29mfg3r8iyx\"}},\"applied\":[],\"purged\":[]}"
+        }
+      ]
+    },
+    {
+      "name": "entries of the wrong form and the content hash",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "applyRaw",
+          "raw": "null",
+          "ret": "{\"ret\":false,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584060000,
+          "op": "applyRaw",
+          "raw": "\"x\"",
+          "ret": "{\"ret\":false,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584120000,
+          "op": "applyRaw",
+          "raw": "{}",
+          "ret": "{\"ret\":false,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584180000,
+          "op": "applyRaw",
+          "raw": "{\"id\":\"\",\"from\":\"f\",\"hash\":\"h\",\"payload\":{}}",
+          "ret": "{\"ret\":false,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584240000,
+          "op": "applyRaw",
+          "raw": "{\"id\":\"i\",\"from\":\"\",\"hash\":\"h\",\"payload\":{}}",
+          "ret": "{\"ret\":false,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584300000,
+          "op": "applyRaw",
+          "raw": "{\"id\":\"i\",\"from\":\"f\",\"hash\":5,\"payload\":{}}",
+          "ret": "{\"ret\":false,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584360000,
+          "op": "applyRaw",
+          "raw": "{\"id\":\"i\",\"from\":\"f\",\"hash\":\"h\"}",
+          "ret": "{\"ret\":false,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584420000,
+          "op": "applyRaw",
+          "raw": "{\"id\":\"i\",\"from\":\"f\",\"hash\":\"h\",\"payload\":\"x\"}",
+          "ret": "{\"ret\":false,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584480000,
+          "op": "applyRaw",
+          "raw": "{\"id\":\"i\",\"from\":\"f\",\"hash\":\"h\",\"left\":{\"space_id\":\"other\"}}",
+          "ret": "{\"ret\":false,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584540000,
+          "op": "applyRaw",
+          "raw": "{\"id\":\"i\",\"from\":\"f\",\"hash\":\"h\",\"ended\":{\"space_id\":\"other\"}}",
+          "ret": "{\"ret\":false,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "leave": "{\"space_id\":\"\"}",
+          "now": 1792584600000,
+          "op": "leftRaw",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}",
+          "spaceId": "\"\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "leave": "{\"space_id\":\"other\"}",
+          "now": 1792584660000,
+          "op": "leftRaw",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}",
+          "spaceId": "\"s\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "leave": "null",
+          "now": 1792584720000,
+          "op": "leftRaw",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}",
+          "spaceId": "\"s\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584780000,
+          "op": "hash",
+          "ret": "{\"ret\":\"wvjl67o803\",\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}",
+          "s": "\"\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584840000,
+          "op": "hash",
+          "ret": "{\"ret\":\"262p94epp1d\",\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}",
+          "s": "\"a\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584900000,
+          "op": "hash",
+          "ret": "{\"ret\":\"5ag5bgqg25\",\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}",
+          "s": "\"Schule\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584960000,
+          "op": "hash",
+          "ret": "{\"ret\":\"tixih8ytvf\",\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}",
+          "s": "\"Zürich 🏫\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585020000,
+          "op": "hash",
+          "ret": "{\"ret\":\"24aip4pxzk8\",\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}",
+          "s": "\"{\\\"space_id\\\":\\\"space-3505\\\",\\\"name\\\":\\\"Schule\\\"}\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585080000,
+          "op": "hash",
+          "ret": "{\"ret\":\"21ded0ooxff\",\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}",
+          "s": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\""
+        }
+      ]
+    },
+    {
+      "name": "a house closed on one own device",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"AC-PHON-1111-2222-3333-4444-0001\"",
+          "now": 1792584000000,
+          "op": "dev",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584060000,
+          "op": "closedHouse",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "diedAt": "\"2026-11-19T10:00:00.000Z\"",
+          "events": [
+            "aregoland-space-deaths-changed",
+            "aregoland-space-died {\"spaceId\":\"space-3505s\"}"
+          ],
+          "now": 1795082460000,
+          "op": "death",
+          "ret": "{\"ret\":true,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1795082520000,
+          "op": "offered",
+          "ret": "{\"ret\":[{\"id\":\"space-3505s\",\"updatedAt\":\"2026-11-19T10:00:00.000Z\",\"from\":\"AC-PHON-1111-2222-3333-4444-0001\",\"hash\":\"ended:1795082400000\",\"ended\":{\"v\":1,\"space_id\":\"space-3505s\",\"founder_id\":\"AC-PHON-1111-2222-3333-4444-0001\",\"died_at\":1795082400000,\"founder_identity_public_key_jwk\":{\"kty\":\"EC\"},\"founder_account_key_jwk\":{\"kty\":\"EC\"},\"founder_account_key_cert\":\"c\",\"account_signature\":\"s\"}}],\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"AC-PCPC-1111-2222-3333-4444-0001\"",
+          "now": 1792584240000,
+          "op": "dev",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584300000,
+          "op": "closedHouse",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "death": "false",
+          "events": [],
+          "now": 1792584360000,
+          "op": "genuine",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584420000,
+          "op": "applyEnded",
+          "ret": "{\"ret\":{\"taken\":false,\"dead\":false},\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "death": "true",
+          "events": [],
+          "now": 1792584480000,
+          "op": "genuine",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-space-deaths-changed",
+            "aregoland-space-died {\"spaceId\":\"space-3505s\"}"
+          ],
+          "now": 1792584540000,
+          "op": "applyEnded",
+          "ret": "{\"ret\":{\"taken\":true,\"dead\":true},\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584600000,
+          "op": "applyEnded",
+          "ret": "{\"ret\":{\"taken\":false,\"dead\":true},\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"AC-TRDD-1111-2222-3333-4444-0001\"",
+          "now": 1792584660000,
+          "op": "dev",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "name": "null",
+          "now": 1792584720000,
+          "op": "house",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584780000,
+          "op": "applyEnded",
+          "ret": "{\"ret\":{\"taken\":false,\"dead\":false},\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"AC-FRTH-1111-2222-3333-4444-0001\"",
+          "now": 1792584840000,
+          "op": "dev",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584900000,
+          "op": "closedHouse",
+          "ret": "{\"ret\":null,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "diedAt": "\"2026-09-01T10:00:00.000Z\"",
+          "events": [
+            "aregoland-space-deaths-changed",
+            "aregoland-space-died {\"spaceId\":\"space-3505s\"}"
+          ],
+          "now": 1795082700000,
+          "op": "death",
+          "ret": "{\"ret\":true,\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1795082760000,
+          "op": "offered",
+          "ret": "{\"ret\":[],\"sent\":[],\"meta\":null,\"applied\":[],\"purged\":[]}"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "src/app/lib/own-house-mirror.ts"
+  ]
+}

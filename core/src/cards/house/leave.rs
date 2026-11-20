@@ -175,11 +175,18 @@ fn verify(r: &mut Run, leave: Option<&Jv>, expected: Option<&Jv>) -> S<bool> {
 
 /// `leaveIsCurrent(leave, row)`: signed during this membership.
 fn is_current(r: &mut Run, leave: Option<&Jv>, row: Option<&Jv>) -> S<bool> {
+    Ok(leave_is_current(r.ask, leave, row)?)
+}
+
+/// `leaveIsCurrent` for the other house parts (the own-house mirror, 4459i):
+/// a row without a join time, or one whose `Date.parse` is no time, counts
+/// as current.
+pub(in crate::cards::house) fn leave_is_current(ask: &mut super::sync::ask::Ask, leave: Option<&Jv>, row: Option<&Jv>) -> super::js::R<bool> {
     let joined = opt(row, "joinedAt")?;
     if !truthy(joined.as_ref()) {
         return Ok(true);
     }
-    let Some(ms) = r.ask.parse_of(joined.as_ref()).filter(|n| n.is_finite()) else { return Ok(true) };
+    let Some(ms) = ask.parse_of(joined.as_ref()).filter(|n| n.is_finite()) else { return Ok(true) };
     Ok(ms <= pjs::number(dot(leave, "left_at")?.as_ref()) + FUTURE_TOLERANCE_MS)
 }
 

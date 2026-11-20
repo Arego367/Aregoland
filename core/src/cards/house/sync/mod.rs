@@ -30,6 +30,7 @@ pub mod ask;
 pub mod audience;
 pub mod members;
 pub mod merges;
+pub mod mirror;
 pub mod payload;
 pub mod roster;
 pub mod rooms;
@@ -73,7 +74,10 @@ pub fn query(cx: &Context, op: &str, m: &mut Members) -> R<Value> {
                         Some(r) => r,
                         None => match small::run(&mut ask, op, m) {
                             Some(r) => r,
-                            None => return Err(super::unknown("sync", op)),
+                            None => match mirror::run(&mut ask, op, m) {
+                                Some(r) => r,
+                                None => return Err(super::unknown("sync", op)),
+                            },
                         },
                     },
                 },

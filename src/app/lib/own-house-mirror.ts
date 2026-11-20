@@ -45,9 +45,16 @@ import type { SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { hausIdentity, ownIdentityForDevice } from "@/app/lib/identities/haus-identity";
 import { isSpaceDead, listSpaceDeaths, recordSpaceDeath, SPACE_DIED_EVENT, verifySpaceDeath, type SpaceDeath } from "@/app/lib/space-death";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
-import { leaveIsCurrent, verifySpaceLeave, type SpaceLeave } from "@/app/lib/space-leave";
+import { verifySpaceLeave, type SpaceLeave } from "@/app/lib/space-leave";
 import { allowSpaceAgain, DELETED_SPACES_KEY, purgeSpaceData } from "@/app/lib/space-purge";
 import { logDiag } from "@/app/lib/diagnostics";
+import { houseSync, houseSyncValue, houseText } from "@/app/lib/core/house-core";
+
+// 4459i: the mirror's rules are card 6's (part `sync`, `core/src/cards/house/sync/mirror.rs`,
+// start module); this file keeps the identities, the house states, the stores,
+// the appliers, the checks with crypto behind them, the purge and the timers.
+const own = <T>(op: string, args: Record<string, unknown> = {}): T =>
+  houseSyncValue<T>(op, Object.fromEntries(Object.entries(args).map(([k, v]) => [k, houseText(v)])));
 
 export const POT_OWN_HOUSE = definePot<OwnHouseItem>("own_house");
 
@@ -55,12 +62,6 @@ const MIRROR_KEY = localKey("aregoland_own_house_mirror", { travels: "pot", pot:
 
 /** A burst of saves (one merge writes several times) becomes one entry. */
 const SCAN_DEBOUNCE_MS = 1_500;
-/** A leave record is offered on for this long, then it goes. */
-const LEFT_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
-/** Saves this soon after a received state count as its echo. */
-const ECHO_WINDOW_MS = 30_000;
-/** So many echoes in a row, then this house waits for a quiet moment. */
-const MAX_ECHOES = 3;
 
 export interface OwnHouseItem {
   /** The house id. */
@@ -143,27 +144,23 @@ function writeMeta(meta: Record<string, MirrorMeta>): boolean {
   return writeLocal(MIRROR_KEY, JSON.stringify(meta));
 }
 
-/** cyrb53 — a content fingerprint, not a security check. */
+/** cyrb53 — a content fingerprint, not a security check (the core's). */
 export function hashText(text: string): string {
-  let h1 = 0xdeadbeef;
-  let h2 = 0x41c6ce57;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text.charCodeAt(i);
-    h1 = Math.imul(h1 ^ ch, 2654435761);
-    h2 = Math.imul(h2 ^ ch, 1597334677);
+  return houseSync<string>("ownHash", { text: houseText(text) });
+}
+
+/** The houses cleared on this device (the re-creation guard's list). */
+function deletedList(): string[] {
+  try {
+    const list = JSON.parse(readLocal(DELETED_SPACES_KEY) ?? "[]");
+    return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
   }
-  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
 
 function deletedHere(spaceId: string): boolean {
-  try {
-    const list = JSON.parse(readLocal(DELETED_SPACES_KEY) ?? "[]");
-    return Array.isArray(list) && list.includes(spaceId);
-  } catch {
-    return false;
-  }
+  return deletedList().includes(spaceId);
 }
 
 /** My roster row in this house, by the identity this device has there. */
@@ -183,11 +180,6 @@ function buildState(space: Space): { from: string; hash: string; payload: SpaceS
   return { from: me.deviceId, hash: hashText(JSON.stringify(payload)), payload };
 }
 
-/** Was the leave overtaken by a re-join (a membership that began after it)? */
-function rejoinedSince(left: SpaceLeave, row: { joinedAt?: string } | undefined): boolean {
-  return !!row && !leaveIsCurrent(left, row);
-}
-
 // ── Local changes ───────────────────────────────────────────────────────────
 
 const lastReceivedAt = new Map<string, number>();
@@ -199,59 +191,37 @@ const echoes = new Map<string, number>();
  */
 export function scanOwnHouses(now: number = Date.now()): number {
   const meta = readMeta();
-  const sends: OwnHouseItem[] = [];
-  let changed = false;
-  for (const [id, m] of Object.entries(meta)) {
-    // A leave is offered on for a while; the mark of a house that ended or was
-    // cleared here goes at once (3606: one stayed behind per closed house). A
-    // later state of it is refused by the death book and the deleted list.
-    const gone = m.left ? now - m.left.left_at > LEFT_KEEP_MS : isSpaceDead(id) || deletedHere(id);
-    if (gone) { delete meta[id]; changed = true; }
-  }
+  const states = new Map<string, { from: string; hash: string; payload: SpaceSyncPayload }>();
+  const houses: { id: string; from: string; hash: string; row: SpaceMember | null }[] = [];
   for (const space of loadSpaces()) {
     const state = buildState(space);
     if (!state) continue;
-    const prev = meta[space.id];
-    if (prev?.hash === state.hash) continue;
-    if (prev?.left) {
-      // Left here (the clearing may still run) — only a re-join sends it again.
-      if (!rejoinedSince(prev.left, ownRow(space))) continue;
-    }
-    const received = lastReceivedAt.get(space.id);
-    if (received !== undefined && now - received < ECHO_WINDOW_MS) {
-      const n = (echoes.get(space.id) ?? 0) + 1;
-      echoes.set(space.id, n);
-      if (n > MAX_ECHOES) {
-        if (n === MAX_ECHOES + 1) logDiag("sync", "own_house: echo stopped", `space=${space.id}`);
-        continue;
-      }
-    } else {
-      echoes.delete(space.id);
-    }
-    const updatedAt = new Date(now).toISOString();
-    meta[space.id] = { updatedAt, from: state.from, hash: state.hash };
-    changed = true;
-    sends.push({ id: space.id, updatedAt, from: state.from, hash: state.hash, payload: state.payload });
+    states.set(space.id, state);
+    houses.push({ id: space.id, from: state.from, hash: state.hash, row: ownRow(space) ?? null });
   }
-  if (changed && !writeMeta(meta)) return 0;
-  for (const item of sends) syncUpsert(POT_OWN_HOUSE, item);
-  return sends.length;
+  const plan = own<{ meta: Record<string, MirrorMeta>; changed: boolean; sends: OwnHouseItem[]; echoes: Record<string, number>; stopped: string[] }>("ownScan", {
+    meta, now, houses,
+    dead: Object.keys(meta).filter((id) => isSpaceDead(id)),
+    deleted: deletedList(),
+    received: Object.fromEntries(lastReceivedAt),
+    echoes: Object.fromEntries(echoes),
+  });
+  echoes.clear();
+  for (const [id, n] of Object.entries(plan.echoes)) echoes.set(id, n);
+  for (const id of plan.stopped) logDiag("sync", "own_house: echo stopped", `space=${id}`);
+  if (plan.changed && !writeMeta(plan.meta)) return 0;
+  for (const item of plan.sends) syncUpsert(POT_OWN_HOUSE, { ...item, payload: states.get(item.id)?.payload });
+  return plan.sends.length;
 }
 
 /** The death entry of a house closed here or learnt here (`ended:<died_at>`). */
 function endedItem(death: SpaceDeath): OwnHouseItem {
-  return {
-    id: death.space_id,
-    updatedAt: new Date(death.died_at).toISOString(),
-    from: death.founder_id,
-    hash: `ended:${death.died_at}`,
-    ended: death,
-  };
+  return own<OwnHouseItem>("ownEnded", { death });
 }
 
 /** Deaths still offered to the own devices: the recent ones (as long as a leave). */
 function recentDeaths(now: number = Date.now()): SpaceDeath[] {
-  return listSpaceDeaths().filter((d) => now - d.died_at <= LEFT_KEEP_MS);
+  return own<SpaceDeath[]>("ownRecent", { deaths: listSpaceDeaths(), now });
 }
 
 /**
@@ -260,27 +230,18 @@ function recentDeaths(now: number = Date.now()): SpaceDeath[] {
  * founder. Called before the house is cleared here.
  */
 export function noteOwnHouseLeft(spaceId: string, leave: SpaceLeave, now: number = Date.now()): void {
-  if (!spaceId || leave?.space_id !== spaceId) return;
+  const made = own<{ item: OwnHouseItem; meta: MirrorMeta } | null>("ownLeft", { spaceId, leave: leave ?? null, now });
+  if (!made) return;
   const meta = readMeta();
-  const item: OwnHouseItem = {
-    id: spaceId,
-    updatedAt: new Date(now).toISOString(),
-    from: leave.device_id,
-    hash: `left:${leave.left_at}`,
-    left: leave,
-  };
-  meta[spaceId] = { updatedAt: item.updatedAt, from: item.from, hash: item.hash, left: leave };
+  meta[spaceId] = made.meta;
   if (!writeMeta(meta)) return;
-  syncUpsert(POT_OWN_HOUSE, item);
+  syncUpsert(POT_OWN_HOUSE, made.item);
 }
 
 // ── Received entries ────────────────────────────────────────────────────────
 
 function isItem(x: unknown): x is OwnHouseItem {
-  const i = x as OwnHouseItem | null;
-  return !!i && typeof i === "object" && typeof i.id === "string" && !!i.id
-    && typeof i.from === "string" && !!i.from && typeof i.hash === "string"
-    && (!!i.left || !!i.ended || (!!i.payload && typeof i.payload === "object"));
+  return houseSync<boolean>("ownIsItem", { item: houseText(x ?? null) });
 }
 
 /** Which own identity of THIS device the house state is for. */
@@ -296,21 +257,20 @@ function ownTargetFor(spaceId: string, payload: SpaceSyncPayload): string | null
 }
 
 async function applyLeft(item: OwnHouseItem, left: SpaceLeave): Promise<boolean> {
-  if (left.space_id !== item.id) return false;
-  const known = readMeta()[item.id];
-  if (known?.left && known.left.left_at >= left.left_at) return false;
   const space = loadSpaces().find((s) => s.id === item.id);
-  if (space) {
-    const row = ownRow(space);
-    // Only MY membership, and only one the leave was signed during.
-    if (!row || row.deviceId !== left.member_id || !leaveIsCurrent(left, row)) return false;
+  const row = space ? ownRow(space) : undefined;
+  const plan = own<{ do: "refuse" | "verify" | "write"; meta: MirrorMeta }>("ownLeftPlan", {
+    item, known: readMeta()[item.id] ?? null, row: row ?? null, held: !!space,
+  });
+  if (plan.do === "refuse") return false;
+  if (plan.do === "verify" && space && row) {
     const genuine = await ownHouseHooks.verifyLeave(left, {
       spaceId: item.id, founderId: space.founderId, senderDeviceId: left.device_id, row,
     });
     if (!genuine) return false;
   }
   const meta = readMeta();
-  meta[item.id] = { updatedAt: item.updatedAt, from: item.from, hash: item.hash, left };
+  meta[item.id] = plan.meta;
   if (!writeMeta(meta)) return false;
   if (space) {
     logDiag("sync", "own_house: left on another own device, house cleared", `space=${item.id}`);
@@ -325,9 +285,8 @@ async function applyLeft(item: OwnHouseItem, left: SpaceLeave): Promise<boolean>
  * as closed here too. A house this device does not hold has nothing to end.
  */
 async function applyEnded(item: OwnHouseItem, death: SpaceDeath): Promise<boolean> {
-  if (death.space_id !== item.id || isSpaceDead(item.id)) return false;
   const space = loadSpaces().find((s) => s.id === item.id);
-  if (!space) return false;
+  if (!own<boolean>("ownEndedPlan", { item, dead: isSpaceDead(item.id), held: !!space }) || !space) return false;
   if (!(await ownHouseHooks.verifyDeath(death, { spaceId: item.id, founderId: space.founderId }))) return false;
   if (!recordSpaceDeath(death)) return false;
   logDiag("sync", "own_house: closed on another own device", `space=${item.id}`);
@@ -335,22 +294,17 @@ async function applyEnded(item: OwnHouseItem, death: SpaceDeath): Promise<boolea
 }
 
 function applyState(item: OwnHouseItem, payload: SpaceSyncPayload): boolean {
-  const meta = readMeta();
-  const known = meta[item.id];
   // No last-writer-wins here: the receive path MERGES (roster union, stamps,
   // tombstones), so an older state still carries what this device lacks —
-  // and what it adds here goes back with the next scan.
-  if (known?.hash === item.hash) return false;
-  if (known?.left) {
-    // Left on an own device: only a re-join (a membership begun after the leave) brings it back.
-    const target = ownTargetFor(item.id, payload);
-    const row = target ? findSpaceMember((payload.members ?? []) as SpaceMember[], target) : undefined;
-    if (!rejoinedSince(known.left, row)) return false;
-    allowSpaceAgain(item.id);
-  } else if (deletedHere(item.id)) {
-    return false;
-  }
+  // and what it adds here goes back with the next scan. Left on an own
+  // device: only a re-join (a membership begun after the leave) brings it back.
   const target = ownTargetFor(item.id, payload);
+  const row = target ? findSpaceMember((payload.members ?? []) as SpaceMember[], target) : undefined;
+  const plan = own<{ do: "refuse" | "apply" | "again"; meta: MirrorMeta }>("ownStatePlan", {
+    item: { ...item, payload: undefined }, known: readMeta()[item.id] ?? null, row: row ?? null, deleted: deletedHere(item.id),
+  });
+  if (plan.do === "refuse") return false;
+  if (plan.do === "again") allowSpaceAgain(item.id);
   if (!target) return false;
   const apply = appliers.get(target);
   if (!apply) {
@@ -386,27 +340,16 @@ export async function applyOwnHouseItem(item: unknown): Promise<boolean> {
 
 /** What this device offers its own devices: every house it holds, and its recent leaves. */
 function readState(): OwnHouseItem[] {
-  const meta = readMeta();
-  const out: OwnHouseItem[] = [];
-  const here = new Set<string>();
+  const states = new Map<string, SpaceSyncPayload>();
+  const houses: { id: string; from: string; hash: string }[] = [];
   for (const space of loadSpaces()) {
     const state = buildState(space);
     if (!state) continue;
-    const m = meta[space.id];
-    if (m?.left) continue;
-    here.add(space.id);
-    out.push({ id: space.id, updatedAt: m?.hash === state.hash ? m.updatedAt : "", from: state.from, hash: state.hash, payload: state.payload });
+    states.set(space.id, state.payload);
+    houses.push({ id: space.id, from: state.from, hash: state.hash });
   }
-  const ended = new Set<string>();
-  for (const death of recentDeaths()) {
-    ended.add(death.space_id);
-    out.push(endedItem(death));
-  }
-  for (const [id, m] of Object.entries(meta)) {
-    if (!m.left || here.has(id) || ended.has(id)) continue;
-    out.push({ id, updatedAt: m.updatedAt, from: m.from, hash: m.hash, left: m.left });
-  }
-  return out;
+  const items = own<OwnHouseItem[]>("ownOffered", { meta: readMeta(), houses, deaths: listSpaceDeaths(), now: Date.now() });
+  return items.map((i) => (i.left || i.ended ? i : { ...i, payload: states.get(i.id) }));
 }
 
 /** What the own devices get from this one right now (the pot's full state). */
@@ -421,13 +364,12 @@ export function ownHouseTravels(): boolean {
 
 /** Houses on this device whose current state the own devices were not offered yet. */
 export function housesNotMirrored(): string[] {
-  const meta = readMeta();
-  const out: string[] = [];
+  const houses: { id: string; hash: string }[] = [];
   for (const space of loadSpaces()) {
     const state = buildState(space);
-    if (state && !meta[space.id]?.left && meta[space.id]?.hash !== state.hash) out.push(space.id);
+    if (state) houses.push({ id: space.id, hash: state.hash });
   }
-  return out;
+  return own<string[]>("ownNotMirrored", { meta: readMeta(), houses });
 }
 
 let wired = false;
@@ -455,7 +397,7 @@ export function initOwnHouseMirror(): void {
     readState,
     // The house state is big and is offered whole at every meeting and by the
     // Nest; only the small leave and death wait in the outbox for a device that is off.
-    volatileItem: (i) => !i.left && !i.ended,
+    volatileItem: (i) => own<boolean>("ownVolatile", { item: { ...i, payload: undefined } }),
   });
   subscribeSpacesChanged(scheduleScan);
   // 3505s: deaths from before this entry existed (or from the last run) are

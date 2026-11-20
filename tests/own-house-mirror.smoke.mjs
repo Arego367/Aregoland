@@ -175,7 +175,9 @@ const leftEvent = ownHouseEvents()[0];
 ok(leftEvent?.item?.left?.member_id === PHONE && !leftEvent.item.payload, "5: the leave goes as its own entry");
 ok(leftEvent && leftEvent.vol !== true, "5: the leave waits in the outbox for a device that is off");
 putHouse(null); // cleared on the phone
-ok(mirror.scanOwnHouses() === 0, "5: nothing else goes once the house is cleared on the phone");
+// At the leave's own time: a scan on today's clock would already drop a
+// leave of 21.10. after its 30 days (it did from 20.11.2026 on — 4459i).
+ok(mirror.scanOwnHouses(Date.parse("2026-10-21T08:01:00.000Z")) === 0, "5: nothing else goes once the house is cleared on the phone");
 
 // ── 6: the PC clears the house ──────────────────────────────────────────────
 onDevice(PC);
