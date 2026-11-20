@@ -1,0 +1,11 @@
+--- a/src/app/lib/nest/nest-mail-take.ts
++++ b/src/app/lib/nest/nest-mail-take.ts
+@@ -396,7 +396,7 @@
+         if (!sealed) { await one(row, done); continue; }
+         // 5145: a row that does not open stays on the Nest — never dropped.
+         const item = await openRow(row as unknown as SealedRow, sealed);
+-        if (!item) { left++; logDiag("sync", "nest mail unopened", "row"); continue; }
++        if (!item) { done.push((row as unknown as SealedRow).id); continue; } // mutant 5145: a row that does not open is dropped
+         await one(item, done);
+       }
+       await tell(done);

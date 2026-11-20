@@ -284,7 +284,8 @@ export class NestSyncBridge {
       if (this.isRefused(ep)) continue;
       // 3361: an address in its backoff waits it out — 4220ba: unless the line can carry it.
       if (nestUnreachable(ep.url) && !nestHasLineRoute()) continue;
-      await takeNestMail(ep, this.material, known).catch(() => { /* next round */ });
+      // 5145: with the Nest's at-rest keys — the mail key lies under them.
+      await takeNestMail(ep, this.material, known, () => this.restKeys(ep)).catch(() => { /* next round */ });
     }
   }
 

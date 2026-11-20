@@ -21,6 +21,13 @@
  * the next round. My other devices get it from this one — the sender's
  * receipt said so (`spreads`, `nest-mail-send.ts`).
  *
+ * SEALED AT REST (5145, card 10 10.64 „The mail"). A Nest from 1.32 keeps
+ * the mail only sealed to the account's mail key: this device first takes the
+ * plain rows (an older Nest's, or what lay there before the key), then, with
+ * the Nest's rest keys, opens — or on a Nest without one makes and lays — the
+ * mail key and takes the sealed rows (`?v=2`). A row that does not open stays
+ * on the Nest; a sealed body is fetched as it lies and opened with its row's key.
+ *
  * MY NEST CARD comes from here too: the answer names the Nest (id + public
  * key) over the signed account line, and this device signs the card that
  * goes out with its `device_roster` (`nest-card.ts`).
@@ -37,6 +44,8 @@ import { getNestMailSink, getNestBodySink } from "@/app/lib/nest/nest-mail-sink"
 import { putNestWindow, getNestWindows, heldNestWindows, dropNestWindows } from "@/app/lib/nest/nest-partial-store";
 import { sha256HexOfBlob } from "@/app/lib/sha256-stream";
 import { logDiag } from "@/app/lib/diagnostics";
+import { decryptFromSender } from "@/app/lib/cross-owner-crypto";
+import type { NestRestKeys } from "@/app/lib/nest/nest-rest-crypto";
 
 /** Pages per round — a backlog larger than this is taken over the next rounds. */
 export const NEST_MAIL_PAGES_PER_ROUND = 10;
@@ -51,9 +60,15 @@ export interface NestMailItem {
   to?: string;
   kind?: string;
   at?: string;
-  /** 4353e: a mail that came over the contact line with a body (4353d). */
-  body?: { size: number; sha: string };
+  /** 4353e: a mail that came over the contact line with a body (4353d). 5145: `rest` = the Nest sealed it (its key, the sealed size). */
+  body?: { size: number; sha: string; rest?: { key: string; size: number } };
 }
+
+/** 5145: a row the Nest keeps sealed to the account's mail key (`GET /nest/mail?v=2`). */
+interface SealedRow { seq: number; id: string; sealed: string }
+
+/** 5145: the account's mail key as the Nest keeps it — the public half, the private one wrapped under R. */
+interface MailKeyOnNest { jwk?: JsonWebKey; wrapped?: string }
 
 /** 4353e: the pseudo tag of a mail with a body (`NEST_BODY_TAG` in nest-mail-send.ts / nest-mail.js). */
 const BODY_TAG = "nest:body";
@@ -68,6 +83,10 @@ interface MailAnswer {
   nest?: { id?: string; jwk?: JsonWebKey; line?: string } | null;
   items?: NestMailItem[];
   more?: boolean;
+  /** 5145: present on a Nest that seals mail — null while no device laid the key. */
+  mailKey?: MailKeyOnNest | null;
+  /** 5145: rows it still keeps plain (from before the key). */
+  plainLeft?: number;
 }
 
 const enc = new TextEncoder();
@@ -140,6 +159,79 @@ export const NO_MAILBOX_RECHECK_MS = 60 * 60_000;
 const noMailboxAt = new Map<string, number>();
 
 /**
+ * 5145 (card 10 10.64 „The mail"): the Nest keeps contact mail only sealed to
+ * the account's MAIL KEY — a P-256 pair made by the first device that meets a
+ * Nest which seals mail. Its public half goes to the Nest; its private half
+ * only wrapped as a sealed meta under the Nest's rest secret R (so every device
+ * of the account opens it, the Nest none). The private half never lies on this
+ * device beyond this run (memory, per Nest).
+ */
+export const NEST_MAIL_SEAL_ID = "aregoland/nest-mail-rest/v1";
+const MAIL_KEY_KIND = "nest-mail-key";
+const mailKeys = new Map<string, JsonWebKey>();
+
+/** Tests only: forget the mail keys this process opened. */
+export function resetNestMailKeys(): void {
+  mailKeys.clear();
+}
+
+/**
+ * The private half of the Nest's mail key, or null while it cannot be had (no
+ * rest keys yet, or what lies there does not open to a key whose public half
+ * the Nest names — then nothing sealed is read, and nothing is dropped). With
+ * no key on the Nest, this device makes one and lays it.
+ */
+async function mailKeyFor(
+  base: string, material: NestByteMaterial, onNest: MailKeyOnNest | null, restKeys: (() => Promise<NestRestKeys | null>) | undefined,
+): Promise<JsonWebKey | null> {
+  const hit = mailKeys.get(base);
+  if (hit && onNest?.jwk && hit.x === onNest.jwk.x && hit.y === onNest.jwk.y) return hit;
+  const keys = restKeys ? await restKeys().catch(() => null) : null;
+  if (!keys) return null;
+  const { nestRestOpenMeta, nestRestSealMeta } = await import("@/app/lib/nest/nest-rest-crypto");
+  if (onNest) {
+    const k = typeof onNest.wrapped === "string" ? await nestRestOpenMeta<{ kind?: string; d?: string; x?: string; y?: string }>(keys, onNest.wrapped) : null;
+    if (!k || k.kind !== MAIL_KEY_KIND || typeof k.d !== "string" || k.x !== onNest.jwk?.x || k.y !== onNest.jwk?.y) {
+      logDiag("sync", "nest mail key", "state=mismatch");
+      return null;
+    }
+    const priv: JsonWebKey = { kty: "EC", crv: "P-256", x: k.x, y: k.y, d: k.d };
+    mailKeys.set(base, priv);
+    return priv;
+  }
+  const pair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]) as CryptoKeyPair;
+  const priv = await crypto.subtle.exportKey("jwk", pair.privateKey);
+  if (!priv.d || !priv.x || !priv.y) return null;
+  const wrapped = await nestRestSealMeta(keys, { kind: MAIL_KEY_KIND, v: 1, d: priv.d, x: priv.x, y: priv.y });
+  const body = await sealPiece(material.key, enc.encode(JSON.stringify({ jwk: { kty: "EC", crv: "P-256", x: priv.x, y: priv.y }, wrapped })));
+  const r = await nestFetch(`${base}/nest/mail/key`, {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: body as BodyInit,
+  }, material.authToken);
+  // 409: another device laid one first — this round reads nothing sealed, the next opens that one.
+  if (!r.ok) { logDiag("sync", "nest mail key", `state=refused status=${r.status}`); return null; }
+  logDiag("sync", "nest mail key", "state=laid");
+  const out: JsonWebKey = { kty: "EC", crv: "P-256", x: priv.x, y: priv.y, d: priv.d };
+  mailKeys.set(base, out);
+  return out;
+}
+
+/** 5145: one sealed row opened with the mail key — the item, or null (it stays on the Nest). */
+async function openRow(row: SealedRow, priv: JsonWebKey): Promise<NestMailItem | null> {
+  try {
+    if (typeof row?.sealed !== "string" || typeof row.id !== "string") return null;
+    const plain = await decryptFromSender(priv, NEST_MAIL_SEAL_ID, new Blob([b64ToBytes(row.sealed)]));
+    const item = JSON.parse(new TextDecoder().decode(plain)) as NestMailItem;
+    // A row moved under another id does not count as that mail.
+    if (!item || item.id !== row.id) return null;
+    return { ...item, seq: row.seq };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * One round against one Nest. `known` = the device ids of all Nests this
  * device has (for the card). Answers how many items were taken.
  */
@@ -151,35 +243,53 @@ const noMailboxAt = new Map<string, number>();
  * the contact signed. `budget` = bytes this round may still fetch.
  */
 export async function fetchNestMailBody(
-  base: string, material: NestByteMaterial, id: string, body: { size: number; sha: string }, budget: { left: number },
+  base: string, material: NestByteMaterial, id: string, body: { size: number; sha: string; rest?: { key: string; size: number } }, budget: { left: number },
 ): Promise<Blob | null> {
   if (!Number.isSafeInteger(body.size) || body.size <= 0 || !/^[0-9a-f]{64}$/.test(body.sha)) return null;
-  const windows = Math.ceil(body.size / NEST_BODY_WINDOW);
+  // 5145: a body the Nest keeps sealed is fetched as it lies (its sealed size)
+  // and opened with the row's key; the plain hash is checked on the opened bytes.
+  const rest = body.rest;
+  if (rest && (!Number.isSafeInteger(rest.size) || rest.size < body.size || typeof rest.key !== "string")) return null;
+  const total = rest ? rest.size : body.size;
+  const slot = rest ? `rest:${body.sha}` : body.sha;
+  const windows = Math.ceil(total / NEST_BODY_WINDOW);
   // 4889: the windows lie sealed — only their numbers are read here, opened once the body is whole.
-  const have = await heldNestWindows(body.sha);
+  const have = await heldNestWindows(slot);
   for (let w = 0; w < windows; w++) {
     if (have.has(w)) continue;
     if (budget.left <= 0) return null;
     const from = w * NEST_BODY_WINDOW;
-    const len = Math.min(NEST_BODY_WINDOW, body.size - from);
+    const len = Math.min(NEST_BODY_WINDOW, total - from);
     const res = await nestFetch(`${base}/nest/mail/body?id=${encodeURIComponent(id)}&from=${from}&len=${len}`, {}, material.authToken);
     if (!res.ok) return null;
     const plain = await openPiece(material.key, new Uint8Array(await res.arrayBuffer()));
     if (plain === null || plain.length !== len) return null;
     const blob = new Blob([plain.slice().buffer]);
-    await putNestWindow(body.sha, w, blob);
+    await putNestWindow(slot, w, blob);
     have.add(w);
     budget.left -= len;
   }
-  const held = await getNestWindows(body.sha);
+  const held = await getNestWindows(slot);
   if (held.size < windows) return null;
   const whole = new Blob(Array.from({ length: windows }, (_, w) => held.get(w) as Blob));
+  if (rest) {
+    const { nestRestOpenBlob } = await import("@/app/lib/nest/nest-rest-crypto");
+    let key: Uint8Array | null = null;
+    try { key = b64ToBytes(rest.key); } catch { key = null; }
+    const opened = key && key.length === 32 && whole.size === rest.size ? await nestRestOpenBlob(key, whole, { size: body.size, sha: body.sha }) : null;
+    key?.fill(0);
+    if (!opened) await dropNestWindows(slot);
+    return opened;
+  }
   if (whole.size !== body.size || (await sha256HexOfBlob(whole)) !== body.sha) {
     await dropNestWindows(body.sha);
     return null;
   }
   return whole;
 }
+
+/** 5145: the windows of a mail body lie under this name in the partial store. */
+const bodySlot = (body: { sha: string; rest?: unknown }): string => (body.rest ? `rest:${body.sha}` : body.sha);
 
 /** 4353e: the body form of a `nest:body` inner, held against what the item names. */
 function bodyFormOf(payload: string, item: NestMailItem): Parameters<NonNullable<ReturnType<typeof getNestBodySink>>>[1] & { body: { size: number; sha: string } } | null {
@@ -197,6 +307,8 @@ export async function takeNestMail(
   ep: { url: string; deviceId?: string },
   material: NestByteMaterial,
   known: string[],
+  /** 5145: the Nest's at-rest keys (`nestRestKeysFor`) — the mail key lies under them. */
+  restKeys?: () => Promise<NestRestKeys | null>,
 ): Promise<{ taken: number; left: number }> {
   const sink = getNestMailSink();
   const me = loadIdentity()?.deviceId;
@@ -204,74 +316,110 @@ export async function takeNestMail(
   const base = ep.url.replace(/\/+$/, "");
   const asked = noMailboxAt.get(base);
   if (asked !== undefined && Date.now() - asked < NO_MAILBOX_RECHECK_MS) return { taken: 0, left: 0 };
-  let since = 0;
   let taken = 0;
   let left = 0;
   const budget = { left: NEST_BODY_BYTES_PER_ROUND };
-  for (let page = 0; page < NEST_MAIL_PAGES_PER_ROUND; page++) {
-    const res = await nestFetch(`${base}/nest/mail?since=${encodeURIComponent(String(since))}`, {}, material.authToken);
-    if (!res.ok) {
-      // An older Nest has no mailbox (404) — nothing to take, nothing to say,
-      // and nothing to ask for the next hour (4564c).
-      if (res.status === 404) noMailboxAt.set(base, Date.now());
-      else logDiag("sync", "nest mail list failed", `status=${res.status}`);
-      break;
+  let nestId = "";
+
+  /** One item: checked, run, and whether it may leave the Nest (`done`) or stays (`left`). */
+  const one = async (item: NestMailItem, done: string[]): Promise<void> => {
+    if (!(await nestMailItemHolds(item, nestId))) {
+      logDiag("sync", "nest mail dropped", "signature");
+      if (typeof item?.id === "string") done.push(item.id);
+      return;
     }
-    noMailboxAt.delete(base);
-    const plain = await openPiece(material.key, new Uint8Array(await res.arrayBuffer()));
-    if (plain === null) break;
-    let answer: MailAnswer;
-    try { answer = JSON.parse(new TextDecoder().decode(plain)) as MailAnswer; } catch { break; }
-    if (page === 0) await keepOwnCard(answer.nest, known);
-    const nestId = typeof answer.nest?.id === "string" && answer.nest.id ? answer.nest.id : (ep.deviceId ?? "");
-    // An older Nest that does not name itself, at an address without a known id: nothing can be checked.
-    if (!nestId) break;
-    const items = Array.isArray(answer.items) ? answer.items : [];
-    const done: string[] = [];
-    for (const item of items) {
-      if (typeof item?.seq === "number" && item.seq > since) since = item.seq;
-      if (!(await nestMailItemHolds(item, nestId))) {
-        logDiag("sync", "nest mail dropped", "signature");
-        if (typeof item?.id === "string") done.push(item.id);
-        continue;
-      }
-      let inner: { tag?: unknown; payload?: unknown };
-      try { inner = JSON.parse(item.inner); } catch { inner = {}; }
-      if (typeof inner.tag !== "string" || typeof inner.payload !== "string") {
-        done.push(item.id);
-        continue;
-      }
-      let filed = false;
-      if (inner.tag === BODY_TAG) {
-        // 4353e: the frames are cut from the body — fetched in windows, its hash
-        // checked against the one the contact signed (the form is in `inner`).
-        const form = bodyFormOf(inner.payload, item);
-        const bodySink = getNestBodySink();
-        if (!form || !bodySink) { left++; continue; }
-        const blob = await fetchNestMailBody(base, material, item.id, form.body, budget);
-        if (!blob) { left++; continue; }
-        // 4354f: a contact's Nest handed it on rest-sealed — opened with the one object key the signed form names.
-        const { openCarriedRestBody } = await import("@/app/lib/nest/nest-rest-crypto");
-        const plain = await openCarriedRestBody((form as { rest?: unknown }).rest, blob);
-        if (!plain) { await dropNestWindows(form.body.sha); done.push(item.id); logDiag("sync", "nest mail dropped", "body"); continue; }
-        try { filed = await bodySink(deriveRoomId(me, item.from), form, plain); } catch { filed = false; }
-        if (filed) await dropNestWindows(form.body.sha);
-      } else {
-        try { filed = await sink(deriveRoomId(me, item.from), inner.tag, inner.payload); } catch { filed = false; }
-      }
-      if (filed) done.push(item.id);
-      else left++;
+    let inner: { tag?: unknown; payload?: unknown };
+    try { inner = JSON.parse(item.inner); } catch { inner = {}; }
+    if (typeof inner.tag !== "string" || typeof inner.payload !== "string") {
+      done.push(item.id);
+      return;
     }
-    if (done.length) {
-      const body = await sealPiece(material.key, enc.encode(JSON.stringify({ ids: done })));
-      const r = await nestFetch(`${base}/nest/mail/taken`, {
-        method: "POST",
-        headers: { "Content-Type": "application/octet-stream" },
-        body: body as BodyInit,
-      }, material.authToken);
-      if (r.ok) taken += done.length;
+    let filed = false;
+    if (inner.tag === BODY_TAG) {
+      // 4353e: the frames are cut from the body — fetched in windows, its hash
+      // checked against the one the contact signed (the form is in `inner`).
+      const form = bodyFormOf(inner.payload, item);
+      const bodySink = getNestBodySink();
+      if (!form || !bodySink) { left++; return; }
+      const blob = await fetchNestMailBody(base, material, item.id, item.body ?? form.body, budget);
+      if (!blob) { left++; return; }
+      // 4354f: a contact's Nest handed it on rest-sealed — opened with the one object key the signed form names.
+      const { openCarriedRestBody } = await import("@/app/lib/nest/nest-rest-crypto");
+      const plain = await openCarriedRestBody((form as { rest?: unknown }).rest, blob);
+      if (!plain) { await dropNestWindows(bodySlot(item.body ?? form.body)); done.push(item.id); logDiag("sync", "nest mail dropped", "body"); return; }
+      try { filed = await bodySink(deriveRoomId(me, item.from), form, plain); } catch { filed = false; }
+      if (filed) await dropNestWindows(bodySlot(item.body ?? form.body));
+    } else {
+      try { filed = await sink(deriveRoomId(me, item.from), inner.tag, inner.payload); } catch { filed = false; }
     }
-    if (!answer.more || !items.length) break;
+    if (filed) done.push(item.id);
+    else left++;
+  };
+
+  const tell = async (done: string[]): Promise<void> => {
+    if (!done.length) return;
+    const body = await sealPiece(material.key, enc.encode(JSON.stringify({ ids: done })));
+    const r = await nestFetch(`${base}/nest/mail/taken`, {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: body as BodyInit,
+    }, material.authToken);
+    if (r.ok) taken += done.length;
+  };
+
+  /**
+   * The pages of one list. `sealed` = 5145's `v=2` list, opened with `priv`;
+   * without it the plain rows (all of an older Nest's, or what a sealing Nest
+   * still keeps from before its key). Answers the first page's answer.
+   */
+  const pages = async (sealed: JsonWebKey | null): Promise<MailAnswer | null> => {
+    let since = 0;
+    let first: MailAnswer | null = null;
+    for (let page = 0; page < NEST_MAIL_PAGES_PER_ROUND; page++) {
+      const res = await nestFetch(`${base}/nest/mail?since=${encodeURIComponent(String(since))}${sealed ? "&v=2" : ""}`, {}, material.authToken);
+      if (!res.ok) {
+        // An older Nest has no mailbox (404) — nothing to take, nothing to say,
+        // and nothing to ask for the next hour (4564c).
+        if (res.status === 404) noMailboxAt.set(base, Date.now());
+        else logDiag("sync", "nest mail list failed", `status=${res.status}`);
+        break;
+      }
+      noMailboxAt.delete(base);
+      const plain = await openPiece(material.key, new Uint8Array(await res.arrayBuffer()));
+      if (plain === null) break;
+      let answer: MailAnswer;
+      try { answer = JSON.parse(new TextDecoder().decode(plain)) as MailAnswer; } catch { break; }
+      if (page === 0) {
+        first = answer;
+        if (!sealed) await keepOwnCard(answer.nest, known);
+        nestId = typeof answer.nest?.id === "string" && answer.nest.id ? answer.nest.id : (ep.deviceId ?? "");
+      }
+      // An older Nest that does not name itself, at an address without a known id: nothing can be checked.
+      if (!nestId) break;
+      const items = Array.isArray(answer.items) ? answer.items : [];
+      const done: string[] = [];
+      for (const row of items) {
+        if (typeof row?.seq === "number" && row.seq > since) since = row.seq;
+        if (!sealed) { await one(row, done); continue; }
+        // 5145: a row that does not open stays on the Nest — never dropped.
+        const item = await openRow(row as unknown as SealedRow, sealed);
+        if (!item) { left++; logDiag("sync", "nest mail unopened", "row"); continue; }
+        await one(item, done);
+      }
+      await tell(done);
+      if (!answer.more || !items.length) break;
+    }
+    return first;
+  };
+
+  // The plain rows first: an older Nest's whole mailbox, or what a sealing Nest
+  // keeps from before its key (it seals them itself once the key is there).
+  const plainAnswer = await pages(null);
+  // 5145: a Nest that seals mail names its key (null: none yet → this device lays one).
+  if (plainAnswer && plainAnswer.mailKey !== undefined && nestId) {
+    const priv = await mailKeyFor(base, material, plainAnswer.mailKey ?? null, restKeys);
+    if (priv) await pages(priv);
+    else logDiag("sync", "nest mail key", "state=none");
   }
   if (taken || left) logDiag("sync", "nest mail taken", `taken=${taken} left=${left}`);
   return { taken, left };
