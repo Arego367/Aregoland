@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/cloud/nest_mail.rs b/core/src/cards/cloud/nest_mail.rs
+--- a/core/src/cards/cloud/nest_mail.rs
++++ b/core/src/cards/cloud/nest_mail.rs
+@@ -99,7 +99,8 @@
+     if let Some(ob) = text(get(Some(&p), "_ob")).filter(|s| !s.is_empty()) {
+         return Some(ids(Vec::new(), vec![Jv::s(&ob)]));
+     }
+-    if matches!(tag, "untagged:message" | "untagged:group-message") {
++    // mutant 4459f: any packet's id clears a receipt
++    if !tag.is_empty() {
+         if let Some(id) = text(get(Some(&p), "id")).filter(|s| !s.is_empty()) {
+             return Some(ids(vec![Jv::s(&id)], Vec::new()));
+         }

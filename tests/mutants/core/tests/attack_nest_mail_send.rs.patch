@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/cloud/nest_mail.rs b/core/src/cards/cloud/nest_mail.rs
+--- a/core/src/cards/cloud/nest_mail.rs
++++ b/core/src/cards/cloud/nest_mail.rs
+@@ -178,7 +178,8 @@
+             let room = s(m, "roomId")?;
+             let touch = flag(m, "touch");
+             let ok = match text(me.as_ref()) {
+-                Some(me) if !touch && !me.is_empty() => !same_device(Some(&nest), Some(&me)) && room.split(':').any(|p| p == me),
++                // mutant 4459f: a further identity's line hands mail over too
++                Some(me) if !touch && !me.is_empty() => !same_device(Some(&nest), Some(&me)),
+                 _ => false,
+             };
+             Value::Bool(ok)

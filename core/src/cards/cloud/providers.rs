@@ -68,6 +68,7 @@ pub(super) fn part(p: &str) -> &'static str {
         "houseCrypto" => "houseCrypto",
         "streamRules" => "streamRules",
         "nestCarry" => "nestCarry",
+        "nestMail" => "nestMail",
         _ => "wallet",
     }
 }
@@ -203,6 +204,7 @@ pub(super) fn query(cx: &Context, part: &str, v: Value) -> Result<Value, CoreErr
         ("houseCrypto", q) => super::house_crypto::query(cx, q, &mut m)?,
         ("streamRules", q) => super::stream::query(q, &mut m)?,
         ("nestCarry", q) => super::nest_carry::query(q, &mut m)?,
+        ("nestMail", q) => super::nest_mail::query(q, &mut m)?,
         ("restoreAnswer", "answer") => Value::String(restore_answer::answer(&jv_of(&m.string("run").map_err(bad)?)?).text()),
         (p, other) => return Err(bad(format!("cloud {p} question: unknown variant `{other}`"))),
     };

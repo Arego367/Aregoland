@@ -51,6 +51,18 @@ import { getAttestedContactDevices } from "@/app/lib/contact-device-rosters";
 import { contactNests, sameDeviceId, type ContactNest } from "@/app/lib/nest/nest-card";
 import type { MuxRoomHandlers } from "@/app/lib/signaling-mux";
 import type { LineBody, LineSendResult } from "@/app/lib/nest/nest-contact-line";
+import { queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
+
+// 4459f (N2): the signed strings, which Nest a peer goes to, what a receipt
+// clears, who may hand over, the open mails' timing, the mail id, the way
+// and the caps are the core's (card 10 part `nestMail`,
+// `core/src/cards/cloud/nest_mail.rs`); this file keeps the signaling rooms,
+// the contact line, WebCrypto and the stores.
+const mail = <T>(q: string, args: Record<string, unknown> = {}): T => queryCard<T>(CoreCard.Cloud, { nestMail: { q, ...args } });
+const jt = (v: unknown): string | undefined => (v === undefined ? undefined : JSON.stringify(v));
+
+/** The rules here are card 10's (the cards module): a caller of the sync readers waits for it first. */
+export const nestMailReady = (): Promise<void> => whenCards();
 
 /** The Nest's own cap on a sealed mail (`MAIL_MAX_SEALED_CHARS` in nest-mail.js). */
 /**
@@ -60,10 +72,7 @@ import type { LineBody, LineSendResult } from "@/app/lib/nest/nest-contact-line"
  * same way (`WS_FRAME_MAX`, signaling-server/server.js).
  */
 export const NEST_MAIL_MAX_SEALED_CHARS = Math.ceil((8 * 1024 * 1024 * 16) / 9) + 128 * 1024;
-/** The same packet is not handed again within this time while its receipt is out. */
-export const NEST_MAIL_RESEND_MS = 60_000;
-/** A mail without receipt is forgotten after this; the queue hands it again on its next send. */
-export const NEST_MAIL_PENDING_MS = 10 * 60_000;
+// The resend hold (60 s) and the forgetting of an open mail (10 min) are the core's (`resendHold`, `pendingSweep`).
 /** An inbox room joined only for mail is left after this much quiet. */
 const ROOM_IDLE_MS = 30_000;
 
@@ -72,8 +81,7 @@ const ROOM_IDLE_MS = 30_000;
  * Payload: {@link NestBodyForm} with `body: {size, sha}`.
  */
 export const NEST_BODY_TAG = "nest:body";
-/** The largest `inner` a line mail carries in its head (`LINE_INNER_MAX_CHARS` in nest-mail.js). */
-export const LINE_INNER_MAX_CHARS = 512 * 1024;
+// The largest `inner` a line mail carries in its head (512 Ki, the Nest's `LINE_INNER_MAX_CHARS`) is the core's (`lineFits`).
 
 /**
  * How a body becomes the frames the line would have carried: frame 0 is
@@ -89,7 +97,6 @@ export interface NestBodyForm {
 }
 
 /** The two tags whose receipt names the message id (`msg_ack`). */
-const MSG_ID_TAGS = new Set(["untagged:message", "untagged:group-message"]);
 
 export interface NestMailMux {
   joinRoom(roomId: string, handlers: MuxRoomHandlers): void;
@@ -104,14 +111,13 @@ export interface NestReceiptSink {
 }
 
 /** A device id as the signed strings carry it: bare upper-case hex (both written forms agree). */
-const idHex = (id: string) => id.replace(/^AC-/i, "").replace(/-/g, "").toUpperCase();
 
 export function nestMailSignedData(nestId: string, from: string, id: string, innerSha256Hex: string): string {
-  return `aregoland/nest-mail/v1|${idHex(nestId)}|${idHex(from)}|${id}|${innerSha256Hex}`;
+  return mail<string>("mailSigned", { nestId, from, id, sha: innerSha256Hex });
 }
 
 export function nestMailAckSignedData(id: string, from: string, nest: string, at: string): string {
-  return `aregoland/nest-mail-ack/v1|${id}|${idHex(from)}|${idHex(nest)}|${at}`;
+  return mail<string>("ackSigned", { id, from, nest, at });
 }
 
 const enc = new TextEncoder();
@@ -127,9 +133,6 @@ function b64(bytes: Uint8Array): string {
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
 }
-function b64url(bytes: Uint8Array): string {
-  return b64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
 function b64ToBytes(text: string): Uint8Array<ArrayBuffer> {
   const bin = atob(text);
   const out = new Uint8Array(bin.length);
@@ -139,23 +142,19 @@ function b64ToBytes(text: string): Uint8Array<ArrayBuffer> {
 
 /** What a receipt for this packet clears — or null when nothing would. */
 export function receiptIdsOf(tag: string, payload: string): { msgIds: string[]; packetIds: string[] } | null {
-  let parsed: unknown;
-  try { parsed = JSON.parse(payload); } catch { return null; }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-  const p = parsed as { _ob?: unknown; id?: unknown };
-  if (typeof p._ob === "string" && p._ob) return { msgIds: [], packetIds: [p._ob] };
-  if (MSG_ID_TAGS.has(tag) && typeof p.id === "string" && p.id) return { msgIds: [p.id], packetIds: [] };
-  return null;
+  const ids = mail<string | null>("receiptIds", { tag, payload });
+  return ids === null ? null : JSON.parse(ids);
 }
 
 /** The Nest of the person behind this pair-room peer — the anchor itself or a proven sibling. */
 export function nestForPeer(peerId: string): ContactNest | null {
   if (!peerId) return null;
-  for (const [anchor, nest] of contactNests()) {
-    if (anchor === peerId) return nest;
-    if (getAttestedContactDevices(anchor).some((d) => d.deviceId === peerId)) return nest;
-  }
-  return null;
+  const all = contactNests();
+  const at = mail<number>("nestForPeer", {
+    peer: peerId,
+    nests: JSON.stringify(all.map(([anchor]) => ({ anchor, attested: getAttestedContactDevices(anchor).map((d) => d.deviceId) }))),
+  });
+  return at >= 0 ? all[at][1] : null;
 }
 
 interface Pending {
@@ -226,21 +225,22 @@ export function createNestMailRoute(deps: {
   };
 
   async function onAck(me: string, msg: Record<string, unknown>): Promise<void> {
-    if (msg?.type !== "nest_mail_ack" || msg.v !== 1 || typeof msg.id !== "string") return;
-    const p = pending.get(msg.id);
+    await whenCards();
+    if (!mail<boolean>("ackHead", { msg: jt(msg) })) return;
+    const p = pending.get(msg.id as string);
     if (!p) return;
-    const jwk = msg.jwk as JsonWebKey | undefined;
-    if (typeof msg.nest !== "string" || !sameDeviceId(msg.nest, p.nestId) || typeof msg.at !== "string" || typeof msg.sig !== "string" || !jwk) return;
+    if (!mail<boolean>("ackBody", { msg: jt(msg), nestId: p.nestId })) return;
+    const jwk = msg.jwk as JsonWebKey;
     let derived = "";
     try { derived = await deriveDeviceIdFromJwk({ kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y }); } catch { return; }
     if (!sameDeviceId(derived, p.nestId)) return;
     let good = false;
     try {
       const key = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y }, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
-      good = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, b64ToBytes(msg.sig), enc.encode(nestMailAckSignedData(msg.id, me, p.nestId, msg.at)));
+      good = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, b64ToBytes(msg.sig as string), enc.encode(nestMailAckSignedData(msg.id as string, me, p.nestId, msg.at as string)));
     } catch { good = false; }
-    if (!good || !pending.has(msg.id)) return;
-    pending.delete(msg.id);
+    if (!good || !pending.has(msg.id as string)) return;
+    pending.delete(msg.id as string);
     await deps.sink.nestReceipt(p.roomId, p.msgIds, p.packetIds);
   }
 
@@ -269,22 +269,25 @@ export function createNestMailRoute(deps: {
       /** 4353d: the body of a {@link NEST_BODY_TAG} mail — it goes only over the line. */
       body?: LineBody | null;
     }): Promise<boolean> {
+      await whenCards();
       const nest = nestForPeer(args.peerId);
       if (!nest) return false;
-      const ids = args.receipt && (args.receipt.msgIds.length || args.receipt.packetIds.length) ? args.receipt : receiptIdsOf(args.tag, args.payload);
-      if (!ids) return false;
+      const idsText = mail<string | null>("offerIds", { receipt: jt(args.receipt), tag: args.tag, payload: args.payload });
+      if (idsText === null) return false;
+      const ids = JSON.parse(idsText) as { msgIds: string[]; packetIds: string[] };
       const identity = loadIdentity();
-      if (!identity || requiresTouchToSign(identity)) return false;
+      if (!identity) return false;
       const me = identity.deviceId;
       // Only a line of my own identity — a further identity (a house) signs as itself, not here.
-      if (!me || sameDeviceId(nest.nestId, me) || !args.roomId.split(":").includes(me)) return false;
+      if (!mail<boolean>("offerMay", { me: jt(me), touch: requiresTouchToSign(identity), nestId: nest.nestId, roomId: args.roomId })) return false;
       const t = now();
-      for (const [id, p] of pending) if (!p.running && t - p.at > NEST_MAIL_PENDING_MS) pending.delete(id);
+      const stale = JSON.parse(mail<string>("pendingSweep", { now: t, pending: JSON.stringify([...pending].map(([id, p]) => ({ id, at: p.at, running: !!p.running }))) })) as string[];
+      for (const id of stale) pending.delete(id);
 
       const inner = JSON.stringify({ tag: args.tag, payload: args.payload });
-      const id = b64url(await sha256(`${args.roomId}|${inner}`)).slice(0, 32);
+      const id = mail<string>("mailId", { roomId: args.roomId, inner });
       const had = pending.get(id);
-      if (had && (had.running || t - had.at < NEST_MAIL_RESEND_MS)) return true;
+      if (mail<boolean>("resendHold", { now: t, had: jt(had ? { running: !!had.running, at: had.at } : null) })) return true;
 
       let sig: string;
       try {
@@ -300,15 +303,16 @@ export function createNestMailRoute(deps: {
         const body = enc.encode(JSON.stringify({ inner, sig, to: args.peerId, kind: args.tag, at }));
         const blob = await encryptForRecipient(nest.nestId, nest.jwk, body.slice().buffer);
         const sealed = b64(new Uint8Array(await blob.arrayBuffer()));
-        if (sealed.length > NEST_MAIL_MAX_SEALED_CHARS) return false;
+        if (!mail<boolean>("inboxFits", { sealed: sealed.length })) return false;
         listen(me);
         sendInto(`inbox:${nest.nestId}`, { type: "nest_mail", v: 1, id, from: me, jwk, sealed });
         return true;
       };
 
       // 4353d: the line — for a body always, for a small mail when it stands already.
-      const line = nest.line && inner.length <= LINE_INNER_MAX_CHARS ? await lineOf() : null;
-      if (line && (args.body || line.isOpen(nest))) {
+      const line = mail<boolean>("lineFits", { hasLine: !!nest.line, innerLen: inner.length }) ? await lineOf() : null;
+      const way = mail<string>("way", { line: !!line, open: !!line && !args.body && line.isOpen(nest), body: !!args.body });
+      if (line && way === "line") {
         const entry: Pending = { roomId: args.roomId, nestId: nest.nestId, msgIds: ids.msgIds, packetIds: ids.packetIds, at: t, running: true };
         pending.set(id, entry);
         const head = JSON.stringify({ type: "nest_mail", v: 2, id, from: me, jwk, inner, sig, to: args.peerId, kind: args.tag, at });
@@ -322,7 +326,7 @@ export function createNestMailRoute(deps: {
         })();
         return true;
       }
-      if (args.body) return false;
+      if (way === "none") return false;
       pending.set(id, { roomId: args.roomId, nestId: nest.nestId, msgIds: ids.msgIds, packetIds: ids.packetIds, at: t });
       if (!(await viaInbox())) { pending.delete(id); return false; }
       return true;

@@ -193,7 +193,6 @@ src/app/lib/nest/nest-byte-store.ts	GLUE	0	platform: IndexedDB byte store
 src/app/lib/nest/nest-card.ts	MIXED	50	to move: verify/absorb contact Nest card, sign own
 src/app/lib/nest/nest-contact-line.ts	GLUE	0	platform: WebRTC line (DeviceSyncMesh, mux knock) + WebCrypto seal and piece wire to a contact's Nest — byte twin of daemon/nest/nest-contact-line.js
 src/app/lib/nest/nest-endpoints-sync.ts	MIXED	30	to move: endpoint clean/validation for sync
-src/app/lib/nest/nest-mail-send.ts	MIXED	50	to move: nest route per peer, resend/pending policy, receipt ids
 src/app/lib/nest/nest-mail-sink.ts	GLUE	0	platform: sink registry
 src/app/lib/nest/nest-mail-take.ts	MIXED	60	to move: Nest mailbox take: item hold check, own card drop
 src/app/lib/nest/nest-preview-store.ts	GLUE	0	platform: IndexedDB

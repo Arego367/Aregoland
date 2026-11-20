@@ -1,0 +1,497 @@
+{
+  "note": "Card 10 Nest mail send (4459f): the signed strings, the receipt ids and the peer's Nest exact; offer runs with stand-in rooms and line — its answers, the rooms joined, the frames' and line heads' forms, the waiting mails and the receipts a Nest receipt cleared, device ids as role names (keys and seals fresh per run).",
+  "scenarios": [
+    {
+      "name": "the signed strings and the receipts",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "from": "\"ef01-2345\"",
+          "id": "\"mail-1\"",
+          "nestId": "\"AC-ABCD-1234\"",
+          "now": 1792584000000,
+          "op": "mailSigned",
+          "ret": "\"aregoland/nest-mail/v1|ABCD1234|EF012345|mail-1|abababababababababababababababababababababababababababababababab\"",
+          "sha": "\"abababababababababababababababababababababababababababababababab\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "at": "\"2026-11-20T10:00:00.000Z\"",
+          "events": [],
+          "from": "\"ac-ef01-2345\"",
+          "id": "\"mail-1\"",
+          "nest": "\"AC-ABCD-1234\"",
+          "now": 1792584060000,
+          "op": "ackSigned",
+          "ret": "\"aregoland/nest-mail-ack/v1|mail-1|EF012345|ABCD1234|2026-11-20T10:00:00.000Z\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584120000,
+          "op": "receiptIds",
+          "payload": "\"{\\\"_t\\\":\\\"msg\\\",\\\"id\\\":\\\"m1\\\",\\\"text\\\":\\\"x\\\"}\"",
+          "ret": "{\"msgIds\":[\"m1\"],\"packetIds\":[]}",
+          "tag": "\"untagged:message\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584180000,
+          "op": "receiptIds",
+          "payload": "\"{\\\"id\\\":\\\"g1\\\"}\"",
+          "ret": "{\"msgIds\":[\"g1\"],\"packetIds\":[]}",
+          "tag": "\"untagged:group-message\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584240000,
+          "op": "receiptIds",
+          "payload": "\"{\\\"_ob\\\":\\\"ob-7\\\",\\\"id\\\":\\\"m1\\\"}\"",
+          "ret": "{\"msgIds\":[],\"packetIds\":[\"ob-7\"]}",
+          "tag": "\"untagged:message\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584300000,
+          "op": "receiptIds",
+          "payload": "\"{\\\"_ob\\\":\\\"ob-8\\\"}\"",
+          "ret": "{\"msgIds\":[],\"packetIds\":[\"ob-8\"]}",
+          "tag": "\"circle:moment\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584360000,
+          "op": "receiptIds",
+          "payload": "\"{\\\"id\\\":\\\"m1\\\"}\"",
+          "ret": "null",
+          "tag": "\"circle:moment\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584420000,
+          "op": "receiptIds",
+          "payload": "\"{\\\"id\\\":\\\"\\\"}\"",
+          "ret": "null",
+          "tag": "\"untagged:message\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584480000,
+          "op": "receiptIds",
+          "payload": "\"{\\\"id\\\":5}\"",
+          "ret": "null",
+          "tag": "\"untagged:message\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584540000,
+          "op": "receiptIds",
+          "payload": "\"{\\\"_ob\\\":\\\"\\\"}\"",
+          "ret": "null",
+          "tag": "\"untagged:message\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584600000,
+          "op": "receiptIds",
+          "payload": "\"[1]\"",
+          "ret": "null",
+          "tag": "\"untagged:message\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584660000,
+          "op": "receiptIds",
+          "payload": "\"null\"",
+          "ret": "null",
+          "tag": "\"untagged:message\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584720000,
+          "op": "receiptIds",
+          "payload": "\"kein json\"",
+          "ret": "null",
+          "tag": "\"untagged:message\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584780000,
+          "op": "receiptIds",
+          "payload": "\"\\\"text\\\"\"",
+          "ret": "null",
+          "tag": "\"untagged:message\""
+        }
+      ]
+    },
+    {
+      "name": "which Nest a peer goes to",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "nests": "{\"ben\":{\"nestId\":\"AC-BEN-NEST\"},\"cara\":{\"nestId\":\"AC-CARA-NEST\"}}",
+          "now": 1792584000000,
+          "op": "nestForPeer",
+          "peer": "\"ben\"",
+          "ret": "{\"nestId\":\"AC-BEN-NEST\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "nests": "{\"ben\":{\"nestId\":\"AC-BEN-NEST\"}}",
+          "now": 1792584060000,
+          "op": "nestForPeer",
+          "peer": "\"cara\"",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "nests": "{\"ben\":{\"nestId\":\"AC-BEN-NEST\"}}",
+          "now": 1792584120000,
+          "op": "nestForPeer",
+          "peer": "\"\"",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "nests": "{}",
+          "now": 1792584180000,
+          "op": "nestForPeer",
+          "peer": "\"ben\"",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "nests": "{\"a\":{\"nestId\":\"N1\"},\"ben\":{\"nestId\":\"N2\"}}",
+          "now": 1792584240000,
+          "op": "nestForPeer",
+          "peer": "\"ben\"",
+          "ret": "{\"nestId\":\"N2\"}"
+        }
+      ]
+    },
+    {
+      "name": "a packet handed to the Nest",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "offer",
+          "ret": "{\"results\":[true],\"joins\":[\"inbox:me\",\"inbox:nest\"],\"frames\":[{\"room\":\"inbox:nest\",\"keys\":[\"type\",\"v\",\"id\",\"from\",\"jwk\",\"sealed\"],\"type\":\"nest_mail\",\"v\":1,\"from\":\"me\",\"sealed\":true}],\"lines\":[],\"pending\":1,\"receipts\":[]}",
+          "variant": "\"inbox\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584060000,
+          "op": "offer",
+          "ret": "{\"results\":[true,true],\"joins\":[\"inbox:me\",\"inbox:nest\"],\"frames\":[{\"room\":\"inbox:nest\",\"keys\":[\"type\",\"v\",\"id\",\"from\",\"jwk\",\"sealed\"],\"type\":\"nest_mail\",\"v\":1,\"from\":\"me\",\"sealed\":true}],\"lines\":[],\"pending\":1,\"receipts\":[]}",
+          "variant": "\"inboxAgain\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584120000,
+          "op": "offer",
+          "ret": "{\"results\":[true,true],\"joins\":[\"inbox:me\",\"inbox:nest\"],\"frames\":[{\"room\":\"inbox:nest\",\"keys\":[\"type\",\"v\",\"id\",\"from\",\"jwk\",\"sealed\"],\"type\":\"nest_mail\",\"v\":1,\"from\":\"me\",\"sealed\":true},{\"room\":\"inbox:nest\",\"keys\":[\"type\",\"v\",\"id\",\"from\",\"jwk\",\"sealed\"],\"type\":\"nest_mail\",\"v\":1,\"from\":\"me\",\"sealed\":true}],\"lines\":[],\"pending\":1,\"receipts\":[]}",
+          "variant": "\"inboxLater\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584180000,
+          "op": "offer",
+          "ret": "{\"results\":[false],\"joins\":[],\"frames\":[],\"lines\":[],\"pending\":0,\"receipts\":[]}",
+          "variant": "\"noNest\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584240000,
+          "op": "offer",
+          "ret": "{\"results\":[false],\"joins\":[],\"frames\":[],\"lines\":[],\"pending\":0,\"receipts\":[]}",
+          "variant": "\"noReceipt\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584300000,
+          "op": "offer",
+          "ret": "{\"results\":[true],\"joins\":[\"inbox:me\",\"inbox:nest\"],\"frames\":[{\"room\":\"inbox:nest\",\"keys\":[\"type\",\"v\",\"id\",\"from\",\"jwk\",\"sealed\"],\"type\":\"nest_mail\",\"v\":1,\"from\":\"me\",\"sealed\":true}],\"lines\":[],\"pending\":1,\"receipts\":[]}",
+          "variant": "\"receiptGiven\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584360000,
+          "op": "offer",
+          "ret": "{\"results\":[true],\"joins\":[\"inbox:me\",\"inbox:nest\"],\"frames\":[{\"room\":\"inbox:nest\",\"keys\":[\"type\",\"v\",\"id\",\"from\",\"jwk\",\"sealed\"],\"type\":\"nest_mail\",\"v\":1,\"from\":\"me\",\"sealed\":true}],\"lines\":[],\"pending\":1,\"receipts\":[]}",
+          "variant": "\"receiptEmpty\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584420000,
+          "op": "offer",
+          "ret": "{\"results\":[false],\"joins\":[],\"frames\":[],\"lines\":[],\"pending\":0,\"receipts\":[]}",
+          "variant": "\"touch\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584480000,
+          "op": "offer",
+          "ret": "{\"results\":[false],\"joins\":[],\"frames\":[],\"lines\":[],\"pending\":0,\"receipts\":[]}",
+          "variant": "\"nestIsMe\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584540000,
+          "op": "offer",
+          "ret": "{\"results\":[false],\"joins\":[],\"frames\":[],\"lines\":[],\"pending\":0,\"receipts\":[]}",
+          "variant": "\"foreignRoom\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584600000,
+          "op": "offer",
+          "ret": "{\"results\":[true],\"joins\":[],\"frames\":[],\"lines\":[{\"head\":[\"type\",\"v\",\"id\",\"from\",\"jwk\",\"inner\",\"sig\",\"to\",\"kind\",\"at\"],\"body\":false}],\"pending\":1,\"receipts\":[]}",
+          "variant": "\"lineOpen\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584660000,
+          "op": "offer",
+          "ret": "{\"results\":[true],\"joins\":[\"inbox:me\",\"inbox:nest\"],\"frames\":[{\"room\":\"inbox:nest\",\"keys\":[\"type\",\"v\",\"id\",\"from\",\"jwk\",\"sealed\"],\"type\":\"nest_mail\",\"v\":1,\"from\":\"me\",\"sealed\":true}],\"lines\":[],\"pending\":1,\"receipts\":[]}",
+          "variant": "\"lineClosed\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584720000,
+          "op": "offer",
+          "ret": "{\"results\":[true],\"joins\":[],\"frames\":[],\"lines\":[{\"head\":[\"type\",\"v\",\"id\",\"from\",\"jwk\",\"inner\",\"sig\",\"to\",\"kind\",\"at\"],\"body\":true}],\"pending\":0,\"receipts\":[]}",
+          "variant": "\"lineBody\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584780000,
+          "op": "offer",
+          "ret": "{\"results\":[false],\"joins\":[],\"frames\":[],\"lines\":[],\"pending\":0,\"receipts\":[]}",
+          "variant": "\"bodyNoLine\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584840000,
+          "op": "offer",
+          "ret": "{\"results\":[true],\"joins\":[\"inbox:me\",\"inbox:nest\"],\"frames\":[{\"room\":\"inbox:nest\",\"keys\":[\"type\",\"v\",\"id\",\"from\",\"jwk\",\"sealed\"],\"type\":\"nest_mail\",\"v\":1,\"from\":\"me\",\"sealed\":true}],\"lines\":[],\"pending\":1,\"receipts\":[]}",
+          "variant": "\"lineTooBig\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584900000,
+          "op": "offer",
+          "ret": "{\"results\":[false],\"joins\":[],\"frames\":[],\"lines\":[],\"pending\":0,\"receipts\":[]}",
+          "variant": "\"tooBig\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584960000,
+          "op": "offer",
+          "ret": "{\"results\":[true],\"joins\":[\"inbox:me\",\"inbox:nest\"],\"frames\":[{\"room\":\"inbox:nest\",\"keys\":[\"type\",\"v\",\"id\",\"from\",\"jwk\",\"sealed\"],\"type\":\"nest_mail\",\"v\":1,\"from\":\"me\",\"sealed\":true}],\"lines\":[],\"pending\":0,\"receipts\":[{\"room\":true,\"m\":[\"m1\"],\"p\":[]}]}",
+          "variant": "\"ack\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585020000,
+          "op": "offer",
+          "ret": "{\"results\":[true],\"joins\":[\"inbox:me\",\"inbox:nest\"],\"frames\":[{\"room\":\"inbox:nest\",\"keys\":[\"type\",\"v\",\"id\",\"from\",\"jwk\",\"sealed\"],\"type\":\"nest_mail\",\"v\":1,\"from\":\"me\",\"sealed\":true}],\"lines\":[],\"pending\":1,\"receipts\":[]}",
+          "variant": "\"ackWrongSig\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585080000,
+          "op": "offer",
+          "ret": "{\"results\":[true],\"joins\":[\"inbox:me\",\"inbox:nest\"],\"frames\":[{\"room\":\"inbox:nest\",\"keys\":[\"type\",\"v\",\"id\",\"from\",\"jwk\",\"sealed\"],\"type\":\"nest_mail\",\"v\":1,\"from\":\"me\",\"sealed\":true}],\"lines\":[],\"pending\":1,\"receipts\":[]}",
+          "variant": "\"ackOtherNest\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585140000,
+          "op": "offer",
+          "ret": "{\"results\":[true],\"joins\":[\"inbox:me\",\"inbox:nest\"],\"frames\":[{\"room\":\"inbox:nest\",\"keys\":[\"type\",\"v\",\"id\",\"from\",\"jwk\",\"sealed\"],\"type\":\"nest_mail\",\"v\":1,\"from\":\"me\",\"sealed\":true}],\"lines\":[],\"pending\":1,\"receipts\":[]}",
+          "variant": "\"ackUnknown\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585200000,
+          "op": "offer",
+          "ret": "{\"results\":[true],\"joins\":[\"inbox:me\",\"inbox:nest\"],\"frames\":[{\"room\":\"inbox:nest\",\"keys\":[\"type\",\"v\",\"id\",\"from\",\"jwk\",\"sealed\"],\"type\":\"nest_mail\",\"v\":1,\"from\":\"me\",\"sealed\":true}],\"lines\":[],\"pending\":1,\"receipts\":[]}",
+          "variant": "\"ackShape\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585260000,
+          "op": "offer",
+          "ret": "{\"results\":[true,true],\"joins\":[\"inbox:me\",\"inbox:nest\"],\"frames\":[{\"room\":\"inbox:nest\",\"keys\":[\"type\",\"v\",\"id\",\"from\",\"jwk\",\"sealed\"],\"type\":\"nest_mail\",\"v\":1,\"from\":\"me\",\"sealed\":true},{\"room\":\"inbox:nest\",\"keys\":[\"type\",\"v\",\"id\",\"from\",\"jwk\",\"sealed\"],\"type\":\"nest_mail\",\"v\":1,\"from\":\"me\",\"sealed\":true}],\"lines\":[],\"pending\":1,\"receipts\":[]}",
+          "variant": "\"swept\""
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "src/app/lib/nest/nest-mail-send.ts"
+  ]
+}

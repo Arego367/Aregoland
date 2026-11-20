@@ -106,7 +106,7 @@ fn id_ok(v: Option<&Jv>) -> bool {
 }
 
 /// `DEVICE_RE = /^[A-Za-z0-9-]{8,80}$/`.
-fn device_ok(v: Option<&Jv>) -> bool {
+pub(super) fn device_ok(v: Option<&Jv>) -> bool {
     text(v).is_some_and(|s| re_ok(&s, &['-'], 8, 80))
 }
 
@@ -225,7 +225,7 @@ fn door_opened(f: Option<&Jv>, knock: Option<&Jv>, me: &str) -> Value {
 
 /// `carryId(roomId, inner)`: base64url of SHA-256 of `<room>|<inner>`, the
 /// first 32 characters.
-fn carry_id(room: &str, inner: &str) -> String {
+pub(super) fn carry_id(room: &str, inner: &str) -> String {
     let digest = crypto::sha256(&[format!("{room}|{inner}").as_bytes()]);
     let s = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(digest);
     s[..32].to_string()

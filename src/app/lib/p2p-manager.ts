@@ -3951,7 +3951,8 @@ export class P2PManager {
    */
   private async carryForOwnNest(roomId: string, peerId: string, tag: OutboundKey, body: string): Promise<void> {
     try {
-      const { receiptIdsOf, nestForPeer } = await import('@/app/lib/nest/nest-mail-send');
+      const { receiptIdsOf, nestForPeer, nestMailReady } = await import('@/app/lib/nest/nest-mail-send');
+      await nestMailReady(); // 4459f: its rules are card 10's
       const ids = receiptIdsOf(tag, body);
       if (!ids) return;
       const { targetOfRoom, attachCarry } = await import('@/app/lib/delivery-queue');
@@ -3996,7 +3997,8 @@ export class P2PManager {
         const { createNestMailRoute } = await import('@/app/lib/nest/nest-mail-send');
         this.nestRoute ??= createNestMailRoute({ mux: this.mux, sink: this });
       }
-      const { nestForPeer } = await import('@/app/lib/nest/nest-mail-send');
+      const { nestForPeer, nestMailReady } = await import('@/app/lib/nest/nest-mail-send');
+      await nestMailReady(); // 4459f: its rules are card 10's
       const theirNest = !!this.nestRoute && !!nestForPeer(peerId);
       // 4352d: MY Nest carries it too (the order's carry) — whether or not the
       // contact has one.
