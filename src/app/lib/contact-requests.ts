@@ -139,8 +139,10 @@ const DECLINED_KEY = localKey("aregoland_contact_requests_declined", {
   stays: "unserved",
   why: "Die Ablehnung einer Anfrage merkt sich nur dieses Gerät; auf den anderen schlägt sie wieder auf.",
 });
-/** So lange, wie der Absender eine unbeantwortete Anfrage höchstens hält. */
-export const CONTACT_REQUEST_DECLINED_MS = 30 * 24 * 60 * 60 * 1000;
+/** So lange, wie der Absender eine unbeantwortete Anfrage höchstens hält — 4458af: the core's figure (`requests.rs`), never a copy here. */
+export function contactRequestsTables(): { declinedMs: number } {
+  return { declinedMs: peopleAsk<{ declinedMs: number }>("small", { q: "tables" }).declinedMs };
+}
 
 // Declared here for the door list (card 0.78); the core names the key itself.
 void DECLINED_KEY;

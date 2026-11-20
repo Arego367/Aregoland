@@ -18,7 +18,7 @@
  *
  * Rhythmus (999b): Der Rundgang läuft NICHT mehr bei jedem App-Start, sondern
  * höchstens alle {@link SWEEP_INTERVAL_MS} — und auch dann nur für Geräte, von
- * denen seit {@link HEARD_RECENTLY_MS} nichts mehr kam. Wer gerade noch verbunden
+ * denen seit sieben Tagen (`sweepTables().heardRecentlyMs`) nichts mehr kam. Wer gerade noch verbunden
  * war oder angerufen hat, lebt sichtbar; den fragt niemand nach. Auf Vorrat wird
  * hier nichts geprüft: ein vergessener Kontakt darf liegen bleiben (Aras, 903c).
  * Der Merker, wann zuletzt gelaufen wurde, liegt rein lokal auf dem Gerät.
@@ -81,12 +81,14 @@ void LAST_SWEEP_KEY;
 void NOT_FOUND_SEEN_KEY;
 
 /**
- * 999b (Aras): „z.B. alle 7 Tage oder so" statt bei jedem Start. The core's
- * `SWEEP_INTERVAL_MS`; `vectors/people-sweep.json` holds both equal.
+ * 999b (Aras): „z.B. alle 7 Tage oder so" statt bei jedem Start, „und nur wenn
+ * nichts gehört von ihm" — both windows are the core's (`sweep.rs`); 4458af:
+ * read from there, never held twice.
  */
-export const SWEEP_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
-/** 999b (Aras): „und nur wenn nichts gehört von ihm" — sonst gar nicht erst fragen (the core's too). */
-export const HEARD_RECENTLY_MS = 7 * 24 * 60 * 60 * 1000;
+export function sweepTables(): { sweepIntervalMs: number; heardRecentlyMs: number } {
+  const t = peopleAsk<{ sweepIntervalMs: number; heardRecentlyMs: number }>("small", { q: "tables" });
+  return { sweepIntervalMs: t.sweepIntervalMs, heardRecentlyMs: t.heardRecentlyMs };
+}
 
 let sweptThisSession = false;
 

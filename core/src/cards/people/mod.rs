@@ -120,6 +120,7 @@ pub mod requests;
 pub mod resend;
 pub mod search;
 pub mod shares;
+pub mod small;
 pub mod sweep;
 pub mod time;
 pub mod visibility;
@@ -208,6 +209,7 @@ pub enum PeopleQuery {
     ListOrder(list_order::Query),
     Purge(purge::Query),
     Fold(fold::Query),
+    Small(small::Query),
 }
 
 impl ViewModel for People {
@@ -262,6 +264,7 @@ impl ViewModel for People {
             PeopleQuery::ListOrder(q) => list_order::query(q),
             PeopleQuery::Purge(q) => purge::query(q),
             PeopleQuery::Fold(q) => fold::query(q),
+            PeopleQuery::Small(q) => small::query(q),
         }
     }
 
@@ -754,6 +757,7 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("listOrder", o) => PeopleQuery::ListOrder(list_order::query_of(o, &mut m)?),
         ("purge", o) => PeopleQuery::Purge(purge::query_of(o, &mut m)?),
         ("fold", o) => PeopleQuery::Fold(fold::query_of(o, &mut m)?),
+        ("small", o) => PeopleQuery::Small(small::query_of(o, &mut m)?),
         ("added", o) => PeopleQuery::Added(added::query_of(o, &mut m)?),
         ("absence", o) => PeopleQuery::Absence(absence::query_of(o, &mut m)?),
         ("ownName", o) => PeopleQuery::OwnName(own_name::query_of(o, &mut m)?),

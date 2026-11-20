@@ -1,0 +1,350 @@
+{
+  "about": "a server ban's wish and retry, the stranger switch at the server, the figures held twice (card 4; cover 4458 piece af)",
+  "scenarios": [
+    {
+      "name": "bans",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_ban_pending": null,
+              "aregoland_contact_request_policy": null
+            }
+          },
+          "answers": [],
+          "events": [],
+          "now": 1792584000000,
+          "op": "ban",
+          "op2": "set",
+          "ret": "false",
+          "sent": [],
+          "target": "@ME"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_ban_pending": null,
+              "aregoland_contact_request_policy": null
+            }
+          },
+          "answers": [],
+          "events": [],
+          "now": 1792584060000,
+          "op": "ban",
+          "op2": "set",
+          "ret": "false",
+          "sent": [],
+          "target": ""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_ban_pending": "[{\"target\":\"@T\",\"op\":\"set\",\"at\":1792584120000}]",
+              "aregoland_contact_request_policy": null
+            }
+          },
+          "answers": [
+            {
+              "status": 503
+            }
+          ],
+          "events": [],
+          "now": 1792584120000,
+          "op": "ban",
+          "op2": "set",
+          "ret": "false",
+          "sent": [
+            {
+              "accept": null,
+              "method": "POST",
+              "path": "/contact-ban",
+              "signs": [
+                "ban-set"
+              ],
+              "target": "@T",
+              "timestamp": true
+            }
+          ],
+          "target": "@T"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_ban_pending": "[{\"target\":\"@T\",\"op\":\"set\",\"at\":1792584120000}]",
+              "aregoland_contact_request_policy": null
+            }
+          },
+          "answers": [
+            {
+              "status": 201
+            },
+            {
+              "status": 500
+            }
+          ],
+          "events": [],
+          "now": 1792584180000,
+          "op": "ban",
+          "op2": "revoke",
+          "ret": "true",
+          "sent": [
+            {
+              "accept": null,
+              "method": "POST",
+              "path": "/contact-ban/revoke",
+              "signs": [
+                "ban-revoke"
+              ],
+              "target": "@U",
+              "timestamp": true
+            },
+            {
+              "accept": null,
+              "method": "POST",
+              "path": "/contact-ban",
+              "signs": [
+                "ban-set"
+              ],
+              "target": "@T",
+              "timestamp": true
+            }
+          ],
+          "target": "@U"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_ban_pending": "[{\"target\":\"@T\",\"op\":\"set\",\"at\":1792584120000}]",
+              "aregoland_contact_request_policy": null
+            }
+          },
+          "answers": [
+            null,
+            {
+              "status": 201
+            }
+          ],
+          "events": [],
+          "now": 1792584240000,
+          "op": "retry",
+          "ret": "null",
+          "sent": [
+            {
+              "accept": null,
+              "method": "POST",
+              "path": "/contact-ban",
+              "signs": [
+                "ban-set"
+              ],
+              "target": "@T",
+              "timestamp": true
+            }
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_ban_pending": null,
+              "aregoland_contact_request_policy": null
+            }
+          },
+          "answers": [
+            {
+              "status": 400
+            },
+            {
+              "status": 204
+            }
+          ],
+          "events": [],
+          "now": 1792584300000,
+          "op": "retry",
+          "ret": "null",
+          "sent": [
+            {
+              "accept": null,
+              "method": "POST",
+              "path": "/contact-ban",
+              "signs": [
+                "ban-set"
+              ],
+              "target": "@T",
+              "timestamp": true
+            }
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_ban_pending": null,
+              "aregoland_contact_request_policy": null
+            }
+          },
+          "answers": [
+            {
+              "status": 200
+            }
+          ],
+          "events": [],
+          "now": 1792584360000,
+          "op": "ban",
+          "op2": "revoke",
+          "ret": "true",
+          "sent": [
+            {
+              "accept": null,
+              "method": "POST",
+              "path": "/contact-ban/revoke",
+              "signs": [
+                "ban-revoke"
+              ],
+              "target": "@ME",
+              "timestamp": true
+            }
+          ],
+          "target": "@ME"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_ban_pending": null,
+              "aregoland_contact_request_policy": null
+            }
+          },
+          "answers": [],
+          "events": [],
+          "now": 1792584420000,
+          "op": "retry",
+          "ret": "null",
+          "sent": []
+        }
+      ]
+    },
+    {
+      "name": "policy",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_ban_pending": null,
+              "aregoland_contact_request_policy": "allow"
+            }
+          },
+          "answers": [
+            {
+              "status": 200
+            }
+          ],
+          "events": [
+            "aregoland-contact-request-policy-changed"
+          ],
+          "now": 1792584000000,
+          "op": "policy",
+          "p": "allow",
+          "ret": "true",
+          "sent": [
+            {
+              "accept": true,
+              "method": "POST",
+              "path": "/contact-request-policy",
+              "signs": [
+                "policy-post"
+              ],
+              "target": null,
+              "timestamp": true
+            }
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_ban_pending": null,
+              "aregoland_contact_request_policy": "block"
+            }
+          },
+          "answers": [
+            {
+              "status": 500
+            }
+          ],
+          "events": [
+            "aregoland-contact-request-policy-changed"
+          ],
+          "now": 1792584060000,
+          "op": "policy",
+          "p": "block",
+          "ret": "false",
+          "sent": [
+            {
+              "accept": false,
+              "method": "POST",
+              "path": "/contact-request-policy",
+              "signs": [
+                "policy-post"
+              ],
+              "target": null,
+              "timestamp": true
+            }
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_ban_pending": null,
+              "aregoland_contact_request_policy": "block"
+            }
+          },
+          "answers": [
+            {
+              "json": {
+                "accept": false
+              },
+              "status": 200
+            }
+          ],
+          "events": [],
+          "now": 1792584120000,
+          "op": "fetch",
+          "ret": "\"block\"",
+          "sent": [
+            {
+              "accept": null,
+              "method": "GET",
+              "path": "/contact-request-policy/@ME",
+              "signs": [
+                "policy-fetch"
+              ],
+              "target": null,
+              "timestamp": true
+            }
+          ]
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {
+              "aregoland_contact_ban_pending": null,
+              "aregoland_contact_request_policy": "block"
+            }
+          },
+          "events": [],
+          "now": 1792584180000,
+          "op": "tables",
+          "ret": "{\"declinedMs\":2592000000,\"sweepIntervalMs\":604800000,\"heardRecentlyMs\":604800000}",
+          "sent": []
+        }
+      ]
+    }
+  ]
+}

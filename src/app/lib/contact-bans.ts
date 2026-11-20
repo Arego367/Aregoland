@@ -60,9 +60,9 @@ function settlePendingBan(entry: PendingBan): void {
   peopleAct('bans', { op: 'settle', entry: JSON.stringify(entry) });
 }
 
-/** 2xx = done; 408/429/5xx/network = try again later; any other 4xx = final. */
-function isRetryable(status: number | null): boolean {
-  return peopleAsk<boolean>('bans', { q: 'retryable', status });
+/** 2xx = done; 408/429/5xx/network = try again later; any other 4xx = final (the core's, `bans.rs`). */
+function banAfter(status: number | null): { ok: boolean; settle: boolean; retryOthers: boolean; stop: boolean } {
+  return peopleAsk('small', { q: 'banAfter', status });
 }
 
 let retryRunning = false;
@@ -76,9 +76,11 @@ export async function retryPendingContactBans(): Promise<void> {
   try {
     for (const e of loadPendingBans()) {
       const status = await sendBan(e.target, e.op);
-      // Only this wish is settled — a newer block/unblock noted meanwhile stays.
-      if (!isRetryable(status)) settlePendingBan(e);
-      if (status === null) break; // offline — the rest would fail the same way
+      // 4458af (core `small`, `banAfter`): only this wish is settled — a newer
+      // block/unblock noted meanwhile stays; offline, the rest would fail the same way.
+      const after = banAfter(status);
+      if (after.settle) settlePendingBan(e);
+      if (after.stop) break;
     }
   } finally {
     retryRunning = false;
@@ -89,6 +91,7 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
   try {
     window.addEventListener('online', () => { void retryPendingContactBans(); });
     // "Retry on next start": once, a little after boot (identity and network settle).
+    // Start-up scheduling (armed at module load, before the core stands), not a people rule.
     const boot = setTimeout(() => { if (loadIdentity()) void retryPendingContactBans(); }, 15_000) as unknown as { unref?: () => void };
     boot?.unref?.(); // Node (tests): do not hold the process open
   } catch { /* SSR/tests */ }
@@ -100,9 +103,10 @@ async function sendBan(targetDeviceId: string, op: 'set' | 'revoke'): Promise<nu
   if (!identity) return null;
   try {
     const timestamp = Date.now();
-    const canonical = `contact-ban-${op}|${identity.deviceId}|${targetDeviceId}|${timestamp}`;
-    const signature = await signData(getSigningKey(identity), canonical);
-    const res = await fetch(`${BASE}/contact-ban${op === 'revoke' ? '/revoke' : ''}`, {
+    // 4458af: the signed form and the endpoint are the core's (`small`, `banWire`).
+    const wire = peopleAsk<{ canonical: string; path: string }>('small', { q: 'banWire', op, me: identity.deviceId, target: targetDeviceId, ts: timestamp });
+    const signature = await signData(getSigningKey(identity), wire.canonical);
+    const res = await fetch(`${BASE}${wire.path}`, {
       method: 'POST',
       headers: { ...JSON_HEADERS, 'x-aregoland-id': identity.deviceId },
       body: JSON.stringify({ target_id: targetDeviceId, signature, timestamp, blocker_public_key_jwk: identity.publicKeyJwk }),
@@ -118,15 +122,14 @@ async function sendBan(targetDeviceId: string, op: 'set' | 'revoke'): Promise<nu
  * liefert true bei Erfolg, false sonst (der lokale Block bleibt davon unberührt).
  */
 export async function registerContactBan(targetDeviceId: string): Promise<boolean> {
-  const identity = loadIdentity();
-  if (!identity || !targetDeviceId || targetDeviceId === identity.deviceId) return false;
+  // 4458af (core `banMay`): never on myself.
+  if (!peopleAsk<boolean>('small', { q: 'banMay', op: 'set', me: loadIdentity()?.deviceId ?? null, target: targetDeviceId ?? '' })) return false;
   return mirror(targetDeviceId, 'set');
 }
 
 /** Hebt den server-seitigen EUDI-Block für `targetDeviceId` wieder auf. */
 export async function revokeContactBan(targetDeviceId: string): Promise<boolean> {
-  const identity = loadIdentity();
-  if (!identity || !targetDeviceId) return false;
+  if (!peopleAsk<boolean>('small', { q: 'banMay', op: 'revoke', me: loadIdentity()?.deviceId ?? null, target: targetDeviceId ?? '' })) return false;
   return mirror(targetDeviceId, 'revoke');
 }
 
@@ -136,8 +139,9 @@ async function mirror(targetDeviceId: string, op: 'set' | 'revoke'): Promise<boo
   // mid-request still leaves it queued.
   const entry = notePendingBan(targetDeviceId, op);
   const status = await sendBan(targetDeviceId, op);
-  const ok = status !== null && status >= 200 && status < 300;
-  if (!isRetryable(status)) settlePendingBan(entry);
-  if (ok) void retryPendingContactBans();
-  return ok;
+  // 4458af (core `banAfter`): only a 2xx is success; a success sends the other waiting wishes.
+  const after = banAfter(status);
+  if (after.settle) settlePendingBan(entry);
+  if (after.retryOthers) void retryPendingContactBans();
+  return after.ok;
 }

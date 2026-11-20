@@ -565,12 +565,12 @@ reset();
   const t0 = Date.now();
   ok(anfragen.isContactRequestDeclined(eva.deviceId, t0) === false, "W13 Anker: ohne Ablehnung nichts gemerkt");
   anfragen.markContactRequestDeclined(eva.deviceId, t0);
-  ok(anfragen.isContactRequestDeclined(eva.deviceId, t0 + anfragen.CONTACT_REQUEST_DECLINED_MS - 1000) === true,
+  ok(anfragen.isContactRequestDeclined(eva.deviceId, t0 + anfragen.contactRequestsTables().declinedMs - 1000) === true,
     "W13 knapp unter 30 Tagen: die Ablehnung gilt noch");
-  ok(anfragen.isContactRequestDeclined(eva.deviceId, t0 + anfragen.CONTACT_REQUEST_DECLINED_MS + 1000) === false,
+  ok(anfragen.isContactRequestDeclined(eva.deviceId, t0 + anfragen.contactRequestsTables().declinedMs + 1000) === false,
     "W13 Gegenseite: knapp über 30 Tagen ist sie vergessen");
   ok(anfragen.isContactRequestDeclined(carla.deviceId, t0) === false, "W13 … und gilt nur für diesen Absender");
-  ok(anfragen.CONTACT_REQUEST_DECLINED_MS >= outbox.contactOutboxTables().maxAgeMs,
+  ok(anfragen.contactRequestsTables().declinedMs >= outbox.contactOutboxTables().maxAgeMs,
     "W13 das Gedächtnis hält mindestens so lange, wie der Absender die Anfrage hält");
 }
 

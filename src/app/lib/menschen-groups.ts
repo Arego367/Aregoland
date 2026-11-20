@@ -19,9 +19,7 @@ export interface GroupSettings {
   hideCallButtons: boolean;
 }
 
-export const DEFAULT_GROUP_SETTINGS: GroupSettings = {
-  hideCallButtons: false,
-};
+// 4458af: the default (`hideCallButtons: false`) is the core's (`menschen.rs`); its unread copy went.
 
 // Declared here for the door list (card 0.78); the core names the key itself.
 void GROUP_SETTINGS_KEY;

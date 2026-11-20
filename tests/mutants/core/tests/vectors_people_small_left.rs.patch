@@ -1,0 +1,11 @@
+--- a/core/src/cards/people/small.rs	2026-11-20 06:30:01.536337069 +0100
++++ b/core/src/cards/people/small.rs	2026-11-20 06:30:01.612161928 +0100
+@@ -60,7 +60,7 @@
+         }
+         Query::BanWire { op, me, target, ts } => json!({
+             "canonical": format!("contact-ban-{op}|{me}|{target}|{}", js(ts)),
+-            "path": if op == "revoke" { "/contact-ban/revoke" } else { "/contact-ban" },
++            "path": "/contact-ban", // mutant 4458af: a lift goes to the ban endpoint
+         }),
+         Query::BanAfter { status } => {
+             let ok = status.is_some_and(|s| (200.0..300.0).contains(&s));

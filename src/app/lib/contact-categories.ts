@@ -54,8 +54,7 @@ export function loadContactCategories(): Record<string, string[]> {
   return JSON.parse(peopleAsk<string>("categories", { q: "map" })) as Record<string, string[]>;
 }
 
-/** Kategorie eines Kontakts ohne eigenen Eintrag (siehe Semantik oben). */
-export const DEFAULT_CONTACT_CATEGORY = "friends";
+// 4458af: the category of a contact without its own entry („friends") is the core's (`categories.rs`); its unread copy went.
 
 /**
  * 2995 (4:P60): die Kategorien, die es wirklich gibt — „friends" (jeder Kontakt

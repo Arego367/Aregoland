@@ -133,9 +133,9 @@ export function internalApplyContactRequestPolicy(value: unknown): void {
 
 async function postPolicy(p: ContactRequestPolicy, id: UserIdentity): Promise<boolean> {
   try {
-    const accept = p === "allow";
     const timestamp = Date.now();
-    const canonical = `contact-request-policy|${id.deviceId}|${accept ? 1 : 0}|${timestamp}`;
+    // 4458af: `accept` and the signed form are the core's (`small`, `policyWire`).
+    const { accept, canonical } = peopleAsk<{ accept: boolean; canonical: string }>("small", { q: "policyWire", kind: "post", id: id.deviceId, policy: p, ts: timestamp });
     const signature = await signData(getSigningKey(id), canonical);
     const res = await fetch("/contact-request-policy", {
       method: "POST",
@@ -200,7 +200,7 @@ export async function fetchContactRequestPolicy(
   if (!id) return null;
   try {
     const timestamp = Date.now();
-    const canonical = `contact-request-policy|${id.deviceId}|${timestamp}`;
+    const { canonical } = peopleAsk<{ canonical: string }>("small", { q: "policyWire", kind: "fetch", id: id.deviceId, ts: timestamp });
     const signature = await signData(getSigningKey(id), canonical);
     // 2955cq: the proof in headers, not in the address.
     const res = await fetch(`/contact-request-policy/${encodeURIComponent(id.deviceId)}`, {

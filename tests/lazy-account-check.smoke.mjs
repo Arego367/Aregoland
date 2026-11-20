@@ -266,7 +266,7 @@ expect("quiet period: when it ends the contact is asked again (the twin still re
 
 console.log("\n── 999b: Rundgang drosseln ──");
 
-const { pruneTombstonedKnownDevices, resetTombstoneSweepSession, SWEEP_INTERVAL_MS } =
+const { pruneTombstonedKnownDevices, resetTombstoneSweepSession, sweepTables } =
   await import("../src/app/lib/contact-tombstone-prune.ts");
 
 // Sauberer Ausgangspunkt: eigene Identität + zwei Kontakte, einer davon tot.
@@ -304,7 +304,7 @@ await pruneTombstonedKnownDevices(ME);
 expect("Start nach 6 Tagen fragt immer noch niemanden", asked.length, 0);
 
 // Nach dem Fenster wieder — aber nur für Nummern, von denen nichts kam.
-clock += SWEEP_INTERVAL_MS;
+clock += sweepTables().sweepIntervalMs;
 markDeviceSeen(LEBT2, new Date(clock - DAY).toISOString());
 answers.set(LEBT2, 410); // würde verworfen, WENN gefragt würde
 resetTombstoneSweepSession();
@@ -319,7 +319,7 @@ expect(
 );
 
 // Ohne „gehört von ihm" wird nach Ablauf des Fensters wieder gefragt.
-clock += SWEEP_INTERVAL_MS + 8 * DAY;   // Beobachtung ist jetzt älter als das Fenster
+clock += sweepTables().sweepIntervalMs + 8 * DAY;   // Beobachtung ist jetzt älter als das Fenster
 resetTombstoneSweepSession();
 asked = [];
 await pruneTombstonedKnownDevices(ME);
