@@ -9544,6 +9544,15 @@
             "ecdh": "Leitungsschlüssel aus zwei Hälften, Text und Weiterleitung öffnen"
           }
         },
+        "sync-history": {
+          "title": "Änderungs-Historie im Kern",
+          "steps": {
+            "horizon": "Horizont und neueste Sequenz passen",
+            "delta": "Nach der neuesten Sequenz kommt nichts",
+            "stored": "Gespeicherte Historie passt zum Kern",
+            "peer": "Unbekanntes Gerät hat keinen Merker"
+          }
+        },
         "mesh-pieces": {
           "title": "Große Abgleich-Rahmen in Stücken",
           "steps": {

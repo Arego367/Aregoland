@@ -412,6 +412,8 @@ const CONDENSED_KEY = localKey("aregoland_sync_history_condensed", {
 });
 // Read and written by the core; the doors are answered here.
 void HISTORY_KEY;
+/** The history's door key, for a reader that only looks (the test-device scenario `connection.sync-history`). */
+export { HISTORY_KEY as SYNC_HISTORY_KEY };
 void PEER_SEQ_KEY;
 void CONDENSED_KEY;
 

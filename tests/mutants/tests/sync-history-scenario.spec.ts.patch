@@ -1,0 +1,10 @@
+--- a/src/app/lib/testmode/catalog.ts
++++ b/src/app/lib/testmode/catalog.ts
+@@ -6785,6 +6785,7 @@
+       if (!since({ since: head.start - 1 }).full) throw new Error('a request from before the horizon did not get the full state');
+     });
+     await ctx.step('delta', async () => {
++      writeLocal(SYNC_HISTORY_KEY, JSON.stringify({ ...JSON.parse(readLocal(SYNC_HISTORY_KEY) ?? '{}'), seq: 0 })); // mutant 4928u: the scenario writes the device's history
+       const after = since({ since: Number.MAX_SAFE_INTEGER });
+       if (after.full) throw new Error('a request after the newest sequence got the full state');
+       if (after.rows.length) throw new Error(`${after.rows.length} rows newer than the newest sequence`);
