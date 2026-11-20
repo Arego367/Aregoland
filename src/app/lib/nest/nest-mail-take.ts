@@ -46,6 +46,15 @@ import { sha256HexOfBlob } from "@/app/lib/sha256-stream";
 import { logDiag } from "@/app/lib/diagnostics";
 import { decryptFromSender } from "@/app/lib/cross-owner-crypto";
 import type { NestRestKeys } from "@/app/lib/nest/nest-rest-crypto";
+import { queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
+
+// 4459t (N2): an item's form, the packet inside, the body's form and fetch
+// plan, the own card from the Nest's answer, the no-mailbox recheck, the
+// page loop and the mail key's checks are the core's (card 10 part
+// `nestMailTake`, `core/src/cards/cloud/nest_mail_take.rs`); this file keeps
+// the requests to the Nest, WebCrypto, the partial-body store and the sinks.
+const take = <T>(q: string, args: Record<string, unknown> = {}): T => queryCard<T>(CoreCard.Cloud, { nestMailTake: { q, ...args } });
+const jt = (v: unknown): string | undefined => (v === undefined ? undefined : JSON.stringify(v));
 
 /** Pages per round — a backlog larger than this is taken over the next rounds. */
 export const NEST_MAIL_PAGES_PER_ROUND = 10;
@@ -109,9 +118,9 @@ async function sha256hex(text: string): Promise<string> {
  */
 export async function nestMailItemHolds(item: NestMailItem, nestId: string): Promise<boolean> {
   try {
-    if (!item || typeof item.id !== "string" || typeof item.from !== "string" || typeof item.inner !== "string" || typeof item.sig !== "string") return false;
-    const jwk = item.jwk;
-    if (!jwk || jwk.kty !== "EC" || jwk.crv !== "P-256" || typeof jwk.x !== "string" || typeof jwk.y !== "string") return false;
+    await whenCards();
+    if (!take<boolean>("itemShape", { item: jt(item) })) return false;
+    const jwk = item.jwk as { x: string; y: string };
     const derived = await deriveDeviceIdFromJwk({ kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y });
     if (!sameDeviceId(derived, item.from)) return false;
     const key = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y }, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
@@ -128,24 +137,24 @@ export async function nestMailItemHolds(item: NestMailItem, nestId: string): Pro
  * card is of THIS Nest and does not carry that key yet.
  */
 async function keepOwnCard(nest: MailAnswer["nest"], knownNestIds: string[]): Promise<void> {
-  const id = typeof nest?.id === "string" ? nest.id : "";
-  const jwk = nest?.jwk;
-  if (!id || !jwk?.x || !jwk?.y) return;
+  if (!take<boolean>("cardFields", { nest: jt(nest) })) return;
+  const id = nest!.id as string;
+  const jwk = nest!.jwk as JsonWebKey;
   try {
     if (!sameDeviceId(await deriveDeviceIdFromJwk({ kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y }), id)) return;
   } catch {
     return;
   }
   const card = getOwnNestCard();
-  if (!(card?.nestId && knownNestIds.some((k) => sameDeviceId(k, card.nestId)))) await signOwnNestCard({ nestId: id, jwk });
-  if (typeof nest?.line === "string" && nest.line) await signOwnNestLine(id, nest.line);
+  if (take<boolean>("cardSign", { card: jt(card), known: jt(knownNestIds) })) await signOwnNestCard({ nestId: id, jwk });
+  const line = take<string | null>("cardLine", { nest: jt(nest) });
+  if (line) await signOwnNestLine(id, line);
 }
 
 /** No Nest any more → the card says so (the removal is signed like the card). */
 export async function dropOwnCardIfNoNest(knownNestIds: string[]): Promise<void> {
-  const card = getOwnNestCard();
-  if (!card?.nestId) return;
-  if (knownNestIds.some((k) => sameDeviceId(k, card.nestId))) return;
+  await whenCards();
+  if (!take<boolean>("cardDrop", { card: jt(getOwnNestCard()), known: jt(knownNestIds) })) return;
   await signOwnNestCard(null);
 }
 
@@ -185,17 +194,17 @@ async function mailKeyFor(
   base: string, material: NestByteMaterial, onNest: MailKeyOnNest | null, restKeys: (() => Promise<NestRestKeys | null>) | undefined,
 ): Promise<JsonWebKey | null> {
   const hit = mailKeys.get(base);
-  if (hit && onNest?.jwk && hit.x === onNest.jwk.x && hit.y === onNest.jwk.y) return hit;
+  if (hit && take<boolean>("keyHit", { hit: jt({ x: hit.x, y: hit.y }), onNest: jt(onNest) })) return hit;
   const keys = restKeys ? await restKeys().catch(() => null) : null;
   if (!keys) return null;
   const { nestRestOpenMeta, nestRestSealMeta } = await import("@/app/lib/nest/nest-rest-crypto");
   if (onNest) {
     const k = typeof onNest.wrapped === "string" ? await nestRestOpenMeta<{ kind?: string; d?: string; x?: string; y?: string }>(keys, onNest.wrapped) : null;
-    if (!k || k.kind !== MAIL_KEY_KIND || typeof k.d !== "string" || k.x !== onNest.jwk?.x || k.y !== onNest.jwk?.y) {
+    if (!k || !take<boolean>("keyOpened", { opened: jt({ kind: k.kind, d: typeof k.d === "string" ? "d" : k.d, x: k.x, y: k.y }), onNest: jt(onNest) })) {
       logDiag("sync", "nest mail key", "state=mismatch");
       return null;
     }
-    const priv: JsonWebKey = { kty: "EC", crv: "P-256", x: k.x, y: k.y, d: k.d };
+    const priv: JsonWebKey = { kty: "EC", crv: "P-256", x: k.x, y: k.y, d: k.d as string };
     mailKeys.set(base, priv);
     return priv;
   }
@@ -220,11 +229,11 @@ async function mailKeyFor(
 /** 5145: one sealed row opened with the mail key — the item, or null (it stays on the Nest). */
 async function openRow(row: SealedRow, priv: JsonWebKey): Promise<NestMailItem | null> {
   try {
-    if (typeof row?.sealed !== "string" || typeof row.id !== "string") return null;
+    if (!take<boolean>("rowShape", { row: jt(row) })) return null;
     const plain = await decryptFromSender(priv, NEST_MAIL_SEAL_ID, new Blob([b64ToBytes(row.sealed)]));
     const item = JSON.parse(new TextDecoder().decode(plain)) as NestMailItem;
     // A row moved under another id does not count as that mail.
-    if (!item || item.id !== row.id) return null;
+    if (!take<boolean>("rowItem", { item: jt(item), rowId: jt(row.id) })) return null;
     return { ...item, seq: row.seq };
   } catch {
     return null;
@@ -245,21 +254,20 @@ async function openRow(row: SealedRow, priv: JsonWebKey): Promise<NestMailItem |
 export async function fetchNestMailBody(
   base: string, material: NestByteMaterial, id: string, body: { size: number; sha: string; rest?: { key: string; size: number } }, budget: { left: number },
 ): Promise<Blob | null> {
-  if (!Number.isSafeInteger(body.size) || body.size <= 0 || !/^[0-9a-f]{64}$/.test(body.sha)) return null;
-  // 5145: a body the Nest keeps sealed is fetched as it lies (its sealed size)
-  // and opened with the row's key; the plain hash is checked on the opened bytes.
-  const rest = body.rest;
-  if (rest && (!Number.isSafeInteger(rest.size) || rest.size < body.size || typeof rest.key !== "string")) return null;
-  const total = rest ? rest.size : body.size;
-  const slot = rest ? `rest:${body.sha}` : body.sha;
-  const windows = Math.ceil(total / NEST_BODY_WINDOW);
-  // 4889: the windows lie sealed — only their numbers are read here, opened once the body is whole.
+  // The plan (the core): a whole positive size, the lower-case hash, a rest
+  // seal (5145: fetched as it lies, opened with the row's key) at least as
+  // large; its slot, total and windows. 4889: the windows lie sealed.
+  await whenCards();
+  const planText = take<string | null>("bodyPlan", { body: jt(body) });
+  if (planText === null) return null;
+  const plan = JSON.parse(planText) as { slot: string; total: number; rest: boolean; windows: { w: number; from: number; len: number }[] };
+  const rest = plan.rest ? body.rest! : undefined;
+  const slot = plan.slot;
+  const windows = plan.windows.length;
   const have = await heldNestWindows(slot);
-  for (let w = 0; w < windows; w++) {
+  for (const { w, from, len } of plan.windows) {
     if (have.has(w)) continue;
     if (budget.left <= 0) return null;
-    const from = w * NEST_BODY_WINDOW;
-    const len = Math.min(NEST_BODY_WINDOW, total - from);
     const res = await nestFetch(`${base}/nest/mail/body?id=${encodeURIComponent(id)}&from=${from}&len=${len}`, {}, material.authToken);
     if (!res.ok) return null;
     const plain = await openPiece(material.key, new Uint8Array(await res.arrayBuffer()));
@@ -295,8 +303,7 @@ const bodySlot = (body: { sha: string; rest?: unknown }): string => (body.rest ?
 function bodyFormOf(payload: string, item: NestMailItem): Parameters<NonNullable<ReturnType<typeof getNestBodySink>>>[1] & { body: { size: number; sha: string } } | null {
   try {
     const f = JSON.parse(payload);
-    if (!f?.first || !f?.chunks || !f?.body || !item.body) return null;
-    if (f.body.size !== item.body.size || f.body.sha !== item.body.sha) return null;
+    if (!take<boolean>("bodyForm", { form: jt(f), itemBody: jt(item.body) })) return null;
     return f;
   } catch {
     return null;
@@ -314,8 +321,8 @@ export async function takeNestMail(
   const me = loadIdentity()?.deviceId;
   if (!sink || !me) return { taken: 0, left: 0 };
   const base = ep.url.replace(/\/+$/, "");
-  const asked = noMailboxAt.get(base);
-  if (asked !== undefined && Date.now() - asked < NO_MAILBOX_RECHECK_MS) return { taken: 0, left: 0 };
+  await whenCards();
+  if (take<boolean>("mailboxSkip", { asked: noMailboxAt.get(base), now: Date.now() })) return { taken: 0, left: 0 };
   let taken = 0;
   let left = 0;
   const budget = { left: NEST_BODY_BYTES_PER_ROUND };
@@ -328,9 +335,8 @@ export async function takeNestMail(
       if (typeof item?.id === "string") done.push(item.id);
       return;
     }
-    let inner: { tag?: unknown; payload?: unknown };
-    try { inner = JSON.parse(item.inner); } catch { inner = {}; }
-    if (typeof inner.tag !== "string" || typeof inner.payload !== "string") {
+    const inner = take<{ tag: string; payload: string } | null>("innerPacket", { inner: item.inner });
+    if (!inner) {
       done.push(item.id);
       return;
     }
@@ -392,14 +398,14 @@ export async function takeNestMail(
       if (page === 0) {
         first = answer;
         if (!sealed) await keepOwnCard(answer.nest, known);
-        nestId = typeof answer.nest?.id === "string" && answer.nest.id ? answer.nest.id : (ep.deviceId ?? "");
+        nestId = take<string>("nestIdOf", { answer: jt({ nest: answer.nest ? { id: answer.nest.id } : answer.nest }), epId: jt(ep.deviceId) });
       }
       // An older Nest that does not name itself, at an address without a known id: nothing can be checked.
       if (!nestId) break;
       const items = Array.isArray(answer.items) ? answer.items : [];
       const done: string[] = [];
       for (const row of items) {
-        if (typeof row?.seq === "number" && row.seq > since) since = row.seq;
+        since = take<number>("nextSince", { seq: jt(row?.seq), since });
         if (!sealed) { await one(row, done); continue; }
         // 5145: a row that does not open stays on the Nest — never dropped.
         const item = await openRow(row as unknown as SealedRow, sealed);
@@ -407,7 +413,7 @@ export async function takeNestMail(
         await one(item, done);
       }
       await tell(done);
-      if (!answer.more || !items.length) break;
+      if (take<boolean>("pageEnd", { more: jt(answer.more), count: items.length })) break;
     }
     return first;
   };

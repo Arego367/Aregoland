@@ -1,0 +1,14 @@
+diff --git a/core/src/cards/cloud/nest_mail_take.rs b/core/src/cards/cloud/nest_mail_take.rs
+--- a/core/src/cards/cloud/nest_mail_take.rs
++++ b/core/src/cards/cloud/nest_mail_take.rs
+@@ -210,7 +210,9 @@
+         "pageEnd" => {
+             let more = arg(m, "more")?;
+             let count = num(m, "count").unwrap_or(0.0);
+-            Value::Bool(!truthy(more.as_ref()) || count == 0.0)
++            // mutant 4459t: the loop trusts `more` alone
++            let _ = count;
++            Value::Bool(!truthy(more.as_ref()))
+         }
+         "keyHit" => {
+             let (hit, on) = (arg(m, "hit")?, arg(m, "onNest")?);
