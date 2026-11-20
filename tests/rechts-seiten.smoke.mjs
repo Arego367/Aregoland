@@ -260,6 +260,10 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services and Open-Meteo i
   // device, size, time), and that a contact's own Nest may keep my packet readable.
   pruefe(['an welches Gerät und von welchem deiner Geräte', 'Hat dein Kontakt ein eigenes Nest', 'von selbst löscht dein Nest nichts davon'].every((w) => de.officialPrivacyS4P5?.includes(w) && html.includes(w)),
     '§4 says what my Nest reads of a carried packet and that a contact\'s Nest may keep it — app and static page');
+  // 5145: mail at my Nest (and at a contact's) is read only while it is taken in and kept only locked.
+  pruefe(['lesen kann dein Nest sie nur, während es sie annimmt', 'mit einem Schlüssel, den nur deine Geräte haben', 'auch sein Nest liest sie nur, während es sie annimmt'].every((w) => de.officialPrivacyS4P5?.includes(w) && html.includes(w))
+    && !de.officialPrivacyS4P5.includes('so lange ist sie für dein Nest'),
+    '§4 says mail lies at the Nest only locked — app and static page');
   pruefe(ohneNestRuhe.length === 0, `§4 and §7 name the locked Nest in every language${ohneNestRuhe.length ? ' — not in ' + ohneNestRuhe.join(', ') : ''}`);
 }
 
