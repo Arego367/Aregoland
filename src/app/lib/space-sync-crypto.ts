@@ -31,6 +31,7 @@
 
 import type { SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { houseLine, houseText, houseValue } from "@/app/lib/core/house-core";
+import { logDiag, shortId } from "@/app/lib/diagnostics";
 
 // 418f: Über denselben opaken Envelope reist nicht nur der Voll-Sync, sondern
 // auch der gewrappte Ordner-Schlüssel (`CloudFolderKeyMessage`,
@@ -104,16 +105,20 @@ export async function decryptSpaceSync<T extends SpaceSyncWire = SpaceSyncPayloa
 ): Promise<T | null> {
   // Only the sender crosses into the core, not the ciphertext beside it.
   const senderId = houseValue<string | undefined>(houseLine<string | null>("spaceSyncEnvelopeSender", { senderDeviceId: houseText(raw?.sender_device_id), myDeviceId: houseText(myDeviceId) }));
-  if (senderId === undefined) return null;
+  // 5135: every way an envelope stays unopened is said in the `sync` probe —
+  // a leave that reached the founder's line but did not open left no trace.
+  const notOpened = (why: string) => logDiag("sync", "house sync not opened", `peer=${shortId(String(raw?.sender_device_id ?? "-"))} why=${why}`);
+  if (senderId === undefined) { notOpened("own-or-none"); return null; }
   try {
     const { openOneToOne } = await import("@/app/lib/olm/one-to-one");
     const json = await openOneToOne(raw, senderId, await storeScopeOf(myDeviceId));
-    if (json === null) return null;
+    if (json === null) { notOpened("olm"); return null; }
     const parsed = JSON.parse(json) as T;
-    if (!houseLine<boolean>("spaceSyncOpened", { spaceId: houseText((parsed as { space_id?: unknown } | null)?.space_id) })) return null;
+    if (!houseLine<boolean>("spaceSyncOpened", { spaceId: houseText((parsed as { space_id?: unknown } | null)?.space_id) })) { notOpened("no-space"); return null; }
     return parsed;
   } catch (err) {
     console.warn("[space-sync] Entschlüsselung fehlgeschlagen von", senderId, err);
+    notOpened("error");
     return null;
   }
 }

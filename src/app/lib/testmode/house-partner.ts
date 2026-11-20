@@ -132,7 +132,7 @@ export function holdLeaveProbe(ms: number = LEAVE_PROBE_HOLD_MS): void {
 
 /** The `house leave` lines of the `sync` probe since `since`, the newest `max`, one line. */
 export function houseLeaveLines(since: number, max = 12): string {
-  const lines = getProbeText('sync', 'sync', since).split('\n').map((l) => l.trim()).filter((l) => l.includes('house leave'));
+  const lines = getProbeText('sync', 'sync', since).split('\n').map((l) => l.trim()).filter((l) => l.includes('house leave') || l.includes('house sync not opened'));
   return lines.length ? lines.slice(-max).join(' | ') : 'keine „house leave"-Zeile in der sync-Sonde';
 }
 

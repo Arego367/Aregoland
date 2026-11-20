@@ -653,7 +653,8 @@ export async function applyIncomingSpaceLeave(
 ): Promise<ApplyLeaveResult> {
   // Before the first await: a request ignored as it came, or one decided right now.
   const key = houseRoles<string | null>('leaveInFlightKey', { msg: T(msg), envelopeSpaceId: T(envelopeSpaceId), senderDeviceId: T(senderDeviceId) });
-  if (key === null || inFlight.has(key)) return 'ignored';
+  // 5135: said too, so a leave that arrived but was not decided leaves a line.
+  if (key === null || inFlight.has(key)) { leaveDiag('house leave decided', envelopeSpaceId, senderDeviceId, key === null ? 'ignored-early' : 'in-flight'); return 'ignored'; }
   inFlight.add(key);
   try {
     return await applyLeaveOnce(msg, envelopeSpaceId, senderDeviceId, now);

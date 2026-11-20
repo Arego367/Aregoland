@@ -198,6 +198,7 @@ import { signalingWsUrl } from "@/app/lib/server-base";
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { markFounderGone, clearFounderGone } from "@/app/lib/space-founder-gone-status";
 import { isFounderDevice } from "@/app/lib/founder-acting";
+import { logDiag, shortId } from "@/app/lib/diagnostics";
 
 /**
  * 1297: Mindestabstand zwischen zwei Abrufen des eigenen Anfrage-Stands, wenn
@@ -2691,6 +2692,12 @@ export function useInboxListener(args: InboxListenerArgs) {
           const encSender = typeof (msg.enc as { sender_device_id?: unknown }).sender_device_id === 'string'
             ? (msg.enc as { sender_device_id: string }).sender_device_id
             : '';
+          // 5135: a packet marked as REPORT carries only a report, a sender-key
+          // ask or a leave — its arrival is said in the `sync` probe, so a red
+          // leave tells whether the founder's line got it at all.
+          if ((msg as { report?: unknown }).report === true) {
+            logDiag('sync', 'house leave or report arrived', `space=${shortId(encSpaceId)} peer=${shortId(encSender || '-')}`);
+          }
           decryptSpaceSync<SpaceSyncPayload | CloudFolderKeySyncMessage | CloudDelegationSyncMessage | SpaceCloudIndexMessage | SpaceDownloadGrantSyncMessage | SpaceFolderProviderSecretMessage | RoomRightsMessage | SpaceCloudRelayMessage | CrossOwnerDeliveryMessage | SpaceMemberSeenMessage | SpaceMemberAlIdMessage | SpaceWakePrefMessage | SpaceDeathMessage | SpaceDeathAckMessage | SpaceRemovalMessage>(msg.enc, myId).then((payload) => {
             if (!payload) return;
             // 1924i: Ein Haus-Umschlag kommt nur LIVE an (379a, der Server puffert
