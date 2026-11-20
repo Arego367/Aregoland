@@ -26349,6 +26349,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-view",
+            "st": "reihe"
+          },
+          {
             "id": "connection.link-safety",
             "st": "reihe"
           },
@@ -27086,6 +27090,10 @@
           },
           {
             "id": "connection.world-settings",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.nest-view",
             "st": "reihe"
           },
           {
@@ -27857,6 +27865,10 @@
           },
           {
             "id": "connection.world-settings",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.nest-view",
             "st": "reihe"
           },
           {
@@ -28602,6 +28614,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-view",
+            "st": "reihe"
+          },
+          {
             "id": "connection.link-safety",
             "st": "reihe"
           },
@@ -29326,6 +29342,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-view",
+            "st": "reihe"
+          },
+          {
             "id": "connection.link-safety",
             "st": "reihe"
           },
@@ -29661,6 +29681,7 @@
           "connection.nest-carry",
           "connection.world",
           "connection.world-settings",
+          "connection.nest-view",
           "connection.link-safety",
           "connection.identity-start",
           "connection.column-frame",
@@ -29808,6 +29829,7 @@
           "connection.nest-carry",
           "connection.world",
           "connection.world-settings",
+          "connection.nest-view",
           "connection.link-safety",
           "connection.identity-start",
           "connection.column-frame",
@@ -29958,6 +29980,7 @@
           "connection.nest-carry",
           "connection.world",
           "connection.world-settings",
+          "connection.nest-view",
           "connection.link-safety",
           "connection.identity-start",
           "connection.column-frame",
@@ -30116,6 +30139,7 @@
           "connection.nest-carry",
           "connection.world",
           "connection.world-settings",
+          "connection.nest-view",
           "connection.link-safety",
           "connection.identity-start",
           "connection.column-frame",
@@ -30286,6 +30310,7 @@
           "connection.nest-carry",
           "connection.world",
           "connection.world-settings",
+          "connection.nest-view",
           "connection.link-safety",
           "connection.identity-start",
           "connection.column-frame",
@@ -34116,6 +34141,21 @@
       "steps": [
         "display",
         "start",
+        "words"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.nest-view",
+      "needs": [],
+      "sections": [
+        "10.60",
+        "10.1"
+      ],
+      "steps": [
+        "attention",
+        "kind",
+        "route",
         "words"
       ]
     },
