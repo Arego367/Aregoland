@@ -178,7 +178,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.young-join", "connection", &[], &["6.91"], &["level", "refused"], None),
     row("connection.eudi-sandbox", "connection", &[], &["2.4.13c"], &["info", "csr"], None),
     row("connection.contacts", "connection", &["partner"], &["4.28"], &["partners", "request", "mutual"], None),
-    row("connection.pair-rooms", "connection", &["partner"], &["4.73"], &["partners", "chats", "rooms"], None),
+    // 5133: 4.126 — the Linux app's direct line (pair room, a picture over the data channel, call audio both ways).
+    row("connection.pair-rooms", "connection", &["partner"], &["4.73", "4.126"], &["partners", "chats", "rooms"], None),
     row("connection.guardian-targets", "connection", &[], &["4.57"], &["world", "guardian", "stranger"], None),
     row("connection.guardian-approve", "connection", &[], &["4.26"], &["world", "guardian", "stranger"], None),
     row("connection.house-heartbeat", "connection", &[], &["6.22"], &["world", "heartbeat", "stranger", "fsk"], None),
@@ -212,7 +213,7 @@ pub const SCENARIOS: &[Row] = &[
     row("chat.read-mark", "chat", &["partner"], &["4.129"], &["partner", "answer", "read", "mark"], None),
     // 4892ag: the background fetch on one device — sign rule, wake-up to the page, Nest mail on a message wake-up (4.132, 0.1.68).
     row("chat.background-fetch", "chat", &[], &["4.132", "0.1.68"], &["sign", "wake", "nest"], None),
-    row("media.picture", "media", &["partner"], &["4.72"], &["partner", "send", "receipt"], None),
+    row("media.picture", "media", &["partner"], &["4.72", "4.126"], &["partner", "send", "receipt"], None),
     row("media.pictures", "media", &["partner"], &["4.72"], &["partner", "send", "receipt"], None),
     row("media.moment-video-cellular", "media", &[], &["11.9"], &["rule", "words"], None),
     // 4118: the smiley in the moment comment line — the chat's picker loads.
@@ -321,7 +322,7 @@ pub const SCENARIOS: &[Row] = &[
     // 5021: a group call to the partner, taken; both see each other, the caller
     // hangs up and the partner's call lets go of „Anruf läuft" (4.134).
     // 5021d: `media` — audio really flows both ways (line, track, rising bytes).
-    row("calls.group-accept", "calls", &["calls", "partner"], &["4.134", "2.4.11"], &["partner", "announce", "call", "rung", "joined", "media", "hangup", "released"], None),
+    row("calls.group-accept", "calls", &["calls", "partner"], &["4.134", "2.4.11", "4.126"], &["partner", "announce", "call", "rung", "joined", "media", "hangup", "released"], None),
     row("connection.world", "connection", &[], &["7", "7.16", "7.17", "7.18", "7.19", "7.22", "7.23", "7.*"], &["filter", "override", "ceiling", "list", "seen", "remove"], None),
     // 4951i: Einstellungen › Welt as read on this device — nothing set.
     row("connection.world-settings", "connection", &[], &["7.20"], &["display", "start", "words"], None),
