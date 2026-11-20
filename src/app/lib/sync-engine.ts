@@ -62,7 +62,8 @@ import {
   tombstonedAt,
 } from "@/app/lib/device-sync-tombstones";
 import { clampFutureMs } from "@/app/lib/device-sync-clock";
-import { dropLocal, localWriteFailure, localWriteRejections, readLocal, readLocalList, writeLocal, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
+import { actCard, CoreCard, queryCard } from "@/app/lib/core/app-core";
+import { localWriteFailure, localWriteRejections, readLocal, readLocalList, writeLocal, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 import { getOwnDeviceName } from "@/app/auth/identity";
 import { hiddenItemMatcher } from "@/app/lib/identities/hidden-identities";
 import { logDiag } from "@/app/lib/diagnostics";
@@ -386,6 +387,15 @@ export function registerJsonArrayPot<T extends Record<string, any>>(cfg: {
 }
 
 // ── Änderungs-Historie (Delta-Grundlage) ─────────────────────────────────────
+//
+// 4928c: the history's rules live in the core's account card (part `sync`,
+// start module, over the sync engine's own `transport/sync/history.rs`):
+// the rows (newest change per entry, its sequence, the sender's change time
+// clamped, the writer's name, a deletion's time), the cap of 4,000 rows cut
+// to 3,000 with the horizon behind them, the condensed change times of the
+// dropped rows (1708ao), changedAt (1708z), the write-behind of 3660 with the
+// wiped-store forget, and the watermarks per sibling. What stays here: the
+// two-second timer and the page events that flush it.
 
 const HISTORY_KEY = localKey("aregoland_sync_history_v1", {
   stays: "transport",
@@ -396,184 +406,66 @@ const PEER_SEQ_KEY = localKey("aregoland_sync_peer_seq", {
   stays: "transport",
   why: "Zeiger je Geschwister-Gerät, bis wohin schon alles abgeholt ist.",
 });
-/** Deckel: mehr Einträge → älteste raus, Horizont rückt vor (Voll-Stand-Fallback). */
-const HISTORY_CAP = 4000;
-const HISTORY_PRUNE_TO = 3000;
-
-interface HistoryEntry {
-  /** Lokale, monotone Sequenz (≈ Übernahme-Zeitpunkt in ms). */
-  s: number;
-  /**
-   * Wann die Änderung URSPRÜNGLICH gemacht wurde (Epoch ms, Uhr des Geräts, auf
-   * dem sie entstand). Eigene Änderung: wie `s`. Übernommene: der Wert, den der
-   * Absender mitschickte — eine alte Sache wird beim Weiterreichen nicht neu.
-   *
-   * Daran hängt „ist das neu?" für die Wahl beim Neuverbinden (1708z), und
-   * darum steht es HIER und nicht in einem Feld des Topfs: `addedAt` wandert
-   * beim Ändern nicht mit, `updatedAt` fehlt manchmal. Nur `recordHistory`
-   * setzt es; kein Topf kann es füllen oder leer lassen. Fehlt es (Eintrag von
-   * vor diesem Feld), gilt `s` als obere Grenze — siehe {@link changedAtOf}.
-   */
-  c?: number;
-  /** GERÄTE-NAME des ursprünglichen Schreibers (menschen-lesbar, informativ). */
-  o: string;
-  /**
-   * Nur bei einer LÖSCHUNG: der Lösch-Zeitpunkt (Epoch ms). Fehlt das Feld, war
-   * die letzte Änderung ein Anlegen/Ändern.
-   *
-   * Warum das hier steht und nicht nur in den Lösch-Notizen: Der Delta-Export
-   * schaut nach, ob der Eintrag noch im Bestand liegt. Fehlt er, gab es bisher
-   * genau eine Lesart — „gelöscht" — und damit einen erfundenen Lösch-Zeitpunkt
-   * (`Date.now()`). Ein Eintrag kann aber auch fehlen, OHNE gelöscht worden zu
-   * sein: ein voller Speicher hat ihn nie angenommen, oder `readState()` deckelt
-   * seinen Bestand. Dieses Feld hält die ABSICHT fest — und es überlebt auch,
-   * wenn die Lösch-Notiz selbst am vollen Speicher scheitert (sie liegt im
-   * localStorage, die Historie hier zusätzlich im Arbeitsspeicher).
-   */
-  d?: number;
-}
-
-interface HistoryState {
-  /** Nächste zu vergebende Sequenz-Basis. */
-  seq: number;
-  /**
-   * Horizont: Sequenzen ≤ start sind NICHT vollständig abgedeckt (vor Engine-
-   * Einführung oder weggeräumt) — eine Anfrage darunter bekommt den Voll-Stand.
-   */
-  start: number;
-  /**
-   * Der Horizont bei der Entstehung dieser Historie — rückt NIE nach (1708ao).
-   * Obere Grenze für den Änderungs-Zeitpunkt eines Eintrags, der nie eine Zeile
-   * hatte (älter als die Historie). `start` taugt dafür nicht: es rückt beim
-   * Aufräumen hinter die jüngsten Änderungen. Fehlt bei einer Historie von vor
-   * diesem Feld; dann gilt ihr `start` beim ersten Laden.
-   */
-  base?: number;
-  /** `${pot}\u0000${id}` (NUL-Trenner — kommt in keiner ID vor) → letzte Änderung (nur der NEUESTE Stand pro Eintrag). */
-  entries: Record<string, HistoryEntry>;
-}
-
-let history: HistoryState | null = null;
-/** The history came from the store or was written there (see {@link flushSyncHistory}). */
-let historyStored = false;
-
-function loadHistory(): HistoryState {
-  if (history) return history;
-  try {
-    // Ueber `readLocal` (1409n): die Historie ist der Massstab dafuer, was dieses
-    // Geraet schon kennt. Laege sie nur auf dem Nachhol-Brett, faenge dieselbe
-    // Sitzung mit einem aelteren Horizont an als der, den sie eben geschrieben
-    // hat — eine Sicht auf den Bestand, nicht zwei.
-    const raw = readLocal(HISTORY_KEY);
-    const parsed = raw ? (JSON.parse(raw) as HistoryState) : null;
-    if (parsed && typeof parsed.seq === "number" && typeof parsed.start === "number" && parsed.entries) {
-      if (typeof parsed.base !== "number") parsed.base = parsed.start;
-      history = parsed;
-      historyStored = true;
-      return history;
-    }
-  } catch { /* frisch starten */ }
-  const now = Date.now();
-  history = { seq: now, start: now, base: now, entries: {} };
-  return history;
-}
-
-// ── Verdichtete Änderungs-Zeitpunkte (1708ao) ────────────────────────────────
-
-/**
- * Was vom Änderungs-Zeitpunkt übrig bleibt, wenn die Historie eine Zeile
- * wegräumt. Ohne das meldete jeder Eintrag, dessen Zeile wegfiel, den
- * nachgerückten Horizont — und wer nach der Wahl genug ändert, schiebt den
- * hinter die Wahl: dann gilt Altes als neu (gemessen vom Tester, 1708ao).
- *
- * Schmal, weil es je bestehendem Eintrag einmal liegt: Schlüssel ist ein
- * 32-Bit-Hash von Topf+Kennung, Wert die STUNDE des Zeitpunkts, aufgerundet
- * (beides Basis 36). Aufrunden und bei einer Hash-Kollision das Größere behalten
- * lassen den Wert eine obere Grenze bleiben — er macht nie etwas älter.
- */
 const CONDENSED_KEY = localKey("aregoland_sync_history_condensed", {
   stays: "transport",
   why: "Änderungs-Zeitpunkte der Einträge, deren Historien-Zeile weggeräumt wurde — damit Altes beim Neuverbinden alt bleibt.",
 });
-/** Deckel der verdichteten Ablage; was herausfällt, hebt `floor`. */
-const CONDENSED_CAP = 20_000;
-const HOUR_MS = 60 * 60 * 1000;
+// Read and written by the core; the doors are answered here.
+void HISTORY_KEY;
+void PEER_SEQ_KEY;
+void CONDENSED_KEY;
 
-interface CondensedState {
-  /** Hash → Stunde (aufgerundet), beides Basis 36. */
-  at: Record<string, string>;
-  /** Obere Grenze für alles, was aus `at` gefallen ist (Epoch ms). */
-  floor: number;
+function historyAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { sync: question });
 }
 
-let condensed: CondensedState | null = null;
-
-function loadCondensed(): CondensedState {
-  if (condensed) return condensed;
-  try {
-    const parsed = JSON.parse(readLocal(CONDENSED_KEY) ?? "null");
-    if (parsed && typeof parsed === "object" && parsed.at && typeof parsed.floor === "number") {
-      condensed = parsed as CondensedState;
-      return condensed;
-    }
-  } catch { /* leer anfangen */ }
-  condensed = { at: {}, floor: 0 };
-  return condensed;
+function historyAct<T>(action: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.Account, { sync: action });
 }
 
-function saveCondensed(): void {
-  if (condensed) writeLocal(CONDENSED_KEY, JSON.stringify(condensed));
+/** One row newer than the asked sequence: `c` = when it was made, `d` = its deletion time. */
+interface HistoryRow {
+  pot: string;
+  id: string;
+  c: number;
+  d: number | null;
+  /** The writer's device name, as stored. */
+  o?: string;
 }
 
-/** FNV-1a, 32 Bit, Basis 36 — nur ein kurzer Schlüssel, keine Geheimhaltung. */
-function condensedHash(key: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < key.length; i++) {
-    h ^= key.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return (h >>> 0).toString(36);
+interface HistorySince {
+  seq: number;
+  start: number;
+  /** `since` null or below the horizon: the full state answers. */
+  full: boolean;
+  rows: HistoryRow[];
+}
+
+/** The rows newer than `since` (as the request carried it). */
+function historySince(since: unknown): HistorySince {
+  if (since === undefined) return historyAsk<HistorySince>({ q: "historySince" });
+  // JSON has no NaN or Infinity: those travel as their names (the core reads them as JavaScript's Number does).
+  const carried = typeof since === "number" && !Number.isFinite(since) ? String(since) : since;
+  return historyAsk<HistorySince>({ q: "historySince", since: carried });
+}
+
+/** The next sequence base (`maxSeq` of an answer). */
+function historySeq(): number {
+  return historySince(null).seq;
 }
 
 /**
  * 3660: the history is written a moment later, once for everything that came
- * meanwhile — not once per change. The page-load measuring of the test devices
- * named it: after every start the delivery queue's send runs recorded ~200
- * changes a minute (each attempt counter travels), and each wrote the whole
- * history anew — 90–150 million characters a minute, blocks of 3–9 s.
- *
- * Nothing is lost by waiting: the history in memory is the one every reader
- * here uses, and a change that leaves the device lies in the outbox (in
- * memory at once, in the store after the same short wait — 3718; the first
- * change into an empty outbox at once). A page that ends inside the
- * wait loses only the history rows of those seconds — the same case as a
- * refused write below. The page going away writes at once.
+ * meanwhile — not once per change (the core keeps it in memory meanwhile;
+ * every reader asks it there). The page going away writes at once.
  */
 const HISTORY_SAVE_DELAY_MS = 2000;
 let historySaveTimer: ReturnType<typeof setTimeout> | null = null;
 
-function saveHistory(): void {
-  if (!history || historySaveTimer) return;
-  historySaveTimer = setTimeout(flushSyncHistory, HISTORY_SAVE_DELAY_MS);
-  (historySaveTimer as { unref?: () => void }).unref?.();
-}
-
 /** Write a waiting history now (page going away; tests). */
 export function flushSyncHistory(): void {
   if (historySaveTimer) { clearTimeout(historySaveTimer); historySaveTimer = null; }
-  if (!history) return;
-  // The key is gone although it was there: the store was emptied under this
-  // page (account wiped). Writing the old history back would hand it to the
-  // next account — it is forgotten instead.
-  if (historyStored && readLocal(HISTORY_KEY) === null) {
-    history = null;
-    historyStored = false;
-    return;
-  }
-  // Scheitert das, bleibt die Historie für diese Sitzung im Arbeitsspeicher
-  // gültig; nach einem Neustart fehlt der Horizont und der nächste Abgleich
-  // fällt auf den Voll-Stand zurück — additiv, also ohne Datenverlust.
-  if (writeLocal(HISTORY_KEY, JSON.stringify(history))) historyStored = true;
+  historyAct<null>({ op: "historyFlush" });
 }
 
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
@@ -583,101 +475,31 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
   });
 }
 
-function nextSeq(h: HistoryState): number {
-  h.seq = Math.max(h.seq + 1, Date.now());
-  return h.seq;
-}
-
-function historyKey(pot: string, id: string): string {
-  return `${pot}\u0000${id}`;
-}
-
 /**
  * Eine übernommene Änderung in der Historie festhalten (neuester Stand pro
  * Eintrag). `deletedAtMs` gesetzt = es war eine Löschung; sonst ein
  * Anlegen/Ändern (und ein früherer Lösch-Vermerk fällt damit weg).
  */
-function recordHistory(pot: string, id: string, origin: string, deletedAtMs?: number, changedAtMs?: number): void {
-  const h = loadHistory();
-  const s = nextSeq(h);
-  // Übernommen: der Zeitpunkt des Absenders, gegen falsch gehende Uhren geklemmt.
-  // Eigene Änderung oder Absender ohne Angabe: jetzt — für die Übernahme eine
-  // obere Grenze, und das ist die sichere Richtung (sie macht nichts alt).
-  const c = changedAtMs != null && Number.isFinite(changedAtMs) ? Math.min(clampFutureMs(changedAtMs), s) : s;
-  const rowKey = historyKey(pot, id);
-  h.entries[rowKey] = deletedAtMs
-    ? { s, o: origin, d: deletedAtMs, c }
-    : { s, o: origin, c };
-  const store = loadCondensed();
-  let condensedChanged = false;
-  // Die Zeile steht wieder — ihre verdichtete Spur ist überholt.
-  const ownHash = condensedHash(rowKey);
-  if (store.at[ownHash] !== undefined) { delete store.at[ownHash]; condensedChanged = true; }
-  const keys = Object.keys(h.entries);
-  if (keys.length > HISTORY_CAP) {
-    const sorted = keys.sort((a, b) => h.entries[a].s - h.entries[b].s);
-    const drop = sorted.slice(0, keys.length - HISTORY_PRUNE_TO);
-    for (const k of drop) {
-      const gone = h.entries[k];
-      // Eine Löschung braucht keine Spur: den Eintrag gibt es nicht mehr.
-      if (gone.d === undefined) {
-        const hash = condensedHash(k);
-        const hours = Math.ceil((gone.c ?? gone.s) / HOUR_MS);
-        const prev = store.at[hash] !== undefined ? parseInt(store.at[hash], 36) : 0;
-        store.at[hash] = Math.max(prev, hours).toString(36);
-        condensedChanged = true;
-      }
-      delete h.entries[k];
-    }
-    h.start = h.entries[sorted[drop.length]]?.s ?? h.seq;
-    const hashes = Object.keys(store.at);
-    if (hashes.length > CONDENSED_CAP) {
-      // Die ältesten Spuren fallen heraus; `floor` hält, was sie wussten.
-      const byHour = hashes.sort((a, b) => parseInt(store.at[a], 36) - parseInt(store.at[b], 36));
-      for (const hash of byHour.slice(0, hashes.length - CONDENSED_CAP)) {
-        store.floor = Math.max(store.floor, parseInt(store.at[hash], 36) * HOUR_MS);
-        delete store.at[hash];
-      }
-    }
-  }
-  if (condensedChanged) saveCondensed();
-  saveHistory();
+function recordHistory(pot: string, id: string, origin: string, deletedAtMs?: number, changedAtMs?: unknown): void {
+  const { arm } = historyAct<{ arm: boolean }>({
+    // The row's key was `${pot}\u0000${id}`: an id that is no text counts by its text.
+    op: "historyRecord", pot, id: String(id), origin,
+    ...(deletedAtMs === undefined ? {} : { deleted: deletedAtMs }),
+    ...(changedAtMs === undefined ? {} : { changed: changedAtMs }),
+  });
+  if (!arm || historySaveTimer) return;
+  historySaveTimer = setTimeout(flushSyncHistory, HISTORY_SAVE_DELAY_MS);
+  (historySaveTimer as { unref?: () => void }).unref?.();
 }
 
-/**
- * Wann ein Eintrag zuletzt geändert wurde — so, wie der Abgleich es weiß, nicht
- * der Topf (1708z). `c` aus der Zeile; ohne `c` ihr `s`; ohne Zeile die
- * verdichtete Spur (1708ao); ohne Spur der größere von `base` und dem Boden der
- * Ablage. Alles außer dem ersten sind obere Grenzen („spätestens da"); für die
- * einzige Frage, die damit gestellt wird — „vor T?" —, genügt das: liegt die
- * Grenze vor T, ist der Eintrag sicher alt, sonst kommt er an.
- *
- * NICHT `start`: das rückt beim Aufräumen hinter die jüngsten Änderungen.
- */
+/** Wann ein Eintrag zuletzt geändert wurde — so, wie der Abgleich es weiß, nicht der Topf (1708z). */
 function changedAtOf(pot: string, id: string): number {
-  const h = loadHistory();
-  const key = historyKey(pot, id);
-  const entry = h.entries[key];
-  if (entry) return entry.c ?? entry.s;
-  const store = loadCondensed();
-  const hours = store.at[condensedHash(key)];
-  if (hours !== undefined) return parseInt(hours, 36) * HOUR_MS;
-  return Math.max(h.base ?? h.start, store.floor);
+  return historyAsk<number>({ q: "changedAt", pot, id: String(id) });
 }
 
-function loadPeerSeq(): Record<string, number> {
-  try {
-    const parsed = JSON.parse(readLocal(PEER_SEQ_KEY) ?? "{}");
-    return parsed && typeof parsed === "object" ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-function savePeerSeq(map: Record<string, number>): void {
-  // Scheitert das, fragt dieses Gerät den Peer beim nächsten Treffen noch einmal
-  // ab derselben Sequenz — es bekommt zu viel, nie zu wenig.
-  writeLocal(PEER_SEQ_KEY, JSON.stringify(map));
+/** The watermark of a sibling (`null`: never asked), as stored. */
+function peerSeqOf(peerId: string): number | null {
+  return historyAsk<number | null>({ q: "peerSeq", peer: peerId });
 }
 
 /**
@@ -690,7 +512,7 @@ function savePeerSeq(map: Record<string, number>): void {
  */
 export function fetchAgainAfterRestoreChoice(): void {
   // Dropping always succeeds — a full storage cannot leave the old watermarks in place.
-  dropLocal(PEER_SEQ_KEY);
+  historyAct<null>({ op: "peerSeqDrop" });
   try { getDeviceSync().resumeAfterRestoreChoice(); } catch { /* sync not started yet */ }
 }
 
@@ -1260,9 +1082,15 @@ export function buildFullState(
     if (isPotSuppressed(pot)) continue; // Nest `only-this`: Bestand bleibt lokal
     potNames.push(pot);
     const items: unknown[] = [];
-    for (const item of spec.readState()) {
-      const id = spec.idOf(item);
-      const at = id ? changedAtOf(pot, id) : undefined;
+    const all = spec.readState();
+    const ids = all.map((item) => spec.idOf(item));
+    // One question per pot: the history's change times of every entry with an id.
+    const ats = historyAsk<number[]>({ q: "changedAtMany", pot, ids: ids.filter((id) => id).map(String) });
+    let nextAt = 0;
+    for (let i = 0; i < all.length; i++) {
+      const item = all[i];
+      const id = ids[i];
+      const at = id ? ats[nextAt++] : undefined;
       if (restore && filterDropsEntry(restore, pot, at, "full")) continue;
       if (home?.(pot, id, item)) continue; // 3301 (H5b)
       items.push(item);
@@ -1273,7 +1101,7 @@ export function buildFullState(
   return {
     type: "sync_state",
     full: true,
-    maxSeq: loadHistory().seq,
+    maxSeq: historySeq(),
     pots: state,
     changedAt,
     tombstones: travellingTombstones(potNames, home),
@@ -1361,10 +1189,10 @@ export interface NestChangeEntry {
  * Lösch-Vermerk in der Historie. Ohne Beleg fehlt der Eintrag hier — gelöscht
  * ist er nicht, und niemandem sonst wird er weggenommen.
  */
-function removalEvidence(pot: string, id: string, entry: HistoryEntry): number | null {
+function removalEvidence(pot: string, id: string, entry: HistoryRow): number | null {
   const tomb = tombstonedAt(pot, id);
   if (tomb > 0) return tomb;
-  return entry.d ?? null;
+  return entry.d;
 }
 
 function makePotIndex(): (pot: string, spec: SyncPotSpec<any>, id: string) => unknown {
@@ -1388,19 +1216,19 @@ export function exportChangesSince(since: number | null): {
   full: boolean;
   changes: NestChangeEntry[];
 } {
-  const h = loadHistory();
+  const h = historySince(since);
   const changes: NestChangeEntry[] = [];
-  const full = since === null || since < h.start;
   const home = homeMatcher();
-  if (full) {
+  if (h.full) {
     for (const [pot, spec] of pots) {
       if (isPotSuppressed(pot)) continue;
+      const origins = historyAsk<Record<string, string | undefined>>({ q: "historyOrigins", pot });
       for (const item of spec.readState()) {
         const id = spec.idOf(item);
         if (!id) continue;
         if (home?.(pot, id, item)) continue; // 3301 (H5b)
-        const entry = h.entries[historyKey(pot, id)];
-        changes.push({ pot, id, op: "upsert", updatedAt: spec.updatedAtOf(item) || "", origin: entry?.o, item });
+        const origin = Object.prototype.hasOwnProperty.call(origins, id) ? origins[id] : undefined;
+        changes.push({ pot, id, op: "upsert", updatedAt: spec.updatedAtOf(item) || "", origin, item });
       }
       const tombs = travellingTombstones([pot], home)[pot] ?? {};
       for (const [id, at] of Object.entries(tombs)) {
@@ -1410,12 +1238,8 @@ export function exportChangesSince(since: number | null): {
     return { maxSeq: h.seq, full: true, changes };
   }
   const itemFor = makePotIndex();
-  for (const [key, entry] of Object.entries(h.entries)) {
-    if (entry.s <= since) continue;
-    const sep = key.indexOf("\u0000");
-    if (sep < 0) continue;
-    const pot = key.slice(0, sep);
-    const id = key.slice(sep + 1);
+  for (const entry of h.rows) {
+    const { pot, id } = entry;
     const spec = pots.get(pot);
     if (!spec || isPotSuppressed(pot)) continue;
     if (home?.(pot, id)) continue; // 3301 (H5b)
@@ -1434,20 +1258,16 @@ export function exportChangesSince(since: number | null): {
 
 /** Delta seit `since` — fällt auf den Voll-Stand zurück, wenn der Horizont fehlt. */
 function buildStateSince(since: number | null, restore?: RestoreFilter | null): SyncStateEvent {
-  const h = loadHistory();
-  if (since === null || since < h.start) return buildFullState(undefined, restore);
+  const h = historySince(since);
+  if (h.full) return buildFullState(undefined, restore);
   const state: Record<string, unknown[]> = {};
   const changedAt: Record<string, Record<string, number>> = {};
   const removes: Record<string, { id: string; at: number }[]> = {};
   const touchedPots = new Set<string>();
   const itemFor = makePotIndex();
   const home = homeMatcher();
-  for (const [key, entry] of Object.entries(h.entries)) {
-    if (entry.s <= since) continue;
-    const sep = key.indexOf("\u0000");
-    if (sep < 0) continue;
-    const pot = key.slice(0, sep);
-    const id = key.slice(sep + 1);
+  for (const entry of h.rows) {
+    const { pot, id } = entry;
     const spec = pots.get(pot);
     if (!spec) continue;
     if (isPotSuppressed(pot)) continue; // Nest `only-this`: Bestand bleibt lokal
@@ -1457,7 +1277,7 @@ function buildStateSince(since: number | null, restore?: RestoreFilter | null): 
     touchedPots.add(pot);
     if (item !== undefined) {
       (state[pot] ??= []).push(item);
-      (changedAt[pot] ??= {})[id] = entry.c ?? entry.s;
+      (changedAt[pot] ??= {})[id] = entry.c;
       continue;
     }
     const at = removalEvidence(pot, id, entry);
@@ -1592,11 +1412,7 @@ async function applyState(event: SyncStateEvent, fromDeviceId: string): Promise<
     return;
   }
   if (typeof event.maxSeq === "number" && fromDeviceId && fromDevice) {
-    const map = loadPeerSeq();
-    if (!(map[fromDeviceId] >= event.maxSeq)) {
-      map[fromDeviceId] = event.maxSeq;
-      savePeerSeq(map);
-    }
+    historyAct<null>({ op: "peerSeqRaise", peer: fromDeviceId, seq: event.maxSeq });
   }
   // 869: Der Rückhol-Durchgang ist gelaufen — ab jetzt normaler Abgleich ohne
   // Filter. Bewusst bei JEDER ganz übernommenen Zustands-Antwort eines Geräts
@@ -1629,7 +1445,7 @@ export function initSyncEngine(): void {
     const restore = requestRestoreFilter();
     return {
       type: "sync_state_request",
-      since: forceFull ? null : (loadPeerSeq()[peerId] ?? null),
+      since: forceFull ? null : peerSeqOf(peerId),
       ...(restore ? { restore } : {}),
       ts: nowIso(),
     };

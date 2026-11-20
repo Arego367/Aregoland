@@ -67,6 +67,7 @@ use crate::transport::sync::mesh::{self, Piece, Pieces};
 use crate::transport::sync::outbox::{is_transient, outbox_key, parse as parse_outbox, stored_text, OutboxItem, CAP as OUTBOX_CAP};
 use crate::transport::sync::memory::{load_broken, load_known, save_broken, string_array, Broken, SealedPeers, SeenMemory};
 use crate::transport::sync::tombstones::{bundle_json, Tombstones};
+use crate::transport::sync::history::{drop_peer_seq, peer_seq_of, raise_peer_seq, History};
 use crate::viewmodel::{Context, CoreError};
 
 /// Failures in a row (without one success) that prove a broken channel.
@@ -93,6 +94,9 @@ pub struct Sync {
     /// The mesh's unfinished pieced frames per pair room (3996k; the room,
     /// not the peer: the Nest's second mesh meets the same devices).
     pieces: HashMap<String, Pieces>,
+    /// The sync engine's change history (4928c): module state of
+    /// `sync-engine.ts`, so a new manager does not reset it.
+    history: RefCell<History>,
 }
 
 /// `parsed` (3660) and `waiting` (3718) of `device-sync-outbox.ts`.
@@ -146,6 +150,20 @@ pub enum Query {
     /// `sendOnLink`: `null` for a frame that goes whole, else its pieces
     /// (texts) under the frame id the web drew.
     Pieces { raw: String, id: String },
+    /// 4928c, the change history: `{seq, start, full, rows}` — `full` as
+    /// `since === null || since < start` (`since` as the request carried it,
+    /// `None` = not there), and when not full the rows newer than `since`,
+    /// each `{pot, id, c, d, o}` (`c` = `c ?? s`, `d` = `d ?? null`, `o`
+    /// left out when the row has none).
+    HistorySince { since: Option<Value> },
+    /// The rows' writer names of one pot: `{id: o}`.
+    HistoryOrigins { pot: String },
+    /// `changedAtOf(pot, id)`.
+    ChangedAt { pot: String, id: String },
+    /// `changedAtOf` for many entries of one pot, in their order.
+    ChangedAtMany { pot: String, ids: Vec<String> },
+    /// `loadPeerSeq()[peer] ?? null`.
+    PeerSeq { peer: String },
 }
 
 #[derive(Debug, Clone)]
@@ -208,6 +226,15 @@ pub enum Action {
     Piece { room: String, data: String },
     /// `teardownPeer`: the room's unfinished frames go (the sender resends).
     DropPieces { room: String },
+    /// 4928c, `recordHistory(pot, id, origin, deleted, changed)`: `{arm}` —
+    /// `true` when the platform arms its two-second write timer now.
+    HistoryRecord { pot: String, id: String, origin: String, deleted: Option<f64>, changed: Option<Value> },
+    /// `flushSyncHistory`.
+    HistoryFlush,
+    /// The watermark of a sibling raised to `seq` (never lowered).
+    PeerSeqRaise { peer: String, seq: f64 },
+    /// `fetchAgainAfterRestoreChoice`: every watermark dropped.
+    PeerSeqDrop,
 }
 
 impl Query {
@@ -227,6 +254,11 @@ impl Query {
             "envelope" => Query::Envelope { sender: m.string("sender")?, event: m.string("event")?, id: m.string("id")?, ob: m.opt_string("ob")?, iv: m.string("iv")? },
             "pieces" => Query::Pieces { raw: m.string("raw")?, id: m.string("id")? },
             "ack" => Query::Ack { own: m.string("own")?, to: m.string("to")?, ob: m.string("ob")?, iv: m.string("iv")? },
+            "historySince" => Query::HistorySince { since: m.opt_value("since")? },
+            "historyOrigins" => Query::HistoryOrigins { pot: m.string("pot")? },
+            "changedAt" => Query::ChangedAt { pot: m.string("pot")?, id: m.string("id")? },
+            "changedAtMany" => Query::ChangedAtMany { pot: m.string("pot")?, ids: m.strings("ids")? },
+            "peerSeq" => Query::PeerSeq { peer: m.string("peer")? },
             other => return Err(format!("sync question: unknown variant `{other}`")),
         };
         m.done()?;
@@ -270,6 +302,16 @@ impl Action {
             "piece" => Action::Piece { room: m.string("room")?, data: m.string("data")? },
             "dropPieces" => Action::DropPieces { room: m.string("room")? },
             "openAck" => Action::OpenAck { own: m.string("own")?, from: m.string("from")?, raw: m.string("raw")? },
+            "historyRecord" => Action::HistoryRecord {
+                pot: m.string("pot")?,
+                id: m.string("id")?,
+                origin: m.string("origin")?,
+                deleted: m.opt_number("deleted")?,
+                changed: m.opt_value("changed")?,
+            },
+            "historyFlush" => Action::HistoryFlush,
+            "peerSeqRaise" => Action::PeerSeqRaise { peer: m.string("peer")?, seq: m.number("seq")? },
+            "peerSeqDrop" => Action::PeerSeqDrop,
             other => return Err(format!("sync action: unknown variant `{other}`")),
         };
         m.done()?;
@@ -382,6 +424,60 @@ pub fn query(sync: &Sync, cx: &Context, q: Query) -> Result<Value, CoreError> {
             json!(ds::seal_envelope_with(key, &sender, &event, &id, ob.as_deref(), &iv).map_err(|e| CoreError::Format(format!("sync envelope: {e}")))?)
         }
         Query::Pieces { raw, id } => json!(mesh::split(&raw, &id)),
+        Query::HistorySince { since } => {
+            let now = cx.clock.now();
+            let mut hist = sync.history.borrow_mut();
+            let h = hist.rows(cx.store.as_ref(), now);
+            // `since === null || since < h.start`; `entry.s <= since` (JS compares as numbers).
+            let n = match &since {
+                None => None,
+                Some(Value::Null) => None,
+                Some(v) => Some(crate::js::js_number(v)),
+            };
+            let full = matches!(since, Some(Value::Null)) || n.is_some_and(|n| n < h.start);
+            let mut rows = Vec::new();
+            if !full {
+                for (key, row) in h.entries.iter() {
+                    if n.is_some_and(|n| row.s <= n) {
+                        continue;
+                    }
+                    let Some((pot, id)) = key.split_once('\u{0}') else { continue };
+                    let mut r = serde_json::Map::new();
+                    r.insert("pot".into(), json!(pot));
+                    r.insert("id".into(), json!(id));
+                    r.insert("c".into(), num_value(row.changed));
+                    r.insert("d".into(), row.deleted_at.map(num_value).unwrap_or(Value::Null));
+                    if let Some(o) = row.origin() {
+                        r.insert("o".into(), o.to_value());
+                    }
+                    rows.push(Value::Object(r));
+                }
+            }
+            json!({ "seq": num_value(h.seq), "start": num_value(h.start), "full": full, "rows": rows })
+        }
+        Query::HistoryOrigins { pot } => {
+            let now = cx.clock.now();
+            let mut hist = sync.history.borrow_mut();
+            let h = hist.rows(cx.store.as_ref(), now);
+            let mut out = serde_json::Map::new();
+            for (key, row) in h.entries.iter() {
+                let Some((p, id)) = key.split_once('\u{0}') else { continue };
+                if p != pot {
+                    continue;
+                }
+                if let Some(o) = row.origin() {
+                    out.insert(id.to_string(), o.to_value());
+                }
+            }
+            Value::Object(out)
+        }
+        Query::ChangedAt { pot, id } => num_value(sync.history.borrow_mut().changed_at(cx.store.as_ref(), cx.clock.now(), &pot, &id)),
+        Query::ChangedAtMany { pot, ids } => {
+            let now = cx.clock.now();
+            let mut hist = sync.history.borrow_mut();
+            Value::Array(ids.iter().map(|id| num_value(hist.changed_at(cx.store.as_ref(), now, &pot, id))).collect())
+        }
+        Query::PeerSeq { peer } => peer_seq_of(cx.store.as_ref(), &peer).to_value(),
         Query::Ack { own, to, ob, iv } => {
             let Some(key) = &sync.key else { return Ok(Value::Null) };
             let iv = iv12(&iv)?;
@@ -724,6 +820,27 @@ pub fn act(sync: &mut Sync, cx: &Context, a: Action) -> Result<(Value, bool), Co
             sync.touch_at.clear();
             let _ = save_broken(cx.store.as_ref(), &Default::default());
             (Value::Null, true)
+        }
+        // 4928c: the change history changes no screen.
+        Action::HistoryRecord { pot, id, origin, deleted, changed } => {
+            let changed = match changed {
+                Some(Value::Number(n)) => n.as_f64(),
+                _ => None,
+            };
+            let arm = sync.history.borrow_mut().record(cx.store.as_ref(), now, &pot, &id, &origin, deleted, changed);
+            (json!({ "arm": arm }), false)
+        }
+        Action::HistoryFlush => {
+            sync.history.borrow_mut().flush(cx.store.as_ref());
+            (Value::Null, false)
+        }
+        Action::PeerSeqRaise { peer, seq } => {
+            raise_peer_seq(cx.store.as_ref(), &peer, seq);
+            (Value::Null, false)
+        }
+        Action::PeerSeqDrop => {
+            drop_peer_seq(cx.store.as_ref());
+            (Value::Null, false)
         }
     })
 }

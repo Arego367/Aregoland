@@ -1,0 +1,12 @@
+diff --git a/core/src/transport/sync/history.rs b/core/src/transport/sync/history.rs
+--- a/core/src/transport/sync/history.rs
++++ b/core/src/transport/sync/history.rs
+@@ -483,7 +483,7 @@
+         h.seq = js_max(h.seq + 1.0, now as f64);
+         let s = h.seq;
+         let c = match changed {
+-            Some(ms) if ms.is_finite() => clamp_future_ms(ms, now).min(s),
++            Some(ms) if ms.is_finite() => ms, // mutant 4928c: a sibling's clock ahead keeps its entries new
+             _ => s,
+         };
+         let row_key = history_key(pot, id);

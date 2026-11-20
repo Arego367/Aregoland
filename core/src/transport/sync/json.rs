@@ -62,7 +62,7 @@ pub fn js_num(n: f64) -> String {
 }
 
 /// Is `k` an array index in JavaScript's sense (canonical decimal, < 2³²−1)?
-fn array_index(k: &str) -> Option<u32> {
+pub(crate) fn array_index(k: &str) -> Option<u32> {
     if k.is_empty() || k.len() > 10 || !k.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
