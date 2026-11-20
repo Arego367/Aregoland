@@ -37,8 +37,9 @@
 # webkit2gtk`, cmake, ninja, gperf, ruby, unifdef, clang, the GStreamer bad
 # plugin headers, libnice, libsrtp2.
 #
-# OUR PATCH. One fix on top of Ubuntu's source, in the heredoc below
-# (`dc-buffered`, 3425bb): WebKit's GStreamer data channel kept the page's
+# OUR PATCHES. Two fixes on top of Ubuntu's source, in the heredocs below.
+#
+# `dc-buffered` (3425bb): WebKit's GStreamer data channel kept the page's
 # `bufferedAmount` by adding deltas, and two racing notifications applied one
 # drop twice — the unsigned count wrapped to ~4 GB (measured 19.10 on the first
 # release build: 4294967281 after four 18.7 KB messages; another run ended at
@@ -46,6 +47,20 @@
 # drop — the app's file and moment loops — then waits forever. The fix lowers
 # the count to what GStreamer still holds, read on the page's thread, and
 # never below zero. Upstream main has the same code (checked 19.10).
+#
+# `pad-1.24` (5133): no call audio ever left the Linux app. WebKit links a
+# track's encoder to webrtcbin by requesting a sink pad and expects webrtcbin
+# to take the free transceiver whose codec preferences it just set — a
+# GStreamer fix WebKit relies on (09d870a39c, „Fixes for matching pads to
+# unassociated transceivers", only in 1.26+, never backported). Ubuntu 24.04
+# ships GStreamer 1.24.2, where that test is inverted: webrtcbin made a SECOND
+# transceiver without an m-line, and the encoded audio went there (measured
+# 20.11 on kind2 with GST_DEBUG: „New transceiver" with payload 99 and „Unable
+# to compute state" for it on every call; the peers saw the track but never
+# one RTP packet). The patch gives the expected transceiver a placeholder
+# preference that cannot intersect for the request on GStreamer < 1.25, so the
+# inverted test picks it, and sets the real preferences again right after —
+# on 1.26+ it does nothing. The probe below sends audio both ways.
 #
 # USE_LIBRICE stays off: ICE runs through libnice (the GStreamer `nice`
 # plugin), as in every distribution build; librice is not packaged for
@@ -63,14 +78,15 @@ fail() { log "ERROR: $*" >&2; exit 1; }
 
 # What a finished build says in READY (`mark …`). A cache with another mark is
 # built again; cc-action's webkit-build button reads this line from main.
-BUILD_MARK='release dc-buffered'
+BUILD_MARK='release dc-buffered pad-1.24'
 
 VERSION="$(dpkg-query -W -f='${Version}' libwebkit2gtk-4.1-0)"
 [ -n "$VERSION" ] || fail "libwebkit2gtk-4.1-0 is not installed"
 DEST="$CACHE/$VERSION"
 LIB="$DEST/usr/lib/$ARCH_DIR"
 
-# `release`: built with NDEBUG (3425aw); `dc-buffered`: our patch is in (3425bb).
+# `release`: built with NDEBUG (3425aw); `dc-buffered`: our patch is in (3425bb);
+# `pad-1.24`: the second one is in (5133).
 if [ "${1:-}" != "--force" ] && grep -qxF "mark $BUILD_MARK" "$DEST/READY" 2>/dev/null && [ "$(readlink "$CACHE/current" 2>/dev/null)" = "$VERSION" ]; then
 	log "up to date: $VERSION"
 	exit 0
@@ -134,6 +150,68 @@ patch -d "$SRC" -p1 --forward --no-backup-if-mismatch >"$WORK/patch.log" 2>&1 <<
      });
 PATCH
 log "patched (dc-buffered)"
+
+patch -d "$SRC" -p1 --forward --no-backup-if-mismatch >"$WORK/patch-pad.log" 2>&1 <<'PATCH' || { cat "$WORK/patch-pad.log"; fail "our pad-1.24 patch does not apply"; }
+--- a/Source/WebCore/Modules/mediastream/gstreamer/GStreamerMediaEndpoint.cpp
++++ b/Source/WebCore/Modules/mediastream/gstreamer/GStreamerMediaEndpoint.cpp
+@@ -1222,6 +1222,7 @@
+     // https://gitlab.freedesktop.org/gstreamer/gstreamer/-/commit/09d870a39c28428dc1c8ed77006bf8ad6d3f005e
+     // which is included in our SDKs.
+     auto kind = webrtcKindFromCaps(caps);
++    GRefPtr<GstWebRTCRTPTransceiver> expectedTransceiver;
+     forEachTransceiver(m_webrtcBin, [&](auto&& transceiver) -> bool {
+         GstWebRTCKind transceiverKind;
+         g_object_get(transceiver.get(), "kind", &transceiverKind, nullptr);
+@@ -1242,9 +1243,35 @@
+ 
+         g_object_set(transceiver.get(), "codec-preferences", caps.get(), nullptr);
+         GST_DEBUG_OBJECT(m_pipeline.get(), "Expecting transceiver %" GST_PTR_FORMAT " to associate to new webrtc sink pad", transceiver.get());
++        expectedTransceiver = transceiver;
+         return true;
+     });
+ 
++    // Aregoland 5133: GStreamer before 1.25.1 has the caps test in webrtcbin's
++    // request_new_pad inverted (fixed upstream by 09d870a39c, "Fixes for
++    // matching pads to unassociated transceivers", 1.26 only): it reuses a free
++    // transceiver only when its codec preferences do NOT intersect the pad's
++    // caps. With the matching preferences set above it created a second
++    // transceiver without an m-line, the outgoing audio went into that one, and
++    // no RTP ever left the device (Linux app: nobody heard it). So on such a
++    // GStreamer the expected transceiver gets a placeholder that cannot
++    // intersect for the request; the real preferences are set again below.
++    guint gstMajor = 0, gstMinor = 0, gstMicro = 0, gstNano = 0;
++    gst_version(&gstMajor, &gstMinor, &gstMicro, &gstNano);
++    bool invertedPadMatch = gstMajor == 1 && gstMinor < 25;
++    if (invertedPadMatch && expectedTransceiver) {
++        GstWebRTCRTPTransceiverDirection direction;
++        g_object_get(expectedTransceiver.get(), "direction", &direction, nullptr);
++        if (direction == GST_WEBRTC_RTP_TRANSCEIVER_DIRECTION_SENDRECV || direction == GST_WEBRTC_RTP_TRANSCEIVER_DIRECTION_SENDONLY) {
++            auto placeholder = adoptGRef(gst_caps_new_simple("application/x-rtp", "media", G_TYPE_STRING, kind == GST_WEBRTC_KIND_VIDEO ? "video" : "audio",
++                "encoding-name", G_TYPE_STRING, "X-AREGOLAND-NO-MATCH", nullptr));
++            g_object_set(expectedTransceiver.get(), "codec-preferences", placeholder.get(), nullptr);
++            GST_DEBUG_OBJECT(m_pipeline.get(), "GStreamer %u.%u: placeholder preferences on %" GST_PTR_FORMAT " for the pad request", gstMajor, gstMinor, expectedTransceiver.get());
++        } else
++            invertedPadMatch = false;
++    } else
++        invertedPadMatch = false;
++
+     auto padTemplate = gst_element_get_pad_template(m_webrtcBin.get(), "sink_%u");
+     auto sinkPad = adoptGRef(gst_element_request_pad(m_webrtcBin.get(), padTemplate, nullptr, caps.get()));
+ 
+@@ -1257,6 +1284,11 @@
+     GRefPtr<GstWebRTCRTPTransceiver> transceiver;
+     g_object_get(sinkPad.get(), "transceiver", &transceiver.outPtr(), nullptr);
+     g_object_set(transceiver.get(), "codec-preferences", caps.get(), nullptr);
++    // Aregoland 5133: a placeholder never stays behind, wherever the pad went.
++    if (invertedPadMatch && transceiver.get() != expectedTransceiver.get()) {
++        GST_WARNING_OBJECT(m_pipeline.get(), "Sink pad went to %" GST_PTR_FORMAT " instead of %" GST_PTR_FORMAT, transceiver.get(), expectedTransceiver.get());
++        g_object_set(expectedTransceiver.get(), "codec-preferences", caps.get(), nullptr);
++    }
+     return sinkPad;
+ }
+ 
+PATCH
+log "patched (pad-1.24)"
 
 # Ubuntu's compiler flags (hardening, no LTO), without debug info — the
 # shipped library is stripped anyway, and the info would take ~10 GB here.
@@ -200,7 +278,8 @@ strings -n 6 "$TMP_LIB/libwebkit2gtk-4.1.so.0" | grep -q webrtcbin || fail "the 
 if strings -n 6 "$TMP_LIB/libwebkit2gtk-4.1.so.0" | grep -q 'descendantDependentFlagsAreDirty'; then fail "the built library has debug assertions compiled in (NDEBUG missing)"; fi
 
 # The page check: our library in a headless WebKit says RTCPeerConnection,
-# and a data channel carries 8 MB without its sender waiting forever.
+# a data channel carries 8 MB without its sender waiting forever, and audio
+# goes out both ways (5133).
 if command -v xvfb-run >/dev/null && python3 -c 'import gi' 2>/dev/null; then
 	# (No sandbox for this one probe: it would not bind the cache folder, and
 	# the helper process must load our library through LD_LIBRARY_PATH.)
@@ -209,6 +288,8 @@ if command -v xvfb-run >/dev/null && python3 -c 'import gi' 2>/dev/null; then
 	case "$got" in *'"pc":"function"'*) ;; *) fail "probe: RTCPeerConnection missing with our library" ;; esac
 	# 8 MB over a data channel with the app's own wait (3425bb, probe-webrtc.py).
 	case "$got" in *'"flow":"ok"'*) ;; *) fail "probe: the data channel stalls with our library" ;; esac
+	# Audio out of both ends of a line, the track added before the offer (5133).
+	case "$got" in *'"audio":"ok"'*) ;; *) fail "probe: no audio leaves a peer with our library" ;; esac
 else
 	log "probe skipped (no xvfb-run or python3-gi)"
 fi
