@@ -22,11 +22,11 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
 const NEST = join(REPO, 'daemon/nest');
 const VERSION_FILE = join(NEST, 'version.json');
 
-/** Every file the bundle carries (besides version.json and the generated package.json). */
+/** Every file the bundle carries (besides version.json); 5127: also its package.json and lockfile. */
 export function bundleInputs(repo = REPO) {
   const nest = join(repo, 'daemon/nest');
   const own = readdirSync(nest)
-    .filter((f) => /\.(js|service|timer|path)$/.test(f) || f === 'install.sh')
+    .filter((f) => /\.(js|service|timer|path)$/.test(f) || f === 'install.sh' || /^bundle-package(-lock)?\.json$/.test(f))
     .map((f) => join(nest, f));
   const shared = ['identity.js', 'websocket-client.js', 's3-client.js'].map((f) => join(repo, 'daemon', f));
   return [...own, ...shared].sort();

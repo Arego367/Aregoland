@@ -13,12 +13,16 @@
 //      differs → a version is waiting (`available`),
 //   3. `shouldUpdate` with the Nest's policy → if not: write the status, done,
 //   4. else: download the bundle, check its SHA-256 BEFORE unpacking, unpack
-//      next to the program, `npm install` there, stop the Nest, swap the
+//      next to the program, `npm ci` there (5127: against the bundle's
+//      lockfile, as the Nest's service user — never as root), stop the Nest, swap the
 //      folders, start it, and see that it stays up. Any step failing on the
 //      way back puts the old program back and starts it again — the Nest is
 //      never left without a program.
 //   5. copy its own new files (this one, nest-update.js) and the unit files
 //      from the new bundle into place — the next run is the new updater.
+//
+//   6. (5127) keep /etc/aregoland-nest.env root's: root reads it (this unit,
+//      aregoland-nest-pair), so the service user may only read it, never write.
 //
 // Status (`/var/lib/aregoland-nest-update/status.json`) after every run:
 //   { installedVersion, installedSha, available, availableSha, state, checkedAt,
@@ -26,7 +30,7 @@
 // `state`: idle | updating | failed. The Nest shows it in the app.
 
 import { createHash } from 'crypto';
-import { createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, copyFileSync, renameSync } from 'fs';
+import { chmodSync, chownSync, createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, copyFileSync, renameSync } from 'fs';
 import { dirname, join } from 'path';
 import { tmpdir } from 'os';
 import { execFileSync } from 'child_process';
@@ -38,6 +42,21 @@ import {
 
 export const DEFAULT_MANIFEST_URL = 'https://aregoland.eu/nest/nest-version.json';
 export const DEFAULT_BUNDLE_URL = 'https://aregoland.eu/nest/nest-bundle.tar.gz';
+/** The Nest's service user (install.sh) — npm runs as it, it may read the env file. */
+export const NEST_USER = 'aregoland-nest';
+export const ENV_FILE = '/etc/aregoland-nest.env';
+
+/**
+ * The npm command line for a bundle folder (5127): `npm ci` installs exactly
+ * the bundle's package-lock.json (versions and integrity hashes) and fails
+ * when the lock is missing or does not fit — never a fresh resolve from npm.
+ * Run as the service user: install scripts (better-sqlite3's prebuild) get no
+ * root. `home` is a throwaway folder for npm's cache.
+ */
+export function npmCiCommand(home, user = NEST_USER) {
+  return ['runuser', ['-u', user, '--', 'env', `HOME=${home}`, `npm_config_cache=${join(home, 'cache')}`,
+    'npm', 'ci', '--omit=dev', '--no-audit', '--no-fund']];
+}
 
 /** Files of the new bundle that replace the updater's own copies. */
 export const SELF_FILES = ['nest-updater.js', 'nest-update.js'];
@@ -66,8 +85,10 @@ function readInstalled(appDir) {
 export async function runUpdater({
   dataDir, appDir, statusDir = DEFAULT_UPDATE_STATUS_DIR, libDir = null, unitDir = '/etc/systemd/system',
   manifestUrl = DEFAULT_MANIFEST_URL, bundleUrl = DEFAULT_BUNDLE_URL,
-  fetchJson, download, unpack, npmInstall, service, now = () => new Date(), log = () => {},
+  fetchJson, download, unpack, npmInstall, service, secureEnv = () => {}, now = () => new Date(), log = () => {},
 }) {
+  // 5127: before anything else, also on a run that brings nothing.
+  try { secureEnv(); } catch (err) { log(`[nest-update] env file: ${err?.message ?? err}`); }
   const at = () => now().toISOString();
   const prev = readStatusFile(statusDir) || {};
   const installed = readInstalled(appDir);
@@ -197,7 +218,27 @@ function realDeps(log) {
       execFileSync('mkdir', ['-p', to]);
       execFileSync('tar', ['-xzf', tar, '-C', to, '--strip-components=1']);
     },
-    npmInstall: (dir) => { execFileSync('npm', ['install', '--omit=dev', '--no-audit', '--no-fund'], { cwd: dir, stdio: 'ignore' }); },
+    npmInstall: (dir) => {
+      // 5127: the folder belongs to the service user only while npm runs in
+      // it, then it is root's again like the installed program.
+      const home = mkdtempSync(join(tmpdir(), 'aregoland-nest-npm-'));
+      try {
+        execFileSync('chown', ['-R', `${NEST_USER}:${NEST_USER}`, dir, home]);
+        const [cmd, args] = npmCiCommand(home);
+        execFileSync(cmd, args, { cwd: dir, stdio: 'ignore' });
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+        // No catch: a folder the service user could still write never goes live.
+        execFileSync('chown', ['-R', 'root:root', dir]);
+      }
+    },
+    secureEnv: () => {
+      if (!existsSync(ENV_FILE)) return;
+      const gid = Number(execFileSync('id', ['-g', NEST_USER], { encoding: 'utf8' }).trim());
+      if (!Number.isInteger(gid)) return;
+      chownSync(ENV_FILE, 0, gid);
+      chmodSync(ENV_FILE, 0o640);
+    },
     service: async (what) => {
       if (what === 'is-active') {
         // Give it time to fall over: Restart=always would hide a crash loop

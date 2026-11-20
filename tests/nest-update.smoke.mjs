@@ -32,7 +32,7 @@ import {
   mergePolicyPatch, normalizePolicy, lastSlot, plannedAt, shouldUpdate, writePolicyFile, writeUpdateRequest,
   writeStatusFile, readStatusFile, updateDirOf,
 } from '../daemon/nest/nest-update.js';
-import { runUpdater, SELF_FILES, UNIT_FILES } from '../daemon/nest/nest-updater.js';
+import { runUpdater, npmCiCommand, NEST_USER, SELF_FILES, UNIT_FILES } from '../daemon/nest/nest-updater.js';
 import { createFsStorage } from '../daemon/nest/fs-storage.js';
 import { openNestStore } from '../daemon/nest/account-store.js';
 import { createNestStorage } from '../daemon/nest/nest-storage.js';
@@ -119,6 +119,7 @@ function rig({ policy = { mode: 'sofort' }, comesUp = true, bundle = BUNDLE, man
       for (const f of UNIT_FILES) writeFileSync(join(to, 'nest', f), `ExecStart=node __LIBDIR__/x\nPath=__DATADIR__/update/now\n`);
     },
     npmInstall: async () => { calls.push('npm'); },
+    secureEnv: () => { calls.push('env'); },
     service: async (what) => { calls.push(what); return what === 'is-active' ? comesUp : true; },
   };
   return { appDir, dataDir, statusDir, libDir, unitDir, calls, deps };
@@ -128,8 +129,20 @@ await check('2 current → nothing happens', async () => {
   const r = rig({ manifestSha: OLD_SHA });
   const out = await runUpdater(r.deps);
   assert.strictEqual(out.reason, 'current');
-  assert.deepStrictEqual(r.calls, []);
+  // 5127: the env file is made root's on every run, also one that brings nothing.
+  assert.deepStrictEqual(r.calls, ['env']);
   assert.strictEqual(readStatusFile(r.statusDir).available, null);
+});
+
+await check('2 npm: npm ci (the lock only) as the service user, never as root', () => {
+  const [cmd, args] = npmCiCommand('/tmp/h');
+  assert.strictEqual(cmd, 'runuser');
+  assert.deepStrictEqual(args.slice(0, 3), ['-u', NEST_USER, '--']);
+  assert.strictEqual(NEST_USER, 'aregoland-nest');
+  const npm = args.indexOf('npm');
+  assert.ok(npm > 0 && args[npm + 1] === 'ci', args.join(' '));
+  assert.ok(!args.includes('install'), 'never npm install (resolves fresh from npm)');
+  assert.ok(args.includes('HOME=/tmp/h'), 'npm cache in the throwaway folder');
 });
 
 await check('2 new version + Sofort → swapped, own files and units laid', async () => {

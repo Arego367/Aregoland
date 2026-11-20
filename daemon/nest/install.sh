@@ -36,7 +36,8 @@
 #
 # Eigenbau: reine Shell + systemd + Node — kein Fremd-Installer. Node ist die
 # Laufzeit-Plattform (keine Wahl-Abhängigkeit); die zwei Laufzeit-Bibliotheken
-# des Nests (ws, better-sqlite3, beide von Aras freigegeben) holt `npm install`.
+# des Nests (better-sqlite3, werift, von Aras freigegeben) holt `npm ci` — genau
+# die Fassungen aus dem package-lock.json des Bundles, als Dienst-Nutzer (5127).
 
 set -euo pipefail
 
@@ -122,6 +123,8 @@ if ! node_ok; then
 fi
 node_ok || { say "Node $NODE_MAJOR_MIN+ ist nach der Installation nicht verfügbar — bitte manuell installieren."; exit 1; }
 command -v npm >/dev/null 2>&1 || { say "npm fehlt (gehört zu Node) — bitte Node neu installieren."; exit 1; }
+# 5127: npm runs as the service user, not as root — runuser comes with util-linux.
+command -v runuser >/dev/null 2>&1 || { say "runuser fehlt (Paket util-linux) — bitte nachinstallieren und erneut starten."; exit 1; }
 say "Node: $(node -v)"
 
 # ── 3. Nest-Programm laden (öffentliches Bundle, kein Repo) ──────────────────
@@ -162,12 +165,34 @@ tar -xzf "$TMP_TAR" -C "$APPDIR" --strip-components=1 || { say "Bundle konnte ni
 # 4225v: which bundle is installed — the updater compares it with the published one.
 echo "$EXPECTED_SHA" > "$APPDIR/.bundle-sha256"
 
-# ── 4. Laufzeit-Bibliotheken holen (better-sqlite3 + werift, 4220ax) ─────────
+# ── 4. System-Nutzer + Daten-Verzeichnis ─────────────────────────────────────
+if ! id "$NEST_USER" >/dev/null 2>&1; then
+  useradd --system --home "$DATADIR" --shell /usr/sbin/nologin "$NEST_USER"
+  say "System-Nutzer $NEST_USER angelegt."
+fi
+mkdir -p "$DATADIR"
+chown -R "$NEST_USER":"$NEST_USER" "$DATADIR"
+
+# ── 5. Laufzeit-Bibliotheken holen (better-sqlite3 + werift, 4220ax) ─────────
 # Beide sind von Aras freigegeben; better-sqlite3 bringt vorgefertigte Binärdateien
 # mit (kein Compiler nötig auf gängigen Servern). Schlägt das mangels Fertig-Binär
 # auf einer ungewöhnlichen Plattform fehl, holen wir einmalig die Bau-Werkzeuge nach.
+# 5127: `npm ci` installs exactly the bundle's package-lock.json (versions and
+# integrity hashes) — a new release on npm never lands here unasked. It runs as
+# the service user: install scripts get no root. The program folder is the
+# service user's only while npm runs, then root's again.
+nest_npm_ci() {
+  local home rc=0
+  home="$(mktemp -d)"
+  chown -R "$NEST_USER":"$NEST_USER" "$APPDIR" "$home"
+  ( cd "$APPDIR" && runuser -u "$NEST_USER" -- env HOME="$home" npm_config_cache="$home/cache" \
+      npm ci --omit=dev --no-audit --no-fund >/dev/null 2>&1 ) || rc=$?
+  rm -rf "$home"
+  chown -R root:root "$APPDIR"
+  return "$rc"
+}
 say "Installiere Laufzeit-Bibliotheken …"
-if ! ( cd "$APPDIR" && npm install --omit=dev --no-audit --no-fund >/dev/null 2>&1 ); then
+if ! nest_npm_ci; then
   say "Erst-Installation brauchte Bau-Werkzeuge — hole sie nach und versuche erneut …"
   case "$PKG" in
     apt)    apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq build-essential python3 >/dev/null ;;
@@ -175,18 +200,10 @@ if ! ( cd "$APPDIR" && npm install --omit=dev --no-audit --no-fund >/dev/null 2>
     pacman) pacman -Sy --noconfirm base-devel python >/dev/null ;;
     zypper) zypper --non-interactive install -t pattern devel_basis >/dev/null 2>&1 || true; zypper --non-interactive install gcc-c++ make python3 >/dev/null ;;
   esac
-  ( cd "$APPDIR" && npm install --omit=dev --no-audit --no-fund >/dev/null 2>&1 ) || {
-    say "npm install fehlgeschlagen — bitte in $APPDIR manuell ausführen und Fehler prüfen."; exit 1;
+  nest_npm_ci || {
+    say "npm ci fehlgeschlagen — bitte in $APPDIR prüfen (sudo -u $NEST_USER npm ci --omit=dev)."; exit 1;
   }
 fi
-
-# ── 5. System-Nutzer + Daten-Verzeichnis ─────────────────────────────────────
-if ! id "$NEST_USER" >/dev/null 2>&1; then
-  useradd --system --home "$DATADIR" --shell /usr/sbin/nologin "$NEST_USER"
-  say "System-Nutzer $NEST_USER angelegt."
-fi
-mkdir -p "$DATADIR"
-chown -R "$NEST_USER":"$NEST_USER" "$DATADIR"
 
 # ── 6. Konfiguration schreiben (feste Werte, keine Abfrage) ──────────────────
 # Speicher-Limit und Geräte-Name werden NICHT hier gesetzt — Default ist „freie
@@ -198,8 +215,10 @@ chown -R "$NEST_USER":"$NEST_USER" "$DATADIR"
   echo "NEST_APP_DIR=$APPDIR"
   echo "NEST_UPDATE_STATUS_DIR=$UPDATE_STATUS_DIR"
 } > "$ENV_FILE"
-chmod 600 "$ENV_FILE"
-chown "$NEST_USER":"$NEST_USER" "$ENV_FILE"
+# 5127: root reads this file (the pairing below, aregoland-nest-pair, the
+# updater's unit) — so it is root's; the service user may read it, not write it.
+chown root:"$NEST_USER" "$ENV_FILE"
+chmod 640 "$ENV_FILE"
 
 # ── 7. systemd-Dienst installieren (noch NICHT starten) ──────────────────────
 sed -e "s#__APPDIR__#$APPDIR#g" -e "s#__DATADIR__#$DATADIR#g" \

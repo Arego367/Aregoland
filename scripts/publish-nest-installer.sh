@@ -18,10 +18,11 @@
 #
 # Bundle-Inhalt (das ist das „fertige Programm", KEIN Quell-Repo):
 #   aregoland-nest/
-#     package.json   — schlanke Nest-Manifest-Datei (nur better-sqlite3)
+#     package.json   — schlanke Nest-Manifest-Datei (daemon/nest/bundle-package.json)
+#     package-lock.json — feste Fassungen + Prüfsummen (bundle-package-lock.json, 5127)
 #     identity.js    — gemeinsamer ECDSA-Keypair-Code (aus daemon/)
 #     nest/*.js      — der Nest-Daemon
-# Die Laufzeit-Bibliotheken holt der Installer auf dem Zielserver per `npm install`
+# Die Laufzeit-Bibliotheken holt der Installer auf dem Zielserver per `npm ci`
 # (vorgefertigte Binärdateien, plattform-passend) — darum kommen sie NICHT mit ins
 # Bundle (arch-unabhängig, schlank). S3 ist nicht Teil des Standard-Wegs und
 # braucht seit 992a auch keine Fremd-Bibliothek mehr — nur unseren eigenen
@@ -114,26 +115,17 @@ if [[ -n "$FEHLEND" ]]; then
 fi
 echo "✓ Bundle vollständig: jeder relative Import ist enthalten."
 
-# Schlanke Bundle-Manifest-Datei — die Laufzeit-Bibliotheken des Nests
-# (WebSocket bringt Node seit Fassung 22 selbst mit, 991c). 4220ax: werift für
-# die direkte Leitung zu den eigenen Geräten (Aras 4220au/bg, mit seinen neun
-# Hilfs-Paketen, nur im Nest).
-cat > "$BUNDLE_ROOT/package.json" <<'JSON'
-{
-  "name": "aregoland-nest",
-  "version": "1.0.0",
-  "private": true,
-  "type": "module",
-  "description": "Aregoland-Nest-Gerät — persönliches, immer-an Speicher-Gerät (öffentliches Bundle).",
-  "scripts": {
-    "start": "node nest/index.js"
-  },
-  "dependencies": {
-    "better-sqlite3": "^11.3.0",
-    "werift": "0.26.0"
-  }
-}
-JSON
+# Bundle manifest and its lockfile (5127): the Nest's runtime libraries
+# (better-sqlite3, werift with its helper packages — 4220ax) pinned to exact
+# versions with npm's integrity hashes. The updater and the installer run
+# `npm ci` against this lock, so a new release on npm never reaches a Nest
+# unless we raise it here. Change the dependencies in
+# daemon/nest/bundle-package.json, then regenerate the lock:
+#   mkdir -p /tmp/p && cp daemon/nest/bundle-package.json /tmp/p/package.json \
+#     && (cd /tmp/p && npm install --package-lock-only) \
+#     && cp /tmp/p/package-lock.json daemon/nest/bundle-package-lock.json
+cp "$NEST/bundle-package.json" "$BUNDLE_ROOT/package.json"
+cp "$NEST/bundle-package-lock.json" "$BUNDLE_ROOT/package-lock.json"
 
 # Reproduzierbares tar.gz (sortiert, fester mtime, kein gzip-Timestamp).
 # 4225v: feste Rechte — lesbar für alle, schreibbar nur für den Besitzer. Ohne

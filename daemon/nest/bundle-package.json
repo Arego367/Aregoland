@@ -1,0 +1,14 @@
+{
+  "name": "aregoland-nest",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Aregoland-Nest-Gerät — persönliches, immer-an Speicher-Gerät (öffentliches Bundle).",
+  "scripts": {
+    "start": "node nest/index.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "11.10.0",
+    "werift": "0.26.0"
+  }
+}

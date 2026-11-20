@@ -22,7 +22,7 @@
 //   5. restart-frontend.sh calls it with the output folder for the app build,
 //      BEFORE write_signed_checksums in the same function
 //
-// MEASURED (2920), healthy 15 ok (2912: 17 with the two checksum checks; 4225v: 20 with the manifest and the modes). Mutants, one at a time:
+// MEASURED (2920), healthy 15 ok (2912: 17 with the two checksum checks; 4225v: 20 with the manifest and the modes; 5127: 24 with the lockfile). Mutants, one at a time:
 //   M1 ZIELE always the two dist-* folders     → 1, 2, 3, 4
 //   M2 the publish call moved after the list    → 5
 //
@@ -82,6 +82,18 @@ try {
   const list = spawnSync("tar", ["-tvzf", path.join(a, "nest/nest-bundle.tar.gz")], { encoding: "utf8" }).stdout.trim().split("\n");
   const badModes = list.filter((l) => !/^(-rw-r--r--|drwxr-xr-x) /.test(l));
   ok(list.length > 5 && badModes.length === 0, `bundle entries are 644 / 755 (${badModes.slice(0, 2).join(" | ")})`);
+  // 5127: the bundle carries its lockfile — npm ci on the Nest installs exactly
+  // these versions; every dependency in package.json is an exact version.
+  const names = list.map((l) => l.split(/\s+/).at(-1));
+  ok(names.includes("aregoland-nest/package-lock.json"), "bundle carries package-lock.json");
+  const pj = spawnSync("tar", ["-xzOf", path.join(a, "nest/nest-bundle.tar.gz"), "aregoland-nest/package.json"], { encoding: "utf8" }).stdout;
+  const lock = spawnSync("tar", ["-xzOf", path.join(a, "nest/nest-bundle.tar.gz"), "aregoland-nest/package-lock.json"], { encoding: "utf8" }).stdout;
+  let deps = {}, lockRoot = {}, lockPkgs = {};
+  try { deps = JSON.parse(pj).dependencies ?? {}; const l = JSON.parse(lock); lockRoot = l.packages?.[""]?.dependencies ?? {}; lockPkgs = l.packages ?? {}; } catch { /* red below */ }
+  ok(Object.keys(deps).length > 0 && Object.values(deps).every((v) => /^\d+\.\d+\.\d+$/.test(v)), `package.json pins exact versions (${JSON.stringify(deps)})`);
+  ok(JSON.stringify(lockRoot) === JSON.stringify(deps), "the lock belongs to this package.json");
+  const unhashed = Object.entries(lockPkgs).filter(([k, v]) => k && !v.link && !v.integrity).map(([k]) => k);
+  ok(Object.keys(lockPkgs).length > 2 && unhashed.length === 0, `every locked package has an integrity hash (${unhashed.slice(0, 3)})`);
   ok(nestFiles(devOwn).length === 0 && nestFiles(appOwn).length === 0,
     "with arguments the checkout's dist-dev/ and dist-app/ stay untouched");
 
