@@ -97,12 +97,13 @@ export function rosterAnchorOf(peerId: string): string | null {
 /**
  * 5146: everyone who gets my device list (and with it my Nest card), by
  * anchor, with the device ids I know of each — what my device registers at
- * my Nest (`keepContactLines` in `nest-card.ts`).
+ * my Nest (`keepContactLines` in `nest-card.ts`). 5146f: a blocked contact is
+ * not in it — its key at my Nest is dropped like a removed contact's (CEO 5146c Q2 A).
  */
 export function nestLineContacts(): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   for (const c of loadContacts()) {
-    if (!c.deviceId) continue;
+    if (!c.deviceId || isBlocked(c.deviceId)) continue;
     out[c.deviceId] = getAttestedContactDevices(c.deviceId).map((d) => d.deviceId);
   }
   for (const child of loadLinkedChildren()) if (child.childId && !out[child.childId]) out[child.childId] = [];

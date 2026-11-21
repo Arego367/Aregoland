@@ -14,6 +14,9 @@
 //          is asked for at once
 //   [core] the app's knock to a Nest is v2 under the card's key id, and the Nest
 //          takes it; a Nest's v2 knock is taken only under the id of the card's key
+//   [core] 5146f: a removed and a blocked contact lose their key at my Nest at the
+//          next round (sealed), the others keep theirs; unblocked, a FRESH key;
+//          a card signed anew for the same Nest keeps the parts
 //
 // Runs as:  npx tsx tests/nest-contact-keys.smoke.mjs
 
@@ -42,7 +45,7 @@ const vec = JSON.parse(readFileSync(new URL('../native/shared/generated/vectors/
 await (await import('../src/app/lib/core/app-core.ts')).whenCards();
 const { createIdentity } = await import('../src/app/auth/identity.ts');
 const accountKey = await import('../src/app/lib/account-key.ts');
-const { saveContact } = await import('../src/app/auth/contacts.ts');
+const { saveContact, removeContact, blockContact, unblockContact } = await import('../src/app/auth/contacts.ts');
 const { deriveNestByteMaterial } = await import('../src/app/lib/nest/nest-byte-crypto.ts');
 const { takeNestMail } = await import('../src/app/lib/nest/nest-mail-take.ts');
 const card = await import('../src/app/lib/nest/nest-card.ts');
@@ -86,6 +89,7 @@ const shared = line.contactLineKey(nstore);
 
 // My own device list names this Nest as storage device (5129) — the server's `/identity/list`, stood in.
 const keyCalls = [];
+const dropCalls = [];
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (input, init = {}) => {
   const url = typeof input === 'string' ? input : input.url;
@@ -97,6 +101,7 @@ globalThis.fetch = async (input, init = {}) => {
   }
   const inner = innerRequest(url, init, material.authToken);
   if (inner.url.endsWith('/nest/line/keys')) keyCalls.push(inner);
+  if (inner.url.endsWith('/nest/line/drop')) dropCalls.push(inner);
   return realFetch(input, init);
 };
 store.set('aregoland_eudi_hash', vec.material.eudiHash);
@@ -172,6 +177,29 @@ const otherKey = await line.buildKnock({ from: nestId, to: me.deviceId, identity
 ok((await app.checkNestKnock(otherKey, me.deviceId)).why === 'proof', '[core] …not one made under another key');
 const v1 = await line.buildKnock({ from: nestId, to: me.deviceId, identity: nestKeys, knockKey: d.knockKey });
 ok((await app.checkNestKnock(v1, me.deviceId)).ok, '[core] a v1 knock (a Nest from before 5146) under the card\'s key still is');
+
+// ── 5146f: removed, blocked, unblocked ──────────────────────────────────────
+{
+  const benKey = line.lineKeyOf(nstore, benRef);
+  const doraRef = refOf(dora.id);
+  const doraKey = line.lineKeyOf(nstore, doraRef);
+  removeContact(cara.id);
+  blockContact(dora.id);
+  await takeNestMail(ep, material, [nestId]);
+  ok(line.lineKeyOf(nstore, caraRef) === null && line.lineKeyOf(nstore, doraRef) === null, '[core] a removed and a blocked contact lose their key at my Nest at the next round');
+  ok(dropCalls.length === 1 && dropCalls[0].sealed, '[core] …in one sealed request');
+  ok(card.ownLinePartFor(cara.id) === null && card.ownLinePartFor(dora.id) === null, '[core] …and their parts here');
+  ok(line.lineKeyOf(nstore, benRef) === benKey && card.ownLinePartFor(ben.id)?.key === benKey, '[core] Ben keeps his key');
+  unblockContact(dora.id);
+  await takeNestMail(ep, material, [nestId]);
+  const fresh = line.lineKeyOf(nstore, doraRef);
+  ok(fresh && fresh !== doraKey && card.ownLinePartFor(dora.id)?.key === fresh, '[core] unblocked, Dora gets a FRESH key — the old one opens nothing');
+  await card.signOwnNestCard({ nestId, jwk: nestKeys.publicKeyJwk });
+  ok(card.ownLinePartFor(ben.id)?.key === benKey, '[core] a card signed anew for the same Nest keeps the parts');
+  const calls = dropCalls.length;
+  await takeNestMail(ep, material, [nestId]);
+  ok(dropCalls.length === calls, '[core] …and nothing is dropped again');
+}
 
 server.server.close();
 console.log(failed ? `\n${failed} checks failed.` : '\nall checks passed.');

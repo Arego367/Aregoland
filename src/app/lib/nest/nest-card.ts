@@ -199,7 +199,7 @@ export async function signOwnNestCard(
   const sig = await signWithAccountKey((JSON.parse(fields) as { signed: string }).signed);
   if (!sig) return null;
   const card = JSON.parse(ask<string>("ownBuild", { nest: jt(nest), at, sig })) as NestCard;
-  writeLocal(OWN_NEST_CARD_KEY, JSON.stringify(card));
+  writeLocal(OWN_NEST_CARD_KEY, JSON.stringify(withKeptLines(card)));
   return card;
 }
 
@@ -222,7 +222,7 @@ export async function signOwnNestLine(
   const sig = await signWithAccountKey(plan.signed as string);
   if (!sig) return null;
   const next = JSON.parse(ask<string>("lineBuild", { card: jt(card), key, at, sig })) as NestCard;
-  writeLocal(OWN_NEST_CARD_KEY, JSON.stringify(next));
+  writeLocal(OWN_NEST_CARD_KEY, JSON.stringify(withKeptLines(next)));
   return next;
 }
 
@@ -251,8 +251,9 @@ interface OwnLines {
 }
 
 // Kept beside my card in its own store (`lines`, never on the card that goes
-// out: `getOwnNestCard` leaves it off). A card signed anew drops it; the next
-// round asks again — the keys are my Nest's, every own device fetches them.
+// out: `getOwnNestCard` leaves it off). A card signed anew for the same Nest
+// keeps it (5146f: the parts are also the list of what to drop when a contact
+// goes); for another Nest, or none, it goes.
 
 /** The keys are asked again at least this often (a Nest that lost its register gives new ones). */
 export const LINE_KEYS_AGAIN_MS = 6 * 60 * 60_000;
@@ -266,6 +267,12 @@ function readOwnLines(): OwnLines | null {
   } catch {
     return null;
   }
+}
+
+/** `card` with the kept `lines` when they are of the same Nest. */
+function withKeptLines(card: NestCard): NestCard & { lines?: OwnLines } {
+  const lines = readOwnLines();
+  return lines && card.nestId && sameDeviceId(lines.nestId, card.nestId) ? { ...card, lines } : card;
 }
 
 /** Writes `lines` beside the stored card — nothing without a stored card. */
@@ -338,14 +345,27 @@ export async function keepContactLines(
   if (own.asked && own.asked.sum === sum && now - own.asked.at < LINE_KEYS_AGAIN_MS) return -1;
   const { nestFetch } = await import("@/app/lib/nest/nest-auth");
   const { sealPiece, openPiece } = await import("@/app/lib/nest/nest-byte-crypto");
+  const post = async (path: string, payload: unknown): Promise<Response> => nestFetch(`${base}${path}`, {
+    method: "POST", headers: { "Content-Type": "application/octet-stream" },
+    body: (await sealPiece(material.key, new TextEncoder().encode(JSON.stringify(payload)))) as BodyInit,
+  }, material.authToken);
+  // 5146f: a contact no longer in the list (removed, or blocked — CEO 5146c Q2 A)
+  // loses its key at my Nest first; its line closes there at once. Given again
+  // later, the ref gets a fresh key. Until my Nest took the drop, the part stays
+  // here and the next round tries again.
+  const gone = Object.entries(own.parts).filter(([a]) => !refOf.has(a));
+  for (let i = 0; i < gone.length; i += LINE_REFS_PER_CALL) {
+    const batch = gone.slice(i, i + LINE_REFS_PER_CALL);
+    const res = await post("/nest/line/drop", { refs: batch.map(([, p]) => p.ref) });
+    if (!res.ok) return -1;
+    for (const [a] of batch) delete own.parts[a];
+    writeOwnLines(own);
+  }
   const keys: Record<string, string> = {};
   const refs = [...new Set(refOf.values())];
   for (let i = 0; i < refs.length; i += LINE_REFS_PER_CALL) {
     const batch = refs.slice(i, i + LINE_REFS_PER_CALL);
-    const body = await sealPiece(material.key, new TextEncoder().encode(JSON.stringify({
-      refs: batch, devices: Object.fromEntries(batch.map((r) => [r, devices[r] ?? []])),
-    })));
-    const res = await nestFetch(`${base}/nest/line/keys`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: body as BodyInit }, material.authToken);
+    const res = await post("/nest/line/keys", { refs: batch, devices: Object.fromEntries(batch.map((r) => [r, devices[r] ?? []])) });
     // A Nest from before 5146 knows no such door: the shared key stays on the card, asked again in LINE_KEYS_AGAIN_MS.
     if (res.status === 404) { writeOwnLines({ ...own, asked: { sum, at: now } }); return -1; }
     if (!res.ok) return -1;
