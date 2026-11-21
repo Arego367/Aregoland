@@ -15,6 +15,10 @@
 //! „Im Alltag anzeigen" of its group, and (4699n) whether a received item
 //! keeps the group it names.
 //!
+//! 5192 (card 11.69): which items a member owes a newcomer who asks for what
+//! the group already holds — made for the whole group (no audience), not
+//! deleted, and made by this member.
+//!
 //! What stays on the web: which entries belong to a group by their mark
 //! (`groupId`), the dates, the sorting, the rows themselves (the core answers
 //! positions, the web keeps its items).
@@ -44,6 +48,18 @@ pub enum RoundQuery {
     /// TS `receivedGroupId`: the group stands here (`known`), my membership
     /// ended (`ended`), its sender is one of its members (`member`).
     KeepGroup { known: bool, ended: bool, member: bool },
+    /// TS `pickCatchUp(items, authorOf, mine)` (5192): each item's `author`
+    /// (null = none), `audience` (its length; null = none) and `deleted`;
+    /// `mine` the authors that are this member's account. Answers the
+    /// positions to send.
+    CatchUp { items: Vec<CatchUpItem>, mine: Vec<String> },
+}
+
+#[derive(Debug, Clone)]
+pub struct CatchUpItem {
+    pub author: Option<String>,
+    pub audience: usize,
+    pub deleted: bool,
 }
 
 impl RoundQuery {
@@ -81,6 +97,27 @@ impl RoundQuery {
                 attending: m.bool("attending")?,
                 view_only: m.bool("viewOnly")?,
             },
+            "catchUp" => {
+                let list = m.required("items")?;
+                let Value::Array(a) = list else { return Err("round question: `items` is no list".into()) };
+                let mut items = Vec::with_capacity(a.len());
+                for x in a {
+                    let Value::Object(o) = x else { return Err("round question: a catch-up item is no object".into()) };
+                    let author = match o.get("author") {
+                        None | Some(Value::Null) => None,
+                        Some(Value::String(t)) => Some(t.clone()),
+                        _ => return Err("round question: a catch-up author is no text".into()),
+                    };
+                    let audience = match o.get("audience") {
+                        None | Some(Value::Null) => 0,
+                        Some(Value::Number(n)) => n.as_u64().ok_or("round question: a catch-up audience is no count")? as usize,
+                        _ => return Err("round question: a catch-up audience is no count".into()),
+                    };
+                    let deleted = matches!(o.get("deleted"), Some(Value::Bool(true)));
+                    items.push(CatchUpItem { author, audience, deleted });
+                }
+                RoundQuery::CatchUp { items, mine: m.strings("mine")? }
+            }
             "keepGroup" => RoundQuery::KeepGroup { known: m.bool("known")?, ended: m.bool("ended")?, member: m.bool("member")? },
             other => return Err(format!("round question: unknown variant `{other}`")),
         };
@@ -141,6 +178,18 @@ pub fn keep_group(known: bool, ended: bool, member: bool) -> bool {
     known && !ended && member
 }
 
+/// 5192: the items a member owes a newcomer — no audience (the whole group,
+/// 11.13), not deleted, and its own (an author of this member's account).
+pub fn catch_up(items: &[CatchUpItem], mine: &[String]) -> Vec<usize> {
+    let mine: HashSet<&str> = mine.iter().map(String::as_str).collect();
+    items
+        .iter()
+        .enumerate()
+        .filter(|(_, it)| !it.deleted && it.audience == 0 && it.author.as_deref().is_some_and(|a| !a.is_empty() && mine.contains(a)))
+        .map(|(i, _)| i)
+        .collect()
+}
+
 pub fn query(_cx: &Context, q: RoundQuery) -> Result<Value, CoreError> {
     Ok(match q {
         RoundQuery::InRound { ids, round, mine } => json!(in_round(&ids, &round, &mine)),
@@ -148,5 +197,6 @@ pub fn query(_cx: &Context, q: RoundQuery) -> Result<Value, CoreError> {
         RoundQuery::TaskDone { status, members } => json!(task_done(status.as_deref(), &members)),
         RoundQuery::AlltagShown { grouped, stage, attending, view_only } => json!(alltag_shown(grouped, stage.as_deref(), attending, view_only)),
         RoundQuery::KeepGroup { known, ended, member } => json!(keep_group(known, ended, member)),
+        RoundQuery::CatchUp { items, mine } => json!(catch_up(&items, &mine)),
     })
 }

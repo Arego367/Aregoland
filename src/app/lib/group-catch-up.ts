@@ -55,6 +55,7 @@ import { announceBringList, loadBringLists } from "@/app/lib/bring-list";
 import { announceFoodOffer, loadFoodOffers } from "@/app/lib/food-offers";
 import { announceTimetablePlan, loadTimetablePlans } from "@/app/lib/group-timetable";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 
 /** The window event `App.tsx` turns into the `catch_up` group event. */
 export const GROUP_CATCH_UP_ASK_EVENT = "aregoland-group-catch-up-ask";
@@ -79,16 +80,22 @@ export interface CatchUpItem {
 
 /**
  * The items one member owes a newcomer: made for the whole group (no audience,
- * card 11.13), not deleted, and made by this member (`mine(author)`). Pure —
- * the test-mode scenario `family.group-catch-up` asks it with made-up items.
+ * card 11.13), not deleted, and made by this member (`mine(author)`). The rule
+ * is the core's (card 11, part `round`, `catchUp`, start module); the web
+ * answers which authors are this member's account. The test-mode scenario
+ * `family.group-catch-up` asks it with made-up items.
  */
 export function pickCatchUp<T extends CatchUpItem>(items: readonly T[], authorOf: (item: T) => string | undefined, mine: (author: string) => boolean): T[] {
-  return items.filter((it) => {
-    if (it.deleted) return false;
-    if (Array.isArray(it.audience) && it.audience.length > 0) return false;
-    const author = authorOf(it);
-    return !!author && mine(author);
+  const authors = items.map((it) => { const a = authorOf(it); return typeof a === "string" && a ? a : null; });
+  const own = [...new Set(authors.filter((a): a is string => a !== null && mine(a)))];
+  const picked = queryCard<number[]>(CoreCard.Circle, {
+    round: {
+      q: "catchUp",
+      items: items.map((it, i) => ({ author: authors[i], audience: Array.isArray(it.audience) ? it.audience.length : null, deleted: it.deleted === true })),
+      mine: own,
+    },
   });
+  return picked.map((i) => items[i]);
 }
 
 /** How many items of each area went to the asker. */
