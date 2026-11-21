@@ -36,7 +36,7 @@ function group(reads) {
   let i = 0;
   return { media: async () => reads[Math.min(i++, reads.length - 1)] };
 }
-const state = 'richtung=sendrecv spur=live,stumm ohne Frame-Schicht';
+const state = 'stumm q0 ohneFS sr';
 
 {
   const m = await groupMediaCheck(group([

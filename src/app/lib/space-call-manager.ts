@@ -439,26 +439,38 @@ export class SpaceCallManager {
   }
 
   /**
-   * 5204: why audio to this participant may stand — the audio line's direction,
-   * its sender's track (enabled, muted, ended), the frame layer of the pair.
-   * Content-free and short; the test mode puts it beside „sendet nichts" so a
-   * red names the sending side's state (the iPhone as callee sent nothing to
-   * the Android caller, and its own log could not be read). null without a line.
+   * 5204: why audio to this participant may stand — short, the telling part
+   * first, as only ~15 characters of it survive the cut of the caller's red:
+   * the microphone track (`stumm` muted — iOS took it —, `laut` delivering,
+   * `aus` disabled, `ende` ended, `keine` no track), the seconds of audio the
+   * microphone gave (`q<s>`, media-source totalSamplesDuration; none read: `q?`),
+   * the frame layer (`v<n>` encrypt workers, `ohneFS` without it) and the audio
+   * line's direction (`sr` sendrecv, `so`, `ro`, `in`). E.g. „laut q12 v1 sr":
+   * the microphone gives sound and nothing leaves — the frame layer drops it.
+   * Content-free. null without a line.
    */
-  peerAudioSendState(deviceId: string): string | null {
+  async peerAudioSendState(deviceId: string): Promise<string | null> {
     const peer = this.meshPeers.get(deviceId);
     if (!peer) return null;
-    const parts: string[] = [];
+    const dirs: Record<string, string> = { sendrecv: 'sr', sendonly: 'so', recvonly: 'ro', inactive: 'in', stopped: 'st' };
+    const lines: string[] = [];
     for (const t of peer.pc.getTransceivers()) {
       const kind = t.sender.track?.kind ?? t.receiver.track?.kind;
       if (kind !== 'audio') continue;
       const s = t.sender.track;
-      const track = s ? `${s.readyState}${s.enabled ? '' : ',aus'}${s.muted ? ',stumm' : ''}` : 'keine';
-      parts.push(`richtung=${t.currentDirection ?? t.direction} spur=${track}`);
+      const track = !s ? 'keine' : s.readyState !== 'live' ? 'ende' : !s.enabled ? 'aus' : s.muted ? 'stumm' : 'laut';
+      lines.push(`${track}|${dirs[t.currentDirection ?? t.direction] ?? '?'}`);
     }
-    if (!parts.length) parts.push('keine Audio-Zeile');
-    parts.push(peer.plainFrames ? 'ohne Frame-Schicht' : `verschlüsselt=${peer.encryptWorkers.length}`);
-    return parts.join(' ');
+    let samples: number | null = null;
+    try {
+      (await peer.pc.getStats()).forEach((r: { type?: string; kind?: string; totalSamplesDuration?: number }) => {
+        if (r.type === 'media-source' && r.kind === 'audio' && typeof r.totalSamplesDuration === 'number') samples = (samples ?? 0) + r.totalSamplesDuration;
+      });
+    } catch { /* no stats */ }
+    const q = samples === null ? 'q?' : `q${Math.round(samples)}`;
+    const frames = peer.plainFrames ? 'ohneFS' : `v${peer.encryptWorkers.length}`;
+    if (!lines.length) return `keine Audio-Zeile ${q} ${frames}`;
+    return lines.map((l) => { const [track, dir] = l.split('|'); return `${track} ${q} ${frames} ${dir}`; }).join(', ');
   }
 
   getParticipants(): SpaceCallParticipant[] {
