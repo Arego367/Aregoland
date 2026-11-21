@@ -1,4 +1,5 @@
-import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { CoreCard, actCard, queryCard } from "@/app/lib/core/app-core";
 
 // ── Gossip Protocol für Space-Nachrichten und Settings-Sync ──
 
@@ -7,25 +8,14 @@ export const BACKFILL_MAX = 50;
 export const BACKFILL_DELAY_MIN = 100;
 export const BACKFILL_DELAY_MAX = 500;
 
-// ── Rollen-Hierarchie ──
-// founder > admin > member/custom-roles > guest. Reguläre Mitglieder und
-// Custom-Rollen (SpaceSyncPayload.customRoles) liegen über 'guest' und unter
-// 'admin'. Nicht gelistete Rollen (= Custom-Rollen) erben DEFAULT_ROLE_PRIORITY,
-// also denselben Rang wie 'member'.
-
-export const ROLE_PRIORITY: Record<string, number> = {
-  founder: 4,
-  admin: 3,
-  member: 2,
-  guest: 1,
-};
-
-/** Rang für nicht gelistete Rollen (Custom-Rollen) — gleich 'member'. */
-export const DEFAULT_ROLE_PRIORITY = 2;
-
-export function rolePriority(role: string): number {
-  return ROLE_PRIORITY[role] ?? DEFAULT_ROLE_PRIORITY;
-}
+// ── House versions (4929b: the rules are the core's) ──
+//
+// The version order of a house — the conflict rule (version > role > time),
+// what an incoming meta may carry, what an accepted sync stores, and the store
+// of versions with its repair on load — lives in card App's part `gossip`
+// (`core/src/cards/app/gossip.rs`, card 0 0.134.8). Every meta crosses as its
+// `JSON.stringify` text: a text cut by `slice` may end in half a surrogate
+// pair, and the core keeps it as it is.
 
 // ── SpaceVersionMeta ──
 
@@ -36,21 +26,36 @@ export interface SpaceVersionMeta {
   lastChangedAt: string;
 }
 
+function gossipAsk(q: string, a: unknown): unknown {
+  return queryCard(CoreCard.App, { gossip: { q, a: JSON.stringify(a) } });
+}
+
+function gossipDo(op: string, a: unknown): unknown {
+  return actCard(CoreCard.App, { gossip: { op, a: JSON.stringify(a) } });
+}
+
+/** A meta answer: the value's text, or `null` for undefined. */
+function metaOf<T>(text: unknown): T {
+  return (typeof text === "string" ? JSON.parse(text) : undefined) as T;
+}
+
+/** The core says RangeError where `toISOString` threw it on the web. */
+function timeChecked<T>(run: () => T): T {
+  try {
+    return run();
+  } catch (err) {
+    if (err instanceof Error && err.message.includes("RangeError: Invalid time value")) throw new RangeError("Invalid time value");
+    throw err;
+  }
+}
+
 // ── Konfliktauflösung ──
 
 export function resolveConflict(
   local: SpaceVersionMeta,
   incoming: SpaceVersionMeta,
 ): "accept" | "reject" {
-  if (incoming.version > local.version) return "accept";
-  if (incoming.version < local.version) return "reject";
-  // Gleiche Version — höhere Rolle gewinnt
-  const localPrio = rolePriority(local.lastChangedRole);
-  const incomingPrio = rolePriority(incoming.lastChangedRole);
-  if (incomingPrio > localPrio) return "accept";
-  if (incomingPrio < localPrio) return "reject";
-  // Gleiche Rolle — neuerer Timestamp gewinnt
-  return incoming.lastChangedAt > local.lastChangedAt ? "accept" : "reject";
+  return gossipAsk("resolve", { l: local, i: incoming }) as "accept" | "reject";
 }
 
 // ── SeenSet — Deduplizierung von Nachrichten ──
@@ -99,76 +104,36 @@ export class SeenSet {
 
 // ── SpaceVersionStore — Versionierung pro Space ──
 
-const VERSION_KEY = localKey("aregoland_space_versions", {
+/** The store of versions; read and written by the core (`gossip.rs`). */
+export const SPACE_VERSIONS_KEY = localKey("aregoland_space_versions", {
   stays: "transport",
   why: "Versions-Stand je Haus für die Reihenfolge des Haus-Abgleichs.",
 });
 
 /**
- * 2945 (2943c): a counter no honest house reaches. Each local change adds one,
- * an accepted sync at most `MAX_PRIVILEGED_VERSION_JUMP`; a million changes is
- * far beyond any real house. A larger stored value is a leftover from before
- * the receive bound (one member's `version: 1e9` kept as it came) — with it
- * every honest sync stayed "stale" on this device for good.
+ * 2945 (2943c): a counter no honest house reaches — the core drops a larger
+ * stored one on every read (`MAX_PLAUSIBLE_STORED_VERSION` in `gossip.rs`;
+ * this copy is for the tests that name it).
  */
 export const MAX_PLAUSIBLE_STORED_VERSION = 1_000_000;
 
-function plausibleStoredMeta(meta: unknown): boolean {
-  const v = (meta as { version?: unknown } | null)?.version;
-  return typeof v === "number" && Number.isSafeInteger(v) && v >= 0 && v <= MAX_PLAUSIBLE_STORED_VERSION;
-}
-
-function loadVersions(): Record<string, SpaceVersionMeta> {
-  let all: Record<string, SpaceVersionMeta>;
-  try {
-    const parsed = JSON.parse(readLocal(VERSION_KEY) ?? "{}"); // 2943: through the shelf door
-    all = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
-  // Repair on load: a poisoned or broken entry is dropped, so the house starts
-  // from 0 again and the next sync of any member is accepted (and bounded).
-  let repaired = false;
-  for (const id of Object.keys(all)) {
-    if (!plausibleStoredMeta(all[id])) { delete all[id]; repaired = true; }
-  }
-  if (repaired) saveVersions(all);
-  return all;
-}
-
-function saveVersions(v: Record<string, SpaceVersionMeta>): void {
-  writeLocal(VERSION_KEY, JSON.stringify(v));
-}
-
 export const SpaceVersionStore = {
   get(spaceId: string): SpaceVersionMeta {
-    const all = loadVersions();
-    return all[spaceId] ?? { version: 0, lastChangedBy: "", lastChangedRole: "member", lastChangedAt: "" };
+    // No meta: the id names a function of `Object.prototype` (`constructor`,
+    // …) — what the object literal's lookup found there.
+    return metaOf<SpaceVersionMeta | undefined>(gossipDo("versionGet", { s: spaceId })) ?? ({} as Record<string, SpaceVersionMeta>)[spaceId];
   },
 
   increment(spaceId: string, changerDeviceId: string, changerRole: string): SpaceVersionMeta {
-    const all = loadVersions();
-    const current = all[spaceId] ?? { version: 0, lastChangedBy: "", lastChangedRole: "member", lastChangedAt: "" };
-    const updated: SpaceVersionMeta = {
-      version: current.version + 1,
-      lastChangedBy: changerDeviceId,
-      lastChangedRole: changerRole,
-      lastChangedAt: new Date().toISOString(),
-    };
-    all[spaceId] = updated;
-    saveVersions(all);
-    return updated;
+    return metaOf<SpaceVersionMeta>(timeChecked(() => gossipDo("versionIncrement", { s: spaceId, by: changerDeviceId, role: changerRole })));
   },
 
   set(spaceId: string, meta: SpaceVersionMeta): void {
-    const all = loadVersions();
-    all[spaceId] = meta;
-    saveVersions(all);
+    gossipDo("versionSet", { s: spaceId, m: meta });
   },
 
   shouldAccept(spaceId: string, incoming: SpaceVersionMeta): boolean {
-    const local = this.get(spaceId);
-    return resolveConflict(local, incoming) === "accept";
+    return gossipDo("versionAccept", { s: spaceId, i: incoming }) as boolean;
   },
 };
 
@@ -176,58 +141,34 @@ export const SpaceVersionStore = {
 //
 // `versionMeta` is written by the sender. Stored as it came, one member could
 // send `version: 1e15`: every receiver kept it, every later honest sync was
-// "stale" and rejected, and the poisoned devices passed the number on in their
-// own payloads. An equal version with `lastChangedRole: 'founder'` won the
-// tie-break as well. Three rules close that:
-//   1. The meta must be well-formed (non-negative safe integer, strings).
-//   2. What gets STORED never jumps further than `local + bound` — a far-ahead
-//      honest device still converges (each sync moves the counter on), a
-//      forged number moves it by the bound at most. Non-privileged senders
-//      move it by one per sync, privileged ones (founder/admin/own devices)
-//      by `MAX_PRIVILEGED_VERSION_JUMP`.
-//   3. `lastChangedRole`/`lastChangedBy` come from the authenticated sender and
-//      the LOCAL roster, never from the wire; `lastChangedAt` is capped at now.
+// "stale" and rejected. The core closes that (`gossip.rs`): the meta must be
+// well-formed, what gets STORED never jumps further than `local + bound`
+// (privileged senders `MAX_PRIVILEGED_VERSION_JUMP`, others one), and by/role
+// come from the authenticated sender and the LOCAL roster, the time capped at
+// now.
 
-/** Largest counter step a founder/admin/own-device sync may store at once. */
+/** Largest counter step a founder/admin/own-device sync may store at once (copy for the tests). */
 export const MAX_PRIVILEGED_VERSION_JUMP = 64;
-/** Largest counter step any other member's sync may store at once. */
-export const MAX_MEMBER_VERSION_JUMP = 1;
 
 /** `null` = malformed (treat as stale); otherwise the meta with checked types. */
 export function sanitizeIncomingVersionMeta(raw: unknown): SpaceVersionMeta | null {
-  if (!raw || typeof raw !== "object") return null;
-  const o = raw as Record<string, unknown>;
-  const version = o.version;
-  if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 0) return null;
-  return {
-    version,
-    lastChangedBy: typeof o.lastChangedBy === "string" ? o.lastChangedBy.slice(0, 200) : "",
-    lastChangedRole: typeof o.lastChangedRole === "string" ? o.lastChangedRole.slice(0, 100) : "member",
-    lastChangedAt: typeof o.lastChangedAt === "string" ? o.lastChangedAt.slice(0, 40) : "",
-  };
+  return metaOf<SpaceVersionMeta | undefined>(gossipAsk("sanitize", { raw })) ?? null;
 }
 
 /**
- * The meta to STORE after an accepted sync (see rule 2/3 above). The
- * acceptance decision itself uses the sanitized incoming meta; only what lands
- * in the store is bounded.
+ * The meta to STORE after an accepted sync. The acceptance decision itself
+ * uses the sanitized incoming meta; only what lands in the store is bounded.
  */
 export function boundedVersionMeta(
   local: SpaceVersionMeta,
   incoming: SpaceVersionMeta,
   sender: { deviceId: string; role: string; privileged: boolean },
-  nowMs: number = Date.now(),
+  nowMs?: number,
 ): SpaceVersionMeta {
-  const jump = sender.privileged ? MAX_PRIVILEGED_VERSION_JUMP : MAX_MEMBER_VERSION_JUMP;
-  const version = Math.max(local.version, Math.min(incoming.version, local.version + jump));
-  const nowIso = new Date(nowMs).toISOString();
-  const at = incoming.lastChangedAt && incoming.lastChangedAt <= nowIso ? incoming.lastChangedAt : nowIso;
-  return {
-    version,
-    lastChangedBy: sender.deviceId,
-    lastChangedRole: sender.role || "guest",
-    lastChangedAt: at,
-  };
+  // An omitted time is the core's clock; one JSON cannot write (NaN,
+  // ±Infinity) goes as its text, which the core reads as that number.
+  const now = nowMs === undefined || Number.isFinite(nowMs) ? nowMs : String(nowMs);
+  return metaOf<SpaceVersionMeta>(timeChecked(() => gossipAsk("bounded", { l: local, i: incoming, s: sender, now })));
 }
 
 // ── Gossip Message Types für Status & Buchung ──

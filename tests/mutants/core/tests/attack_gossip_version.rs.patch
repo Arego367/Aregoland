@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/app/gossip.rs b/core/src/cards/app/gossip.rs
+--- a/core/src/cards/app/gossip.rs
++++ b/core/src/cards/app/gossip.rs
+@@ -295,7 +295,7 @@
+ }
+ 
+ fn plausible(meta: &Jv) -> bool {
+-    is_safe_int(meta.get("version")).is_some_and(|v| (0.0..=MAX_PLAUSIBLE_STORED_VERSION).contains(&v))
++    is_safe_int(meta.get("version")).is_some_and(|v| v >= 0.0 /* mutant 4929b: any stored counter counts */)
+ }
+ 
+ fn save(cx: &Context, all: &JsObject<Jv>) {
