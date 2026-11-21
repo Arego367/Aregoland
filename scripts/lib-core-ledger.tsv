@@ -144,7 +144,7 @@ src/app/lib/list-shape.ts	VIEW	0	screens: remembered row count for the grey plac
 src/app/lib/listen-latch.ts	GLUE	0	platform: startup latch/timers
 src/app/lib/livekit-manager.ts	GLUE	0	platform: LiveKit/WebRTC
 src/app/lib/load-times.ts	GLUE	0	platform: performance.now + paint entries timing into the speed probe, no app rule
-src/app/lib/local-store.ts	MIXED	50	to move: key reach registry (what travels), quota shelf retry
+src/app/lib/local-store.ts	GLUE	0	platform: the browser's storage door BELOW the core — the core's own store calls (app-core storeDoor get/put/remove) run through readLocal/placeLocal/dropLocal, so it cannot ask the core (a call back from inside a core call is re-entrant); the shelf of refused writes, its failure marks and the IndexedDB copy are the browser's localStorage quota bridge (native shells have their own store); the reach declarations are the source the core's doors list is generated from (4928j)
 src/app/lib/local-zone.ts	GLUE	0	platform: zone table for core
 src/app/lib/md5.ts	GLUE	0	platform: hash
 src/app/lib/media-at-rest.ts	GLUE	0	platform: WebCrypto seal/open
