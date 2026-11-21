@@ -277,6 +277,7 @@ import { loadDaysConfig, saveDaysConfig } from '@/app/lib/days-config';
 import { computeRollingDates, computeRollingDatesBefore, toDateStr } from '@/app/lib/calendar-grid';
 import { DatePickerSheet, PICKER_WEEK_ROWS } from '@/app/components/DateTimePickers';
 import { createRoot } from 'react-dom/client';
+import { AdaptiveSheet, CenteredDialog, DialogTitle } from '@/app/components/ui/AppDialog';
 import type { ModuleGearId } from '@/app/components/AppHeader';
 import { Smile } from 'lucide-react';
 import AppMenu, { AppMenuDotsButton } from '@/app/components/AppMenu';
@@ -6646,6 +6647,101 @@ const selectTouch = scenarioOf({
 });
 
 /**
+ * 5137 (0.1, 0.1.8): a centred sheet stands where it is drawn. Renders the real
+ * `AdaptiveSheet` (with a scrolling list of rows, like Kreis „Neue Gruppe")
+ * and the real `CenteredDialog` in this device's engine, on the stacked layer,
+ * and measures them once the open animation is over: no `translate`/`transform`
+ * stays on the surface (a static translate made WebKit report every row of the
+ * list as a box several rows tall, 5112), the card stands in the middle of the
+ * visible area — from `sm:` for the sheet, below it at the bottom edge — and
+ * the centre of every visible row hits that row and no other. Pure: nothing of
+ * the person's is read or written; both surfaces are closed again.
+ */
+const dialogCentre = scenarioOf({
+  id: 'connection.dialog-centre',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    const MARK = 'testlauf-dialog-centre';
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const px = (name: string) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0;
+    const surface = () => {
+      const el = document.querySelector(`.${MARK}`);
+      if (!el) throw new Error('die Fläche ist nicht gezeichnet');
+      return el as HTMLElement;
+    };
+    const rows = Array.from({ length: 12 }, (_, i) => `Zeile ${i + 1}`);
+    const draw = async (kind: 'sheet' | 'card') => {
+      const list = createElement('ul', { key: 'list', className: 'flex-1 overflow-y-auto divide-y divide-line', 'data-centre': 'list' },
+        ...rows.map((label) => createElement('li', { key: label },
+          createElement('button', { type: 'button', 'data-centre': 'row', className: 'w-full min-h-[44px] px-4 py-3 text-start' }, label))));
+      const head = createElement(DialogTitle, { key: 'head', className: 'px-4 py-3 text-base font-bold' }, 'Testlauf');
+      const props = { open: true, onClose: () => {}, layer: 'stacked' as const, padding: 'none' as const, ariaLabel: 'Testlauf' };
+      flushSync(() => root.render(kind === 'sheet'
+        ? createElement(AdaptiveSheet, { ...props, size: 'lg', className: `${MARK} flex flex-col overflow-hidden`, children: [head, list] })
+        : createElement(CenteredDialog, { ...props, className: MARK, children: [head, createElement('p', { key: 'p', className: 'px-4 pb-4' }, 'Mitte')] })));
+      // Open animations run 200–300 ms; measured before, the surface is still moving.
+      await new Promise((r) => setTimeout(r, 600));
+    };
+    const still = (el: HTMLElement) => {
+      const cs = getComputedStyle(el);
+      for (const [prop, v] of [['translate', cs.translate], ['transform', cs.transform], ['scale', cs.scale]] as const) {
+        if (v && v !== 'none') throw new Error(`nach dem Öffnen steht noch ${prop}: ${v}`);
+      }
+    };
+    const centred = (el: HTMLElement) => {
+      const r = el.getBoundingClientRect();
+      const top = px('--banner-row-bottom');
+      const bottom = window.innerHeight - px('--kb-inset');
+      const dx = r.left + r.width / 2 - window.innerWidth / 2;
+      const dy = r.top + r.height / 2 - (top + bottom) / 2;
+      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) throw new Error(`die Mitte liegt ${Math.round(dx)}/${Math.round(dy)} px daneben (${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}×${Math.round(r.height)})`);
+      if (r.left < -1 || r.right > window.innerWidth + 1) throw new Error('die Fläche ragt seitlich aus dem Fenster');
+    };
+    try {
+      await ctx.step('sheet', async () => {
+        await draw('sheet');
+        const el = surface();
+        still(el);
+        if (window.matchMedia('(min-width: 640px)').matches) centred(el);
+        else {
+          const r = el.getBoundingClientRect();
+          const bottom = window.innerHeight - px('--kb-inset');
+          if (Math.abs(r.bottom - bottom) > 2) throw new Error(`das Blatt endet bei ${Math.round(r.bottom)} statt am unteren Rand ${Math.round(bottom)}`);
+        }
+      });
+      await ctx.step('card', async () => {
+        await draw('card');
+        const el = surface();
+        still(el);
+        centred(el);
+      });
+      await ctx.step('rows', async () => {
+        await draw('sheet');
+        const list = surface().querySelector('[data-centre="list"]');
+        if (!list) throw new Error('keine Liste im Blatt');
+        const box = list.getBoundingClientRect();
+        let hit = 0;
+        for (const b of list.querySelectorAll<HTMLElement>('[data-centre="row"]')) {
+          const r = b.getBoundingClientRect();
+          if (r.height > 120) throw new Error(`„${b.textContent}" ist ${Math.round(r.height)} px hoch`);
+          if (r.top < box.top || r.bottom > box.bottom) continue; // scrolled out of the list
+          const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          const got = at?.closest('[data-centre="row"]');
+          if (got !== b) throw new Error(`die Mitte von „${b.textContent}" trifft ${got ? `„${got.textContent}"` : (at?.tagName ?? 'nichts')}`);
+          hit++;
+        }
+        if (!hit) throw new Error('keine Zeile sichtbar');
+      });
+    } finally {
+      root.unmount();
+      host.remove();
+    }
+  },
+});
+
+/**
  * 3642cd: the app model runs in the shared core (0.134) — on this device's
  * engine, not only in the gate's browser. The start module stands, the cards
  * module comes after the first paint (0.134.5); the age gate answers from the
@@ -9771,6 +9867,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   accentPainted,
   buttonNames,
   selectTouch,
+  dialogCentre,
   updateReady,
   notifTexts,
   sealCert,

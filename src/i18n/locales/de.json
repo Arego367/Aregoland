@@ -9588,6 +9588,14 @@
             "mouse": "Mausdruck öffnet das Feld"
           }
         },
+        "dialog-centre": {
+          "title": "Blätter stehen, wo sie gezeichnet sind",
+          "steps": {
+            "sheet": "Blatt ohne Verschiebung in der Mitte",
+            "card": "Dialog ohne Verschiebung in der Mitte",
+            "rows": "Mitte jeder Zeile trifft diese Zeile"
+          }
+        },
         "line-proof": {
           "title": "Nachweis an die Leitung gebunden",
           "steps": {
