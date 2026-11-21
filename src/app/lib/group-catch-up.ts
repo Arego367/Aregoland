@@ -47,7 +47,7 @@
  * there (Aras 5117m), as in other messengers.
  *
  * Covered areas: Pinnwand, polls, „Wer bringt was", Essen, timetable (part
- * 5192b). Moments, appointments and lists follow in their own parts.
+ * 5192b), moments (5192c). Appointments and lists follow in their own parts.
  */
 import { announcePinboardEntry, loadPinboardEntries } from "@/app/lib/pinboard";
 import { announcePoll, loadPolls } from "@/app/lib/poll";
@@ -56,6 +56,9 @@ import { announceFoodOffer, loadFoodOffers } from "@/app/lib/food-offers";
 import { announceTimetablePlan, loadTimetablePlans } from "@/app/lib/group-timetable";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { queryCard, CoreCard } from "@/app/lib/core/app-core";
+import { addMomentRecipient, loadMoments, type Moment } from "@/app/lib/moments";
+import { loadGroupMembers } from "@/app/lib/menschen-group-members";
+import { NO_NAME } from "@/app/lib/shareable-name";
 
 /** The window event `App.tsx` turns into the `catch_up` group event. */
 export const GROUP_CATCH_UP_ASK_EVENT = "aregoland-group-catch-up-ask";
@@ -105,6 +108,7 @@ export interface CatchUpSent {
   bring: number;
   food: number;
   timetable: number;
+  moments: number;
 }
 
 /**
@@ -127,5 +131,39 @@ export function answerGroupCatchUp(groupId: string, askerDeviceId: string, me: s
   for (const l of bring) announceBringList(l, to);
   for (const o of food) announceFoodOffer(o, to);
   for (const t of timetable) announceTimetablePlan(t, to);
-  return { pinboard: pinboard.length, polls: polls.length, bring: bring.length, food: food.length, timetable: timetable.length };
+  return { pinboard: pinboard.length, polls: polls.length, bring: bring.length, food: food.length, timetable: timetable.length, moments: answerMoments(groupId, askerDeviceId, me, mine) };
+}
+
+/**
+ * 5192c: my moments of this group that went to the whole group. A moment
+ * carries no audience mark — whom it reaches is its `recipients` (people):
+ * it is the whole group's when every other member (the asker and my own
+ * people aside) stands among them; one member missing makes it an assigned
+ * moment, and it does not go. The newcomer is added to the recipients first
+ * (`addMomentRecipient`) — the receiving door takes a moment only when it
+ * names the receiver — then the moment goes through its own send path
+ * (media inlined there, receipts, pending queue) to the asking device only.
+ * Only the warm feed: a moment already in the cold archive (11.39) stays
+ * with those who had it.
+ */
+function answerMoments(groupId: string, askerDeviceId: string, me: string, mine: (author: string) => boolean): number {
+  const members = loadGroupMembers(groupId);
+  const same = (a: string, b: string) => a === b || isSenderAccountProven(a, b) || isSenderAccountProven(b, a);
+  const asker = members.find((m) => same(m.deviceId, askerDeviceId));
+  const others = members.filter((m) => !mine(m.deviceId) && m !== asker);
+  const ofGroup = loadMoments().filter((m) => m.groupId === groupId && !m.family);
+  const missing = (m: Moment) => others.filter((o) => !(m.recipients ?? []).some((r) => same(o.deviceId, r.deviceId))).length;
+  const items = ofGroup.map((m) => ({ m, audience: missing(m) > 0 ? ["assigned"] : null, deleted: !!m.removedBy }));
+  const picked = pickCatchUp(items, (i) => i.m.authorDeviceId, mine);
+  if (typeof window === "undefined") return 0;
+  let n = 0;
+  for (const { m } of picked) {
+    const moment = addMomentRecipient(m.id, { deviceId: askerDeviceId, name: asker?.displayName ?? NO_NAME });
+    if (!moment) continue;
+    try {
+      window.dispatchEvent(new CustomEvent("aregoland-send-moment", { detail: { moment, recipientDeviceIds: [askerDeviceId] } }));
+      n++;
+    } catch { /* noop */ }
+  }
+  return n;
 }

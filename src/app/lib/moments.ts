@@ -1143,6 +1143,25 @@ export function setOwnMomentHeart(
 }
 
 /**
+ * 5192 (card 11.69): a member who joined later is added to one of MY moments
+ * that went to the whole group, so it may reach that member (the door takes a
+ * moment only when it names the receiver). Already there: the moment as it
+ * stands. The changed entry goes to my own devices as every own change does.
+ * `null`: the moment is gone here, or the store took nothing.
+ */
+export function addMomentRecipient(momentId: string, recipient: { deviceId: string; name: ShareableName }): Moment | null {
+  const d = feedAct<{ blocked: string } | { done: string; moment: string; drain: boolean }>({
+    op: "addRecipient", id: jsonOrNull(momentId), recipient: jsonOrNull(recipient),
+  });
+  if ("blocked" in d) return null;
+  written({ ok: true, drain: d.drain });
+  notify();
+  const moment = JSON.parse(d.moment) as Moment;
+  mirrorMoment(moment, false);
+  return moment;
+}
+
+/**
  * An own heart or comment the core placed (`mutateMoment` there): the event,
  * and the entry to my own devices WITHOUT media bytes — see {@link mutateMoment}.
  */

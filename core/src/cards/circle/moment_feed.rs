@@ -152,6 +152,11 @@ pub enum FeedAction {
     TakeArchived { leaving: Option<String> },
     /// `tombstoneMoment(id, author)`.
     Tombstone { id: Option<String>, author: Option<String> },
+    /// 5192 (card 11.69): a member who joined later is added to one of MY
+    /// moments that went to the whole group — `recipient` `{deviceId, name}`.
+    /// Already there: the moment as it stands; else appended, `updatedAt` now
+    /// (so my own devices take the new list).
+    AddRecipient { id: Option<String>, recipient: Option<String> },
 }
 
 impl FeedQuery {
@@ -213,6 +218,7 @@ impl FeedAction {
             "revet" => FeedAction::Revet { answers: m.value("answers") },
             "takeArchived" => FeedAction::TakeArchived { leaving: m.opt_string("leaving")? },
             "tombstone" => FeedAction::Tombstone { id: m.opt_string("id")?, author: m.opt_string("author")? },
+            "addRecipient" => FeedAction::AddRecipient { id: m.opt_string("id")?, recipient: m.opt_string("recipient")? },
             other => match receipt::ReceiptAction::parse(other, &mut m)? {
                 Some(r) => FeedAction::Receipt(r),
                 None => match sync::SyncAction::parse(other, &mut m)? {
@@ -803,6 +809,31 @@ fn heart(cx: &Context, id: Option<Jv>, me: Option<Jv>, on: Option<Jv>) -> Result
         o.set("_t", Some(s("moment_react"))).set("momentId", id.clone()).set("deviceId", device).set("name", name).set("on", on.clone()).set("at", Some(at.clone()));
         o.done()
     }))
+}
+
+/// 5192: add a later member to one of my whole-group moments.
+fn add_recipient(cx: &Context, id: Option<Jv>, recipient: Option<Jv>) -> Result<Value, CoreError> {
+    let device = jsx::get(recipient.as_ref(), "deviceId").cloned();
+    if !matches!(device, Some(Jv::Str(ref d)) if !d.is_empty()) {
+        return Ok(json!({ "blocked": "malformed" }));
+    }
+    let mut r = Lit::new();
+    r.set("deviceId", device.clone()).set("name", jsx::get(recipient.as_ref(), "name").cloned());
+    let r = r.done();
+    let at = iso_now(cx);
+    let res = mutate(cx, id.as_ref(), |m| {
+        let list: Vec<Jv> = match m.get("recipients") {
+            Some(Jv::Arr(a)) => a.clone(),
+            _ => Vec::new(),
+        };
+        if list.iter().any(|x| jsx::same(x.get("deviceId"), device.as_ref())) {
+            return Ok(m.clone());
+        }
+        let mut next = list;
+        next.push(r.clone());
+        Ok(with(m, &[("recipients", Some(Jv::Arr(next))), ("updatedAt", Some(at.clone()))]))
+    })?;
+    Ok(mutated(res, || Jv::Null))
 }
 
 /// `{...m, k: v}` where `v` may be `undefined`.
@@ -1690,6 +1721,7 @@ pub fn act(cx: &Context, a: FeedAction) -> Result<Value, CoreError> {
             Some(left) => json!({ "moved": true, "over": left > MOMENTS_CAP }),
             None => json!({ "moved": false }),
         },
+        FeedAction::AddRecipient { id, recipient } => add_recipient(cx, val(&id)?, val(&recipient)?)?,
         FeedAction::Tombstone { id, author } => {
             tombstone(cx, val(&id)?, val(&author)?);
             Value::Null
