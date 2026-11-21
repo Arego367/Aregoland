@@ -213,6 +213,9 @@ pub enum Query {
     /// 4928g, a value pot's `readState`: the stamp its row travels with, or
     /// `null` for no row (no value and no stamp). `empty`: the value is null.
     ValueRow { key: String, empty: bool },
+    /// 4928h, `syncBackfillOnce`: how many of the pot's `len` entries a
+    /// backfill announces — `slice(0, cap)`, the cap 300 when none is named.
+    BackfillTake { cap: Option<Value>, len: f64 },
 }
 
 #[derive(Debug, Clone)]
@@ -333,6 +336,13 @@ pub enum Action {
     /// last sent value is the one before; else the stamp raised to the
     /// entry's (`updatedAt`, `incTs`; empty: now) unless it is newer already.
     ValueTaken { pot: String, key: String, ok: bool, stamp_ms: f64, updated_at: String, inc_ts: f64 },
+    /// 4928h: does the pot's one-time backfill run now? Not once its marker
+    /// lies in the store — a marker only on the shelf does not count (the
+    /// run goes again: harmless, the engine dedupes by id).
+    BackfillStart { pot: String },
+    /// 4928h: the backfill ran — the marker with the time (a refused write:
+    /// it runs again next start).
+    BackfillDone { pot: String },
 }
 
 impl Query {
@@ -378,6 +388,7 @@ impl Query {
             "restoreOffer" => Query::RestoreOffer { pots: m.list("pots")? },
             "announcePlan" => Query::AnnouncePlan { pots: m.list("pots")? },
             "valueRow" => Query::ValueRow { key: m.string("key")?, empty: m.bool("empty")? },
+            "backfillTake" => Query::BackfillTake { cap: m.opt_value("cap")?, len: m.number("len")? },
             "statePlan" => Query::StatePlan { from: m.string("from")?, full: m.bool("full")?, pots: m.list("pots")? },
             "missedText" => Query::MissedText {
                 entries: m
@@ -489,6 +500,8 @@ impl Action {
                 hidden: m.list("hidden")?.into_iter().map(|v| v.as_bool().ok_or("sync: hidden holds booleans")).collect::<Result<_, _>>()?,
             },
             "valueSend" => Action::ValueSend { pot: m.string("pot")?, key: m.string("key")?, ser: m.string("ser")? },
+            "backfillStart" => Action::BackfillStart { pot: m.string("pot")? },
+            "backfillDone" => Action::BackfillDone { pot: m.string("pot")? },
             "valueWire" => Action::ValueWire { pot: m.string("pot")?, key: m.string("key")?, ser: m.string("ser")? },
             "valueTake" => Action::ValueTake {
                 pot: m.string("pot")?,
@@ -625,6 +638,7 @@ pub fn query(sync: &Sync, cx: &Context, q: Query) -> Result<Value, CoreError> {
         Query::DeltaPlan { since, pots, row_home } => delta_plan(sync, cx, &since, &pots, &row_home)?,
         Query::RestoreOffer { pots } => restore_offer(&pots)?,
         Query::AnnouncePlan { pots } => announce_plan(sync, cx, &pots)?,
+        Query::BackfillTake { cap, len } => num_value(backfill_take(cap.as_ref(), len)),
         Query::ValueRow { key, empty } => {
             let at = stamp_text(cx, &key)?;
             // A value cleared on purpose (stamp there, value gone) travels as
@@ -1089,6 +1103,14 @@ pub fn act(sync: &mut Sync, cx: &Context, a: Action) -> Result<(Value, bool), Co
         Action::Upsert { pot, id, stamp, hidden, vol, origin, resend } => (upsert(sync, cx, &pot, id.as_deref().unwrap_or(""), &stamp, hidden, vol, &origin, resend), false),
         Action::Remove { pot, ids, at, many, origin, hidden } => (remove(sync, cx, &pot, &ids, at.as_ref(), many, &origin, &hidden), false),
         Action::ValueSend { pot, key, ser } => (value_send(sync, cx, &pot, &key, ser)?, false),
+        Action::BackfillStart { pot } => {
+            let marker = crate::doors::families::AREGOLAND_SYNC_BACKFILL_.key(&pot);
+            (json!(cx.store.get_committed(&marker).ok().flatten().is_none_or(|b| b.is_empty())), false)
+        }
+        Action::BackfillDone { pot } => {
+            let _ = cx.store.put(&crate::doors::families::AREGOLAND_SYNC_BACKFILL_.key(&pot), iso(now).as_bytes());
+            (Value::Null, false)
+        }
         Action::ValueWire { pot, key, ser } => {
             stamp_key(&key)?;
             sync.last_value.insert(pot, ser);
@@ -1639,4 +1661,21 @@ fn announce_plan(sync: &Sync, cx: &Context, pots: &[Value]) -> Result<Value, Cor
         out.push(Value::Array(verdicts));
     }
     Ok(Value::Array(out))
+}
+
+// ── 4928h: the one-time backfill ────────────────────────────────────────────
+
+/// A run announces at most this many of a pot's entries.
+pub const SYNC_BACKFILL_CAP: f64 = 300.0;
+
+/// `items.slice(0, cap).length` for `len` entries (JavaScript's `slice`: a
+/// negative end counts from the back, a fraction is cut, NaN is 0).
+fn backfill_take(cap: Option<&Value>, len: f64) -> f64 {
+    let cap = match cap {
+        None | Some(Value::Null) => SYNC_BACKFILL_CAP,
+        Some(v) => crate::js::js_number(v),
+    };
+    let end = if cap.is_nan() { 0.0 } else { cap.trunc() };
+    let end = if end < 0.0 { (len + end).max(0.0) } else { end.min(len) };
+    end.max(0.0)
 }

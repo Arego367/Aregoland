@@ -1,0 +1,343 @@
+{
+  "about": "the one-time renames and clean-ups at the app's start (4928h, card 4 part `legacy`)",
+  "runs": [
+    {
+      "given": {
+        "name": "empty",
+        "store": {}
+      },
+      "name": "empty",
+      "store": {
+        "aregoland_legacy_chatbg_swept": "1"
+      }
+    },
+    {
+      "given": {
+        "name": "approved moved",
+        "store": {
+          "aregoland_verwalter_approved": "[\"g1\"]"
+        }
+      },
+      "name": "approved moved",
+      "store": {
+        "aregoland_guardian_approved": "[\"g1\"]",
+        "aregoland_legacy_chatbg_swept": "1"
+      }
+    },
+    {
+      "given": {
+        "name": "approved new lies",
+        "store": {
+          "aregoland_guardian_approved": "[\"new\"]",
+          "aregoland_verwalter_approved": "[\"old\"]"
+        }
+      },
+      "name": "approved new lies",
+      "store": {
+        "aregoland_guardian_approved": "[\"new\"]",
+        "aregoland_legacy_chatbg_swept": "1"
+      }
+    },
+    {
+      "given": {
+        "name": "approved refused",
+        "refuse": [
+          "aregoland_guardian_approved"
+        ],
+        "store": {
+          "aregoland_verwalter_approved": "[\"g1\"]"
+        }
+      },
+      "name": "approved refused",
+      "store": {
+        "aregoland_legacy_chatbg_swept": "1",
+        "aregoland_verwalter_approved": "[\"g1\"]"
+      }
+    },
+    {
+      "given": {
+        "name": "approved new only on shelf",
+        "shelve": {
+          "aregoland_guardian_approved": "[\"shelf\"]"
+        },
+        "store": {
+          "aregoland_verwalter_approved": "[\"g1\"]"
+        }
+      },
+      "name": "approved new only on shelf",
+      "store": {
+        "aregoland_legacy_chatbg_swept": "1",
+        "aregoland_verwalter_approved": "[\"g1\"]"
+      }
+    },
+    {
+      "given": {
+        "name": "approved new on shelf, room again",
+        "refuse": [],
+        "shelve": {
+          "aregoland_guardian_approved": "[\"shelf\"]"
+        },
+        "store": {
+          "aregoland_verwalter_approved": "[\"g1\"]"
+        }
+      },
+      "name": "approved new on shelf, room again",
+      "store": {
+        "aregoland_guardian_approved": "[\"g1\"]",
+        "aregoland_legacy_chatbg_swept": "1"
+      }
+    },
+    {
+      "given": {
+        "name": "approved empty text",
+        "store": {
+          "aregoland_verwalter_approved": ""
+        }
+      },
+      "name": "approved empty text",
+      "store": {
+        "aregoland_guardian_approved": "",
+        "aregoland_legacy_chatbg_swept": "1"
+      }
+    },
+    {
+      "given": {
+        "name": "identity both",
+        "store": {
+          "aregoland_identity": "{\"deviceId\":\"d1\",\"ist_kind\":true,\"displayName\":\"Kim\",\"verwalter\":[\"g1\"]}"
+        }
+      },
+      "name": "identity both",
+      "store": {
+        "aregoland_identity": "{\"deviceId\":\"d1\",\"displayName\":\"Kim\",\"is_child\":true,\"guardians\":[\"g1\"]}",
+        "aregoland_legacy_chatbg_swept": "1"
+      }
+    },
+    {
+      "given": {
+        "name": "identity is_child there",
+        "store": {
+          "aregoland_identity": "{\"is_child\":false,\"deviceId\":\"d1\",\"ist_kind\":true}"
+        }
+      },
+      "name": "identity is_child there",
+      "store": {
+        "aregoland_identity": "{\"is_child\":true,\"deviceId\":\"d1\"}",
+        "aregoland_legacy_chatbg_swept": "1"
+      }
+    },
+    {
+      "given": {
+        "name": "identity guardians there",
+        "store": {
+          "aregoland_identity": "{\"guardians\":[\"x\"],\"verwalter\":null,\"deviceId\":\"d1\"}"
+        }
+      },
+      "name": "identity guardians there",
+      "store": {
+        "aregoland_identity": "{\"guardians\":null,\"deviceId\":\"d1\"}",
+        "aregoland_legacy_chatbg_swept": "1"
+      }
+    },
+    {
+      "given": {
+        "name": "identity clean",
+        "store": {
+          "aregoland_identity": "{\"deviceId\":\"d1\",\"is_child\":true}"
+        }
+      },
+      "name": "identity clean",
+      "store": {
+        "aregoland_identity": "{\"deviceId\":\"d1\",\"is_child\":true}",
+        "aregoland_legacy_chatbg_swept": "1"
+      }
+    },
+    {
+      "given": {
+        "name": "identity unicode",
+        "store": {
+          "aregoland_identity": "{\"displayName\":\"J\\u00fcrgen \\ud83d\\ude00\",\"ist_kind\":1,\"n\":1e21,\"m\":-0,\"x\":0.1}"
+        }
+      },
+      "name": "identity unicode",
+      "store": {
+        "aregoland_identity": "{\"displayName\":\"Jürgen 😀\",\"n\":1e+21,\"m\":0,\"x\":0.1,\"is_child\":1}",
+        "aregoland_legacy_chatbg_swept": "1"
+      }
+    },
+    {
+      "given": {
+        "name": "identity numeric keys",
+        "store": {
+          "aregoland_identity": "{\"b\":1,\"2\":\"zwei\",\"1\":\"eins\",\"ist_kind\":\"ja\"}"
+        }
+      },
+      "name": "identity numeric keys",
+      "store": {
+        "aregoland_identity": "{\"1\":\"eins\",\"2\":\"zwei\",\"b\":1,\"is_child\":\"ja\"}",
+        "aregoland_legacy_chatbg_swept": "1"
+      }
+    },
+    {
+      "given": {
+        "name": "identity array",
+        "store": {
+          "aregoland_identity": "[1,2]"
+        }
+      },
+      "name": "identity array",
+      "store": {
+        "aregoland_identity": "[1,2]",
+        "aregoland_legacy_chatbg_swept": "1"
+      }
+    },
+    {
+      "given": {
+        "name": "identity number",
+        "store": {
+          "aregoland_identity": "5"
+        }
+      },
+      "name": "identity number",
+      "store": {
+        "aregoland_identity": "5",
+        "aregoland_legacy_chatbg_swept": "1"
+      }
+    },
+    {
+      "given": {
+        "name": "identity null",
+        "store": {
+          "aregoland_identity": "null"
+        }
+      },
+      "name": "identity null",
+      "store": {
+        "aregoland_identity": "null",
+        "aregoland_legacy_chatbg_swept": "1"
+      }
+    },
+    {
+      "given": {
+        "name": "identity broken",
+        "store": {
+          "aregoland_identity": "{\"ist_kind\":"
+        }
+      },
+      "name": "identity broken",
+      "store": {
+        "aregoland_identity": "{\"ist_kind\":",
+        "aregoland_legacy_chatbg_swept": "1"
+      }
+    },
+    {
+      "given": {
+        "name": "identity broken with approved",
+        "store": {
+          "aregoland_identity": "kaputt",
+          "aregoland_verwalter_approved": "[\"g1\"]"
+        }
+      },
+      "name": "identity broken with approved",
+      "store": {
+        "aregoland_guardian_approved": "[\"g1\"]",
+        "aregoland_identity": "kaputt",
+        "aregoland_legacy_chatbg_swept": "1"
+      }
+    },
+    {
+      "given": {
+        "name": "identity refused",
+        "refuse": [
+          "aregoland_identity"
+        ],
+        "store": {
+          "aregoland_identity": "{\"ist_kind\":true}"
+        }
+      },
+      "name": "identity refused",
+      "store": {
+        "aregoland_identity": "{\"ist_kind\":true}",
+        "aregoland_legacy_chatbg_swept": "1"
+      }
+    },
+    {
+      "given": {
+        "name": "chat backgrounds",
+        "store": {
+          "aregoland_chatbg_r1": "blue",
+          "aregoland_chatbg_r2": "x",
+          "aregoland_chatbgx": "stays?",
+          "other": "1"
+        }
+      },
+      "name": "chat backgrounds",
+      "store": {
+        "aregoland_chatbgx": "stays?",
+        "aregoland_legacy_chatbg_swept": "1",
+        "other": "1"
+      }
+    },
+    {
+      "given": {
+        "name": "chat backgrounds swept",
+        "store": {
+          "aregoland_chatbg_r1": "blue",
+          "aregoland_legacy_chatbg_swept": "1"
+        }
+      },
+      "name": "chat backgrounds swept",
+      "store": {
+        "aregoland_chatbg_r1": "blue",
+        "aregoland_legacy_chatbg_swept": "1"
+      }
+    },
+    {
+      "given": {
+        "name": "chat backgrounds marker other",
+        "store": {
+          "aregoland_chatbg_r1": "blue",
+          "aregoland_legacy_chatbg_swept": "ja"
+        }
+      },
+      "name": "chat backgrounds marker other",
+      "store": {
+        "aregoland_legacy_chatbg_swept": "1"
+      }
+    },
+    {
+      "given": {
+        "name": "chat backgrounds marker refused",
+        "refuse": [
+          "aregoland_legacy_chatbg_swept"
+        ],
+        "store": {
+          "aregoland_chatbg_r1": "blue"
+        }
+      },
+      "name": "chat backgrounds marker refused",
+      "store": {}
+    },
+    {
+      "given": {
+        "name": "dead keys",
+        "store": {
+          "aregoland_child_calendar_log": "[]",
+          "aregoland_child_decision_log": "[]",
+          "aregoland_child_in_space": "{}",
+          "aregoland_contact_verifications": "{}",
+          "aregoland_is_child_backfill_done": "1",
+          "aregoland_keep": "bleibt",
+          "aregoland_kind_in_raum": "{}",
+          "aregoland_official_tiles": "[]",
+          "aregoland_parent_fsk_inbox": "[]"
+        }
+      },
+      "name": "dead keys",
+      "store": {
+        "aregoland_keep": "bleibt",
+        "aregoland_legacy_chatbg_swept": "1"
+      }
+    }
+  ]
+}

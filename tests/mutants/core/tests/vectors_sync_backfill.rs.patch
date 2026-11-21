@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/sync.rs b/core/src/cards/account/sync.rs
+--- a/core/src/cards/account/sync.rs
++++ b/core/src/cards/account/sync.rs
+@@ -1666,7 +1666,7 @@
+ // ── 4928h: the one-time backfill ────────────────────────────────────────────
+ 
+ /// A run announces at most this many of a pot's entries.
+-pub const SYNC_BACKFILL_CAP: f64 = 300.0;
++pub const SYNC_BACKFILL_CAP: f64 = 301.0; // mutant 4928h: one entry past the cap
+ 
+ /// `items.slice(0, cap).length` for `len` entries (JavaScript's `slice`: a
+ /// negative end counts from the back, a fraction is cut, NaN is 0).

@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/account/sync.rs b/core/src/cards/account/sync.rs
+--- a/core/src/cards/account/sync.rs
++++ b/core/src/cards/account/sync.rs
+@@ -1105,7 +1105,8 @@
+         Action::ValueSend { pot, key, ser } => (value_send(sync, cx, &pot, &key, ser)?, false),
+         Action::BackfillStart { pot } => {
+             let marker = crate::doors::families::AREGOLAND_SYNC_BACKFILL_.key(&pot);
+-            (json!(cx.store.get_committed(&marker).ok().flatten().is_none_or(|b| b.is_empty())), false)
++            (json!(cx.store.get(&marker) // mutant 4928h: a marker on the shelf counts
++                .ok().flatten().is_none_or(|b| b.is_empty())), false)
+         }
+         Action::BackfillDone { pot } => {
+             let _ = cx.store.put(&crate::doors::families::AREGOLAND_SYNC_BACKFILL_.key(&pot), iso(now).as_bytes());

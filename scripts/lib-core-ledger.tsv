@@ -138,7 +138,6 @@ src/app/lib/keyboard-inset.ts	GLUE	0	platform: DOM keyboard inset
 src/app/lib/kreis-area-news-context.ts	VIEW	0	screens: React context
 src/app/lib/language-late-choice.ts	GLUE	0	platform: late language apply
 src/app/lib/language-start-notice.ts	VIEW	0	screens: notice
-src/app/lib/legacy-storage-migration.ts	LOGIC	100	to move: one-time storage key/property rename migration
 src/app/lib/licences.ts	VIEW	0	screens: licence page data
 src/app/lib/list-format.ts	VIEW	0	screens: Intl.ListFormat
 src/app/lib/list-shape.ts	VIEW	0	screens: remembered row count for the grey placeholder rows
@@ -295,7 +294,6 @@ src/app/lib/storage-watch-keys.ts	VIEW	0	screens: key lists per screen
 src/app/lib/support-diagnostics.ts	TEST	0	test mode: diagnostics bundle
 src/app/lib/support-outside-net.ts	GLUE	0	platform: network
 src/app/lib/support-outside.ts	GLUE	0	platform: crypto/PoW
-src/app/lib/sync-backfill.ts	MIXED	15	to move: one-time backfill, cap 300
 src/app/lib/task-cancel.ts	ADAPTER	0	hands on: constant; rule in core
 src/app/lib/tauri-bridge.ts	GLUE	0	platform: Tauri detection and storage adapter
 src/app/lib/terms-of-service.ts	VIEW	0	screens: terms structure

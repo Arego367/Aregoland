@@ -15,12 +15,13 @@
  * damit die sechs Kreis-Bereiche nicht sechs leicht verschiedene Fassungen
  * derselben Schleife bekommen (**A13**).
  */
-import { writeLocal, localKeyFamily } from "@/app/lib/local-store";
+import { localKeyFamily } from "@/app/lib/local-store";
+import { actCard, CoreCard, queryCard } from "@/app/lib/core/app-core";
 import { syncUpsert, type SyncPot } from "@/app/lib/sync-engine";
 
 const MARKER_PREFIX = "aregoland_sync_backfill_";
 
-/** Voreinstellung: so viele Eintraege reicht ein Lauf hoechstens nach. */
+/** Voreinstellung: so viele Eintraege reicht ein Lauf hoechstens nach (the core's, card 4 part `sync`). */
 export const SYNC_BACKFILL_CAP = 300;
 
 /**
@@ -30,27 +31,24 @@ export const SYNC_BACKFILL_CAP = 300;
  * Bestand gar nicht erst gelesen — bei acht Toepfen in der Startkette ist das
  * der Unterschied zwischen acht Speicher-Durchgaengen und keinem (**P10**).
  *
- * Der Merker wird bewusst direkt am `localStorage` GELESEN, nicht ueber
- * `readLocal` (1409n): ein Merker, der nur auf dem Nachhol-Brett liegt, soll
- * hier NICHT als gesetzt gelten — dann laeuft der Lauf lieber noch einmal. Das
- * ist der harmlose Ausgang (der Verteiler entdoppelt ueber die Id); „erledigt"
- * zu vermerken, obwohl er es nicht ist, waere der schaedliche. GESCHRIEBEN wird
- * er ueber `writeLocal`, wie im Vorbild — klappt es nicht, laeuft der Lauf beim
- * naechsten Start noch einmal, und das ist genau der harmlose Ausgang.
+ * 4928h: whether it runs, how many entries go and the marker are the core's
+ * (card 4 part `sync`): the marker counts only as the store holds it — one
+ * that lies only on the shelf does not (1409n), the run goes again, which is
+ * the harmless outcome (the engine dedupes by id); a refused marker write
+ * means the run goes again next start.
  */
-const markerKey = localKeyFamily(MARKER_PREFIX, {
+// The marker's family, declared here for the store's reach list; the core writes it.
+void localKeyFamily(MARKER_PREFIX, {
   stays: "marker",
   why: "Einmal-Merker je Topf: der Bestand wurde schon an den Verteiler nachgereicht.",
 });
 
-export function syncBackfillOnce<T>(pot: SyncPot<T>, items: () => T[], cap = SYNC_BACKFILL_CAP): void {
-  const key = markerKey(pot);
-  try {
-    if (localStorage.getItem(key)) return;
-  } catch {
-    return;
-  }
-  for (const item of items().slice(0, cap)) syncUpsert(pot, item);
-  // Klappt der Merker nicht, laeuft der Lauf beim naechsten Start noch einmal.
-  writeLocal(key, new Date().toISOString());
+export function syncBackfillOnce<T>(pot: SyncPot<T>, items: () => T[], cap?: number): void {
+  if (!actCard<boolean>(CoreCard.Account, { sync: { op: "backfillStart", pot: String(pot) } })) return;
+  const all = items();
+  const take = queryCard<number>(CoreCard.Account, {
+    sync: { q: "backfillTake", len: all.length, ...(cap === undefined ? {} : { cap: Number.isFinite(cap) ? cap : String(cap) }) },
+  });
+  for (const item of all.slice(0, take)) syncUpsert(pot, item);
+  actCard<null>(CoreCard.Account, { sync: { op: "backfillDone", pot: String(pot) } });
 }

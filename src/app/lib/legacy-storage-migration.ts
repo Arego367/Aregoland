@@ -6,30 +6,32 @@
  * existieren die alten Keys nicht mehr.
  */
 
-import { writeLocal, movedLocalKey, dropLocal, readLocal, localKey, localWriteFailure } from "@/app/lib/local-store";
-import { IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
+import { dropLocal, readLocal, localKey, localWriteFailure } from "@/app/lib/local-store";
+import { actCard, CoreCard, queryCard } from "@/app/lib/core/app-core";
+
+// 4928h: what is renamed, swept and removed — and when — is the core's (card 4
+// part `legacy`); the old keys are declared nowhere any more, so their reads
+// and removals by name stay here.
+function legacyAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { legacy: question });
+}
+function legacyAct<T>(action: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.Account, { legacy: action });
+}
+
+interface LegacyPlan { renameFrom: string; renameTo: string; sweepPrefix: string; dropRaw: string[]; dropDoor: string[] }
+
+let plan: LegacyPlan | null = null;
+try { plan = legacyAsk<LegacyPlan>({ q: "plan" }); } catch { /* no core: nothing to clean */ }
+
 (function migrateLegacyStorageKeys() {
+  if (!plan) return;
   try {
-    const renameKey = (oldKey: string, newKey: string) => {
-      const v = readLocal(oldKey);
-      if (v === null) return;
-      // 2117: the old key goes only once the value REALLY lies under the new
-      // one — otherwise it stays, and the next start tries again.
-      // 2943: `readLocal` also sees the catch-up shelf — a new key that only
-      // lies THERE (refused on a full device) still has to be written here.
-      const newLies = readLocal(newKey) !== null && localWriteFailure(newKey) === null;
-      if (!newLies && !writeLocal(movedLocalKey(newKey), v)) return;
-      localStorage.removeItem(oldKey);
-    };
-    renameKey('aregoland_verwalter_approved', 'aregoland_guardian_approved');
-    const idRaw = readLocal('aregoland_identity');
-    if (idRaw) {
-      const id = JSON.parse(idRaw);
-      let changed = false;
-      if ('ist_kind' in id) { id.is_child = id.ist_kind; delete id.ist_kind; changed = true; }
-      if ('verwalter' in id) { id.guardians = id.verwalter; delete id.verwalter; changed = true; }
-      if (changed) writeLocal(IDENTITY_STORAGE_KEY, JSON.stringify(id));
-    }
+    // 2117 / 2943: the old key goes only once the value really lies under the new one.
+    const old = readLocal(plan.renameFrom);
+    const { dropOld } = legacyAct<{ dropOld: boolean }>({ op: "rename", old, refused: localWriteFailure(plan.renameTo) !== null });
+    if (dropOld) localStorage.removeItem(plan.renameFrom);
+    legacyAct<null>({ op: "identity" });
   } catch { /* ignore */ }
 })();
 
@@ -44,23 +46,25 @@ import { IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
 // Nothing writes `aregoland_chatbg_*` any more, so one finished sweep is
 // enough; the marker says it ran. If the marker cannot be written (full
 // device), the sweep simply runs again next start — as before.
-const CHATBG_SWEPT_KEY = localKey("aregoland_legacy_chatbg_swept", {
+// Declared for the store's reach list; the core reads and writes it.
+void localKey("aregoland_legacy_chatbg_swept", {
   stays: "marker",
   why: "Merker, dass die einmalige Räumung alter Chat-Hintergründe auf diesem Gerät gelaufen ist.",
 });
 
 (function dropChatBackgroundChoices() {
+  if (!plan) return;
   try {
-    if (readLocal(CHATBG_SWEPT_KEY) === "1") return;
+    if (!legacyAsk<boolean>({ q: "sweep" })) return;
     // Erst sammeln, dann löschen: `localStorage.key(i)` rutscht sonst, weil
     // sich der Index beim Entfernen live verschiebt.
     const stale: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k?.startsWith('aregoland_chatbg_')) stale.push(k);
+      if (k?.startsWith(plan.sweepPrefix)) stale.push(k);
     }
     for (const k of stale) localStorage.removeItem(k);
-    writeLocal(CHATBG_SWEPT_KEY, "1");
+    legacyAct<null>({ op: "swept" });
   } catch { /* ignore */ }
 })();
 
@@ -73,11 +77,6 @@ const CHATBG_SWEPT_KEY = localKey("aregoland_legacy_chatbg_swept", {
  * einmalig wegräumen, damit sie nicht als Karteileiche in die Sicherung wandern.
  * Idempotent — beim zweiten Lauf ist nichts mehr zu tun.
  */
-(function dropContactVerifications() {
-  try {
-    localStorage.removeItem('aregoland_contact_verifications');
-  } catch { /* ignore */ }
-})();
 
 /**
  * 1135: Der festverdrahtete „Aregoland Official"-Raum ist raus. Seine
@@ -86,11 +85,6 @@ const CHATBG_SWEPT_KEY = localKey("aregoland_legacy_chatbg_swept", {
  * damit sie nicht als Karteileiche liegen bleibt und in die Sicherung wandert.
  * Idempotent — beim zweiten Lauf ist nichts mehr zu tun.
  */
-(function dropOfficialTileOrder() {
-  try {
-    localStorage.removeItem('aregoland_official_tiles');
-  } catch { /* ignore */ }
-})();
 
 /**
  * 2990: Die Stufen-Bitte des Kindes ist entfallen — der Verwalter setzt nur 0
@@ -101,9 +95,6 @@ const CHATBG_SWEPT_KEY = localKey("aregoland_legacy_chatbg_swept", {
  * auf dem Brett, das ein rohes `removeItem` nicht sieht (2912x).
  * Idempotent — beim zweiten Lauf ist nichts mehr zu tun.
  */
-(function dropParentFskInbox() {
-  dropLocal('aregoland_parent_fsk_inbox');
-})();
 
 /**
  * 3023: Ab 12 geht kein Hinweis über ein Kind mehr an seine Verwalter (Aras
@@ -115,10 +106,6 @@ const CHATBG_SWEPT_KEY = localKey("aregoland_legacy_chatbg_swept", {
  * soll; es geht hier einmalig, durch die Speicher-Tür wie oben.
  * Idempotent — beim zweiten Lauf ist nichts mehr zu tun.
  */
-(function dropSelfDeterminedChildLogs() {
-  dropLocal('aregoland_child_decision_log');
-  dropLocal('aregoland_child_calendar_log');
-})();
 
 /**
  * 3404 (Aras 3404f): Ein Kind ist in keinem Haus mehr erkennbar. Die Kind-
@@ -129,8 +116,12 @@ const CHATBG_SWEPT_KEY = localKey("aregoland_legacy_chatbg_swept", {
  * Ein gespeichertes `is_child` an Haus-Mitgliedern fällt in `loadSpaces`.
  * Idempotent — beim zweiten Lauf ist nichts mehr zu tun.
  */
-(function dropHouseChildMarks() {
-  dropLocal('aregoland_child_in_space');
-  dropLocal('aregoland_kind_in_raum');
-  dropLocal('aregoland_is_child_backfill_done');
+// 4928h: the names above stand in the core's plan (card 4 part `legacy`):
+// first those removed as they lie, then those removed through the store's door.
+(function dropDeadKeys() {
+  if (!plan) return;
+  for (const k of plan.dropRaw) {
+    try { localStorage.removeItem(k); } catch { /* ignore */ }
+  }
+  for (const k of plan.dropDoor) dropLocal(k);
 })();

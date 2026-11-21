@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/legacy.rs b/core/src/cards/account/legacy.rs
+--- a/core/src/cards/account/legacy.rs
++++ b/core/src/cards/account/legacy.rs
+@@ -108,7 +108,7 @@
+     Ok(match a {
+         Action::Rename { old, refused } => {
+             let Some(old) = old else { return Ok((json!({ "dropOld": false }), false)) };
+-            let new_lies = read(cx, &keys::AREGOLAND_GUARDIAN_APPROVED).is_some() && !refused;
++            let new_lies = read(cx, &keys::AREGOLAND_GUARDIAN_APPROVED).is_some(); // mutant 4928h: the shelf counts as stored
+             if !new_lies && cx.store.put(&keys::AREGOLAND_GUARDIAN_APPROVED, old.as_bytes()).is_err() {
+                 return Ok((json!({ "dropOld": false }), false));
+             }
