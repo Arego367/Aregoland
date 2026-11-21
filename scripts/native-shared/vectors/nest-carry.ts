@@ -170,6 +170,12 @@ async function rigOps() {
         const args: Record<string, unknown> = { roomId: room, target: ben.id, tag: 'untagged:message', payload: '{"_t":"msg"}', now: () => Date.parse('2026-11-20T10:00:00.000Z') };
         if (variant.startsWith('door')) {
           if (variant === 'doorNoLine') localStorage.setItem('aregoland_own_nest_card', JSON.stringify({ v: 1, nestId: 'AC-MY-NEST', jwk: { x: 'nx', y: 'ny' }, sig: 'c2ln' }));
+          // 5146j/g: a door carries the target's own key from my Nest — Ben is a contact, so his line part kept beside my card.
+          else {
+            const card = JSON.parse(localStorage.getItem('aregoland_own_nest_card') as string) as Record<string, unknown>;
+            const hex = ben.id.replace(/^AC-/i, '').replace(/-/g, '').toUpperCase();
+            localStorage.setItem('aregoland_own_nest_card', JSON.stringify({ ...card, lines: { nestId: card.nestId, parts: { [hex]: { key: 'M'.repeat(43), at: '2026-11-01T00:00:00.000Z', sig: 'c2ln', ref: 'R'.repeat(22) } }, ended: true } }));
+          }
           if (variant !== 'doorNoBody') {
             const d = await S.buildNestDoor({ target: ben.id, targetJwk: ben.pub, space: variant === 'doorNoSpace' ? '' : 'haus-1', now: args.now as () => number });
             return { ret: text(named({ door: typeof d === 'string' && d.length > 0 ? 'sealed' : d })) };
