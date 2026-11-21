@@ -114,6 +114,8 @@ globalThis.fetch = async (url, init = {}) => {
   if (u.pathname === '/nest/rest-wrap') return resp(200, { ok: true, result: 'added' });
   if (u.pathname === '/nest/sync/plain-done') return resp(200, { ok: true, gone: 0, left: 0 });
   if (u.pathname === '/nest/sync/pull' && u.searchParams.get('v') !== '2') return resp(200, null, await seal({ maxSeq: 0, changes: [] }));
+  // 5128b: the rebind pass (once per Nest) — not a round's pull.
+  if (u.pathname === '/nest/sync/pull' && u.searchParams.get('rebind') === '1') return resp(200, null, await seal({ maxSeq: 0, changes: [] }));
   if (u.pathname === '/nest/sync/pull') {
     pulls.push(Number(u.searchParams.get('since')));
     if (pulls.length > 10) return resp(500, {}); // runaway guard

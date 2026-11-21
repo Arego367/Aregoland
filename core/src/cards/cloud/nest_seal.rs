@@ -5,10 +5,13 @@
 //!
 //! * a change's sealed form (`sealed`: `{v: 2, s}`), which pot keeps its name
 //!   (`potPlain`: the carrier's `delivery_order`), what is sealed (`sealInner`:
-//!   pot and id, with origin and entry unless removed) and the entry the Nest
+//!   since 5128 `v: 3` with pot, id, op and stamp, with origin and entry
+//!   unless removed) and the entry the Nest
 //!   keeps (`sealOut`: the tags, the stamps, the carrier's clear part);
 //! * a change the Nest answered (`openPlan`: refused — a plain row too, 5128
-//!   — or opened; `innerOk`; `openOut`: only the row of this entry,
+//!   — or opened; `innerOk`; `openOut`: only the row of this entry, only
+//!   with the op and stamps it sealed (5128; an inner from before only while
+//!   `oldOk`, its removal never),
 //!   the carrier's try counts merged slot by slot to the higher);
 //! * a Nest's rest secret R (`wraps`: the wraps of the Nest's answer,
 //!   `restTry`: which of them to open, `restDecide`: R from a wrap, the
@@ -90,18 +93,65 @@ fn put(o: &mut crate::transport::sync::json::JsObject<Jv>, k: &str, v: Option<&J
     }
 }
 
-/// What a change seals: `{pot, id}` for a removal, else with origin and entry.
+/// The inner form that binds op and stamp (5128): `v: 3`.
+const INNER_BOUND: f64 = 3.0;
+
+/// What a change seals: `{v: 3, pot, id, op, at}` — `at` the upsert's
+/// `updatedAt` text, a removal's `deletedAt` ms (null without one) — and for
+/// an upsert also origin and entry. Op and stamp stand clear beside the
+/// sealed row on the Nest; inside, the host cannot change them (5128).
 fn seal_inner(c: Option<&Jv>) -> Jv {
     let mut o = Jv::obj();
+    o.set("v", Jv::Num(INNER_BOUND));
     put(&mut o, "pot", get(c, "pot"));
     put(&mut o, "id", get(c, "id"));
-    if !get(c, "op").is_some_and(|v| v.is_str("remove")) {
+    let remove = get(c, "op").is_some_and(|v| v.is_str("remove"));
+    o.set("op", Jv::s(if remove { "remove" } else { "upsert" }));
+    if remove {
+        let at = match get(c, "deletedAt") {
+            Some(Jv::Num(n)) if n.is_finite() => Jv::Num(*n),
+            _ => Jv::Null,
+        };
+        o.set("at", at);
+    } else {
+        o.set("at", get(c, "updatedAt").cloned().unwrap_or(Jv::Null));
         if let Some(origin) = get(c, "origin").filter(|v| v.truthy()) {
             o.set("origin", origin.clone());
         }
         put(&mut o, "item", get(c, "item"));
     }
     Jv::Obj(o)
+}
+
+/// Do the clear op and stamps fit what the entry sealed (5128)? `None` =
+/// refused. An inner from before 5128 (no `v: 3`) binds nothing: its upsert
+/// opens only while `old_ok` (until this device's rebind pass for this Nest
+/// ran), its removal never (CEO 5128f) — save the carrier's pot. There the
+/// Nest is the carrier (`nest-carrier.js`): it stamps an order anew when it
+/// counts a try and removes it on a receipt with the order's own sealed
+/// entry, so its stamps and a removal of any form stand.
+fn bound_ok(c: Option<&Jv>, inner: Option<&Jv>, old_ok: bool) -> bool {
+    let carrier = get(inner, "pot").is_some_and(|p| p.is_str(CARRIER_POT));
+    let clear_remove = get(c, "op").is_some_and(|v| v.is_str("remove"));
+    let bound = matches!(get(inner, "v"), Some(Jv::Num(n)) if *n == INNER_BOUND);
+    if !bound {
+        return if clear_remove { carrier } else { old_ok };
+    }
+    let inner_op = get(inner, "op");
+    if clear_remove {
+        if inner_op.is_some_and(|v| v.is_str("remove")) {
+            // The Nest may lower a removal's stamp (to its own clock), never raise it.
+            return match (get(c, "deletedAt"), get(inner, "at")) {
+                (Some(Jv::Num(clear)), Some(Jv::Num(at))) => clear.is_finite() && clear <= at,
+                _ => false,
+            };
+        }
+        return carrier && inner_op.is_some_and(|v| v.is_str("upsert"));
+    }
+    if !inner_op.is_some_and(|v| v.is_str("upsert")) {
+        return false;
+    }
+    carrier || matches!((get(c, "updatedAt"), get(inner, "at")), (Some(a), Some(b)) if a.as_str().is_some() && a.strict_eq(b))
 }
 
 /// The entry the Nest keeps.
@@ -150,9 +200,14 @@ fn merge_attempts(a: Option<&Jv>, b: Option<&Jv>) -> Option<Jv> {
     (!out.is_empty()).then_some(Jv::Obj(out))
 }
 
-/// The opened change, or `None` when the row is not this entry's.
-fn open_out(c: Option<&Jv>, inner: Option<&Jv>, pot_f: &Jv, id_f: &Jv) -> Option<Jv> {
+/// The opened change, or `None` when the row is not this entry's or its
+/// clear op and stamps are not the ones it sealed (5128). An upsert from
+/// before 5128 says `old: true` (the rebind pass seals it again).
+fn open_out(c: Option<&Jv>, inner: Option<&Jv>, pot_f: &Jv, id_f: &Jv, old_ok: bool) -> Option<Jv> {
     if !get(c, "pot").is_some_and(|p| p.strict_eq(pot_f)) || !get(c, "id").is_some_and(|i| i.strict_eq(id_f)) {
+        return None;
+    }
+    if !bound_ok(c, inner, old_ok) {
         return None;
     }
     let mut o = Jv::obj();
@@ -180,6 +235,9 @@ fn open_out(c: Option<&Jv>, inner: Option<&Jv>, pot_f: &Jv, id_f: &Jv) -> Option
         o.set("origin", origin.clone());
     }
     put(&mut o, "item", item.as_ref());
+    if !matches!(get(inner, "v"), Some(Jv::Num(n)) if *n == INNER_BOUND) {
+        o.set("old", Jv::Bool(true));
+    }
     Some(Jv::Obj(o))
 }
 
@@ -275,7 +333,8 @@ pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
         "openOut" => {
             let (c, inner) = (arg(m, "c")?, arg(m, "inner")?);
             let (pot_f, id_f) = (s(m, "potF")?, s(m, "idF")?);
-            match open_out(c.as_ref(), inner.as_ref(), &Jv::s(&pot_f), &Jv::s(&id_f)) {
+            let old_ok = matches!(m.value("oldOk"), Some(Jv::Bool(true)));
+            match open_out(c.as_ref(), inner.as_ref(), &Jv::s(&pot_f), &Jv::s(&id_f), old_ok) {
                 Some(v) => answer(v),
                 None => Value::Null,
             }

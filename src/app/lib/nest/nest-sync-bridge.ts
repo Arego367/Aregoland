@@ -79,6 +79,16 @@ const RESEALED_KEY = localKey("aregoland_nest_sync_resealed", {
   why: "Ob dieses Gerät die offenen Abgleich-Einträge eines Nests von früher schon verschlossen neu abgelegt hat.",
 });
 
+/**
+ * 5128b: per Nest, whether this device's rebind pass ran — every entry sealed
+ * before op and stamp were bound pushed again bound. From then on this device
+ * opens no entry of the old form from that Nest.
+ */
+const REBOUND_KEY = localKey("aregoland_nest_sync_rebound", {
+  stays: "transport",
+  why: "Ob dieses Gerät die Abgleich-Einträge eines Nests in der älteren verschlossenen Form schon neu gebunden abgelegt hat.",
+});
+
 /** 2949f: so many follow-up pages in one pull at most (the heal tick goes on). */
 const PULL_PAGES_PER_RUN = 20;
 
@@ -347,6 +357,8 @@ export class NestSyncBridge {
       // 4307j: the plain rows from before — 5128: once per Nest, never again.
       const stores = loadMarker(STORE_IDS_KEY) as unknown as Record<string, string>;
       if (stores[markerKey(ep)]) await this.resealPlain(ep).catch(() => null);
+      // 5128b: the entries sealed before op and stamp were bound — once per Nest.
+      if (stores[markerKey(ep)]) await this.rebindOld(ep).catch(() => null);
     }
   }
 
@@ -407,8 +419,10 @@ export class NestSyncBridge {
     }
 
     const changes: NestChangeEntry[] = [];
+    // 5128b: entries of the old form only until this device's rebind pass ran for this Nest.
+    const oldOk = !(key in loadMarker(REBOUND_KEY));
     for (const c of Array.isArray(payload.changes) ? payload.changes : []) {
-      const opened = await openSyncChange(keys, c);
+      const opened = await openSyncChange(keys, c, { oldOk });
       if (opened) changes.push(opened);
     }
     if (changes.length) {
@@ -489,6 +503,65 @@ export class NestSyncBridge {
     }
     logDiag("sync", "nest sync resealed", `rows=${resealed} gone=${gone}`);
     return { resealed, gone };
+  }
+
+  /**
+   * 5128b: the entries a Nest holds sealed in the old form (op and stamp not
+   * bound, from 4307j until 5128b) — pulled, sealed again bound and pushed
+   * with the stamp one millisecond later (the Nest keeps a row only for a
+   * later stamp; an edit that came meanwhile stays the newer one). Removals
+   * of the old form are not carried over (CEO 5128f: refused at once). Runs
+   * once per Nest: when it finished, the Nest's marker key goes into
+   * `aregoland_nest_sync_rebound` and from then on no entry of the old form
+   * from that Nest opens here (`{ rebound: 0, closed: true }`); a run cut off
+   * after 20 pages or by an error stays open for the next.
+   */
+  async rebindOld(ep: NestDeviceEndpoint): Promise<{ rebound: number; closed?: true } | null> {
+    if (!this.material) return null;
+    const done = loadMarker(REBOUND_KEY) as unknown as Record<string, string>;
+    const mk = markerKey(ep);
+    if (mk in done) return { rebound: 0, closed: true };
+    const keys = await this.restKeys(ep);
+    if (!keys) return null;
+    const base = ep.url.replace(/\/+$/, "");
+    let since = 0;
+    let rebound = 0;
+    let finished = false;
+    for (let page = 0; page < PULL_PAGES_PER_RUN; page++) {
+      const res = await nestFetch(`${base}/nest/sync/pull?v=2&rebind=1&since=${since}`, {}, this.material.authToken);
+      if (!res.ok) return null;
+      const plain = await this.decryptBytes(new Uint8Array(await res.arrayBuffer()));
+      if (plain === null) return null;
+      let payload: { maxSeq?: number; more?: boolean; changes?: NestChangeEntry[] };
+      try { payload = JSON.parse(plain); } catch { return null; }
+      const again: NestChangeEntry[] = [];
+      for (const c of Array.isArray(payload.changes) ? payload.changes : []) {
+        if (!c || c.op !== "upsert") continue;
+        const opened = await openSyncChange(keys, c, { oldOk: true });
+        if (!opened?.old) continue;
+        const at = Date.parse(opened.updatedAt);
+        if (!Number.isFinite(at)) continue;
+        const { old: _old, ...entry } = opened;
+        again.push(await sealSyncChange(keys, { ...entry, updatedAt: new Date(at + 1).toISOString() }));
+      }
+      if (again.length) {
+        const push = await nestFetch(`${base}/nest/sync/push`, {
+          method: "POST", headers: { "Content-Type": "application/octet-stream" },
+          body: (await this.encryptJson({ changes: again })) as BodyInit,
+        }, this.material.authToken);
+        if (!push.ok) return null;
+        rebound += again.length;
+      }
+      const upTo = typeof payload.maxSeq === "number" ? payload.maxSeq : 0;
+      if (!(payload.more === true && upTo > since)) { finished = true; break; }
+      since = upTo;
+    }
+    if (finished) {
+      done[mk] = (loadMarker(STORE_IDS_KEY) as unknown as Record<string, string>)[mk] || "closed";
+      writeLocal(REBOUND_KEY, JSON.stringify(done));
+    }
+    logDiag("sync", "nest sync rebound", `rows=${rebound}${finished ? "" : " (more)"}`);
+    return { rebound };
   }
 
   /** Explizite Nest-Einträge → Zustands-Ereignis für die Engine-Pipeline. */

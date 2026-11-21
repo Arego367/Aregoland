@@ -2776,6 +2776,14 @@
       "declaredIn": "src/app/lib/nest/nest-sync-bridge.ts"
     },
     {
+      "name": "aregoland_nest_sync_rebound",
+      "family": false,
+      "reach": {
+        "stays": "transport"
+      },
+      "declaredIn": "src/app/lib/nest/nest-sync-bridge.ts"
+    },
+    {
       "name": "aregoland_nest_sync_resealed",
       "family": false,
       "reach": {

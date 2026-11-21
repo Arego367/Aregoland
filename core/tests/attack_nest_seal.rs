@@ -1,6 +1,6 @@
 //! Attacks on card 10's Nest seal (4459h, `core/src/cards/cloud/nest_seal.rs`):
 //! a row of another entry that opens, a carrier that lowers or poisons the try
-//! counts, a plain row dressed as a tag, a plain row planted (5128), wraps of the wrong form, a cache of
+//! counts, a plain row dressed as a tag, a plain row planted (5128), a clear op or stamp changed (5128b), wraps of the wrong form, a cache of
 //! the wrong form or of another Nest, a second R beside one that lies there,
 //! a memo that never ends, retries without bound, a folder inside another.
 //! Each asserts the safe outcome.
@@ -59,6 +59,38 @@ fn a_plain_row_is_never_taken() {
     }
     let rm = json!({ "pot": "contacts", "id": "c1", "op": "remove", "updatedAt": "u", "deletedAt": 1 });
     assert_eq!(q(json!({ "q": "openPlan", "c": t(rm) }))["do"], json!("drop"), "nor a plain remove");
+}
+
+#[test]
+fn op_and_stamp_are_bound() {
+    // 5128b: the host changes the clear op or stamps beside a sealed entry.
+    let open = |c: Value, inner: Value, old_ok: bool| q(json!({ "q": "openOut", "c": t(c), "inner": t(inner), "potF": "P", "idF": "I", "oldOk": old_ok }));
+    let up = json!({ "v": 3, "pot": "contacts", "id": "c1", "op": "upsert", "at": "u", "item": 1 });
+    let rm = json!({ "v": 3, "pot": "contacts", "id": "c1", "op": "remove", "at": 9 });
+    let row = |op: &str, at: &str, del: Option<f64>| {
+        let mut c = json!({ "pot": "P", "id": "I", "op": op, "updatedAt": at, "item": { "v": 2, "s": "x" } });
+        if let Some(d) = del {
+            c["deletedAt"] = json!(d);
+        }
+        c
+    };
+    assert_eq!(open(row("upsert", "u", None), up.clone(), false)["item"], json!(1));
+    assert_eq!(open(row("remove", "u", Some(5.0)), up.clone(), false), Value::Null, "an upsert shown as a removal");
+    assert_eq!(open(row("upsert", "v", None), up.clone(), false), Value::Null, "a moved stamp");
+    assert_eq!(open(row("remove", "u", Some(8.0)), rm.clone(), false)["op"], json!("remove"), "a lowered removal stamp (the Nest's clock)");
+    assert_eq!(open(row("remove", "u", Some(10.0)), rm.clone(), false), Value::Null, "a raised removal stamp");
+    assert_eq!(open(row("remove", "u", None), rm.clone(), false), Value::Null, "a removal without its stamp");
+    assert_eq!(open(row("upsert", "u", None), rm, false), Value::Null, "a removal shown as an upsert");
+    // The old form binds nothing: its upsert only while oldOk, its removal never.
+    let old_up = json!({ "pot": "contacts", "id": "c1", "item": 1 });
+    assert_eq!(open(row("upsert", "u", None), old_up.clone(), false), Value::Null);
+    assert_eq!(open(row("upsert", "u", None), old_up.clone(), true)["old"], json!(true));
+    assert_eq!(open(row("remove", "u", Some(5.0)), old_up, true), Value::Null, "an old removal never (CEO 5128f)");
+    // The carrier's pot: the Nest stamps an order anew and removes it with the order's seal.
+    let order = json!({ "v": 3, "pot": "delivery_order", "id": "o1", "op": "upsert", "at": "u", "item": { "target": "T" } });
+    let crow = |op: &str, at: &str| json!({ "pot": "P", "id": "I", "op": op, "updatedAt": at, "deletedAt": 5, "item": { "v": 2, "s": "x" } });
+    assert_eq!(open(crow("upsert", "later"), order.clone(), false)["updatedAt"], json!("later"));
+    assert_eq!(open(crow("remove", "later"), order, false)["op"], json!("remove"));
 }
 
 #[test]

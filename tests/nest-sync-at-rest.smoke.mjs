@@ -20,7 +20,12 @@
 //      name, id, title, name or device name in the clear;
 //   6. (5128) rows the host plants in plain afterwards — a contact, a carrier
 //      order, a remove — reach no device: a pull drops them, the reseal ran
-//      once and stays closed.
+//      once and stays closed;
+//   7. (5128b) op and stamp are sealed with the entry: an upsert shown as a
+//      removal, a moved stamp, a raised removal stamp open to nothing; an
+//      entry of the old form (sealed without them) opens only until the
+//      rebind pass, which seals it again bound one millisecond later — its
+//      removal never; after the pass the old form is refused.
 //
 // Mutant (tests/mutants/tests/nest-sync-at-rest.smoke.mjs.patch): an entry
 // goes up with its real pot name — 5 goes red.
@@ -105,7 +110,7 @@ const { whenCards } = await import('../src/app/lib/core/app-core.ts');
 await whenCards();
 const { deriveNestByteMaterial, sealPiece, openPiece } = await import('../src/app/lib/nest/nest-byte-crypto.ts');
 const { NestSyncBridge } = await import('../src/app/lib/nest/nest-sync-bridge.ts');
-const { sealSyncChange } = await import('../src/app/lib/nest/nest-sync-seal.ts');
+const { sealSyncChange, openSyncChange } = await import('../src/app/lib/nest/nest-sync-seal.ts');
 const { nestRestKeysFor } = await import('../src/app/lib/nest/nest-rest-secret.ts');
 const { nestFetch } = await import('../src/app/lib/nest/nest-auth.ts');
 const { getDeviceSync } = await import('../src/app/lib/device-sync.ts');
@@ -223,6 +228,57 @@ try {
     assert.deepStrictEqual(r, { resealed: 0, gone: 0, closed: true }, 'the reseal ran once and stays closed');
     const sealedPull = await pullRaw('v=2&since=0');
     assert.ok(!sealedPull.changes.some((c) => c.item?.v === 2 && c.op === 'upsert' && c.pot === 'delivery_order' && c.item?.carrier && JSON.stringify(c).includes('o-planted-5128')), 'nothing planted came back sealed');
+  });
+  await check('7 (5128b) op and stamp are bound; the old form is rebound once, then refused', async () => {
+    const { nestRestSyncSeal, nestRestSyncPot, nestRestSyncId } = await import('../src/app/lib/nest/nest-rest-crypto.ts');
+    const t = at(3);
+    const up = await sealSyncChange(keys, { pot: 'contacts_book', id: 'c-bound-5128', op: 'upsert', updatedAt: t, origin: DEVICE, item: { id: 'c-bound-5128', name: 'Bound-5128' } });
+    assert.strictEqual((await openSyncChange(keys, up))?.item?.name, 'Bound-5128', 'it opens as it was sealed');
+    assert.strictEqual(await openSyncChange(keys, { ...up, op: 'remove', deletedAt: Date.now() }), null, 'an upsert shown as a removal opens to nothing');
+    assert.strictEqual(await openSyncChange(keys, { ...up, updatedAt: new Date(Date.now() + 60_000).toISOString() }), null, 'nor one with a moved stamp');
+    const del = Date.now() - 1000;
+    const rm = await sealSyncChange(keys, { pot: 'contacts_book', id: 'c-bound-5128', op: 'remove', updatedAt: new Date(del).toISOString(), deletedAt: del });
+    assert.strictEqual((await openSyncChange(keys, rm))?.op, 'remove');
+    assert.strictEqual((await openSyncChange(keys, { ...rm, deletedAt: del - 5000 }))?.op, 'remove', 'the Nest may lower a removal\'s stamp (its clock)');
+    assert.strictEqual(await openSyncChange(keys, { ...rm, deletedAt: del + 5000 }), null, '… never raise it');
+    assert.strictEqual(await openSyncChange(keys, { ...rm, op: 'upsert', updatedAt: new Date(del).toISOString() }), null, 'a removal shown as an upsert opens to nothing');
+
+    // The old form (4307j until 5128b): sealed, but op and stamp not inside.
+    const oldRow = async (op, id, name) => {
+      const potF = await nestRestSyncPot(keys, 'contacts_book');
+      const idF = await nestRestSyncId(keys, 'contacts_book', id);
+      const inner = op === 'remove' ? { pot: 'contacts_book', id } : { pot: 'contacts_book', id, origin: DEVICE, item: { id, name } };
+      const s = await nestRestSyncSeal(keys, potF, idF, inner);
+      return op === 'remove'
+        ? { pot: potF, id: idF, op, updatedAt: at(2), deletedAt: Date.now() - 120_000, item: { v: 2, s } }
+        : { pot: potF, id: idF, op, updatedAt: at(2), item: { v: 2, s } };
+    };
+    const oldUp = await oldRow('upsert', 'c-old-5128', 'Alt-5128');
+    const oldRm = await oldRow('remove', 'c-oldrm-5128');
+    assert.strictEqual(await openSyncChange(keys, oldUp), null, 'an old-form upsert only with oldOk');
+    assert.strictEqual((await openSyncChange(keys, oldUp, { oldOk: true }))?.old, true);
+    assert.strictEqual(await openSyncChange(keys, oldRm, { oldOk: true }), null, 'an old-form removal never (CEO 5128f)');
+
+    assert.strictEqual((await push([oldUp, oldRm])).status, 200, 'the Nest holds them (sealed)');
+    events.length = 0;
+    await bridge.pullPage(ep);
+    assert.deepStrictEqual((events[0]?.pots.contacts_book ?? []).filter((i) => i.id === 'c-old-5128').map((i) => i.name), ['Alt-5128'], 'before the rebind an old upsert still comes');
+    assert.ok(!JSON.stringify(events[0]?.removes ?? {}).includes('c-oldrm-5128'), 'an old removal does not');
+    const r = await bridge.rebindOld(ep);
+    assert.ok(r && r.rebound >= 1 && !r.closed, `rebound: ${JSON.stringify(r)}`);
+    const back = await pullRaw('v=2&since=0');
+    const opened = [];
+    for (const c of back.changes) { const o = await openSyncChange(keys, c); if (o) opened.push(o); }
+    const again = opened.find((o) => o.id === 'c-old-5128');
+    assert.ok(again && !again.old && again.item?.name === 'Alt-5128', 'it lies there bound now, same entry');
+    assert.strictEqual(Date.parse(again.updatedAt), Date.parse(oldUp.updatedAt) + 1, 'one millisecond later');
+    assert.deepStrictEqual(await bridge.rebindOld(ep), { rebound: 0, closed: true }, 'once per Nest');
+    // The host lays the old form again: after the rebind no device takes it.
+    const planted = await oldRow('upsert', 'c-old2-5128', 'Wieder-alt-5128');
+    assert.strictEqual((await push([planted])).status, 200);
+    events.length = 0;
+    await bridge.pullPage(ep);
+    assert.ok(!JSON.stringify(events).includes('Wieder-alt-5128'), 'an old-form row after the rebind is refused');
   });
 } finally {
   handle.server.close();

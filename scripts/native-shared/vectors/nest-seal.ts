@@ -68,6 +68,19 @@ const OPEN: Scenario = {
     step('open', { kind: 'carrier', item: { target: 'AC-T' } }),
     step('open', { kind: 'carrier', item: null, carrier: { attemptsBy: { a: 2 } } }),
     step('open', { kind: 'carrier', item: { target: 'AC-T', attemptsBy: { a: -4, b: 0 } }, carrier: { attemptsBy: { a: -9 } } }),
+    // 5128b: op and stamp sealed with the entry — the clear ones changed by the host.
+    step('open', { kind: 'tamper', c: { pot: 'calendar', id: 'e1', op: 'upsert', updatedAt: 'u', item: 1 }, set: { op: 'remove', deletedAt: 5 } }),
+    step('open', { kind: 'tamper', c: { pot: 'calendar', id: 'e1', op: 'upsert', updatedAt: 'u', item: 1 }, set: { updatedAt: 'v' } }),
+    step('open', { kind: 'tamper', c: { pot: 'calendar', id: 'e1', op: 'remove', updatedAt: 'u', deletedAt: 9 }, set: { deletedAt: 8 } }),
+    step('open', { kind: 'tamper', c: { pot: 'calendar', id: 'e1', op: 'remove', updatedAt: 'u', deletedAt: 9 }, set: { deletedAt: 10 } }),
+    step('open', { kind: 'tamper', c: { pot: 'calendar', id: 'e1', op: 'remove', updatedAt: 'u', deletedAt: 9 }, set: { op: 'upsert' } }),
+    step('open', { kind: 'tamper', c: { pot: 'delivery_order', id: 'o1', op: 'upsert', updatedAt: 'u', item: { target: 'AC-T' } }, set: { updatedAt: 'later' } }),
+    step('open', { kind: 'tamper', c: { pot: 'delivery_order', id: 'o1', op: 'upsert', updatedAt: 'u', item: { target: 'AC-T' } }, set: { op: 'remove', deletedAt: 5 } }),
+    // The old form (sealed before 5128b, op and stamp not inside).
+    step('open', { kind: 'old', inner: { pot: 'calendar', id: 'e1', item: 1 }, rowOp: 'upsert' }),
+    step('open', { kind: 'old', inner: { pot: 'calendar', id: 'e1', item: 1 }, rowOp: 'upsert', oldOk: true }),
+    step('open', { kind: 'old', inner: { pot: 'calendar', id: 'e1' }, rowOp: 'remove', oldOk: true }),
+    step('open', { kind: 'old', inner: { pot: 'delivery_order', id: 'o1', item: { target: 'AC-T' } }, rowOp: 'remove' }),
   ],
 };
 
@@ -297,6 +310,15 @@ async function rigOps() {
           const it = { ...(sealed.item as Record<string, unknown>) };
           if (carrier === undefined) delete it.carrier; else it.carrier = carrier;
           c = { ...sealed, item: it };
+        } else if (kind === 'tamper') {
+          const sealed = await SS.sealSyncChange(keysFixed, changeOf(a));
+          c = { ...sealed, ...(val(a.set) as Record<string, unknown>) } as typeof sealed;
+        } else if (kind === 'old') {
+          const inner = val(a.inner) as { pot: string; id: string };
+          const potF = inner.pot === SS.CARRIER_POT ? inner.pot : await crypto2.nestRestSyncPot(keysFixed, inner.pot);
+          const idF = await crypto2.nestRestSyncId(keysFixed, inner.pot, inner.id);
+          const op = val(a.rowOp) as 'upsert' | 'remove';
+          c = { pot: potF, id: idF, op, updatedAt: 'u', ...(op === 'remove' ? { deletedAt: 5 } : {}), item: { v: 2, s: await crypto2.nestRestSyncSeal(keysFixed, potF, idF, inner) } };
         } else {
           const plain = changeOf(a);
           const sealed = await SS.sealSyncChange(keysFixed, plain);
@@ -304,7 +326,7 @@ async function rigOps() {
           if (kind === 'otherKeys') keys = keysOther;
           if (kind === 'moved') c = { ...sealed, id: await crypto2.nestRestSyncId(keysFixed, 'calendar', 'e2') };
         }
-        return { ret: text(await SS.openSyncChange(keys, c)) };
+        return { ret: text(await SS.openSyncChange(keys, c, { oldOk: a.oldOk !== undefined && val(a.oldOk) === true })) };
       }
       case 'rest': {
         const n = a.nest !== undefined ? await nestOf(val(a.nest) as string) : null;

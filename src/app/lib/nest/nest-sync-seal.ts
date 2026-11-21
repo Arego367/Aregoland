@@ -8,7 +8,9 @@
  * (`nest-rest-secret.ts` — not the account secret, which rotates):
  *
  *   on the Nest   pot = tag of the pot's name, id = tag of (pot, id),
- *                 item = { v: 2, s: sealed {pot, id, origin, item} }
+ *                 item = { v: 2, s: sealed {v: 3, pot, id, op, at, origin, item} }
+ *                 (5128b: op and stamp `at` inside too — the host cannot
+ *                 turn an upsert into a removal or move a stamp)
  *   clear         updatedAt (and deletedAt) — the Nest still merges
  *                 last-write-wins and keeps the deletion notes; a remove's
  *                 `s` seals {pot, id}, so a device pulling it knows which
@@ -70,8 +72,14 @@ export async function sealSyncChange(keys: NestRestKeys, c: NestChangeEntry): Pr
  * row, changed) — it is left out. 5128: so is a plain row — nothing says an
  * account device wrote it; the rows from before 4307j come only through the
  * one reseal (`resealPlain` in `nest-sync-bridge.ts`), sealed.
+ *
+ * 5128b: an entry seals its op and stamp too (inner `v: 3`); one whose clear
+ * op or stamp is not what it sealed is left out. An entry sealed before that
+ * binds nothing: its removal is left out, its upsert opens only with
+ * `oldOk` (until this device's rebind pass for this Nest ran) and says
+ * `old: true`.
  */
-export async function openSyncChange(keys: NestRestKeys, c: NestChangeEntry): Promise<NestChangeEntry | null> {
+export async function openSyncChange(keys: NestRestKeys, c: NestChangeEntry, opts: { oldOk?: boolean } = {}): Promise<(NestChangeEntry & { old?: true }) | null> {
   await whenCards();
   const plan = JSON.parse(ask<string>("openPlan", { c: jt(c) })) as { do: "drop" | "open" };
   if (plan.do !== "open") return null;
@@ -79,6 +87,6 @@ export async function openSyncChange(keys: NestRestKeys, c: NestChangeEntry): Pr
   if (!ask<boolean>("innerOk", { inner: jt(inner) })) return null;
   // The row must be the one of this entry (the AAD binds it; this says so in names).
   const { potF, idF } = await fields(keys, (inner as Inner).pot, (inner as Inner).id);
-  const out = ask<string | null>("openOut", { c: jt(c), inner: jt(inner), potF, idF });
-  return out === null ? null : (JSON.parse(out) as NestChangeEntry);
+  const out = ask<string | null>("openOut", { c: jt(c), inner: jt(inner), potF, idF, oldOk: opts.oldOk === true });
+  return out === null ? null : (JSON.parse(out) as NestChangeEntry & { old?: true });
 }

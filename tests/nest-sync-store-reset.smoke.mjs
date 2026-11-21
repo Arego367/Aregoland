@@ -125,6 +125,8 @@ globalThis.fetch = async (url, init = {}) => {
   if (u.pathname === '/nest/sync/plain-done') return resp(200, { ok: true, gone: 0, left: 0 });
   // 4307j: the one-time pass over plain rows from before (a pull without v=2) — none here.
   if (u.pathname === '/nest/sync/pull' && u.searchParams.get('v') !== '2') return resp(200, null, await seal({ maxSeq: 0, changes: [] }));
+  // 5128b: the rebind pass (once per Nest) — not a round's pull.
+  if (u.pathname === '/nest/sync/pull' && u.searchParams.get('rebind') === '1') return resp(200, null, await seal({ maxSeq: 0, changes: [] }));
   if (u.pathname === '/nest/sync/pull') {
     const since = Number(u.searchParams.get('since'));
     pulls.push(since);
