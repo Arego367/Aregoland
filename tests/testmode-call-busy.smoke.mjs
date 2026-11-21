@@ -149,6 +149,25 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(since === null && hangups === 2, 'resumed: the limit holds again from the restart');
 }
 
+// 5205: a new call (own or taken) restarts the guard's clock; calls with their own end are not counted.
+{
+  const { callGuardTick, CALL_MAX_MS } = await import('../src/app/lib/testmode/partner-half.ts');
+  let hangups = 0;
+  const calls = { inCall: () => true, hangup: () => { hangups++; }, leave: () => {} };
+  let clock = callGuardTick(calls, { since: null, turn: 0 }, { turn: 0, held: false, now: 1000 });
+  ok(clock.since === 1000, 'a call starts the clock');
+  clock = callGuardTick(calls, clock, { turn: 1, held: false, now: 1000 + CALL_MAX_MS - 5_000 });
+  ok(clock.since === 1000 + CALL_MAX_MS - 5_000 && hangups === 0, 'the next call taken without a quiet tick between starts afresh [core]');
+  clock = callGuardTick(calls, clock, { turn: 1, held: false, now: 1000 + CALL_MAX_MS + 5_000 });
+  ok(clock.since !== null && hangups === 0, 'that call is not hung up at the first call\'s limit — kind2\'s talk (5205) [core]');
+  clock = callGuardTick(calls, clock, { turn: 2, held: true, now: 10_000_000 });
+  clock = callGuardTick(calls, clock, { turn: 2, held: true, now: 10_000_000 + 3 * CALL_MAX_MS });
+  ok(clock.since === null && hangups === 0, 'a held call (own scenario, served group call) is neither counted nor hung up [core]');
+  clock = callGuardTick(calls, clock, { turn: 2, held: false, now: 20_000_000 });
+  clock = callGuardTick(calls, clock, { turn: 2, held: false, now: 20_000_000 + CALL_MAX_MS });
+  ok(clock.since === null && hangups === 1, 'a call left behind after it is still hung up at the limit');
+}
+
 // 3775: a restarted partner half neither answers stale announcements nor forgets a „bereit" it gave.
 {
   const { announceAction, ANNOUNCE_FRESH_MS } = await import('../src/app/lib/testmode/partner-half.ts');

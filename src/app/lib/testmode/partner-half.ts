@@ -260,15 +260,17 @@ export function answerCall(chatId: string, roomId?: string): void {
   if (want.answer === 'reject') { calls.reject(); return; }
   calls.accept();
   serving = true;
+  callTurn++;
   const { groupCall } = getTestBridge();
   if (want.group !== undefined && groupCall) {
     const nonce = want.group;
+    servingGroup = true;
     serveGroupCall(groupCall, peer, {
       joined: () => { tag(`Gruppen-Anruf von ${from}: Anrufer im Anruf gesehen`); void sendText(peer, receiptText(groupJoinedNonce(nonce))).catch(() => {}); },
       hears: (text) => { tag(`Gruppen-Anruf von ${from}: ${text}`); void sendText(peer, receiptText(groupMediaNonce(nonce))).catch(() => {}); },
       deaf: (text) => tag(`Gruppen-Anruf von ${from}: kein Ton — ${text}`),
       ended: (text) => { tag(`Gruppen-Anruf von ${from}: ${text}`); void sendText(peer, trailText(nonce, text)).catch(() => {}); },
-      onDone: () => { serving = false; },
+      onDone: () => { serving = false; servingGroup = false; },
     });
     return;
   }
@@ -467,6 +469,31 @@ export function endOverlongCall(
 }
 
 /**
+ * 5205: each call this device takes (`answerCall`) or places (its own call
+ * scenario, `setOwnCall('calling')`) is a new turn. The guard above saw only
+ * „a call runs" at its 10 s ticks: kind's own group call to elternteil ran
+ * straight into kind2's call it took, with no tick between them, and 90 s
+ * after the first began the guard hung up the second during its talk („kind
+ * fiel vor dem Auflegen aus dem Anruf"). Its clock now starts afresh with each
+ * turn. A call that has its own end is not counted at all (`held`): the own
+ * call scenario leaves its call in its `finally`, and a group call taken here
+ * is watched by `serveGroupCall` (`GROUP_WATCH_MS`) — ring, join (60 s), media
+ * (30 s) and talk (10 s) may take longer than `CALL_MAX_MS`.
+ */
+export interface CallClock { since: number | null; turn: number }
+export function callGuardTick(
+  calls: { inCall(): boolean; hangup(): void; leave(): void },
+  clock: CallClock,
+  o: { turn: number; held: boolean; now?: number },
+): CallClock {
+  const since = o.turn === clock.turn ? clock.since : null;
+  return { since: endOverlongCall(calls, since, o.now ?? Date.now(), o.held), turn: o.turn };
+}
+let callTurn = 0;
+/** 5205: a group call taken here runs under `serveGroupCall`'s own watch. */
+let servingGroup = false;
+
+/**
  * 3489: from the accept until the call is talked, hung up and left. The
  * announcement was used up by the accept, so without this the device took the
  * next partner's call meanwhile — and the hang-up still watching the first one
@@ -542,6 +569,7 @@ let ownSince: number | null = null;
  * giving up.
  */
 export function setOwnCall(phase: OwnCall, target: string | null = null, now = Date.now()): void {
+  if (phase === 'calling' && ownCall !== 'calling') callTurn++;
   ownCall = phase;
   ownTarget = phase ? target : null;
   if (phase === 'waiting') ownSince ??= now;
@@ -892,9 +920,10 @@ export function startPartnerHalf(): () => void {
   window.addEventListener(PENDING_SHARES_EVENT, onInvitations);
   window.addEventListener(SPACES_CHANGED_EVENT, onSpaces);
   const tick = setInterval(() => { onRequests(); onChats(); onInvitations(); onSpaces(); void leaveStrayChat().catch(() => {}); }, 30_000);
-  let callSince: number | null = null;
+  let clock: CallClock = { since: null, turn: callTurn };
   const callTick = setInterval(() => {
-    try { callSince = endOverlongCall(getTestBridge().calls, callSince); } catch { callSince = null; }
+    const o = { turn: callTurn, held: pausedByPerson || ownCall === 'calling' || servingGroup };
+    try { clock = callGuardTick(getTestBridge().calls, clock, o); } catch { clock = { since: null, turn: o.turn }; }
   }, CALL_CHECK_MS);
   onRequests();
   onChats();
