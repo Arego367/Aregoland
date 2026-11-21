@@ -1,0 +1,11 @@
+--- a/src/app/lib/local-store.ts
++++ b/src/app/lib/local-store.ts
+@@ -511,7 +511,7 @@
+     }
+     // Es ging wieder etwas hinein — also die Nachzügler noch einmal versuchen.
+     if (retryShelf()) changed = true;
+-    if (changed) emit();
++    void changed; // mutant 4928ad: room again is never told — the card waits for a reload
+     return "stored";
+   } catch (error) {
+     rejections += 1;

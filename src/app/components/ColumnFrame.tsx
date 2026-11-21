@@ -284,7 +284,9 @@ export default function ColumnFrame({ module, levels, unsaved, limbo }: ColumnFr
         // dropped off on the left comes back with „Zurück").
         if (!cell && !isHost(level.id)) return null;
         const shown = !!cell && !cell.hidden;
-        const edge = !!cell && i > 0 && "border-s border-line";
+        // The line between two columns lies OVER the column's start edge, it
+        // takes no width: a column at its 400 px is 400 px of content (P147).
+        const edge = !!cell && i > 0 && "before:absolute before:inset-y-0 before:start-0 before:w-px before:bg-line before:z-20 before:pointer-events-none";
         const left = cell && i > 0 ? cells[i - 1] : null;
         const grip = shown && left && !left.hidden ? (
           <div

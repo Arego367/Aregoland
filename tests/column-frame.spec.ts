@@ -68,6 +68,8 @@ test('two columns on a wide window, drag, hide, remember', async ({ page }) => {
   for (let i = 0; i < 20; i++) await page.keyboard.press('ArrowRight');
   expect(await widthOf(page, 'page')).toBeGreaterThanOrEqual(399.5);
   expect(await widthOf(page, 'list')).toBeGreaterThan(850);
+  // P147: the line between the columns takes no width — 400 px are 400 px of content.
+  expect(await page.locator(`${HOST} [data-column="page"]`).evaluate((el) => (el as HTMLElement).clientWidth)).toBeGreaterThanOrEqual(400);
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_column_frame') ?? '{}'));
   expect(stored.settings.fr.list).toBeGreaterThan(stored.settings.fr.page);
 
