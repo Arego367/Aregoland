@@ -26581,6 +26581,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.timetable-month",
+            "st": "reihe"
+          },
+          {
             "id": "family.group-audience",
             "st": "reihe"
           },
@@ -27334,6 +27338,10 @@
           },
           {
             "id": "family.timetable-day",
+            "st": "reihe"
+          },
+          {
+            "id": "family.timetable-month",
             "st": "reihe"
           },
           {
@@ -28133,6 +28141,10 @@
           },
           {
             "id": "family.timetable-day",
+            "st": "reihe"
+          },
+          {
+            "id": "family.timetable-month",
             "st": "reihe"
           },
           {
@@ -28898,6 +28910,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.timetable-month",
+            "st": "reihe"
+          },
+          {
             "id": "family.group-audience",
             "st": "reihe"
           },
@@ -29638,6 +29654,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.timetable-month",
+            "st": "reihe"
+          },
+          {
             "id": "family.group-audience",
             "st": "reihe"
           },
@@ -29806,6 +29826,7 @@
           "family.child-calendar-invite",
           "family.group-timetable",
           "family.timetable-day",
+          "family.timetable-month",
           "family.group-audience",
           "family.group-give-up",
           "family.group-round",
@@ -29958,6 +29979,7 @@
           "family.child-calendar-invite",
           "family.group-timetable",
           "family.timetable-day",
+          "family.timetable-month",
           "family.group-audience",
           "family.group-give-up",
           "family.group-round",
@@ -30118,6 +30140,7 @@
           "family.child-calendar-invite",
           "family.group-timetable",
           "family.timetable-day",
+          "family.timetable-month",
           "family.group-audience",
           "family.group-give-up",
           "family.group-round",
@@ -30286,6 +30309,7 @@
           "family.child-calendar-invite",
           "family.group-timetable",
           "family.timetable-day",
+          "family.timetable-month",
           "family.group-audience",
           "family.group-give-up",
           "family.group-round",
@@ -30460,6 +30484,7 @@
           "family.child-calendar-invite",
           "family.group-timetable",
           "family.timetable-day",
+          "family.timetable-month",
           "family.group-audience",
           "family.group-give-up",
           "family.group-round",
@@ -33588,6 +33613,22 @@
         "after",
         "weekend",
         "paging",
+        "words",
+        "gone"
+      ]
+    },
+    {
+      "category": "family",
+      "id": "family.timetable-month",
+      "needs": [],
+      "sections": [
+        "11.31"
+      ],
+      "steps": [
+        "kinds",
+        "month",
+        "edit",
+        "merge",
         "words",
         "gone"
       ]
