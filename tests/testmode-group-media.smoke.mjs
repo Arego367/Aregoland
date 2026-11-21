@@ -1,0 +1,76 @@
+// Check run: the group call media check's text (5021d, 5155, 5204). When this
+// side's audio to the peer stands, „sendet nichts" and this side's send state
+// come FIRST — the caller's red is cut at its end, where it stood before (5204:
+// kind heard nothing from the iPhone, and the iPhone's reason was cut off).
+// Changing byte counts alone are no news for the deaf report.
+//
+// Runs as:  npx tsx tests/testmode-group-media.smoke.mjs
+
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => [...store.keys()][i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+globalThis.document = { addEventListener() {}, removeEventListener() {}, documentElement: { style: {} }, createElement() { return { style: {} }; }, body: {} };
+try { Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node', language: 'de', onLine: true }, configurable: true }); } catch { /* set */ }
+globalThis.location = { href: 'https://dev.aregoland.eu/', origin: 'https://dev.aregoland.eu', hostname: 'dev.aregoland.eu', host: 'dev.aregoland.eu', protocol: 'https:' };
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+
+const { groupMediaCheck, sendStands, deafKey } = await import('../src/app/lib/testmode/partner-half.ts');
+
+let failed = 0;
+function ok(cond, msg) {
+  if (cond) console.log(`ok   ${msg}`);
+  else { failed += 1; console.log(`FAIL ${msg}`); }
+}
+const noWait = async () => {};
+function group(reads) {
+  let i = 0;
+  return { media: async () => reads[Math.min(i++, reads.length - 1)] };
+}
+const state = 'richtung=sendrecv spur=live,stumm ohne Frame-Schicht';
+
+{
+  const m = await groupMediaCheck(group([
+    { line: true, track: true, bytes: 400, sent: 900 },
+    { line: true, track: true, bytes: 6800, sent: 900, sendState: state },
+  ]), 'p', noWait);
+  ok(m.ok, 'hears: ok although nothing goes out');
+  ok(m.text.startsWith(`sendet nichts (900 B) [${state}]; Ton kommt an (400→6800 B)`), `sending that stands leads: ${m.text}`);
+}
+{
+  const m = await groupMediaCheck(group([
+    { line: true, track: true, bytes: 400, sent: 900 },
+    { line: true, track: true, bytes: 6800, sent: 1900, sendState: state },
+  ]), 'p', noWait);
+  ok(m.text === 'Ton kommt an (400→6800 B); sendet 900→1900 B', `sending that rises stays behind, no state: ${m.text}`);
+}
+{
+  const m = await groupMediaCheck(group([
+    { line: true, track: false, bytes: null, sent: null },
+    { line: true, track: false, bytes: null, sent: null, sendState: null },
+  ]), 'p', noWait);
+  ok(!m.ok && m.text === 'sendet: kein Audio-Versand gemeldet; keine Audio-Spur, kein Audio-Empfang gemeldet', `nothing read: ${m.text}`);
+}
+{
+  const m = await groupMediaCheck(group([
+    { line: true, track: true, bytes: 10, sent: 5 },
+    { line: true, track: true, bytes: 10, sent: 9 },
+  ]), 'p', noWait);
+  ok(!m.ok && m.text === 'Audio-Bytes stehen (10); sendet 5→9 B', `without sent part from an old bridge: ${m.text}`);
+}
+ok(sendStands(1, undefined) === null, 'no sent read at all (old bridge): no lead');
+ok(sendStands(5, 5) === 'sendet nichts (5 B)', 'standing bytes');
+ok(deafKey('sendet nichts (5 B) [x]; Audio-Bytes stehen (10)') === deafKey('sendet nichts (7 B) [x]; Audio-Bytes stehen (12)'), 'deaf key: counts are no news');
+ok(deafKey('sendet nichts (5 B); Audio-Bytes stehen (10)') !== deafKey('Audio-Bytes stehen (10); sendet 5→9 B'), 'deaf key: sending again is news');
+
+if (failed) { console.log(`${failed} failed`); process.exit(1); }
+console.log('all green');

@@ -4264,6 +4264,7 @@ export default function App() {
         track: !!stream?.getAudioTracks().some((t) => t.readyState === "live"),
         bytes: await mgr.peerAudioBytesReceived(id),
         sent: await mgr.peerAudioBytesSent(id),
+        sendState: mgr.peerAudioSendState(id),
       };
     },
     talking: () => groupCallConnected,

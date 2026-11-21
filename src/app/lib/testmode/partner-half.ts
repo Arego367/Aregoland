@@ -310,10 +310,27 @@ export async function groupMediaCheck(
   if (!second.track) missing.push('keine Audio-Spur');
   const rising = first.bytes !== null && second.bytes !== null && second.bytes > first.bytes;
   if (!rising) missing.push(second.bytes === null ? 'kein Audio-Empfang gemeldet' : `Audio-Bytes stehen (${second.bytes})`);
-  const sent = sentText(first.sent, second.sent);
+  // 5204: sending that stands goes FIRST, with this side's state toward the
+  // peer — the caller's red is cut at its end, and there the callee's
+  // „sendet nichts" stood cut off (kind heard nothing from the iPhone).
+  const silent = sendStands(first.sent, second.sent);
+  const sent = silent ? '' : sentText(first.sent, second.sent);
+  const lead = silent ? `${silent}${second.sendState ? ` [${second.sendState}]` : ''}; ` : '';
   return missing.length
-    ? { ok: false, text: `${missing.join(', ')}${sent}` }
-    : { ok: true, text: `Ton kommt an (${first.bytes}→${second.bytes} B)${sent}` };
+    ? { ok: false, text: `${lead}${missing.join(', ')}${sent}` }
+    : { ok: true, text: `${lead}Ton kommt an (${first.bytes}→${second.bytes} B)${sent}` };
+}
+
+/** 5155/5204: a media check's text without its byte counts — what stays the same while nothing changes. */
+export function deafKey(text: string): string {
+  return text.replace(/\d+/g, '#');
+}
+
+/** 5204: „sendet nichts …" when this side's audio to the peer stands, else null (not read: null too). */
+export function sendStands(first: number | null | undefined, second: number | null | undefined): string | null {
+  if (second === undefined) return null;
+  if (second === null || first === null || first === undefined) return 'sendet: kein Audio-Versand gemeldet';
+  return second > first ? null : `sendet nichts (${second} B)`;
 }
 
 /**
@@ -374,8 +391,9 @@ export function serveGroupCall(
     checking = true;
     void groupMediaCheck(group, caller).then((m) => {
       if (m.ok) { heard = true; o.hears(m.text); }
-      // 5155: the sent bytes move each time — only a change in what is missing is news.
-      else if (m.text.split(';')[0] !== lastDeaf.split(';')[0]) { lastDeaf = m.text; o.deaf(m.text); }
+      // 5155: the byte counts move each time — only a change in what is missing is news
+      // (5204: the sending part may stand first, so the numbers go, not the tail).
+      else if (deafKey(m.text) !== deafKey(lastDeaf)) { lastDeaf = m.text; o.deaf(m.text); }
     }).catch(() => {}).finally(() => { checking = false; });
   };
   const finish = (how: string) => {

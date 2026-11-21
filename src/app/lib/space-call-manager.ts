@@ -438,6 +438,29 @@ export class SpaceCallManager {
     return seen ? bytes : null;
   }
 
+  /**
+   * 5204: why audio to this participant may stand — the audio line's direction,
+   * its sender's track (enabled, muted, ended), the frame layer of the pair.
+   * Content-free and short; the test mode puts it beside „sendet nichts" so a
+   * red names the sending side's state (the iPhone as callee sent nothing to
+   * the Android caller, and its own log could not be read). null without a line.
+   */
+  peerAudioSendState(deviceId: string): string | null {
+    const peer = this.meshPeers.get(deviceId);
+    if (!peer) return null;
+    const parts: string[] = [];
+    for (const t of peer.pc.getTransceivers()) {
+      const kind = t.sender.track?.kind ?? t.receiver.track?.kind;
+      if (kind !== 'audio') continue;
+      const s = t.sender.track;
+      const track = s ? `${s.readyState}${s.enabled ? '' : ',aus'}${s.muted ? ',stumm' : ''}` : 'keine';
+      parts.push(`richtung=${t.currentDirection ?? t.direction} spur=${track}`);
+    }
+    if (!parts.length) parts.push('keine Audio-Zeile');
+    parts.push(peer.plainFrames ? 'ohne Frame-Schicht' : `verschlüsselt=${peer.encryptWorkers.length}`);
+    return parts.join(' ');
+  }
+
   getParticipants(): SpaceCallParticipant[] {
     const v = this.machine.read();
     return this.participantsOf(callParticipantIds({ mode: v.mode, sfuStranded: !!v.sfuStranded, participantIds: v.participantIds, myDeviceId: v.myDeviceId ?? null }));

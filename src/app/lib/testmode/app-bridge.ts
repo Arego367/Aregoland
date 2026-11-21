@@ -61,6 +61,8 @@ export interface TestGroupCallMedia {
    * without a line or report — a red names which side stays silent.
    */
   sent?: number | null;
+  /** 5204: the sending side's state toward it (`peerAudioSendState`) — named when nothing goes out. */
+  sendState?: string | null;
 }
 
 /** 5021: the App's group call — rung, answered and hung up as a person does it. */
