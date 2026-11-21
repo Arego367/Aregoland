@@ -26193,6 +26193,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.sync-history",
+            "st": "reihe"
+          },
+          {
             "id": "connection.mesh-pieces",
             "st": "reihe"
           },
@@ -26934,6 +26938,10 @@
           },
           {
             "id": "connection.p2p-frames",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.sync-history",
             "st": "reihe"
           },
           {
@@ -27705,6 +27713,10 @@
           },
           {
             "id": "connection.p2p-frames",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.sync-history",
             "st": "reihe"
           },
           {
@@ -28454,6 +28466,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.sync-history",
+            "st": "reihe"
+          },
+          {
             "id": "connection.mesh-pieces",
             "st": "reihe"
           },
@@ -29182,6 +29198,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.sync-history",
+            "st": "reihe"
+          },
+          {
             "id": "connection.mesh-pieces",
             "st": "reihe"
           },
@@ -29634,6 +29654,7 @@
           "connection.pc-folder",
           "connection.app-core",
           "connection.p2p-frames",
+          "connection.sync-history",
           "connection.mesh-pieces",
           "connection.diagnostics",
           "connection.call-diagnostics",
@@ -29782,6 +29803,7 @@
           "connection.pc-folder",
           "connection.app-core",
           "connection.p2p-frames",
+          "connection.sync-history",
           "connection.mesh-pieces",
           "connection.diagnostics",
           "connection.call-diagnostics",
@@ -29930,6 +29952,7 @@
           "connection.pc-folder",
           "connection.app-core",
           "connection.p2p-frames",
+          "connection.sync-history",
           "connection.mesh-pieces",
           "connection.diagnostics",
           "connection.call-diagnostics",
@@ -30089,6 +30112,7 @@
           "connection.pc-folder",
           "connection.app-core",
           "connection.p2p-frames",
+          "connection.sync-history",
           "connection.mesh-pieces",
           "connection.diagnostics",
           "connection.call-diagnostics",
@@ -30260,6 +30284,7 @@
           "connection.pc-folder",
           "connection.app-core",
           "connection.p2p-frames",
+          "connection.sync-history",
           "connection.mesh-pieces",
           "connection.diagnostics",
           "connection.call-diagnostics",
@@ -32162,6 +32187,22 @@
         "frame",
         "olm",
         "ecdh"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.sync-history",
+      "needs": [],
+      "sections": [
+        "0.*",
+        "0.134",
+        "0.134.8"
+      ],
+      "steps": [
+        "horizon",
+        "delta",
+        "stored",
+        "peer"
       ]
     },
     {
