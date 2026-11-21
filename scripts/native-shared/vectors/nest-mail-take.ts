@@ -117,6 +117,19 @@ async function rigOps() {
   const material = await deriveNestByteMaterial(vec.material.eudiHash, vec.material.accountSecret);
   const box = nestMail.createNestMailbox({ line: { nonce: () => 'n', send: () => true }, nestId, identity: nestKeys, mailStore });
 
+  // 5129: the own card is signed only for a Nest my device list holds as
+  // storage device — the server's `/identity/list`, stood in here naming this Nest.
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if ((typeof input === 'string' ? input : input instanceof URL ? input.href : input.url) !== '/identity/list') return realFetch(input, init);
+    return new Response(JSON.stringify({ linked_identities: [
+      { device_id: me.deviceId, created_at: '2026-01-01T00:00:00Z', last_seen_at: '2026-11-20T00:00:00Z' },
+      { device_id: nestId, is_storage_device: true, created_at: '2026-01-01T00:00:00Z', last_seen_at: '2026-11-20T00:00:00Z' },
+    ] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }) as typeof fetch;
+  localStorage.setItem('aregoland_eudi_hash', vec.material.eudiHash);
+  (await import('../../../src/app/auth/session-token')).setSessionToken('session-5129');
+
   const setup = Object.fromEntries(Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!).map((k) => [k, localStorage.getItem(k)!]));
   let carried: Record<string, string> = {};
   const names = new Map<string, string>([[me.deviceId, 'me'], [benId, 'ben'], [nestId, 'nest']]);

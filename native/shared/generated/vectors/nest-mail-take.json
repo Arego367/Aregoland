@@ -201,7 +201,9 @@
             "shelf": {},
             "store": {}
           },
-          "events": [],
+          "events": [
+            "aregoland-main-device-changed"
+          ],
           "now": 1792584360000,
           "op": "take",
           "ret": "{\"result\":{\"taken\":4,\"left\":2},\"handed\":[{\"room\":true,\"tag\":\"untagged:message\",\"payload\":\"{\\\"_t\\\":\\\"msg\\\",\\\"id\\\":\\\"m1\\\",\\\"text\\\":\\\"Hallo\\\"}\"},{\"room\":true,\"tag\":\"untagged:message\",\"payload\":\"{\\\"_t\\\":\\\"msg\\\",\\\"id\\\":\\\"m3\\\",\\\"text\\\":\\\"nicht jetzt\\\"}\"}],\"left\":[\"mail-keep-000003\",\"mail-body-000006\"],\"card\":{\"nestId\":\"nest\",\"jwk\":true}}"
