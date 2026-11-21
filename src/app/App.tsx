@@ -246,7 +246,7 @@ import { loadOwnSenderKey } from "@/app/lib/sender-keys";
 // 956: Akku-Ausnahme — einmal fragen, damit Android die App nicht schlafen legt
 // und wartende Nachrichten liegen bleiben.
 import { scheduleBatteryExemptionAsk } from "@/app/lib/battery-exemption";
-import { logCallDiag, shortId } from "@/app/lib/call-diagnostics";
+import { logCallDiag, nativeCallIncomingSince, shortId } from "@/app/lib/call-diagnostics";
 import { handOverAcceptedCall, ACCEPT_HANDOVER_MS } from "@/app/lib/call-accept-handover";
 import {
   isTauri as isAregolandDesktop,
@@ -4264,7 +4264,8 @@ export default function App() {
         track: !!stream?.getAudioTracks().some((t) => t.readyState === "live"),
         bytes: await mgr.peerAudioBytesReceived(id),
         sent: await mgr.peerAudioBytesSent(id),
-        sendState: await mgr.peerAudioSendState(id),
+        // 5204: `ck` first — the shell rang a system call (CallKit) during this call.
+        sendState: await mgr.peerAudioSendState(id).then((st) => st && nativeCallIncomingSince(Date.now() - 150_000) ? `ck ${st}` : st),
       };
     },
     talking: () => groupCallConnected,

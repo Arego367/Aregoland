@@ -148,6 +148,18 @@ export function mirrorCallDiagnosticsSwitch(): void {
   nativeSetCallDiag(isCallDiagnosticsEnabled());
 }
 
+/** 5204: when the shell last reported a system call ring (`callIncoming`) to this page. */
+let nativeCallIncomingAt = 0;
+
+/**
+ * 5204: did the shell report a system call ring (CallKit's on the iPhone)
+ * since `since`? Over a running group call it means iOS took the microphone
+ * (5155); the test mode's send state names it.
+ */
+export function nativeCallIncomingSince(since: number): boolean {
+  return nativeCallIncomingAt >= since && nativeCallIncomingAt > 0;
+}
+
 /** Kürzt eine opake Raum-/Geräte-ID auf einen lesbaren Anfang. */
 export function shortId(id: string | null | undefined): string {
   if (!id) return "—";
@@ -504,6 +516,7 @@ export function initCallDiagnostics(): void {
     logCallDiag("native:push-wakeup", `type=${detail?._t ?? "?"} room=${shortId(detail?.room)}${detail?.replayed ? " nachgereicht" : ""}`);
   }, opts);
   window.addEventListener("aregolandnative:call-incoming", (e) => {
+    nativeCallIncomingAt = Date.now();
     logCallDiag("native:call-incoming", `room=${roomOf(e)}`);
   }, opts);
   window.addEventListener("aregolandnative:call-accepted", (e) => {

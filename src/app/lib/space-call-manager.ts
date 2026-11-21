@@ -442,7 +442,8 @@ export class SpaceCallManager {
    * 5204: why audio to this participant may stand — short, the telling part
    * first, as only ~15 characters of it survive the cut of the caller's red:
    * the microphone track (`stumm` muted — iOS took it —, `laut` delivering,
-   * `aus` disabled, `ende` ended, `keine` no track), the seconds of audio the
+   * `aus` disabled — the test devices' rule —, `aus+stumm` both, `ende`
+   * ended, `keine` no track), the seconds of audio the
    * microphone gave (`q<s>`, media-source totalSamplesDuration; none read: `q?`),
    * the frame layer (`v<n>` encrypt workers, `ohneFS` without it) and the audio
    * line's direction (`sr` sendrecv, `so`, `ro`, `in`). E.g. „laut q12 v1 sr":
@@ -458,7 +459,8 @@ export class SpaceCallManager {
       const kind = t.sender.track?.kind ?? t.receiver.track?.kind;
       if (kind !== 'audio') continue;
       const s = t.sender.track;
-      const track = !s ? 'keine' : s.readyState !== 'live' ? 'ende' : !s.enabled ? 'aus' : s.muted ? 'stumm' : 'laut';
+      // `aus` is the test devices' rule (5144: every call starts with the microphone off), so it never hides `stumm`.
+      const track = !s ? 'keine' : s.readyState !== 'live' ? 'ende' : s.muted ? (s.enabled ? 'stumm' : 'aus+stumm') : s.enabled ? 'laut' : 'aus';
       lines.push(`${track}|${dirs[t.currentDirection ?? t.direction] ?? '?'}`);
     }
     let samples: number | null = null;
