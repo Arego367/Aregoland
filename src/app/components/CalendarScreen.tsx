@@ -94,6 +94,7 @@ import type {
 } from "@/app/types";
 import { DragArea, useDraggable, useDropTarget, type DragMoveInfo } from "@/app/components/ui/DragDrop";
 import { SwipeArea } from "@/app/components/ui/Swipe";
+import { BAR_DATE_CLS, NAV_ARROW_CLS, TODAY_BTN_CLS, TODAY_PILL_CLS } from "@/app/components/ui/date-bar";
 import { buildRRule, isRRuleEditableInForm, parseRRule, rruleLabel, type RecurrenceScope } from "@/app/lib/rrule";
 import {
   toDateStr,
@@ -635,15 +636,9 @@ function useWidthOf<T extends HTMLElement>(): [(el: T | null) => void, number] {
   return [setEl, w];
 }
 
-/** The ‹ › buttons of the bar — the pre-4111 44-px targets, back since 4927o. */
-const NAV_ARROW_CLS =
-  "inline-flex items-center justify-center min-w-[44px] min-h-[44px] shrink-0 text-fg-muted hover:text-fg transition-colors rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 /** Room the two arrows take beside the date: 2 × 44 px plus the group's two `gap-0.5`. */
 const BAR_ARROWS_W = 2 * 44 + 2 * 2;
 
-/** Datumsknopf der Leiste — die Mess-Abdrücke tragen dieselben Klassen. */
-const BAR_DATE_CLS =
-  "inline-flex items-center min-h-[44px] px-1 text-sm font-bold whitespace-nowrap rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
 /**
  * Which step of the bar's date ladder fits (4927, card 5.3)? The bar is ONE
@@ -3589,9 +3584,9 @@ export default function CalendarScreen({
           data-bar-heute=""
           onClick={goToday}
           aria-label={t('calendar.todayJump')}
-          className="group shrink-0 inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className={TODAY_BTN_CLS}
         >
-          <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap border border-line text-fg group-hover:bg-fg/10 transition-colors">
+          <span className={TODAY_PILL_CLS}>
             {t('calendar.today')}
           </span>
         </button>

@@ -221,6 +221,7 @@ import { parseAttachmentStart, parseCalendarInvite, parseResyncOwnEvent } from '
 import { askDay } from '@/app/lib/day-core';
 import { deliveryKindOfPendingTask, isTaskInviteConsistent, pendingItemKey, type PendingTaskItem } from '@/app/lib/task-invitations';
 import { setTimetableEditors as setEditors5017 } from '@/app/lib/group-timetable';
+import { dayCells as dayCells5182, defaultTimetableDay, nextSchoolDay, schoolDayFrom } from '@/app/lib/group-timetable';
 import { anchoredWeek, applySyncedTimetablePlan, bringForDay, createTimetablePlan, createTimetablePlan as createPlan4123, loadTimetablePlans as loadPlans4123, setTimetableLesson as setLesson4123, setTimetableSubject, setTimetableView, subjectOf, timetableView, heutigerTag, heutigerTag as day4123, loadTimetablePlans, packedToday, setPacked, setTimetableLesson, type TimetablePlan } from '@/app/lib/group-timetable';
 import { createTimetableFromDraft as fromDraft4938, timetableCopyDraft as copyDraft4938 } from '@/app/lib/group-timetable';
 import { chainSuggestion as chain4234, dayCells as dayCells4234, freeOn as freeOn4234, layChain as layChain4234, lessonAt as lessonAt4234, setTimetableFreeDay as freeDay4234, setTimetableHolidays as holidays4234, setTimetableLink as link4234, setTimetableSchoolDay as schoolDay4234, setTimetableSick as sick4234, setTimetableSlots as slots4234, sickOn as sickOn4234, subjectOf as subjectOf4234 } from '@/app/lib/group-timetable';
@@ -1132,6 +1133,80 @@ const groupTimetable = scenarioOf({
       if (loadTimetablePlans(groupId).length !== 0) throw new Error('the test plan is still stored');
       const id = (plan as TimetablePlan | null)?.id;
       if (id && packedToday(id).length !== 0) throw new Error('the test plan\'s ticks are still stored');
+    });
+  },
+});
+
+/**
+ * 5182 (card 11 11.31): which day the group timetable shows. The area opens on
+ * today, at the weekend on the coming Monday, and after today's last lesson on
+ * the next school day; a day without lessons keeps today. ‹ › page over school
+ * days only (Saturday and Sunday skipped), a picked weekend day shows the
+ * Monday after. Fixed dates (Wed 28.10.2026 …), a plan in a test group,
+ * dropped locally at the end; nothing leaves the device.
+ */
+const timetableDay = scenarioOf({
+  id: 'family.timetable-day',
+  timeoutMs: 10_000,
+  async run(ctx) {
+    await whenCards();
+    const groupId = 'testlauf-stundenplan-tag';
+    const min = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+    let plan: TimetablePlan | null = null;
+    let ende = '';
+    try {
+      await ctx.step('default', async () => {
+        plan = createTimetablePlan(groupId, 'Testlauf', { deviceId: 'testlauf-a' });
+        const slotId = plan?.slots.find((x) => !x.isBreak)?.id;
+        if (!plan || !slotId) throw new Error('the plan or its time grid was not stored');
+        setTimetableLesson(plan.id, { weekday: 2, slotId, subject: 'Sport' });
+        plan = setTimetableLesson(plan.id, { weekday: 4, slotId, subject: 'Mathe' });
+        if (!plan) throw new Error('the lessons were not stored');
+        ende = dayCells5182(plan, 2).find((c) => c.slot.id === slotId)?.to ?? '';
+        if (!ende) throw new Error('the lesson has no end time');
+        const d = defaultTimetableDay(plan, '2026-10-28', min(ende) - 1, 'A');
+        if (d !== '2026-10-28') throw new Error(`during the lesson the area opens on ${d}, not today`);
+      });
+      await ctx.step('after', async () => {
+        const mine = plan as TimetablePlan | null;
+        if (!mine) throw new Error('no plan');
+        const wed = defaultTimetableDay(mine, '2026-10-28', min(ende), 'A');
+        if (wed !== '2026-10-29') throw new Error(`after Wednesday's last lesson the area opens on ${wed}, not Thursday`);
+        const fri = defaultTimetableDay(mine, '2026-10-30', min(ende) + 5, 'A');
+        if (fri !== '2026-11-02') throw new Error(`after Friday's last lesson the area opens on ${fri}, not Monday`);
+        const thu = defaultTimetableDay(mine, '2026-10-29', 23 * 60, 'A');
+        if (thu !== '2026-10-29') throw new Error(`a day without lessons jumped to ${thu}`);
+      });
+      await ctx.step('weekend', async () => {
+        const mine = plan as TimetablePlan | null;
+        if (!mine) throw new Error('no plan');
+        for (const sat of ['2026-10-31', '2026-11-01']) {
+          const d = defaultTimetableDay(mine, sat, 9 * 60, 'A');
+          if (d !== '2026-11-02') throw new Error(`at the weekend (${sat}) the area opens on ${d}, not Monday`);
+        }
+      });
+      await ctx.step('paging', async () => {
+        const pairs: [string, string][] = [
+          [nextSchoolDay('2026-10-28', 1), '2026-10-29'],
+          [nextSchoolDay('2026-10-30', 1), '2026-11-02'],
+          [nextSchoolDay('2026-11-02', -1), '2026-10-30'],
+          [schoolDayFrom('2026-10-31'), '2026-11-02'],
+          [schoolDayFrom('2026-10-28'), '2026-10-28'],
+        ];
+        for (const [got, want] of pairs) if (got !== want) throw new Error(`paging gave ${got}, not ${want}`);
+      });
+      await ctx.step('words', async () => {
+        for (const key of ['kreis.timetablePrevDay', 'kreis.timetableNextDay', 'kreis.timetableDoneToday', 'calendar.todayJump', 'calendar.pickDateFor']) {
+          const text = i18n.t(key);
+          if (!text || text === key) throw new Error(`kein Text für ${key}`);
+        }
+      });
+    } finally {
+      const id = (plan as TimetablePlan | null)?.id;
+      if (id) circleAct('groupTimetable', { op: 'drop', id: JSON.stringify(id), day: heutigerTag() });
+    }
+    await ctx.step('gone', async () => {
+      if (loadTimetablePlans(groupId).length !== 0) throw new Error('the test plan is still stored');
     });
   },
 });
@@ -9969,6 +10044,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   fileOrders,
   nestCarry,
   groupTimetable,
+  timetableDay,
   groupAudienceScenario,
   groupGiveUpScenario,
   groupRoundScenario,

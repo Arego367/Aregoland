@@ -24,8 +24,8 @@ test.use({ timezoneId: 'Europe/Berlin', locale: 'de-DE', viewport: { width: 420,
 
 const HOST = '#timetable-4123-host';
 
-async function start(page: Page, opts: { legacy?: boolean; alternating?: boolean; empty?: boolean } = {}): Promise<string> {
-  await page.clock.install({ time: new Date('2026-10-28T09:05:00Z') });
+async function start(page: Page, opts: { legacy?: boolean; alternating?: boolean; empty?: boolean; at?: string } = {}): Promise<string> {
+  await page.clock.install({ time: new Date(opts.at ?? '2026-10-28T09:05:00Z') });
   await page.goto('/');
   return page.evaluate(async (o) => {
     const m = await import('/tests/group-timetable-4123.mount.ts');
@@ -457,4 +457,46 @@ test('5113: a photo plan — „Bild hinzufügen" and the card „Tage" stand on
   await expect(host.getByText('bis 12:25')).toBeVisible();
   await host.getByRole('button', { name: 'Bild hinzufügen' }).click();
   await expect(page.getByRole('dialog', { name: 'Bild des Plans' })).toBeVisible();
+});
+
+test('5182: the day bar pages over school days; after the last lesson the next school day stands', async ({ page }) => {
+  await start(page);
+  const host = page.locator(HOST);
+  const date = host.getByRole('button', { name: /– Datum wählen$/ });
+  await expect(date).toHaveText('Mittwoch, 28. Oktober');
+  await expect(date).toHaveClass(/text-accent/);
+  await expect(host.getByText('Jetzt')).toBeVisible();
+  // › one school day: Thursday has no lessons in this plan; „Morgen" is Friday's line now.
+  await host.getByRole('button', { name: 'Nächster Tag' }).click();
+  await expect(date).toHaveText('Donnerstag, 29. Oktober');
+  await expect(date).toHaveClass(/text-fg(?!-)/);
+  await expect(host.getByText('Jetzt')).toHaveCount(0);
+  await expect(host.getByText('Donnerstag · schulfrei')).toBeVisible();
+  await expect(host.getByText(/^Freitag · /)).toBeVisible();
+  // Saturday and Sunday are skipped.
+  await host.getByRole('button', { name: 'Nächster Tag' }).click();
+  await host.getByRole('button', { name: 'Nächster Tag' }).click();
+  await expect(date).toHaveText('Montag, 2. November');
+  await host.getByRole('button', { name: 'Vorheriger Tag' }).click();
+  await expect(date).toHaveText('Freitag, 30. Oktober');
+  // „Heute" goes back.
+  await host.getByRole('button', { name: 'Zu heute springen' }).click();
+  await expect(date).toHaveText('Mittwoch, 28. Oktober');
+  await expect(host.getByText('Sport', { exact: true }).first()).toBeVisible();
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => /shown|gezeigt|day/i.test(k) && /timetable/i.test(k)))).toEqual([]);
+});
+
+test('5182: after school the default day is the next school day, with its line; paging back shows today without „Jetzt"', async ({ page }) => {
+  await start(page, { at: '2026-10-28T11:00:00Z' });
+  const host = page.locator(HOST);
+  const date = host.getByRole('button', { name: /– Datum wählen$/ });
+  await expect(date).toHaveText('Donnerstag, 29. Oktober');
+  await expect(host.getByText('Heute ist Schluss – hier steht schon Donnerstag.')).toBeVisible();
+  await host.getByRole('button', { name: 'Vorheriger Tag' }).click();
+  await expect(date).toHaveText('Mittwoch, 28. Oktober');
+  await expect(host.getByText('Heute ist Schluss', { exact: false })).toHaveCount(0);
+  await expect(host.getByText('Sport', { exact: true }).first()).toBeVisible();
+  await expect(host.getByText('Jetzt')).toHaveCount(0);
+  await host.getByRole('button', { name: 'Zu heute springen' }).click();
+  await expect(date).toHaveText('Donnerstag, 29. Oktober');
 });

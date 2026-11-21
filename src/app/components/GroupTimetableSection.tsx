@@ -23,7 +23,10 @@
 import { AreaSettingsButton } from "./GroupTasksArea";
 import { useEffect, useMemo, useState } from "react";
 import type { TFunction } from "@/i18n/lookup";
-import { CalendarDays, Check, Link as LinkIcon, Pencil } from "lucide-react";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Link as LinkIcon, Pencil } from "lucide-react";
+import { SwipeArea } from "@/app/components/ui/Swipe";
+import { BAR_DATE_CLS, NAV_ARROW_CLS, TODAY_BTN_CLS, TODAY_PILL_CLS } from "@/app/components/ui/date-bar";
+import { DatePickerSheet } from "@/app/components/DateTimePickers";
 import { useTranslation } from "@/i18n/react";
 import ChoicePills from "@/app/components/ChoicePills";
 import CollapsibleSection from "@/app/components/CollapsibleSection";
@@ -39,6 +42,9 @@ import {
   bringForDay,
   cellKey,
   chosenTimetableWeek,
+  defaultTimetableDay,
+  nextSchoolDay,
+  schoolDayFrom,
   dayCells,
   freeOn,
   heutigerTag,
@@ -386,9 +392,14 @@ function PlanBild({ image, groupId }: { image: TimetableImage; groupId: string }
  *
  * Muss heute nichts mit, steht der Kasten gar nicht da (4123).
  */
-function PackListe({ planId, posten, bilder }: {
+function PackListe({ planId, posten, bilder, abhaken = true }: {
   planId: string;
   posten: string[];
+  /**
+   * 5182: Häkchen nur heute oder am Standard-Tag — die Häkchen gelten EINEN
+   * Tag (P9/R6). An einem anderen geblätterten Tag steht die Liste ohne Häkchen.
+   */
+  abhaken?: boolean;
   /** Im Bilderweg: das Bild des Fachs vor jedem Posten. */
   bilder?: Map<string, string>;
 }) {
@@ -414,8 +425,16 @@ function PackListe({ planId, posten, bilder }: {
       <p className="text-[11px] font-bold uppercase tracking-wide text-fg-muted">{t("kreis.timetableBring")}</p>
       <ul className="mt-1 space-y-0.5">
         {posten.map((s) => {
-          const drin = packed.includes(s);
+          const drin = abhaken && packed.includes(s);
           const bild = bilder?.get(s);
+          if (!abhaken) {
+            return (
+              <li key={s} className="min-h-[44px] flex items-center gap-2 text-sm text-fg">
+                {bild && <span className="text-xl leading-none" aria-hidden="true">{bild}</span>}
+                <span className="min-w-0 flex-1">{s}</span>
+              </li>
+            );
+          }
           return (
             <li key={s}>
               <button
@@ -477,7 +496,7 @@ export default function GroupTimetableSection({ groupId, groupName, plans, canEd
   /** Die Seite „Plan bearbeiten" / „Stundenplan anlegen" öffnen (4234) — sie steht an Stelle des Gruppen-Fensters. */
   onOpenPage: (open: TimetablePageOpen) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [planKey, setPlanKeyState] = useState<string | null>(() => shownTimetablePlan(groupId));
   const setPlanKey = (id: string | null) => {
     setPlanKeyState(id);
@@ -524,7 +543,11 @@ export default function GroupTimetableSection({ groupId, groupName, plans, canEd
     return () => window.removeEventListener(VIEW_EVENT, neu);
   }, []);
 
-  const { index: heute, wochenende } = useMemo(() => heuteIndex(tag), [tag]);
+  const { index: heuteIdx, wochenende } = useMemo(() => heuteIndex(tag), [tag]);
+  // 5182: der Tag, auf den man selbst geblättert hat — nur im Speicher, solange
+  // die Gruppe offen ist (nichts reist, nichts wird abgelegt); null = Standard-Tag.
+  const [gewaehlt, setGewaehlt] = useState<string | null>(null);
+  const [datumWahl, setDatumWahl] = useState(false);
   const plan = plans.find((p) => p.id === planKey) ?? plans[0] ?? null;
   // 5017: who may not change the shown plan sees it, with the pencil for
   // the view — no „Heute frei", no lesson to change.
@@ -537,21 +560,16 @@ export default function GroupTimetableSection({ groupId, groupName, plans, canEd
   // Ohne Wechselwochen gibt es nur A — auch wenn früher einmal B gemerkt war.
   const gemerkteWoche = useMemo(() => (planId ? chosenTimetableWeek(planId) : "A"), [planId]);
   // Am Wochenende zeigt der Bereich den kommenden Montag — und dessen Woche.
-  const schultag = useMemo(() => {
-    if (!wochenende) return tag;
-    const [y, m, d] = tag.split("-").map(Number);
-    const datum = new Date(y, m - 1, d);
-    datum.setDate(datum.getDate() + (datum.getDay() === 6 ? 2 : 1));
-    return `${datum.getFullYear()}-${String(datum.getMonth() + 1).padStart(2, "0")}-${String(datum.getDate()).padStart(2, "0")}`;
-  }, [tag, wochenende]);
-  const selbst = plan ? anchoredWeek(plan, schultag) : null;
-  const woche: TimetableWeek = !plan?.alternating ? "A" : wochen[plan.id] ?? selbst ?? gemerkteWoche;
+  const schultag = useMemo(() => schoolDayFrom(tag), [tag]);
+  // Die Woche an einem Tag: ohne Wechselwochen A; eine von Hand gewählte Pille
+  // gilt, solange der Bereich offen ist; sonst rechnet der Anker sie aus.
+  const wocheAm = (datum: string): TimetableWeek =>
+    !plan?.alternating ? "A" : wochen[plan.id] ?? anchoredWeek(plan, datum) ?? gemerkteWoche;
   const setWoche = (w: TimetableWeek) => {
     if (!plan) return;
     setWochen((m) => ({ ...m, [plan.id]: w }));
     if (!plan.weekAnchor) setChosenTimetableWeek(plan.id, w);
   };
-  const morgenIdx = heute >= 4 ? 0 : heute + 1;
   // Was WIRKLICH gezeigt wird: eine gewählte Quelle, an der nichts liegt,
   // nimmt dem Plan nicht die Sicht auf das, was er hat (Aras' „ersetzbar").
   const wirksam = plan ? wirksameQuelle(plan) : "own";
@@ -559,12 +577,7 @@ export default function GroupTimetableSection({ groupId, groupName, plans, canEd
   const quelleWeicht = !!plan && wirksam !== plan.source;
   // Ferien kommen aus dem Haus mit — ein leerer Ferientag sähe sonst aus wie
   // ein Plan, den keiner gepflegt hat.
-  const ferien = useMemo(() => {
-    if (!plan?.spaceLink || wirksam !== "space") return null;
-    // Der Tag des Geräts, nicht der UTC-Tag: kurz nach Mitternacht wäre der
-    // sonst noch „gestern" (und am Ferienende ein Tag zu viel frei).
-    return getHolidayForDate(plan.spaceLink.spaceId, tag) ?? null;
-  }, [plan?.spaceLink, wirksam, tag]);
+  // (Seit 5182 für den GEZEIGTEN Tag, weiter unten.)
 
   // Ein FRISCH angelegter Plan ist nicht „schulfrei" — dort ist nur noch nichts
   // eingetragen. Der Unterschied fällt am Bildschirm sofort auf (ein neuer Plan
@@ -572,20 +585,41 @@ export default function GroupTimetableSection({ groupId, groupName, plans, canEd
   // sind „keine Stunde an diesem Tag".
   const planLeer = !!plan && zeigtRaster(plan) && !plan.lessons.some((l) => !l.removed);
   const freiText = planLeer ? t("kreis.timetableNothingYet") : t("kreis.timetableFreeDay");
+  // 5182: die Tagesleiste — wo ein Tag gezeigt wird (Zeitleiste, Bilderweg),
+  // nicht in „Woche" und nicht beim Foto-Plan.
+  const mitLeiste = !!plan && zeigtTabelle && !planLeer && ansicht !== "week";
+  // Der Standard-Tag: heute; am Wochenende der kommende Montag; nach dem Ende
+  // der letzten Stunde von heute der nächste Schultag (live, mit der Minute von
+  // „Jetzt"). Ein freier oder kranker Tag ohne Stunden bleibt heute.
+  const standardTag = mitLeiste && plan ? defaultTimetableDay(plan, tag, minuteJetzt, wocheAm(tag)) : schultag;
+  const gezeigt = mitLeiste ? gewaehlt ?? standardTag : schultag;
+  const zeigtStandard = gezeigt === standardTag;
+  const istHeute = gezeigt === tag;
+  const heute = heuteIndex(gezeigt).index;
+  const woche: TimetableWeek = wocheAm(gezeigt);
+  const ferien = useMemo(() => {
+    if (!plan?.spaceLink || wirksam !== "space") return null;
+    // Der Tag des Geräts, nicht der UTC-Tag: kurz nach Mitternacht wäre der
+    // sonst noch „gestern" (und am Ferienende ein Tag zu viel frei).
+    return getHolidayForDate(plan.spaceLink.spaceId, gezeigt) ?? null;
+  }, [plan?.spaceLink, wirksam, gezeigt]);
   // 4234: ein freier Tag (eigene Ferien, Feiertag des Landes) zeigt keine
   // Stunden und kein „Was muss mit"; krank genauso — beides reist mit dem Plan.
-  const morgenDatum = tagPlus(schultag, heute >= 4 ? 3 : 1);
-  const freiHeute = plan ? freeOn(plan, schultag) : null;
+  const morgenDatum = nextSchoolDay(gezeigt, 1);
+  const morgenIdx = heuteIndex(morgenDatum).index;
+  const morgenWoche = wocheAm(morgenDatum);
+  const freiHeute = plan ? freeOn(plan, gezeigt) : null;
   const freiMorgen = plan ? freeOn(plan, morgenDatum) : null;
-  const krank = !!plan && !wochenende && sickOn(plan, tag);
+  const krank = !!plan && sickOn(plan, gezeigt);
   const ohneStunden = !!freiHeute || krank;
   const heutigeStunden = plan && !ohneStunden ? lessonsForDay(plan, heute, woche) : [];
-  const morgenStunden = plan && !freiMorgen ? lessonsForDay(plan, morgenIdx, woche) : [];
+  const morgenStunden = plan && !freiMorgen ? lessonsForDay(plan, morgenIdx, morgenWoche) : [];
   const heutigesMit = plan && !ohneStunden ? bringForDay(plan, heute, woche) : [];
-  const morgenMit = plan && !freiMorgen ? bringForDay(plan, morgenIdx, woche) : [];
+  const morgenMit = plan && !freiMorgen ? bringForDay(plan, morgenIdx, morgenWoche) : [];
   const planLinks = plan ? liveLinks(plan) : [];
-  // „Jetzt" und „vorbei" gibt es nur an einem Schultag, der heute ist.
-  const jetzt = wochenende ? null : minuteJetzt;
+  // „Jetzt" und „vorbei" gibt es nur an einem Schultag, der heute ist — und nur,
+  // wenn genau der gezeigt wird (5182).
+  const jetzt = istHeute ? minuteJetzt : null;
   // Im Bilderweg steht vor jedem Posten das Bild des Fachs, das ihn mitbringt.
   const postenBilder = new Map<string, string>();
   if (plan && ansicht === "pictures") {
@@ -595,7 +629,16 @@ export default function GroupTimetableSection({ groupId, groupName, plans, canEd
     }
   }
 
-  const morgenLabel = wochenende || morgenIdx === 0 ? tagName(t, morgenIdx) : t("kreis.timetableTomorrow");
+  // Die Zeile unter den Stunden nennt den Schultag NACH dem gezeigten:
+  // „Morgen" nur, wenn das wirklich morgen ist (5182).
+  const morgenLabel = morgenDatum === tagPlus(tag, 1) ? t("kreis.timetableTomorrow") : tagName(t, morgenIdx);
+  // „Heute: …" stimmt nur für heute; an einem anderen Tag steht sein Name davor.
+  const tagVorsatz = (text: string) => (istHeute ? t("kreis.timetableHoliday", { title: text }) : `${tagName(t, heute)} · ${text}`);
+  const blaettern = (dir: -1 | 1) => setGewaehlt(nextSchoolDay(gezeigt, dir));
+  const datumText = (() => {
+    const [y, m, d] = gezeigt.split("-").map(Number);
+    return new Date(y, m - 1, d, 12).toLocaleDateString(i18n.language, { weekday: "long", day: "numeric", month: "long" });
+  })();
   // The page opens on „Stunden“ wherever that card exists (the pencil, 4316).
   const stundenKarte = canEdit && !!plan && zeigtTabelle && wirksam !== "space";
   const stiftKarte: TimetablePageCard = !canEdit ? "view" : stundenKarte ? "hours" : "plan";
@@ -681,11 +724,11 @@ export default function GroupTimetableSection({ groupId, groupName, plans, canEd
           ) : (
             <>
               {ferien && (
-                <p className="text-xs text-fg">{t("kreis.timetableHoliday", { title: ferien.title })}</p>
+                <p className="text-xs text-fg">{tagVorsatz(ferien.title)}</p>
               )}
               {!ferien && freiHeute && (
                 <p className="text-xs text-fg">
-                  {wochenende ? `${tagName(t, heute)} · ${freiName(t, freiHeute)}` : t("kreis.timetableHoliday", { title: freiName(t, freiHeute) })}
+                  {tagVorsatz(freiName(t, freiHeute))}
                 </p>
               )}
 
@@ -701,18 +744,57 @@ export default function GroupTimetableSection({ groupId, groupName, plans, canEd
                 />
               )}
 
-              {wochenende && <p className="text-[11px] text-fg-muted">{t("kreis.timetableWeekendShows", { day: tagName(t, heute) })}</p>}
+              {/* 5182: die Tagesleiste wie im Kalender (4927o) — ‹ Datum › links,
+                  „Heute" rechts; blättert nur über Schultage. */}
+              {mitLeiste && (
+                <div className="flex items-center justify-between -mx-1">
+                  <div className="flex items-center gap-0.5 min-w-0">
+                    <button type="button" className={NAV_ARROW_CLS} onClick={() => blaettern(-1)} aria-label={t("kreis.timetablePrevDay")}>
+                      <ChevronLeft className="rtl-mirror" size={18} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDatumWahl(true)}
+                      aria-label={t("calendar.pickDateFor", { date: datumText })}
+                      aria-haspopup="dialog"
+                      className={`${BAR_DATE_CLS} min-w-0 ${istHeute ? "text-accent" : "text-fg"}`}
+                    >
+                      {datumText}
+                    </button>
+                    <button type="button" className={NAV_ARROW_CLS} onClick={() => blaettern(1)} aria-label={t("kreis.timetableNextDay")}>
+                      <ChevronRight className="rtl-mirror" size={18} aria-hidden="true" />
+                    </button>
+                  </div>
+                  <button type="button" onClick={() => setGewaehlt(null)} aria-label={t("calendar.todayJump")} className={TODAY_BTN_CLS}>
+                    <span className={TODAY_PILL_CLS}>{t("calendar.today")}</span>
+                  </button>
+                </div>
+              )}
+              {mitLeiste && (
+                <DatePickerSheet
+                  open={datumWahl}
+                  onClose={() => setDatumWahl(false)}
+                  value={gezeigt}
+                  onPick={(d) => { setGewaehlt(schoolDayFrom(d)); setDatumWahl(false); }}
+                  ariaLabel={t("calendar.pickDateTitle")}
+                />
+              )}
 
-              <div>
+              {wochenende && zeigtStandard && <p className="text-[11px] text-fg-muted">{t("kreis.timetableWeekendShows", { day: tagName(t, heute) })}</p>}
+              {mitLeiste && !wochenende && zeigtStandard && !istHeute && (
+                <p className="text-[11px] text-fg-muted">{t("kreis.timetableDoneToday", { day: tagName(t, heute) })}</p>
+              )}
+
+              <SwipeArea onSwipe={blaettern} isBlocked={() => !mitLeiste || datumWahl}>
                 {krank && (
                   <div className="rounded-xl border border-line bg-surface-2 px-3 py-2">
-                    <p className="text-sm font-medium text-fg">{t("kreis.timetableFreeLine", { name: plan.name })}</p>
-                    <p className="text-xs text-fg-muted">{t("kreis.timetableSickAll")}</p>
+                    <p className="text-sm font-medium text-fg">{istHeute ? t("kreis.timetableFreeLine", { name: plan.name }) : `${tagName(t, heute)} · ${plan.name}`}</p>
+                    {istHeute && <p className="text-xs text-fg-muted">{t("kreis.timetableSickAll")}</p>}
                   </div>
                 )}
                 {tagOhneStunden && (
                   <p className="text-xs text-fg-muted">
-                    {wochenende ? `${tagName(t, heute)} · ${freiText}` : t("kreis.timetableHoliday", { title: freiText })}
+                    {tagVorsatz(freiText)}
                   </p>
                 )}
                 {zeigtTabelle && ansicht === "timeline" && heutigeStunden.length > 0 && (
@@ -722,9 +804,9 @@ export default function GroupTimetableSection({ groupId, groupName, plans, canEd
                   <Bilderweg plan={plan} stunden={heutigeStunden} jetzt={jetzt} />
                 )}
                 {zeigtTabelle && ansicht === "week" && (
-                  <WochenFarben plan={plan} woche={woche} heute={wochenende ? -1 : heute} />
+                  <WochenFarben plan={plan} woche={woche} heute={wochenende ? -1 : heuteIdx} />
                 )}
-              </div>
+              </SwipeArea>
             </>
           )}
 
@@ -766,7 +848,7 @@ export default function GroupTimetableSection({ groupId, groupName, plans, canEd
             <>
               {/* Was heute mitmuss — dieselbe Stelle für Kind und Erwachsene; Kind-
                   Konten sind in einer Gruppe normale Mitglieder (11.10/11.11). */}
-              <PackListe planId={plan.id} posten={heutigesMit} bilder={postenBilder} />
+              <PackListe planId={plan.id} posten={heutigesMit} bilder={postenBilder} abhaken={istHeute || zeigtStandard} />
 
               <p className="text-xs text-fg-muted">
                 <span className="font-semibold text-fg">{morgenLabel}</span>
@@ -796,7 +878,7 @@ export default function GroupTimetableSection({ groupId, groupName, plans, canEd
                     {/* Bei Haus-Quelle ist das Raster reine ANZEIGE: der Plan gehört
                         den Lehrkräften, hier wird er gelesen, nicht geändert. 4316:
                         dasselbe Farbraster wie die Ansicht „Woche". */}
-                    <WochenFarben plan={plan} woche={woche} heute={wochenende ? -1 : heute} />
+                    <WochenFarben plan={plan} woche={woche} heute={wochenende ? -1 : heuteIdx} />
                   </div>
                 </CollapsibleSection>
               )}

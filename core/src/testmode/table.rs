@@ -248,6 +248,9 @@ pub const SCENARIOS: &[Row] = &[
     // plan and lesson, the merge per row, the creator's removal right, the
     // ticks; local only.
     row("family.group-timetable", "family", &[], &["11.31", "11.59"], &["plan", "merge", "removal", "rights", "ticks", "gone"], None),
+    // 5182: which day the group timetable shows — today, the Monday at the
+    // weekend, the next school day after the last lesson; paging skips Sat/Sun.
+    row("family.timetable-day", "family", &[], &["11.31"], &["default", "after", "weekend", "paging", "words", "gone"], None),
     // 4161: „… zuweisen" for Pinnwand, Abstimmungen, „Wer bringt was", Essen — whom the item and every later change go to.
     row("family.group-audience", "family", &[], &["11.13"], &["chosen", "everyone", "resend", "name"], None),
     // 4219: „Nicht mehr senden" at the row above the group list (0.1.68) — made-up group and peers, cleaned up.

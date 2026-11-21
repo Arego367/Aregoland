@@ -929,6 +929,55 @@ export function subjectShort(name: string): string {
   return two.charAt(0).toLocaleUpperCase() + two.slice(1);
 }
 
+// ── Der gezeigte Schultag (5182) ────────────────────────────────────────────
+
+function dayPlus(iso: string, n: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const x = new Date(y, m - 1, d + n, 12);
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+}
+
+/** Saturday or Sunday (`YYYY-MM-DD`, device time)? */
+export function isWeekendDay(iso: string): boolean {
+  const [y, m, d] = iso.split("-").map(Number);
+  const wd = new Date(y, m - 1, d, 12).getDay();
+  return wd === 0 || wd === 6;
+}
+
+/** The school day (Mon–Fri) on or after `iso`: a Saturday/Sunday becomes the Monday after. */
+export function schoolDayFrom(iso: string): string {
+  let d = iso;
+  while (isWeekendDay(d)) d = dayPlus(d, 1);
+  return d;
+}
+
+/** One school day on (`dir` 1) or back (-1) — Saturday and Sunday are skipped. */
+export function nextSchoolDay(iso: string, dir: 1 | -1): string {
+  let d = dayPlus(iso, dir);
+  while (isWeekendDay(d)) d = dayPlus(d, dir);
+  return d;
+}
+
+/**
+ * The day the group area opens on (5182, card 11.31): today; at the weekend
+ * the coming Monday; once today's last lesson has ended (`nowMinutes` since
+ * midnight, device time) the next school day. A free or sick today without
+ * lessons keeps today.
+ */
+export function defaultTimetableDay(plan: TimetablePlan, today: string, nowMinutes: number, week: TimetableWeek): string {
+  if (isWeekendDay(today)) return schoolDayFrom(today);
+  if (freeOn(plan, today) || sickOn(plan, today)) return today;
+  const [y, m, d] = today.split("-").map(Number);
+  const weekday = (new Date(y, m - 1, d, 12).getDay() + 6) % 7;
+  const lessons = lessonsForDay(plan, weekday, week);
+  if (lessons.length === 0) return today;
+  const last = lessons[lessons.length - 1];
+  const end = dayCells(plan, weekday).find((c) => c.key === cellKey(last.slotId, last.part))?.to;
+  if (!end) return today;
+  const [h, min] = end.split(":").map((x) => Number(x) || 0);
+  return h * 60 + min <= nowMinutes ? nextSchoolDay(today, 1) : today;
+}
+
 // ── Wechselwoche von selbst (4123) ──────────────────────────────────────────
 
 /** Der Montag der Woche, in der `day` (`YYYY-MM-DD`, Gerätezeit) liegt. */
