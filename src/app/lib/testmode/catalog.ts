@@ -30,6 +30,7 @@ import { isPollSenderMember, loadPollPending, writePollPending } from '@/app/lib
 import { isFoodSenderMember } from '@/app/lib/food-offers';
 import { isBudgetItemMalformed, isBudgetSenderMember } from '@/app/lib/group-budget';
 import { scenarioOf, type Scenario } from '@/app/lib/testmode/scenarios';
+import { topOverlayForBack } from '@/app/components/ui/overlay';
 import { columnCount, columnLayout, COLUMN_MEMORY_KEY, EMPTY_MEMORY, loadColumnMemory, resizePair, saveColumnMemory, withEqualWidths, withHidden } from '@/app/lib/column-frame';
 import { audienceOf, audienceRecipients } from '@/app/lib/item-audience';
 import { groupAudience } from '@/app/lib/own-name-gate';
@@ -5476,12 +5477,34 @@ const deviceBack = scenarioOf({
         surface.remove();
       }
     };
+    // 5220: an open overlay layer (a dialog the device still shows) takes the
+    // press before any surface — the probe would never be reached, and the
+    // router would close that real dialog. Wait for it to go; if it stays, name it
+    // and leave it open.
+    const layerGone = async () => {
+      const end = Date.now() + 6_000;
+      for (;;) {
+        const layer = topOverlayForBack();
+        if (!layer) return;
+        if (Date.now() > end || ctx.signal.aborted) {
+          const c = layer.container;
+          const name = c
+            ? (c.getAttribute('aria-label') || c.getAttribute('data-screen') || c.getAttribute('role') || c.tagName.toLowerCase())
+              + (c.textContent ? ` „${c.textContent.trim().slice(0, 60)}"` : '')
+            : 'a layer without a box';
+          throw new Error(`a dialog stayed open for 6 s, the router would press it instead of the probe: ${name}`);
+        }
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    };
     await ctx.step('arrow', async () => {
+      await layerGone();
       const r = probe(true);
       if (!r.pressed) throw new Error('the router did not press the back arrow (is a dialog open?)');
       if (r.answer !== true) throw new Error(`the router pressed the arrow but answered ${String(r.answer)} — the app would leave`);
     });
     await ctx.step('leave', async () => {
+      await layerGone();
       const r = probe(false);
       if (r.answer !== false) throw new Error(`a surface without a way back answered ${String(r.answer)} — the app would never leave`);
     });
