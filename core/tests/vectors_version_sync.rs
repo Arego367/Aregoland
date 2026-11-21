@@ -117,8 +117,8 @@ fn every_step_as_the_web_answered_it() {
             "apple" => apple = true,
             "pc" => {
                 apple = false;
-                pc = Some("v0.0.99".into());
-                out = json!("v0.0.99");
+                pc = Some("Windows v0.0.99".into());
+                out = json!("Windows v0.0.99");
             }
             "shell" => {
                 shell = Some(json!({ "platform": "android", "versionCode": 700, "applicationId": "eu.aregoland.app" }));

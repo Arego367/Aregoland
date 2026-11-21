@@ -37,6 +37,7 @@ export async function build() {
   const RealDate = Date;
   const realFetch = g.fetch;
   const hadLocation = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  const hadNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   let clock = T0;
   class ClockDate extends RealDate {
     constructor(...a: unknown[]) { if (a.length === 0) super(clock); else super(...(a as [number])); }
@@ -116,7 +117,7 @@ export async function build() {
       ]).flat(),
       ...[
         [700, 700, '2026-10-01T00:00:00Z', 690], [690, 700, null, null], [680, 700, '2026-12-09T00:00:00Z', 700], [680, 700, '2026-10-01T00:00:00Z', 690],
-        [690, 700, '2026-10-01T00:00:00Z', 690], [690, 700, '2026-10-01T00:00:00Z', null], [690, null, '2026-10-01T00:00:00Z', 700], [690, 700, 'Oct 1, 2026', 695],
+        [690, 700, '2026-10-01T00:00:00Z', 690], [690, 700, '2026-10-01T00:00:00Z', null], [690, null, '2026-10-01T00:00:00Z', 700], [690, 700, 'Thu, 01 Oct 2026 00:00:00 GMT', 695],
         [690, 700, '', 695], [690, 700, '2026-10-21T12:00:00.000Z', 695], [690, 700, '2026-10-21T12:00:00.001Z', 695],
       ].map(([l, lat, after, code], i) => ({ op: 'native', now: T0, local: l, latest: lat, after, code, i })),
       ...[[LOCAL, LIVE, false], [LOCAL, LIVE, true], ['unknown', LIVE, false], [LOCAL, null, true], [LOCAL, LOCAL, true]].flatMap(([l, s, r]) =>
@@ -135,6 +136,8 @@ export async function build() {
         case 'apple': Object.defineProperty(globalThis, 'location', { value: { protocol: 'aregoland:', href: 'aregoland://app/' }, configurable: true, writable: true }); break;
         case 'pc': {
           if (hadLocation) Object.defineProperty(globalThis, 'location', hadLocation); else delete (globalThis as { location?: unknown }).location;
+          // The PC shell's system name comes from the user agent: a fixed one, not this runner's Node.
+          Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)' }, configurable: true, writable: true });
           g.__TAURI_INTERNALS__ = { invoke: async (cmd: string) => (cmd.endsWith('shell_info') ? shell : '0.0.99') };
           edition.primePcEdition();
           await new Promise((r) => setTimeout(r, 0));
@@ -159,6 +162,7 @@ export async function build() {
     g.fetch = realFetch;
     delete g.__TAURI_INTERNALS__;
     if (hadLocation) Object.defineProperty(globalThis, 'location', hadLocation);
+    if (hadNavigator) Object.defineProperty(globalThis, 'navigator', hadNavigator);
     console.error = realError;
     console.warn = realWarn;
     env.restore();

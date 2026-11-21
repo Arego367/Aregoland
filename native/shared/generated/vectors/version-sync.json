@@ -665,7 +665,7 @@
       "marks": {
         "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:cccccccccccccccccccccccccccccccccccccccc": "1792684800002"
       },
-      "out": "v0.0.99"
+      "out": "Windows v0.0.99"
     },
     {
       "args": "{\"op\":\"line\",\"now\":1792684800007}",
@@ -673,7 +673,7 @@
       "marks": {
         "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:cccccccccccccccccccccccccccccccccccccccc": "1792684800002"
       },
-      "out": "⚠ Web-Teil VERALTET: läuft aaaaaaaaa, live ist ccccccccc — neue Version noch nicht bereitgelegt · PC-Hülle v0.0.99 (Web-Teil aktualisiert sich selbst)"
+      "out": "⚠ Web-Teil VERALTET: läuft aaaaaaaaa, live ist ccccccccc — neue Version noch nicht bereitgelegt · PC-Hülle Windows v0.0.99 (Web-Teil aktualisiert sich selbst)"
     },
     {
       "args": "{\"op\":\"shell\",\"now\":1792684800008}",
@@ -1218,8 +1218,8 @@
       "out": "ok"
     },
     {
-      "args": "{\"op\":\"native\",\"now\":1792584000000,\"local\":690,\"latest\":700,\"after\":\"Oct 1, 2026\",\"code\":695,\"i\":7}",
-      "deadline": 1790805600000,
+      "args": "{\"op\":\"native\",\"now\":1792584000000,\"local\":690,\"latest\":700,\"after\":\"Thu, 01 Oct 2026 00:00:00 GMT\",\"code\":695,\"i\":7}",
+      "deadline": 1790812800000,
       "marks": {},
       "out": "hard"
     },
