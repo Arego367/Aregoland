@@ -5,14 +5,15 @@
 // Held here:
 //   [core] the register makes a fresh random key per ref, keeps it, and never
 //          hands one for a malformed ref; a dropped ref given again gets a NEW key
-//   [core] a v2 knock is taken only under its own ref's key; another contact's
-//          key, an unknown ref, a ref swapped after signing are refused
+//   [core] a v2 knock names its key's id (never the ref) and is taken only under
+//          that key; another contact's key, an unknown key, a swapped id are refused
 //   [core] from the first registration on, a knock under the shared key is refused
 //   [core] two contacts on their own keys meet the Nest in different rooms, over
 //          real werift channels; one's frames do not open under the other's key
 //   [core] a dropped contact's line is closed at once and its next knock refused;
 //          the other contact's line keeps working
-//   [core] the Nest's own knock to a contact names that contact's ref (v2)
+//   [core] the Nest's own knock to a contact is v2 under that contact's key id,
+//          found by the device ids my device named for the ref
 //   [core] the doors: keys only sealed and only for account devices; drop works
 //
 // Runs as:  npx tsx tests/nest-line-per-contact.smoke.mjs
@@ -66,9 +67,11 @@ const B = refOf('cara');
 const C = refOf('dora');
 ok(!nest.lineRegistered(nstore), '[core] before any registration the shared key still opens the line');
 const r1 = nest.lineKeysFor(nstore, [A, B, 'not-a-ref', 7]);
+ok(!nest.lineRegistered(nstore), '[core] handing out keys alone does not end the shared key');
+nest.lineKeysFor(nstore, [A], Date.now(), { end: true });
 ok(r1.made === 2 && Object.keys(r1.keys).length === 2 && nest.LINE_KEY_RE.test(r1.keys[A]) && nest.LINE_KEY_RE.test(r1.keys[B]), '[core] a fresh key per ref, none for a malformed one');
 ok(r1.keys[A] !== r1.keys[B] && r1.keys[A] !== SHARED && r1.keys[B] !== SHARED, '[core] …each different, none the shared key');
-ok(nest.lineRegistered(nstore), '[core] …and from now on the register counts');
+ok(nest.lineRegistered(nstore), '[core] …my device\'s `end` does, from then on');
 const r1b = nest.lineKeysFor(nstore, [A]);
 ok(r1b.made === 0 && r1b.keys[A] === r1.keys[A], '[core] asked again, the same key');
 ok(nest.lineKeyOf(openNestStore(dir), B) === r1.keys[B], '[core] …kept across a restart');
@@ -93,13 +96,16 @@ const CARA = await deriveDeviceIdFromJwk(caraKeys.publicKeyJwk);
 const dA = await nest.deriveLine(r1.keys[A]);
 const dB = await nest.deriveLine(r1.keys[B]);
 const dS = await nest.deriveLine(SHARED);
-const keyFor = async (ref) => { const k = nest.lineKeyOf(nstore, ref); return k ? (await nest.deriveLine(k)).knockKey : null; };
-const benKnock = await nest.buildKnock({ from: BEN, to: NEST, identity: benKeys, knockKey: dA.knockKey, ref: A });
-ok(benKnock.v === 2 && benKnock.ref === A, '[core] a knock under a contact key is v2 and names the ref');
-ok((await nest.checkKnock(benKnock, { ownId: NEST, knockKeyFor: keyFor })).ref === A, '[core] the Nest takes it under that ref\'s key');
-ok((await nest.checkKnock(await nest.buildKnock({ from: BEN, to: NEST, identity: benKeys, knockKey: dB.knockKey, ref: A }), { ownId: NEST, knockKeyFor: keyFor })).why === 'proof', '[core] …not made with another contact\'s key');
-ok((await nest.checkKnock({ ...benKnock, ref: B }, { ownId: NEST, knockKeyFor: keyFor })).why === 'proof', '[core] …not with the ref swapped after signing');
-ok((await nest.checkKnock(await nest.buildKnock({ from: BEN, to: NEST, identity: benKeys, knockKey: dA.knockKey, ref: C }), { ownId: NEST, knockKeyFor: keyFor })).why === 'ref', '[core] …not under a ref the Nest does not hold');
+const kidA = nest.lineKid(r1.keys[A]);
+const kidB = nest.lineKid(r1.keys[B]);
+ok(nest.LINE_REF_RE.test(kidA) && kidA !== kidB && nest.lineRefOfKid(nstore, kidA) === A && nest.lineRefOfKid(nstore, kidB) === B, '[core] a key\'s id leads the Nest to its ref, and to no other');
+const keyFor = async (kid) => { const ref = nest.lineRefOfKid(nstore, kid); return ref ? (await nest.deriveLine(nest.lineKeyOf(nstore, ref))).knockKey : null; };
+const benKnock = await nest.buildKnock({ from: BEN, to: NEST, identity: benKeys, knockKey: dA.knockKey, kid: kidA });
+ok(benKnock.v === 2 && benKnock.kid === kidA && !JSON.stringify(benKnock).includes(A), '[core] a knock under a contact key is v2, names the key\'s id and not the ref');
+ok((await nest.checkKnock(benKnock, { ownId: NEST, knockKeyFor: keyFor })).kid === kidA, '[core] the Nest takes it under that key');
+ok((await nest.checkKnock(await nest.buildKnock({ from: BEN, to: NEST, identity: benKeys, knockKey: dB.knockKey, kid: kidA }), { ownId: NEST, knockKeyFor: keyFor })).why === 'proof', '[core] …not made with another contact\'s key');
+ok((await nest.checkKnock({ ...benKnock, kid: kidB }, { ownId: NEST, knockKeyFor: keyFor })).why === 'proof', '[core] …not with the key id swapped after signing');
+ok((await nest.checkKnock(await nest.buildKnock({ from: BEN, to: NEST, identity: benKeys, knockKey: dA.knockKey, kid: nest.lineKid('Z'.repeat(43)) }), { ownId: NEST, knockKeyFor: keyFor })).why === 'kid', '[core] …not under a key the Nest does not hold');
 const sharedKnock = await nest.buildKnock({ from: BEN, to: NEST, identity: benKeys, knockKey: dS.knockKey });
 ok((await nest.checkKnock(sharedKnock, { ownId: NEST, knockKey: null, knockKeyFor: keyFor })).why === 'shared', '[core] a v1 knock is refused once the shared key ended');
 
@@ -177,8 +183,8 @@ function contactSide(name, id, keys, d) {
 const ben = contactSide('ben', BEN, benKeys, dA);
 const cara = contactSide('cara', CARA, caraKeys, dB);
 const bodyOf = (bytes) => ({ size: bytes.length, sha: sha(bytes), read: async (o, l) => bytes.subarray(o, o + l) });
-const knockAs = async (name, id, keys, d, ref) => {
-  lineFor(name).send({ ...(await nest.buildKnock({ from: id, to: NEST, identity: keys, knockKey: d.knockKey, ref })), room: `inbox:${NEST}` });
+const knockAs = async (name, id, keys, d, kid) => {
+  lineFor(name).send({ ...(await nest.buildKnock({ from: id, to: NEST, identity: keys, knockKey: d.knockKey, kid })), room: `inbox:${NEST}` });
 };
 const reachable = async (side, id) => {
   for (let i = 0; i < 150 && !(side.mesh.reachable().includes(NEST) && contactLine.reachable().includes(id)); i++) await wait(100);
@@ -190,10 +196,17 @@ lineFor('ben').send({ ...sharedKnock, room: `inbox:${NEST}` });
 await wait(300);
 ok(!contactLine.peers().includes(BEN) && logs.some((l) => l.includes('shared')), '[core] a contact with the old shared card is not let in');
 
-await knockAs('ben', BEN, benKeys, dA, A);
+await knockAs('ben', BEN, benKeys, dA, kidA);
 ben.mesh.setPeers([NEST]);
-await knockAs('cara', CARA, caraKeys, dB, B);
-cara.mesh.setPeers([NEST]);
+// The Nest reaches Cara first: it knocks in her inbox under her key, she opens.
+knocksAt.cara.length = 0;
+const toCara = randomBytes(5000);
+// My device named Cara's devices with her ref; the order names only the target device.
+nest.lineKeysFor(nstore, [B], Date.now(), { devices: { [B]: [CARA, 'AC-1234-5678-9ABC'] } });
+ok(nest.lineRefOfDevice(nstore, CARA) === B && nest.lineRefOfDevice(nstore, BEN) === null, '[core] the Nest knows under which ref a device was named');
+const rd = await contactLine.deliver(CARA, caraKeys.publicKeyJwk, { id: 'carry-0000001', head: 'c', body: bodyOf(toCara) });
+ok(rd.ok && Buffer.compare(cara.got.at(-1)?.bytes ?? Buffer.alloc(0), toCara) === 0, '[core] the Nest delivers to Cara on her line');
+ok(knocksAt.cara.length > 0 && knocksAt.cara.every((k) => k.v === 2 && k.kid === kidB), '[core] …its knock is v2 under Cara\'s key id');
 ok(await reachable(ben, BEN) && await reachable(cara, CARA), '[core] both contacts reach the Nest on their own keys, over werift');
 const roomA = nestPairRoom(dA.channelId, NEST, BEN, 'ncl:');
 const roomB = nestPairRoom(dB.channelId, NEST, CARA, 'ncl:');
@@ -207,11 +220,6 @@ ok(await nest.openFrame(dA.sealKey, CARA, NEST, caraFrame) === null, '[core] Car
 const rc = await cara.engine.send(NEST, { id: 'cara-mail-001', head: '{"from":"cara"}', body: bodyOf(randomBytes(1000)) });
 ok(rc.ok && kept.at(-1)?.peerId === CARA, '[core] Cara\'s mail arrives too');
 
-// The Nest knocks Cara under Cara's key.
-knocksAt.cara.length = 0;
-const toCara = randomBytes(5000);
-const rd = await contactLine.deliver(CARA, caraKeys.publicKeyJwk, { id: 'carry-0000001', head: 'c', body: bodyOf(toCara) }, null, B);
-ok(rd.ok && Buffer.compare(cara.got.at(-1)?.bytes ?? Buffer.alloc(0), toCara) === 0, '[core] the Nest delivers to Cara on her line');
 const dropKnock = await contactLine.deliver(BEN, benKeys.publicKeyJwk, { id: 'carry-0000002', head: 'b', body: null }, null, C);
 ok(!dropKnock.ok && dropKnock.why === 'ref', '[core] …and does not open a line under a ref it does not hold');
 
@@ -223,9 +231,9 @@ ok(!contactLine.peers().includes(BEN) && !contactLine.reachable().includes(BEN),
 const rb2 = await ben.engine.send(NEST, { id: 'ben-mail-0002', head: 'h', body: null });
 ok(!rb2.ok && !kept.some((k) => k.id === 'ben-mail-0002'), `[core] …nothing of it is taken any more (${rb2.why})`);
 logs.length = 0;
-await knockAs('ben', BEN, benKeys, dA, A);
+await knockAs('ben', BEN, benKeys, dA, kidA);
 await wait(300);
-ok(!contactLine.peers().includes(BEN) && logs.some((l) => l.includes(': ref')), '[core] …its knock is refused');
+ok(!contactLine.peers().includes(BEN) && logs.some((l) => l.includes(': kid')), '[core] …its knock is refused');
 const rc2 = await cara.engine.send(NEST, { id: 'cara-mail-002', head: 'h', body: bodyOf(randomBytes(2000)) });
 ok(rc2.ok && kept.at(-1)?.id === 'cara-mail-002', '[core] Cara\'s line keeps working');
 
@@ -252,12 +260,14 @@ cara.mesh.close();
     method: 'POST', headers: { 'Content-Type': 'application/octet-stream' },
     body: await sealPiece(material.key, new TextEncoder().encode(JSON.stringify(payload))),
   }, token);
-  const res = await post('/nest/line/keys', { refs: [A, B] });
+  const res0 = await post('/nest/line/keys', { refs: [A] });
+  ok(res0.ok && changes === 0 && !nest.lineRegistered(dstore), '[core] POST /nest/line/keys without `end` leaves the shared key open');
+  const res = await post('/nest/line/keys', { refs: [A, B], end: true });
   const raw = new Uint8Array(await res.arrayBuffer());
   const answer = res.ok ? JSON.parse(new TextDecoder().decode(await openPiece(material.key, raw))) : null;
   ok(answer?.ok && answer.keys[A] === nest.lineKeyOf(dstore, A) && answer.keys[B] === nest.lineKeyOf(dstore, B), '[core] POST /nest/line/keys hands my device the keys of its refs');
   ok(!Buffer.from(raw).toString('latin1').includes(answer?.keys?.[A] ?? '§'), '[core] …only sealed');
-  ok(changes === 1 && nest.lineRegistered(dstore), '[core] …the first call ends the shared key and tells the line');
+  ok(changes === 1 && nest.lineRegistered(dstore), '[core] …with `end` it ends the shared key and tells the line');
   const denied = await post('/nest/line/keys', { refs: [C] }, 'x'.repeat(64));
   ok(!denied.ok && nest.lineKeyOf(dstore, C) === null, `[core] …nothing for a request without the account's sign-in (${denied.status})`);
   ok((await post('/nest/line/keys', { refs: Array(nest.LINE_REFS_PER_CALL + 1).fill(A) })).status === 400, '[core] …too many refs at once are refused');

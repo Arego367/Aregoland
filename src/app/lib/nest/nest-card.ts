@@ -176,7 +176,11 @@ export function contactNests(): Array<[string, ContactNest]> {
  */
 export function getOwnNestCard(): NestCard | null {
   const text = queryCardOr<string | null, null>(CoreCard.Cloud, { nestCard: { q: "ownRead", stored: readLocal(OWN_NEST_CARD_KEY) ?? undefined } }, null);
-  return text === null ? null : (JSON.parse(text) as NestCard);
+  if (text === null) return null;
+  // 5146: the contacts' line parts kept beside the card never go out with it.
+  const card = JSON.parse(text) as NestCard & { lines?: unknown };
+  delete card.lines;
+  return card;
 }
 
 /**
@@ -220,4 +224,149 @@ export async function signOwnNestLine(
   const next = JSON.parse(ask<string>("lineBuild", { card: jt(card), key, at, sig })) as NestCard;
   writeLocal(OWN_NEST_CARD_KEY, JSON.stringify(next));
   return next;
+}
+
+// ── 5146: one line key per contact ──────────────────────────────────────────
+//
+// My Nest no longer hands one line key to all my contacts (finding 8 of 5120,
+// Aras Q985): each contact gets a key of its own, so a removed contact loses
+// its line and contacts cannot read each other's line traffic. My device names
+// a contact by a REF — HMAC(the Nest's shared key, the contact's anchor id),
+// only my devices hold that key, so the server that passes a knock cannot tie
+// a ref to a person — and asks my Nest for the refs' keys (sealed,
+// `POST /nest/line/keys`, with the device ids of each contact so my Nest knows
+// under which key to knock when it brings one of them something). The card a
+// contact gets with my device list carries only THAT contact's key, signed as
+// every line part (`nestLineSignedData`, the card's form is unchanged).
+
+/** One contact's line part on my card, and the ref my Nest keeps its key under. */
+export interface OwnLinePart extends NestLinePart { ref: string }
+
+interface OwnLines {
+  nestId: string;
+  /** Per contact anchor (bare upper-case hex). */
+  parts: Record<string, OwnLinePart>;
+  /** What was asked last and when — the round asks again only when it changed, or after LINE_KEYS_AGAIN_MS. */
+  asked?: { sum: string; at: number };
+}
+
+// Kept beside my card in its own store (`lines`, never on the card that goes
+// out: `getOwnNestCard` leaves it off). A card signed anew drops it; the next
+// round asks again — the keys are my Nest's, every own device fetches them.
+
+/** The keys are asked again at least this often (a Nest that lost its register gives new ones). */
+export const LINE_KEYS_AGAIN_MS = 6 * 60 * 60_000;
+const LINE_REFS_PER_CALL = 500;
+const anchorHex = (id: string): string => id.replace(/^AC-/i, "").replace(/-/g, "").toUpperCase();
+
+function readOwnLines(): OwnLines | null {
+  try {
+    const raw = (JSON.parse(readLocal(OWN_NEST_CARD_KEY) ?? "null") as { lines?: OwnLines } | null)?.lines;
+    return raw && typeof raw.nestId === "string" && raw.parts && typeof raw.parts === "object" ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Writes `lines` beside the stored card — nothing without a stored card. */
+function writeOwnLines(lines: OwnLines): void {
+  let stored: Record<string, unknown> | null = null;
+  try { stored = JSON.parse(readLocal(OWN_NEST_CARD_KEY) ?? "null") as Record<string, unknown> | null; } catch { stored = null; }
+  if (!stored || typeof stored !== "object") return;
+  writeLocal(OWN_NEST_CARD_KEY, JSON.stringify({ ...stored, lines }));
+}
+
+/** The ref of a contact (its anchor id) under my Nest's shared key. */
+export async function lineRefOf(sharedKey: string, anchor: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(sharedKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(`aregoland/nest-line-ref/v1|contact|${anchorHex(anchor)}`)));
+  let s = "";
+  for (const b of mac) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "").slice(0, 22);
+}
+
+/** The line part my card carries for this contact anchor — or null. */
+export function ownLinePartFor(anchor: string): OwnLinePart | null {
+  const own = readOwnLines();
+  const card = getOwnNestCard();
+  if (!own || !card?.nestId || !sameDeviceId(own.nestId, card.nestId)) return null;
+  return own.parts[anchorHex(anchor)] ?? null;
+}
+
+/**
+ * My card as it goes to ONE contact (`anchor` = the contact's anchor id): with
+ * that contact's own line part when my Nest gave it one; else as stored (its
+ * shared line part goes only until 5146g ends the shared key).
+ */
+export function nestCardFor(anchor: string | null): NestCard | null {
+  const card = getOwnNestCard();
+  if (!card || !card.nestId || !anchor) return card;
+  const part = ownLinePartFor(anchor);
+  if (!part) return card;
+  return { ...card, line: { key: part.key, at: part.at, sig: part.sig } };
+}
+
+/**
+ * The mail round's step (`nest-mail-take.ts`): asks my Nest (`base`, sealed
+ * with `material`) for the keys of `contacts` — `{anchor: deviceIds}` — and
+ * signs a line part for each key it did not sign yet. `shared` = my Nest's
+ * shared key from the same round. Answers how many parts were signed, or -1
+ * when nothing was asked.
+ */
+export async function keepContactLines(
+  base: string,
+  material: { key: Uint8Array; authToken: string },
+  nestId: string,
+  shared: string,
+  contacts: Record<string, string[]>,
+  now: number = Date.now(),
+): Promise<number> {
+  await whenCards();
+  if (!getAccountPublicKeyJwk() || !ask<boolean>("lineKey", { key: shared })) return -1;
+  const had = readOwnLines();
+  const own: OwnLines = had && sameDeviceId(had.nestId, nestId) ? had : { nestId, parts: {} };
+  const anchors = Object.keys(contacts).map(anchorHex).filter((a) => a.length >= 8).sort();
+  const refOf = new Map<string, string>();
+  for (const a of anchors) refOf.set(a, await lineRefOf(shared, a));
+  const devices: Record<string, string[]> = {};
+  for (const [anchor, ids] of Object.entries(contacts)) {
+    const ref = refOf.get(anchorHex(anchor));
+    if (ref) devices[ref] = [...new Set([anchor, ...ids].map(anchorHex))].sort();
+  }
+  const sum = JSON.stringify([nestId, anchors.map((a) => [refOf.get(a), devices[refOf.get(a) as string]])]);
+  if (own.asked && own.asked.sum === sum && now - own.asked.at < LINE_KEYS_AGAIN_MS) return -1;
+  const { nestFetch } = await import("@/app/lib/nest/nest-auth");
+  const { sealPiece, openPiece } = await import("@/app/lib/nest/nest-byte-crypto");
+  const keys: Record<string, string> = {};
+  const refs = [...new Set(refOf.values())];
+  for (let i = 0; i < refs.length; i += LINE_REFS_PER_CALL) {
+    const batch = refs.slice(i, i + LINE_REFS_PER_CALL);
+    const body = await sealPiece(material.key, new TextEncoder().encode(JSON.stringify({
+      refs: batch, devices: Object.fromEntries(batch.map((r) => [r, devices[r] ?? []])),
+    })));
+    const res = await nestFetch(`${base}/nest/line/keys`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: body as BodyInit }, material.authToken);
+    // A Nest from before 5146 knows no such door: the shared key stays on the card, asked again in LINE_KEYS_AGAIN_MS.
+    if (res.status === 404) { writeOwnLines({ ...own, asked: { sum, at: now } }); return -1; }
+    if (!res.ok) return -1;
+    const plain = await openPiece(material.key, new Uint8Array(await res.arrayBuffer()));
+    if (!plain) return -1;
+    try { Object.assign(keys, (JSON.parse(new TextDecoder().decode(plain)) as { keys?: Record<string, string> }).keys ?? {}); } catch { return -1; }
+  }
+  let signed = 0;
+  const parts: Record<string, OwnLinePart> = {};
+  const at = new Date(now).toISOString();
+  for (const a of anchors) {
+    const ref = refOf.get(a) as string;
+    const key = keys[ref];
+    if (!key || !ask<boolean>("lineKey", { key })) continue;
+    const old = own.parts[a];
+    if (old && old.ref === ref && old.key === key) { parts[a] = old; continue; }
+    const sig = await signWithAccountKey(nestLineSignedData(nestId, key, at));
+    if (!sig) continue;
+    parts[a] = { key, at, sig, ref };
+    signed++;
+  }
+  writeOwnLines({ nestId, parts, asked: { sum, at: now } });
+  return signed;
 }

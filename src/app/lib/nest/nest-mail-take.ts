@@ -39,7 +39,7 @@ import { deriveRoomId } from "@/app/auth/share";
 import { nestFetch } from "@/app/lib/nest/nest-auth";
 import { sealPiece, openPiece, type NestByteMaterial } from "@/app/lib/nest/nest-byte-crypto";
 import { nestMailSignedData } from "@/app/lib/nest/nest-mail-send";
-import { getOwnNestCard, sameDeviceId, signOwnNestCard, signOwnNestLine } from "@/app/lib/nest/nest-card";
+import { getOwnNestCard, sameDeviceId, signOwnNestCard, signOwnNestLine, keepContactLines } from "@/app/lib/nest/nest-card";
 import { getNestMailSink, getNestBodySink } from "@/app/lib/nest/nest-mail-sink";
 import { putNestWindow, getNestWindows, heldNestWindows, dropNestWindows } from "@/app/lib/nest/nest-partial-store";
 import { sha256HexOfBlob } from "@/app/lib/sha256-stream";
@@ -155,7 +155,7 @@ export async function nestIsOwnStorageDevice(nestId: string): Promise<boolean> {
  * and (4353b) puts the Nest's contact-line key on it when the card is of THIS
  * Nest and does not carry that key yet.
  */
-async function keepOwnCard(nest: MailAnswer["nest"], knownNestIds: string[]): Promise<void> {
+async function keepOwnCard(nest: MailAnswer["nest"], knownNestIds: string[], base: string, material: NestByteMaterial): Promise<void> {
   if (!take<boolean>("cardFields", { nest: jt(nest) })) return;
   const id = nest!.id as string;
   const jwk = nest!.jwk as JsonWebKey;
@@ -174,6 +174,16 @@ async function keepOwnCard(nest: MailAnswer["nest"], knownNestIds: string[]): Pr
   }
   const line = take<string | null>("cardLine", { nest: jt(nest) });
   if (line) await signOwnNestLine(id, line);
+  // 5146: and one key of its own for each contact, from the same Nest.
+  if (line && sameDeviceId(getOwnNestCard()?.nestId ?? "", id)) {
+    try {
+      const { nestLineContacts } = await import("@/app/lib/device-roster-share");
+      const n = await keepContactLines(base, material, id, line, nestLineContacts());
+      if (n > 0) logDiag("sync", "nest contact lines signed", `n=${n}`);
+    } catch (err) {
+      logDiag("sync", "nest contact lines failed", String((err as Error)?.message ?? err).slice(0, 80));
+    }
+  }
 }
 
 /** No Nest any more → the card says so (the removal is signed like the card). */
@@ -422,7 +432,7 @@ export async function takeNestMail(
       try { answer = JSON.parse(new TextDecoder().decode(plain)) as MailAnswer; } catch { break; }
       if (page === 0) {
         first = answer;
-        if (!sealed) await keepOwnCard(answer.nest, known);
+        if (!sealed) await keepOwnCard(answer.nest, known, base, material);
         nestId = take<string>("nestIdOf", { answer: jt({ nest: answer.nest ? { id: answer.nest.id } : answer.nest }), epId: jt(ep.deviceId) });
       }
       // An older Nest that does not name itself, at an address without a known id: nothing can be checked.

@@ -50,11 +50,11 @@ import { deriveRoomId } from "@/app/auth/share";
 import { getAccountKeyLineage, getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { absorbAccountKeySuccessions, accountKeyFingerprint, isAccountKeyContested, judgeAccountKeyAgainstPin } from "@/app/lib/account-key-lineage";
 import { ensureAccountKeyCert, getAccountKeyCertSig, verifyAccountKeyChain } from "@/app/lib/account-key-cert";
-import { isMyChild } from "@/app/lib/guardian-children";
 import { markDeviceSeen } from "@/app/lib/device-last-seen";
 import type { DeviceRosterMessage } from "@/app/lib/p2p-manager";
 import { localKey } from "@/app/lib/local-store";
-import { getOwnNestCard, absorbContactNestCard } from "@/app/lib/nest/nest-card";
+import { nestCardFor, absorbContactNestCard } from "@/app/lib/nest/nest-card";
+import { isMyChild, loadLinkedChildren } from "@/app/lib/guardian-children";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 
 // The cache key's door declaration (its reads and writes are the core's).
@@ -79,6 +79,35 @@ export function isRosterPeer(peerId: string): boolean {
   if (isMyChild(peerId)) return true;               // Verwalter → Kind
   if (getVerwalter().includes(peerId)) return true; // Kind → Verwalter
   return false;
+}
+
+/**
+ * 5146: the anchor a roster peer is known under — the contact's own id (also
+ * for one of its further, attested devices), a child's or a guardian's id —
+ * or null. My Nest keeps one line key per anchor.
+ */
+export function rosterAnchorOf(peerId: string): string | null {
+  if (!peerId) return null;
+  const contacts = loadContacts();
+  if (contacts.some((c) => c.deviceId === peerId) || isMyChild(peerId) || getVerwalter().includes(peerId)) return peerId;
+  const owner = contacts.find((c) => c.deviceId && getAttestedContactDevices(c.deviceId).some((d) => d.deviceId === peerId));
+  return owner?.deviceId ?? null;
+}
+
+/**
+ * 5146: everyone who gets my device list (and with it my Nest card), by
+ * anchor, with the device ids I know of each — what my device registers at
+ * my Nest (`keepContactLines` in `nest-card.ts`).
+ */
+export function nestLineContacts(): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const c of loadContacts()) {
+    if (!c.deviceId) continue;
+    out[c.deviceId] = getAttestedContactDevices(c.deviceId).map((d) => d.deviceId);
+  }
+  for (const child of loadLinkedChildren()) if (child.childId && !out[child.childId]) out[child.childId] = [];
+  for (const v of getVerwalter()) if (v && !out[v]) out[v] = [];
+  return out;
 }
 
 /**
@@ -321,7 +350,8 @@ export async function buildMyDeviceRosterMessage(peerId?: string): Promise<Devic
     }
   }
 
-  const nestCard = accountKeyJwk ? getOwnNestCard() : null;
+  // 5146: with only THIS recipient's own key to my Nest's line.
+  const nestCard = accountKeyJwk ? nestCardFor(peerId ? rosterAnchorOf(peerId) : null) : null;
 
   return {
     _t: "device_roster",

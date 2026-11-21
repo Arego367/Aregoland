@@ -50,15 +50,21 @@ export function contactLineKey(store) {
 //     server (which passes the knock) nor anyone else can tie a ref to a person;
 //   * it asks this Nest (sealed, POST /nest/line/keys) for the keys of its refs;
 //     the Nest makes a fresh random key for a ref it does not know and keeps
-//     the register `contact_line_refs` {ref: {key, at}} in the account store;
+//     the register `contact_line_refs` {ref: {key, at, devices}} in the account
+//     store — `devices` = the contact's device ids as my device knows them, so
+//     the Nest knows under which key to knock when it brings one of them
+//     something (it learns nothing new: it sees those ids as targets anyway);
 //   * the card my device hands to ONE contact carries only that contact's key
-//     and ref; the contact's knock names the ref (knock v2) and the line of
-//     that contact — pair room, knock, seal — is derived from that key alone;
+//     (the line part's form is unchanged); the contact's knock names the key's
+//     id, kid = b64url(sha256('aregoland/nest-line-kid/v1|' + key))[0..22]
+//     (knock v2), and the line of that contact — pair room, knock, seal — is
+//     derived from that key alone;
 //   * removing (or blocking) a contact = my device drops its ref (POST
 //     /nest/line/drop): the Nest forgets the key, the line is closed and no
 //     knock under it is taken again; a contact added again gets a fresh key;
-//   * from the first registration on (`contact_line_registered`) the Nest takes
-//     no knock under the shared key any more (CEO 5146c, Q1 A).
+//   * once my device says so (`end: true` with its keys call, set when all my
+//     devices' paths use the contacts' own keys; `contact_line_registered`) the
+//     Nest takes no knock under the shared key any more (CEO 5146c, Q1 A).
 
 export const CONTACT_LINE_REFS = 'contact_line_refs';
 export const CONTACT_LINE_REGISTERED = 'contact_line_registered';
@@ -68,19 +74,43 @@ export const LINE_REF_RE = /^[A-Za-z0-9_-]{22}$/;
 export const MAX_LINE_REFS = 5000;
 /** At most this many refs in one request. */
 export const LINE_REFS_PER_CALL = 500;
+/** At most this many device ids per ref. */
+export const LINE_DEVICES_PER_REF = 64;
 
 const newLineKey = () => randomBytes(32).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
-/** The register `{ref: {key, at}}` — only well-formed rows. */
+/** The register `{ref: {key, at, devices}}` — only well-formed rows. */
 export function lineRefs(store) {
   let raw = null;
   try { raw = JSON.parse(store?.get?.(CONTACT_LINE_REFS) || '{}'); } catch { raw = null; }
   const out = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   for (const [ref, row] of Object.entries(raw)) {
-    if (LINE_REF_RE.test(ref) && row && LINE_KEY_RE.test(String(row.key ?? ''))) out[ref] = { key: row.key, at: String(row.at ?? '') };
+    if (!LINE_REF_RE.test(ref) || !row || !LINE_KEY_RE.test(String(row.key ?? ''))) continue;
+    const devices = Array.isArray(row.devices) ? row.devices.filter((d) => typeof d === 'string' && /^[0-9A-F]{8,80}$/.test(d)).slice(0, LINE_DEVICES_PER_REF) : [];
+    out[ref] = { key: row.key, at: String(row.at ?? ''), devices };
   }
   return out;
+}
+
+/** The id a knock names for a line key (5146, knock v2). */
+export function lineKid(key) {
+  return createHash('sha256').update(`aregoland/nest-line-kid/v1|${key}`, 'utf8').digest('base64url').slice(0, 22);
+}
+
+/** The ref whose key has this id, or null. */
+export function lineRefOfKid(store, kid) {
+  if (typeof kid !== 'string' || !LINE_REF_RE.test(kid)) return null;
+  for (const [ref, row] of Object.entries(lineRefs(store))) if (lineKid(row.key) === kid) return ref;
+  return null;
+}
+
+/** The ref whose devices name this device (my device said so), or null. */
+export function lineRefOfDevice(store, deviceId) {
+  const hex = idHex(deviceId);
+  if (!hex) return null;
+  for (const [ref, row] of Object.entries(lineRefs(store))) if (row.devices.includes(hex)) return ref;
+  return null;
 }
 
 /** The key of one ref, or null when the register does not hold it. */
@@ -96,26 +126,34 @@ export function lineRegistered(store) {
 
 /**
  * The keys of `refs` — a fresh one for a ref not yet known. `{ keys, made, full }`;
- * a ref beyond MAX_LINE_REFS gets no key (`full` counts them). Marks the register as used.
+ * a ref beyond MAX_LINE_REFS gets no key (`full` counts them). `devices`
+ * `{ref: [deviceId]}` = that contact's devices now (replaces the ones before).
+ * `end` = from now on the shared key opens no line (it stays so).
  */
-export function lineKeysFor(store, refs, now = Date.now()) {
+export function lineKeysFor(store, refs, now = Date.now(), { end = false, devices = null } = {}) {
   const keys = {};
   let made = 0;
   let full = 0;
   if (!store?.get || !store?.set || !Array.isArray(refs)) return { keys, made, full };
   const reg = lineRefs(store);
   const at = new Date(now).toISOString();
+  let moved = false;
   for (const ref of refs.slice(0, LINE_REFS_PER_CALL)) {
     if (typeof ref !== 'string' || !LINE_REF_RE.test(ref)) continue;
     if (!reg[ref]) {
       if (Object.keys(reg).length >= MAX_LINE_REFS) { full++; continue; }
-      reg[ref] = { key: newLineKey(), at };
+      reg[ref] = { key: newLineKey(), at, devices: [] };
       made++;
+    }
+    const named = devices && typeof devices === 'object' ? devices[ref] : undefined;
+    if (Array.isArray(named)) {
+      const next = [...new Set(named.filter((d) => typeof d === 'string').map(idHex).filter((d) => /^[0-9A-F]{8,80}$/.test(d)))].slice(0, LINE_DEVICES_PER_REF);
+      if (next.join(',') !== reg[ref].devices.join(',')) { reg[ref].devices = next; moved = true; }
     }
     keys[ref] = reg[ref].key;
   }
-  if (made) store.set(CONTACT_LINE_REFS, JSON.stringify(reg));
-  if (!lineRegistered(store)) store.set(CONTACT_LINE_REGISTERED, at);
+  if (made || moved) store.set(CONTACT_LINE_REFS, JSON.stringify(reg));
+  if (end && !lineRegistered(store)) store.set(CONTACT_LINE_REGISTERED, at);
   return { keys, made, full };
 }
 
@@ -224,9 +262,9 @@ export async function deriveLine(lineKey) {
   return { channelId, sealKey, knockKey };
 }
 
-export function knockSignedData(to, from, at, ref = null) {
-  // 5146: a knock under a contact's own key names its ref (v2).
-  if (ref) return `aregoland/nest-line-knock/v2|${idHex(to)}|${idHex(from)}|${ref}|${at}`;
+export function knockSignedData(to, from, at, kid = null) {
+  // 5146: a v2 knock names the id of the key it is made under.
+  if (kid) return `aregoland/nest-line-knock/v2|${idHex(to)}|${idHex(from)}|${kid}|${at}`;
   return `aregoland/nest-line-knock/v1|${idHex(to)}|${idHex(from)}|${at}`;
 }
 
@@ -248,36 +286,36 @@ async function verifyEc(jwk, sigB64, data) {
   }
 }
 
-/** The knock frame of `from` (this identity) for `to`. 5146: with `ref`, a v2 knock under that contact's key. */
-export async function buildKnock({ from, to, identity, knockKey, ref = null, now = Date.now() }) {
+/** The knock frame of `from` (this identity) for `to`. 5146: with `kid` (the key's id, `lineKid`), a v2 knock. */
+export async function buildKnock({ from, to, identity, knockKey, kid = null, now = Date.now() }) {
   const at = new Date(now).toISOString();
-  const data = knockSignedData(to, from, at, ref);
+  const data = knockSignedData(to, from, at, kid);
   const proof = Buffer.from(await globalThis.crypto.subtle.sign('HMAC', knockKey, enc.encode(data))).toString('base64');
   const sig = await signWithKey(await importPrivateKey(identity.privateKeyJwk), `${data}|${proof}`);
   const { kty, crv, x, y } = identity.publicKeyJwk;
-  return ref
-    ? { type: 'nest_line_knock', v: 2, from, to, ref, jwk: { kty, crv, x, y }, at, proof, sig }
+  return kid
+    ? { type: 'nest_line_knock', v: 2, from, to, kid, jwk: { kty, crv, x, y }, at, proof, sig }
     : { type: 'nest_line_knock', v: 1, from, to, jwk: { kty, crv, x, y }, at, proof, sig };
 }
 
 /**
  * Checks a knock for `ownId`. v1 under `knockKey` (the shared key's; null = v1 is
- * not taken), 5146 v2 under `knockKeyFor(ref)` (null = no such ref).
- * `{ ok, from, jwk, ref }` or `{ ok: false, why }`.
+ * not taken), 5146 v2 under `knockKeyFor(kid)` (null = no key with that id).
+ * `{ ok, from, jwk, kid }` or `{ ok: false, why }`.
  */
 export async function checkKnock(msg, { ownId, knockKey = null, knockKeyFor = async () => null, now = Date.now() }) {
   if (!msg || msg.type !== 'nest_line_knock' || (msg.v !== 1 && msg.v !== 2)) return { ok: false, why: 'form' };
   const { from, to, jwk, at, proof, sig } = msg;
-  const ref = msg.v === 2 ? msg.ref : null;
-  if (msg.v === 2 && (typeof ref !== 'string' || !LINE_REF_RE.test(ref))) return { ok: false, why: 'form' };
+  const kid = msg.v === 2 ? msg.kid : null;
+  if (msg.v === 2 && (typeof kid !== 'string' || !LINE_REF_RE.test(kid))) return { ok: false, why: 'form' };
   if (typeof from !== 'string' || !DEVICE_RE.test(from) || idHex(from) === idHex(ownId)) return { ok: false, why: 'from' };
   if (typeof to !== 'string' || idHex(to) !== idHex(ownId)) return { ok: false, why: 'to' };
   if (!jwk || jwk.kty !== 'EC' || jwk.crv !== 'P-256' || typeof jwk.x !== 'string' || typeof jwk.y !== 'string') return { ok: false, why: 'jwk' };
   if (typeof at !== 'string' || !Number.isFinite(Date.parse(at)) || Math.abs(now - Date.parse(at)) > KNOCK_SKEW_MS) return { ok: false, why: 'time' };
   if (typeof proof !== 'string' || typeof sig !== 'string') return { ok: false, why: 'form' };
-  const key = ref ? await knockKeyFor(ref) : knockKey;
-  if (!key) return { ok: false, why: ref ? 'ref' : 'shared' };
-  const data = knockSignedData(to, from, at, ref);
+  const key = kid ? await knockKeyFor(kid) : knockKey;
+  if (!key) return { ok: false, why: kid ? 'kid' : 'shared' };
+  const data = knockSignedData(to, from, at, kid);
   let proven = false;
   try { proven = await globalThis.crypto.subtle.verify('HMAC', key, Buffer.from(proof, 'base64'), enc.encode(data)); } catch { proven = false; }
   if (!proven) return { ok: false, why: 'proof' };
@@ -285,7 +323,7 @@ export async function checkKnock(msg, { ownId, knockKey = null, knockKeyFor = as
   try { derived = await deriveDeviceIdFromJwk(jwk); } catch { derived = null; }
   if (!derived || idHex(derived) !== idHex(from)) return { ok: false, why: 'not-self-certified' };
   if (!(await verifyEc(jwk, sig, `${data}|${proof}`))) return { ok: false, why: 'signature' };
-  return { ok: true, from, jwk: { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y }, ref };
+  return { ok: true, from, jwk: { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y }, kid };
 }
 
 /** `jwk` when `deviceId` is its fingerprint, else null. */
@@ -721,7 +759,9 @@ export function createContactLine({
     peers.set(peerId, { jwk: jwk ?? had?.jwk ?? null, at: now(), lane });
     if (!had || had.lane !== lane) syncPeers();
   };
-  const knockKeyFor = async (ref) => (await openLane(ref))?.d.knockKey ?? null;
+  /** 5146: the lane a key id names — the shared key's while it is open, else the ref holding that key. */
+  const laneOfKid = (kid) => (sharedOpen() && kid === lineKid(lineKey) ? '' : lineRefOfKid(store, kid));
+  const knockKeyFor = async (kid) => { const lane = laneOfKid(kid); return lane === null ? null : (await openLane(lane))?.d.knockKey ?? null; };
 
   return {
     ready,
@@ -744,7 +784,9 @@ export function createContactLine({
           const shared = sharedOpen() ? (await openLane(''))?.d.knockKey ?? null : null;
           const r = await checkKnock(msg, { ownId: nestId, knockKey: shared, knockKeyFor, now: now() });
           if (!r.ok) { log(`[nest-line] Anklopfen verworfen: ${r.why}`); return; }
-          addPeer(r.from, r.jwk, r.ref ?? '');
+          const lane = r.kid ? laneOfKid(r.kid) : '';
+          if (lane === null) return;
+          addPeer(r.from, r.jwk, lane);
         })().catch((err) => log(`[nest-line] Fehler: ${err.message}`));
         return true;
       }
@@ -756,19 +798,27 @@ export function createContactLine({
      * My Nest → a contact's device (part 6): knock in its inbox, then send the
      * transfer once the channel stands. `jwk` = that device's key (the receipt
      * must be signed by it). 5146: `ref` = the contact's ref, its own key opens
-     * the line; without one, the lane that device knocked on last (or the
-     * shared one while it is open). `{ ok, … }` as the engine answers.
+     * the line; without one, the lane that device knocked on last, else the
+     * ref my device named it under, else the shared one while it is open — and
+     * that one once more when a contact's lane did not open (a contact whose
+     * card is still the shared one). `{ ok, … }` as the engine answers.
      */
     async deliver(peerId, jwk, transfer, door = null, ref = null) {
       await ready;
       sweepLanes();
       if (ref !== null && (typeof ref !== 'string' || !LINE_REF_RE.test(ref))) return { ok: false, why: 'form' };
-      const lane = ref ?? peers.get(peerId)?.lane ?? '';
+      const lane = ref ?? peers.get(peerId)?.lane ?? lineRefOfDevice(store, peerId) ?? '';
+      const r = await this.deliverOn(lane, peerId, jwk, transfer, door);
+      if (!r.ok && r.why === 'no-line' && lane !== '' && ref === null && sharedOpen()) return this.deliverOn('', peerId, jwk, transfer, door);
+      return r;
+    },
+    async deliverOn(lane, peerId, jwk, transfer, door) {
       const l = await openLane(lane);
       if (!l) return { ok: false, why: lane ? 'ref' : 'shared' };
       addPeer(peerId, jwk, lane);
       const knockOnce = async () => {
-        const knock = await buildKnock({ from: nestId, to: peerId, identity, knockKey: l.d.knockKey, ref: lane || null, now: now() });
+        // The shared lane knocks v1 (an app from before 5146 knows no other); a contact's lane v2.
+        const knock = await buildKnock({ from: nestId, to: peerId, identity, knockKey: l.d.knockKey, kid: lane ? lineKid(l.key) : null, now: now() });
         const room = `inbox:${peerId}`;
         line.send({ type: 'join', roomId: room });
         // 4896: a door (the owner's device sealed it to that device) rides along, blind.
@@ -809,16 +859,14 @@ export function createContactLine({
      * contact's Nest card): knock with that key, join its room, send the
      * transfer. That Nest's mailbox takes it as a carried mail (`nest-mail.js`
      * `checkCarriedLineMail`); `{ ok: true, ack }` = its signed `nest_mail_ack`.
-     * 5146: `nest.ref` = the ref that Nest gave my account — the knock names it.
+     * 5146: the knock is v2, naming the id of that key (`lineKid`).
      */
     async deliverToNest(nest, head, body = null) {
       if (!nest || typeof nest.id !== 'string' || !LINE_KEY_RE.test(String(nest.line ?? ''))) return { ok: false, why: 'form' };
-      const ref = nest.ref == null ? null : String(nest.ref);
-      if (ref !== null && !LINE_REF_RE.test(ref)) return { ok: false, why: 'form' };
       let c = clients.get(nest.line);
       if (!c) {
         const d = await deriveLine(nest.line);
-        c = { d, ref, waiting: [], at: now(), mesh: null, engine: null };
+        c = { d, waiting: [], at: now(), mesh: null, engine: null };
         const client = c;
         client.mesh = createNestMesh({
           line, deviceId: nestId, identity, channelId: d.channelId, RTCPeerConnection, iceServers,
@@ -840,7 +888,7 @@ export function createContactLine({
       c.at = now();
       c.mesh.setPeers([nest.id]);
       if (!c.mesh.reachable().includes(nest.id)) {
-        const knock = await buildKnock({ from: nestId, to: nest.id, identity, knockKey: c.d.knockKey, ref: c.ref, now: now() });
+        const knock = await buildKnock({ from: nestId, to: nest.id, identity, knockKey: c.d.knockKey, kid: lineKid(nest.line), now: now() });
         const room = `inbox:${nest.id}`;
         line.send({ type: 'join', roomId: room });
         line.send({ ...knock, room });

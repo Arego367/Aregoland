@@ -1,0 +1,178 @@
+// 5146 — my device gives each contact its own key to my Nest's line
+// (`src/app/lib/nest/nest-card.ts` `keepContactLines` / `nestCardFor`,
+// `nest-mail-take.ts`, `device-roster-share.ts`; the app's knock in
+// `nest-contact-line.ts`). The Nest side: tests/nest-line-per-contact.smoke.mjs.
+//
+// Held here:
+//   [core] the mail round asks my Nest for one key per contact (sealed, with the
+//          contact's devices) and signs a line part for each; the Nest holds them
+//   [core] the ref is HMAC(shared key, anchor): no contact id travels to the Nest
+//   [core] the device list for Ben carries Ben's key, Cara's carries Cara's; none
+//          the other's, and the stored card never goes out with the others' keys
+//   [core] a contact takes its part as any line part (the card's form is unchanged)
+//   [core] the next round asks nothing again while nothing changed; a new contact
+//          is asked for at once
+//   [core] the app's knock to a Nest is v2 under the card's key id, and the Nest
+//          takes it; a Nest's v2 knock is taken only under the id of the card's key
+//
+// Runs as:  npx tsx tests/nest-contact-keys.smoke.mjs
+
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k), clear: () => store.clear(), key: (i) => [...store.keys()][i] ?? null, get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: 'https:', host: 'localhost', hostname: 'localhost', href: 'https://localhost/', origin: 'https://localhost' };
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+globalThis.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {}, visibilityState: 'visible' };
+try { Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node', language: 'de', onLine: true }, configurable: true }); } catch { /* set */ }
+
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { once } from 'node:events';
+import { createHmac } from 'node:crypto';
+
+const vec = JSON.parse(readFileSync(new URL('../native/shared/generated/vectors/nest.json', import.meta.url), 'utf8'));
+
+await (await import('../src/app/lib/core/app-core.ts')).whenCards();
+const { createIdentity } = await import('../src/app/auth/identity.ts');
+const accountKey = await import('../src/app/lib/account-key.ts');
+const { saveContact } = await import('../src/app/auth/contacts.ts');
+const { deriveNestByteMaterial } = await import('../src/app/lib/nest/nest-byte-crypto.ts');
+const { takeNestMail } = await import('../src/app/lib/nest/nest-mail-take.ts');
+const card = await import('../src/app/lib/nest/nest-card.ts');
+const app = await import('../src/app/lib/nest/nest-contact-line.ts');
+const { buildMyDeviceRosterMessage } = await import('../src/app/lib/device-roster-share.ts');
+const nestMail = await import('../daemon/nest/nest-mail.js');
+const line = await import('../daemon/nest/nest-contact-line.js');
+const daemonIdentity = await import('../daemon/identity.js');
+const { openNestStore } = await import('../daemon/nest/account-store.js');
+const { deriveDeviceIdFromJwk } = await import('../daemon/nest/account-crypto.js');
+const { createNestStorage } = await import('../daemon/nest/nest-storage.js');
+const { createFsStorage } = await import('../daemon/nest/fs-storage.js');
+const { startByteServer } = await import('../daemon/nest/byte-server.js');
+const { innerRequest } = await import('./nest-wire.mjs');
+const { smokePort } = await import('../signaling-server/test-port.mjs');
+
+let failed = 0;
+const ok = (cond, msg) => { if (cond) console.log(`✓ ${msg}`); else { failed++; console.error(`✗ ${msg}`); } };
+const hex = (id) => id.replace(/^AC-/i, '').replace(/-/g, '').toUpperCase();
+
+const me = await createIdentity('Aras');
+(await import('../src/app/lib/nest/nest-mail-sink.ts')).setNestMailSink(async () => true);
+await accountKey.ensureAccountKey();
+const myAccountJwk = accountKey.getAccountPublicKeyJwk();
+
+// ── my Nest ────────────────────────────────────────────────────────────────
+const dir = mkdtempSync(join(tmpdir(), 'nck-nest-'));
+const nestKeys = await daemonIdentity.loadOrCreateIdentity(dir);
+const nestId = await deriveDeviceIdFromJwk(nestKeys.publicKeyJwk);
+const nstore = openNestStore(dir);
+const cfg = { bytePort: await smokePort(), byteHost: '127.0.0.1', byteMaxBytes: 1 << 20, allowedOrigins: '', dataDir: join(dir, 'data') };
+const server = startByteServer({
+  cfg, nestStorage: createNestStorage({ backend: createFsStorage(dir), store: nstore, limitBytes: null }),
+  accountSecret: vec.material.accountSecret, store: nstore, account: { deviceId: nestId, deviceName: 'Nest (t)' },
+  identity: nestKeys, mailStore: nestMail.openMailStore(nstore.db),
+});
+await once(server.server, 'listening');
+const ep = { url: `http://127.0.0.1:${cfg.bytePort}`, deviceId: nestId };
+const material = await deriveNestByteMaterial(vec.material.eudiHash, vec.material.accountSecret);
+const shared = line.contactLineKey(nstore);
+
+// My own device list names this Nest as storage device (5129) — the server's `/identity/list`, stood in.
+const keyCalls = [];
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (input, init = {}) => {
+  const url = typeof input === 'string' ? input : input.url;
+  if (url === '/identity/list') {
+    return new Response(JSON.stringify({ linked_identities: [
+      { device_id: me.deviceId, created_at: '2026-01-01T00:00:00Z', last_seen_at: '2026-11-21T00:00:00Z' },
+      { device_id: nestId, is_storage_device: true, created_at: '2026-01-01T00:00:00Z', last_seen_at: '2026-11-21T00:00:00Z' },
+    ] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }
+  const inner = innerRequest(url, init, material.authToken);
+  if (inner.url.endsWith('/nest/line/keys')) keyCalls.push(inner);
+  return realFetch(input, init);
+};
+store.set('aregoland_eudi_hash', vec.material.eudiHash);
+(await import('../src/app/auth/session-token.ts')).setSessionToken('session-5146');
+
+// ── my contacts ────────────────────────────────────────────────────────────
+const person = async (name) => {
+  const k = await daemonIdentity.loadOrCreateIdentity(mkdtempSync(join(tmpdir(), `nck-${name}-`)));
+  const id = await deriveDeviceIdFromJwk(k.publicKeyJwk);
+  saveContact({ deviceId: id, displayName: name, publicKeyJwk: k.publicKeyJwk, addedAt: '2026-11-21T00:00:00Z' });
+  return { id, keys: k };
+};
+const ben = await person('Ben');
+const cara = await person('Cara');
+
+// ── the round ──────────────────────────────────────────────────────────────
+await takeNestMail(ep, material, [nestId]);
+const refOf = (anchor) => createHmac('sha256', shared).update(`aregoland/nest-line-ref/v1|contact|${hex(anchor)}`).digest('base64url').slice(0, 22);
+const benRef = refOf(ben.id);
+const caraRef = refOf(cara.id);
+ok(await card.lineRefOf(shared, ben.id) === benRef, '[core] the ref is HMAC(shared key, anchor) — the same on the app and here');
+const reg = line.lineRefs(nstore);
+ok(reg[benRef] && reg[caraRef] && reg[benRef].key !== reg[caraRef].key, '[core] the mail round asked my Nest for one key per contact');
+ok(reg[benRef]?.devices.includes(hex(ben.id)) && line.lineRefOfDevice(nstore, cara.id) === caraRef, '[core] …naming each contact\'s devices');
+ok(keyCalls.length === 1 && keyCalls[0].sealed, '[core] …in one sealed request');
+ok(Object.keys(reg).every((r) => r.length === 22 && !hex(ben.id).includes(r) && !hex(cara.id).includes(r)) && refOf(ben.id) !== line.lineKid(shared), '[core] …the ref itself is no contact id');
+ok(!line.lineRegistered(nstore), '[core] …and the shared key stays open (it ends only with 5146g)');
+
+const benPart = card.ownLinePartFor(ben.id);
+ok(benPart?.key === reg[benRef].key && benPart.ref === benRef, '[core] my device keeps Ben\'s part');
+const verify = async (jwk, sig, data) => {
+  const key = await crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+  return crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, Buffer.from(sig, 'base64'), new TextEncoder().encode(data));
+};
+ok(!!benPart && await verify(myAccountJwk, benPart.sig, card.nestLineSignedData(nestId, benPart.key, benPart.at)), '[core] …signed by my account key as every line part');
+
+// My own device list (one device) — what the device-list message is built from.
+store.set('aregoland_account_devices', JSON.stringify({ [me.deviceId]: { deviceId: me.deviceId, publicKeyJwk: me.publicKeyJwk, isMain: true, updatedAt: '2026-11-21T00:00:00Z' } }));
+const toBen = await buildMyDeviceRosterMessage(ben.id);
+const toCara = await buildMyDeviceRosterMessage(cara.id);
+ok(toBen?.nest?.line?.key === reg[benRef].key && toCara?.nest?.line?.key === reg[caraRef].key, '[core] Ben\'s device list carries Ben\'s key, Cara\'s carries Cara\'s');
+const benText = JSON.stringify(toBen);
+ok(!benText.includes(reg[caraRef].key) && !benText.includes(shared) && !('lines' in (toBen?.nest ?? {})), '[core] …none the other\'s, nor the shared key, nor the kept parts');
+ok(!('lines' in (card.getOwnNestCard() ?? {})) && JSON.parse(store.get('aregoland_own_nest_card')).lines?.parts, '[core] the parts are kept beside the stored card, never read with it');
+const toNobody = await buildMyDeviceRosterMessage();
+ok(!JSON.stringify(toNobody ?? {}).includes(reg[benRef].key), '[core] a device list without recipient carries no contact\'s key');
+
+// Ben takes it as any card.
+ok(await card.absorbContactNestCard('AC-ARAS-0000-0000-0001', toBen.nest, myAccountJwk) === true && card.contactNestOf('AC-ARAS-0000-0000-0001')?.line?.key === reg[benRef].key,
+  '[core] a contact takes its own part as any line part');
+
+// Nothing new, nothing asked; a new contact at once.
+await takeNestMail(ep, material, [nestId]);
+ok(keyCalls.length === 1, '[core] the next round asks nothing again while nothing changed');
+const dora = await person('Dora');
+await takeNestMail(ep, material, [nestId]);
+ok(keyCalls.length === 2 && card.ownLinePartFor(dora.id)?.key === line.lineRefs(nstore)[refOf(dora.id)]?.key, '[core] a new contact is asked for at the next round');
+ok(card.ownLinePartFor(ben.id)?.at === benPart.at, '[core] …Ben\'s part is not signed anew');
+
+// ── the knocks ─────────────────────────────────────────────────────────────
+const held = card.contactNestOf('AC-ARAS-0000-0000-0001');
+const d = await app.deriveLine(held.line.key);
+const kid = await app.lineKid(held.line.key);
+ok(kid === line.lineKid(held.line.key), '[core] the app and the Nest name a key by the same id');
+const knock = await app.buildKnock(nestId, d.knockKey, Date.now(), kid);
+const nestSide = async (k) => { const ref = line.lineRefOfKid(nstore, k); return ref ? (await line.deriveLine(line.lineKeyOf(nstore, ref))).knockKey : null; };
+ok(knock?.v === 2 && (await line.checkKnock(knock, { ownId: nestId, knockKeyFor: nestSide })).ok, '[core] the app\'s knock is v2 under its card\'s key id, and my Nest takes it');
+const nestKnock = await line.buildKnock({ from: nestId, to: me.deviceId, identity: nestKeys, knockKey: (await line.deriveLine(held.line.key)).knockKey, kid });
+ok((await app.checkNestKnock(nestKnock, me.deviceId)).ok, '[core] a Nest\'s v2 knock under the card\'s key is taken');
+const wrongKid = await line.buildKnock({ from: nestId, to: me.deviceId, identity: nestKeys, knockKey: (await line.deriveLine(held.line.key)).knockKey, kid: line.lineKid(reg[caraRef].key) });
+ok((await app.checkNestKnock(wrongKid, me.deviceId)).why === 'kid', '[core] …not one naming another key');
+const otherKey = await line.buildKnock({ from: nestId, to: me.deviceId, identity: nestKeys, knockKey: (await line.deriveLine(reg[caraRef].key)).knockKey, kid });
+ok((await app.checkNestKnock(otherKey, me.deviceId)).why === 'proof', '[core] …not one made under another key');
+const v1 = await line.buildKnock({ from: nestId, to: me.deviceId, identity: nestKeys, knockKey: d.knockKey });
+ok((await app.checkNestKnock(v1, me.deviceId)).ok, '[core] a v1 knock (a Nest from before 5146) under the card\'s key still is');
+
+server.server.close();
+console.log(failed ? `\n${failed} checks failed.` : '\nall checks passed.');
+process.exit(failed ? 1 : 0);

@@ -47,6 +47,7 @@ export const OPEN_WAIT_MS = 45_000;
 export const LINE_IDLE_MS = 10 * 60_000;
 const ID_RE = /^[A-Za-z0-9_-]{8,80}$/;
 const DEVICE_RE = /^[A-Za-z0-9-]{8,80}$/;
+const KID_RE = /^[A-Za-z0-9_-]{22}$/;
 const SHA_RE = /^[0-9a-f]{64}$/;
 
 const enc = new TextEncoder();
@@ -89,7 +90,16 @@ export async function deriveLine(lineKey: string): Promise<LineDerived> {
   return { channelId, sealKey, knockKey };
 }
 
-export function knockSignedData(to: string, from: string, at: string): string {
+/**
+ * 5146: the id a v2 knock names for the key it is made under — the Nest keeps
+ * one key per contact and finds it by this id (`daemon/nest/nest-contact-line.js` `lineKid`).
+ */
+export async function lineKid(lineKey: string): Promise<string> {
+  return b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(`aregoland/nest-line-kid/v1|${lineKey}`)))).slice(0, 22);
+}
+
+export function knockSignedData(to: string, from: string, at: string, kid: string | null = null): string {
+  if (kid) return `aregoland/nest-line-knock/v2|${idHex(to)}|${idHex(from)}|${kid}|${at}`;
   return `aregoland/nest-line-knock/v1|${idHex(to)}|${idHex(from)}|${at}`;
 }
 export function frameAad(sender: string, receiver: string): string {
@@ -116,7 +126,9 @@ async function signAsMe(data: string): Promise<string | null> {
 }
 
 export interface NestLineKnock {
-  type: "nest_line_knock"; v: 1; from: string; to: string;
+  type: "nest_line_knock"; v: 1 | 2; from: string; to: string;
+  /** 5146: v2 only — the id of the line key the knock is made under ({@link lineKid}). */
+  kid?: string;
   jwk: { kty: string; crv: string; x: string; y: string }; at: string; proof: string; sig: string;
   /**
    * 4896: a door, when the knocking Nest's card is not mine to hold — sealed to
@@ -125,17 +137,23 @@ export interface NestLineKnock {
   door?: { from: string; jwk: { kty?: string; crv?: string; x: string; y: string }; sealed: string };
 }
 
-/** My knock for `to` (a contact's Nest). Null when this device cannot sign silently. */
-export async function buildKnock(to: string, knockKey: CryptoKey, now = Date.now()): Promise<NestLineKnock | null> {
+/**
+ * My knock for `to` (a contact's Nest). Null when this device cannot sign
+ * silently. 5146: with `kid` (the card's key's id) a v2 knock — what a Nest
+ * keeping one key per contact takes.
+ */
+export async function buildKnock(to: string, knockKey: CryptoKey, now = Date.now(), kid: string | null = null): Promise<NestLineKnock | null> {
   const identity = loadIdentity();
   if (!identity?.deviceId) return null;
   const at = new Date(now).toISOString();
-  const data = knockSignedData(to, identity.deviceId, at);
+  const data = knockSignedData(to, identity.deviceId, at, kid);
   const proof = b64(new Uint8Array(await crypto.subtle.sign("HMAC", knockKey, enc.encode(data))));
   const sig = await signAsMe(`${data}|${proof}`);
   if (!sig) return null;
   const { kty, crv, x, y } = identity.publicKeyJwk as { kty: string; crv: string; x: string; y: string };
-  return { type: "nest_line_knock", v: 1, from: identity.deviceId, to, jwk: { kty, crv, x, y }, at, proof, sig };
+  return kid
+    ? { type: "nest_line_knock", v: 2, from: identity.deviceId, to, kid, jwk: { kty, crv, x, y }, at, proof, sig }
+    : { type: "nest_line_knock", v: 1, from: identity.deviceId, to, jwk: { kty, crv, x, y }, at, proof, sig };
 }
 
 /**
@@ -147,7 +165,8 @@ export async function checkNestKnock(
 ): Promise<{ ok: true; nest: ContactNest; door?: { author: string; space: string } } | { ok: false; why: string }> {
   await nestCardReady(); // 4459g: the device id compare is the core's
   const m = msg as Partial<NestLineKnock> | null;
-  if (!m || m.type !== "nest_line_knock" || m.v !== 1) return { ok: false, why: "form" };
+  if (!m || m.type !== "nest_line_knock" || (m.v !== 1 && m.v !== 2)) return { ok: false, why: "form" };
+  if (m.v === 2 && (typeof m.kid !== "string" || !KID_RE.test(m.kid))) return { ok: false, why: "form" };
   if (typeof m.from !== "string" || !DEVICE_RE.test(m.from) || typeof m.to !== "string" || !sameDeviceId(m.to, ownId)) return { ok: false, why: "to" };
   if (typeof m.at !== "string" || !Number.isFinite(Date.parse(m.at)) || Math.abs(now - Date.parse(m.at)) > KNOCK_SKEW_MS) return { ok: false, why: "time" };
   if (typeof m.proof !== "string" || typeof m.sig !== "string" || !m.jwk) return { ok: false, why: "form" };
@@ -164,7 +183,9 @@ export async function checkNestKnock(
   }
   if (!nest?.line) return { ok: false, why: "no-card" };
   if (m.jwk.x !== nest.jwk.x || m.jwk.y !== nest.jwk.y) return { ok: false, why: "jwk" };
-  const data = knockSignedData(m.to, m.from, m.at);
+  // 5146: a v2 knock names the id of exactly the key of the card I hold.
+  if (m.v === 2 && m.kid !== (await lineKid(nest.line.key))) return { ok: false, why: "kid" };
+  const data = knockSignedData(m.to, m.from, m.at, m.v === 2 ? m.kid as string : null);
   const { knockKey } = await derivedFor(nest.line.key);
   let proven = false;
   try { proven = await crypto.subtle.verify("HMAC", knockKey, unb64(m.proof), enc.encode(data)); } catch { proven = false; }
@@ -586,7 +607,8 @@ export async function sendToContactNest(
   const l = await lineFor(nest);
   if (!l) return { ok: false, why: "no-identity" };
   if (!l.mesh.hasDirectChannel(nest.nestId)) {
-    const knock = await buildKnock(nest.nestId, (await derivedFor(nest.line.key)).knockKey);
+    // 5146: v2 — the Nest finds my key (one per contact) by its id.
+    const knock = await buildKnock(nest.nestId, (await derivedFor(nest.line.key)).knockKey, Date.now(), await lineKid(nest.line.key));
     if (!knock) return { ok: false, why: "no-sign" };
     knockInto(nest.nestId, knock as unknown as Record<string, unknown>);
     if (!(await waitOpen(l, opts.openWaitMs ?? OPEN_WAIT_MS))) {

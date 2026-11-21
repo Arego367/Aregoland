@@ -1,0 +1,11 @@
+--- a/src/app/lib/nest/nest-card.ts
++++ b/src/app/lib/nest/nest-card.ts
+@@ -302,7 +302,7 @@
+ export function nestCardFor(anchor: string | null): NestCard | null {
+   const card = getOwnNestCard();
+   if (!card || !card.nestId || !anchor) return card;
+-  const part = ownLinePartFor(anchor);
++  const part = null; // mutant 5146: every contact gets the stored card's (shared) line part
+   if (!part) return card;
+   return { ...card, line: { key: part.key, at: part.at, sig: part.sig } };
+ }

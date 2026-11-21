@@ -1233,8 +1233,8 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
       // ── 5146: one line key per contact (`nest-contact-line.js`) ─────────────
       // Only account devices. `keys`: my device names the refs of its contacts
       // and gets each one's own key (a fresh one for a ref not known yet) —
-      // sealed, so only my devices learn them; from the first call on the shared
-      // key opens no line. `drop`: a removed or blocked contact's ref goes,
+      // sealed, so only my devices learn them; with `end: true` the shared key
+      // opens no line from then on. `drop`: a removed or blocked contact's ref goes,
       // its key with it, and its line is closed.
       if ((req.url === '/nest/line/keys' || req.url === '/nest/line/drop') && req.method === 'POST') {
         if (!authed) { deny(); return; }
@@ -1255,9 +1255,9 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
           return;
         }
         const first = !lineRegistered(store);
-        const r = lineKeysFor(store, payload.refs);
+        const r = lineKeysFor(store, payload.refs, Date.now(), { end: payload.end === true, devices: payload.devices ?? null });
         if (r.made) log(`[nest-line] ${r.made} Kontakt-Schlüssel neu.`);
-        if (first) onLineChange?.();
+        if (first && lineRegistered(store)) onLineChange?.();
         const encrypted = encryptResponseBody(key, Buffer.from(JSON.stringify({ ok: true, keys: r.keys, full: r.full }), 'utf8'));
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': encrypted.length });
         res.end(encrypted);
