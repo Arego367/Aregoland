@@ -60,6 +60,7 @@ import {
   exportTombstones,
   mergeTombstones,
   tombstonedAt,
+  tombstonesChangedByCore,
 } from "@/app/lib/device-sync-tombstones";
 import { clampFutureMs } from "@/app/lib/device-sync-clock";
 import { actCard, CoreCard, queryCard } from "@/app/lib/core/app-core";
@@ -489,7 +490,12 @@ function recordHistory(pot: string, id: string, origin: string, deletedAtMs?: nu
     ...(deletedAtMs === undefined ? {} : { deleted: deletedAtMs }),
     ...(changedAtMs === undefined ? {} : { changed: changedAtMs }),
   });
-  if (!arm || historySaveTimer) return;
+  if (arm) armHistoryWrite();
+}
+
+/** The core said a history write now waits: arm the two-second timer (once). */
+function armHistoryWrite(): void {
+  if (historySaveTimer) return;
   historySaveTimer = setTimeout(flushSyncHistory, HISTORY_SAVE_DELAY_MS);
   (historySaveTimer as { unref?: () => void }).unref?.();
 }
@@ -986,31 +992,54 @@ type EntryOutcome = "applied" | "declined" | "missed";
  */
 type MissWhy = "unbekannter Topf" | "Speicher abgelehnt" | "zurückgestellt";
 let lastMissWhy: MissWhy = "unbekannter Topf";
-function miss(why: MissWhy): "missed" {
-  lastMissWhy = why;
-  return "missed";
+
+/**
+ * 4928s: the order of the checks and what an answer means are the core's
+ * (card 4 part `sync`, `transport/sync/incoming.rs`): the pots' callbacks
+ * are asked here — their id, their stamp, their check, their write — and the
+ * core decides. An applied entry's note is cleared (or marked) and its
+ * history row recorded in the same core act.
+ */
+interface Verdict { go?: boolean; outcome?: EntryOutcome; why?: MissWhy | null; arm?: boolean }
+
+function verdict(v: Verdict, notesChanged = false): EntryOutcome {
+  if (notesChanged) tombstonesChangedByCore();
+  if (v.arm) armHistoryWrite();
+  if (v.outcome === "missed" && v.why) lastMissWhy = v.why;
+  return v.outcome as EntryOutcome;
+}
+
+/** An id as the pot gave it, for the core: its text, `null` for none (the core reads truthiness from it). */
+function coreId(id: unknown): string | null {
+  return id ? String(id) : null;
 }
 
 /** 3630f: the missed entries of one answer, by pot and reason — pot names only, no content. */
 export function missedText(missedBy: ReadonlyMap<string, number>): string {
-  return [...missedBy.entries()].map(([k, n]) => `${k} ${n}`).join(", ");
+  return historyAsk<string>({ q: "missedText", entries: [...missedBy.entries()] });
 }
 
 async function applyIncomingEntry(pot: string, item: unknown, fromDeviceId: string, origin: string, live: boolean, changedAtMs?: number): Promise<EntryOutcome> {
   const spec = pots.get(pot);
-  if (!spec) return miss("unbekannter Topf"); // anderer App-Stand → nach dem Update gewollt
-  const id = spec.idOf(item);
-  if (!id) return "declined";
-  if (isResurrection(pot, id, tsMs(spec.updatedAtOf(item)))) return "declined";
-  if (spec.accept && !(await spec.accept(item, fromDeviceId))) return "declined";
-  const rejectionsBefore = localWriteRejections();
-  const deferralsBefore = valueDeferrals;
-  const applied = await spec.applyUpsert(item, { live });
-  if (localWriteRejections() !== rejectionsBefore) return miss("Speicher abgelehnt"); // liegt nicht wirklich da
-  if (!applied) return valueDeferrals !== deferralsBefore ? miss("zurückgestellt") : "declined";
-  clearTombstone(pot, id);
-  recordHistory(pot, id, origin, undefined, changedAtMs);
-  return "applied";
+  const id = spec ? spec.idOf(item) : null;
+  const plan = historyAsk<Verdict>({ q: "entryPlan", pot, known: !!spec, id: coreId(id), ts: spec && id ? tsMs(spec.updatedAtOf(item)) : 0 });
+  if (!plan.go || !spec) return verdict(plan);
+  const accepted = !spec.accept || !!(await spec.accept(item, fromDeviceId));
+  let applied = false;
+  let rejected = false;
+  let deferred = false;
+  if (accepted) {
+    const rejectionsBefore = localWriteRejections();
+    const deferralsBefore = valueDeferrals;
+    applied = !!(await spec.applyUpsert(item, { live }));
+    rejected = localWriteRejections() !== rejectionsBefore; // liegt nicht wirklich da
+    deferred = valueDeferrals !== deferralsBefore;
+  }
+  const done = historyAct<Verdict>({
+    op: "entryDone", pot, id: String(id), origin, accepted, rejected, applied, deferred,
+    ...(changedAtMs === undefined ? {} : { changed: changedAtMs }),
+  });
+  return verdict(done, done.outcome === "applied");
 }
 
 function applyIncomingRemove(pot: string, id: string, deletedAtMs: number, origin: string): boolean {
@@ -1018,48 +1047,46 @@ function applyIncomingRemove(pot: string, id: string, deletedAtMs: number, origi
 }
 
 function applyIncomingRemoval(pot: string, id: string, deletedAtMs: number, origin: string): EntryOutcome {
-  if (!id) return "declined";
   const spec = pots.get(pot);
-  if (!spec) return miss("unbekannter Topf");
-  // 2912x: a remove older than the local entry's last edit loses — the same
-  // rule the upsert side applies through `isResurrection`. Before, a late (or
-  // replayed) remove deleted a newer edit made on this device.
-  if (localEditIsNewer(spec, id, deletedAtMs)) return "declined";
   const rejectionsBefore = localWriteRejections();
-  markTombstone(pot, id, deletedAtMs);
-  const removed = spec.applyRemove(id);
-  // Wie oben: „entfernt", während der Speicher ablehnte, heißt der Eintrag
-  // liegt noch da — oder die Lösch-Notiz selbst liegt nicht.
-  if (localWriteRejections() !== rejectionsBefore) return miss("Speicher abgelehnt");
-  if (!removed) return "declined"; // war hier gar nicht (mehr) da
-  recordHistory(pot, id, origin, deletedAtMs);
-  return "applied";
+  const start = historyAct<Verdict>({ op: "removalStart", pot, known: !!spec, id: coreId(id), at: deletedAtMs, ...(spec && id ? localStamp(spec, id) : {}) });
+  if (!start.go || !spec) return verdict(start);
+  tombstonesChangedByCore();
+  const removed = !!spec.applyRemove(id);
+  // „Entfernt", während der Speicher ablehnte, heißt der Eintrag liegt noch
+  // da — oder die Lösch-Notiz selbst liegt nicht.
+  const rejected = localWriteRejections() !== rejectionsBefore;
+  return verdict(historyAct<Verdict>({ op: "removalDone", pot, id: String(id), origin, at: deletedAtMs, rejected, removed }));
 }
 
-/** 2912x: is the local entry `id` stamped later than a remove at `deletedAtMs`? */
-function localEditIsNewer(spec: SyncPotSpec, id: string, deletedAtMs: number): boolean {
+/** 2912x: the local entry's stamp, for the core's „a removal older than the local edit loses". */
+function localStamp(spec: SyncPotSpec, id: string): { localTs?: number } {
   let items: unknown[];
-  try { items = spec.readState(); } catch { return false; }
+  try { items = spec.readState(); } catch { return {}; }
   for (const item of items) {
     if (spec.idOf(item) !== id) continue;
-    return tsMs(spec.updatedAtOf(item)) > deletedAtMs;
+    return { localTs: tsMs(spec.updatedAtOf(item)) };
   }
-  return false;
+  return {};
 }
 
 /**
  * Lokale Einträge entfernen, die eine (frisch übernommene) fremde Lösch-Notiz
  * verdeckt — Teil des Voll-Stand-Merges (früher `pruneTombstoned*` pro Domäne).
+ * Which ones the core says (the notes are its).
  */
 function pruneTombstonedLocals(pot: string): string[] {
   const spec = pots.get(pot);
   if (!spec) return [];
+  const all = spec.readState();
+  const ids = all.map((item) => spec.idOf(item));
+  const covered = historyAsk<number[]>({
+    q: "pruneIds", pot,
+    items: all.map((item, i) => [coreId(ids[i]) ?? "", ids[i] ? tsMs(spec.updatedAtOf(item)) : 0]),
+  });
   const removedIds: string[] = [];
-  for (const item of spec.readState()) {
-    const id = spec.idOf(item);
-    if (id && isResurrection(pot, id, tsMs(spec.updatedAtOf(item)))) {
-      if (spec.applyRemove(id)) removedIds.push(id);
-    }
+  for (const i of covered) {
+    if (spec.applyRemove(ids[i])) removedIds.push(ids[i]);
   }
   return removedIds;
 }

@@ -70,6 +70,15 @@ function changed(): void {
   (saveTimer as { unref?: () => void }).unref?.();
 }
 
+/**
+ * 4928s: the core changed the notes itself (an incoming entry cleared its
+ * note, an incoming removal marked one, `transport/sync/incoming.rs`) — the
+ * write waits like any other change here.
+ */
+export function tombstonesChangedByCore(): void {
+  changed();
+}
+
 /** Write a waiting change now (the timer, the page going away, tests). */
 export function flushTombstones(): void {
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }

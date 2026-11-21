@@ -68,6 +68,7 @@ use crate::transport::sync::outbox::{is_transient, outbox_key, parse as parse_ou
 use crate::transport::sync::memory::{load_broken, load_known, save_broken, string_array, Broken, SealedPeers, SeenMemory};
 use crate::transport::sync::tombstones::{bundle_json, Tombstones};
 use crate::transport::sync::history::{drop_peer_seq, peer_seq_of, raise_peer_seq, History};
+use crate::transport::sync::incoming::{self, Outcome};
 use crate::viewmodel::{Context, CoreError};
 
 /// Failures in a row (without one success) that prove a broken channel.
@@ -164,6 +165,14 @@ pub enum Query {
     ChangedAtMany { pot: String, ids: Vec<String> },
     /// `loadPeerSeq()[peer] ?? null`.
     PeerSeq { peer: String },
+    /// 4928s, a sibling's entry before its pot is asked: `{go: true}`, or
+    /// `{outcome, why}` (unknown pot, no id, a deletion note newer than `ts`).
+    EntryPlan { pot: String, known: bool, id: Option<String>, ts: f64 },
+    /// `pruneTombstonedLocals`: the positions of the pot's entries (`[id, ts]`
+    /// in the pot's order, `""` for none) a deletion note now covers.
+    PruneIds { pot: String, items: Vec<(String, f64)> },
+    /// `missedText`: `[[key, n], …]` as one line.
+    MissedText { entries: Vec<(String, f64)> },
 }
 
 #[derive(Debug, Clone)]
@@ -235,6 +244,15 @@ pub enum Action {
     PeerSeqRaise { peer: String, seq: f64 },
     /// `fetchAgainAfterRestoreChoice`: every watermark dropped.
     PeerSeqDrop,
+    /// 4928s, after the pot's check and write: `{outcome, why, arm}`; an
+    /// applied entry clears its deletion note and records its history row.
+    EntryDone { pot: String, id: String, origin: String, changed: Option<Value>, accepted: bool, rejected: bool, applied: bool, deferred: bool },
+    /// A sibling's removal: `{go: true}` with the deletion note marked, or
+    /// `{outcome, why}`. `local_ts`: the local entry's stamp, if it is here.
+    RemovalStart { pot: String, known: bool, id: Option<String>, at: f64, local_ts: Option<f64> },
+    /// After the pot's removal: `{outcome, why, arm}`; an applied one records
+    /// its history row with the deletion time.
+    RemovalDone { pot: String, id: String, origin: String, at: f64, rejected: bool, removed: bool },
 }
 
 impl Query {
@@ -259,6 +277,28 @@ impl Query {
             "changedAt" => Query::ChangedAt { pot: m.string("pot")?, id: m.string("id")? },
             "changedAtMany" => Query::ChangedAtMany { pot: m.string("pot")?, ids: m.strings("ids")? },
             "peerSeq" => Query::PeerSeq { peer: m.string("peer")? },
+            "entryPlan" => Query::EntryPlan { pot: m.string("pot")?, known: m.bool("known")?, id: m.opt_string("id")?, ts: m.number("ts")? },
+            "pruneIds" => Query::PruneIds {
+                pot: m.string("pot")?,
+                items: m
+                    .list("items")?
+                    .into_iter()
+                    .map(|v| match v {
+                        Value::Array(a) if a.len() == 2 => Ok((a[0].as_str().ok_or("sync: an item's id is no text")?.to_string(), a[1].as_f64().ok_or("sync: an item's stamp is no number")?)),
+                        _ => Err("sync: an item is no [id, ts]".to_string()),
+                    })
+                    .collect::<Result<_, String>>()?,
+            },
+            "missedText" => Query::MissedText {
+                entries: m
+                    .list("entries")?
+                    .into_iter()
+                    .map(|v| match v {
+                        Value::Array(a) if a.len() == 2 => Ok((a[0].as_str().ok_or("sync: a missed key is no text")?.to_string(), a[1].as_f64().ok_or("sync: a missed count is no number")?)),
+                        _ => Err("sync: a missed entry is no [key, n]".to_string()),
+                    })
+                    .collect::<Result<_, String>>()?,
+            },
             other => return Err(format!("sync question: unknown variant `{other}`")),
         };
         m.done()?;
@@ -312,6 +352,18 @@ impl Action {
             "historyFlush" => Action::HistoryFlush,
             "peerSeqRaise" => Action::PeerSeqRaise { peer: m.string("peer")?, seq: m.number("seq")? },
             "peerSeqDrop" => Action::PeerSeqDrop,
+            "entryDone" => Action::EntryDone {
+                pot: m.string("pot")?,
+                id: m.string("id")?,
+                origin: m.string("origin")?,
+                changed: m.opt_value("changed")?,
+                accepted: m.bool("accepted")?,
+                rejected: m.bool("rejected")?,
+                applied: m.bool("applied")?,
+                deferred: m.bool("deferred")?,
+            },
+            "removalStart" => Action::RemovalStart { pot: m.string("pot")?, known: m.bool("known")?, id: m.opt_string("id")?, at: m.number("at")?, local_ts: m.opt_number("localTs")? },
+            "removalDone" => Action::RemovalDone { pot: m.string("pot")?, id: m.string("id")?, origin: m.string("origin")?, at: m.number("at")?, rejected: m.bool("rejected")?, removed: m.bool("removed")? },
             other => return Err(format!("sync action: unknown variant `{other}`")),
         };
         m.done()?;
@@ -478,6 +530,18 @@ pub fn query(sync: &Sync, cx: &Context, q: Query) -> Result<Value, CoreError> {
             Value::Array(ids.iter().map(|id| num_value(hist.changed_at(cx.store.as_ref(), now, &pot, id))).collect())
         }
         Query::PeerSeq { peer } => peer_seq_of(cx.store.as_ref(), &peer).to_value(),
+        Query::EntryPlan { pot, known, id, ts } => {
+            let id = id.unwrap_or_default();
+            match incoming::entry_plan(known, !id.is_empty(), || sync.with_tombstones(cx, |t| t.is_resurrection(&pot, &id, ts))) {
+                None => json!({ "go": true }),
+                Some(o) => outcome_json(o, None),
+            }
+        }
+        Query::PruneIds { pot, items } => {
+            let at: Vec<usize> = sync.with_tombstones(cx, |t| items.iter().enumerate().filter(|(_, (id, ts))| !id.is_empty() && t.is_resurrection(&pot, id, *ts)).map(|(i, _)| i).collect());
+            json!(at)
+        }
+        Query::MissedText { entries } => json!(incoming::missed_text(&entries)),
         Query::Ack { own, to, ob, iv } => {
             let Some(key) = &sync.key else { return Ok(Value::Null) };
             let iv = iv12(&iv)?;
@@ -842,5 +906,44 @@ pub fn act(sync: &mut Sync, cx: &Context, a: Action) -> Result<(Value, bool), Co
             drop_peer_seq(cx.store.as_ref());
             (Value::Null, false)
         }
+        // 4928s: the incoming decisions change no screen (the pots announce their own changes).
+        Action::EntryDone { pot, id, origin, changed, accepted, rejected, applied, deferred } => {
+            let o = incoming::entry_done(accepted, rejected, applied, deferred);
+            let mut arm = None;
+            if o == Outcome::Applied {
+                let _ = sync.with_tombstones(cx, |t| t.clear(&pot, &id));
+                let changed = match changed {
+                    Some(Value::Number(n)) => n.as_f64(),
+                    _ => None,
+                };
+                arm = Some(sync.history.borrow_mut().record(cx.store.as_ref(), now, &pot, &id, &origin, None, changed));
+            }
+            (outcome_json(o, arm), false)
+        }
+        Action::RemovalStart { pot, known, id, at, local_ts } => {
+            let id = id.unwrap_or_default();
+            match incoming::removal_plan(known, !id.is_empty(), at, local_ts) {
+                Some(o) => (outcome_json(o, None), false),
+                None => {
+                    let _ = sync.with_tombstones(cx, |t| t.mark(&pot, &id, at, now));
+                    (json!({ "go": true }), false)
+                }
+            }
+        }
+        Action::RemovalDone { pot, id, origin, at, rejected, removed } => {
+            let o = incoming::removal_done(rejected, removed);
+            let arm = (o == Outcome::Applied).then(|| sync.history.borrow_mut().record(cx.store.as_ref(), now, &pot, &id, &origin, Some(at), None));
+            (outcome_json(o, arm), false)
+        }
     })
+}
+
+/// An incoming decision for the web: `{outcome, why}` (+ `arm`: whether the
+/// platform arms the history's write timer now).
+fn outcome_json(o: Outcome, arm: Option<bool>) -> Value {
+    let mut v = json!({ "outcome": o.name(), "why": o.why().map(|w| w.text()) });
+    if let Some(a) = arm {
+        v["arm"] = json!(a);
+    }
+    v
 }
