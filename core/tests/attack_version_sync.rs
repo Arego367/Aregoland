@@ -1,0 +1,75 @@
+//! Attacks on how far this app is behind the live one (4928i, card App part
+//! `version`). A stored override of a few milliseconds tries to make every
+//! new release block the app at once; a first sight from the future tries to
+//! hold the block off for ever; a server naming an old build, or a deadline
+//! for a build below the installed one, tries to force a native update; an
+//! own build that is unknown tries to be called behind. None of that may count.
+
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::Arc;
+
+use aregoland_core::doors::families;
+use aregoland_core::store::{MemoryStore, Store};
+use aregoland_core::viewmodel::{AppModel, Card, Changes, Clock, Context};
+use aregoland_core::world::World;
+use serde_json::{json, Value};
+
+const NOW: i64 = 1_793_275_200_000;
+const A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+fn rig() -> (AppModel, Arc<MemoryStore>, Arc<AtomicI64>) {
+    let s = Arc::new(MemoryStore::new());
+    let now = Arc::new(AtomicI64::new(NOW));
+    let n = now.clone();
+    (AppModel::new(Context { store: s.clone(), world: World::Test, changes: Changes::new(), clock: Clock::from_fn(move || n.load(Ordering::SeqCst)) }), s, now)
+}
+
+fn drift(m: &mut AppModel, over: Value) -> Value {
+    m.act(Card::App, json!({ "version": { "op": "drift", "local": A, "server": B, "override": over } })).unwrap()
+}
+
+#[test]
+fn a_tiny_override_blocks_nothing_at_once() {
+    let (mut m, _, now) = rig();
+    for over in ["1", "59999", "0", "-86400000", "abc", ""] {
+        let d = drift(&mut m, json!(over));
+        assert_eq!(d["hardAfterMs"], json!(86_400_000), "{over}");
+        now.fetch_add(1, Ordering::SeqCst);
+        assert_eq!(drift(&mut m, json!(over))["state"], "soft", "{over}");
+    }
+}
+
+#[test]
+fn a_first_sight_from_the_future_does_not_hold_the_block_off() {
+    let (mut m, s, now) = rig();
+    let key = families::VERSION_DRIFT_SINCE_.key(&format!("{A}:{B}"));
+    s.put(&key, (NOW + 365 * 86_400_000).to_string().as_bytes()).unwrap();
+    let d = drift(&mut m, Value::Null);
+    assert_eq!(d["driftSince"], json!(NOW), "taken as now");
+    now.store(NOW + 86_400_000, Ordering::SeqCst);
+    assert_eq!(drift(&mut m, Value::Null)["state"], "hard");
+}
+
+#[test]
+fn no_old_build_and_no_low_deadline_forces_a_native_update() {
+    let (m, _, _) = rig();
+    let ask = |q: Value| m.query(Card::App, json!({ "version": q })).unwrap();
+    let past = NOW - 86_400_000;
+    for (local, latest, code) in [(700, 690, 695), (700, 700, 700), (700, 710, 690), (700, 710, 700)] {
+        let st = ask(json!({ "q": "native", "local": local, "latest": latest, "hardAt": past, "hardCode": code, "now": NOW }));
+        assert_ne!(st, json!("hard"), "{local} {latest} {code}");
+    }
+    // Not Android, or no number build: never a native state.
+    for shell in [json!({ "platform": "ios", "versionCode": 1 }), json!({ "platform": "android", "versionCode": "1" }), Value::Null] {
+        let st = ask(json!({ "q": "shellNative", "shell": shell, "latest": 999, "hardAt": past, "hardCode": 999 }));
+        assert_eq!(st["state"], "ok", "{shell}");
+    }
+}
+
+#[test]
+fn an_unknown_own_build_is_never_called_behind() {
+    let (m, _, _) = rig();
+    let line = m.query(Card::App, json!({ "version": { "q": "webPart", "shellLine": "App-Stand: Web-App (aktualisiert sich selbst)", "local": "unknown", "server": B, "ready": true } })).unwrap();
+    assert_eq!(line, json!("App-Stand: Web-App (aktualisiert sich selbst)"));
+}

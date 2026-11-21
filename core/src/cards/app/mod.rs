@@ -55,6 +55,8 @@ pub mod export_archive;
 pub mod data_import;
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
 pub mod echo;
+#[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+pub mod version;
 pub mod diag;
 // The Nest send gate (3835m, CEO 3835g): a start-module part; card 10 (cards
 // module) reads a placement through its `placement_for`, so it is built in both.
@@ -123,6 +125,9 @@ pub enum AppAction {
     Delivery(Value),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Echo(Value),
+    /// 4928i: how far this app is behind the live one (`version.rs`).
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    Version(Value),
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -150,6 +155,8 @@ pub enum AppQuery {
     Delivery(Value),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Echo(Value),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    Version(Value),
 }
 
 impl ViewModel for App {
@@ -196,6 +203,8 @@ impl ViewModel for App {
             AppQuery::Delivery(q) => self.delivery.query(cx, &q),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppQuery::Echo(q) => echo::handle(cx, &q, false),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            AppQuery::Version(q) => version::query(cx, &q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AppQuery::Reports(q) => self.reports.query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -209,6 +218,11 @@ impl ViewModel for App {
         if let AppAction::Delivery(a) = &action {
             return self.delivery.act(cx, a);
         }
+        // 4928i: the drift mark changes no screen either (the web part's hook carries the state).
+        #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+        if let AppAction::Version(a) = &action {
+            return version::act(cx, a);
+        }
         let done = match action {
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppAction::Fsk(a) => serde_json::to_value(self.fsk.act(cx, a)?).map_err(|e| CoreError::Format(e.to_string()))?,
@@ -220,6 +234,8 @@ impl ViewModel for App {
             AppAction::Notif(a) => self.notif.act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppAction::Delivery(_) => unreachable!("answered above"),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            AppAction::Version(_) => unreachable!("answered above"),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppAction::Diag(a) => self.diag.act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]

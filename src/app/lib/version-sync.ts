@@ -36,13 +36,13 @@ import { applyKnownCommits } from "./bundle-integrity";
 import { reloadWithTransition } from "./boot-splash";
 import { isEmbeddedShell } from "./server-base";
 import { otaCheckNow, otaRestartShell } from "./native/ota";
-import { writeLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
+import { localKeyFamily } from "@/app/lib/local-store";
+import { CoreCard, actCard, queryCard } from "@/app/lib/core/app-core";
 
 declare const __BUILD_COMMIT__: string;
 
 const POLL_INTERVAL_MS = 5 * 60 * 1000;
 const DEFAULT_HARD_AFTER_MS = 24 * 60 * 60 * 1000;
-const STORAGE_KEY_PREFIX = "version-drift-since:";
 const HARD_OVERRIDE_KEY = "version-hard-after-ms";
 
 export type VersionDriftState = "ok" | "soft" | "hard";
@@ -93,62 +93,53 @@ interface VersionEndpointResponse {
   knownCommits?: string[] | null;
 }
 
-function readHardAfterMs(): number {
-  try {
-    const raw = localStorage.getItem(HARD_OVERRIDE_KEY);
-    if (!raw) return DEFAULT_HARD_AFTER_MS;
-    const parsed = parseInt(raw, 10);
-    if (!Number.isFinite(parsed) || parsed < 60_000) return DEFAULT_HARD_AFTER_MS;
-    return parsed;
-  } catch {
-    return DEFAULT_HARD_AFTER_MS;
-  }
+// 4928i: the rules are the core's (card App part `version`): the drift's
+// state, its first sight per pair, the hard-after time and its override, the
+// native shell's state, the freshness line. What stays here: the reads of the
+// raw keys the core cannot name (the override, the marks by prefix), the
+// fetch, `Date.parse`, the service worker, the shell's update, the polling.
+
+function versionAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { version: question });
 }
 
-const driftKey = localKeyFamily(STORAGE_KEY_PREFIX, {
-  stays: "device",
-  why: "Seit wann DIESES Bündel vom Server-Stand abweicht.",
-});
-
-function driftStorageKey(localCommit: string, serverCommit: string): LocalKey {
-  return driftKey(`${localCommit}:${serverCommit}`);
-}
-
-function readDriftSince(localCommit: string, serverCommit: string): number | null {
+/** The stored override of the hard-after time, as it lies (the core reads it as `parseInt`). */
+function readHardOverride(): string | null {
   try {
-    const raw = localStorage.getItem(driftStorageKey(localCommit, serverCommit));
-    if (!raw) return null;
-    const parsed = parseInt(raw, 10);
-    return Number.isFinite(parsed) ? parsed : null;
+    return localStorage.getItem(HARD_OVERRIDE_KEY);
   } catch {
     return null;
   }
 }
 
-function writeDriftSince(localCommit: string, serverCommit: string, value: number): void {
-  writeLocal(driftStorageKey(localCommit, serverCommit), String(value));
-}
+// The drift marks' family, declared here for the store's reach list; the core reads and writes it.
+void localKeyFamily("version-drift-since:", {
+  stays: "device",
+  why: "Seit wann DIESES Bündel vom Server-Stand abweicht.",
+});
 
-// Alt-Bestand: Schlüssel des früheren Stillen-Reload-Budgets. Der stille Reload
-// selbst ist weg (Support #91) — die Einträge werden nur noch mit aufgeräumt,
-// damit sie nicht ewig im Speicher der bestehenden Installationen liegen.
-const RELOAD_ATTEMPT_PREFIX = "version-reload-attempt:";
-
-function clearAllDriftKeys(keepPair?: { localCommit: string; serverCommit: string }): void {
+/** Remove the marks the core names by their prefixes, all but `keep`. */
+function clearDriftMarks(clear: { prefixes: string[]; keep: string | null }): void {
   try {
-    const keepDrift = keepPair ? driftStorageKey(keepPair.localCommit, keepPair.serverCommit) : null;
     const toRemove: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
       if (!key) continue;
-      if (!key.startsWith(STORAGE_KEY_PREFIX) && !key.startsWith(RELOAD_ATTEMPT_PREFIX)) continue;
-      if (key === keepDrift) continue;
+      if (!clear.prefixes.some((p) => key.startsWith(p))) continue;
+      if (key === clear.keep) continue;
       toRemove.push(key);
     }
     for (const key of toRemove) localStorage.removeItem(key);
   } catch {
-    // Best-effort; nichts kritisch wenn alte Einträge liegen bleiben.
+    // localStorage nicht verfügbar — ignorieren
   }
+}
+
+/** `Date.parse` of the deadline for the core (`null`: none, or no date). */
+function deadlineMs(after: string | null): number | null {
+  if (!after) return null;
+  const ms = Date.parse(after);
+  return Number.isFinite(ms) ? ms : null;
 }
 
 /**
@@ -178,16 +169,13 @@ function computeNativeState(
   nativeHardRequiredCode: number | null,
 ): { state: VersionDriftState; localCode: number | null } {
   const shell = getShellInfo();
-  // Der Server meldet den Play-Store-Code — der gilt nur für die Android-Hülle;
-  // die iPhone-App kommt über den App Store (3375ab).
-  if (!shell || shell.platform !== "android" || typeof shell.versionCode !== "number") {
-    return { state: "ok", localCode: null };
-  }
-  const localCode = shell.versionCode;
-  return {
-    state: nativeDriftState(localCode, nativeLatest, nativeHardRequiredAfter, nativeHardRequiredCode, Date.now()),
-    localCode,
-  };
+  return versionAsk({
+    q: "shellNative",
+    shell: shell ? { platform: shell.platform, versionCode: shell.versionCode ?? null } : null,
+    latest: typeof nativeLatest === "number" ? nativeLatest : null,
+    hardAt: deadlineMs(nativeHardRequiredAfter),
+    hardCode: typeof nativeHardRequiredCode === "number" ? nativeHardRequiredCode : null,
+  });
 }
 
 /** Der reine Kern von {@link computeNativeState} — ohne Hülle, für den Prüflauf. */
@@ -198,14 +186,12 @@ export function nativeDriftState(
   nativeHardRequiredCode: number | null,
   now: number,
 ): VersionDriftState {
-  if (typeof nativeLatest !== "number" || nativeLatest <= localCode) return "ok";
-  // Drift erkannt — Grace-Period entscheidet zwischen soft und hard.
-  if (!nativeHardRequiredAfter) return "soft";
-  const hardAt = Date.parse(nativeHardRequiredAfter);
-  if (!Number.isFinite(hardAt)) return "soft";
-  const hardCode = typeof nativeHardRequiredCode === "number" ? nativeHardRequiredCode : nativeLatest;
-  if (localCode >= hardCode) return "soft";
-  return now >= hardAt ? "hard" : "soft";
+  return versionAsk({
+    q: "native", local: localCode, now,
+    latest: typeof nativeLatest === "number" ? nativeLatest : null,
+    hardAt: deadlineMs(nativeHardRequiredAfter),
+    hardCode: typeof nativeHardRequiredCode === "number" ? nativeHardRequiredCode : null,
+  });
 }
 
 /**
@@ -214,7 +200,7 @@ export function nativeDriftState(
  */
 export async function fetchVersionInfo(): Promise<VersionInfo> {
   const localCommit = typeof __BUILD_COMMIT__ === "string" ? __BUILD_COMMIT__ : "unknown";
-  const hardAfterMs = readHardAfterMs();
+  const hardOverride = readHardOverride();
 
   let serverData: VersionEndpointResponse | null = null;
   try {
@@ -243,67 +229,27 @@ export async function fetchVersionInfo(): Promise<VersionInfo> {
   // korrekt anzeigt (Drift-State entscheidet daneben).
   applyKnownCommits(serverData?.knownCommits ?? null, serverCommit);
 
-  // Kein Server-Commit ⇒ kein verlässlicher Vergleich.
-  if (!serverCommit || localCommit === "unknown") {
-    return {
-      state: "ok",
-      localCommit,
-      serverCommit,
-      channel,
-      buildTime,
-      driftSince: null,
-      hardAfterMs,
-      hardRemainingMs: null,
-      nativeState: native.state,
-      nativeLocalCode: native.localCode,
-      nativeLatestCode,
-      nativeHardRequiredAfter,
-    };
-  }
-
-  // Gleiche Identität → in Sync.
-  if (serverCommit === localCommit) {
-    // Aufräumen: alte Drift-Marker für andere Server-Commits entfernen,
-    // damit der Speicher nicht zumüllt nachdem das Bundle aktualisiert wurde.
-    clearAllDriftKeys();
-    return {
-      state: "ok",
-      localCommit,
-      serverCommit,
-      channel,
-      buildTime,
-      driftSince: null,
-      hardAfterMs,
-      hardRemainingMs: null,
-      nativeState: native.state,
-      nativeLocalCode: native.localCode,
-      nativeLatestCode,
-      nativeHardRequiredAfter,
-    };
-  }
-
-  // Drift erkannt.
-  const now = Date.now();
-  let driftSince = readDriftSince(localCommit, serverCommit);
-  if (driftSince === null || driftSince > now) {
-    driftSince = now;
-    writeDriftSince(localCommit, serverCommit, driftSince);
-    clearAllDriftKeys({ localCommit, serverCommit });
-  }
-
-  const elapsed = now - driftSince;
-  const hardRemainingMs = Math.max(0, hardAfterMs - elapsed);
-  const state: VersionDriftState = elapsed >= hardAfterMs ? "hard" : "soft";
+  // Kein Server-Commit ⇒ kein verlässlicher Vergleich; gleiche Identität → in
+  // Sync (die alten Drift-Marker gehen); sonst Drift seit der ersten Sicht.
+  // Which, and the marks to remove, the core says (4928i).
+  const drift = actCard<{
+    state: VersionDriftState;
+    driftSince: number | null;
+    hardAfterMs: number;
+    hardRemainingMs: number | null;
+    clear?: { prefixes: string[]; keep: string | null };
+  }>(CoreCard.App, { version: { op: "drift", local: localCommit, server: serverCommit ? String(serverCommit) : null, override: hardOverride } });
+  if (drift.clear) clearDriftMarks(drift.clear);
 
   return {
-    state,
+    state: drift.state,
     localCommit,
     serverCommit,
     channel,
     buildTime,
-    driftSince,
-    hardAfterMs,
-    hardRemainingMs,
+    driftSince: drift.driftSince,
+    hardAfterMs: drift.hardAfterMs,
+    hardRemainingMs: drift.hardRemainingMs,
     nativeState: native.state,
     nativeLocalCode: native.localCode,
     nativeLatestCode,
@@ -605,37 +551,20 @@ export function startSilentAutoUpdate(): void {
  */
 export function nativeFreshnessLine(): string {
   const shell = getShellInfo();
-  const shellLine = shellFreshnessLine(shell);
   const localCommit = typeof __BUILD_COMMIT__ === "string" ? __BUILD_COMMIT__ : "unknown";
-  return withWebPartFreshness(shellLine, localCommit, storeInfo.serverCommit, isUpdateReady());
+  return versionAsk<string>({
+    q: "line",
+    shell: shell ? { platform: shell.platform, versionCode: shell.versionCode ?? null, applicationId: shell.applicationId ?? null } : null,
+    pc: shell ? null : pcEditionLabel(),
+    apple: !shell && isAppleApp(),
+    latest: typeof storeInfo.nativeLatestCode === "number" ? storeInfo.nativeLatestCode : null,
+    local: localCommit,
+    server: storeInfo.serverCommit ? String(storeInfo.serverCommit) : null,
+    ready: isUpdateReady(),
+  });
 }
 
 /** The shell half of {@link nativeFreshnessLine} — what it said before 5216. */
-function shellFreshnessLine(shell: ReturnType<typeof getShellInfo>): string {
-  if (!shell || typeof shell.versionCode !== "number") {
-    // 3832b: the PC shell is no web app — its head said „Web-App" (#141).
-    const pc = !shell ? pcEditionLabel() : null;
-    if (pc) return `App-Stand: PC-Hülle ${pc} (Web-Teil aktualisiert sich selbst)`;
-    // 4343c: the Mac app carries its web part in the app bundle (no shell_info).
-    if (!shell && isAppleApp()) return "App-Stand: Mac-App (Web-Teil im App-Bündel)";
-    return "App-Stand: Web-App (aktualisiert sich selbst)";
-  }
-  if (shell.platform !== "android") {
-    return `App-Stand: iPhone-App Build ${shell.versionCode} (Updates über den App Store)`;
-  }
-  const local = shell.versionCode;
-  // 3426au: the Kotlin test shell (eu.aregoland.app.kotlin) has its own build
-  // numbers and no Play entry — compared with the Play code it always read VERALTET.
-  if (shell.applicationId === "eu.aregoland.app.kotlin") {
-    return `App-Stand: Kotlin-Testhülle Build ${local} (nicht im Play Store, kein Vergleich)`;
-  }
-  const latest = storeInfo.nativeLatestCode;
-  if (typeof latest !== "number") {
-    return `App-Stand: native Hülle Build ${local} (neueste Version gerade nicht prüfbar)`;
-  }
-  if (local >= latest) return `App-Stand: aktuell (native Hülle Build ${local})`;
-  return `⚠ VERALTET: native Hülle Build ${local} installiert, aktuell ist Build ${latest} — bitte App aktualisieren`;
-}
 
 /**
  * 5216 — the web part's own freshness in front of the shell line. #286 (AL-Mia)
@@ -654,18 +583,7 @@ export function withWebPartFreshness(
   serverCommit: string | null,
   ready: boolean,
 ): string {
-  if (!serverCommit || localCommit === "unknown" || serverCommit === localCommit) return shellLine;
-  const short = (c: string) => c.slice(0, 9);
-  const state = ready
-    ? "neue Version liegt bereit, wirkt erst nach Neustart der App"
-    : "neue Version noch nicht bereitgelegt";
-  const web = `⚠ Web-Teil VERALTET: läuft ${short(localCommit)}, live ist ${short(serverCommit)} — ${state}`;
-  // „App-Stand: aktuell (…)" beside it would contradict the warning: the shell
-  // half keeps only what it says about the shell.
-  const shellHalf = shellLine
-    .replace(/^App-Stand: aktuell \((.*)\)$/, "$1 aktuell")
-    .replace(/^App-Stand: /, "");
-  return `${web} · ${shellHalf}`;
+  return versionAsk<string>({ q: "webPart", shellLine, local: localCommit, server: serverCommit || null, ready });
 }
 
 /**

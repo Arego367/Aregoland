@@ -339,7 +339,6 @@ src/app/lib/vault/header.ts	GLUE	0	platform: vault header format/mac
 src/app/lib/vault/local-vault.ts	GLUE	0	platform: localStorage encryption vault
 src/app/lib/vault/providers.ts	GLUE	0	platform: platform providers
 src/app/lib/vault/sync-crypto.ts	GLUE	0	platform: crypto primitives
-src/app/lib/version-sync.ts	MIXED	80	to move: drift soft/hard state machine, auto-update policy
 src/app/lib/wake-marks.ts	TEST	0	test mode: in-memory marks of the wake path for scenario chat.background-fetch (4892ag)
 src/app/lib/web-push.ts	GLUE	0	platform: push subscription
 src/app/lib/week-plan.ts	LOGIC	60	to move: week start, handled weeks, impulse due, copy meals
