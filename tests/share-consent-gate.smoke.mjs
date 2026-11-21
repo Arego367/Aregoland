@@ -25,6 +25,10 @@
 //     groups asks „Annehmen" like any other (adults and 12–17 alike); decline
 //     and locked child keep their answer; reconcile files no parked one; the
 //     own guardian's invitation goes straight in for a locked child.
+//  6. (5156) „Annehmen" while the cards module still loads: the handler's
+//     `apply` throws `CoreNotReady` -> `not-ready`, the question stays (the
+//     dialog waits for the module and takes it then); once it stands the same
+//     tap takes it; a real throw is `failed`, a question gone is `gone`.
 //
 // Run:  npx tsx tests/share-consent-gate.smoke.mjs
 
@@ -66,8 +70,10 @@ const {
   declinePendingShare,
   reconcilePendingShares,
   acceptPendingShare,
+  acceptPendingShareResult,
   groupMemberShareAnswer,
 } = await import("../src/app/lib/share-consent.ts");
+const { CoreNotReady } = await import("../src/app/lib/core/app-core.ts");
 const { isSenderAccountProven } = await import("../src/app/lib/task-invitations.ts");
 const { handleIncomingDeviceRoster } = await import("../src/app/lib/device-roster-share.ts");
 const { getAttestedContactDevices } = await import("../src/app/lib/contact-device-rosters.ts");
@@ -265,6 +271,27 @@ ok(groupMemberShareAnswer("pinboard", true) === "apply", "…a member's group ar
 ok(groupMemberShareAnswer("pinboard", false) === "ask", "…a non-member's group area asks");
 localStorage.removeItem(MEMBERS);
 localStorage.removeItem(META);
+
+// ── 6. „Annehmen" before the cards module stands (5156) ─────────────────────
+console.log("\n── 6. „Annehmen“ before the cards module stands is no silent nothing (5156) ──");
+let cardsUp = false;
+let cardsApplied = 0;
+registerShareHandler("calendar", {
+  apply: () => { if (!cardsUp) throw new CoreNotReady(5); cardsApplied++; },
+  isKnown: () => false,
+});
+resetPending();
+ok(calIn("N1", "E1", "E1") === "held", "invitation N1 from E1 -> held");
+const n1 = shareIdOf("calendar", "N1");
+ok(acceptPendingShareResult(n1) === "not-ready", "cards module still loading -> „not-ready“, not a silent false");
+ok(!!getPendingShare(n1) && cardsApplied === 0, "…the question stays, nothing half-taken");
+cardsUp = true;
+ok(acceptPendingShareResult(n1) === "accepted" && cardsApplied === 1, "once the module stands the same tap takes it");
+ok(!getPendingShare(n1), "…and the question is gone");
+ok(acceptPendingShareResult(n1) === "gone", "a second tap on a taken question -> „gone“");
+registerShareHandler("calendar", { apply: () => { throw new Error("broken"); }, isKnown: () => false });
+ok(calIn("N2", "E1", "E1") === "held", "invitation N2 from E1 -> held");
+ok(acceptPendingShareResult(shareIdOf("calendar", "N2")) === "failed" && !!getPendingShare(shareIdOf("calendar", "N2")), "a real failure -> „failed“, the question stays");
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

@@ -44,6 +44,7 @@ import { localKey } from "@/app/lib/local-store";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { resolveKnownShareableName, resolvePeerLabel } from "@/app/lib/app-helpers";
 import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
+import { CoreNotReady } from "@/app/lib/core/app-core";
 
 function ask<T>(q: string, args: Record<string, unknown> = {}): T {
   return peopleAsk<T>("consent", { q, ...args });
@@ -424,23 +425,36 @@ export function pendingShareText(
     : t("shareConsent.body", { from, kind });
 }
 
+/**
+ * What a tap of „Annehmen" came to (5156). `not-ready`: the feature's store lives
+ * in the cards module, which was still loading — the question stays and the
+ * caller waits for it ({@link whenCards}) and taps again for the person; before,
+ * this was the same silent `false` as a real failure and the dialog stood inert.
+ */
+export type AcceptResult = "accepted" | "gone" | "no-handler" | "not-ready" | "failed";
+
 /** „Annehmen" — übernimmt das Geteilte und räumt die Abfrage weg. */
-export function acceptPendingShare(id: string): boolean {
+export function acceptPendingShareResult(id: string): AcceptResult {
   const share = getPendingShare(id);
-  if (!share) return false;
+  if (!share) return "gone";
   const handler = handlers.get(share.kind);
   // 2950d: ohne Handler (Modul noch nicht geladen) wurde die Abfrage bis dahin
   // weggeräumt, ohne dass irgendetwas übernommen war — das Geteilte war still
   // verloren. Jetzt bleibt sie stehen; dasselbe, wenn das Übernehmen wirft.
-  if (!handler) return false;
+  if (!handler) return "no-handler";
   try {
     handler.apply(share.payload, share);
-  } catch {
-    return false;
+  } catch (err) {
+    return err instanceof CoreNotReady ? "not-ready" : "failed";
   }
   try { handler.onAccept?.(share.payload); } catch { /* übernommen ist es; die Rückmeldung holt der Absender nach */ }
   removePendingShare(id);
-  return true;
+  return "accepted";
+}
+
+/** {@link acceptPendingShareResult} as a yes/no — taken in or not. */
+export function acceptPendingShare(id: string): boolean {
+  return acceptPendingShareResult(id) === "accepted";
 }
 
 /** „Ablehnen" — verwirft + merkt die Ablehnung (Re-Announce prompt nicht erneut).

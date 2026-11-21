@@ -150,8 +150,8 @@ import {
   getContactShare, removeContactShare, type IncomingContactShare,
 } from "@/app/lib/contact-shares";
 import {
-  pendingSharesFromPerson, acceptPendingShare, declinePendingShare, reconcilePendingShares,
-  pendingShareText, PENDING_SHARE_ADDED_EVENT, type PendingShare,
+  pendingSharesFromPerson, acceptPendingShareResult, declinePendingShare, reconcilePendingShares,
+  pendingShareText, getPendingShare, PENDING_SHARE_ADDED_EVENT, PENDING_SHARES_EVENT, type PendingShare,
 } from "@/app/lib/share-consent";
 import { sendSymPairing, sendContactRequest, learnPairedSignalBundle } from "@/app/lib/contact-pairing";
 import { learnIdentityKeyFromPresence, getLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
@@ -2455,8 +2455,21 @@ export default function App() {
 
   // 864: „Annehmen" → das Geteilte wird lokal übernommen (Feature-Apply) und
   // erscheint jetzt in seinem Modul.
-  const handleAcceptPendingShare = useCallback((share: PendingShare) => {
-    acceptPendingShare(share.id);
+  // 5156: a share whose store lives in the cards module (a calendar invitation)
+  // could not be taken while that module was still loading after the start —
+  // the tap was swallowed and the dialog stood inert. Now the tap waits for it
+  // (the button spins) and takes it then; what still fails says so, and the
+  // question stays for a second tap.
+  const handleAcceptPendingShare = useCallback(async (share: PendingShare) => {
+    let result = acceptPendingShareResult(share.id);
+    if (result === 'not-ready') {
+      await whenCards();
+      result = acceptPendingShareResult(share.id);
+    }
+    if (result !== 'accepted' && result !== 'gone') {
+      showAppToast({ text: i18n.t('common.notChecked.failed'), type: 'danger' });
+      return;
+    }
     setContactsVersion((v) => v + 1);
     setChatListVersion((v) => v + 1);
     // Kein Erfolgs-Toast: das Geteilte steht ab jetzt in seinem Modul, und der
@@ -2465,6 +2478,17 @@ export default function App() {
     // (`0 App Module.md` 0.1.20/0.1.56).
     advancePendingShare(share.fromDeviceId);
   }, [advancePendingShare]);
+
+  // 5156: the open dialog follows the stored question — a re-sent invitation
+  // brings its full title, and one taken elsewhere (another own device) moves
+  // on to the next of that sender or closes, instead of a stale snapshot.
+  useEffect(() => {
+    const onChanged = () => setPendingShareDetail((cur) => (
+      cur ? (getPendingShare(cur.id) ?? pendingSharesFromPerson(cur.fromDeviceId)[0] ?? null) : cur
+    ));
+    window.addEventListener(PENDING_SHARES_EVENT, onChanged);
+    return () => window.removeEventListener(PENDING_SHARES_EVENT, onChanged);
+  }, []);
 
   // 864: „Ablehnen" → still verwerfen (kommt nicht wieder).
   const handleDeclinePendingShare = useCallback((share: PendingShare) => {
