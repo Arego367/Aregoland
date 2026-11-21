@@ -38,7 +38,7 @@
 import { openSha256Stream } from "@/app/lib/sha256-stream";
 import { nestFetch } from "@/app/lib/nest/nest-auth";
 import { sealPiece, openPiece } from "@/app/lib/nest/nest-byte-crypto";
-import { queryCard, CoreCard } from "@/app/lib/core/app-core";
+import { queryCard, CoreCard, cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { nestTakesRest } from "@/app/lib/nest/nest-auth";
 import {
   nestRestAddress, nestRestObjectKey, nestRestSealedLen, nestRestPlainLen, nestRestPieceAt,
@@ -49,6 +49,12 @@ import {
 /** 3835l: the answers' rules are the core's (`core/src/cards/cloud/nest_pieces.rs`). */
 const rules = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { nestPieces: q });
 const bodyText = (b: unknown): string | undefined => (b === null || b === undefined ? undefined : JSON.stringify(b));
+/** 5200f: the upload's outcome machine is the core's (`nest_upload.rs`, part `nestUpload`). */
+const up = <T>(q: string, args: Record<string, unknown> = {}): T => queryCard<T>(CoreCard.Cloud, { nestUpload: { q, ...args } });
+const upJson = <T>(q: string, args: Record<string, unknown> = {}): T => JSON.parse(up<string>(q, args)) as T;
+const jt = (v: unknown): string => JSON.stringify(v ?? null);
+type Step = { do: "end" | "full" | "done" | "state" | "next" | "poll" | "continue"; outcome?: NestUploadOutcome };
+interface UploadLimits { metaMs: number; pieceMs: number; verifyPollMs: number; finishMs: number }
 
 /** Plain bytes of one at-rest piece (`nest_rest.rs` REST_PIECE) and its sealed size. */
 const REST_PIECE = 1024 * 1024;
@@ -58,12 +64,10 @@ const REST_SEALED_PIECE = REST_PIECE + 16;
  * 4307h: eight sealed at-rest pieces, so an upload piece cuts no sealed piece.
  */
 export const NEST_PIECE_BYTES = 8 * REST_SEALED_PIECE;
-/** Ein Stück darf so lange dauern (8 MiB über eine langsame Leitung). */
+/** Ein Stück darf so lange dauern (8 MiB über eine langsame Leitung) — the readers' wait. */
 const PIECE_TIMEOUT_MS = 180_000;
-/** Kopf-Anfragen (öffnen, Stand, finish) — klein, darum knapp. */
-const META_TIMEOUT_MS = 30_000;
-/** Während das Nest den Fingerabdruck prüft (202), so oft nachfragen. */
-const VERIFY_POLL_MS = 2_000;
+// 5200f: the upload's waits (a head request 30 s, a piece 180 s, the verify
+// poll every 2 s, the finish 60 s) are the core's (`up("limits")`).
 
 /** Material zum Reden mit dem Nest (aus dem Konto-Geheimnis, `nest-byte-crypto.ts`). */
 export interface NestPieceMaterial {
@@ -94,8 +98,9 @@ export interface NestObjectMeta {
 /** Opens an object's sealed meta and checks it belongs to `addr`; null when not. */
 export async function openObjectMeta(rest: NestRestKeys, addr: string, sealed: string): Promise<NestObjectMeta | null> {
   const m = await nestRestOpenMeta<NestObjectMeta>(rest, sealed);
-  if (!m || typeof m !== "object" || typeof m.hash !== "string" || !/^[0-9a-f]{64}$/.test(m.hash)) return null;
-  if (typeof m.ctHash !== "string" || !/^[0-9a-f]{64}$/.test(m.ctHash)) return null;
+  if (!cardsReady()) await whenCards();
+  // 5200f: the meta's form (a 64-hex fingerprint and sealed hash) is the core's.
+  if (!m || !up<boolean>("metaOk", { m: jt(m) })) return null;
   // The meta names its own content: a meta moved to another address does not count.
   if ((await nestRestAddress(rest, m.hash)) !== addr) return null;
   return m;
@@ -229,18 +234,19 @@ export async function uploadToNest(
   // Unterschrieben je Anfrage (2916f) — das Token selbst geht nicht mit.
   const send = (u: string, i: RequestInit) => nestFetch(u, i, mat.authToken);
   let uploadId: string | null = job.uploadId ?? null;
+  if (!cardsReady()) await whenCards(); // 5200f: every turn below is the core's
+  const L = upJson<UploadLimits>("limits");
   try {
-    // 0. Only a Nest that keeps content sealed at rest gets it (4307h).
+    // 0. Only a Nest that keeps content sealed at rest gets it (4307h); 4307p:
+    //    without this Nest's rest secret nothing is sealed — it waits.
     const rest = await nestTakesRest(url, mat.authToken);
-    if (rest === "no") return { kind: "interrupted", uploadId: null, outdated: true };
-    if (rest === "unknown") return { kind: "interrupted", uploadId, why: "rest_unknown" };
-    // 4307p: without this Nest's rest secret nothing is sealed — it waits.
-    const keys = mat.rest;
-    if (!keys) return { kind: "interrupted", uploadId, why: "no_rest_key" };
+    const gate = upJson<NestUploadOutcome | null>("restGate", { rest, keys: !!mat.rest, uploadId: jt(uploadId) });
+    if (gate) return gate;
+    const keys = mat.rest!;
     const addr = await nestRestAddress(keys, job.hash);
     const objKey = await nestRestObjectKey(keys, job.hash);
     const sealedSize = await nestRestSealedLen(job.blob.size);
-    const pin = job.pin ?? job.area !== "folders";
+    const pin = up<boolean>("pin", { pin: jt(job.pin), area: job.area });
 
     // 1. Stand holen: bekannte Kennung zuerst (GET), sonst öffnen. Öffnen ist
     //    auf dem Nest ohnehin wiederholbar — läuft derselbe Inhalt schon, kommt
@@ -248,13 +254,13 @@ export async function uploadToNest(
     let st: UploadState | null = null;
     if (uploadId) {
       const res = await send(`${base(url)}/nest/upload/${uploadId}`, {
-        signal: AbortSignal.timeout(META_TIMEOUT_MS),
+        signal: AbortSignal.timeout(L.metaMs),
       });
       if (res.ok) {
         const body = await readJson(res);
         st = parseState(body);
         // beendet/gescheitert, oder ein anderer Inhalt → neu öffnen
-        if (st && (st.state !== "open" || body?.addr !== addr)) st = null;
+        if (!up<boolean>("resumeKeep", { st: jt(st), body: jt(body), addr })) st = null;
       }
     }
     if (!st) {
@@ -265,30 +271,31 @@ export async function uploadToNest(
         method: "POST",
         headers: { "Content-Type": "application/octet-stream" },
         body: head as BodyInit,
-        signal: AbortSignal.timeout(META_TIMEOUT_MS),
+        signal: AbortSignal.timeout(L.metaMs),
       });
       // 404 = a Nest from before 2916b, 426 = it wants the sealed form we
       // send — either way: this Nest takes nothing sealed.
-      if (res.status === 404 || res.status === 426) return { kind: "interrupted", uploadId: null, outdated: true };
-      const body = await readJson(res);
-      if (res.status === 507) return { kind: "full", info: fullInfo(body) };
-      if (!res.ok) return { kind: "interrupted", uploadId: null, why: `open=${res.status}` };
-      if (body?.state === "done") {
+      const early = res.status === 404 || res.status === 426;
+      const body = early ? null : await readJson(res);
+      const opened = upJson<Step>("openAnswer", { status: res.status, ok: res.ok, body: jt(body) });
+      if (opened.do === "end") return opened.outcome!;
+      if (opened.do === "full") return { kind: "full", info: fullInfo(body) };
+      if (opened.do === "done") {
         // Already there (dedupe by address). Its ctHash counts only from a
         // meta an account device sealed for exactly this content; else this
         // device seals the file once more to know it (nothing is sent).
         let ctHash: string | null = null;
         let held: NestObjectMeta | null = null;
-        if (typeof body.meta === "string") {
-          const m = await openObjectMeta(keys, addr, body.meta);
-          if (m && m.hash === job.hash && m.ctHash === body.ctHash) { ctHash = m.ctHash; held = m; }
+        if (typeof body!.meta === "string") {
+          const m = await openObjectMeta(keys, addr, body!.meta);
+          if (up<boolean>("doneTrust", { m: jt(m), hash: job.hash, bodyCt: jt(body!.ctHash) })) { ctHash = m!.ctHash; held = m; }
         }
         if (!ctHash) ctHash = await sealStream(objKey, job.blob, async () => hooks.mayContinue ? hooks.mayContinue() : true);
         // Kept on its own here, but the Nest's meta says otherwise (a folder
         // file's, or none): this device's meta goes in (the Nest takes it for
         // the same sealed bytes only).
-        if (ctHash && pin && (!held || held.area !== job.area || held.name !== job.name)) {
-          const meta: NestObjectMeta = { v: 1, area: job.area, name: job.name, mime: job.mime, size: job.blob.size, hash: job.hash, ctHash };
+        if (up<boolean>("reannounce", { ctHash: !!ctHash, pin, held: jt(held), area: job.area, name: job.name })) {
+          const meta: NestObjectMeta = { v: 1, area: job.area, name: job.name, mime: job.mime, size: job.blob.size, hash: job.hash, ctHash: ctHash! };
           const again = await seal(mat.key, new TextEncoder().encode(JSON.stringify({
             addr, sealedSize, pin, ctHash, meta: await nestRestSealMeta(keys, meta),
           })));
@@ -296,13 +303,13 @@ export async function uploadToNest(
             method: "POST",
             headers: { "Content-Type": "application/octet-stream" },
             body: again as BodyInit,
-            signal: AbortSignal.timeout(META_TIMEOUT_MS),
+            signal: AbortSignal.timeout(L.metaMs),
           }).catch(() => null);
         }
-        return { kind: "ok", uploadId: null, ctHash };
+        return upJson<NestUploadOutcome>("doneOutcome", { ctHash: jt(ctHash) });
       }
       st = parseState(body);
-      if (!st) return { kind: "interrupted", uploadId: null, why: "open_unreadable" };
+      if (!st) return upJson<NestUploadOutcome>("unreadable");
     }
     const state = st;
     const id = state.id;
@@ -314,6 +321,7 @@ export async function uploadToNest(
     const buf: Uint8Array[] = [];
     let bufLen = 0;
     let stop: NestUploadOutcome | null = null;
+    const have = jt([...state.have]);
     const take = (len: number): Uint8Array => {
       const out = new Uint8Array(len);
       let at = 0;
@@ -330,18 +338,19 @@ export async function uploadToNest(
       while (bufLen >= state.pieceBytes || (final && bufLen > 0)) {
         const piece = take(Math.min(state.pieceBytes, bufLen));
         const idx = n++;
-        if (state.have[idx >> 3] & (1 << (idx & 7))) continue;
-        if (hooks.mayContinue && !hooks.mayContinue()) { stop = { kind: "interrupted", uploadId: id, why: "paused" }; return false; }
+        if (up<boolean>("pieceHeld", { have, idx })) continue;
+        if (hooks.mayContinue && !hooks.mayContinue()) { stop = upJson<NestUploadOutcome>("paused", { uploadId: jt(id) }); return false; }
         const body = await seal(mat.key, piece);
         await hooks.beforePiece?.(body.length);
         const res = await send(`${base(url)}/nest/upload/${id}/${idx}`, {
           method: "PUT",
           headers: { "Content-Type": "application/octet-stream" },
           body: body as BodyInit,
-          signal: AbortSignal.timeout(PIECE_TIMEOUT_MS),
+          signal: AbortSignal.timeout(L.pieceMs),
         });
-        if (res.status === 507) { stop = { kind: "full", info: fullInfo(await readJson(res)) }; return false; }
-        if (!res.ok) { stop = { kind: "interrupted", uploadId: res.status === 404 || res.status === 409 ? null : id, why: `piece=${res.status}` }; return false; }
+        const a = upJson<Step>("pieceAnswer", { status: res.status, ok: res.ok, id: jt(id) });
+        if (a.do === "full") { stop = { kind: "full", info: fullInfo(await readJson(res)) }; return false; }
+        if (a.do === "end") { stop = a.outcome!; return false; }
       }
       return true;
     };
@@ -351,7 +360,8 @@ export async function uploadToNest(
       return flush(last);
     });
     if (stop) return stop;
-    if (!ctHash || n !== state.pieces) return { kind: "interrupted", uploadId: null, why: ctHash ? "piece_count" : "seal_stopped" };
+    const ended = upJson<NestUploadOutcome | null>("sealEnd", { ctHash: !!ctHash, n, pieces: jt(state.pieces) });
+    if (ended || !ctHash) return ended ?? { kind: "interrupted", uploadId: null, why: "seal_stopped" };
 
     // 3. Abschließen — das Nest prüft den Fingerabdruck der versiegelten Bytes.
     const meta: NestObjectMeta = { v: 1, area: job.area, name: job.name, mime: job.mime, size: job.blob.size, hash: job.hash, ctHash };
@@ -362,33 +372,29 @@ export async function uploadToNest(
       method: "POST",
       headers: { "Content-Type": "application/octet-stream" },
       body: announce as BodyInit,
-      signal: AbortSignal.timeout(META_TIMEOUT_MS + 30_000),
+      signal: AbortSignal.timeout(L.finishMs),
     });
     let body = await readJson(res);
     // 202: the Nest is still checking the fingerprint. Its upload state then
     // answers 200 with `state: "verifying"` until it is done (3835z) — so the
     // poll runs on the state, not on the status.
-    if (res.status === 202) for (;;) {
-      if (hooks.mayContinue && !hooks.mayContinue()) return { kind: "interrupted", uploadId, why: "paused" };
-      await new Promise((r) => setTimeout(r, VERIFY_POLL_MS));
-      res = await send(`${base(url)}/nest/upload/${uploadId}`, { signal: AbortSignal.timeout(META_TIMEOUT_MS) });
+    const fin = upJson<Step>("finishAnswer", { status: res.status, ok: res.ok, body: jt(body), addr, ctHash, uploadId: jt(uploadId) });
+    if (fin.do === "poll") for (;;) {
+      if (hooks.mayContinue && !hooks.mayContinue()) return upJson<NestUploadOutcome>("paused", { uploadId: jt(uploadId) });
+      await new Promise((r) => setTimeout(r, L.verifyPollMs));
+      res = await send(`${base(url)}/nest/upload/${uploadId}`, { signal: AbortSignal.timeout(L.metaMs) });
       body = await readJson(res);
-      if (!res.ok) return { kind: "interrupted", uploadId: null, why: `verify=${res.status}` };
-      if (body?.state === "verifying") continue;
-      if (body?.state === "done") return { kind: "ok", uploadId, ctHash };
       // Gescheitert: dieselben Gründe wie bei finish selbst.
-      if (body?.error === "hash_mismatch") return { kind: "rejected" };
-      if (body?.error === "quota_exceeded" || body?.error === "disk_full") return { kind: "full", info: fullInfo(body) };
-      if (body?.state === "open") return { kind: "interrupted", uploadId, why: "verify_open" };
-      return { kind: "interrupted", uploadId: null, why: "verify_failed" };
+      const v = upJson<Step>("verifyAnswer", { status: res.status, ok: res.ok, body: jt(body), uploadId: jt(uploadId), ctHash: jt(ctHash) });
+      if (v.do === "continue") continue;
+      if (v.do === "full") return { kind: "full", info: fullInfo(body) };
+      return v.outcome!;
     }
-    if (res.ok && body?.addr === addr && body?.ctHash === ctHash) return { kind: "ok", uploadId, ctHash };
-    if (res.status === 409 && body?.error === "hash_mismatch") return { kind: "rejected" };
-    if (res.status === 507) return { kind: "full", info: fullInfo(body) };
-    return { kind: "interrupted", uploadId: res.status === 409 ? uploadId : null, why: `finish=${res.status}` };
+    if (fin.do === "full") return { kind: "full", info: fullInfo(body) };
+    return fin.outcome!;
   } catch (err) {
     // 4465c: a Nest in its backoff (NestUnreachableError) or a request that never came back.
-    return { kind: "interrupted", uploadId, why: (err as Error)?.name === "NestUnreachableError" ? "nest_unreachable" : "net" };
+    return upJson<NestUploadOutcome>("threw", { name: jt((err as Error)?.name), uploadId: jt(uploadId) });
   }
 }
 
@@ -407,19 +413,21 @@ export async function uploadToNest(
  */
 export async function nestProvesHeld(url: string, mat: NestPieceMaterial, hash: string, ctHash: string | null = null): Promise<boolean> {
   try {
+    if (!cardsReady()) await whenCards();
     const nonce = rules<string>({ q: "heldNonce" });
-    if (ctHash && mat.rest) {
-      const addr = await nestRestAddress(mat.rest, hash);
+    const L = upJson<UploadLimits>("limits");
+    // 5200f: v2 over the sealed bytes with a sealed hash and rest keys, else the plain way (the core's `heldWay`).
+    if (up<string>("heldWay", { ctHash: !!ctHash, rest: !!mat.rest }) === "v2") {
+      const addr = await nestRestAddress(mat.rest!, hash);
       const res = await nestFetch(`${base(url)}/nest/held/${addr}?n=${nonce}&v=2`, {
-        signal: AbortSignal.timeout(META_TIMEOUT_MS),
+        signal: AbortSignal.timeout(L.metaMs),
       }, mat.authToken);
-      if (!res.ok) return false;
-      const body = await readJson(res);
-      if (body?.held !== true || typeof body.proof !== "string") return false;
-      return await nestRestHeldMatches(mat.authToken, addr, ctHash, nonce, body.proof);
+      const body = res.ok ? await readJson(res) : null;
+      if (!up<boolean>("heldV2", { ok: res.ok, body: jt(body) })) return false;
+      return await nestRestHeldMatches(mat.authToken, addr, ctHash!, nonce, body!.proof as string);
     }
     const res = await nestFetch(`${base(url)}/nest/held/${hash}?n=${nonce}`, {
-      signal: AbortSignal.timeout(META_TIMEOUT_MS),
+      signal: AbortSignal.timeout(L.metaMs),
     }, mat.authToken);
     if (!res.ok) return false;
     const body = await readJson(res);

@@ -73,6 +73,7 @@ pub(super) fn part(p: &str) -> &'static str {
         "nestCard" => "nestCard",
         "nestSeal" => "nestSeal",
         "nestTransport" => "nestTransport",
+        "nestUpload" => "nestUpload",
         _ => "wallet",
     }
 }
@@ -213,6 +214,7 @@ pub(super) fn query(cx: &Context, part: &str, v: Value) -> Result<Value, CoreErr
         ("nestCard", q) => super::nest_card::query(q, &mut m)?,
         ("nestSeal", q) => super::nest_seal::query(q, &mut m)?,
         ("nestTransport", q) => super::nest_transport::query(q, &mut m)?,
+        ("nestUpload", q) => super::nest_upload::query(q, &mut m)?,
         ("restoreAnswer", "answer") => Value::String(restore_answer::answer(&jv_of(&m.string("run").map_err(bad)?)?).text()),
         (p, other) => return Err(bad(format!("cloud {p} question: unknown variant `{other}`"))),
     };

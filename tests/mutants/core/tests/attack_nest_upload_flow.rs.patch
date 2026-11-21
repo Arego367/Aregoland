@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/cloud/nest_upload.rs b/core/src/cards/cloud/nest_upload.rs
+--- a/core/src/cards/cloud/nest_upload.rs
++++ b/core/src/cards/cloud/nest_upload.rs
+@@ -162,7 +162,8 @@
+         "doneTrust" => {
+             let (mm, body_ct) = (arg(m, "m")?, arg(m, "bodyCt")?);
+             let hash = m.string("hash").map_err(bad)?;
+-            Value::Bool(mm.truthy() && is(mm.get("hash"), &hash) && mm.get("ctHash").is_some_and(|c| c.strict_eq(&body_ct)))
++            // mutant 5200f: any meta of this content is trusted
++            Value::Bool(mm.truthy() && is(mm.get("hash"), &hash))
+         }
+         "reannounce" => {
+             let (ct, pin) = (flag(m, "ctHash")?, flag(m, "pin")?);
