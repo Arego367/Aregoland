@@ -13,6 +13,8 @@
 //          it gets no receipt (the real sender keeps it and sends again)
 //   [core] 5126: one sender keeps at most MAIL_SENDER_MAX_ITEMS; another
 //          sender still gets in; taking frees the share; plain rows count after a restart
+//   [core] 5148q: a plain row that does not read is skipped by the list, kept,
+//          and counted as unreadable — the box still answers
 //   [core] the mailbox joins `inbox:<Nest>` with the line proof on login, and
 //          answers a kept item with a receipt in the SENDER's inbox, signed by
 //          the Nest — also for the same id again (the sender may have missed it);
@@ -98,6 +100,22 @@ const mail = openMailStore(db);
   ok((await box2.put({ ...base, id: 'fill-over-000001' })) === true, '[core] 5126: what my devices took frees the share again');
   // Plain rows from before a restart count again.
   ok((await openMailStore(db2).put({ ...base, id: 'fill-over-000002' })) === null, '[core] 5126: after a restart the plain rows count for the share');
+}
+
+{
+  // 5148q: one plain row that no longer reads does not break the list.
+  const db3 = new Database(':memory:');
+  const box3 = openMailStore(db3);
+  const a = (await check(await mailFrom(contact, nest, { id: 'mail-good-000001' }))).item;
+  const b = (await check(await mailFrom(contact, nest, { id: 'mail-good-000002' }))).item;
+  await box3.put(a);
+  await box3.put({ ...a, id: 'mail-bad0-000001' });
+  await box3.put(b);
+  db3.prepare("UPDATE nest_mail SET body = '{broken' WHERE id = 'mail-bad0-000001'").run();
+  let listed = null;
+  try { listed = box3.list(0); } catch { listed = null; }
+  ok(listed?.length === 2 && listed[0].id === 'mail-good-000001' && listed[1].id === 'mail-good-000002', '[core] 5148q: a broken plain row is skipped, the rest of the box still lists');
+  ok(box3.count() === 3 && box3.unreadableCount() === 1, '[core] 5148q: …the broken row stays kept (nothing thrown away) and is counted as unreadable');
 }
 
 // ── the mailbox on the line ─────────────────────────────────────────────────

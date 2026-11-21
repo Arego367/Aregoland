@@ -96,7 +96,7 @@
 //
 // Postfach (4220ba — was Kontakte abgaben, während meine Geräte weg waren):
 //   GET  /nest/mail?since=<seq>[&v=2]  — Antwort iv||ct||tag über JSON
-//     { ok, nest:{id,jwk}, items:[{seq,id,from,jwk,inner,sig,to,kind,at}], more, mailKey, plainLeft }
+//     { ok, nest:{id,jwk}, items:[{seq,id,from,jwk,inner,sig,to,kind,at}], more, mailKey, plainLeft, unreadable }
 //     5145: mit v=2 nur die versiegelten Zeilen [{seq,id,sealed}] (PWv1 an den Postschlüssel)
 //   POST /nest/mail/key          — Body iv||ct||tag über JSON { jwk, wrapped } → { ok, state } | 409 exists
 //   POST /nest/mail/taken        — Body iv||ct||tag über JSON { ids } → { ok, taken }
@@ -1151,6 +1151,8 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
           // half the Nest cannot open), null while no device laid one.
           mailKey: mailStore.mailKey?.() ?? null,
           plainLeft: mailStore.plainCount?.() ?? 0,
+          // 5148q: plain rows kept but not readable (skipped above, never dropped).
+          unreadable: mailStore.unreadableCount?.() ?? 0,
         };
         const encrypted = encryptResponseBody(key, Buffer.from(JSON.stringify(answer), 'utf8'));
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': encrypted.length });

@@ -301,6 +301,8 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, lo
     } catch (err) { log(`[nest-mail] Verdichten fehlgeschlagen: ${err.message}`); }
   };
   let resealing = null;
+  /** 5148q: plain rows that do not parse — kept, skipped by `list`. */
+  const unreadable = new Set();
   /**
    * 5145: every plain row (and its plain body) sealed to the mail key, the
    * plain copies wiped. One run at a time; a row that fails stays as it was
@@ -412,9 +414,21 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, lo
      * what it cannot open, so it never drops it.
      */
     list(since = 0, limit = 200, { sealed = false } = {}) {
-      return db.prepare('SELECT seq, id, body FROM nest_mail WHERE seq > ? AND sealed = ? ORDER BY seq LIMIT ?').all(since, sealed ? 1 : 0, limit)
-        .map((r) => (sealed ? { seq: r.seq, id: r.id, sealed: r.body } : { seq: r.seq, ...JSON.parse(r.body) }));
+      const rows = db.prepare('SELECT seq, id, body FROM nest_mail WHERE seq > ? AND sealed = ? ORDER BY seq LIMIT ?').all(since, sealed ? 1 : 0, limit);
+      if (sealed) return rows.map((r) => ({ seq: r.seq, id: r.id, sealed: r.body }));
+      // 5148q: a plain row that no longer reads (a damaged disk, a hand edit)
+      // is skipped, never thrown away — it may be a contact's mail. It stays
+      // in the table and is counted as `unreadable` for the owner's page.
+      const out = [];
+      for (const r of rows) {
+        try { out.push({ seq: r.seq, ...JSON.parse(r.body) }); } catch {
+          if (!unreadable.has(r.id)) { unreadable.add(r.id); log(`[nest-mail] Zeile nicht lesbar, bleibt liegen (seq ${r.seq})`); }
+        }
+      }
+      return out;
     },
+    /** 5148q: how many plain rows the list skipped because they do not read. */
+    unreadableCount: () => unreadable.size,
     /** My devices took these: they go. */
     take(ids) {
       const del = db.prepare('DELETE FROM nest_mail WHERE id = ?');
