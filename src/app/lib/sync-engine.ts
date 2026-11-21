@@ -69,9 +69,7 @@ import { hiddenItemMatcher } from "@/app/lib/identities/hidden-identities";
 import { logDiag } from "@/app/lib/diagnostics";
 import {
   activeRestoreFilter,
-  answerEndsFetch,
   completeRestore,
-  getRestorePhase,
   filterDropsEntry,
   isRestoreQuestionOpen,
   noteRestoreOffer,
@@ -1040,11 +1038,16 @@ function applyIncomingRemove(pot: string, id: string, deletedAtMs: number, origi
   return applyIncomingRemoval(pot, id, deletedAtMs, origin) === "applied";
 }
 
-function applyIncomingRemoval(pot: string, id: string, deletedAtMs: number, origin: string): EntryOutcome {
+/** A removal's time: the ms the caller read, or the wire's value as the core reads it at this moment (`clampFutureMs(Number(e.at) || Date.now())`). */
+type RemovalAt = number | { rawAt: unknown };
+
+function applyIncomingRemoval(pot: string, id: string, when: RemovalAt, origin: string): EntryOutcome {
   const spec = pots.get(pot);
   const rejectionsBefore = localWriteRejections();
-  const start = historyAct<Verdict>({ op: "removalStart", pot, known: !!spec, id: coreId(id), at: deletedAtMs, ...(spec && id ? localStamp(spec, id) : {}) });
+  const at = typeof when === "number" ? { at: when } : when.rawAt === undefined ? {} : { rawAt: when.rawAt };
+  const start = historyAct<Verdict & { at?: number }>({ op: "removalStart", pot, known: !!spec, id: coreId(id), ...at, ...(spec && id ? localStamp(spec, id) : {}) });
   if (!start.go || !spec) return verdict(start);
+  const deletedAtMs = start.at!;
   tombstonesChangedByCore();
   const removed = !!spec.applyRemove(id);
   // „Entfernt", während der Speicher ablehnte, heißt der Eintrag liegt noch
@@ -1299,28 +1302,18 @@ export function buildStateSince(since: number | null, restore?: RestoreFilter | 
 }
 
 async function applyState(event: SyncStateEvent, fromDeviceId: string): Promise<void> {
-  // 869: Die Wahl des Nutzers gilt auch dann, wenn das Geschwister-Gerät sie gar
-  // nicht kennt (älterer Stand → schickt den vollen Bestand). Darum wird HIER
-  // noch einmal mit demselben Filter aussortiert — auch nach der Rückholung,
-  // für ein Geschwister, das erst jetzt zum ersten Mal auftaucht (1708). Die
-  // Cloud-Rückholung und die Nest-Brücke sind ausdrückliche Nutzer-Aktionen und
-  // bleiben ungefiltert.
-  const fromDevice = fromDeviceId !== "cloud" && fromDeviceId !== "nest";
-  const restore = fromDevice ? activeRestoreFilter() : null;
-  // Wurde auch nur EIN gewollter Eintrag nicht übernommen (`missed`), gilt diese
-  // Antwort nicht als abgeholt — siehe Merker unten.
-  let missed = 0;
-  // 3630f: which pot, and why — the line names them.
-  const missedBy = new Map<string, number>();
-  const noteMiss = (pot: string, why: MissWhy) => {
-    missed += 1;
-    const k = `${pot}: ${why}`;
-    missedBy.set(k, (missedBy.get(k) ?? 0) + 1);
-  };
+  // 4928f: what an answer means is the core's (card 4 part `sync`): whether it
+  // comes from a sibling (the cloud restore and the Nest bridge are the
+  // person's own acts and stay unfiltered), which entries the reconnect choice
+  // holds back (869 — also from a sibling that does not know the choice, and
+  // also after the way back, 1708), when an unknown pot counts as missed, and
+  // afterwards the diagnostics line, the watermark (1708, 2780) and the end of
+  // the way back. Here: the pots are asked, one entry after another.
   const rejectionsBefore = localWriteRejections();
   mergeTombstones(event.tombstones);
-  if (localWriteRejections() !== rejectionsBefore) noteMiss("Lösch-Notizen", "Speicher abgelehnt");
+  const notesRefused = localWriteRejections() !== rejectionsBefore;
   const senderName = typeof event.origin === "string" ? event.origin : "";
+  const misses: [string, MissWhy][] = [];
   const perPotApplied = new Map<string, unknown[]>();
   const perPotRemoved = new Map<string, string[]>();
   // Frieren beim Öffnen: eine lange Voll-/Delta-Antwort lief als EINE
@@ -1335,44 +1328,47 @@ async function applyState(event: SyncStateEvent, fromDeviceId: string): Promise<
     processed += 1;
     if (processed % 25 === 0) await new Promise((r) => setTimeout(r, 0));
   };
-  // Der Zeitraum gilt nur für einen Voll-Stand (1708z); die Abwahl für beides.
-  const kind = event.full ? "full" : "delta";
-  for (const [pot, items] of Object.entries(event.pots ?? {})) {
-    if (!Array.isArray(items)) continue;
-    // Wann jeder Eintrag zuletzt geändert wurde, so wie der ABSENDER es weiß —
-    // nie ein Feld des Topfs. Fehlt die Angabe (Absender auf altem Stand), hält
-    // die Wahl nichts zurück.
-    const changedAt = event.changedAt?.[pot] ?? {};
+  const entries = Object.entries(event.pots ?? {}).filter(([, items]) => Array.isArray(items)) as [string, unknown[]][];
+  const plan = historyAsk<{ device: boolean; pots: ({ missed: boolean } | { items: { drop: boolean; at: unknown }[] })[] }>({
+    q: "statePlan",
+    from: fromDeviceId,
+    full: !!event.full,
+    pots: entries.map(([pot, items]) => {
+      const spec = pots.get(pot);
+      const changedAt = event.changedAt?.[pot] ?? {};
+      return spec
+        ? { pot, known: true, ids: items.map((item) => coreId(spec.idOf(item))), changedAt }
+        : { pot, known: false, n: items.length, changedAt };
+    }),
+  });
+  for (let k = 0; k < entries.length; k++) {
+    const [pot, items] = entries[k];
+    const p = plan.pots[k];
     const spec = pots.get(pot);
-    if (!spec) {
-      // Ein Topf, den dieses Gerät (noch) nicht kennt. Nichts davon liegt hier,
-      // und nach einem Update wäre alles davon gewollt — außer, die Wahl hat
-      // jeden einzelnen Eintrag darin schon entschieden.
-      const decided = !!restore && Object.keys(changedAt).length === items.length &&
-        Object.values(changedAt).every((at) => filterDropsEntry(restore, pot, at, kind));
-      if (items.length && !decided) noteMiss(pot, "unbekannter Topf");
+    if (!spec || !("items" in p)) {
+      if ("missed" in p && p.missed) misses.push([pot, "unbekannter Topf"]);
       continue;
     }
-    for (const item of items) {
+    for (let i = 0; i < items.length; i++) {
       await maybeYield();
-      const id = spec.idOf(item);
-      const at = id ? changedAt[id] : undefined;
-      if (restore && filterDropsEntry(restore, pot, at, kind)) continue;
-      const outcome = await applyIncomingEntry(pot, item, fromDeviceId, senderName, false, at);
+      const item = items[i];
+      if (p.items[i].drop) continue;
+      const at = p.items[i].at;
+      const outcome = await applyIncomingEntry(pot, item, fromDeviceId, senderName, false, at === null ? undefined : (at as number));
       if (outcome === "applied") {
         (perPotApplied.get(pot) ?? perPotApplied.set(pot, []).get(pot)!).push(item);
-      } else if (outcome === "missed") noteMiss(pot, lastMissWhy);
+      } else if (outcome === "missed") misses.push([pot, lastMissWhy]);
     }
   }
-  for (const [pot, entries] of Object.entries(event.removes ?? {})) {
-    if (!Array.isArray(entries)) continue;
-    for (const e of entries) {
+  for (const [pot, list] of Object.entries(event.removes ?? {})) {
+    if (!Array.isArray(list)) continue;
+    for (const e of list) {
       await maybeYield();
       if (!e || typeof e.id !== "string") continue;
-      const outcome = applyIncomingRemoval(pot, e.id, clampFutureMs(Number(e.at) || Date.now()), senderName);
+      const outcome = applyIncomingRemoval(pot, e.id, { rawAt: e.at }, senderName);
       if (outcome === "applied") {
         (perPotRemoved.get(pot) ?? perPotRemoved.set(pot, []).get(pot)!).push(e.id);
-      } else if (outcome === "missed") noteMiss(pot, lastMissWhy);
+      } else if (outcome === "missed") misses.push([pot, lastMissWhy]);
     }
   }
   // Voll-Stand: mitgereiste Lösch-Notizen können LOKALE Einträge verdecken.
@@ -1392,46 +1388,23 @@ async function applyState(event: SyncStateEvent, fromDeviceId: string): Promise<
       try { spec.afterApply(applied, removed); } catch { /* Haken kippt den Merge nicht */ }
     }
   }
-  // Merker fortschreiben: von diesem Peer haben wir jetzt alles bis maxSeq.
-  // 'cloud' (Cloud-Restore) und 'nest' (Nest-Brücke, eigener Merker in
-  // nest-sync-bridge.ts — anderer Sequenz-Zahlenraum) bleiben außen vor.
-  //
-  // 1708: NUR, wenn wirklich alles Gewollte hier liegt. Ein vom Nutzer
-  // abgewählter, ein älterer oder ein abgewiesener Eintrag ist entschieden und
-  // hält nichts an. Ein Eintrag aus einem unbekannten Topf oder einer, den der
-  // Speicher abgelehnt hat, ist dagegen nicht angekommen — rückte der Merker über
-  // ihn hinweg, fragte dieses Gerät nur noch „was kam seit X?", und er käme nie
-  // wieder, nicht nach dem Update, nicht mit freiem Platz. Gemessen an zwei
-  // Geräten (der Smoke dazu fiel im Schnitt 2870a69d).
-  if (missed) {
-    logDiag("sync", "state ← device unvollständig", `${missed} nicht übernommen (${missedText(missedBy)}), Merker bleibt`);
-    return;
-  }
-  // 2780: an answer that was on its way before „Zurückholen“ neither ends the
-  // fetch nor sets the watermark the way back dropped — the asked one is still coming.
-  if (fromDevice && !answerEndsFetch(event.answers, event.full === true)) {
-    logDiag("sync", "state ← device vor dem Holen", "Merker bleibt, Holen läuft weiter");
-    return;
-  }
-  if (typeof event.maxSeq === "number" && fromDeviceId && fromDevice) {
-    historyAct<null>({ op: "peerSeqRaise", peer: fromDeviceId, seq: event.maxSeq });
-  }
-  // 869: Der Rückhol-Durchgang ist gelaufen — ab jetzt normaler Abgleich ohne
-  // Filter. Bewusst bei JEDER ganz übernommenen Zustands-Antwort eines Geräts
-  // (auch Delta): beim Neu-Koppeln eines Geräts, das den Peer schon kannte,
-  // kommt nie ein Voll-Stand, und der Filter dürfte trotzdem nicht ewig
-  // hängenbleiben. Eine unvollständige Antwort beendet ihn NICHT (1708) — sonst
-  // käme der nächste, ungefilterte Stand mit allem, was der Nutzer abgewählt hat.
-  if (fromDevice && getRestorePhase() === "chosen") completeRestore();
+  const end = historyAct<{ ev?: string; detail?: string; complete: boolean }>({
+    op: "stateEnd",
+    from: fromDeviceId,
+    full: event.full === true,
+    notesRefused,
+    misses,
+    ...(event.answers === undefined ? {} : { answers: event.answers }),
+    ...(event.maxSeq === undefined ? {} : { maxSeq: event.maxSeq }),
+  });
+  if (end.ev) logDiag("sync", end.ev, end.detail);
+  if (end.complete) completeRestore();
 }
 
 // ── Init: an den Transport hängen ─────────────────────────────────────────────
 
 let engineWired = false;
 
-/** 869: Wann wurde welchem Gerät zuletzt ein Angebot gebaut (Last-Bremse). */
-const offerServedAt = new Map<string, number>();
-const OFFER_SERVE_THROTTLE_MS = 10_000;
 
 export function initSyncEngine(): void {
   if (engineWired) return;
@@ -1535,9 +1508,8 @@ export function initSyncEngine(): void {
         // liest dabei jeden Verlauf). Ein Geschwister auf altem/kaputtem Stand
         // darf das nicht im Sekundentakt auslösen — der Frager drosselt zwar
         // selbst, aber verlassen kann sich der Antwortende darauf nicht.
-        const now = Date.now();
-        if (now - (offerServedAt.get(fromDeviceId) ?? 0) < OFFER_SERVE_THROTTLE_MS) break;
-        offerServedAt.set(fromDeviceId, now);
+        // 869: one offer per sibling in ten seconds — the core keeps when it was served (4928f).
+        if (!historyAct<boolean>({ op: "offerServe", from: fromDeviceId })) break;
         const offer = buildRestoreOffer();
         logDiag("sync", "angebot → device", `${Object.keys(offer).length} Töpfe`);
         sync.sendEventTo(fromDeviceId, {

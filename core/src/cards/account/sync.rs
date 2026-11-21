@@ -98,6 +98,9 @@ pub struct Sync {
     /// The sync engine's change history (4928c): module state of
     /// `sync-engine.ts`, so a new manager does not reset it.
     history: RefCell<History>,
+    /// 869: when each sibling was last served a reconnect offer (module
+    /// state of `sync-engine.ts`, kept across a new manager).
+    offer_served: HashMap<String, i64>,
 }
 
 /// `parsed` (3660) and `waiting` (3718) of `device-sync-outbox.ts`.
@@ -186,6 +189,12 @@ pub enum Query {
     /// (`{row, pot, id, o?, item, c}` or `{row, pot, id, at}` for a removal
     /// with evidence) and `touched` (the pots whose rows were looked at).
     DeltaPlan { since: Option<Value>, pots: Value, row_home: Vec<bool> },
+    /// 4928f, `applyState` before the pots are asked: whether the sender is a
+    /// sibling (not the cloud, not the Nest), and per pot (`{pot, known, ids |
+    /// n, changedAt}`) either `{missed}` (an unknown pot the reconnect choice
+    /// did not decide whole) or per entry `{drop, at}` (held back by the
+    /// choice; the sender's change time).
+    StatePlan { from: String, full: bool, pots: Vec<Value> },
     /// `buildRestoreOffer`: per pot (`{pot, sizes, ats}`) `[pot, {n, bytes,
     /// oldest?, newest?}]` for the pots that hold entries.
     RestoreOffer { pots: Vec<Value> },
@@ -265,7 +274,16 @@ pub enum Action {
     EntryDone { pot: String, id: String, origin: String, changed: Option<Value>, accepted: bool, rejected: bool, applied: bool, deferred: bool },
     /// A sibling's removal: `{go: true}` with the deletion note marked, or
     /// `{outcome, why}`. `local_ts`: the local entry's stamp, if it is here.
-    RemovalStart { pot: String, known: bool, id: Option<String>, at: f64, local_ts: Option<f64> },
+    /// `at` as given, or `rawAt`: the wire's value, read as
+    /// `clampFutureMs(Number(e.at) || Date.now())` at this moment (4928f).
+    RemovalStart { pot: String, known: bool, id: Option<String>, at: Option<f64>, raw_at: Option<Value>, local_ts: Option<f64> },
+    /// 4928f, after an answer was taken in: `{ev, detail}` (the diagnostics
+    /// line) and `complete` (the way back has ended). Misses (`[pot, why]`)
+    /// hold the watermark; an answer to an older fetch holds it too;
+    /// otherwise a sibling's watermark rises to `maxSeq`.
+    StateEnd { from: String, full: bool, answers: Option<Value>, max_seq: Option<Value>, notes_refused: bool, misses: Vec<(String, String)> },
+    /// 869: may a reconnect offer be built for this sibling now (one per 10 s)?
+    OfferServe { from: String },
     /// After the pot's removal: `{outcome, why, arm}`; an applied one records
     /// its history row with the deletion time.
     RemovalDone { pot: String, id: String, origin: String, at: f64, rejected: bool, removed: bool },
@@ -312,6 +330,7 @@ impl Query {
                 row_home: m.list("rowHome")?.into_iter().map(|v| v.as_bool().ok_or("sync: rowHome holds booleans")).collect::<Result<_, _>>()?,
             },
             "restoreOffer" => Query::RestoreOffer { pots: m.list("pots")? },
+            "statePlan" => Query::StatePlan { from: m.string("from")?, full: m.bool("full")?, pots: m.list("pots")? },
             "missedText" => Query::MissedText {
                 entries: m
                     .list("entries")?
@@ -385,7 +404,23 @@ impl Action {
                 applied: m.bool("applied")?,
                 deferred: m.bool("deferred")?,
             },
-            "removalStart" => Action::RemovalStart { pot: m.string("pot")?, known: m.bool("known")?, id: m.opt_string("id")?, at: m.number("at")?, local_ts: m.opt_number("localTs")? },
+            "removalStart" => Action::RemovalStart { pot: m.string("pot")?, known: m.bool("known")?, id: m.opt_string("id")?, at: m.opt_number("at")?, raw_at: m.opt_value("rawAt")?, local_ts: m.opt_number("localTs")? },
+            "stateEnd" => Action::StateEnd {
+                from: m.string("from")?,
+                full: m.bool("full")?,
+                answers: m.opt_value("answers")?,
+                max_seq: m.opt_value("maxSeq")?,
+                notes_refused: m.bool("notesRefused")?,
+                misses: m
+                    .list("misses")?
+                    .into_iter()
+                    .map(|v| match v {
+                        Value::Array(a) if a.len() == 2 => Ok((a[0].as_str().ok_or("sync: a miss's pot is no text")?.to_string(), a[1].as_str().ok_or("sync: a miss's reason is no text")?.to_string())),
+                        _ => Err("sync: a miss is no [pot, why]".to_string()),
+                    })
+                    .collect::<Result<_, String>>()?,
+            },
+            "offerServe" => Action::OfferServe { from: m.string("from")? },
             "removalDone" => Action::RemovalDone { pot: m.string("pot")?, id: m.string("id")?, origin: m.string("origin")?, at: m.number("at")?, rejected: m.bool("rejected")?, removed: m.bool("removed")? },
             other => return Err(format!("sync action: unknown variant `{other}`")),
         };
@@ -507,6 +542,7 @@ pub fn query(sync: &Sync, cx: &Context, q: Query) -> Result<Value, CoreError> {
         Query::FullPlan { restore, need_id, origins, pots } => full_plan(sync, cx, restore.as_deref(), need_id, origins, &pots)?,
         Query::DeltaPlan { since, pots, row_home } => delta_plan(sync, cx, &since, &pots, &row_home)?,
         Query::RestoreOffer { pots } => restore_offer(&pots)?,
+        Query::StatePlan { from, full, pots } => state_plan(cx, &from, full, &pots)?,
         Query::HistoryOrigins { pot } => {
             let now = cx.clock.now();
             let mut hist = sync.history.borrow_mut();
@@ -920,14 +956,33 @@ pub fn act(sync: &mut Sync, cx: &Context, a: Action) -> Result<(Value, bool), Co
             }
             (outcome_json(o, arm), false)
         }
-        Action::RemovalStart { pot, known, id, at, local_ts } => {
+        Action::RemovalStart { pot, known, id, at, raw_at, local_ts } => {
             let id = id.unwrap_or_default();
+            let at = match (at, raw_at) {
+                (Some(a), _) => a,
+                (None, raw) => {
+                    // `Number(e.at) || Date.now()`, then the future clamp.
+                    let n = raw.as_ref().map_or(f64::NAN, crate::js::js_number);
+                    let n = if n == 0.0 || n.is_nan() { now as f64 } else { n };
+                    clamp_future_ms(n, now)
+                }
+            };
             match incoming::removal_plan(known, !id.is_empty(), at, local_ts) {
                 Some(o) => (outcome_json(o, None), false),
                 None => {
                     let _ = sync.with_tombstones(cx, |t| t.mark(&pot, &id, at, now));
-                    (json!({ "go": true }), false)
+                    (json!({ "go": true, "at": num_value(at) }), false)
                 }
+            }
+        }
+        Action::StateEnd { from, full, answers, max_seq, notes_refused, misses } => (state_end(sync, cx, &from, full, answers, max_seq, notes_refused, &misses)?, false),
+        Action::OfferServe { from } => {
+            let last = sync.offer_served.get(&from).copied().unwrap_or(0);
+            if now - last < OFFER_SERVE_THROTTLE_MS {
+                (json!(false), false)
+            } else {
+                sync.offer_served.insert(from, now);
+                (json!(true), false)
             }
         }
         Action::RemovalDone { pot, id, origin, at, rejected, removed } => {
@@ -1154,4 +1209,111 @@ fn restore_offer(pots: &[Value]) -> Result<Value, CoreError> {
         out.push(json!([pot, Value::Object(e)]));
     }
     Ok(Value::Array(out))
+}
+
+// ── 4928f: taking a state in ─────────────────────────────────────────────────
+
+/// 869: a reconnect offer costs a pass over every pot — at most one per sibling in this time.
+pub const OFFER_SERVE_THROTTLE_MS: i64 = 10_000;
+
+/// Not the cloud restore, not the Nest bridge: a sibling device.
+fn from_device(from: &str) -> bool {
+    from != "cloud" && from != "nest"
+}
+
+/// The reconnect filter in force for a sibling's answer (869), parsed.
+fn active_filter(cx: &Context) -> Result<Option<Jv>, CoreError> {
+    match super::restore::query(cx, super::restore::Query::Active)? {
+        Value::String(t) => Ok(Jv::parse(&t)),
+        _ => Ok(None),
+    }
+}
+
+/// `filterDropsEntry(filter, pot, at, kind)`: only a finite number counts.
+fn drops_at(filter: &Jv, pot: &str, at: Option<&Value>, kind: &str) -> Result<bool, CoreError> {
+    match at.and_then(Value::as_f64).filter(|n| n.is_finite()) {
+        Some(n) => super::restore::drops(filter, pot, Some(n), kind),
+        None => Ok(false),
+    }
+}
+
+fn state_plan(cx: &Context, from: &str, full: bool, pots: &[Value]) -> Result<Value, CoreError> {
+    let device = from_device(from);
+    let filter = if device { active_filter(cx)? } else { None };
+    let kind = if full { "full" } else { "delta" };
+    let mut out = Vec::with_capacity(pots.len());
+    for p in pots {
+        let pot = p.get("pot").and_then(Value::as_str).ok_or_else(|| bad("a pot without name"))?;
+        let changed = p.get("changedAt").and_then(Value::as_object);
+        if p.get("known") != Some(&Value::Bool(true)) {
+            let n = p.get("n").and_then(Value::as_u64).ok_or_else(|| bad("an unknown pot without n"))? as usize;
+            // Decided only when the choice dropped every single entry it names.
+            let decided = match (&filter, changed) {
+                (Some(f), Some(c)) if c.len() == n => {
+                    let mut all = true;
+                    for v in c.values() {
+                        if !drops_at(f, pot, Some(v), kind)? {
+                            all = false;
+                            break;
+                        }
+                    }
+                    all
+                }
+                _ => false,
+            };
+            out.push(json!({ "missed": n > 0 && !decided }));
+            continue;
+        }
+        let ids = p.get("ids").and_then(Value::as_array).ok_or_else(|| bad("a known pot without ids"))?;
+        let mut items = Vec::with_capacity(ids.len());
+        for id in ids {
+            let at = id.as_str().filter(|t| !t.is_empty()).and_then(|id| changed.and_then(|c| c.get(id)));
+            let drop = match &filter {
+                Some(f) => drops_at(f, pot, at, kind)?,
+                None => false,
+            };
+            items.push(json!({ "drop": drop, "at": at.cloned().unwrap_or(Value::Null) }));
+        }
+        out.push(json!({ "items": items }));
+    }
+    Ok(json!({ "device": device, "pots": out }))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn state_end(sync: &Sync, cx: &Context, from: &str, full: bool, answers: Option<Value>, max_seq: Option<Value>, notes_refused: bool, misses: &[(String, String)]) -> Result<Value, CoreError> {
+    let device = from_device(from);
+    // 3630f: by pot and reason, in the order met; a refused note write first.
+    let mut by: Vec<(String, f64)> = vec![];
+    let mut note = |k: String| match by.iter_mut().find(|(x, _)| *x == k) {
+        Some((_, n)) => *n += 1.0,
+        None => by.push((k, 1.0)),
+    };
+    if notes_refused {
+        note("Lösch-Notizen: Speicher abgelehnt".to_string());
+    }
+    for (pot, why) in misses {
+        note(format!("{pot}: {why}"));
+    }
+    let missed: f64 = by.iter().map(|(_, n)| n).sum();
+    // 1708: the watermark only moves when everything wanted lies here.
+    if missed > 0.0 {
+        let detail = format!("{} nicht übernommen ({}), Merker bleibt", crate::js::js_num(missed), incoming::missed_text(&by));
+        return Ok(json!({ "ev": "state ← device unvollständig", "detail": detail, "complete": false }));
+    }
+    // 2780: an answer that was on its way before „Zurückholen" neither ends the fetch nor sets the watermark.
+    if device {
+        let ends = super::restore::query(cx, super::restore::Query::EndsFetch { answers, full })?;
+        if ends != Value::Bool(true) {
+            return Ok(json!({ "ev": "state ← device vor dem Holen", "detail": "Merker bleibt, Holen läuft weiter", "complete": false }));
+        }
+    }
+    if let Some(Value::Number(n)) = &max_seq {
+        if device && !from.is_empty() {
+            raise_peer_seq(cx.store.as_ref(), from, n.as_f64().unwrap_or(f64::NAN));
+        }
+    }
+    // 869: the way back has run — from now on the normal sync without filter.
+    let complete = device && super::restore::query(cx, super::restore::Query::Phase)? == json!("chosen");
+    let _ = sync;
+    Ok(json!({ "complete": complete }))
 }

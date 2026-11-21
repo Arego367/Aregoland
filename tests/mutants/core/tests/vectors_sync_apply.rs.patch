@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/sync.rs b/core/src/cards/account/sync.rs
+--- a/core/src/cards/account/sync.rs
++++ b/core/src/cards/account/sync.rs
+@@ -1288,7 +1288,7 @@
+         Some((_, n)) => *n += 1.0,
+         None => by.push((k, 1.0)),
+     };
+-    if notes_refused {
++    if notes_refused && false { // mutant 4928f: a refused note write no longer holds the watermark
+         note("Lösch-Notizen: Speicher abgelehnt".to_string());
+     }
+     for (pot, why) in misses {

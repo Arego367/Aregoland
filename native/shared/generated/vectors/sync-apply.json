@@ -1,0 +1,315 @@
+{
+  "about": "taking a whole answer in (4928f, card 4 part `sync`)",
+  "selectable": [
+    "people",
+    "chats",
+    "tasks",
+    "diary",
+    "passwords",
+    "money",
+    "cloud",
+    "world",
+    "circles",
+    "other"
+  ],
+  "steps": [
+    {
+      "args": "{\"op\":\"begin\",\"now\":1792584000000}",
+      "fetchAsk": null,
+      "lines": [],
+      "lists": "{\"cal_ap\":[],\"ap\":[],\"apd\":[]}",
+      "peers": null,
+      "phase": "pending",
+      "sent": [],
+      "told": []
+    },
+    {
+      "args": "{\"op\":\"choose\",\"now\":1792584001000,\"groups\":[\"people\",\"chats\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30}",
+      "fetchAsk": null,
+      "lines": [],
+      "lists": "{\"cal_ap\":[],\"ap\":[],\"apd\":[]}",
+      "peers": null,
+      "phase": "chosen",
+      "sent": [],
+      "told": []
+    },
+    {
+      "args": "{\"op\":\"state\",\"now\":1792584002000,\"from\":\"dev1\",\"event\":{\"type\":\"sync_state\",\"full\":true,\"maxSeq\":50,\"origin\":\"Tablet\",\"pots\":{\"cal_ap\":[{\"id\":\"k-old\",\"updatedAt\":\"2026-08-22T12:00:00.000Z\"},{\"id\":\"k-new\",\"updatedAt\":\"2026-10-21T12:00:00.500Z\"},{\"id\":\"k-none\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"ap\":[{\"id\":\"a-old\",\"updatedAt\":\"2026-07-23T12:00:00.000Z\"},{\"id\":\"a-new\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"zzz\":[{\"id\":\"u1\"},{\"id\":\"u2\"}],\"yyy\":[{\"id\":\"y1\"}]},\"changedAt\":{\"cal_ap\":{\"k-old\":1787400000000,\"k-new\":1792584000500,\"k-none\":\"nicht\"},\"ap\":{\"a-old\":1784808000000,\"a-new\":1792584000000},\"zzz\":{\"u1\":1784808000000,\"u2\":1785672000000}}}}",
+      "fetchAsk": null,
+      "lines": [
+        "state ← device unvollständig | 1 nicht übernommen (yyy: unbekannter Topf 1), Merker bleibt"
+      ],
+      "lists": "{\"cal_ap\":[{\"id\":\"k-none\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"ap\":[{\"id\":\"a-new\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"apd\":[]}",
+      "peers": null,
+      "phase": "chosen",
+      "sent": [],
+      "told": [
+        {
+          "applied": [
+            "k-none"
+          ],
+          "pot": "cal_ap",
+          "removed": []
+        },
+        {
+          "applied": [
+            "a-new"
+          ],
+          "pot": "ap",
+          "removed": []
+        }
+      ]
+    },
+    {
+      "args": "{\"op\":\"state\",\"now\":1792584003000,\"from\":\"dev1\",\"event\":{\"type\":\"sync_state\",\"full\":true,\"maxSeq\":60,\"origin\":\"Tablet\",\"pots\":{\"zzz\":[{\"id\":\"u1\"}],\"ap\":[{\"id\":\"a-old\",\"updatedAt\":\"2026-07-23T12:00:00.000Z\"}]},\"changedAt\":{\"zzz\":{\"u1\":1784808000000},\"ap\":{\"a-old\":1784808000000}}}}",
+      "fetchAsk": null,
+      "lines": [],
+      "lists": "{\"cal_ap\":[{\"id\":\"k-none\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"ap\":[{\"id\":\"a-new\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"apd\":[]}",
+      "peers": "{\"dev1\":60}",
+      "phase": "done",
+      "sent": [],
+      "told": []
+    },
+    {
+      "args": "{\"op\":\"state\",\"now\":1792584004000,\"from\":\"dev1\",\"event\":{\"type\":\"sync_state\",\"full\":false,\"maxSeq\":70,\"origin\":\"Tablet\",\"pots\":{\"ap\":[{\"id\":\"a-old\",\"updatedAt\":\"2026-07-23T12:00:00.000Z\"}]},\"changedAt\":{\"ap\":{\"a-old\":1784808000000}}}}",
+      "fetchAsk": null,
+      "lines": [],
+      "lists": "{\"cal_ap\":[{\"id\":\"k-none\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"ap\":[{\"id\":\"a-new\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"a-old\",\"updatedAt\":\"2026-07-23T12:00:00.000Z\"}],\"apd\":[]}",
+      "peers": "{\"dev1\":70}",
+      "phase": "done",
+      "sent": [],
+      "told": [
+        {
+          "applied": [
+            "a-old"
+          ],
+          "pot": "ap",
+          "removed": []
+        }
+      ]
+    },
+    {
+      "args": "{\"op\":\"state\",\"now\":1792584005000,\"from\":\"dev1\",\"event\":{\"type\":\"sync_state\",\"full\":false,\"maxSeq\":80,\"origin\":\"Tablet\",\"pots\":{\"cal_ap\":[{\"id\":\"k-old\",\"updatedAt\":\"2026-08-23T12:00:00.000Z\"}]},\"changedAt\":{\"cal_ap\":{\"k-old\":1787486400000}}}}",
+      "fetchAsk": null,
+      "lines": [],
+      "lists": "{\"cal_ap\":[{\"id\":\"k-none\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"ap\":[{\"id\":\"a-new\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"a-old\",\"updatedAt\":\"2026-07-23T12:00:00.000Z\"}],\"apd\":[]}",
+      "peers": "{\"dev1\":80}",
+      "phase": "done",
+      "sent": [],
+      "told": []
+    },
+    {
+      "args": "{\"op\":\"widen\",\"now\":1792584006000,\"groups\":[\"people\",\"chats\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"calendar\"],\"days\":null}",
+      "fetchAsk": "76187877-684c-4a1e-afe3-5b5389330228",
+      "lines": [],
+      "lists": "{\"cal_ap\":[{\"id\":\"k-none\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"ap\":[{\"id\":\"a-new\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"a-old\",\"updatedAt\":\"2026-07-23T12:00:00.000Z\"}],\"apd\":[]}",
+      "peers": "{\"dev1\":80}",
+      "phase": "chosen",
+      "sent": [],
+      "told": []
+    },
+    {
+      "args": "{\"op\":\"state\",\"now\":1792584007000,\"from\":\"dev2\",\"event\":{\"type\":\"sync_state\",\"full\":false,\"maxSeq\":90,\"origin\":\"Tablet\",\"pots\":{},\"answers\":null}}",
+      "fetchAsk": "76187877-684c-4a1e-afe3-5b5389330228",
+      "lines": [
+        "state ← device vor dem Holen | Merker bleibt, Holen läuft weiter"
+      ],
+      "lists": "{\"cal_ap\":[{\"id\":\"k-none\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"ap\":[{\"id\":\"a-new\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"a-old\",\"updatedAt\":\"2026-07-23T12:00:00.000Z\"}],\"apd\":[]}",
+      "peers": "{\"dev1\":80}",
+      "phase": "chosen",
+      "sent": [],
+      "told": []
+    },
+    {
+      "args": "{\"op\":\"state\",\"now\":1792584007001,\"from\":\"dev2\",\"event\":{\"type\":\"sync_state\",\"full\":false,\"maxSeq\":91,\"origin\":\"Tablet\",\"pots\":{},\"answers\":\"falsch\"}}",
+      "fetchAsk": "76187877-684c-4a1e-afe3-5b5389330228",
+      "lines": [
+        "state ← device vor dem Holen | Merker bleibt, Holen läuft weiter"
+      ],
+      "lists": "{\"cal_ap\":[{\"id\":\"k-none\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"ap\":[{\"id\":\"a-new\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"a-old\",\"updatedAt\":\"2026-07-23T12:00:00.000Z\"}],\"apd\":[]}",
+      "peers": "{\"dev1\":80}",
+      "phase": "chosen",
+      "sent": [],
+      "told": []
+    },
+    {
+      "args": "{\"op\":\"state\",\"now\":1792584007002,\"from\":\"dev2\",\"event\":{\"type\":\"sync_state\",\"full\":true,\"maxSeq\":92,\"origin\":\"Tablet\",\"pots\":{}}}",
+      "fetchAsk": null,
+      "lines": [],
+      "lists": "{\"cal_ap\":[{\"id\":\"k-none\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"ap\":[{\"id\":\"a-new\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"a-old\",\"updatedAt\":\"2026-07-23T12:00:00.000Z\"}],\"apd\":[]}",
+      "peers": "{\"dev1\":80,\"dev2\":92}",
+      "phase": "done",
+      "sent": [],
+      "told": []
+    },
+    {
+      "args": "{\"op\":\"state\",\"now\":1792584007003,\"from\":\"dev2\",\"event\":{\"type\":\"sync_state\",\"full\":false,\"maxSeq\":93,\"origin\":\"Tablet\",\"pots\":{}}}",
+      "fetchAsk": null,
+      "lines": [],
+      "lists": "{\"cal_ap\":[{\"id\":\"k-none\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"ap\":[{\"id\":\"a-new\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"a-old\",\"updatedAt\":\"2026-07-23T12:00:00.000Z\"}],\"apd\":[]}",
+      "peers": "{\"dev1\":80,\"dev2\":93}",
+      "phase": "done",
+      "sent": [],
+      "told": []
+    },
+    {
+      "args": "{\"op\":\"state\",\"now\":1792584007004,\"from\":\"dev2\",\"event\":{\"type\":\"sync_state\",\"full\":false,\"maxSeq\":94,\"origin\":\"Tablet\",\"pots\":{},\"answers\":\"__ASK__\"}}",
+      "fetchAsk": null,
+      "lines": [],
+      "lists": "{\"cal_ap\":[{\"id\":\"k-none\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"ap\":[{\"id\":\"a-new\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"a-old\",\"updatedAt\":\"2026-07-23T12:00:00.000Z\"}],\"apd\":[]}",
+      "peers": "{\"dev1\":80,\"dev2\":94}",
+      "phase": "done",
+      "sent": [],
+      "told": []
+    },
+    {
+      "args": "{\"op\":\"state\",\"now\":1792584008000,\"from\":\"cloud\",\"event\":{\"type\":\"sync_state\",\"full\":false,\"maxSeq\":999,\"origin\":\"Tablet\",\"pots\":{\"cal_ap\":[{\"id\":\"c-cloud\",\"updatedAt\":\"2026-08-12T12:00:00.000Z\"}]},\"changedAt\":{\"cal_ap\":{\"c-cloud\":1786536000000}}}}",
+      "fetchAsk": null,
+      "lines": [],
+      "lists": "{\"cal_ap\":[{\"id\":\"k-none\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"c-cloud\",\"updatedAt\":\"2026-08-12T12:00:00.000Z\"}],\"ap\":[{\"id\":\"a-new\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"a-old\",\"updatedAt\":\"2026-07-23T12:00:00.000Z\"}],\"apd\":[]}",
+      "peers": "{\"dev1\":80,\"dev2\":94}",
+      "phase": "done",
+      "sent": [],
+      "told": [
+        {
+          "applied": [
+            "c-cloud"
+          ],
+          "pot": "cal_ap",
+          "removed": []
+        }
+      ]
+    },
+    {
+      "args": "{\"op\":\"state\",\"now\":1792584008001,\"from\":\"nest\",\"event\":{\"type\":\"sync_state\",\"full\":false,\"maxSeq\":998,\"origin\":\"Tablet\",\"pots\":{\"apd\":[{\"id\":\"d1\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"defer\":true}]}}}",
+      "fetchAsk": null,
+      "lines": [
+        "state ← device unvollständig | 1 nicht übernommen (apd: zurückgestellt 1), Merker bleibt"
+      ],
+      "lists": "{\"cal_ap\":[{\"id\":\"k-none\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"c-cloud\",\"updatedAt\":\"2026-08-12T12:00:00.000Z\"}],\"ap\":[{\"id\":\"a-new\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"a-old\",\"updatedAt\":\"2026-07-23T12:00:00.000Z\"}],\"apd\":[]}",
+      "peers": "{\"dev1\":80,\"dev2\":94}",
+      "phase": "done",
+      "sent": [],
+      "told": []
+    },
+    {
+      "args": "{\"op\":\"notesFull\",\"now\":1792584009000,\"value\":true}",
+      "fetchAsk": null,
+      "lines": [],
+      "lists": "{\"cal_ap\":[{\"id\":\"k-none\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"c-cloud\",\"updatedAt\":\"2026-08-12T12:00:00.000Z\"}],\"ap\":[{\"id\":\"a-new\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"a-old\",\"updatedAt\":\"2026-07-23T12:00:00.000Z\"}],\"apd\":[]}",
+      "peers": "{\"dev1\":80,\"dev2\":94}",
+      "phase": "done",
+      "sent": [],
+      "told": []
+    },
+    {
+      "args": "{\"op\":\"state\",\"now\":1792584009001,\"from\":\"dev1\",\"event\":{\"type\":\"sync_state\",\"full\":false,\"maxSeq\":100,\"origin\":\"Tablet\",\"pots\":{\"apd\":[{\"id\":\"d2\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"defer\":true}]},\"tombstones\":{\"ap\":{\"zz\":1792584000000}}}}",
+      "fetchAsk": null,
+      "lines": [
+        "state ← device unvollständig | 2 nicht übernommen (Lösch-Notizen: Speicher abgelehnt 1, apd: zurückgestellt 1), Merker bleibt"
+      ],
+      "lists": "{\"cal_ap\":[{\"id\":\"k-none\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"c-cloud\",\"updatedAt\":\"2026-08-12T12:00:00.000Z\"}],\"ap\":[{\"id\":\"a-new\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"a-old\",\"updatedAt\":\"2026-07-23T12:00:00.000Z\"}],\"apd\":[]}",
+      "peers": "{\"dev1\":80,\"dev2\":94}",
+      "phase": "done",
+      "sent": [],
+      "told": []
+    },
+    {
+      "args": "{\"op\":\"notesFull\",\"now\":1792584009002,\"value\":false}",
+      "fetchAsk": null,
+      "lines": [],
+      "lists": "{\"cal_ap\":[{\"id\":\"k-none\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"c-cloud\",\"updatedAt\":\"2026-08-12T12:00:00.000Z\"}],\"ap\":[{\"id\":\"a-new\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"a-old\",\"updatedAt\":\"2026-07-23T12:00:00.000Z\"}],\"apd\":[]}",
+      "peers": "{\"dev1\":80,\"dev2\":94}",
+      "phase": "done",
+      "sent": [],
+      "told": []
+    },
+    {
+      "args": "{\"op\":\"state\",\"now\":1792584010000,\"from\":\"dev1\",\"event\":{\"type\":\"sync_state\",\"full\":false,\"maxSeq\":110,\"origin\":\"Tablet\",\"pots\":{},\"removes\":{\"ap\":[{\"id\":\"a-new\",\"at\":\"1792584009000\"}],\"cal_ap\":[{\"id\":\"k-new\",\"at\":0},{\"id\":\"k-none\"},{\"id\":\"k-old\",\"at\":1827144000000}]}}}",
+      "fetchAsk": null,
+      "lines": [],
+      "lists": "{\"cal_ap\":[{\"id\":\"c-cloud\",\"updatedAt\":\"2026-08-12T12:00:00.000Z\"}],\"ap\":[{\"id\":\"a-old\",\"updatedAt\":\"2026-07-23T12:00:00.000Z\"}],\"apd\":[]}",
+      "peers": "{\"dev1\":110,\"dev2\":94}",
+      "phase": "done",
+      "sent": [],
+      "told": [
+        {
+          "applied": [],
+          "pot": "cal_ap",
+          "removed": [
+            "k-none"
+          ]
+        },
+        {
+          "applied": [],
+          "pot": "ap",
+          "removed": [
+            "a-new"
+          ]
+        }
+      ]
+    },
+    {
+      "args": "{\"op\":\"offer\",\"now\":1792584020000,\"from\":\"dev1\"}",
+      "fetchAsk": null,
+      "lines": [
+        "angebot → device | 2 Töpfe"
+      ],
+      "lists": "{\"cal_ap\":[{\"id\":\"c-cloud\",\"updatedAt\":\"2026-08-12T12:00:00.000Z\"}],\"ap\":[{\"id\":\"a-old\",\"updatedAt\":\"2026-07-23T12:00:00.000Z\"}],\"apd\":[]}",
+      "peers": "{\"dev1\":110,\"dev2\":94}",
+      "phase": "done",
+      "sent": [
+        "dev1 restore_offer"
+      ],
+      "told": []
+    },
+    {
+      "args": "{\"op\":\"offer\",\"now\":1792584025000,\"from\":\"dev1\"}",
+      "fetchAsk": null,
+      "lines": [],
+      "lists": "{\"cal_ap\":[{\"id\":\"c-cloud\",\"updatedAt\":\"2026-08-12T12:00:00.000Z\"}],\"ap\":[{\"id\":\"a-old\",\"updatedAt\":\"2026-07-23T12:00:00.000Z\"}],\"apd\":[]}",
+      "peers": "{\"dev1\":110,\"dev2\":94}",
+      "phase": "done",
+      "sent": [],
+      "told": []
+    },
+    {
+      "args": "{\"op\":\"offer\",\"now\":1792584025001,\"from\":\"dev2\"}",
+      "fetchAsk": null,
+      "lines": [
+        "angebot → device | 2 Töpfe"
+      ],
+      "lists": "{\"cal_ap\":[{\"id\":\"c-cloud\",\"updatedAt\":\"2026-08-12T12:00:00.000Z\"}],\"ap\":[{\"id\":\"a-old\",\"updatedAt\":\"2026-07-23T12:00:00.000Z\"}],\"apd\":[]}",
+      "peers": "{\"dev1\":110,\"dev2\":94}",
+      "phase": "done",
+      "sent": [
+        "dev2 restore_offer"
+      ],
+      "told": []
+    },
+    {
+      "args": "{\"op\":\"offer\",\"now\":1792584030000,\"from\":\"dev1\"}",
+      "fetchAsk": null,
+      "lines": [
+        "angebot → device | 2 Töpfe"
+      ],
+      "lists": "{\"cal_ap\":[{\"id\":\"c-cloud\",\"updatedAt\":\"2026-08-12T12:00:00.000Z\"}],\"ap\":[{\"id\":\"a-old\",\"updatedAt\":\"2026-07-23T12:00:00.000Z\"}],\"apd\":[]}",
+      "peers": "{\"dev1\":110,\"dev2\":94}",
+      "phase": "done",
+      "sent": [
+        "dev1 restore_offer"
+      ],
+      "told": []
+    },
+    {
+      "args": "{\"op\":\"offer\",\"now\":1792584030001,\"from\":\"dev1\"}",
+      "fetchAsk": null,
+      "lines": [],
+      "lists": "{\"cal_ap\":[{\"id\":\"c-cloud\",\"updatedAt\":\"2026-08-12T12:00:00.000Z\"}],\"ap\":[{\"id\":\"a-old\",\"updatedAt\":\"2026-07-23T12:00:00.000Z\"}],\"apd\":[]}",
+      "peers": "{\"dev1\":110,\"dev2\":94}",
+      "phase": "done",
+      "sent": [],
+      "told": []
+    }
+  ]
+}
