@@ -591,7 +591,8 @@ export function startSilentAutoUpdate(): void {
  * Kopf jedes Diagnose-Mitschnitts (diagnostics.ts / call-diagnostics.ts).
  *
  * Warum das nötig ist: Die App hat zwei Teile. Der Web-Teil aktualisiert sich per
- * OTA von selbst (immer aktuell). Die native Hülle aktualisiert sich NUR bei
+ * OTA von selbst — aktiv aber erst beim nächsten Start der App (5216: darum sagt
+ * die Zeile auch, wenn er hinter live liegt, {@link withWebPartFreshness}). Die native Hülle aktualisiert sich NUR bei
  * manueller Neuinstallation der neuen App — native Fixes (z.B. Sperrbildschirm-
  * Anruf) erreichen den Nutzer erst NACH dem Update. Die Diagnose zeigte zwar die
  * Build-Nummer, flaggte aber nicht „veraltet" — darum fiel tagelang nicht auf,
@@ -604,6 +605,13 @@ export function startSilentAutoUpdate(): void {
  */
 export function nativeFreshnessLine(): string {
   const shell = getShellInfo();
+  const shellLine = shellFreshnessLine(shell);
+  const localCommit = typeof __BUILD_COMMIT__ === "string" ? __BUILD_COMMIT__ : "unknown";
+  return withWebPartFreshness(shellLine, localCommit, storeInfo.serverCommit, isUpdateReady());
+}
+
+/** The shell half of {@link nativeFreshnessLine} — what it said before 5216. */
+function shellFreshnessLine(shell: ReturnType<typeof getShellInfo>): string {
   if (!shell || typeof shell.versionCode !== "number") {
     // 3832b: the PC shell is no web app — its head said „Web-App" (#141).
     const pc = !shell ? pcEditionLabel() : null;
@@ -627,6 +635,37 @@ export function nativeFreshnessLine(): string {
   }
   if (local >= latest) return `App-Stand: aktuell (native Hülle Build ${local})`;
   return `⚠ VERALTET: native Hülle Build ${local} installiert, aktuell ist Build ${latest} — bitte App aktualisieren`;
+}
+
+/**
+ * 5216 — the web part's own freshness in front of the shell line. #286 (AL-Mia)
+ * read „App-Stand: aktuell (native Hülle Build 705)" while its web part was
+ * four live releases behind: the line only compared the shell with the Play
+ * code, and a phone app whose process is only ever thawed, never started anew,
+ * keeps the web part it started with. When the running web part is not live's,
+ * the line says so, and whether the new one already lies ready (then only a
+ * new start of the app is missing) or has not arrived yet. Live unknown (no
+ * answer from `/version` yet) or the same → the shell line as before. Pure, for
+ * the check run.
+ */
+export function withWebPartFreshness(
+  shellLine: string,
+  localCommit: string,
+  serverCommit: string | null,
+  ready: boolean,
+): string {
+  if (!serverCommit || localCommit === "unknown" || serverCommit === localCommit) return shellLine;
+  const short = (c: string) => c.slice(0, 9);
+  const state = ready
+    ? "neue Version liegt bereit, wirkt erst nach Neustart der App"
+    : "neue Version noch nicht bereitgelegt";
+  const web = `⚠ Web-Teil VERALTET: läuft ${short(localCommit)}, live ist ${short(serverCommit)} — ${state}`;
+  // „App-Stand: aktuell (…)" beside it would contradict the warning: the shell
+  // half keeps only what it says about the shell.
+  const shellHalf = shellLine
+    .replace(/^App-Stand: aktuell \((.*)\)$/, "$1 aktuell")
+    .replace(/^App-Stand: /, "");
+  return `${web} · ${shellHalf}`;
 }
 
 /**
