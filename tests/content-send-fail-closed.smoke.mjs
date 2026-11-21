@@ -130,6 +130,11 @@ const CONTENT_SENDS = [
   // waits on the moment (`mediaWaiting.asked`) and goes with the 'connected'
   // flush (flushMomentMediaAsks).
   'sendMomentMediaRequest',
+  // 5042: "a call is running, these devices are in it" to the members not in
+  // it — device ids of a running call, so bolted like the ring. Replay: the
+  // caller repeats it every 20 s while the call runs and marks a member told
+  // only on `true` (App.tsx groupCallLiveToldRef).
+  'sendGroupCallLive',
 ];
 
 /**
