@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/circle/group_timetable.rs b/core/src/cards/circle/group_timetable.rs
+--- a/core/src/cards/circle/group_timetable.rs
++++ b/core/src/cards/circle/group_timetable.rs
+@@ -1699,7 +1699,8 @@
+ fn free_day(v: Option<&Jv>, at: &Jv) -> Option<Jv> {
+     let f = |k: &str| jsx::get(v, k);
+     let id = f("id").filter(|i| matches!(i, Jv::Str(t) if !t.is_empty() && t.len() <= ID_MAX))?;
+-    let kind = f("kind").filter(|k| k.is_str("holidays") || k.is_str("holiday") || k.is_str("event"))?;
++    // mutant (5184): a Termin with school is no kind of its own
++    let kind = f("kind").filter(|k| k.is_str("holidays") || k.is_str("holiday"))?;
+     let Some(Jv::Str(name)) = f("name") else { return None };
+     let name = text::trim(name);
+     if name.is_empty() || !is_day(f("from")) || !is_day(f("to")) || jsx::lt(f("to"), f("from")) {

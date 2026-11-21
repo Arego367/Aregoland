@@ -91,10 +91,16 @@ export interface TimetableLink {
   removed?: boolean;
 }
 
-/** Ein eigener freier Tag (4234): Ferien (von–bis) oder ein einzelner Feiertag. */
+/**
+ * Ein eigener Eintrag in „Ferien und Termine" (4234, 5184): Ferien (von–bis,
+ * `holidays`), ein schulfreier Termin (`holiday`, die Art von vor 5184) oder
+ * ein Termin mit Schule (`event`, 5184 — nur angezeigt, der Tag behält seine
+ * Stunden). Ein Gerät von vor 5184 kennt `event` nicht und verwirft es im
+ * Kern, zeigt es also nie als freien Tag.
+ */
 export interface TimetableFreeDay {
   id: string;
-  kind: "holidays" | "holiday";
+  kind: "holidays" | "holiday" | "event";
   name: string;
   /** `YYYY-MM-DD` */
   from: string;
@@ -753,14 +759,65 @@ export function isSchoolDay(plan: TimetablePlan, date: string): boolean {
   return (plan.schoolDays ?? []).some((d) => d.date === date && d.school);
 }
 
+/** Macht dieser eigene Eintrag seine Tage schulfrei? Ein Termin mit Schule nicht (5184). */
+export function isFreeKind(d: TimetableFreeDay): boolean {
+  return d.kind === "holidays" || d.kind === "holiday";
+}
+
 /** Ist an diesem Tag (`YYYY-MM-DD`) frei — und warum? */
 export function freeOn(plan: TimetablePlan, date: string): TimetableFreeOn | null {
-  const own = liveFreeDays(plan).find((d) => d.from <= date && date <= d.to);
+  const own = liveFreeDays(plan).find((d) => isFreeKind(d) && d.from <= date && date <= d.to);
   if (own) return { own };
   if (!plan.holidayState || isSchoolDay(plan, date)) return null;
   const year = Number(date.slice(0, 4));
   const ph = publicHolidays(plan.holidayState, year).find((h) => h.date === date);
   return ph ? { publicHoliday: ph } : null;
+}
+
+/** Ein Tag im Monatsblatt „Ferien und Termine" (5184). */
+export interface TimetableMonthDay {
+  /** `YYYY-MM-DD` */
+  date: string;
+  /** Schulfrei (Ferien, Feiertag ohne „Doch Schule", schulfreier Termin) — wie `freeOn`. */
+  free: boolean;
+  /** Ein Termin mit Schule liegt auf dem Tag. */
+  event: boolean;
+}
+
+/** Ein Eintrag der Monatsliste: ein eigener Eintrag oder ein Feiertag des Bundeslands. */
+export type TimetableMonthEntry = { own: TimetableFreeDay } | { publicHoliday: PublicHoliday };
+
+/**
+ * Das Monatsblatt eines Plans (5184): jeder Tag von `month` (`YYYY-MM`) mit
+ * frei/Termin und die Einträge, die in den Monat fallen — die eigenen (auch
+ * Termine mit Schule) und die Feiertage, die nicht „Doch Schule" sind — nach
+ * Beginn. Nur zum Lesen; ändert nichts.
+ */
+export function timetableMonth(plan: TimetablePlan, month: string): { days: TimetableMonthDay[]; entries: TimetableMonthEntry[] } {
+  const y = Number(month.slice(0, 4));
+  const m = Number(month.slice(5, 7));
+  const count = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const first = `${month}-01`;
+  const last = `${month}-${String(count).padStart(2, "0")}`;
+  const own = liveFreeDays(plan);
+  const days: TimetableMonthDay[] = [];
+  for (let d = 1; d <= count; d++) {
+    const date = `${month}-${String(d).padStart(2, "0")}`;
+    days.push({
+      date,
+      free: freeOn(plan, date) !== null,
+      event: own.some((x) => x.kind === "event" && x.from <= date && date <= x.to),
+    });
+  }
+  const entries: TimetableMonthEntry[] = own.filter((x) => x.from <= last && x.to >= first).map((x) => ({ own: x }));
+  if (plan.holidayState) {
+    for (const h of publicHolidays(plan.holidayState, y)) {
+      if (h.date >= first && h.date <= last && !isSchoolDay(plan, h.date)) entries.push({ publicHoliday: h });
+    }
+  }
+  const start = (e: TimetableMonthEntry) => ("own" in e ? e.own.from : e.publicHoliday.date);
+  entries.sort((a, b) => start(a).localeCompare(start(b)));
+  return { days, entries };
 }
 
 /** Ist das Kind an diesem Tag krank gemeldet? */

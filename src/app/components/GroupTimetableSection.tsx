@@ -23,13 +23,15 @@
 import { AreaSettingsButton } from "./GroupTasksArea";
 import { useEffect, useMemo, useState } from "react";
 import type { TFunction } from "@/i18n/lookup";
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Link as LinkIcon, Pencil } from "lucide-react";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Link as LinkIcon, Pencil, TreePalm } from "lucide-react";
 import { SwipeArea } from "@/app/components/ui/Swipe";
 import { BAR_DATE_CLS, NAV_ARROW_CLS, TODAY_BTN_CLS, TODAY_PILL_CLS } from "@/app/components/ui/date-bar";
 import { DatePickerSheet } from "@/app/components/DateTimePickers";
 import { useTranslation } from "@/i18n/react";
 import ChoicePills from "@/app/components/ChoicePills";
 import CollapsibleSection from "@/app/components/CollapsibleSection";
+import SectionTile from "@/app/components/SectionTile";
+import TimetableMonth from "@/app/components/TimetableMonth";
 import Badge from "@/app/components/Badge";
 import AddEntryButton from "@/app/components/AddEntryButton";
 import { MissingAttachmentNotice } from "@/app/components/MissingMediaNotice";
@@ -508,7 +510,8 @@ export default function GroupTimetableSection({ groupId, groupName, plans, canEd
   // bis der Bereich zugeht. Der Zustand hier sorgt fürs Neuzeichnen und trägt
   // die Wahl auch, wenn das Ablegen nicht ging.
   const [wochen, setWochen] = useState<Record<string, TimetableWeek>>({});
-  const [wocheOffen, setWocheOffen] = useState(false);
+  // 5184: which of the two cards „Ganze Woche" / „Ferien und Termine" is open.
+  const [karteOffen, setKarteOffen] = useState<"week" | "month" | null>(null);
   // Der heutige Tag des Geräts — als Zustand, damit der Bereich über
   // Mitternacht weiterspringt, statt bis zum nächsten Öffnen „gestern" zu zeigen.
   const [tag, setTag] = useState(() => heutigerTag());
@@ -866,22 +869,35 @@ export default function GroupTimetableSection({ groupId, groupName, plans, canEd
                 )}
               </p>
 
-              {zeigtTabelle && ansicht !== "week" && (
-                <CollapsibleSection
-                  variant="inline"
-                  title={t("kreis.timetableWholeWeek")}
-                  summary={plan.alternating ? t("kreis.timetableWeekLabel", { week: woche }) : undefined}
-                  isOpen={wocheOffen}
-                  onToggle={() => setWocheOffen((o) => !o)}
-                >
-                  <div className="pt-2">
+              {/* 5184: „Ganze Woche" und „Ferien und Termine" als Karten wie in
+                  „Plan bearbeiten" (0.1.11 SectionTile), immer nur eine offen.
+                  Beide nur zum Lesen — auch für wen, der den Plan nicht ändern darf. */}
+              <div className="space-y-2">
+                {zeigtTabelle && ansicht !== "week" && (
+                  <CollapsibleSection
+                    variant="card"
+                    title={t("kreis.timetableWholeWeek")}
+                    subtitle={plan.alternating ? t("kreis.timetableWeekLabel", { week: woche }) : undefined}
+                    leading={<SectionTile icon={CalendarDays} tone="blue" />}
+                    isOpen={karteOffen === "week"}
+                    onToggle={() => setKarteOffen((k) => (k === "week" ? null : "week"))}
+                  >
                     {/* Bei Haus-Quelle ist das Raster reine ANZEIGE: der Plan gehört
                         den Lehrkräften, hier wird er gelesen, nicht geändert. 4316:
                         dasselbe Farbraster wie die Ansicht „Woche". */}
                     <WochenFarben plan={plan} woche={woche} heute={wochenende ? -1 : heuteIdx} />
-                  </div>
+                  </CollapsibleSection>
+                )}
+                <CollapsibleSection
+                  variant="card"
+                  title={t("kreis.timetableCardFreeDays")}
+                  leading={<SectionTile icon={TreePalm} tone="green" />}
+                  isOpen={karteOffen === "month"}
+                  onToggle={() => setKarteOffen((k) => (k === "month" ? null : "month"))}
+                >
+                  <TimetableMonth plan={plan} today={tag} />
                 </CollapsibleSection>
-              )}
+              </div>
             </>
           )}
         </>

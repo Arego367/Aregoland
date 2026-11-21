@@ -251,6 +251,9 @@ pub const SCENARIOS: &[Row] = &[
     // 5182: which day the group timetable shows — today, the Monday at the
     // weekend, the next school day after the last lesson; paging skips Sat/Sun.
     row("family.timetable-day", "family", &[], &["11.31"], &["default", "after", "weekend", "paging", "words", "gone"], None),
+    // 5184: „Ferien und Termine" — a Termin with school leaves the lessons, a
+    // school-free one and Ferien free the day; the month sheet; edit keeps the id.
+    row("family.timetable-month", "family", &[], &["11.31"], &["kinds", "month", "edit", "merge", "words", "gone"], None),
     // 4161: „… zuweisen" for Pinnwand, Abstimmungen, „Wer bringt was", Essen — whom the item and every later change go to.
     row("family.group-audience", "family", &[], &["11.13"], &["chosen", "everyone", "resend", "name"], None),
     // 4219: „Nicht mehr senden" at the row above the group list (0.1.68) — made-up group and peers, cleaned up.

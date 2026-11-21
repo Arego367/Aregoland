@@ -255,6 +255,75 @@ test('free days, „Heute frei" and links', async ({ page }) => {
   expect(p.links.map((l) => l.url)).toEqual(['https://schule.example/wochenplan']);
 });
 
+test('5184: „Ferien und Termine" — a month to read in the group, Ferien or Termin on the page, an entry opens to change', async ({ page }) => {
+  const id = await start(page);
+  const host = page.locator(HOST);
+  await mountCall(page, 'monthEntries', id);
+  // In the group: two cards, both closed; the month only to read.
+  await host.getByRole('button', { name: 'Stundenplan von Emma bearbeiten' }).click();
+  await host.getByRole('button', { name: 'Zurück' }).click();
+  const woche = host.getByRole('button', { name: 'Ganze Woche' });
+  const monat = host.getByRole('button', { name: 'Ferien und Termine' });
+  await expect(woche).toHaveAttribute('aria-expanded', 'false');
+  await expect(monat).toHaveAttribute('aria-expanded', 'false');
+  await monat.click();
+  await expect(host.getByText('Oktober 2026')).toBeVisible();
+  await expect(host.getByText('In diesem Monat ist nichts eingetragen.')).toBeVisible();
+  await expect(host.locator('[data-day="2026-10-28"]')).toHaveClass(/ring-accent/);
+  await host.getByRole('button', { name: 'Nächster Monat' }).click();
+  await expect(host.getByText('November 2026')).toBeVisible();
+  const tag = (d: string) => host.locator(`[data-day="2026-11-${d}"]`);
+  await expect(tag('04')).toHaveAttribute('data-free', '1');
+  await expect(tag('11')).not.toHaveAttribute('data-free', '1');
+  await expect(tag('11')).toHaveAttribute('data-event', '1');
+  await expect(tag('30')).toHaveAttribute('data-free', '1');
+  await expect(tag('12')).not.toHaveAttribute('data-free', '1');
+  const liste = host.locator('[data-timetable-month] ul');
+  await expect(liste.getByRole('listitem')).toHaveCount(3);
+  await expect(liste.getByRole('listitem').nth(0)).toContainText('Pädagogischer Tag');
+  await expect(liste.getByRole('listitem').nth(0)).toContainText('Termin · schulfrei');
+  await expect(liste.getByRole('listitem').nth(1)).toContainText('Weihnachtsbasar');
+  await expect(liste.getByRole('listitem').nth(1)).toContainText(/Termin(?! ·)/);
+  await expect(liste.getByRole('listitem').nth(2)).toContainText('Ferien');
+  await expect(liste.getByRole('button')).toHaveCount(0);
+  // One card at a time.
+  await woche.click();
+  await expect(monat).toHaveAttribute('aria-expanded', 'false');
+  await expect(host.getByText('November 2026')).toHaveCount(0);
+  // A Termin with school does not change the day in the plan; the Termin
+  // stands nowhere else in the group.
+  const p0 = await mountCall<{ freeDays: { id: string; kind: string }[] }>(page, 'plan');
+  expect(p0.freeDays.map((d) => d.kind)).toEqual(['holiday', 'event', 'holidays']);
+
+  // On the page: the part is „Ferien und Termine", the kinds are Ferien · Termin.
+  await host.getByRole('button', { name: 'Stundenplan von Emma bearbeiten' }).click();
+  await expect(host.getByText('Ferien und Termine', { exact: true })).toBeVisible();
+  await expect(host.getByText('An freien Tagen zeigt der Plan keine Stunden. Tipp auf einen Eintrag, um ihn zu ändern.')).toBeVisible();
+  await host.getByRole('button', { name: 'Ferien oder Termin eintragen' }).click();
+  await expect(host.getByRole('radio', { name: 'Termin' })).toHaveAttribute('aria-checked', 'true');
+  await expect(host.getByRole('radio', { name: 'Feiertag' })).toHaveCount(0);
+  await expect(host.getByPlaceholder('z. B. Elternsprechtag')).toBeVisible();
+  await expect(host.getByRole('switch', { name: 'Ganzer Tag schulfrei' })).toHaveAttribute('aria-checked', 'false');
+  await host.getByRole('radio', { name: 'Ferien' }).click();
+  await expect(host.getByRole('switch', { name: 'Ganzer Tag schulfrei' })).toHaveCount(0);
+  await expect(host.getByPlaceholder('z. B. Osterferien')).toBeVisible();
+  // An own entry opens filled in: the school-free Termin with the switch on.
+  await host.getByRole('button', { name: /Pädagogischer Tag/ }).click();
+  await expect(host.getByLabel('Name', { exact: true }).first()).toHaveValue('Pädagogischer Tag');
+  const schalter = host.getByRole('switch', { name: 'Ganzer Tag schulfrei' }).first();
+  await expect(schalter).toHaveAttribute('aria-checked', 'true');
+  await schalter.click();
+  await host.getByRole('button', { name: 'Speichern' }).click();
+  await expect(host.getByRole('button', { name: /Pädagogischer Tag/ })).toContainText(/Termin(?! ·)/);
+  const p1 = await mountCall<{ freeDays: { id: string; kind: string; updatedAt: string }[] }>(page, 'plan');
+  expect(p1.freeDays.find((d) => d.id === 'fd-paed')?.kind).toBe('event');
+  expect(p1.freeDays.length).toBe(3);
+  // „Entfernen" stays.
+  await host.getByRole('button', { name: /Weihnachtsbasar/ }).click();
+  await host.getByRole('button', { name: 'Entfernen' }).click();
+  await expect(host.getByRole('button', { name: /Weihnachtsbasar/ })).toHaveCount(0);
+});
+
 test('„Stundenplan anlegen" asks only the card „Plan"; after „Anlegen" the new plan\'s page opens', async ({ page }) => {
   await start(page);
   const host = page.locator(HOST);

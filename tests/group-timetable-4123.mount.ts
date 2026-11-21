@@ -155,6 +155,14 @@ export function freeToday(id: string): void {
   setTimetableFreeDay(id, { id: 'fd-test', kind: 'holidays', name: 'Herbstferien', from: day, to: day });
 }
 
+/** 5184: Ferien und Termine in November 2026 — a school-free Termin from before
+ *  (`holiday`), a Termin with school (`event`) and holidays reaching into December. */
+export function monthEntries(id: string): void {
+  setTimetableFreeDay(id, { id: 'fd-paed', kind: 'holiday', name: 'Pädagogischer Tag', from: '2026-11-04', to: '2026-11-04' });
+  setTimetableFreeDay(id, { id: 'fd-basar', kind: 'event', name: 'Weihnachtsbasar', from: '2026-11-11', to: '2026-11-11' });
+  setTimetableFreeDay(id, { id: 'fd-ferien', kind: 'holidays', name: 'Winterpause', from: '2026-11-30', to: '2026-12-02' });
+}
+
 /** 5113: an empty plan switched to „Foto vom Plan" (no photo yet). */
 export async function photoPlan(): Promise<string> {
   await whenCards();

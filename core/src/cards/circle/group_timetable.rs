@@ -1691,12 +1691,15 @@ fn subject_links(v: Option<&Jv>) -> Option<Jv> {
     (!out.is_empty()).then_some(Jv::Arr(out))
 }
 
-/// An own free day: holidays (a span) or a single holiday, a name, from and
-/// to (`to` not before `from`).
+/// An own entry of „Ferien und Termine": holidays (a span), a Termin that
+/// is school-free (`holiday`, the kind from before 5184) or a Termin with
+/// school (`event`, 5184 — only shown, the day keeps its lessons), a name,
+/// from and to (`to` not before `from`). A device from before 5184 knows no
+/// `event` and drops it here, so it never shows it as a free day.
 fn free_day(v: Option<&Jv>, at: &Jv) -> Option<Jv> {
     let f = |k: &str| jsx::get(v, k);
     let id = f("id").filter(|i| matches!(i, Jv::Str(t) if !t.is_empty() && t.len() <= ID_MAX))?;
-    let kind = f("kind").filter(|k| k.is_str("holidays") || k.is_str("holiday"))?;
+    let kind = f("kind").filter(|k| k.is_str("holidays") || k.is_str("holiday") || k.is_str("event"))?;
     let Some(Jv::Str(name)) = f("name") else { return None };
     let name = text::trim(name);
     if name.is_empty() || !is_day(f("from")) || !is_day(f("to")) || jsx::lt(f("to"), f("from")) {

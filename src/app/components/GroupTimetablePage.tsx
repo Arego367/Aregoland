@@ -524,31 +524,105 @@ function ZeitenKarte({ head, rows, onChange }: {
   );
 }
 
-/** Ein Eintrag der Liste „Freie Tage": ein Feiertag des Landes oder ein eigener Tag. */
+/** Ein Eintrag der Liste „Ferien und Termine": ein Feiertag des Landes oder ein eigener Eintrag. */
 type FreiZeile =
   | { art: "feiertag"; date: string; key: string; school: boolean }
   | { art: "eigen"; day: TimetableFreeDay };
 
+type FreiTagSchreiben = (day: Omit<TimetableFreeDay, "updatedAt" | "removed"> | { id: string; removed: true }) => boolean;
+
+/** The second line of an own entry (5184): „Ferien", „Termin · schulfrei" or „Termin". */
+function eintragArt(t: TFunction, d: TimetableFreeDay): string {
+  if (d.kind === "holidays") return t("kreis.timetableFreeKindHolidays");
+  return d.kind === "holiday" ? t("kreis.timetableFreeKindEventFree") : t("kreis.timetableFreeKindEvent");
+}
+
 /**
- * Freie Tage: Feiertage von selbst (Bundesland, auf dem Gerät gerechnet — kein
- * Server), jeder einzeln „Frei" / „Doch Schule"; eigene Ferien und Tage.
+ * Das Formular eines eigenen Eintrags (5184): Art „Ferien" · „Termin", Name,
+ * Von, Bis (beim Termin freiwillig), beim Termin der Schalter „Ganzer Tag
+ * schulfrei". Neu → „Eintragen"; ein bestehender Eintrag kommt ausgefüllt und
+ * hat „Speichern" und „Entfernen" — er behält seine Kennung.
+ */
+function EintragForm({ day, onFreeDay, onDone }: {
+  day: TimetableFreeDay | null;
+  onFreeDay: FreiTagSchreiben;
+  onDone: () => void;
+}) {
+  const { t } = useTranslation();
+  const [art, setArt] = useState<"holidays" | "event">(day?.kind === "holidays" ? "holidays" : "event");
+  // An existing school-free Termin (`holiday`, also the own „Feiertag" from before 5184) has the switch on.
+  const [frei, setFrei] = useState(day?.kind === "holiday");
+  const [name, setName] = useState(day?.name ?? "");
+  const [von, setVon] = useState(day?.from ?? "");
+  const [bis, setBis] = useState(day && day.to !== day.from ? day.to : "");
+  const [fehler, setFehler] = useState<string | null>(null);
+  const fehlerId = useId();
+  const schreiben = () => {
+    const bisWert = bis || von;
+    if (!name.trim() || !von || bisWert < von) { setFehler(t("kreis.timetableFreeDayInvalid")); return; }
+    const kind: TimetableFreeDay["kind"] = art === "holidays" ? "holidays" : frei ? "holiday" : "event";
+    if (onFreeDay({ id: day?.id ?? newTimetablePieceId("fd"), kind, name: name.trim(), from: von, to: bisWert })) onDone();
+  };
+  return (
+    <div className="space-y-3">
+      <ChoicePills<"holidays" | "event">
+        options={[
+          { value: "holidays", label: t("kreis.timetableFreeKindHolidays") },
+          { value: "event", label: t("kreis.timetableFreeKindEvent") },
+        ]}
+        value={art}
+        onChange={(v) => { setArt(v); setFehler(null); }}
+        ariaLabel={t("kreis.timetableFreeDayKind")}
+        className="w-full *:flex-1"
+      />
+      <TextField
+        value={name}
+        onChange={(v) => { setName(v); setFehler(null); }}
+        maxLength={80}
+        label={t("kreis.timetableFreeDayName")}
+        placeholder={art === "holidays" ? t("kreis.timetableFreeDayNamePlaceholder") : t("kreis.timetableEventNamePlaceholder")}
+        autoFocus={!day}
+      />
+      <div className="flex gap-2">
+        <TextField form="date" value={von} onChange={(v) => { setVon(v); setFehler(null); }} label={t("kreis.timetableFreeFrom")} className="flex-1 min-w-0" />
+        <TextField form="date" value={bis} onChange={(v) => { setBis(v); setFehler(null); }} label={t("kreis.timetableFreeTo")} className="flex-1 min-w-0" />
+      </div>
+      {art === "event" && (
+        <SettingRow
+          title={t("kreis.timetableEventFree")}
+          description={t("kreis.timetableEventFreeHint")}
+          checked={frei}
+          onChange={setFrei}
+        />
+      )}
+      <Button variant="secondary" block onClick={schreiben} aria-describedby={fehlerId} disabled={!name.trim() || !von}>
+        {day ? t("common.save") : t("kreis.timetableFreeDayEnter")}
+      </Button>
+      <InlineError id={fehlerId}>{fehler}</InlineError>
+      {day && (
+        <Button variant="ghost" block className="text-danger" onClick={() => { if (onFreeDay({ id: day.id, removed: true })) onDone(); }}>
+          <Trash2 size={14} aria-hidden="true" /> {t("kreis.timetableRemove")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Ferien und Termine (4234, 5184): Feiertage von selbst (Bundesland, auf dem
+ * Gerät gerechnet — kein Server), jeder einzeln „Frei" / „Doch Schule"; eigene
+ * Ferien und Termine, ein Tipp öffnet sie zum Ändern.
  */
 function FreieTageKarte({ plan, today, onState, onSchool, onFreeDay }: {
   plan: TimetablePlan;
   today: string;
   onState: (state: string) => void;
   onSchool: (date: string, school: boolean) => void;
-  onFreeDay: (day: Omit<TimetableFreeDay, "updatedAt" | "removed"> | { id: string; removed: true }) => boolean;
+  onFreeDay: FreiTagSchreiben;
 }) {
   const { t } = useTranslation();
   const [offen, setOffen] = useState<string | null>(null);
   const [form, setForm] = useState(false);
-  const [art, setArt] = useState<"holidays" | "holiday">("holidays");
-  const [name, setName] = useState("");
-  const [von, setVon] = useState("");
-  const [bis, setBis] = useState("");
-  const [fehler, setFehler] = useState<string | null>(null);
-  const fehlerId = useId();
   const state = plan.holidayState ?? "";
   const bisJahr = addDays(today, 365);
   const zeilen: FreiZeile[] = useMemo(() => {
@@ -563,14 +637,6 @@ function FreieTageKarte({ plan, today, onState, onSchool, onFreeDay }: {
     const start = (z: FreiZeile) => (z.art === "feiertag" ? z.date : z.day.from);
     return out.sort((a, b) => start(a).localeCompare(start(b)));
   }, [plan, state, today, bisJahr]);
-
-  const eintragen = () => {
-    const bisWert = art === "holiday" ? von : bis || von;
-    if (!name.trim() || !von || bisWert < von) { setFehler(t("kreis.timetableFreeDayInvalid")); return; }
-    if (onFreeDay({ id: newTimetablePieceId("fd"), kind: art, name: name.trim(), from: von, to: bisWert })) {
-      setForm(false); setName(""); setVon(""); setBis(""); setFehler(null);
-    }
-  };
 
   return (
     <div className="p-3 space-y-3">
@@ -590,7 +656,7 @@ function FreieTageKarte({ plan, today, onState, onSchool, onFreeDay }: {
             const key = z.art === "feiertag" ? `ph-${z.date}` : z.day.id;
             const auf = offen === key;
             const titel = z.art === "feiertag" ? t(`kreis.holiday${z.key}`) : z.day.name;
-            const art2 = z.art === "feiertag" ? t("kreis.timetableFreeKindPublic") : z.day.kind === "holidays" ? t("kreis.timetableFreeKindHolidays") : t("kreis.timetableFreeKindOwn");
+            const art2 = z.art === "feiertag" ? t("kreis.timetableFreeKindPublic") : eintragArt(t, z.day);
             const wann = z.art === "feiertag" ? datum(z.date) : spanne(z.day.from, z.day.to);
             const durch = z.art === "feiertag" && z.school;
             return (
@@ -622,9 +688,7 @@ function FreieTageKarte({ plan, today, onState, onSchool, onFreeDay }: {
                         className="w-full *:flex-1"
                       />
                     ) : (
-                      <Button variant="ghost" block className="text-danger" onClick={() => { if (onFreeDay({ id: z.day.id, removed: true })) setOffen(null); }}>
-                        <Trash2 size={14} aria-hidden="true" /> {t("kreis.timetableRemove")}
-                      </Button>
+                      <EintragForm key={`${z.day.id}-${z.day.updatedAt}`} day={z.day} onFreeDay={onFreeDay} onDone={() => setOffen(null)} />
                     )}
                   </div>
                 )}
@@ -634,28 +698,8 @@ function FreieTageKarte({ plan, today, onState, onSchool, onFreeDay }: {
         </ul>
       )}
       {form ? (
-        <div className="rounded-xl border border-line bg-surface-2 p-3 space-y-3">
-          <ChoicePills<"holidays" | "holiday">
-            options={[
-              { value: "holidays", label: t("kreis.timetableFreeKindHolidays") },
-              { value: "holiday", label: t("kreis.timetableFreeKindPublic") },
-            ]}
-            value={art}
-            onChange={setArt}
-            ariaLabel={t("kreis.timetableFreeDayAdd")}
-            className="w-full *:flex-1"
-          />
-          <TextField value={name} onChange={(v) => { setName(v); setFehler(null); }} maxLength={80} label={t("kreis.timetableFreeDayName")} placeholder={t("kreis.timetableFreeDayNamePlaceholder")} autoFocus />
-          <div className="flex gap-2">
-            <TextField form="date" value={von} onChange={(v) => { setVon(v); setFehler(null); }} label={t("kreis.timetableFreeFrom")} className="flex-1 min-w-0" />
-            {art === "holidays" && (
-              <TextField form="date" value={bis} onChange={(v) => { setBis(v); setFehler(null); }} label={t("kreis.timetableFreeTo")} className="flex-1 min-w-0" />
-            )}
-          </div>
-          <Button variant="secondary" block onClick={eintragen} aria-describedby={fehlerId} disabled={!name.trim() || !von}>
-            {t("kreis.timetableFreeDayEnter")}
-          </Button>
-          <InlineError id={fehlerId}>{fehler}</InlineError>
+        <div className="rounded-xl border border-line bg-surface-2 p-3">
+          <EintragForm day={null} onFreeDay={onFreeDay} onDone={() => setForm(false)} />
         </div>
       ) : (
         <Button variant="ghost" size="sm" onClick={() => setForm(true)} className="text-accent">

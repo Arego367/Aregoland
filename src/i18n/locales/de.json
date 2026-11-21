@@ -1033,7 +1033,7 @@
     "timetableWeekAuto": "Danach wechselt der Plan jeden Montag von selbst.",
     "timetableCardPlan": "Plan",
     "timetableCardSubjects": "Fächer",
-    "timetableCardFreeDays": "Freie Tage",
+    "timetableCardFreeDays": "Ferien und Termine",
     "timetableFirstStart": "Erste Stunde beginnt um",
     "timetableLessonLength": "Länge einer Stunde",
     "timetableLessonLengthAria": "Länge einer Stunde in Minuten",
@@ -1062,13 +1062,19 @@
     "timetableLinksHint": "Links zu einem Fach stehen beim Fach.",
     "timetableHolidaysAuto": "Feiertage von selbst",
     "timetableHolidaysOff": "Keine",
-    "timetableFreeDaysHint": "An diesen Tagen zeigt der Plan keine Stunden. Tipp auf einen Tag, um ihn zu ändern.",
+    "timetableFreeDaysHint": "An freien Tagen zeigt der Plan keine Stunden. Tipp auf einen Eintrag, um ihn zu ändern.",
     "timetableFreeKindPublic": "Feiertag",
     "timetableFreeKindHolidays": "Ferien",
-    "timetableFreeKindOwn": "Eigener Tag",
+    "timetableFreeKindEvent": "Termin",
+    "timetableFreeKindEventFree": "Termin · schulfrei",
+    "timetableFreeDayKind": "Art",
+    "timetableEventNamePlaceholder": "z. B. Elternsprechtag",
+    "timetableEventFree": "Ganzer Tag schulfrei",
+    "timetableEventFreeHint": "Dann zeigt der Plan an dem Tag keine Stunden.",
+    "timetableMonthEmpty": "In diesem Monat ist nichts eingetragen.",
     "timetableFree": "Frei",
     "timetableSchoolAnyway": "Doch Schule",
-    "timetableFreeDayAdd": "Freien Tag eintragen",
+    "timetableFreeDayAdd": "Ferien oder Termin eintragen",
     "timetableFreeDayName": "Name",
     "timetableFreeDayNamePlaceholder": "z. B. Osterferien",
     "timetableFreeFrom": "Von",
@@ -10264,6 +10270,17 @@
             "rights": "Nur wer den Plan ändern darf, ändert ihn — ein angehaktes Mitglied schon",
             "ticks": "Abgehakte Sachen bleiben für heute stehen",
             "gone": "Der Testplan und seine Häkchen sind danach wieder weg"
+          }
+        },
+        "timetable-month": {
+          "title": "Ferien und Termine im Stundenplan",
+          "steps": {
+            "kinds": "Ein Termin mit Schule lässt die Stunden stehen, ein schulfreier Termin macht den Tag frei",
+            "month": "Das Monatsblatt zeigt freie Tage und Termine und listet die Einträge des Monats",
+            "edit": "Ein geänderter Eintrag behält seine Kennung, der Schalter aus lässt den Tag nicht frei",
+            "merge": "Ein Termin von einem anderen Mitglied kommt an",
+            "words": "Die Texte von „Ferien und Termine“ sind da",
+            "gone": "Der Testplan ist danach wieder weg"
           }
         },
         "timetable-day": {
