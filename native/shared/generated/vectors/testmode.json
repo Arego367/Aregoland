@@ -26589,6 +26589,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.group-catch-up",
+            "st": "reihe"
+          },
+          {
             "id": "family.group-give-up",
             "st": "reihe"
           },
@@ -27346,6 +27350,10 @@
           },
           {
             "id": "family.group-audience",
+            "st": "reihe"
+          },
+          {
+            "id": "family.group-catch-up",
             "st": "reihe"
           },
           {
@@ -28149,6 +28157,10 @@
           },
           {
             "id": "family.group-audience",
+            "st": "reihe"
+          },
+          {
+            "id": "family.group-catch-up",
             "st": "reihe"
           },
           {
@@ -28918,6 +28930,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.group-catch-up",
+            "st": "reihe"
+          },
+          {
             "id": "family.group-give-up",
             "st": "reihe"
           },
@@ -29662,6 +29678,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.group-catch-up",
+            "st": "reihe"
+          },
+          {
             "id": "family.group-give-up",
             "st": "reihe"
           },
@@ -29828,6 +29848,7 @@
           "family.timetable-day",
           "family.timetable-month",
           "family.group-audience",
+          "family.group-catch-up",
           "family.group-give-up",
           "family.group-round",
           "family.group-create",
@@ -29981,6 +30002,7 @@
           "family.timetable-day",
           "family.timetable-month",
           "family.group-audience",
+          "family.group-catch-up",
           "family.group-give-up",
           "family.group-round",
           "family.group-create",
@@ -30142,6 +30164,7 @@
           "family.timetable-day",
           "family.timetable-month",
           "family.group-audience",
+          "family.group-catch-up",
           "family.group-give-up",
           "family.group-round",
           "family.group-create",
@@ -30311,6 +30334,7 @@
           "family.timetable-day",
           "family.timetable-month",
           "family.group-audience",
+          "family.group-catch-up",
           "family.group-give-up",
           "family.group-round",
           "family.group-create",
@@ -30486,6 +30510,7 @@
           "family.timetable-day",
           "family.timetable-month",
           "family.group-audience",
+          "family.group-catch-up",
           "family.group-give-up",
           "family.group-round",
           "family.group-create",
@@ -33645,6 +33670,21 @@
         "everyone",
         "resend",
         "name"
+      ]
+    },
+    {
+      "category": "family",
+      "id": "family.group-catch-up",
+      "needs": [],
+      "sections": [
+        "11.69"
+      ],
+      "steps": [
+        "whole",
+        "assigned",
+        "gone",
+        "others",
+        "key"
       ]
     },
     {
