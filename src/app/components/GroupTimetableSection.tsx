@@ -31,7 +31,7 @@ import Badge from "@/app/components/Badge";
 import AddEntryButton from "@/app/components/AddEntryButton";
 import { MissingAttachmentNotice } from "@/app/components/MissingMediaNotice";
 import { useAttachmentDataUrl } from "@/app/hooks/use-chat-media";
-import { WochenFarben, fachFarbe, istDoppel, tagName } from "@/app/components/TimetableWeekGrid";
+import { WochenFarben, cellNumbers, fachFarbe, istDoppel, tagName } from "@/app/components/TimetableWeekGrid";
 import {
   PACKED_EVENT,
   VIEW_EVENT,
@@ -154,7 +154,7 @@ function tagesZeilen(plan: TimetablePlan, stunden: TimetableLesson[]): TagZeile[
 }
 
 /** Die Links des Fachs einer Stunde (4234) — unter der Stunde, nicht im Knopf. */
-function FachLinks({ plan, lesson, indent = "ps-[7.5rem]" }: { plan: TimetablePlan; lesson: TimetableLesson; indent?: string }) {
+function FachLinks({ plan, lesson, indent = "ps-[5.5rem]" }: { plan: TimetablePlan; lesson: TimetableLesson; indent?: string }) {
   const fach = subjectOf(plan, lesson.subject);
   const links = fach?.links ?? [];
   if (links.length === 0) return null;
@@ -193,9 +193,11 @@ function StatusMarke({ lesson }: { lesson: TimetableLesson }) {
 }
 
 /**
- * Zeitleiste (4123): Uhrzeit, Farbstreifen des Fachs, Raum darunter. Was gerade
- * dran ist, liegt auf der Akzent-Fläche mit „Jetzt"; Pausen sind eine dünne
- * Zeile „Pause · 20 Min"; eine Doppelstunde sagt es dazu.
+ * Zeitleiste (4123, Zeilen seit 5182): vorn die Nummer der Stunde, dann das
+ * Bild des Fachs in seiner Farbe, daneben der Name und darunter in einer Zeile
+ * Uhrzeit · Raum · Lehrer. Was gerade dran ist, liegt auf der Akzent-Fläche mit
+ * „Jetzt"; Pausen sind eine dünne Zeile „Pause · 20 Min"; eine Doppelstunde
+ * sagt es dazu.
  */
 function Zeitleiste({ plan, stunden, jetzt }: {
   plan: TimetablePlan;
@@ -203,13 +205,15 @@ function Zeitleiste({ plan, stunden, jetzt }: {
   jetzt: number | null;
 }) {
   const { t } = useTranslation();
+  const slots = planSlots(plan);
   return (
     <ul className="mt-1.5 divide-y divide-line">
       {tagesZeilen(plan, stunden).map((z) => {
         if (z.art === "pause") {
           return (
             <li key={z.slot.id} className="flex items-center gap-2.5 py-1">
-              <span className="shrink-0 w-[6.5rem]" aria-hidden="true" />
+              <span className="shrink-0 w-7" aria-hidden="true" />
+              <span className="shrink-0 w-9" aria-hidden="true" />
               <span className="text-[11px] text-fg-muted">{t("kreis.timetableBreakMinutes", { n: laenge(z.slot) })}</span>
             </li>
           );
@@ -217,22 +221,44 @@ function Zeitleiste({ plan, stunden, jetzt }: {
         const { lesson: l, cell } = z;
         const lage = lageVon(cell, jetzt);
         const fach = subjectOf(plan, l.subject);
-        const streifen = fachFarbe(fach?.color, "solid");
+        const bild = fachFarbe(fach?.color, "soft");
+        const nr = cellNumbers(cell, slots);
         const zeit = `${cell.from}–${cell.to}`;
         const aus = l.status === "cancelled";
         const ort = [l.substituteRoom || l.room, l.substituteTeacher || l.teacher].filter(Boolean).join(" · ");
         return (
           <li key={l.id}>
-            <div className={`flex items-stretch gap-2.5 py-1.5 min-h-[44px] rounded-lg px-1 -mx-1 ${lage === "jetzt" ? "bg-accent-soft" : ""}`}>
-              <span className="shrink-0 w-[6.5rem] tabular-nums text-[11px] text-fg-muted pt-0.5">{zeit}</span>
-              <span className={`w-1 rounded-full shrink-0 ${streifen.className}`} style={streifen.style} aria-hidden="true" />
+            <div className={`flex items-center gap-2.5 py-1.5 min-h-[44px] rounded-lg px-1 -mx-1 ${lage === "jetzt" ? "bg-accent-soft" : ""}`}>
+              <span
+                className={`w-7 shrink-0 self-center text-center font-bold tabular-nums ${nr && nr.to > nr.from ? "text-xs leading-tight" : "text-base"} ${lage === "jetzt" ? "text-accent" : "text-fg-muted"}`}
+                aria-hidden="true"
+              >
+                {nr ? (nr.to > nr.from ? `${nr.from}–${nr.to}` : nr.from) : null}
+              </span>
+              <span
+                className={`w-9 h-9 rounded-full flex items-center justify-center text-lg shrink-0 self-center ${bild.className} ${lage === "vorbei" ? "opacity-60" : ""}`}
+                style={bild.style}
+                aria-hidden="true"
+              >
+                {fach?.symbol ?? "📘"}
+              </span>
               <span className="min-w-0 flex-1">
+                {nr && (
+                  <span className="sr-only">
+                    {nr.to > nr.from
+                      ? t("kreis.timetableSlotRange", { from: nr.from, to: nr.to })
+                      : t("kreis.timetableSlotNumber", { nr: nr.from })}
+                  </span>
+                )}
                 <span className={`block text-sm font-medium ${aus ? "text-fg-muted line-through" : lage === "vorbei" ? "text-fg-muted" : "text-fg"}`}>
                   {l.subject}
                   {istDoppel(cell.slot) && !cell.half && <span className="text-[11px] font-normal text-fg-muted"> · {t("kreis.timetableDouble")}</span>}
                   <StatusMarke lesson={l} />
                 </span>
-                {ort && <span className="block text-xs text-fg-muted">{ort}</span>}
+                <span className="block text-xs text-fg-muted tabular-nums">
+                  {zeit}
+                  {ort && ` · ${ort}`}
+                </span>
                 {l.statusNote && <span className="block text-[11px] text-fg-muted">{l.statusNote}</span>}
               </span>
               {lage === "jetzt" && <span className="shrink-0 self-center"><JetztMarke /></span>}

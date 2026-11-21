@@ -93,6 +93,19 @@ export function cellNumber(cell: TimetableDayCell, slots: TimetableSlot[]): numb
   return 0;
 }
 
+/**
+ * The lesson numbers a cell covers, for the number column of the day view
+ * (5182): `{ from: 4, to: 5 }` for a whole double, `from === to` otherwise.
+ * `null` when the row carries a name given by hand (plans from before 4123) —
+ * the same rule as `slotLabel`, so such a row shows no number.
+ */
+export function cellNumbers(cell: TimetableDayCell, slots: TimetableSlot[]): { from: number; to: number } | null {
+  if (cell.slot.label.trim() || cell.slot.isBreak) return null;
+  const von = cellNumber(cell, slots);
+  if (von <= 0) return null;
+  return { from: von, to: !cell.half && istDoppel(cell.slot) ? von + 1 : von };
+}
+
 /** The name of a cell: a split double lesson is two single lessons (4234). */
 export function cellLabel(cell: TimetableDayCell, slots: TimetableSlot[], t: TFunction): string {
   const nr = cell.half ? cellNumber(cell, slots) : 0;

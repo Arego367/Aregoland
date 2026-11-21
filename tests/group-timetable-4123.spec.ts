@@ -55,6 +55,12 @@ test('time line first: now, breaks, double lesson, room — no source pills over
   await expect(host.getByText('· Doppelstunde')).toBeVisible();
   await expect(host.getByText('Raum 112')).toBeVisible();
   await expect(host.getByRole('radio')).toHaveCount(0);
+  // 5182: lesson number first (a double counts two), read out as „1.–2. Stunde";
+  // time and room on one line under the subject.
+  await expect(host.getByText('1–2', { exact: true })).toBeVisible();
+  await expect(host.getByText('1.–2. Stunde', { exact: true })).toHaveCount(1);
+  await expect(host.getByText('3', { exact: true })).toBeVisible();
+  await expect(host.getByText(/^08:00–09:30 · Raum 112/)).toBeVisible();
   await expect(host.getByText('Aus Haus', { exact: true })).toHaveCount(0);
   await expect(host.getByRole('checkbox', { name: 'Turnbeutel' })).toBeVisible();
   // 4316: the pencil in the head; no buttons under the plan.
