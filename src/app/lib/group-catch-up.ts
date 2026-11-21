@@ -47,7 +47,7 @@
  * there (Aras 5117m), as in other messengers.
  *
  * Covered areas: Pinnwand, polls, „Wer bringt was", Essen, timetable (part
- * 5192b), moments (5192c), appointments (5192d). Lists follow in their own part.
+ * 5192b), moments (5192c), appointments (5192d), lists (5192e).
  */
 import { announcePinboardEntry, loadPinboardEntries } from "@/app/lib/pinboard";
 import { announcePoll, loadPolls } from "@/app/lib/poll";
@@ -61,7 +61,10 @@ import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { NO_NAME } from "@/app/lib/shareable-name";
 import { loadCalendarEvents, saveCalendarEvents } from "@/app/lib/calendar-events-store";
 import { broadcastEventUpsert, stampUpdatedAt } from "@/app/lib/calendar-sync";
-import type { CalendarEvent } from "@/app/types";
+import type { CalendarEvent, TaskList } from "@/app/types";
+import { loadTaskLists, setListMembers, updateTaskList } from "@/app/lib/tasks";
+import { ownShareableNameAs } from "@/app/lib/app-helpers";
+import type { TaskListInviteMessage } from "@/app/lib/p2p-manager";
 
 /** The window event `App.tsx` turns into the `catch_up` group event. */
 export const GROUP_CATCH_UP_ASK_EVENT = "aregoland-group-catch-up-ask";
@@ -113,6 +116,7 @@ export interface CatchUpSent {
   timetable: number;
   moments: number;
   events: number;
+  lists: number;
 }
 
 /**
@@ -135,7 +139,7 @@ export function answerGroupCatchUp(groupId: string, askerDeviceId: string, me: s
   for (const l of bring) announceBringList(l, to);
   for (const o of food) announceFoodOffer(o, to);
   for (const t of timetable) announceTimetablePlan(t, to);
-  return { pinboard: pinboard.length, polls: polls.length, bring: bring.length, food: food.length, timetable: timetable.length, moments: answerMoments(groupId, askerDeviceId, me, mine), events: answerEvents(groupId, askerDeviceId, mine) };
+  return { pinboard: pinboard.length, polls: polls.length, bring: bring.length, food: food.length, timetable: timetable.length, moments: answerMoments(groupId, askerDeviceId, me, mine), events: answerEvents(groupId, askerDeviceId, mine), lists: answerLists(groupId, askerDeviceId, me, mine) };
 }
 
 /**
@@ -223,5 +227,47 @@ function answerEvents(groupId: string, askerDeviceId: string, mine: (author: str
     } catch { /* noop */ }
   }
   try { window.dispatchEvent(new CustomEvent("aregoland-calendar-changed")); } catch { /* noop */ }
+  return n;
+}
+
+/**
+ * 5192e: my lists of this group (11.7, `groupId`) that reached every member —
+ * as list members or as viewers („Wer darf die Liste außerdem sehen?",
+ * 4115t). One member reached by neither makes it a list for chosen people,
+ * and it does not go (the same core rule). A list I only received (its owner
+ * is someone else, or I am a viewer of it) or one that was withdrawn (817b)
+ * is not mine to give. The newcomer joins the way the others are in: as a
+ * viewer when the list has viewers, else as a list member (its items follow,
+ * `setListMembers`). Then the list goes as a list invitation (the items ride
+ * along, 1108d) to the asking device only; there it asks first like every
+ * shared list (4.81).
+ */
+function answerLists(groupId: string, askerDeviceId: string, me: string, mine: (author: string) => boolean): number {
+  const members = loadGroupMembers(groupId);
+  const same = (a: string, b: string) => a === b || isSenderAccountProven(a, b) || isSenderAccountProven(b, a);
+  const asker = members.find((m) => same(m.deviceId, askerDeviceId));
+  if (!asker) return 0;
+  const others = members.filter((m) => !mine(m.deviceId) && m !== asker);
+  const reached = (l: TaskList) => [...(l.invitedMembers ?? []).map((m) => m.deviceId), ...(l.viewers ?? [])];
+  const missing = (l: TaskList) => others.filter((o) => !reached(l).some((r) => same(o.deviceId, r))).length;
+  const ofGroup = loadTaskLists().filter((l) => l.groupId === groupId);
+  const items = ofGroup.map((l) => ({ l, audience: missing(l) > 0 ? ["chosen"] : null, deleted: !!l.revoked || !!l.viewer }));
+  const picked = pickCatchUp(items, (i) => i.l.invitedBy ?? me, mine);
+  if (picked.length === 0 || typeof window === "undefined") return 0;
+  let n = 0;
+  for (const { l } of picked) {
+    if (!reached(l).some((r) => same(asker.deviceId, r))) {
+      if ((l.viewers?.length ?? 0) > 0) updateTaskList(l.id, { viewers: [...(l.viewers ?? []), asker.deviceId] });
+      else setListMembers(l.id, [...(l.invitedMembers ?? []), { deviceId: asker.deviceId, name: asker.displayName ?? NO_NAME, role: "editor" }]);
+    }
+    const list = loadTaskLists().find((x) => x.id === l.id);
+    if (!list) continue;
+    const sender = l.invitedBy ?? me;
+    const msg: TaskListInviteMessage = { _t: "task_list_invite", listId: list.id, senderDeviceId: sender, senderName: ownShareableNameAs(sender), list };
+    try {
+      window.dispatchEvent(new CustomEvent("aregoland-send-task-list-invite", { detail: { msg, recipientDeviceIds: [askerDeviceId] } }));
+      n++;
+    } catch { /* noop */ }
+  }
   return n;
 }
