@@ -21,6 +21,12 @@
 //   5. copy its own new files (this one, nest-update.js) and the unit files
 //      from the new bundle into place — the next run is the new updater.
 //
+//   (5138) Between 1 and 4: a waiting version counts only when the delivery's
+//      SIGNED checksum list (`SHA256SUMS` + `SHA256SUMS.minisig`, the release
+//      key's minisign signature) names the manifest's sha256 as
+//      `nest/nest-bundle.tar.gz`. No valid signature → nothing is applied,
+//      never a fallback to the unsigned manifest. See `checkSignedBundle`.
+//
 //   6. (5127) keep /etc/aregoland-nest.env root's: root reads it (this unit,
 //      aregoland-nest-pair), so the service user may only read it, never write.
 //
@@ -29,7 +35,7 @@
 //     lastAttemptAt, lastUpdateAt, lastFailedAt, lastError }
 // `state`: idle | updating | failed. The Nest shows it in the app.
 
-import { createHash } from 'crypto';
+import { createHash, createPublicKey, verify as cryptoVerify } from 'crypto';
 import { chmodSync, chownSync, createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, copyFileSync, renameSync } from 'fs';
 import { dirname, join } from 'path';
 import { tmpdir } from 'os';
@@ -42,6 +48,34 @@ import {
 
 export const DEFAULT_MANIFEST_URL = 'https://aregoland.eu/nest/nest-version.json';
 export const DEFAULT_BUNDLE_URL = 'https://aregoland.eu/nest/nest-bundle.tar.gz';
+/**
+ * 5138: the delivery's signed checksum list. The same release (the same
+ * folder on the app server) as aregoland.eu/nest/, but aregoland.eu serves
+ * only /nest/ and the house pages — the list stands on app.aregoland.eu.
+ */
+export const DEFAULT_SUMS_URL = 'https://app.aregoland.eu/SHA256SUMS';
+/**
+ * The signature files beside the list, tried in this order. The second exists
+ * only while a key change is under way (card 10.60, „Key rotation"): the build
+ * then signs the list with the new key as `SHA256SUMS.minisig` and once more
+ * with the old one as `SHA256SUMS.old.minisig`, so a Nest still trusting only
+ * the old key finds a signature it can check. Missing → skipped.
+ */
+export const SIGNATURE_SUFFIXES = ['.minisig', '.old.minisig'];
+/**
+ * 5138: the public keys a Nest trusts, as minisign's second key line (base64
+ * of "Ed" + key id + Ed25519 key). Today the release key 4F3FA8E7A6208924 —
+ * the same key as desktop/src-tauri/tauri.conf.json plugins.updater.pubkey,
+ * the one that signs SHA256SUMS on the build server. A new key comes ONLY as
+ * an extra line here in a bundle whose list the old key signed (card 10.60).
+ * install.sh carries the same lines (`NEST_TRUSTED_KEYS`); the publish script
+ * refuses a bundle where they differ.
+ */
+export const TRUSTED_KEYS = [
+  'RWQkiSCm56g/T3V/6E96pDWJKCZeCcoBE08kR/QEQ+r86J51LFpcFZ4p',
+];
+/** The list entry that must carry the manifest's sha256. */
+export const BUNDLE_LIST_PATH = 'nest/nest-bundle.tar.gz';
 /** The Nest's service user (install.sh) — npm runs as it, it may read the env file. */
 export const NEST_USER = 'aregoland-nest';
 export const ENV_FILE = '/etc/aregoland-nest.env';
@@ -78,14 +112,103 @@ function readInstalled(appDir) {
   return { sha, version };
 }
 
+// ── Signed list (5138) ────────────────────────────────────────────────────────
+//
+// minisign, our own small reader (Node's Ed25519 and BLAKE2b-512, no package):
+//   key       = base64("Ed" | key id 8 | Ed25519 public key 32)
+//   signature = 4 lines: untrusted comment, base64("ED"|"Ed" | key id 8 | sig 64),
+//               "trusted comment: …", base64(global sig 64)
+//   "ED": sig over BLAKE2b-512(file) (what `cargo tauri signer` writes), "Ed":
+//   sig over the file itself (legacy). The global sig covers sig | trusted
+//   comment, so the signing time `timestamp:<s>` in it is signed too.
+
+/** The key id as minisign prints it (little-endian, upper case: 4F3FA8E7A6208924). */
+const keyIdOf = (b8) => Buffer.from(b8).reverse().toString('hex').toUpperCase();
+
+function keyObject(raw32) {
+  return createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: Buffer.from(raw32).toString('base64url') }, format: 'jwk' });
+}
+
+/** A key line → { id, key } or null. */
+export function parseMinisignKey(line) {
+  let b;
+  try { b = Buffer.from(String(line).trim(), 'base64'); } catch { return null; }
+  if (b.length !== 42 || b[0] !== 0x45 || b[1] !== 0x64) return null; // "Ed"
+  return { id: keyIdOf(b.subarray(2, 10)), key: keyObject(b.subarray(10, 42)) };
+}
+
+/**
+ * Check a minisign signature over `message` with any of `keyLines`.
+ * → { ok: true, keyId, signedAt (unix seconds or null) } | { ok: false, error }
+ */
+export function verifyMinisign(message, sigText, keyLines) {
+  const lines = String(sigText ?? '').replace(/\r/g, '').split('\n');
+  if (lines.length < 4 || !lines[2].startsWith('trusted comment: ')) return { ok: false, error: 'signature unreadable' };
+  const sig = Buffer.from(lines[1].trim(), 'base64');
+  const globalSig = Buffer.from(lines[3].trim(), 'base64');
+  if (sig.length !== 74 || globalSig.length !== 64) return { ok: false, error: 'signature unreadable' };
+  const alg = sig.subarray(0, 2).toString('latin1');
+  if (alg !== 'ED' && alg !== 'Ed') return { ok: false, error: `signature algorithm ${alg}` };
+  const keyId = keyIdOf(sig.subarray(2, 10));
+  const key = keyLines.map(parseMinisignKey).find((k) => k && k.id === keyId);
+  if (!key) return { ok: false, error: `signed by an untrusted key ${keyId}` };
+  const signed = alg === 'ED' ? createHash('blake2b512').update(message).digest() : Buffer.from(message);
+  if (!cryptoVerify(null, signed, key.key, sig.subarray(10))) return { ok: false, error: 'signature does not match the list' };
+  const trusted = lines[2].slice('trusted comment: '.length);
+  if (!cryptoVerify(null, Buffer.concat([sig.subarray(10), Buffer.from(trusted, 'utf8')]), key.key, globalSig)) {
+    return { ok: false, error: 'trusted comment not signed' };
+  }
+  const ts = trusted.split('\t').map((p) => p.trim()).find((p) => p.startsWith('timestamp:'));
+  const signedAt = ts && /^\d+$/.test(ts.slice(10)) ? Number(ts.slice(10)) : null;
+  return { ok: true, keyId, signedAt };
+}
+
+/** `sha256sum` lines → Map(path → sha256). */
+export function parseSums(text) {
+  const out = new Map();
+  for (const line of String(text ?? '').split('\n')) {
+    const m = /^([0-9a-f]{64}) [ *](.+)$/.exec(line.replace(/\r$/, ''));
+    if (m && !out.has(m[2])) out.set(m[2], m[1]);
+  }
+  return out;
+}
+
+/**
+ * Is `sha` the signed `nest/nest-bundle.tar.gz` of the delivery? Reads the
+ * list and its signature files; `notBefore` (unix seconds) refuses a list
+ * signed earlier than the one the installed bundle came with (an old, validly
+ * signed bundle served again).
+ * → { ok: true, signedAt, keyId } | { ok: false, error }
+ */
+export async function checkSignedBundle({ sha, sumsUrl, fetchText, keys = TRUSTED_KEYS, notBefore = null }) {
+  let list;
+  try { list = await fetchText(sumsUrl); } catch (err) { return { ok: false, error: `list: ${err?.message ?? err}` }; }
+  let last = 'no signature';
+  let good = null;
+  for (const suffix of SIGNATURE_SUFFIXES) {
+    let sig;
+    try { sig = await fetchText(sumsUrl + suffix); } catch { continue; }
+    const v = verifyMinisign(Buffer.from(list, 'utf8'), sig, keys);
+    if (v.ok) { good = v; break; }
+    last = v.error;
+  }
+  if (!good) return { ok: false, error: `signature: ${last}` };
+  if (notBefore != null && good.signedAt != null && good.signedAt < notBefore) {
+    return { ok: false, error: `signature: list signed ${good.signedAt}, older than the installed one (${notBefore})` };
+  }
+  const listed = parseSums(list).get(BUNDLE_LIST_PATH);
+  if (listed !== sha) return { ok: false, error: `signature: the bundle ${sha.slice(0, 12)}… is not the signed ${BUNDLE_LIST_PATH}` };
+  return { ok: true, signedAt: good.signedAt, keyId: good.keyId };
+}
+
 /**
  * One updater run. Every outside effect comes in through `deps`, so the smoke
  * drives the whole run without a network, a root shell or systemd.
  */
 export async function runUpdater({
   dataDir, appDir, statusDir = DEFAULT_UPDATE_STATUS_DIR, libDir = null, unitDir = '/etc/systemd/system',
-  manifestUrl = DEFAULT_MANIFEST_URL, bundleUrl = DEFAULT_BUNDLE_URL,
-  fetchJson, download, unpack, npmInstall, service, secureEnv = () => {}, now = () => new Date(), log = () => {},
+  manifestUrl = DEFAULT_MANIFEST_URL, bundleUrl = DEFAULT_BUNDLE_URL, sumsUrl = DEFAULT_SUMS_URL,
+  keys = TRUSTED_KEYS, fetchJson, fetchText, download, unpack, npmInstall, service, secureEnv = () => {}, now = () => new Date(), log = () => {},
 }) {
   // 5127: before anything else, also on a run that brings nothing.
   try { secureEnv(); } catch (err) { log(`[nest-update] env file: ${err?.message ?? err}`); }
@@ -116,6 +239,20 @@ export async function runUpdater({
   }
   const waiting = sha !== installed.sha;
   const requested = updateRequested(dataDir);
+  // 5138: a waiting version is real only when the signed list names it. A
+  // refusal is not a failed update (no 6-h pause, the next run looks again —
+  // a release switching between the two reads heals itself), but the owner
+  // sees it: state failed with the reason, nothing offered.
+  let signed = null;
+  if (waiting) {
+    signed = await checkSignedBundle({ sha, sumsUrl, fetchText, keys, notBefore: prev.signedAt ?? null });
+    if (!signed.ok) {
+      if (requested) clearUpdateRequest(dataDir);
+      writeStatusFile(statusDir, { ...base, available: null, availableSha: null, state: 'failed', lastError: signed.error.slice(0, 300) });
+      log(`[nest-update] Abgelehnt: ${signed.error}`);
+      return { applied: false, reason: 'unsigned', error: signed.error };
+    }
+  }
   const status = { ...base, available: waiting ? (version ?? sha.slice(0, 7)) : null, availableSha: waiting ? sha : null };
 
   const go = shouldUpdate({
@@ -196,6 +333,7 @@ export async function runUpdater({
   const after = readInstalled(appDir);
   writeStatusFile(statusDir, {
     ...status, installedVersion: after.version, installedSha: sha, available: null, availableSha: null,
+    signedAt: signed?.signedAt ?? prev.signedAt ?? null,
     state: 'idle', lastAttemptAt: at(), lastUpdateAt: at(), lastError: null,
   });
   log(`[nest-update] Version ${after.version ?? sha.slice(0, 7)} läuft.`);
@@ -212,6 +350,11 @@ function realDeps(log) {
       const r = await fetch(url, { signal: AbortSignal.timeout(30_000), cache: 'no-store' });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       return r.json();
+    },
+    fetchText: async (url) => {
+      const r = await fetch(url, { signal: AbortSignal.timeout(30_000), cache: 'no-store' });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.text();
     },
     download: (url, to) => { execFileSync('curl', ['-fsSL', '--max-time', '600', url, '-o', to]); },
     unpack: (tar, to) => {
@@ -270,6 +413,9 @@ if (isMain) {
     // Only for a test Nest that is fed from its own server; never set by the installer.
     manifestUrl: process.env.NEST_UPDATE_MANIFEST_URL || DEFAULT_MANIFEST_URL,
     bundleUrl: process.env.NEST_UPDATE_BUNDLE_URL || DEFAULT_BUNDLE_URL,
+    // The list may come from a test server as well; the KEYS never come from
+    // outside this file — a test server must serve a list the release key signed.
+    sumsUrl: process.env.NEST_UPDATE_SUMS_URL || DEFAULT_SUMS_URL,
     ...realDeps(log),
   }).then((r) => { process.exit(r.reason === 'failed' ? 1 : 0); })
     .catch((err) => { console.error(`[nest-update] ${err?.stack ?? err}`); process.exit(1); });

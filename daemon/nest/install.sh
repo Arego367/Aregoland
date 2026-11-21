@@ -31,8 +31,10 @@
 #   sudo aregoland-nest-pair                                  (Terminal)
 #   sudo aregoland-nest-pair --code-a-file /run/nest-code-a   (ohne Terminal)
 #
-# Das Bundle wird vor dem Entpacken gegen nest-bundle.tar.gz.sha256 (liegt daneben,
-# scripts/publish-nest-installer.sh) geprüft; passt es nicht, bricht der Installer ab.
+# Das Bundle wird vor dem Entpacken gegen die SIGNIERTE Prüfsummen-Liste der
+# Auslieferung geprüft (5138: SHA256SUMS + SHA256SUMS.minisig, der Release-
+# Schlüssel unten in NEST_TRUSTED_KEYS); ohne gültige Signatur oder mit einem
+# Bundle, das nicht in der Liste steht, bricht der Installer ab — nichts installiert.
 #
 # Eigenbau: reine Shell + systemd + Node — kein Fremd-Installer. Node ist die
 # Laufzeit-Plattform (keine Wahl-Abhängigkeit); die zwei Laufzeit-Bibliotheken
@@ -45,8 +47,13 @@ set -euo pipefail
 SERVER_URL="https://app.aregoland.eu"
 WS_URL="wss://app.aregoland.eu/ws-signal"
 BUNDLE_URL="https://aregoland.eu/nest/nest-bundle.tar.gz"
-# SHA-256 des Bundles, vom Deploy daneben gelegt (scripts/publish-nest-installer.sh).
-BUNDLE_SHA_URL="$BUNDLE_URL.sha256"
+# 5138: the delivery's signed checksum list — the same release as /nest/, served
+# on app.aregoland.eu (aregoland.eu serves only /nest/ and the house pages).
+SUMS_URL="https://app.aregoland.eu/SHA256SUMS"
+# The public keys this installer trusts (minisign key line, one per line) —
+# exactly TRUSTED_KEYS in nest/nest-updater.js; publish-nest-installer.sh
+# refuses a bundle where the two differ. Card 10.60 „Key rotation".
+NEST_TRUSTED_KEYS="RWQkiSCm56g/T3V/6E96pDWJKCZeCcoBE08kR/QEQ+r86J51LFpcFZ4p"
 NEST_USER="aregoland-nest"
 APPDIR="/opt/aregoland-nest"
 DATADIR="/var/lib/aregoland-nest"
@@ -133,26 +140,69 @@ TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 TMP_TAR="$TMP_DIR/nest-bundle.tar.gz"
 curl -fsSL "$BUNDLE_URL" -o "$TMP_TAR" || { say "Download fehlgeschlagen — $BUNDLE_URL nicht erreichbar."; exit 1; }
-curl -fsSL "$BUNDLE_SHA_URL" -o "$TMP_DIR/nest-bundle.tar.gz.sha256" \
-  || { say "Prüfsumme nicht ladbar — $BUNDLE_SHA_URL nicht erreichbar. Abbruch, nichts installiert."; exit 1; }
+curl -fsSL "$SUMS_URL" -o "$TMP_DIR/SHA256SUMS" \
+  || { say "Prüfsummen-Liste nicht ladbar — $SUMS_URL nicht erreichbar. Abbruch, nichts installiert."; exit 1; }
+# The signature files in the updater's order (SIGNATURE_SUFFIXES); the second
+# exists only during a key change — missing is fine.
+SIGS=()
+for suffix in .minisig .old.minisig; do
+  if curl -fsSL "$SUMS_URL$suffix" -o "$TMP_DIR/SHA256SUMS$suffix" 2>/dev/null; then SIGS+=("$TMP_DIR/SHA256SUMS$suffix"); fi
+done
 
-# Bundle gegen die veröffentlichte SHA-256 prüfen, BEVOR irgendetwas als root
-# entpackt wird. Weicht sie ab (abgerissener Download, veralteter Cache, falsches
-# Bundle), wird abgebrochen — der laufende Dienst bleibt unangetastet.
-EXPECTED_SHA=""
-read -r EXPECTED_SHA _ < "$TMP_DIR/nest-bundle.tar.gz.sha256" || true
-if [[ ! "$EXPECTED_SHA" =~ ^[0-9a-f]{64}$ ]]; then
-  say "Prüfsumme unter $BUNDLE_SHA_URL ist unlesbar. Abbruch, nichts installiert."; exit 1
-fi
-if ! ( cd "$TMP_DIR" && echo "$EXPECTED_SHA  nest-bundle.tar.gz" | sha256sum -c --status - ); then
-  say "Das geladene Bundle passt NICHT zur veröffentlichten Prüfsumme — Abbruch, nichts installiert."
-  say "  erwartet: $EXPECTED_SHA"
-  read -r GOT_SHA _ < <(sha256sum "$TMP_TAR") || true
-  say "  geladen:  ${GOT_SHA:-?}"
+# 5138: the bundle against the SIGNED list, BEFORE anything is unpacked as root.
+# Our own small minisign check (Node's Ed25519 + BLAKE2b-512) — the same rule as
+# verifyMinisign in nest/nest-updater.js: the list must carry a valid signature
+# of a key in NEST_TRUSTED_KEYS, and its line `nest/nest-bundle.tar.gz` must be
+# the SHA-256 of the downloaded bundle. Prints "<sha256> <signing time>".
+NEST_SIGNED_CHECK_JS='
+const { createHash, createPublicKey, verify } = require("crypto");
+const fs = require("fs");
+const [listPath, tarPath, ...sigPaths] = process.argv.slice(1);
+const keyId = (b) => Buffer.from(b).reverse().toString("hex").toUpperCase();
+const keys = (process.env.NEST_TRUSTED_KEYS || "").split(/\s+/).filter(Boolean).map((l) => {
+  const b = Buffer.from(l, "base64");
+  if (b.length !== 42 || b.toString("latin1", 0, 2) !== "Ed") return null;
+  return { id: keyId(b.subarray(2, 10)), key: createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: b.subarray(10).toString("base64url") }, format: "jwk" }) };
+}).filter(Boolean);
+const list = fs.readFileSync(listPath);
+let why = "keine Signatur gefunden", signedAt = "";
+const good = sigPaths.some((p) => {
+  const lines = fs.readFileSync(p, "utf8").replace(/\r/g, "").split("\n");
+  if (lines.length < 4 || !lines[2].startsWith("trusted comment: ")) { why = "Signatur unlesbar"; return false; }
+  const sig = Buffer.from(lines[1].trim(), "base64"), glob = Buffer.from(lines[3].trim(), "base64");
+  if (sig.length !== 74 || glob.length !== 64) { why = "Signatur unlesbar"; return false; }
+  const alg = sig.toString("latin1", 0, 2);
+  const k = keys.find((x) => x.id === keyId(sig.subarray(2, 10)));
+  if (!k || (alg !== "ED" && alg !== "Ed")) { why = "mit einem unbekannten Schlüssel signiert"; return false; }
+  const msg = alg === "ED" ? createHash("blake2b512").update(list).digest() : list;
+  const tc = lines[2].slice(17);
+  if (!verify(null, msg, k.key, sig.subarray(10)) || !verify(null, Buffer.concat([sig.subarray(10), Buffer.from(tc, "utf8")]), k.key, glob)) {
+    why = "Signatur passt nicht zur Liste"; return false;
+  }
+  const ts = tc.split("\t").map((s) => s.trim()).find((s) => /^timestamp:\d+$/.test(s));
+  signedAt = ts ? ts.slice(10) : "";
+  return true;
+});
+if (!good) { console.error(why); process.exit(2); }
+const line = list.toString("utf8").split("\n").map((l) => /^([0-9a-f]{64}) [ *](.+)$/.exec(l)).find((m) => m && m[2] === "nest/nest-bundle.tar.gz");
+if (!line) { console.error("das Bundle steht nicht in der Liste"); process.exit(3); }
+const got = createHash("sha256").update(fs.readFileSync(tarPath)).digest("hex");
+if (got !== line[1]) { console.error("erwartet " + line[1] + ", geladen " + got); process.exit(4); }
+console.log(got + " " + signedAt);
+'
+CHECK_OUT=""
+if ! CHECK_OUT="$(NEST_TRUSTED_KEYS="$NEST_TRUSTED_KEYS" node -e "$NEST_SIGNED_CHECK_JS" "$TMP_DIR/SHA256SUMS" "$TMP_TAR" ${SIGS[@]+"${SIGS[@]}"} 2>"$TMP_DIR/check.err")"; then
+  say "Das geladene Bundle ist NICHT von Aregoland signiert — Abbruch, nichts installiert."
+  say "  Grund: $(cat "$TMP_DIR/check.err" 2>/dev/null | head -c 300)"
   say "  Später erneut versuchen; bleibt es so, bitte melden."
   exit 1
 fi
-say "Bundle geprüft (SHA-256 $EXPECTED_SHA)."
+read -r EXPECTED_SHA SIGNED_AT <<<"$CHECK_OUT"
+if [[ ! "$EXPECTED_SHA" =~ ^[0-9a-f]{64}$ ]]; then
+  say "Die Prüfung des Bundles gab keine Prüfsumme zurück. Abbruch, nichts installiert."; exit 1
+fi
+[[ "${SIGNED_AT:-}" =~ ^[0-9]+$ ]] || SIGNED_AT=""
+say "Bundle geprüft: signiert, SHA-256 $EXPECTED_SHA."
 
 # Laufenden Dienst vorm Überschreiben stoppen (sauberes Re-Install/Update).
 systemctl stop "$SERVICE_NAME" 2>/dev/null || true
@@ -270,7 +320,9 @@ for unit in aregoland-nest-update.service aregoland-nest-update.timer aregoland-
 done
 # Ein erster Stand, damit die App sofort weiß: dieses Nest kann sich selbst aktualisieren.
 if [[ ! -f "$UPDATE_STATUS_DIR/status.json" ]]; then
-  printf '{"state":"idle","installedSha":"%s"}\n' "$EXPECTED_SHA" > "$UPDATE_STATUS_DIR/status.json"
+  # 5138: signedAt = the signing time of the list this bundle came with — the
+  # updater refuses a list signed earlier (an old bundle served again).
+  printf '{"state":"idle","installedSha":"%s","signedAt":%s}\n' "$EXPECTED_SHA" "${SIGNED_AT:-null}" > "$UPDATE_STATUS_DIR/status.json"
 fi
 chmod 644 "$UPDATE_STATUS_DIR/status.json"
 systemctl daemon-reload

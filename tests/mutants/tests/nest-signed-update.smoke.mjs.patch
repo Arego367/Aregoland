@@ -1,0 +1,11 @@
+--- a/daemon/nest/nest-updater.js
++++ b/daemon/nest/nest-updater.js
+@@ -244,7 +244,7 @@
+   // a release switching between the two reads heals itself), but the owner
+   // sees it: state failed with the reason, nothing offered.
+   let signed = null;
+-  if (waiting) {
++  if (false && waiting) {
+     signed = await checkSignedBundle({ sha, sumsUrl, fetchText, keys, notBefore: prev.signedAt ?? null });
+     if (!signed.ok) {
+       if (requested) clearUpdateRequest(dataDir);

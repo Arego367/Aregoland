@@ -41,8 +41,10 @@ Der Installer
 
 - bringt Node mit (falls nötig) und lädt das **fertige Nest-Programm** als
   öffentliches Bundle (kein Quellcode-Klonen, kein Forgejo-Login) und prüft es
-  vor dem Entpacken gegen die daneben veröffentlichte SHA-256
-  (`nest-bundle.tar.gz.sha256`) — passt sie nicht, bricht er ab,
+  vor dem Entpacken gegen die **signierte** Prüfsummen-Liste der Auslieferung
+  (`app.aregoland.eu/SHA256SUMS` + `.minisig`, Release-Schlüssel 4F3FA8E7A6208924,
+  5138) — ohne gültige Signatur oder wenn das Bundle nicht in der Liste steht,
+  bricht er ab; der Updater prüft jede spätere Fassung genauso,
 - holt die eine Laufzeit-Bibliothek (`better-sqlite3`) — WebSocket bringt Node
   seit Fassung 22 selbst mit (991c),
 - richtet den `systemd`-Dienst ein,

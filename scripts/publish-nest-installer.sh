@@ -115,6 +115,22 @@ if [[ -n "$FEHLEND" ]]; then
 fi
 echo "✓ Bundle vollständig: jeder relative Import ist enthalten."
 
+# 5138: installer and updater trust the same keys. The installer checks the
+# first bundle, the updater every later one — a key only one of them knows
+# would let a fresh install and a running Nest disagree on what is ours.
+# (The path goes through the environment: as argv[1] the updater would take
+# itself for the program and start a run.)
+UPDATER_KEYS="$(NEST_UPDATER_FILE="$BUNDLE_ROOT/nest/nest-updater.js" node --input-type=module -e 'const m = await import(process.env.NEST_UPDATER_FILE); console.log(m.TRUSTED_KEYS.join(" "))')"
+INSTALLER_KEYS="$(sed -nE 's/^NEST_TRUSTED_KEYS="([^"]*)"$/\1/p' "$NEST/install.sh" | head -1)"
+if [[ -z "$UPDATER_KEYS" || "$(tr -s ' ' '\n' <<<"$UPDATER_KEYS" | sort)" != "$(tr -s ' ' '\n' <<<"$INSTALLER_KEYS" | sort)" ]]; then
+  echo "FEHLER: install.sh (NEST_TRUSTED_KEYS) und nest-updater.js (TRUSTED_KEYS) vertrauen nicht denselben Schlüsseln." >&2
+  echo "  install.sh:      ${INSTALLER_KEYS:-—}" >&2
+  echo "  nest-updater.js: ${UPDATER_KEYS:-—}" >&2
+  echo "Nichts bereitgestellt." >&2
+  exit 1
+fi
+echo "✓ Installer und Updater vertrauen denselben Schlüsseln."
+
 # Bundle manifest and its lockfile (5127): the Nest's runtime libraries
 # (better-sqlite3, werift with its helper packages — 4220ax) pinned to exact
 # versions with npm's integrity hashes. The updater and the installer run

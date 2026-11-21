@@ -39,6 +39,7 @@ import { createNestStorage } from '../daemon/nest/nest-storage.js';
 import { startByteServer, readNestVersion } from '../daemon/nest/byte-server.js';
 import { deriveNestByteMaterial } from '../daemon/nest/nest-byte-crypto.js';
 import { smokePort } from '../signaling-server/test-port.mjs';
+import { sumsList, testSigner } from './nest-minisign.helpers.mjs';
 
 let failed = 0;
 async function check(name, fn) {
@@ -89,6 +90,11 @@ await check('1 shouldUpdate: every mode', () => {
 const BUNDLE = Buffer.from('the new nest bundle');
 const BUNDLE_SHA = createHash('sha256').update(BUNDLE).digest('hex');
 const OLD_SHA = 'a'.repeat(64);
+// 5138: the rig's delivery signs its list with a throwaway key (the signature
+// rules themselves: tests/nest-signed-update.smoke.mjs).
+const SIGNER = testSigner();
+const LIST = sumsList(BUNDLE_SHA);
+const SERVED = { L: LIST, 'L.minisig': SIGNER.sign(LIST) };
 
 function rig({ policy = { mode: 'sofort' }, comesUp = true, bundle = BUNDLE, manifestSha = BUNDLE_SHA, request = false } = {}) {
   const root = temp('nest-update-');
@@ -106,7 +112,8 @@ function rig({ policy = { mode: 'sofort' }, comesUp = true, bundle = BUNDLE, man
   if (request) writeUpdateRequest(dataDir);
   const calls = [];
   const deps = {
-    dataDir, appDir, statusDir, libDir, unitDir,
+    dataDir, appDir, statusDir, libDir, unitDir, keys: [SIGNER.keyLine], sumsUrl: 'L',
+    fetchText: async (url) => { if (!(url in SERVED)) throw new Error('HTTP 404'); return SERVED[url]; },
     now: () => at('2026-11-04T03:20:00'),
     fetchJson: async () => ({ version: '1.1', sha256: manifestSha }),
     download: async (_url, to) => { calls.push('download'); writeFileSync(to, bundle); },
