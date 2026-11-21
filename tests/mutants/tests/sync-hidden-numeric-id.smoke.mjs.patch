@@ -1,0 +1,12 @@
+--- a/src/app/lib/sync-engine.ts
++++ b/src/app/lib/sync-engine.ts
+@@ -278,7 +278,8 @@
+   const match = m;
+   // 4928an: an id as its text — a pot may hand a number (the contacts do), and
+   // the matcher reads text; before, a number made it throw and the whole state failed.
+-  return (_pot, id, item) => match(String(id)) || (item !== undefined && match(serialize(item)));
++  return (_pot, id, item) => match(id as string) || // mutant 4928an: the raw id again
++    (item !== undefined && match(serialize(item)));
+ }
+ 
+ /**

@@ -83,7 +83,12 @@ impl Home {
     }
     /// `home(pot, id, item)`: the id, or the item's JSON.
     fn of(&self, id: &Value, item: Option<&Value>) -> bool {
-        id.as_str().is_some_and(|s| self.text(s)) || item.is_some_and(|i| self.text(&Jv::from_value(i).text()))
+        // `match(String(id))` (4928an), then the item's JSON.
+        let text = match id {
+            Value::String(s) => s.clone(),
+            other => other.to_string(),
+        };
+        self.text(&text) || item.is_some_and(|i| self.text(&Jv::from_value(i).text()))
     }
 }
 
@@ -131,11 +136,8 @@ fn every_run_as_the_web_built_it() {
         let at = run["args"].as_str().unwrap().to_string();
         let hidden = a["mode"] == "hidden";
         let home = hidden.then(|| Home { markers: vec!["hid-identity-0001".into(), marker.clone()] });
-        // In the hidden runs the writer took the numeric id out (it throws in the matcher, also on HEAD).
-        let pots: Vec<Pot> = lists
-            .iter()
-            .map(|(name, items)| Pot { name: name.clone(), items: items.iter().filter(|i| !(hidden && name == "vxn" && i["id"].is_number())).cloned().collect() })
-            .collect();
+        // 4928an: a numeric id is read as its text by the hidden matcher (it threw before).
+        let pots: Vec<Pot> = lists.iter().map(|(name, items)| Pot { name: name.clone(), items: items.clone() }).collect();
         let carried: Vec<&Pot> = pots.iter().filter(|p| !held.contains(&p.name)).collect();
         let home_flags = |p: &Pot| -> Vec<bool> { p.items.iter().map(|i| home.as_ref().is_some_and(|h| h.of(&p.id_of(i), Some(i)))).collect() };
         let restore = match a.get("restore").and_then(Value::as_str) {

@@ -276,7 +276,9 @@ function homeMatcher(): ((pot: string, id: string, item?: unknown) => boolean) |
   try { m = hiddenItemMatcher(); } catch { return null; }
   if (!m) return null;
   const match = m;
-  return (_pot, id, item) => match(id) || (item !== undefined && match(serialize(item)));
+  // 4928an: an id as its text — a pot may hand a number (the contacts do), and
+  // the matcher reads text; before, a number made it throw and the whole state failed.
+  return (_pot, id, item) => match(String(id)) || (item !== undefined && match(serialize(item)));
 }
 
 /**

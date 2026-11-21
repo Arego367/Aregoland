@@ -102,9 +102,6 @@ export async function build() {
     clock = T0 + 100;
     for (const mode of ['shown', 'hidden']) {
       if (mode === 'hidden') hidden(); else shown();
-      // A number as id throws in the hidden matcher (`text.includes`) — on HEAD too; reported apart (4928e).
-      const numeric = lists.vxn.filter((x) => typeof x.id === 'number');
-      if (mode === 'hidden') lists.vxn = lists.vxn.filter((x) => typeof x.id !== 'number');
       run({ op: 'full', mode }, () => engine.buildFullState());
       run({ op: 'full', mode, filter: 'cal_' }, () => engine.buildFullState((p) => p.startsWith('cal_')));
       run({ op: 'full', mode, restore: 'unticked' }, () => engine.buildFullState(undefined, { unticked: ['calendar'], untickedBeforeMs: T0 - 30 * D }));
@@ -115,7 +112,6 @@ export async function build() {
         run({ op: 'delta', mode, since }, () => engine.buildStateSince(since, null));
       }
       run({ op: 'delta', mode, since: -1, restore: 'period' }, () => engine.buildStateSince(-1, { minChangedAtMs: T0 - 10 * D }));
-      if (mode === 'hidden') lists.vxn = [...numeric, ...lists.vxn];
     }
     shown();
     return { about: 'the state this device hands its siblings and the Nest (4928e, card 4 part `sync`)', seqAfterSetup, setup, runs };
