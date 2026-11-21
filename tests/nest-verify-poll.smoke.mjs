@@ -32,6 +32,7 @@ globalThis.localStorage = {
 await (await import('../src/app/lib/core/app-core.ts')).whenCards();
 const { uploadToNest } = await import('../src/app/lib/nest/nest-piece-client.ts');
 const { deriveNestByteMaterial } = await import('../src/app/lib/nest/nest-byte-crypto.ts');
+const { sealedDoor } = await import('../scripts/native-shared/vectors/nest-sealed-door.ts');
 
 const { nestRestKeys, nestRestSealObject } = await import('../src/app/lib/nest/nest-rest-crypto.ts');
 // 4307h: with the at-rest keys; the stand-in takes the sealed object (4 + 16 bytes).
@@ -45,7 +46,8 @@ const NEST = 'http://nest-verify-poll.test:7443';
 /** A stand-in Nest: open, take the piece, 202 on finish, `verifying` twice, then `last`. */
 function standIn(last) {
   const polls = [];
-  globalThis.fetch = async (url, init) => {
+  // 5130: every Nest request goes sealed — the stand-in sits behind the Nest's door.
+  globalThis.fetch = sealedDoor(() => mat.authToken, async (url, init) => {
     const path = new URL(String(url)).pathname;
     const json = (status, body) => new Response(JSON.stringify(body), { status });
     if (path === '/nest/health') return json(200, { ok: true, sig: 1, rest: 1 });
@@ -58,7 +60,7 @@ function standIn(last) {
       return last();
     }
     return json(599, {});
-  };
+  });
   return polls;
 }
 const json = (status, body) => () => new Response(JSON.stringify(body), { status });

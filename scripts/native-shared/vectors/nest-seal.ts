@@ -20,6 +20,7 @@
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { once } from 'node:events';
+import { sealedDoor } from './nest-sealed-door';
 import { type Scenario, type Step, MIN, T0, j, play, problemsOf, text, throws, withRig } from './people';
 
 const step = (op: string, args: Record<string, unknown> = {}): Step => {
@@ -398,7 +399,10 @@ export async function build() {
   return withRig('nest-seal-4459h', [], async (rig) => {
     const { run, close } = await rigOps();
     let played;
-    try { played = await play(rig, SCENARIOS, () => false, run); } finally { close(); }
+    // 5130: every Nest request goes sealed — the stand-in Nests sit behind the Nest's door.
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = sealedDoor('token', realFetch);
+    try { played = await play(rig, SCENARIOS, () => false, run); } finally { close(); globalThis.fetch = realFetch; }
     return {
       note: "Card 10 Nest seal (4459h): sync changes sealed for the Nest and opened from its answer, a Nest's rest secret found against a stand-in Nest (its wraps, the requests asked, the cache after), the retry waits after unfinished folder rounds and a folder added under a stand-in desktop shell; secrets as role names (fresh per run).",
       sources: ['src/app/lib/nest/nest-sync-seal.ts', 'src/app/lib/nest/nest-rest-secret.ts', 'src/app/lib/nest/folder-sync-runner.ts'],

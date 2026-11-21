@@ -77,6 +77,20 @@ fn a_nest_that_sealed_is_never_asked_again() {
 }
 
 #[test]
+fn a_first_contact_never_goes_plain() {
+    // 5130: whatever answers the plain health at an address this device never
+    // saw seal — no `seal`, no `sig`, nothing readable, nothing at all — the
+    // request still goes inside the envelope.
+    let seals = |m: &AppModel| m.query(Card::Cloud, json!({ "nestAuth": { "q": "seals", "origin": NEST, "now": 0 } })).unwrap();
+    assert_eq!(seals(&model()), true, "a never-asked Nest got a plain request");
+    for body in ["{\"sig\":1}", "{\"ok\":true}", "{\"sig\":1,\"seal\":0}", "not json"] {
+        let mut m = model();
+        health(&mut m, 0, body);
+        assert_eq!(seals(&m), true, "a first {body} talked the device out of sealing");
+    }
+}
+
+#[test]
 fn a_signature_never_carries_the_token() {
     let m = model();
     let sig = m.query(Card::Cloud, json!({ "nestAuth": { "q": "signature", "origin": NEST, "token": "SECRET-TOKEN", "method": "GET", "target": "/nest/settings", "now": 1 } })).unwrap();

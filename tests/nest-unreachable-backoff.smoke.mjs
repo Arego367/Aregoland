@@ -38,6 +38,7 @@ globalThis.localStorage = {
 };
 const listeners = {};
 globalThis.window = {
+  crypto: globalThis.crypto, // 5130: the core draws the envelope nonce through window.crypto
   addEventListener(t, f) { (listeners[t] ??= []).push(f); },
   removeEventListener() {},
   dispatchEvent: () => true,
@@ -53,7 +54,9 @@ const advance = (ms) => { now += ms; };
 /** origin → "down" | "up" | "500" */
 const state = new Map();
 const calls = [];
-globalThis.fetch = async (input, init = {}) => {
+// 5130: every request goes sealed — the stand-in sits behind the Nest's door.
+const { sealedDoor } = await import("../scripts/native-shared/vectors/nest-sealed-door.ts");
+globalThis.fetch = sealedDoor(() => TOKEN, async (input, init = {}) => {
   const url = new URL(typeof input === "string" ? input : input.url);
   calls.push(`${url.origin}${url.pathname}`);
   if (init.signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
@@ -62,7 +65,7 @@ globalThis.fetch = async (input, init = {}) => {
   if (url.pathname === "/nest/health") return new Response('{"ok":true,"sig":1}', { status: 200 });
   if (s === "500") return new Response("oops", { status: 500 });
   return new Response("{}", { status: 200 });
-};
+});
 
 const { nestFetch, nestUnreachable, NestUnreachableError } = await import("../src/app/lib/nest/nest-auth.ts");
 const { setProbeEnabled, getProbeText } = await import("../src/app/lib/diagnostics.ts");

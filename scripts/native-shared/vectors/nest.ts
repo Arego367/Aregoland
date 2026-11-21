@@ -18,6 +18,7 @@ import { nestRestKeys } from '../../../src/app/lib/nest/nest-rest-crypto';
 // @ts-expect-error — the daemon is plain JavaScript without types.
 import * as daemon from '../../../daemon/nest/nest-byte-crypto.js';
 import { FIXED_NOW, hex, installEnv, pattern, unb64, unhex } from './env';
+import { sealedDoor } from './nest-sealed-door';
 
 const EUDI_HASH = 'cd'.repeat(32);
 const ACCOUNT_SECRET = 'vector-account-secret-0002';
@@ -33,7 +34,8 @@ type Material = Awaited<ReturnType<typeof deriveNestByteMaterial>>;
  */
 function fakeNest(token: string, bad: string[], label: string, route: (path: string) => Response | null): () => void {
   const real = globalThis.fetch;
-  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+  // 5130: behind the sealed door, as the real Nest.
+  globalThis.fetch = sealedDoor(token, async (input: string | URL | Request, init?: RequestInit) => {
     const u = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
     if (u.pathname === '/nest/health') return Response.json({ ok: true, sig: 1 });
     const auth = (init?.headers as Record<string, string> | undefined)?.Authorization ?? '';
@@ -42,7 +44,7 @@ function fakeNest(token: string, bad: string[], label: string, route: (path: str
       bad.push(`${label}: the app's request to ${u.pathname} carries no signature the Nest accepts`);
     }
     return route(`${u.pathname}${u.search}`) ?? new Response(null, { status: 404 });
-  }) as typeof fetch;
+  });
   return () => { globalThis.fetch = real; };
 }
 
@@ -63,8 +65,12 @@ async function heldExchange(
   const draw = crypto.getRandomValues;
   if (given) {
     const nonce = unhex(given.nonceHex);
+    // 5130: only the nonce's draw — the envelope (its id, its iv) draws too.
+    let given16 = false;
     crypto.getRandomValues = (<T extends ArrayBufferView | null>(arr: T): T => {
-      if (arr) new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength).set(nonce);
+      if (!arr || given16 || arr.byteLength !== nonce.length) return draw.call(crypto, arr as never) as T;
+      given16 = true;
+      new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength).set(nonce);
       return arr;
     }) as typeof crypto.getRandomValues;
   }

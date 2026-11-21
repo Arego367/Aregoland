@@ -103,7 +103,9 @@ const resp = (status, body, bytes) => ({
   arrayBuffer: async () => (bytes ? bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) : new ArrayBuffer(0)),
   clone() { return this; },
 });
-globalThis.fetch = async (url, init = {}) => {
+// 5130: every Nest request goes sealed — the stand-in sits behind the Nest's door.
+const { sealedDoor } = await import('../scripts/native-shared/vectors/nest-sealed-door.ts');
+globalThis.fetch = sealedDoor(() => material.authToken, async (url, init = {}) => {
   const u = new URL(String(url));
   if (u.pathname === '/nest/health') return resp(200, { sig: 1 });
   if (u.pathname === '/nest/mail') { mailAsks.push(Date.now()); return resp(200, null, await seal({ ok: true, nest: null, items: [], more: false })); }
@@ -120,7 +122,7 @@ globalThis.fetch = async (url, init = {}) => {
   }
   if (u.pathname === '/nest/sync/push') return resp(refuse ? 401 : 200, refuse ? { error: 'unauthorized' } : { ok: true });
   return resp(404, {});
-};
+});
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function settle() { for (let i = 0; i < 40; i++) await sleep(5); }

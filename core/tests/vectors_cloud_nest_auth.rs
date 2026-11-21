@@ -5,8 +5,9 @@
 //! (`nest/nest-auth.ts`) makes it — the health call, the request, its repeats
 //! — against the vectors' stand-in Nests, with one page session for the
 //! whole file as on the web; the requests (with their Authorization line),
-//! the diagnostics lines, the answers and the stored signed and sealed
-//! origins (4308) must be the web's.
+//! the diagnostics lines, the answers and the stored signed origins must be
+//! the web's. 5130: every request but the open health goes inside the
+//! envelope; the stand-in records it as it went inside (`sealed: true`).
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -71,6 +72,14 @@ impl Page {
     /// One `fetch` against the stand-in: recorded, then its answer.
     fn fetch(&self, url: &str, method: &str, authorization: Option<String>) -> Fetched {
         self.calls.borrow_mut().push(json!({ "url": url, "method": method, "authorization": authorization }));
+        self.answer()
+    }
+    /// 5130: one request inside the envelope — recorded as it went inside.
+    fn sealed(&self, url: &str, method: &str, authorization: String) -> Fetched {
+        self.calls.borrow_mut().push(json!({ "url": url, "method": method, "authorization": authorization, "sealed": true }));
+        self.answer()
+    }
+    fn answer(&self) -> Fetched {
         let a = self.answers.borrow_mut().pop_front().unwrap_or(json!({ "fail": true }));
         if a.get("fail").is_some() {
             return Fetched::Failed;
@@ -103,13 +112,14 @@ impl Page {
             return json!({ "throws": "NestUnreachableError", "message": format!("nest unreachable: {origin}"), "retryAt": held });
         }
         let upper = method.unwrap_or("GET").to_uppercase();
-        let shown = method.unwrap_or("GET");
         let (signs, health_down) = self.probe(&origin, now);
+        // 5130: always sealed — the harness never builds a plain request.
+        assert_eq!(self.ask(json!({ "q": "seals", "origin": origin, "now": now })), json!(true), "the core said: plain");
         let once = || {
             // 5124: always signed — the harness never builds a clear token line.
             assert!(signs, "the core said: do not sign");
             let auth = self.ask(json!({ "q": "signature", "origin": origin, "token": TOKEN, "method": upper, "target": target, "now": now })).as_str().unwrap().to_string();
-            self.fetch(url, shown, Some(auth))
+            self.sealed(&format!("{origin}{target}"), &upper, auth)
         };
         let failed = || {
             let d = self.act(json!({ "op": "unreachable", "origin": origin, "now": now }));
@@ -191,8 +201,6 @@ fn every_nest_sign_in_step_as_the_web_did_it() {
             assert_eq!(*page.diag.borrow(), want_diag, "{at}: diagnostics");
             let stored = page.store.get(&keys::AREGOLAND_NEST_SIGNED_ORIGINS).unwrap().map(|b| Value::String(String::from_utf8(b).unwrap())).unwrap_or(Value::Null);
             assert_eq!(stored, st["after"], "{at}: signed origins");
-            let sealed = page.store.get(&keys::AREGOLAND_NEST_SEALED_ORIGINS).unwrap().map(|b| Value::String(String::from_utf8(b).unwrap())).unwrap_or(Value::Null);
-            assert_eq!(sealed, st["sealed"], "{at}: sealed origins");
         }
     }
     assert!(steps > 40, "the vectors hold {steps} steps");

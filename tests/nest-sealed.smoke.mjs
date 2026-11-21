@@ -14,6 +14,8 @@
 //      content's hash never shows on the wire
 //   4. the sealing Nest is remembered: a later health without `seal` is not
 //      even asked, the next request goes sealed again
+//   4b. first contact (5130): nothing remembered and a health without `seal`
+//      or `sig` (an impostor's answer) — the request still goes sealed
 //   5. an envelope sealed with another key → a clear 401 `unauthorized`
 //      (the hand-over's signal), the route never runs
 //   6. an envelope that names `/nest/sealed` itself or a path outside
@@ -140,6 +142,18 @@ try {
     const res = await nestFetch(`${url}/nest/settings`, { method: 'GET' }, authToken);
     assert.strictEqual(res.status, 200);
     assert.deepStrictEqual(wire.map((w) => w.path), ['/nest/sealed']);
+    healthOverride = null;
+  });
+
+  await check('4b. first contact (5130): a health without seal or sig — whoever answers it — still gets only the envelope', async () => {
+    lsStore.clear(); // a new device / a new address: nothing remembered
+    healthOverride = '{"ok":true}';
+    wire.length = 0;
+    const res = await nestFetch(`${url}/nest/settings`, { method: 'GET' }, authToken);
+    assert.strictEqual(res.status, 200);
+    assert.deepStrictEqual(wire.map((w) => w.path), ['/nest/health', '/nest/sealed']);
+    assert.ok(!wire.some((w) => w.headers.authorization), 'no Authorization line on the wire');
+    assert.ok(!seenOnWire(NAME) && !seenOnWire('/nest/settings'), 'route and answer cross nowhere readable');
     healthOverride = null;
   });
 

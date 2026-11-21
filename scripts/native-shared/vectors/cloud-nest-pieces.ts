@@ -20,6 +20,7 @@
  */
 import { createHmac } from 'node:crypto';
 import { FIXED_NOW, installEnv, pattern } from './env';
+import { sealedDoor } from './nest-sealed-door';
 
 const T0 = FIXED_NOW;
 const DAY = 86_400_000;
@@ -68,13 +69,15 @@ export async function build() {
   let addr = '';
   let ct = '';
   const fill = (v: unknown): unknown => JSON.parse(JSON.stringify(v ?? null).replace(/\$HASH/g, hash).replace(/\$ADDR/g, addr).replace(/\$CT/g, ct));
-  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+  let token = '';
+  // 5130: behind the sealed door, as the real Nest; `calls` records the request inside.
+  globalThis.fetch = sealedDoor(() => token, async (url: string, init?: RequestInit) => {
     if (new URL(url).pathname === '/nest/health') return new Response(JSON.stringify({ ok: true, sig: 1, rest: 1 }), { status: 200 });
     const body = init?.body as Uint8Array | undefined;
     calls.push(JSON.stringify({ url, method: init?.method ?? 'GET', bodyBytes: body ? body.length : null }));
     const a = answers.shift() ?? { status: 599 };
     return new Response(a.body === undefined ? null : JSON.stringify(fill(a.body)), { status: a.status, headers: a.headers ?? {} });
-  }) as typeof fetch;
+  });
   let clock = T0;
   const RealDate = Date;
   class ClockDate extends RealDate {
@@ -94,6 +97,7 @@ export async function build() {
     const daemonRot = await import('../../../daemon/nest/nest-rotation.js') as { handoverSignedData: (a: string, b: string, c: string, d: string) => string };
     const rc = await import('../../../src/app/lib/nest/nest-rest-crypto');
     const mat = { ...(await nbc.deriveNestByteMaterial(EUDI, SECRET)), rest: await rc.nestRestKeys('4307abababababababababababababababababababababababababababababab') };
+    token = mat.authToken;
 
     // ── uploads ──
     const uploads = [];
@@ -117,7 +121,7 @@ export async function build() {
       calls.length = 0;
       const h = 'ab'.repeat(32);
       // The answer is computed from the nonce the request carries.
-      globalThis.fetch = (async (url: string) => {
+      globalThis.fetch = sealedDoor(() => token, async (url: string) => {
         const u = new URL(url);
         if (u.pathname === '/nest/health') return new Response(JSON.stringify({ sig: 1 }), { status: 200 });
         const nonce = u.searchParams.get('n') ?? '';
@@ -127,7 +131,7 @@ export async function build() {
         const body = kind === 'right' ? { held: true, proof } : kind === 'wrong' ? { held: true, proof: proof.replace(/^./, proof[0] === '0' ? '1' : '0') }
           : kind === 'upper' ? { held: true, proof: proof.toUpperCase() } : { held: false, proof };
         return new Response(JSON.stringify(body), { status: 200 });
-      }) as typeof fetch;
+      });
       held.push({ kind, hash: h, ret: await pc.nestProvesHeld(NEST, { key: mat.key, authToken: mat.authToken, rest: mat.rest } as never, h), calls: [...calls] });
     }
 

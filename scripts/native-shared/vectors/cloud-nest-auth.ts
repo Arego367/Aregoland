@@ -8,10 +8,11 @@
  *     sign) — the clear token never goes out, not even at a first contact;
  *   * the request signature with the clock offset a `401` with `X-Nest-Time`
  *     sets (and the one repeat), the repeat after a dead keep-alive line;
- *   * sealed or plain (4308): `seal: 1` on the health remembered for good
- *     (`aregoland_nest_sealed_origins`), a signing Nest without it asked
- *     again after 10 minutes, a later health without `seal`/`sig` undoing
- *     nothing;
+ *   * always sealed (4308, 5130): every request but the open health goes
+ *     inside the envelope (`POST /nest/sealed`), whatever the health said —
+ *     the stand-in opens it with the token and seals its answer back, and
+ *     `calls` records the request as it went inside (`sealed: true`); the
+ *     old list of sealing origins means nothing any more;
  *   * the unreachable backoff: 30 s doubling to 15 minutes, held calls
  *     counted, `force`, any answer ends it, going online resets it, and the
  *     two diagnostics lines (the Nest named `nest#<n>`).
@@ -149,7 +150,20 @@ export async function build() {
   const realFetch = globalThis.fetch;
   const calls: string[] = [];
   let answers: Answer[] = [];
+  // 5130: the envelope is opened and answered like the Nest's door does.
+  let sealing: typeof import('../../../src/app/lib/nest/nest-auth') | null = null;
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    const u = new URL(url);
+    if (u.pathname === '/nest/sealed' && sealing) {
+      const opened = await sealing.openEnvelope(TOKEN, new Uint8Array(init?.body as Uint8Array));
+      if (!opened) throw new Error('cloud-nest-auth vectors: the envelope did not open');
+      const inner = opened.head as { id: string; method: string; path: string; headers: Record<string, string> };
+      calls.push(JSON.stringify({ url: `${u.origin}${inner.path}`, method: inner.method, authorization: inner.headers.authorization ?? null, sealed: true }));
+      const a = answers.shift() ?? { fail: true };
+      if (a.fail) throw new TypeError('Failed to fetch');
+      const back = await sealing.sealEnvelope(TOKEN, { v: 1, id: inner.id, status: a.status ?? 200, headers: a.headers ?? {} }, new TextEncoder().encode(a.body ?? ''));
+      return new Response(back as BlobPart, { status: 200 });
+    }
     const h = (init?.headers ?? {}) as Record<string, string>;
     calls.push(JSON.stringify({ url, method: init?.method ?? 'GET', authorization: h.Authorization ?? null }));
     const a = answers.shift() ?? { fail: true };
@@ -161,6 +175,7 @@ export async function build() {
     const core = await import('../../../src/app/lib/core/app-core');
     await core.whenCards();
     const auth = await import('../../../src/app/lib/nest/nest-auth');
+    sealing = auth;
     const diag = await import('../../../src/app/lib/diagnostics');
     diag.setProbeEnabled('sync', true);
     const diagLines = () => diag.getProbeText('sync', 'Sync').split('\n').filter((l) => / nest (un)?reachable/.test(l)).map((l) => l.slice(l.indexOf('nest ')));
@@ -195,12 +210,12 @@ export async function build() {
           const err = e as Error & { retryAt?: number };
           ret = { throws: err.name, message: err.message, retryAt: err.retryAt ?? null };
         }
-        out.push({ ...step, ret: ret === undefined ? null : ret, calls: [...calls], diag: diagLines(), after: localStorage.getItem(KEY), sealed: localStorage.getItem(SEALED_KEY) });
+        out.push({ ...step, ret: ret === undefined ? null : ret, calls: [...calls], diag: diagLines(), after: localStorage.getItem(KEY) });
       }
       scenarios.push({ name: sc.name, steps: out });
     }
     clock = T0;
-    return { about: 'signing in to the own Nest: signature or token, sealed or plain (4308), clock offset, the unreachable backoff (3835k, card 10)', scenarios };
+    return { about: 'signing in to the own Nest: always signed (5124) and sealed (4308, 5130), clock offset, the unreachable backoff (3835k, card 10)', scenarios };
   } finally {
     restoreClock();
     globalThis.fetch = realFetch;
@@ -217,9 +232,10 @@ export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<str
       for (const c of st.calls as string[]) {
         const call = JSON.parse(c) as { url: string; authorization: string | null };
         if (call.authorization?.startsWith('Bearer')) problems.push(`cloud-nest-auth: the clear token went out (${sc.name}, ${call.url})`);
-        // 4308: a Nest that seals gets nothing plain but its open health.
-        const u = new URL(call.url);
-        if ((st.sealed as string | null)?.includes(u.origin) && u.pathname !== '/nest/health' && u.pathname !== '/nest/sealed') problems.push(`cloud-nest-auth: a plain request went to a sealing Nest (${sc.name})`);
+        // 5130: nothing goes plain but the open health — not even at a first contact.
+        const sealed = (call as { sealed?: boolean }).sealed === true;
+        if (!sealed && new URL(call.url).pathname !== '/nest/health') problems.push(`cloud-nest-auth: a plain request went out (${sc.name}, ${call.url})`);
+        if (!sealed && call.authorization) problems.push(`cloud-nest-auth: an Authorization line went plain (${sc.name}, ${call.url})`);
       }
     }
   }

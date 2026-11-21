@@ -34,7 +34,8 @@ globalThis.localStorage = {
 globalThis.indexedDB = {
   open() { const r = {}; queueMicrotask(() => { r.error = new Error("no idb in this smoke"); r.onerror?.(); }); return r; },
 };
-globalThis.window = { addEventListener() {}, removeEventListener() {}, dispatchEvent: () => true };
+// 5130: crypto — the core draws the envelope nonce through window.crypto.
+globalThis.window = { crypto: globalThis.crypto, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => true };
 globalThis.CustomEvent ??= class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
 Object.defineProperty(globalThis, "navigator", { value: { userAgent: "node", language: "en", onLine: true }, configurable: true });
 
@@ -47,7 +48,10 @@ const nests = new Map();
 const calls = [];
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
-globalThis.fetch = async (input, init = {}) => {
+// 5130: every Nest request goes sealed — the stand-in sits behind the Nest's door.
+const { sealedDoor } = await import("../scripts/native-shared/vectors/nest-sealed-door.ts");
+const { deriveNestByteMaterial: daemonMaterial } = await import("../daemon/nest/nest-byte-crypto.js");
+globalThis.fetch = sealedDoor(() => daemonMaterial(store.aregoland_account_secret).authToken, async (input, init = {}) => {
   const url = new URL(typeof input === "string" ? input : input.url);
   const headers = init.headers ?? {};
   calls.push({ origin: url.origin, path: url.pathname, mode: init.mode ?? "cors", auth: headers.Authorization ?? headers.authorization ?? null });
@@ -64,7 +68,7 @@ globalThis.fetch = async (input, init = {}) => {
     return kind === "500" ? json(500, { error: "internal" }) : json(200, { ok: true, deviceId: "nest-1", deviceName: "Nest", storageLimitRaw: "", usedBytes: 0 });
   }
   return json(404, { ok: false, error: "not_found" });
-};
+});
 
 const { getNestByteTransport } = await import("../src/app/lib/nest/nest-byte-transport.ts");
 const transport = getNestByteTransport();

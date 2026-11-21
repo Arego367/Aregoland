@@ -68,10 +68,17 @@
  * every request inside ONE envelope, `POST /nest/sealed` — the whole request
  * (method, path, headers with the signature, body) sealed with a key from the
  * account token, the whole answer sealed back (the frame and key in the core,
- * `formats::nest`; the Nest's side `daemon/nest/nest-byte-crypto.js`). The core remembers that Nest for good
- * (`aregoland_nest_sealed_origins`): no answer, and nobody in between, makes
- * this device send it a plain request again. What the network still sees: that
- * this device talks to its Nest, when, and how much.
+ * `formats::nest`; the Nest's side `daemon/nest/nest-byte-crypto.js`). What the
+ * network still sees: that this device talks to its Nest, when, and how much.
+ *
+ * 5130: ALWAYS SEALED. Up to here only a Nest that had once said `seal: 1` at
+ * this origin got the envelope (`aregoland_nest_sealed_origins`) — at an
+ * address this device never saw seal, whoever answered the plain health
+ * without it got the request plain (route and answer readable, the signed
+ * request good for one relay). Now the core says „seals" for every Nest: the
+ * envelope key comes from the account token, so an impostor opens nothing,
+ * and a Nest from before 1.16 (no door) has to be updated. The old list is
+ * neither read nor written any more.
  */
 
 import { noteNestAnswer } from "@/app/lib/nest/nest-seen";
@@ -86,6 +93,7 @@ localKey("aregoland_nest_signed_origins", {
   stays: "device",
   why: "Welche Nest-Adressen dieses Gerät schon unterschreiben sah — damit es ihnen nie wieder das feste Token schickt.",
 });
+// 5130: no longer read or written (every request is sealed); declared so the old value stays known.
 localKey("aregoland_nest_sealed_origins", {
   stays: "device",
   why: "Welche Nest-Adressen dieses Gerät schon versiegeln sah — damit es ihnen nie wieder eine Anfrage offen schickt.",
@@ -177,8 +185,7 @@ export async function nestSignature(authToken: string, method: string, url: stri
 }
 
 /**
- * `fetch` an das eigene Nest — immer unterschrieben (5124), versiegelt, wenn
- * das Nest es kann.
+ * `fetch` an das eigene Nest — immer unterschrieben (5124), immer versiegelt (5130).
  *
  * 3361: while the Nest waits out its backoff this throws
  * {@link NestUnreachableError} without a request; `force` asks anyway.
@@ -383,7 +390,7 @@ async function signedFetch(url: string, init: RequestInit, authToken: string): P
   const method = (init.method ?? "GET").toUpperCase();
   // 5124: every request is signed — the clear token never leaves this device.
   const { healthDown } = await probeSigns(url);
-  // 4308: a Nest known to seal gets every request inside the envelope.
+  // 4308/5130: every request goes inside the envelope (the core always says so).
   const sealed = ask<boolean>({ q: "seals", origin: new URL(url).origin, now: Date.now() });
   const once = async () => sealed
     ? sealedFetch(url, init, authToken, await nestSignature(authToken, method, url))
@@ -441,6 +448,19 @@ function restOrigins(): string[] {
   }
 }
 
+/** 5130: does the open health (plain, as {@link probeSigns} asks it) say the Nest cannot seal? */
+async function healthSaysNoSeal(url: string): Promise<boolean> {
+  if (addressBlockedHere(url)) return false;
+  try {
+    const res = await fetch(`${new URL(url).origin}/nest/health`, { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) });
+    if (!res.ok) return false;
+    const body = await res.json().catch(() => null) as { seal?: unknown } | null;
+    return !!body && typeof body === "object" && body.seal !== 1;
+  } catch {
+    return false;
+  }
+}
+
 /** Remembered: this Nest said `rest: 1`. */
 export function nestKnownRest(url: string): boolean {
   return restOrigins().includes(new URL(url).origin);
@@ -461,7 +481,13 @@ export async function nestTakesRest(url: string, authToken: string): Promise<"ye
     // Through `nestFetch`: sealed when the Nest seals, over the line when its
     // address is out of reach.
     const res = await nestFetch(`${origin}/nest/health`, { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) }, authToken);
-    if (!res.ok) return "unknown";
+    // 5130: every request is sealed. A Nest before 1.16 has no door for it
+    // (401/404); its open health then says it cannot seal → „bitte
+    // aktualisieren". That reading can only hold uploads back, never send one.
+    if (!res.ok) {
+      if (await healthSaysNoSeal(url)) { restNo.set(origin, Date.now()); return "no"; }
+      return "unknown";
+    }
     body = await res.json().catch(() => null) as { rest?: unknown } | null;
   } catch {
     return "unknown";

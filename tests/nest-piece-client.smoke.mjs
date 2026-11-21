@@ -179,14 +179,16 @@ async function main() {
   const { nestFetch } = await import('../src/app/lib/nest/nest-auth.ts');
   const seen = [];
   const before = globalThis.fetch;
-  globalThis.fetch = async (u, init) => {
+  // 5130: the request goes sealed — the stand-in sits behind the Nest's door.
+  const { sealedDoor } = await import('../scripts/native-shared/vectors/nest-sealed-door.ts');
+  globalThis.fetch = sealedDoor(authToken, async (u, init) => {
     if (String(u).endsWith('/nest/health')) return new Response('{"ok":true,"sig":1}', { status: 200 });
     seen.push(init.headers.Authorization);
     if (seen.length === 1) {
       return new Response('{"ok":false,"error":"clock_skew"}', { status: 401, headers: { 'x-nest-time': String(Date.now() + 3_600_000) } });
     }
     return new Response('{}', { status: 200 });
-  };
+  });
   const skewRes = await nestFetch('http://nest.test:1/nest/settings', {}, authToken);
   globalThis.fetch = before;
   assert.strictEqual(skewRes.status, 200, 'nach der Nest-Zeit neu unterschrieben → 200');
@@ -204,13 +206,15 @@ async function main() {
   // address this device had not seen sign yet (a new device, a new home
   // address) got the account's token. Now it gets a signature like any Nest
   // and answers 401: such a Nest has to be updated. This is also the first
-  // contact case: this origin was never seen before.
+  // contact case: this origin was never seen before. 5130: nothing goes to it
+  // plain any more — every request goes inside the envelope, which a Nest
+  // before 1.16 cannot open (401); its open health says „update me".
   const held = new Map();
   const authSeen = [];
   const oldNest = createServer(async (req, res) => {
     const json = (st, o) => { res.writeHead(st, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
     if (req.method === 'GET' && req.url === '/nest/health') return json(200, { ok: true });
-    authSeen.push(String(req.headers.authorization || ''));
+    authSeen.push(req.url === '/nest/sealed' ? 'sealed' : String(req.headers.authorization || ''));
     if (req.headers.authorization !== `Bearer ${authToken}`) return json(401, { ok: false, error: 'unauthorized' });
     if (req.method === 'GET' && req.url === '/nest/settings') {
       return json(200, { ok: true, deviceId: 'OLD', deviceName: 'Altes Nest', storageLimitRaw: '', limitBytes: null, usedBytes: 0, diskFreeBytes: null });
@@ -244,7 +248,7 @@ async function main() {
   const oldUrl = `http://127.0.0.1:${oldNest.address().port}`;
   const { nestFetch: nf } = await import('../src/app/lib/nest/nest-auth.ts');
   const settings = await nf(`${oldUrl}/nest/settings`, {}, authToken);
-  assert.strictEqual(settings.status, 401, 'old Nest: refuses the signature (to be updated)');
+  assert.strictEqual(settings.status, 401, 'old Nest: refuses the envelope (to be updated)');
   const fileOld = randomBytes(300 * 1024);
   // 4307h: a Nest from before keeps plaintext — it gets no upload at all.
   const up = await uploadToNest(oldUrl, mat, { hash: sha(fileOld), area: 'photos', name: 'alt.jpg', mime: 'image/jpeg', blob: new Blob([fileOld]) });
@@ -255,8 +259,8 @@ async function main() {
   held.set(sha(fileOld), fileOld);
   const down = await downloadFromNest(oldUrl, mat, sha(fileOld)).catch(() => null);
   assert.ok(!down, 'old Nest: nothing fetched with the clear token');
-  assert.ok(authSeen.length > 0 && authSeen.every((a) => a.startsWith('Nest-Sig ') && !a.includes(authToken)),
-    `old Nest (first contact): only signatures, never the token (${authSeen.join(' | ')})`);
+  assert.ok(authSeen.length > 0 && authSeen.every((a) => a === 'sealed'),
+    `old Nest (first contact): only envelopes, nothing plain, never the token (${authSeen.join(' | ')})`);
   oldNest.close();
   oldNest.closeAllConnections();
 
@@ -296,19 +300,21 @@ async function main() {
     const auths = [];
     globalThis.fetch = async (u, init) => {
       if (String(u).endsWith('/nest/health')) return health();
-      auths.push(String(init?.headers?.Authorization ?? ''));
+      // 5130: the request goes sealed — nothing but the envelope on the wire.
+      const h = new Headers(init?.headers);
+      auths.push(`${new URL(String(u)).pathname} ${h.get('authorization') ?? '-'}`);
       return new Response('{}', { status: 200 });
     };
     try {
-      await nf(`http://nest-unreachable-${i}.test:1/nest/settings`, {}, authToken);
+      await nf(`http://nest-unreachable-${i}.test:1/nest/settings`, {}, authToken).catch(() => null);
     } finally {
       globalThis.fetch = fetchBefore;
     }
     assert.ok(auths.length > 0, `health ${name}: the request went out`);
-    assert.ok(auths.every((a) => a.startsWith('Nest-Sig ') && !a.includes('Bearer') && !a.includes(authToken)),
-      `health ${name}: no Bearer token on the wire (${auths.join(' | ')})`);
+    assert.ok(auths.every((a) => a === '/nest/sealed -'),
+      `health ${name}: only the envelope, no Authorization line on the wire (${auths.join(' | ')})`);
   }
-  console.log('  ok  7. health unreachable / timeout / 500 / unreadable: signed, never Bearer');
+  console.log('  ok  7. health unreachable / timeout / 500 / unreadable: sealed, never Bearer');
 }
 
 main()
