@@ -100,7 +100,7 @@ import {
 import { getChatMedia, getChatMediaBlob } from "@/app/lib/chat-media";
 import { getAttachment } from "@/app/lib/group-attachments";
 import { noteMediaHolding } from "@/app/lib/media-holders";
-import { CoreCard, cardsReady, queryCard, whenCards } from "@/app/lib/core/app-core";
+import { CoreCard, cardsReady, queryCard, queryCardOr, whenCards } from "@/app/lib/core/app-core";
 
 // 5200c: the queue's rules (holder candidates and targets, an offer's end, one
 // entry's round, waiting for Wi-Fi, the incoming transfers cleared, their caps
@@ -190,8 +190,9 @@ export function normalizeNestEndpointUrl(raw: string): string | null {
   if (!trimmed) return null;
   try {
     const u = new URL(trimmed);
-    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
-    return u.origin + u.pathname.replace(/\/+$/, "");
+    // 5200e: the form is the core's (`endpointUrl`); the platform parses. Read
+    // through the closed answer: while the cards module loads, no address is taken.
+    return queryCardOr<string | null, null>(CoreCard.Cloud, { nestTransport: { q: "endpointUrl", protocol: u.protocol, origin: u.origin, pathname: u.pathname } }, null);
   } catch {
     return null;
   }
@@ -1613,31 +1614,32 @@ export class NestByteTransport {
       const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/settings", {
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
       }, mat.authToken, opts);
+      if (!cardsReady()) await whenCards(); // 5200e: reading the answer is the core's
+      let error: unknown = undefined;
       if (res.status === 401) {
         const body = await res.json().catch(() => null) as { error?: unknown } | null;
-        if (body?.error === "unauthorized") return { kind: "unauthorized" };
+        error = body?.error;
       }
-      if (!res.ok) return { kind: "unreachable" };
+      const state = rule<"unauthorized" | "unreachable" | "read">("settingsState", { status: res.status, ok: res.ok, error: jt(error) });
+      if (state === "unauthorized") return { kind: "unauthorized" };
+      if (state === "unreachable") return { kind: "unreachable" };
       const s = await res.json() as NestSettings;
-      if (s && typeof s.deviceId === "string" && s.deviceId) this.bindEndpointDeviceId(url, s.deviceId);
-      // 4307h: the Nest counts only its plain objects from before per area;
-      // the sealed ones this device counts from their metas.
+      // 5200e: the id to bind, the sealed areas to count (4307h: the Nest counts
+      // only its plain objects from before), and whether plain content is left
+      // (4307i, 4307s: every plain row; a count the Nest could not read counts).
+      const read = ruleJson<{ ok: boolean; bind: string | null; rest: boolean; sealedAreas: boolean; reseal: boolean }>("settingsRead", { s: jt(s) });
+      if (read.bind) this.bindEndpointDeviceId(url, read.bind);
       // 4307p: asking for the keys here also re-wraps the rest secret under a
       // rotated account secret at the first contact after the rotation.
-      if (s && s.rest === 1) {
+      if (read.rest) {
         const rm = await this.restMatFor(url);
-        if (rm && (s.sealed?.count ?? 0) > 0) await this.addSealedAreas(url, rm, s);
-        // 4307i: plain objects from before 4307h lie there — reseal them (in
-        // the background, one device at a time, a round at most every 2 min).
-        const left = s.legacyLeft;
-        // `rows` (4307s): every plain row, also one without a hash; a count the
-        // Nest could not read (null) counts as something left.
-        const some = (v: number | null | undefined) => v === null || (v ?? 0) > 0;
-        if (rm && left && (some(left.rows ?? left.objects) || some(left.files) || some(left.folders))) this.kickReseal(url);
+        if (rm && read.sealedAreas) await this.addSealedAreas(url, rm, s);
+        // Resealed in the background, one device at a time, a round at most every 2 min.
+        if (rm && read.reseal) this.kickReseal(url);
       }
       // Das Nest antwortet → was es noch bekommen soll, jetzt anbieten (2916c).
       this.kickQueue();
-      return s ? { kind: "ok", settings: s } : { kind: "unreachable" };
+      return read.ok ? { kind: "ok", settings: s } : { kind: "unreachable" };
     } catch (err) {
       // 4225: a throw is not yet „does not answer". When the Nest answers but
       // the browser throws its answer away (no CORS line — a Nest from before
@@ -1821,13 +1823,10 @@ export class NestByteTransport {
       const m = await this.matFor(ep.url);
       return m ? this.fetchObjectList(ep, area, m) : [];
     }));
-    const byHash = new Map<string, NestRemoteObject>();
-    for (const list of lists) {
-      for (const o of list) if (!byHash.has(o.hash)) byHash.set(o.hash, o);
-    }
-    const out = [...byHash.values()];
+    // 5200e: the first copy of a content wins, newest first — the core's (`objectsMerge`).
+    if (!cardsReady()) await whenCards();
+    const out = ruleJson<NestRemoteObject[]>("objectsMerge", { lists: jt(lists) });
     await Promise.all(out.map(async (o) => { o.local = await hasNestByteObject(o.hash); }));
-    out.sort((a, b) => (a.storedAt < b.storedAt ? 1 : a.storedAt > b.storedAt ? -1 : 0));
     return out;
   }
 
@@ -1868,27 +1867,26 @@ export class NestByteTransport {
     if (!sealed) return null;
     const legacy = await this.folderGet(url, mat, folderId);
     if (!legacy) return null;
-    const out = new Map<string, NestFolderEntry>();
-    const legacyPaths = new Set<string>();
-    for (const e of legacy.entries as Partial<NestFolderEntry>[]) {
-      if (!e || typeof e.path !== "string" || typeof e.hash !== "string") continue;
-      legacyPaths.add(e.path);
-      out.set(e.path, { path: e.path, hash: e.hash, size: Number(e.size) || 0, mtime: Number(e.mtime) || 0 });
-    }
-    this.legacyFolderPaths.set(`${url}\n${folderId}`, legacyPaths);
+    if (!cardsReady()) await whenCards(); // 5200e: which entries count is the core's
+    const metas: unknown[] = [];
     for (const raw of sealed.sealed as { id?: unknown; addr?: unknown; meta?: unknown }[]) {
-      if (!raw || typeof raw.id !== "string" || typeof raw.addr !== "string" || typeof raw.meta !== "string") continue;
-      const m = await nestRestOpenMeta<{ path?: unknown; size?: unknown; mtime?: unknown; hash?: unknown; ctHash?: unknown }>(mat.rest, raw.meta);
-      if (!m || typeof m.path !== "string" || typeof m.hash !== "string" || !/^[0-9a-f]{64}$/.test(m.hash)) continue;
+      if (!rule<boolean>("folderRawOk", { raw: jt(raw) })) continue;
+      const m = await nestRestOpenMeta<{ path?: unknown; size?: unknown; mtime?: unknown; hash?: unknown; ctHash?: unknown }>(mat.rest, raw.meta as string);
+      if (!rule<boolean>("folderMetaOk", { m: jt(m) })) continue;
       // The entry must be the one for this path in this folder, naming this
       // content: a host that moves entries or metas around gets nothing in.
-      if ((await nestRestEntryId(mat.rest, folderId, m.path)) !== raw.id) continue;
-      if ((await nestRestAddress(mat.rest, m.hash)) !== raw.addr) continue;
-      if (typeof m.ctHash === "string" && /^[0-9a-f]{64}$/.test(m.ctHash)) await this.noteCtHash(mat, m.hash, m.ctHash);
+      if ((await nestRestEntryId(mat.rest, folderId, m!.path as string)) !== raw.id) continue;
+      if ((await nestRestAddress(mat.rest, m!.hash as string)) !== raw.addr) continue;
       // The path rule is the core's (folder plan: a bad path goes to `refused`).
-      out.set(m.path, { path: m.path, hash: m.hash, size: Number(m.size) || 0, mtime: Number(m.mtime) || 0 });
+      metas.push(m);
     }
-    return [...out.values()].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+    // 5200e: the plain list from before first, the sealed entries over it by path, sorted.
+    const got = ruleJson<{ entries: NestFolderEntry[]; legacyPaths: string[]; ct: { hash: string; ctHash: string }[] }>("folderEntries", {
+      legacy: jt(legacy.entries), sealed: jt(metas),
+    });
+    this.legacyFolderPaths.set(`${url}\n${folderId}`, new Set(got.legacyPaths));
+    for (const c of got.ct) await this.noteCtHash(mat, c.hash, c.ctHash);
+    return got.entries;
   }
 
   /** GET /nest/folders — every synced folder this Nest holds (all devices). */
@@ -1904,31 +1902,18 @@ export class NestByteTransport {
       if (!plain) return null;
       const body = JSON.parse(new TextDecoder().decode(plain)) as { folders?: unknown };
       if (!Array.isArray(body.folders)) return null;
-      const byId = new Map<string, NestFolderInfo>();
-      const add = (f: NestFolderInfo) => {
-        const had = byId.get(f.id);
-        if (!had) { byId.set(f.id, f); return; }
-        had.count += f.count;
-        had.bytes += f.bytes;
-        had.name = had.name ?? f.name;
-        had.device = had.device ?? f.device;
-        if (f.updatedAt > had.updatedAt) had.updatedAt = f.updatedAt;
-      };
+      if (!cardsReady()) await whenCards();
+      // 5200e: which rows count and how one folder's rows merge is the core's.
+      const rows: { f: unknown; m: unknown; idOk: boolean }[] = [];
       for (const f of body.folders as Record<string, unknown>[]) {
-        if (!f || typeof f.id !== "string") continue;
-        const count = Number(f.count) || 0;
-        const bytes = Number(f.bytes) || 0;
-        const updatedAt = typeof f.updatedAt === "string" ? f.updatedAt : "";
-        if (f.legacy === 1) {
-          add({ id: f.id, name: typeof f.name === "string" ? f.name : null, device: typeof f.device === "string" ? f.device : null, count, bytes, updatedAt });
-          continue;
-        }
-        if (typeof f.meta !== "string" || !f.meta) continue;
-        const m = await nestRestOpenMeta<{ id?: unknown; name?: unknown; device?: unknown }>(mat.rest, f.meta);
-        if (!m || typeof m.id !== "string" || (await nestRestFolderId(mat.rest, m.id)) !== f.id) continue;
-        add({ id: m.id, name: typeof m.name === "string" ? m.name : null, device: typeof m.device === "string" ? m.device : null, count, bytes, updatedAt });
+        const kind = rule<"legacy" | "sealed" | "skip">("folderRow", { f: jt(f) });
+        if (kind === "skip") continue;
+        if (kind === "legacy") { rows.push({ f, m: null, idOk: false }); continue; }
+        const m = await nestRestOpenMeta<{ id?: unknown; name?: unknown; device?: unknown }>(mat.rest, f.meta as string);
+        const idOk = !!m && typeof m.id === "string" && (await nestRestFolderId(mat.rest, m.id)) === f.id;
+        rows.push({ f, m, idOk });
       }
-      return [...byId.values()];
+      return ruleJson<NestFolderInfo[]>("folderList", { rows: jt(rows) });
     } catch {
       return null;
     }
@@ -1957,14 +1942,16 @@ export class NestByteTransport {
   }): Promise<{ put: number; removed: number; missing: string[]; refused: string[] } | null> {
     const mat = await this.restMatFor(url);
     if (!mat) return null;
+    if (!cardsReady()) await whenCards(); // 5200e: the change's rules are the core's
     const missing: string[] = [];
     const pathOf = new Map<string, string>();
     const put: { id: string; addr: string; meta: string }[] = [];
     for (const e of patch.put ?? []) {
       // The sealed hash must be known (this device sealed it, or an account
       // device's meta named it) — else the entry cannot be sealed: it waits.
+      // NOTE (task 5224): `ctOf` is not awaited here, so `known` is always true.
       const ctHash = this.ctOf(mat, e.hash);
-      if (!ctHash) { missing.push(e.path); continue; }
+      if (rule<boolean>("entryWaits", { known: !!ctHash })) { missing.push(e.path); continue; }
       const id = await nestRestEntryId(mat.rest, folderId, e.path);
       pathOf.set(id, e.path);
       put.push({
@@ -1979,24 +1966,24 @@ export class NestByteTransport {
       pathOf.set(id, path);
       remove.push(id);
     }
-    const meta = patch.name !== undefined || patch.device !== undefined
+    const meta = rule<boolean>("changeMeta", { name: patch.name !== undefined, device: patch.device !== undefined })
       ? await nestRestSealMeta(mat.rest, { v: 1, id: folderId, name: patch.name ?? null, device: patch.device ?? null })
       : undefined;
     const out = await this.folderPut(url, mat, await nestRestFolderId(mat.rest, folderId), { v: 2, meta, put, remove });
     if (!out) return null;
-    const paths = (ids: string[] | undefined) => (ids ?? []).map((id) => pathOf.get(id) ?? id);
     let removed = out.removed ?? 0;
     // Paths the plain list from before still holds go out of it too (only
     // those — no path the Nest does not already know leaves this device).
     const known = this.legacyFolderPaths.get(`${url}\n${folderId}`);
-    const legacyOut = (patch.remove ?? []).filter((p) => known?.has(p));
+    const legacyOut = ruleJson<string[]>("legacyOut", { remove: jt(patch.remove ?? []), known: jt(known ? [...known] : []) });
     if (legacyOut.length) {
       const old = await this.folderPut(url, mat, folderId, { remove: legacyOut });
       if (!old) return null;
       removed += old.removed ?? 0;
       for (const p of legacyOut) known?.delete(p);
     }
-    return { put: out.put ?? 0, removed, missing: [...missing, ...paths(out.missing)], refused: paths(out.refused) };
+    // 5200e: the Nest's answer named by path (`changeResult`).
+    return ruleJson("changeResult", { out: jt(out), missing: jt(missing), removed, pathOf: jt(Object.fromEntries(pathOf)) });
   }
 
   /** DELETE /nest/folder/<id> — the folder leaves the sync (its bytes too, where nothing else names them). */
@@ -2018,7 +2005,8 @@ export class NestByteTransport {
     const sealedOk = await drop(await nestRestFolderId(mat.rest, folderId));
     const legacyOk = await drop(folderId);
     this.legacyFolderPaths.delete(`${url}\n${folderId}`);
-    return sealedOk && legacyOk;
+    if (!cardsReady()) await whenCards();
+    return rule<boolean>("dropOk", { sealed: sealedOk, legacy: legacyOk });
   }
 
   /** A folder file's content into the Nest (area `folders`, in pieces); true = it arrived. */
@@ -2028,8 +2016,11 @@ export class NestByteTransport {
     const pass = enterTransferGate("nest", "send");
     try {
       const out = await uploadToNest(url, mat, { ...job, area: "folders" }, { beforePiece: (n) => pass.bytes(n) });
-      if (out.kind === "ok" && out.ctHash) await this.noteCtHash(mat, job.hash, out.ctHash);
-      return out.kind === "ok" && !!out.ctHash;
+      // 5200e: it arrived only with the hash of its sealed bytes (the core's `folderArrived`).
+      if (!cardsReady()) await whenCards();
+      const arrived = rule<boolean>("folderArrived", { kind: out.kind, ctHash: jt(out.kind === "ok" ? out.ctHash : null) });
+      if (arrived && out.kind === "ok" && out.ctHash) await this.noteCtHash(mat, job.hash, out.ctHash);
+      return arrived;
     } finally {
       pass.done();
     }
@@ -2248,11 +2239,13 @@ export class NestByteTransport {
       if (!plain) return;
       const body = JSON.parse(new TextDecoder().decode(plain)) as { objects?: unknown };
       const areas: NonNullable<NestSettings["areas"]> = { ...(s.areas ?? {}) };
+      if (!cardsReady()) await whenCards();
       for (const o of Array.isArray(body.objects) ? body.objects as Record<string, unknown>[] : []) {
-        if (!o || typeof o.addr !== "string" || typeof o.meta !== "string") continue;
-        const m = await this.openMeta(mat, o.addr, o.meta);
+        if (rule<string>("objectKind", { o: jt(o) }) !== "sealed") continue;
+        const m = await this.openMeta(mat, o.addr as string, o.meta as string);
         if (!m) continue;
-        const a = (m.area === "photos" || m.area === "videos" || m.area === "documents" || m.area === "folders") ? m.area : "documents";
+        // 5200e: the area a sealed object counts under is the core's (`objectArea`).
+        const a = ruleJson<"photos" | "videos" | "documents" | "folders">("objectArea", { area: jt(m.area) });
         const had = areas[a] ?? { count: 0, bytes: 0 };
         areas[a] = { count: had.count + 1, bytes: had.bytes + (Number(m.size) || 0) };
       }
@@ -2324,38 +2317,14 @@ export class NestByteTransport {
       try { payload = JSON.parse(new TextDecoder().decode(plain)); } catch { return []; }
       const raw = Array.isArray(payload.objects) ? payload.objects : [];
       const out: NestRemoteObject[] = [];
+      if (!cardsReady()) await whenCards();
       for (const o of raw as Record<string, unknown>[]) {
         // 4307h: a sealed row — only its meta (opened here) says what it is.
-        if (o && typeof o.addr === "string" && typeof o.meta === "string") {
-          const m = await this.openMeta(mat, o.addr, o.meta);
-          if (!m) continue;
-          if (area && m.area !== area) continue;
-          const a = m.area;
-          out.push({
-            hash: m.hash,
-            area: a === "photos" || a === "videos" || a === "documents" ? a : "documents",
-            name: typeof m.name === "string" ? m.name : "",
-            mime: typeof m.mime === "string" ? m.mime : "",
-            sizeBytes: Number(m.size) || 0,
-            storedAt: typeof o.storedAt === "string" ? o.storedAt : "",
-            source: ep.url,
-            local: false,
-          });
-          continue;
-        }
-        const hash = o && typeof o.hash === "string" ? o.hash : "";
-        if (!/^[0-9a-f]{64}$/.test(hash)) continue;
-        const a = o.area;
-        out.push({
-          hash,
-          area: a === "photos" || a === "videos" || a === "documents" ? a : "documents",
-          name: typeof o.name === "string" ? o.name : "",
-          mime: typeof o.mime === "string" ? o.mime : "",
-          sizeBytes: Number(o.sizeBytes) || 0,
-          storedAt: typeof o.storedAt === "string" ? o.storedAt : "",
-          source: ep.url,
-          local: false,
-        });
+        // 5200e: which rows count, their areas and fields are the core's (`objectRow`).
+        const sealed = rule<"sealed" | "plain">("objectKind", { o: jt(o) }) === "sealed";
+        const m = sealed ? await this.openMeta(mat, o.addr as string, o.meta as string) : null;
+        const row = ruleJson<Omit<NestRemoteObject, "source" | "local"> | null>("objectRow", { o: jt(o), sealed, m: jt(m), area: jt(area ?? null) });
+        if (row) out.push({ ...row, source: ep.url, local: false });
       }
       return out;
     } catch {

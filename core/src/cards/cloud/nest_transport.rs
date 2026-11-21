@@ -34,7 +34,19 @@
 //!   (`received`, `windowedEnd`: stored only when the fingerprint holds, a
 //!   failed medium counts as its sender's refusal), and the safety chain
 //!   before an original is reduced to its preview (`reduceChain`,
-//!   `reduceFreed`).
+//!   `reduceFreed`);
+//! * (5200e) a Nest address's form (`endpointUrl`: http or https, no slash at
+//!   the end — the platform parses it), a Nest's settings state
+//!   (`settingsState`, `settingsRead`: let in, refused, not answering; the id
+//!   bound; the sealed areas counted; a reseal round when plain content is
+//!   left), the object list (`objectKind`, `objectRow`: a sealed row only by
+//!   its opened meta and the area asked, a plain row by its hash, the areas
+//!   coerced; `objectsMerge`: the first copy of a content wins, newest first),
+//!   a folder's entries (`folderRawOk`, `folderMetaOk`, `folderEntries`: its
+//!   plain list from before, then its sealed entries, by path), the folder
+//!   list (`folderRow`, `folderList`: plain and sealed rows of one folder
+//!   merged), a folder change (`entryWaits`, `changeMeta`, `legacyOut`,
+//!   `changeResult`) and a drop or upload's success (`dropOk`, `folderArrived`).
 //!
 //! What stays on the web: the sends, uploads, held proofs, the stores, the
 //! mesh's reach, the timers and the diagnostics lines.
@@ -499,7 +511,314 @@ fn frames_query(q: &str, m: &mut Obj) -> Result<Option<Value>, CoreError> {
     }))
 }
 
+// ── 5200e: the listings ───────────────────────────────────────────────────────
+
+/// `Number(v) || 0`.
+fn num_or0(v: Option<&Jv>) -> f64 {
+    let n = v.map(to_num).unwrap_or(f64::NAN);
+    if n.is_nan() { 0.0 } else { n }
+}
+
+fn text_or(v: Option<&Jv>, or: Jv) -> Jv {
+    match v {
+        Some(Jv::Str(s)) => Jv::Str(s.clone()),
+        _ => or,
+    }
+}
+
+fn is_text(v: Option<&Jv>) -> bool {
+    matches!(v, Some(Jv::Str(_)))
+}
+
+/// An area a row names, coerced: the three of the Nest's object list, else documents.
+fn listed_area(a: Option<&Jv>) -> Jv {
+    match a {
+        Some(v) if v.is_str("photos") || v.is_str("videos") || v.is_str("documents") => v.clone(),
+        _ => Jv::s("documents"),
+    }
+}
+
+/// `left.rows ?? left.objects`, `files`, `folders`: something plain is left
+/// (a count the Nest could not read, `null`, counts as left).
+fn plain_left(left: Option<&Jv>) -> bool {
+    let Some(l) = left.filter(|l| l.truthy()) else { return false };
+    let some = |v: Option<&Jv>| match v {
+        Some(Jv::Null) => true,
+        None => false,
+        Some(x) => to_num(x) > 0.0,
+    };
+    let rows = match l.get("rows") {
+        None | Some(Jv::Null) => l.get("objects"),
+        r => r,
+    };
+    some(rows) || some(l.get("files")) || some(l.get("folders"))
+}
+
+/// One row of a Nest's object list as the list shows it (`source`/`local` the web's).
+fn object_row(o: &Jv, sealed: bool, m: &Jv, area: &Jv) -> Jv {
+    let mut r = Jv::obj();
+    if sealed {
+        if !m.truthy() || (area.truthy() && !m.get("area").is_some_and(|a| a.strict_eq(area))) {
+            return Jv::Null;
+        }
+        r.set("hash", m.get("hash").cloned().unwrap_or(Jv::Null));
+        r.set("area", listed_area(m.get("area")));
+        r.set("name", text_or(m.get("name"), Jv::s("")));
+        r.set("mime", text_or(m.get("mime"), Jv::s("")));
+        r.set("sizeBytes", Jv::Num(num_or0(m.get("size"))));
+    } else {
+        let hash = o.get("hash").filter(|h| hex64(h));
+        let Some(h) = hash else { return Jv::Null };
+        r.set("hash", h.clone());
+        r.set("area", listed_area(o.get("area")));
+        r.set("name", text_or(o.get("name"), Jv::s("")));
+        r.set("mime", text_or(o.get("mime"), Jv::s("")));
+        r.set("sizeBytes", Jv::Num(num_or0(o.get("sizeBytes"))));
+    }
+    r.set("storedAt", text_or(o.get("storedAt"), Jv::s("")));
+    Jv::Obj(r)
+}
+
+fn u16_of(v: Option<&Jv>) -> Vec<u16> {
+    v.and_then(Jv::as_str).map(<[u16]>::to_vec).unwrap_or_default()
+}
+
+/// Rows merged over the Nests: the first copy of a content wins, newest first (stable).
+fn objects_merge(lists: &Jv) -> Vec<Jv> {
+    let mut out: Vec<Jv> = Vec::new();
+    for list in list(lists) {
+        for o in self::list(list) {
+            let h = o.get("hash").cloned().unwrap_or(Jv::Null);
+            if !out.iter().any(|x| x.get("hash").is_some_and(|y| y.strict_eq(&h))) {
+                out.push(o.clone());
+            }
+        }
+    }
+    out.sort_by(|a, b| u16_of(b.get("storedAt")).cmp(&u16_of(a.get("storedAt"))));
+    out
+}
+
+fn entry(path: &Jv, hash: &Jv, size: Option<&Jv>, mtime: Option<&Jv>) -> Jv {
+    let mut e = Jv::obj();
+    e.set("path", path.clone());
+    e.set("hash", hash.clone());
+    e.set("size", Jv::Num(num_or0(size)));
+    e.set("mtime", Jv::Num(num_or0(mtime)));
+    Jv::Obj(e)
+}
+
+/// A folder's entries: its plain list from before, then the sealed ones (by path), sorted.
+fn folder_entries(legacy: &Jv, sealed: &Jv) -> Jv {
+    let mut out: Vec<(Vec<u16>, Jv)> = Vec::new();
+    let put = |path: &Jv, e: Jv, out: &mut Vec<(Vec<u16>, Jv)>| {
+        let k = u16_of(Some(path));
+        match out.iter_mut().find(|(p, _)| *p == k) {
+            Some(slot) => slot.1 = e,
+            None => out.push((k, e)),
+        }
+    };
+    let mut legacy_paths: Vec<Jv> = Vec::new();
+    for e in list(legacy) {
+        let (Some(p), Some(h)) = (e.get("path").filter(|p| p.as_str().is_some()), e.get("hash").filter(|h| h.as_str().is_some())) else { continue };
+        if !legacy_paths.iter().any(|x| x.strict_eq(p)) {
+            legacy_paths.push(p.clone());
+        }
+        put(p, entry(p, h, e.get("size"), e.get("mtime")), &mut out);
+    }
+    let mut ct = Vec::new();
+    for m in list(sealed) {
+        let (Some(p), Some(h)) = (m.get("path"), m.get("hash")) else { continue };
+        if let Some(c) = m.get("ctHash").filter(|c| hex64(c)) {
+            let mut o = Jv::obj();
+            o.set("hash", h.clone());
+            o.set("ctHash", c.clone());
+            ct.push(Jv::Obj(o));
+        }
+        put(p, entry(p, h, m.get("size"), m.get("mtime")), &mut out);
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut o = Jv::obj();
+    o.set("entries", Jv::Arr(out.into_iter().map(|(_, e)| e).collect()));
+    o.set("legacyPaths", Jv::Arr(legacy_paths));
+    o.set("ct", Jv::Arr(ct));
+    Jv::Obj(o)
+}
+
+/// The folder list: plain rows as they are, sealed rows by their opened meta, one folder merged.
+fn folder_list(rows: &Jv) -> Jv {
+    let mut by: Vec<JsObjectRow> = Vec::new();
+    for r in list(rows) {
+        let f = r.get("f").cloned().unwrap_or(Jv::Null);
+        let m = r.get("m").cloned().unwrap_or(Jv::Null);
+        let legacy = matches!(f.get("legacy"), Some(Jv::Num(n)) if *n == 1.0);
+        let (id, name, device) = if legacy {
+            (f.get("id").cloned().unwrap_or(Jv::Null), f.get("name"), f.get("device"))
+        } else {
+            if !matches!(r.get("idOk"), Some(Jv::Bool(true))) {
+                continue;
+            }
+            (m.get("id").cloned().unwrap_or(Jv::Null), m.get("name"), m.get("device"))
+        };
+        let row = JsObjectRow {
+            id,
+            name: text_or(name, Jv::Null),
+            device: text_or(device, Jv::Null),
+            count: num_or0(f.get("count")),
+            bytes: num_or0(f.get("bytes")),
+            updated: text_or(f.get("updatedAt"), Jv::s("")),
+        };
+        match by.iter_mut().find(|h| h.id.strict_eq(&row.id)) {
+            None => by.push(row),
+            Some(had) => {
+                had.count += row.count;
+                had.bytes += row.bytes;
+                if matches!(had.name, Jv::Null) {
+                    had.name = row.name;
+                }
+                if matches!(had.device, Jv::Null) {
+                    had.device = row.device;
+                }
+                if u16_of(Some(&row.updated)) > u16_of(Some(&had.updated)) {
+                    had.updated = row.updated;
+                }
+            }
+        }
+    }
+    Jv::Arr(by.into_iter().map(|r| {
+        let mut o = Jv::obj();
+        o.set("id", r.id);
+        o.set("name", r.name);
+        o.set("device", r.device);
+        o.set("count", Jv::Num(r.count));
+        o.set("bytes", Jv::Num(r.bytes));
+        o.set("updatedAt", r.updated);
+        Jv::Obj(o)
+    }).collect())
+}
+
+struct JsObjectRow {
+    id: Jv,
+    name: Jv,
+    device: Jv,
+    count: f64,
+    bytes: f64,
+    updated: Jv,
+}
+
+fn lists_query(q: &str, m: &mut Obj) -> Result<Option<Value>, CoreError> {
+    let flag = |m: &mut Obj, k: &str| m.bool(k).map_err(bad);
+    Ok(Some(match q {
+        "endpointUrl" => {
+            let (protocol, origin, path) = (m.string("protocol").map_err(bad)?, m.string("origin").map_err(bad)?, m.string("pathname").map_err(bad)?);
+            if protocol != "http:" && protocol != "https:" {
+                Value::Null
+            } else {
+                Value::String(format!("{origin}{}", path.trim_end_matches('/')))
+            }
+        }
+        "settingsState" => {
+            let (status, ok) = (num(m, "status")?, flag(m, "ok")?);
+            let error = arg(m, "error")?;
+            Value::String(if status == 401.0 && error.is_str("unauthorized") { "unauthorized" } else if !ok { "unreachable" } else { "read" }.into())
+        }
+        "settingsRead" => {
+            let s = arg(m, "s")?;
+            let mut o = Jv::obj();
+            o.set("ok", Jv::Bool(s.truthy()));
+            o.set("bind", s.get("deviceId").filter(|d| d.as_str().is_some_and(|x| !x.is_empty())).cloned().unwrap_or(Jv::Null));
+            let rest = s.truthy() && matches!(s.get("rest"), Some(Jv::Num(n)) if *n == 1.0);
+            o.set("rest", Jv::Bool(rest));
+            let count = match s.get("sealed").and_then(|x| x.get("count")) {
+                None | Some(Jv::Null) => 0.0,
+                Some(c) => to_num(c),
+            };
+            o.set("sealedAreas", Jv::Bool(rest && count > 0.0));
+            o.set("reseal", Jv::Bool(rest && plain_left(s.get("legacyLeft"))));
+            answer(Jv::Obj(o))
+        }
+        "objectKind" => {
+            let o = arg(m, "o")?;
+            Value::String(if o.truthy() && is_text(o.get("addr")) && is_text(o.get("meta")) { "sealed" } else { "plain" }.into())
+        }
+        "objectRow" => {
+            let (o, sealed, mm, area) = (arg(m, "o")?, flag(m, "sealed")?, arg(m, "m")?, arg(m, "area")?);
+            answer(object_row(&o, sealed, &mm, &area))
+        }
+        "objectsMerge" => answer(Jv::Arr(objects_merge(&arg(m, "lists")?))),
+        "objectArea" => answer(match arg(m, "area")? {
+            a if a.is_str("photos") || a.is_str("videos") || a.is_str("documents") || a.is_str("folders") => a,
+            _ => Jv::s("documents"),
+        }),
+        "folderRawOk" => {
+            let r = arg(m, "raw")?;
+            Value::Bool(r.truthy() && is_text(r.get("id")) && is_text(r.get("addr")) && is_text(r.get("meta")))
+        }
+        "folderMetaOk" => {
+            let mm = arg(m, "m")?;
+            Value::Bool(mm.truthy() && is_text(mm.get("path")) && mm.get("hash").is_some_and(hex64))
+        }
+        "folderEntries" => {
+            let (legacy, sealed) = (arg(m, "legacy")?, arg(m, "sealed")?);
+            answer(folder_entries(&legacy, &sealed))
+        }
+        "folderRow" => {
+            let f = arg(m, "f")?;
+            Value::String(if !f.truthy() || !is_text(f.get("id")) {
+                "skip"
+            } else if matches!(f.get("legacy"), Some(Jv::Num(n)) if *n == 1.0) {
+                "legacy"
+            } else if f.get("meta").and_then(Jv::as_str).is_some_and(|x| !x.is_empty()) {
+                "sealed"
+            } else {
+                "skip"
+            }.into())
+        }
+        "folderList" => answer(folder_list(&arg(m, "rows")?)),
+        "entryWaits" => Value::Bool(!flag(m, "known")?),
+        "changeMeta" => {
+            let (name, device) = (flag(m, "name")?, flag(m, "device")?);
+            Value::Bool(name || device)
+        }
+        "legacyOut" => {
+            let (remove, known) = (arg(m, "remove")?, arg(m, "known")?);
+            answer(Jv::Arr(list(&remove).iter().filter(|p| list(&known).iter().any(|k| k.strict_eq(p))).cloned().collect()))
+        }
+        "changeResult" => {
+            let (out, missing, path_of) = (arg(m, "out")?, arg(m, "missing")?, arg(m, "pathOf")?);
+            let removed = num(m, "removed")?;
+            let named = |ids: Option<&Jv>| -> Vec<Jv> {
+                ids.map(|v| list(v).iter().map(|id| id.as_str().and_then(|s| path_of.get(&String::from_utf16_lossy(s))).cloned().unwrap_or_else(|| id.clone())).collect()).unwrap_or_default()
+            };
+            let put = match out.get("put") {
+                None | Some(Jv::Null) => 0.0,
+                Some(p) => to_num(p),
+            };
+            let mut o = Jv::obj();
+            o.set("put", Jv::Num(put));
+            o.set("removed", Jv::Num(removed));
+            let mut miss: Vec<Jv> = list(&missing).to_vec();
+            miss.extend(named(out.get("missing")));
+            o.set("missing", Jv::Arr(miss));
+            o.set("refused", Jv::Arr(named(out.get("refused"))));
+            answer(Jv::Obj(o))
+        }
+        "dropOk" => {
+            let (sealed, legacy) = (flag(m, "sealed")?, flag(m, "legacy")?);
+            Value::Bool(sealed && legacy)
+        }
+        "folderArrived" => {
+            let kind = m.string("kind").map_err(bad)?;
+            let ct = arg(m, "ctHash")?;
+            Value::Bool(kind == "ok" && ct.truthy())
+        }
+        _ => return Ok(None),
+    }))
+}
+
 pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
+    if let Some(v) = lists_query(q, m)? {
+        return Ok(v);
+    }
     if let Some(v) = frames_query(q, m)? {
         return Ok(v);
     }

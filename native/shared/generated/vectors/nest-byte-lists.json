@@ -1,0 +1,722 @@
+{
+  "note": "Card 10 Nest byte lists (5200e): Nest addresses as typed, a Nest's settings state, the object list over two Nests, a folder's entries, the folder list, folder changes and a folder dropped — against a stand-in Nest behind the Nest's door, with the requests it saw.",
+  "scenarios": [
+    {
+      "name": "a Nest address as typed",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "url",
+          "raw": "\"http://192.168.1.20:7443\"",
+          "ret": "\"http://192.168.1.20:7443\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584060000,
+          "op": "url",
+          "raw": "\" https://nest.example.org/ \"",
+          "ret": "\"https://nest.example.org\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584120000,
+          "op": "url",
+          "raw": "\"https://nest.example.org/a/b///\"",
+          "ret": "\"https://nest.example.org/a/b\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584180000,
+          "op": "url",
+          "raw": "\"HTTP://Nest.Example.ORG:80/x\"",
+          "ret": "\"http://nest.example.org/x\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584240000,
+          "op": "url",
+          "raw": "\"https://nest.example.org:443\"",
+          "ret": "\"https://nest.example.org\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584300000,
+          "op": "url",
+          "raw": "\"ftp://nest.example.org\"",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584360000,
+          "op": "url",
+          "raw": "\"nest.example.org\"",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584420000,
+          "op": "url",
+          "raw": "\"\"",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584480000,
+          "op": "url",
+          "raw": "\"   \"",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584540000,
+          "op": "url",
+          "raw": "\"http://\"",
+          "ret": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584600000,
+          "op": "url",
+          "raw": "\"https://[::1]:8765/\"",
+          "ret": "\"https://[::1]:8765\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584660000,
+          "op": "url",
+          "raw": "\"https://user:pw@nest.example.org/p?q=1#f\"",
+          "ret": "\"https://nest.example.org/p\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584720000,
+          "op": "url",
+          "raw": "\"http://192.168.1.20:7443/?x\"",
+          "ret": "\"http://192.168.1.20:7443\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584780000,
+          "op": "url",
+          "raw": "\"javascript:alert(1)\"",
+          "ret": "null"
+        }
+      ]
+    },
+    {
+      "name": "a Nest's settings state",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "answer": "{\"status\":200,\"body\":{\"deviceId\":\"NEST-1\",\"rest\":1,\"sealed\":{\"count\":0},\"legacyLeft\":{\"rows\":0,\"files\":0,\"folders\":0}}}",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-endpoints-changed"
+          ],
+          "now": 1792584000000,
+          "op": "settings",
+          "ret": "{\"state\":{\"kind\":\"ok\",\"settings\":{\"deviceId\":\"NEST-1\",\"rest\":1,\"sealed\":{\"count\":0},\"legacyLeft\":{\"rows\":0,\"files\":0,\"folders\":0}}},\"endpoints\":[{\"url\":\"http://192.168.1.31:7443\",\"deviceId\":\"NEST-1\"}],\"kicked\":[\"queue\"],\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/settings\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "answer": "{\"status\":200,\"body\":{\"deviceId\":\"NEST-1\",\"rest\":1,\"sealed\":{\"count\":2},\"areas\":{\"photos\":{\"count\":1,\"bytes\":7}}}}",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-endpoints-changed"
+          ],
+          "now": 1792584060000,
+          "objects": "[1,2,\"moved\",\"badArea\"]",
+          "op": "settings",
+          "ret": "{\"state\":{\"kind\":\"ok\",\"settings\":{\"deviceId\":\"NEST-1\",\"rest\":1,\"sealed\":{\"count\":2},\"areas\":{\"photos\":{\"count\":2,\"bytes\":17},\"videos\":{\"count\":1,\"bytes\":20},\"documents\":{\"count\":1,\"bytes\":0}}}},\"endpoints\":[{\"url\":\"http://192.168.1.31:7443\",\"deviceId\":\"NEST-1\"}],\"kicked\":[\"queue\"],\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/settings\",\"n1 GET /nest/health\",\"n1 GET /nest/objects\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "answer": "{\"status\":200,\"body\":{\"deviceId\":\"NEST-1\",\"rest\":1,\"legacyLeft\":{\"rows\":3}}}",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-endpoints-changed"
+          ],
+          "now": 1792584120000,
+          "op": "settings",
+          "ret": "{\"state\":{\"kind\":\"ok\",\"settings\":{\"deviceId\":\"NEST-1\",\"rest\":1,\"legacyLeft\":{\"rows\":3}}},\"endpoints\":[{\"url\":\"http://192.168.1.31:7443\",\"deviceId\":\"NEST-1\"}],\"kicked\":[\"reseal n1\",\"queue\"],\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/settings\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "answer": "{\"status\":200,\"body\":{\"deviceId\":\"NEST-1\",\"rest\":1,\"legacyLeft\":{\"rows\":null}}}",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-endpoints-changed"
+          ],
+          "now": 1792584180000,
+          "op": "settings",
+          "ret": "{\"state\":{\"kind\":\"ok\",\"settings\":{\"deviceId\":\"NEST-1\",\"rest\":1,\"legacyLeft\":{\"rows\":null}}},\"endpoints\":[{\"url\":\"http://192.168.1.31:7443\",\"deviceId\":\"NEST-1\"}],\"kicked\":[\"queue\"],\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/settings\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "answer": "{\"status\":200,\"body\":{\"deviceId\":\"NEST-1\",\"rest\":1,\"legacyLeft\":{\"objects\":2}}}",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-endpoints-changed"
+          ],
+          "now": 1792584240000,
+          "op": "settings",
+          "ret": "{\"state\":{\"kind\":\"ok\",\"settings\":{\"deviceId\":\"NEST-1\",\"rest\":1,\"legacyLeft\":{\"objects\":2}}},\"endpoints\":[{\"url\":\"http://192.168.1.31:7443\",\"deviceId\":\"NEST-1\"}],\"kicked\":[\"reseal n1\",\"queue\"],\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/settings\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "answer": "{\"status\":200,\"body\":{\"deviceId\":\"NEST-1\",\"rest\":1,\"legacyLeft\":{\"rows\":0,\"files\":1}}}",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-endpoints-changed"
+          ],
+          "now": 1792584300000,
+          "op": "settings",
+          "ret": "{\"state\":{\"kind\":\"ok\",\"settings\":{\"deviceId\":\"NEST-1\",\"rest\":1,\"legacyLeft\":{\"rows\":0,\"files\":1}}},\"endpoints\":[{\"url\":\"http://192.168.1.31:7443\",\"deviceId\":\"NEST-1\"}],\"kicked\":[\"reseal n1\",\"queue\"],\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/settings\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "answer": "{\"status\":200,\"body\":{\"deviceId\":\"NEST-1\",\"rest\":1,\"legacyLeft\":{\"folders\":null}}}",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-endpoints-changed"
+          ],
+          "now": 1792584360000,
+          "op": "settings",
+          "ret": "{\"state\":{\"kind\":\"ok\",\"settings\":{\"deviceId\":\"NEST-1\",\"rest\":1,\"legacyLeft\":{\"folders\":null}}},\"endpoints\":[{\"url\":\"http://192.168.1.31:7443\",\"deviceId\":\"NEST-1\"}],\"kicked\":[\"reseal n1\",\"queue\"],\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/settings\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "answer": "{\"status\":200,\"body\":{\"deviceId\":\"NEST-1\",\"legacyLeft\":{\"rows\":3}}}",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-endpoints-changed"
+          ],
+          "now": 1792584420000,
+          "op": "settings",
+          "ret": "{\"state\":{\"kind\":\"ok\",\"settings\":{\"deviceId\":\"NEST-1\",\"legacyLeft\":{\"rows\":3}}},\"endpoints\":[{\"url\":\"http://192.168.1.31:7443\",\"deviceId\":\"NEST-1\"}],\"kicked\":[\"queue\"],\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/settings\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "answer": "{\"status\":200,\"body\":{\"deviceId\":\"\",\"rest\":1}}",
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "now": 1792584480000,
+          "op": "settings",
+          "ret": "{\"state\":{\"kind\":\"ok\",\"settings\":{\"deviceId\":\"\",\"rest\":1}},\"endpoints\":[{\"url\":\"http://192.168.1.31:7443\"}],\"kicked\":[\"queue\"],\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/settings\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "answer": "{\"status\":200,\"body\":{\"deviceId\":5}}",
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "now": 1792584540000,
+          "op": "settings",
+          "ret": "{\"state\":{\"kind\":\"ok\",\"settings\":{\"deviceId\":5}},\"endpoints\":[{\"url\":\"http://192.168.1.31:7443\"}],\"kicked\":[\"queue\"],\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/settings\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "answer": "{\"status\":200,\"body\":null}",
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "now": 1792584600000,
+          "op": "settings",
+          "ret": "{\"state\":{\"kind\":\"unreachable\"},\"endpoints\":[{\"url\":\"http://192.168.1.31:7443\"}],\"kicked\":[\"queue\"],\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/settings\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "answer": "{\"status\":401,\"body\":{\"error\":\"unauthorized\"}}",
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "now": 1792584660000,
+          "op": "settings",
+          "ret": "{\"state\":{\"kind\":\"unauthorized\"},\"endpoints\":[{\"url\":\"http://192.168.1.31:7443\"}],\"kicked\":[],\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/settings\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "answer": "{\"status\":401,\"body\":{\"error\":\"clock_skew\"}}",
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "now": 1792584720000,
+          "op": "settings",
+          "ret": "{\"state\":{\"kind\":\"unreachable\"},\"endpoints\":[{\"url\":\"http://192.168.1.31:7443\"}],\"kicked\":[],\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/settings\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "answer": "{\"status\":401,\"text\":\"kaputt\"}",
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "now": 1792584780000,
+          "op": "settings",
+          "ret": "{\"state\":{\"kind\":\"unreachable\"},\"endpoints\":[{\"url\":\"http://192.168.1.31:7443\"}],\"kicked\":[],\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/settings\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "answer": "{\"status\":500,\"body\":{}}",
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "now": 1792584840000,
+          "op": "settings",
+          "ret": "{\"state\":{\"kind\":\"unreachable\"},\"endpoints\":[{\"url\":\"http://192.168.1.31:7443\"}],\"kicked\":[],\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/settings\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "answer": "{\"status\":200,\"text\":\"kaputt\"}",
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "now": 1792584900000,
+          "op": "settings",
+          "ret": "{\"state\":{\"kind\":\"refused\"},\"endpoints\":[{\"url\":\"http://192.168.1.31:7443\"}],\"kicked\":[],\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/settings\",\"n1 GET /nest/health\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "answer": "{\"status\":200,\"body\":{\"deviceId\":\"NEST-1\",\"rest\":1,\"sealed\":{\"count\":1}}}",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-endpoints-changed"
+          ],
+          "noRest": "true",
+          "now": 1792584960000,
+          "op": "settings",
+          "ret": "{\"state\":{\"kind\":\"ok\",\"settings\":{\"deviceId\":\"NEST-1\",\"rest\":1,\"sealed\":{\"count\":1}}},\"endpoints\":[{\"url\":\"http://192.168.1.31:7443\",\"deviceId\":\"NEST-1\"}],\"kicked\":[\"queue\"],\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/settings\"]}"
+        }
+      ]
+    },
+    {
+      "name": "the object list over two Nests",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "n1": "[1,2,\"plain:3\"]",
+          "n2": "[]",
+          "now": 1792584000000,
+          "op": "objects",
+          "ret": "{\"list\":[{\"hash\":\"h2\",\"area\":\"videos\",\"name\":\"n2\",\"mime\":\"image/jpeg\",\"sizeBytes\":20,\"storedAt\":\"2026-11-02\",\"source\":\"n1\",\"local\":false},{\"hash\":\"h1\",\"area\":\"photos\",\"name\":\"n1\",\"mime\":\"image/jpeg\",\"sizeBytes\":10,\"storedAt\":\"2026-11-01\",\"source\":\"n1\",\"local\":false},{\"hash\":\"h3\",\"area\":\"documents\",\"name\":\"p3\",\"mime\":\"application/pdf\",\"sizeBytes\":3,\"storedAt\":\"2026-10-03\",\"source\":\"n1\",\"local\":false}],\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/objects\",\"n2 GET /nest/health\",\"n2 GET /nest/objects\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "local": "[2]",
+          "n1": "[1,\"plain:2\"]",
+          "n2": "[2,\"plain:1\",4]",
+          "now": 1792584060000,
+          "op": "objects",
+          "ret": "{\"list\":[{\"hash\":\"h4\",\"area\":\"videos\",\"name\":\"n4\",\"mime\":\"image/jpeg\",\"sizeBytes\":40,\"storedAt\":\"2026-11-04\",\"source\":\"n2\",\"local\":false},{\"hash\":\"h1\",\"area\":\"photos\",\"name\":\"n1\",\"mime\":\"image/jpeg\",\"sizeBytes\":10,\"storedAt\":\"2026-11-01\",\"source\":\"n1\",\"local\":false},{\"hash\":\"h2\",\"area\":\"documents\",\"name\":\"p2\",\"mime\":\"application/pdf\",\"sizeBytes\":2,\"storedAt\":\"2026-10-02\",\"source\":\"n1\",\"local\":true}],\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/objects\",\"n2 GET /nest/health\",\"n2 GET /nest/objects\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "area": "\"photos\"",
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "n1": "[1,2,3,\"plain:4\"]",
+          "n2": "[5]",
+          "now": 1792584120000,
+          "op": "objects",
+          "ret": "{\"list\":[{\"hash\":\"h5\",\"area\":\"photos\",\"name\":\"n5\",\"mime\":\"image/jpeg\",\"sizeBytes\":50,\"storedAt\":\"2026-11-05\",\"source\":\"n2\",\"local\":false},{\"hash\":\"h3\",\"area\":\"photos\",\"name\":\"n3\",\"mime\":\"image/jpeg\",\"sizeBytes\":30,\"storedAt\":\"2026-11-03\",\"source\":\"n1\",\"local\":false},{\"hash\":\"h1\",\"area\":\"photos\",\"name\":\"n1\",\"mime\":\"image/jpeg\",\"sizeBytes\":10,\"storedAt\":\"2026-11-01\",\"source\":\"n1\",\"local\":false},{\"hash\":\"h4\",\"area\":\"documents\",\"name\":\"p4\",\"mime\":\"application/pdf\",\"sizeBytes\":4,\"storedAt\":\"2026-10-04\",\"source\":\"n1\",\"local\":false}],\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/objects?area=photos\",\"n2 GET /nest/health\",\"n2 GET /nest/objects?area=photos\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "n1": "[\"badArea\",\"folders\",\"moved\",\"noCt\",\"badHash\",\"plainBad\",\"plainOddArea\",\"plainNoTime\",null,5]",
+          "n2": "[]",
+          "now": 1792584180000,
+          "op": "objects",
+          "ret": "{\"list\":[{\"hash\":\"h8\",\"area\":\"documents\",\"name\":\"\",\"mime\":\"\",\"sizeBytes\":12,\"storedAt\":\"2026-12-01\",\"source\":\"n1\",\"local\":false},{\"hash\":\"h7\",\"area\":\"documents\",\"name\":\"f\",\"mime\":\"\",\"sizeBytes\":3,\"storedAt\":\"2026-11-07\",\"source\":\"n1\",\"local\":false},{\"hash\":\"h5\",\"area\":\"photos\",\"name\":\"n5\",\"mime\":\"image/jpeg\",\"sizeBytes\":50,\"storedAt\":\"2026-11-05\",\"source\":\"n1\",\"local\":false},{\"hash\":\"h6\",\"area\":\"documents\",\"name\":\"\",\"mime\":\"\",\"sizeBytes\":0,\"storedAt\":\"\",\"source\":\"n1\",\"local\":false},{\"hash\":\"h9\",\"area\":\"photos\",\"name\":\"\",\"mime\":\"\",\"sizeBytes\":0,\"storedAt\":\"\",\"source\":\"n1\",\"local\":false}],\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/objects\",\"n2 GET /nest/health\",\"n2 GET /nest/objects\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "n1": "[1]",
+          "n2": "[2]",
+          "n2Down": "true",
+          "now": 1792584240000,
+          "op": "objects",
+          "ret": "{\"list\":[{\"hash\":\"h1\",\"area\":\"photos\",\"name\":\"n1\",\"mime\":\"image/jpeg\",\"sizeBytes\":10,\"storedAt\":\"2026-11-01\",\"source\":\"n1\",\"local\":false}],\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/objects\",\"n2 GET /nest/health\",\"n2 GET /nest/objects\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "n1": "[1]",
+          "n2": "[2]",
+          "n2NoKeys": "true",
+          "now": 1792584300000,
+          "op": "objects",
+          "ret": "{\"list\":[{\"hash\":\"h1\",\"area\":\"photos\",\"name\":\"n1\",\"mime\":\"image/jpeg\",\"sizeBytes\":10,\"storedAt\":\"2026-11-01\",\"source\":\"n1\",\"local\":false}],\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/objects\"]}"
+        }
+      ]
+    },
+    {
+      "name": "a folder's entries, the folder list and folder changes",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "legacy": "[{\"path\":\"b.txt\",\"hash\":\"0101010101010101010101010101010101010101010101010101010101010101\",\"size\":\"5\",\"mtime\":\"x\"},{\"path\":\"a.txt\",\"hash\":\"0202020202020202020202020202020202020202020202020202020202020202\"},{\"path\":5,\"hash\":\"0303030303030303030303030303030303030303030303030303030303030303\"},null]",
+          "now": 1792584000000,
+          "op": "entries",
+          "ret": "{\"entries\":[{\"path\":\"a.txt\",\"hash\":\"h2\",\"size\":0,\"mtime\":0},{\"path\":\"b.txt\",\"hash\":\"h5\",\"size\":5,\"mtime\":10},{\"path\":\"c.txt\",\"hash\":\"h4\",\"size\":4,\"mtime\":8}],\"legacyPaths\":[\"b.txt\",\"a.txt\"],\"ct\":[\"ct4\",\"ct5\"],\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/folder/nest:F1\",\"n1 GET /nest/health\",\"n1 GET /nest/folder/F1\"]}",
+          "sealed": "[\"c.txt:4\",\"b.txt:5\",\"moved:6\",\"otherAddr:7\",\"badHash\",\"noPath\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "legacy": "[]",
+          "legacyDown": "true",
+          "now": 1792584060000,
+          "op": "entries",
+          "ret": "{\"entries\":null,\"legacyPaths\":[],\"ct\":[],\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/folder/nest:F1\",\"n1 GET /nest/health\",\"n1 GET /nest/folder/F1\"]}",
+          "sealed": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "legacy": "[]",
+          "now": 1792584120000,
+          "op": "entries",
+          "ret": "{\"entries\":null,\"legacyPaths\":[],\"ct\":[],\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/folder/nest:F1\"]}",
+          "sealed": "[]",
+          "sealedDown": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "folders": "[{\"legacy\":1,\"id\":\"F1\",\"name\":\"Fotos\",\"device\":\"Laptop\",\"count\":2,\"bytes\":10,\"updatedAt\":\"2026-11-01\"},{\"sealedOf\":{\"id\":\"F1\",\"name\":\"Fotos neu\",\"device\":null},\"count\":3,\"bytes\":5,\"updatedAt\":\"2026-11-05\"},{\"sealedOf\":{\"id\":\"F2\",\"name\":null,\"device\":\"PC\"},\"count\":\"x\",\"bytes\":null,\"updatedAt\":5},{\"sealedOf\":{\"id\":\"F3\",\"name\":\"x\"},\"moved\":true,\"count\":1,\"bytes\":1,\"updatedAt\":\"\"},{\"legacy\":1,\"id\":\"F2\",\"name\":7,\"device\":\"Handy\",\"count\":1,\"bytes\":2,\"updatedAt\":\"2026-10-01\"},{\"id\":5},null,{\"meta\":\"\",\"id\":\"F9\"}]",
+          "now": 1792584180000,
+          "op": "list",
+          "ret": "{\"list\":[{\"id\":\"F1\",\"name\":\"Fotos\",\"device\":\"Laptop\",\"count\":5,\"bytes\":15,\"updatedAt\":\"2026-11-05\"},{\"id\":\"F2\",\"name\":null,\"device\":\"PC\",\"count\":1,\"bytes\":2,\"updatedAt\":\"2026-10-01\"}],\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/folders\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "down": "true",
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "now": 1792584240000,
+          "op": "list",
+          "ret": "{\"list\":null,\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/folders\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "body": "{\"folders\":\"x\"}",
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "now": 1792584300000,
+          "op": "list",
+          "ret": "{\"list\":null,\"calls\":[\"n1 GET /nest/health\",\"n1 GET /nest/folders\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "answer": "{\"put\":1,\"removed\":1,\"missing\":[],\"refused\":[\"a.txt\"]}",
+          "ct": "[1]",
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "folder": "\"F1\"",
+          "now": 1792584360000,
+          "op": "change",
+          "patch": "{\"name\":\"Fotos\",\"device\":\"Laptop\",\"put\":[{\"path\":\"a.txt\",\"hash\":\"0101010101010101010101010101010101010101010101010101010101010101\",\"size\":5,\"mtime\":9},{\"path\":\"b.txt\",\"hash\":\"0202020202020202020202020202020202020202020202020202020202020202\",\"size\":1,\"mtime\":1}],\"remove\":[\"c.txt\"]}",
+          "ret": "{\"result\":{\"put\":1,\"removed\":1,\"missing\":[],\"refused\":[\"a.txt\"]},\"legacyPaths\":[],\"calls\":[\"n1 GET /nest/health\",\"n1 PUT /nest/folder/nest:F1 {\\\"v\\\":2,\\\"meta\\\":\\\"<sealed>\\\",\\\"put\\\":[{\\\"id\\\":\\\"entry:a.txt\\\",\\\"addr\\\":\\\"addr1\\\",\\\"meta\\\":\\\"<sealed>\\\"},{\\\"id\\\":\\\"entry:b.txt\\\",\\\"addr\\\":\\\"addr2\\\",\\\"meta\\\":\\\"<sealed>\\\"}],\\\"remove\\\":[\\\"entry:c.txt\\\"]}\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "answer": "{\"removed\":1}",
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "folder": "\"F1\"",
+          "legacyAnswer": "{\"removed\":1}",
+          "legacyKnown": "[\"b.txt\",\"c.txt\"]",
+          "now": 1792584420000,
+          "op": "change",
+          "patch": "{\"remove\":[\"b.txt\",\"z.txt\"]}",
+          "ret": "{\"result\":{\"put\":0,\"removed\":2,\"missing\":[],\"refused\":[]},\"legacyPaths\":[\"c.txt\"],\"calls\":[\"n1 GET /nest/health\",\"n1 PUT /nest/folder/nest:F1 {\\\"v\\\":2,\\\"put\\\":[],\\\"remove\\\":[\\\"entry:b.txt\\\",\\\"86fcc7dbb302ec50762e14b19a87bd4686ab5d486ba9ee447a52ab5ae25d8f49\\\"]}\",\"n1 GET /nest/health\",\"n1 PUT /nest/folder/F1 {\\\"remove\\\":[\\\"b.txt\\\"]}\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "answer": "{\"removed\":1}",
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "folder": "\"F1\"",
+          "legacyDown": "true",
+          "legacyKnown": "[\"b.txt\"]",
+          "now": 1792584480000,
+          "op": "change",
+          "patch": "{\"remove\":[\"b.txt\"]}",
+          "ret": "{\"result\":null,\"legacyPaths\":[\"b.txt\"],\"calls\":[\"n1 GET /nest/health\",\"n1 PUT /nest/folder/nest:F1 {\\\"v\\\":2,\\\"put\\\":[],\\\"remove\\\":[\\\"entry:b.txt\\\"]}\",\"n1 GET /nest/health\",\"n1 PUT /nest/folder/F1 {\\\"remove\\\":[\\\"b.txt\\\"]}\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "answer": "{\"missing\":[\"a.txt\"]}",
+          "ct": "[1]",
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "folder": "\"F1\"",
+          "now": 1792584540000,
+          "op": "change",
+          "patch": "{\"put\":[{\"path\":\"a.txt\",\"hash\":\"0101010101010101010101010101010101010101010101010101010101010101\",\"size\":5,\"mtime\":9}]}",
+          "ret": "{\"result\":{\"put\":0,\"removed\":0,\"missing\":[\"a.txt\"],\"refused\":[]},\"legacyPaths\":[],\"calls\":[\"n1 GET /nest/health\",\"n1 PUT /nest/folder/nest:F1 {\\\"v\\\":2,\\\"put\\\":[{\\\"id\\\":\\\"entry:a.txt\\\",\\\"addr\\\":\\\"addr1\\\",\\\"meta\\\":\\\"<sealed>\\\"}],\\\"remove\\\":[]}\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "down": "true",
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "folder": "\"F1\"",
+          "now": 1792584600000,
+          "op": "change",
+          "patch": "{}",
+          "ret": "{\"result\":null,\"legacyPaths\":[],\"calls\":[\"n1 GET /nest/health\",\"n1 PUT /nest/folder/nest:F1 {\\\"v\\\":2,\\\"put\\\":[],\\\"remove\\\":[]}\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "answer": "{}",
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "folder": "\"F1\"",
+          "now": 1792584660000,
+          "op": "change",
+          "patch": "{}",
+          "ret": "{\"result\":{\"put\":0,\"removed\":0,\"missing\":[],\"refused\":[]},\"legacyPaths\":[],\"calls\":[\"n1 GET /nest/health\",\"n1 PUT /nest/folder/nest:F1 {\\\"v\\\":2,\\\"put\\\":[],\\\"remove\\\":[]}\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "folder": "\"F1\"",
+          "now": 1792584720000,
+          "op": "drop",
+          "ret": "{\"ok\":true,\"legacyKept\":false,\"calls\":[\"n1 GET /nest/health\",\"n1 DELETE /nest/folder/nest:F1\",\"n1 GET /nest/health\",\"n1 DELETE /nest/folder/F1\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "folder": "\"F1\"",
+          "legacyDown": "true",
+          "now": 1792584780000,
+          "op": "drop",
+          "ret": "{\"ok\":false,\"legacyKept\":false,\"calls\":[\"n1 GET /nest/health\",\"n1 DELETE /nest/folder/nest:F1\",\"n1 GET /nest/health\",\"n1 DELETE /nest/folder/F1\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "folder": "\"F1\"",
+          "now": 1792584840000,
+          "op": "drop",
+          "ret": "{\"ok\":false,\"legacyKept\":false,\"calls\":[\"n1 GET /nest/health\",\"n1 DELETE /nest/folder/nest:F1\",\"n1 DELETE /nest/folder/nest:F1\"]}",
+          "sealedDown": "true"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "src/app/lib/nest/nest-byte-transport.ts"
+  ]
+}
