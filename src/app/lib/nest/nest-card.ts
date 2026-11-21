@@ -248,6 +248,8 @@ interface OwnLines {
   parts: Record<string, OwnLinePart>;
   /** What was asked last and when — the round asks again only when it changed, or after LINE_KEYS_AGAIN_MS. */
   asked?: { sum: string; at: number };
+  /** 5146j: door keys per target device (bare hex) — for house members who hold no card of mine. */
+  doors?: Record<string, { ref: string; key: string; at: number }>;
 }
 
 // Kept beside my card in its own store (`lines`, never on the card that goes
@@ -284,10 +286,10 @@ function writeOwnLines(lines: OwnLines): void {
 }
 
 /** The ref of a contact (its anchor id) under my Nest's shared key. */
-export async function lineRefOf(sharedKey: string, anchor: string): Promise<string> {
+export async function lineRefOf(sharedKey: string, anchor: string, kind: "contact" | "door" = "contact"): Promise<string> {
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey("raw", enc.encode(sharedKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(`aregoland/nest-line-ref/v1|contact|${anchorHex(anchor)}`)));
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(`aregoland/nest-line-ref/v1|${kind}|${anchorHex(anchor)}`)));
   let s = "";
   for (const b of mac) s += String.fromCharCode(b);
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "").slice(0, 22);
@@ -387,6 +389,35 @@ export async function keepContactLines(
     parts[a] = { key, at, sig, ref };
     signed++;
   }
-  writeOwnLines({ nestId, parts, asked: { sum, at: now } });
+  writeOwnLines({ ...own, nestId, parts, asked: { sum, at: now } });
   return signed;
+}
+
+/**
+ * 5146j: the line key a DOOR of 4896 hands one target device (a house member
+ * who holds no card of mine) — my Nest knocks it under exactly this key. A
+ * target that is a contact's device gets that contact's own key; any other its
+ * own door ref, b64url(HMAC(shared key, `aregoland/nest-line-ref/v1|door|<target hex>`))[0..22],
+ * asked from my Nest now (`nestLineKey`) and kept beside my card; asked again
+ * after LINE_KEYS_AGAIN_MS. null when none can be had.
+ */
+export async function doorLineKey(target: string, now: number = Date.now()): Promise<string | null> {
+  await whenCards();
+  const stored = getOwnNestCard();
+  const shared = stored?.line?.key;
+  if (!stored?.nestId || !shared) return null;
+  const { rosterAnchorOf } = await import("@/app/lib/device-roster-share");
+  const anchor = rosterAnchorOf(target);
+  if (anchor) return ownLinePartFor(anchor)?.key ?? null;
+  const hex = anchorHex(target);
+  const had = readOwnLines();
+  const own: OwnLines = had && sameDeviceId(had.nestId, stored.nestId) ? had : { nestId: stored.nestId, parts: {} };
+  const kept = own.doors?.[hex];
+  if (kept && now - kept.at < LINE_KEYS_AGAIN_MS) return kept.key;
+  const ref = await lineRefOf(shared, target, "door");
+  const { getNestByteTransport } = await import("@/app/lib/nest/nest-byte-transport");
+  const key = await getNestByteTransport().nestLineKey(stored.nestId, ref, [hex]);
+  if (!key || !ask<boolean>("lineKey", { key })) return kept?.key ?? null;
+  writeOwnLines({ ...own, doors: { ...(own.doors ?? {}), [hex]: { ref, key, at: now } } });
+  return key;
 }

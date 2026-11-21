@@ -48,7 +48,7 @@ import { signData } from "@/app/auth/crypto";
 import { loadContacts } from "@/app/auth/contacts";
 import { encryptForRecipient } from "@/app/lib/cross-owner-crypto";
 import { getLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
-import { getOwnNestCard, sameDeviceId, type ContactNest } from "@/app/lib/nest/nest-card";
+import { getOwnNestCard, sameDeviceId, doorLineKey, type ContactNest } from "@/app/lib/nest/nest-card";
 import { nestCarrySignedData, nestDoorSignedData } from "@/app/lib/nest/nest-carry-receive";
 import { nestMailSignedData } from "@/app/lib/nest/nest-mail-send";
 import { queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
@@ -193,7 +193,8 @@ export async function buildCarry(args: {
  * contacts, with the device roster). It names my Nest (`nest`, `x`, `y`), its
  * contact-line key (`line`) and the house the target and I share (`space`),
  * sealed PWv1 to the target device — the server that passes the knock reads
- * nothing of it, my Nest hands it on blind — and signed by this device:
+ * nothing of it, my Nest hands it on blind — and signed by this device
+ * (5146j: `line` = the key my Nest keeps for that target, {@link doorLineKey}):
  *
  *   sig = my identity key over
  *         `aregoland/nest-door/v1|<to>|<from>|<nest>|<x>|<y>|<line>|<space>|<at>`
@@ -214,8 +215,11 @@ export async function buildNestDoor(args: {
   const card = getOwnNestCard();
   if (!carry<boolean>("doorMay", { me: jt(identity?.deviceId), touch: !!identity && requiresTouchToSign(identity), card: jt(card), space: jt(args.space) })) return null;
   if (!identity || !card?.line || !card.jwk) return null;
+  // 5146j: the key my Nest keeps for this target (one of its own, or its contact's);
+  // the shared one only while my Nest still takes it (until 5146g).
+  const line = (await doorLineKey(args.target)) ?? card.line.key;
   const at = new Date((args.now ?? Date.now)()).toISOString();
-  const fields = { nest: card.nestId, x: card.jwk.x, y: card.jwk.y, line: card.line.key, space: args.space, to: args.target, at };
+  const fields = { nest: card.nestId, x: card.jwk.x, y: card.jwk.y, line, space: args.space, to: args.target, at };
   try {
     const sig = await signData(getSigningKey(identity), nestDoorSignedData({ ...fields, from: identity.deviceId }));
     return await sealTo(args.target, args.targetJwk, { ...fields, sig });

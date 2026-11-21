@@ -1545,6 +1545,32 @@ export class NestByteTransport {
     return m ? { url: ep.url, keys: m.rest } : null;
   }
 
+  /**
+   * 5146j: the key my Nest keeps for one line ref (made there when new) —
+   * sealed both ways, as the mail round's `keepContactLines`. `devices` = the
+   * device ids my Nest knocks under this key. null when my Nest is not
+   * reachable, from before 5146, or answers no key.
+   */
+  async nestLineKey(nestId: string, ref: string, devices: string[]): Promise<string | null> {
+    const hex = (id: string) => id.replace(/^AC-/i, "").replace(/-/g, "").toUpperCase();
+    const ep = this.getEndpoints().find((e) => !!e.deviceId && hex(e.deviceId) === hex(nestId));
+    const mat = ep ? await this.ensureMaterial() : null;
+    if (!ep || !mat) return null;
+    try {
+      const body = await sealPiece(mat.key, new TextEncoder().encode(JSON.stringify({ refs: [ref], devices: { [ref]: devices } })));
+      const res = await nestFetch(ep.url.replace(/\/+$/, "") + "/nest/line/keys", {
+        method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: body as BodyInit,
+        signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
+      }, mat.authToken);
+      if (!res.ok) return null;
+      const plain = await openPiece(mat.key, new Uint8Array(await res.arrayBuffer()));
+      const key = plain ? (JSON.parse(new TextDecoder().decode(plain)) as { keys?: Record<string, string> }).keys?.[ref] : undefined;
+      return typeof key === "string" ? key : null;
+    } catch {
+      return null;
+    }
+  }
+
   /** {@link matFor}, only when the keys are known. */
   private async restMatFor(url: string): Promise<RestMaterial | null> {
     const m = await this.matFor(url);
