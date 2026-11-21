@@ -27,7 +27,7 @@ fn t(v: Value) -> Value {
 #[test]
 fn only_the_row_of_this_entry() {
     let c = json!({ "pot": "P", "id": "I", "op": "upsert", "updatedAt": "u", "item": { "v": 2, "s": "x" } });
-    let inner = json!({ "pot": "calendar", "id": "e1", "item": 1 });
+    let inner = json!({ "v": 3, "pot": "calendar", "id": "e1", "op": "upsert", "at": "u", "item": 1 });
     assert_eq!(q(json!({ "q": "openOut", "c": t(c.clone()), "inner": t(inner.clone()), "potF": "P", "idF": "OTHER" })), Value::Null);
     assert_eq!(q(json!({ "q": "openOut", "c": t(c), "inner": t(inner), "potF": "P", "idF": "I" }))["id"], json!("e1"));
     assert_eq!(q(json!({ "q": "innerOk", "inner": t(json!({ "pot": 5, "id": "e1" })) })), json!(false));
@@ -36,7 +36,7 @@ fn only_the_row_of_this_entry() {
 #[test]
 fn the_carrier_only_raises_counts() {
     let c = json!({ "pot": "delivery_order", "id": "I", "op": "upsert", "updatedAt": "u", "item": { "v": 2, "s": "x", "carrier": { "attemptsBy": { "a": 1, "b": "9", "c": null } } } });
-    let inner = json!({ "pot": "delivery_order", "id": "o1", "item": { "attemptsBy": { "a": 4 } } });
+    let inner = json!({ "v": 3, "pot": "delivery_order", "id": "o1", "op": "upsert", "at": "u", "item": { "attemptsBy": { "a": 4 } } });
     let out = q(json!({ "q": "openOut", "c": t(c), "inner": t(inner), "potF": "delivery_order", "idF": "I" }));
     assert_eq!(out["item"]["attemptsBy"], json!({ "a": 4 }), "a lower count, a text, a null change nothing");
 }
