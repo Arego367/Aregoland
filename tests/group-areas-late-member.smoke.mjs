@@ -164,6 +164,8 @@ const bausteine = {
   ...(await import("../src/app/lib/clock-format.ts")),
   ...(await import("../src/app/lib/group-avatar.ts")),
   ...(await import("../src/app/lib/group-area-gate.ts")),
+  // 5192: a group new here asks its members for what it holds.
+  ...(await import("../src/app/lib/group-catch-up.ts")),
   ...(await import("../src/app/lib/group-membership-ended.ts")),
   setToast: () => {}, setChatListVersion: () => {},
   showAppToast: () => {}, i18n: { t: (k) => k },

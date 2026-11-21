@@ -61,6 +61,7 @@ import { loadPersistedChats, savePersistedChat } from "@/app/lib/chats";
 import { requestGroupJoinApproval } from "@/app/lib/parent-inbox";
 import { isSenderMyGuardian } from "@/app/lib/share-consent";
 import { applyGroupAreasFromWire } from "@/app/lib/group-area-gate";
+import { askGroupCatchUp } from "@/app/lib/group-catch-up";
 import type { GroupFounderVerdict, WireMember } from "@/app/lib/group-founder-binding";
 import type { GroupArrival, GroupMember, GroupMeta } from "@/app/lib/menschen-group-members";
 import type { PersistedChat } from "@/app/lib/chats";
@@ -131,11 +132,15 @@ export const REAL: GroupInvitationDeps = {
   arrival: (by, c) => groupArrival(by, c),
   iso: () => new Date().toISOString(),
   members: (g) => loadGroupMembers(g),
-  mirror: ({ groupId, members, verdict, me, sender }) => upsertGroupMirror({
-    groupId, members, verdict, me,
-    // 2950e: old kind — only the inviter's own owner claim counts.
-    isSenderEntry: (id) => id === sender || isSenderProvenByActorProof(id, sender),
-  }),
+  mirror: ({ groupId, members, verdict, me, sender }) => {
+    upsertGroupMirror({
+      groupId, members, verdict, me,
+      // 2950e: old kind — only the inviter's own owner claim counts.
+      isSenderEntry: (id) => id === sender || isSenderProvenByActorProof(id, sender),
+    });
+    // 5192: the held invitation is in — ask the members for what the group already holds.
+    askGroupCatchUp(groupId);
+  },
   addMember: (g, m) => { addGroupMember(g, m); },
   hasChat: (g) => !!loadPersistedChats().find((c) => c.id === g),
   saveChat: (c) => savePersistedChat(c),

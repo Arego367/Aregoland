@@ -178,6 +178,10 @@ fn ge_event_key(evt: Option<&Jv>) -> S<Option<Jv>> {
         s(&format!("member_removed:{g}:{}", key_of(Some(&id))))
     } else if a("left") {
         s(&format!("left:{g}"))
+    } else if a("catch_up") {
+        // 5192: a new member's ask for what the group already holds — one
+        // per group and line, a newer ask replaces the older.
+        s(&format!("catch_up:{g}"))
     } else {
         return Ok(None);
     }))

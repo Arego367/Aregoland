@@ -278,6 +278,7 @@ import { notificationStartState, resolveTargetChat, messageFallbackScreen } from
 import { chatForWakeTags } from "@/app/lib/wake-target-chat";
 import { peekBootAcceptedCall, clearBootAcceptedCall, CALL_SCREEN_VISIBLE_EVENT, CALL_CANCEL_EVENT } from "@/app/lib/boot-call";
 import { sendGroupEventToMembers as fanoutToMembers, groupFanoutServed, dispatchNameGated, type GroupEventPartial } from "@/app/lib/group-fanout";
+import { GROUP_CATCH_UP_ASK_EVENT } from "@/app/lib/group-catch-up";
 import { ownNameTo } from "@/app/lib/own-name-gate";
 import { addGroupEventPending, groupEventKey, removeGroupEventPending } from "@/app/lib/group-event-pending";
 
@@ -2594,6 +2595,18 @@ export default function App() {
     if (!me) return Promise.resolve();
     return fanoutToMembers({ deviceId: me.deviceId, displayName: ownShareableNameAs(me.deviceId) }, groupId, partial, (evt, recipients) => dispatchGroupEvent(me, evt, recipients));
   }, [dispatchGroupEvent]);
+
+  // 5192: a group just taken in on this device asks its members for what it
+  // already holds (`group-catch-up.ts`) — one `catch_up` event through the
+  // same door as every group event (parked per member, resent until receipt).
+  useEffect(() => {
+    const onAsk = (e: Event) => {
+      const groupId = (e as CustomEvent<{ groupId?: string }>).detail?.groupId;
+      if (groupId) void sendGroupEventToMembers(groupId, { action: 'catch_up' });
+    };
+    window.addEventListener(GROUP_CATCH_UP_ASK_EVENT, onAsk);
+    return () => window.removeEventListener(GROUP_CATCH_UP_ASK_EVENT, onAsk);
+  }, [sendGroupEventToMembers]);
 
   // The owner changed the group's name or picture — in the group profile or in
   // „Gruppe verwalten" (2950s). The chat row follows, the members get

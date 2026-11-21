@@ -376,6 +376,12 @@ export const TIMELINE_ANNOUNCE_ALREADY_IN_WHY =
   "Eine Einladung in einen Kreis, den dieses Gerät schon hält, mit mir in seiner Liste. Die Einladung hat ihren Zweck erfüllt — ich bin drin; was sie sonst trägt, nimmt dieser Spiegel von diesem Absender nicht, und dasselbe Paket würde genauso abgelehnt. Ohne Quittung wartete der Eintrag des Absenders für immer und endete als „Nicht zugestellt“ mit „Erneut senden“ (3911).";
 export const TIMELINE_LEFT_FOR_OTHER_WHY =
   "Ein `left` nennt jemand anderen als seinen Absender; niemand darf für einen anderen austreten. Das ändert sich beim zweiten Versuch nicht.";
+/** 5192: a new member's catch-up ask from someone this device does not (yet) hold as a member. */
+export const TIMELINE_CATCH_UP_NOT_MEMBER_WHY =
+  "Wer nach dem Bestand des Kreises fragt, steht im Spiegel dieses Geräts (noch) nicht als Mitglied — die Aufnahme (`member_added`) kann noch unterwegs sein. Darum keine Quittung: die Frage soll wiederkommen.";
+/** 5192: a catch-up ask for a circle this device does not hold. */
+export const TIMELINE_CATCH_UP_UNKNOWN_WHY =
+  "Dieses Gerät hält den Kreis nicht, nach dessen Bestand gefragt wird — es hat nichts nachzureichen. Dieselbe Frage ginge genauso aus.";
 export const TIMELINE_OWNER_PROTECTED_WHY =
   "Den Gründer kann niemand entfernen. Das ändert sich beim zweiten Versuch nicht.";
 /* 1975: the eight rows of the appointment, approval and family replies. */

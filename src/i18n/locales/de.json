@@ -10294,6 +10294,16 @@
             "gone": "Der Testplan ist danach wieder weg"
           }
         },
+        "group-catch-up": {
+          "title": "Neue Mitglieder bekommen, was in der Gruppe schon steht",
+          "steps": {
+            "whole": "Was ich für die ganze Gruppe angelegt habe, geht an das neue Mitglied",
+            "assigned": "Ein nur einigen zugewiesener Eintrag geht nicht mit",
+            "gone": "Ein gelöschter Eintrag geht nicht mit",
+            "others": "Einträge anderer Mitglieder schicken diese selbst",
+            "key": "Die Frage des neuen Mitglieds hat ihren Platz in der Warteschlange"
+          }
+        },
         "group-audience": {
           "title": "Zuweisen in Gruppen-Bereichen",
           "steps": {

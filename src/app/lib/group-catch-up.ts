@@ -1,0 +1,124 @@
+/**
+ * 5192 (Aras 5117m): a member who joins a Circle group gets what the group
+ * already holds — not only what is written after the join. Until 5192 every
+ * area item travelled only to the members of the moment it was made or
+ * changed; the invitation (`group_announce`) carries the name, picture, area
+ * switches and member list, nothing of the content. Aras' mother joined his
+ * group and saw only the timetable (it happened to change after her join).
+ *
+ * ## The way: the newcomer asks, every member answers with its own items
+ *
+ *  1. **The ask.** When this device takes a group in through the line — the
+ *     mirror is written for a group it did not hold (`upsertGroupMirror` in
+ *     the invitation and the first-message path, and the held invitation a
+ *     guardian said yes to), or it is taken back in — it sends one group
+ *     event `catch_up` to every member ({@link askGroupCatchUp}, sent by
+ *     `App.tsx` through `sendGroupEventToMembers`). It rides the group
+ *     timeline row like every group event: parked per member, resent until
+ *     the member's receipt, one per group and line (core
+ *     `room_pending.rs`, key `catch_up:<group>`).
+ *  2. **The answer.** A member's device that gets the ask checks that the
+ *     sender is a member in ITS mirror (account-proven) — not yet: the
+ *     `member_added` is still on its way, the ask comes again. Then it sends
+ *     the asker the items IT made for the whole group ({@link answerGroupCatchUp}).
+ *
+ * Asking instead of pushing at the add is deliberate: only the newcomer knows
+ * when the group stands on its device. A push at the add met a device that
+ * did not hold the group yet — an area item from a „stranger" there asks the
+ * share question, and on a child under 12 waiting for its guardian it is
+ * dropped for good.
+ *
+ * ## What goes, and what does not
+ *
+ * Each item within its own audience: only items WITHOUT an audience — made
+ * for the whole group (card 11.13: „everybody ticked = no audience") — go to
+ * the newcomer; an item assigned to some members never does, the newcomer was
+ * not chosen for it. Deleted items do not go. Each through its area's own
+ * `announce…` (the audience gate, the own-name gate, receipts and the pending
+ * queue — card 11.18 ff.), towards the asking device only; its own other
+ * devices get it from there by their sync.
+ *
+ * Only the AUTHOR's devices answer for an item: the Pinnwand takes an entry
+ * only from its author's account, a new timetable only from someone who may
+ * change it, and one answer per item instead of one per member. The honest
+ * remainder: an item whose author has left the group reaches no newcomer.
+ *
+ * NOT the chat: messages written before the join stay with those who were
+ * there (Aras 5117m), as in other messengers.
+ *
+ * Covered areas: Pinnwand, polls, „Wer bringt was", Essen, timetable (part
+ * 5192b). Moments, appointments and lists follow in their own parts.
+ */
+import { announcePinboardEntry, loadPinboardEntries } from "@/app/lib/pinboard";
+import { announcePoll, loadPolls } from "@/app/lib/poll";
+import { announceBringList, loadBringLists } from "@/app/lib/bring-list";
+import { announceFoodOffer, loadFoodOffers } from "@/app/lib/food-offers";
+import { announceTimetablePlan, loadTimetablePlans } from "@/app/lib/group-timetable";
+import { isSenderAccountProven } from "@/app/lib/task-invitations";
+
+/** The window event `App.tsx` turns into the `catch_up` group event. */
+export const GROUP_CATCH_UP_ASK_EVENT = "aregoland-group-catch-up-ask";
+
+/**
+ * Ask the group's members for what it already holds. Fired after the
+ * current handler is done (the mirror, the area switches and the chat card
+ * stand by then); `App.tsx` sends it.
+ */
+export function askGroupCatchUp(groupId: string): void {
+  if (!groupId || typeof window === "undefined") return;
+  setTimeout(() => {
+    try { window.dispatchEvent(new CustomEvent(GROUP_CATCH_UP_ASK_EVENT, { detail: { groupId } })); } catch { /* noop */ }
+  }, 0);
+}
+
+/** What the catch-up needs of an item: its author, its audience, whether it is gone. */
+export interface CatchUpItem {
+  audience?: readonly string[] | null;
+  deleted?: boolean;
+}
+
+/**
+ * The items one member owes a newcomer: made for the whole group (no audience,
+ * card 11.13), not deleted, and made by this member (`mine(author)`). Pure —
+ * the test-mode scenario `family.group-catch-up` asks it with made-up items.
+ */
+export function pickCatchUp<T extends CatchUpItem>(items: readonly T[], authorOf: (item: T) => string | undefined, mine: (author: string) => boolean): T[] {
+  return items.filter((it) => {
+    if (it.deleted) return false;
+    if (Array.isArray(it.audience) && it.audience.length > 0) return false;
+    const author = authorOf(it);
+    return !!author && mine(author);
+  });
+}
+
+/** How many items of each area went to the asker. */
+export interface CatchUpSent {
+  pinboard: number;
+  polls: number;
+  bring: number;
+  food: number;
+  timetable: number;
+}
+
+/**
+ * Send the asking device the items I made for the whole group. `me` is this
+ * device's id in the group (its identity); an item is mine when its author is
+ * this device or a proven device of my account. The caller has checked that
+ * the asker is a member here.
+ */
+export function answerGroupCatchUp(groupId: string, askerDeviceId: string, me: string): CatchUpSent {
+  const mine = (author: string): boolean => author === me || isSenderAccountProven(author, me);
+  const to = [askerDeviceId];
+  const pinboard = pickCatchUp(loadPinboardEntries(groupId), (e) => e.authorDeviceId, mine);
+  const polls = pickCatchUp(loadPolls(groupId), (p) => p.createdBy, mine);
+  const bring = pickCatchUp(loadBringLists(groupId), (l) => l.createdBy, mine);
+  const food = pickCatchUp(loadFoodOffers(groupId), (o) => o.createdBy, mine);
+  // A timetable has no audience: it is the group's (11.31).
+  const timetable = pickCatchUp(loadTimetablePlans(groupId), (t) => t.createdBy, mine);
+  for (const e of pinboard) announcePinboardEntry(e, to);
+  for (const p of polls) announcePoll(p, to);
+  for (const l of bring) announceBringList(l, to);
+  for (const o of food) announceFoodOffer(o, to);
+  for (const t of timetable) announceTimetablePlan(t, to);
+  return { pinboard: pinboard.length, polls: polls.length, bring: bring.length, food: food.length, timetable: timetable.length };
+}

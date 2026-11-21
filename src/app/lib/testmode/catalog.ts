@@ -33,6 +33,8 @@ import { scenarioOf, type Scenario } from '@/app/lib/testmode/scenarios';
 import { topOverlayForBack } from '@/app/components/ui/overlay';
 import { columnCount, columnLayout, COLUMN_MEMORY_KEY, EMPTY_MEMORY, loadColumnMemory, resizePair, saveColumnMemory, withEqualWidths, withHidden } from '@/app/lib/column-frame';
 import { audienceOf, audienceRecipients } from '@/app/lib/item-audience';
+import { pickCatchUp } from '@/app/lib/group-catch-up';
+import { groupEventKey } from '@/app/lib/group-event-pending';
 import { groupAudience } from '@/app/lib/own-name-gate';
 import { COMPACT_WIRE_VERSION, OLM_FRAME_TYPE_NORMAL, OLM_FRAME_TYPE_PRE_KEY, binaryStringToBytes, bytesToBase64, decodeFrame, encodeFrame, olmFrameType, olmTypeOfFrame, packPlaintext, packPlaintextChecked, unpackPlaintext } from '@/app/lib/wire-frame';
 import { decryptMessage, deriveSessionKey, encryptMessage, exportECDHPublicKey, generateEphemeralKeyPair, importECDHPublicKey, sealEcdhFrame } from '@/app/lib/p2p-crypto';
@@ -1556,6 +1558,51 @@ const groupAudienceScenario = scenarioOf({
       const people = groupAudience(members, [], audience);
       if (people.includes('tm-aud-caro')) throw new Error('die abgewählte Person entscheidet über meinen Namen mit');
       if (groupAudience(members, []).length !== members.length) throw new Error('ohne Zielgruppe entscheidet nicht mehr die ganze Gruppe');
+    });
+  },
+});
+
+/**
+ * 5192 (card 11, 11.69): a member who joins later gets what the group already
+ * holds. The newcomer asks once (`catch_up`, one per group and line in the
+ * timeline queue); each member answers with the items IT made for the whole
+ * group — no audience, not deleted. Pure: made-up items and ids, nothing is
+ * stored or sent.
+ */
+const groupCatchUpScenario = scenarioOf({
+  id: 'family.group-catch-up',
+  timeoutMs: 5_000,
+  async run(ctx) {
+    const me = 'tm-cu-ich';
+    const mine = (a: string) => a === me || a === 'tm-cu-ich-2';
+    const items = [
+      { id: 'all', author: me },
+      { id: 'second', author: 'tm-cu-ich-2' },
+      { id: 'chosen', author: me, audience: [me, 'tm-cu-bene'] },
+      { id: 'gone', author: me, deleted: true },
+      { id: 'theirs', author: 'tm-cu-bene' },
+      { id: 'nobody', author: undefined as string | undefined },
+    ];
+    const picked = () => pickCatchUp(items, (i) => i.author, mine).map((i) => i.id);
+    await ctx.step('whole', async () => {
+      const got = picked();
+      if (!got.includes('all') || !got.includes('second')) throw new Error(`ein Eintrag für die ganze Gruppe fehlt (${got.join(', ')})`);
+    });
+    await ctx.step('assigned', async () => {
+      if (picked().includes('chosen')) throw new Error('ein zugewiesener Eintrag ginge an das neue Mitglied');
+      if (!pickCatchUp([{ audience: [] as string[], a: me }], (i) => i.a, mine).length) throw new Error('eine leere Zielgruppe zählt nicht als ganze Gruppe');
+    });
+    await ctx.step('gone', async () => {
+      if (picked().includes('gone')) throw new Error('ein gelöschter Eintrag ginge mit');
+    });
+    await ctx.step('others', async () => {
+      const got = picked();
+      if (got.includes('theirs') || got.includes('nobody')) throw new Error('ein Eintrag eines anderen Mitglieds ginge von hier aus');
+    });
+    await ctx.step('key', async () => {
+      await whenCards();
+      const key = groupEventKey({ _t: 'group_event', groupId: 'tm-cu-group', action: 'catch_up', senderDeviceId: me, ts: new Date(0).toISOString() } as never);
+      if (key !== 'catch_up:tm-cu-group') throw new Error(`die Frage hat keinen eigenen Platz in der Warteschlange (${String(key)})`);
     });
   },
 });
@@ -10142,6 +10189,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   timetableDay,
   timetableMonth,
   groupAudienceScenario,
+  groupCatchUpScenario,
   groupGiveUpScenario,
   groupRoundScenario,
   groupCreateScenario,

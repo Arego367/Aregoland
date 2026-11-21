@@ -435,7 +435,12 @@ export interface P2PGroupEvent {
   /** 1758m: the door's receipt id (`pkt_ack`), set when the row waits for a receipt from this peer. */
   _ob?: string;
   groupId: string;
-  action: 'member_added' | 'member_removed' | 'left' | 'meta_updated' | 'group_announce';
+  /**
+   * 5192: `catch_up` — a member who just took the group in asks the others
+   * for what the group already holds (`group-catch-up.ts`). It carries
+   * nothing but the group id.
+   */
+  action: 'member_added' | 'member_removed' | 'left' | 'meta_updated' | 'group_announce' | 'catch_up';
   /** Bei `meta_updated` und `group_announce` */
   groupMeta?: GroupWireMeta;
   /** Bei `member_added` */

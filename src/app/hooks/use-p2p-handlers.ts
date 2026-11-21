@@ -213,6 +213,7 @@ import { flushPocketMoneyPendingQueue, removePocketMoneyByAckIds } from "@/app/l
 import { applyReceivedFamilyReward, loadFamilyAwards } from "@/app/lib/family-rewards";
 import { applyIncomingGroupAreaConfig, enabledGroupAreas, loadGroupAreaConfig, loadGroupAreasPending, removeGroupAreasPending } from "@/app/lib/group-areas";
 import { mayChangeGroupAreas, applyGroupAreasFromWire } from "@/app/lib/group-area-gate";
+import { answerGroupCatchUp, askGroupCatchUp } from "@/app/lib/group-catch-up";
 import { applyReceivedPinboardEntry, isPinboardEntryCovered, isPinboardEntryRefused, loadPinboardEntries, loadPinboardPending, removePinboardPending } from "@/app/lib/pinboard";
 import { applyReceivedBringList, bringListWaitsForCreator, isBringListRefused, isBringSenderMember, loadBringLists, loadBringPending, removeBringPending } from "@/app/lib/bring-list";
 import { applyReceivedMealSuggestion, isMealSuggestionSenderKnown, loadMealSuggestionPending, removeMealSuggestionPending } from "@/app/lib/meal-suggestions";
@@ -259,6 +260,7 @@ import {
   FILED, neverFiled, notYetFiled, NO_IDENTITY_WHY, REVOKE_NO_TARGET_WHY, SENDER_UNPROVEN_WHY,
   AREA_SWITCH_NOT_ALLOWED_WHY, AREA_SWITCH_NOT_PLACED_WHY, RESTORE_ASK_NOT_NOTED_WHY, RESTORE_INCOMPLETE_WHY, RESTORE_NOT_ASKED_WHY, RESYNC_PART_WHY, CIRCLE_MALFORMED_WHY, CIRCLE_NOT_MEMBER_WHY, MEAL_SUGGESTION_NOT_PLACED_WHY, MEAL_SUGGESTION_STRANGER_WHY, circleNotPlacedWhy, MOMENT_UNBOUND_WHY, MOMENT_UNKNOWN_SENDER_WHY, MOMENT_TOMBSTONED_WHY, MOMENT_NOT_MINE_WHY, MOMENT_MALFORMED_WHY, MOMENT_NOT_STORED_WHY, CIRCLE_REFUSED_WHY, CIRCLE_STORE_FULL_WHY, CIRCLE_WAITS_FOR_CREATOR_WHY, MOMENT_REACTION_NO_MOMENT_WHY, MOMENT_REACTION_WAITS_WHY, shareGateVerdict,
   TIMELINE_ANNOUNCE_ALREADY_IN_WHY, TIMELINE_GROUP_REMOVED_WHY, TIMELINE_LEFT_FOR_OTHER_WHY, TIMELINE_NOT_ALLOWED_WHY,
+  TIMELINE_CATCH_UP_NOT_MEMBER_WHY, TIMELINE_CATCH_UP_UNKNOWN_WHY,
   TIMELINE_OWNER_PROTECTED_WHY, TIMELINE_SENDER_NOT_LINE_WHY,
   REWARD_MALFORMED_WHY, REWARD_NOT_GUARDIAN_WHY, APPROVAL_NOT_APPLIED_WHY,
 } from "@/app/lib/receipt-verdict";
@@ -4342,6 +4344,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           groupId: msg.groupId, members: msg.members, verdict, me: { deviceId: me.deviceId, displayName: ownShareableNameAs(me.deviceId) },
           isSenderEntry: (id) => id === msg.senderDeviceId || isSenderProvenByActorProof(id, msg.senderDeviceId), // 2950e
         });
+        // 5192: the group is new here — ask the members for what it already holds.
+        askGroupCatchUp(msg.groupId);
       } else if (verdict.kind === 'accept' && verdict.heals && Array.isArray(msg.members)) {
         // Der weitergereichte Nachweis heilt auch hier — beglaubigt und neuer
         // als das, was zuletzt hier angenommen wurde.
@@ -4966,6 +4970,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             groupId: evt.groupId, members: announced, verdict, me: { deviceId: me.deviceId, displayName: ownShareableNameAs(me.deviceId) },
             isSenderEntry: (id) => id === evt.senderDeviceId || isSenderProvenByActorProof(id, evt.senderDeviceId), // 2950e
           });
+          // 5192: the group is new here — ask the members for what it already holds.
+          askGroupCatchUp(evt.groupId);
         } else if (verdict.kind === 'accept' && verdict.heals) {
           // ES HEILT (1380): der beglaubigte Stand der Gründerin ERSETZT den
           // vorhandenen Spiegel. Ohne das bliebe ein einmal gefälschter Stand
@@ -5004,6 +5010,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // `member_added` below, which an own other device may still get.
         if (wasEndedBeforeAnnounce && !groupMembershipEnded(evt.groupId, me.deviceId)) {
           showAppToast({ text: i18n.t('kreis.membershipBack', { name: groupName }), type: 'info' });
+          // 5192: taken back in — what came while I was out is asked for too.
+          if (!isMove) askGroupCatchUp(evt.groupId);
         }
         const groupAvatar = metaNow?.avatar ?? acceptGroupAvatar(evt.groupMeta?.avatar) ?? '';
         // Der Karten-Name ist eine ABBILDUNG der Meta, kein eigener Stand — er
@@ -5150,6 +5158,19 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           });
           setChatListVersion((v) => v + 1);
         }
+      } else if (evt.action === 'catch_up') {
+        // 5192: a member who just took the group in asks for what it already
+        // holds (`group-catch-up.ts`). The sender must be a member in MY
+        // mirror, account-proven — not yet: its `member_added` is still on its
+        // way, so the ask comes again. I answer with the items I made for the
+        // whole group, towards the asking device only.
+        if (members.length === 0) return neverFiled(TIMELINE_CATCH_UP_UNKNOWN_WHY);
+        if (groupMembershipEnded(evt.groupId, me.deviceId)) return FILED;
+        const asker = members.some((m) => m.deviceId === evt.senderDeviceId || isSenderAccountProven(m.deviceId, evt.senderDeviceId));
+        if (!asker) return notYetFiled(TIMELINE_CATCH_UP_NOT_MEMBER_WHY);
+        await whenCards();
+        const sent = answerGroupCatchUp(evt.groupId, evt.senderDeviceId, me.deviceId);
+        logDiag('delivery', 'Kreis-Bestand nachgereicht', `${Object.entries(sent).map(([k, n]) => `${k} ${n}`).join(' · ')}`);
       } else {
         return neverFiled(CIRCLE_MALFORMED_WHY);
       }
