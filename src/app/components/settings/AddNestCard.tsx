@@ -5,7 +5,8 @@
  * dieses Konto: ein KURZER (6-Zeichen), tippbarer Code in jede Richtung — kein
  * langes Key-Material, kein Copy-Paste.
  *
- *  1. Der Nutzer tippt den im Server-Terminal gezeigten 6-Zeichen-CODE S ein. Die
+ *  1. Der Nutzer tippt den im Server-Terminal gezeigten 12-Zeichen-CODE S ein (5147:
+ *     der alte 6-Zeichen-Code ohne Schlüssel-Prüfung geht nicht mehr). Die
  *     App löst ihn beim Signaling-Server ein (`redeemNestPairCode`).
  *  2. Die Karte zeigt „Ein Nest will sich verbinden" mit den Knoten-Infos
  *     (wer/was/wo/wann — KEINE technische ID) → Annehmen / Ablehnen.
@@ -59,7 +60,7 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
   const [target, setTarget] = useState<NestPairInfo | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [codeA, setCodeA] = useState('');
-  const codeComplete = enterCode.length === 6 || enterCode.length === 12;
+  const codeComplete = enterCode.length === 12; // 5147: only the key-checked 12
   // 2949al: the refusal under the field (0.1.56) when Code S does not fit the key.
   const [mismatch, setMismatch] = useState(false);
 
@@ -212,7 +213,7 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
               der Baustein bringt bewusst keinen Prop dafuer mit, sonst waeren die
               Klassen nur umgezogen. */}
           {/* 2949al: Code S is 12 characters (6 – 6, the second half from the
-              Nest's key); a Nest from before shows 6, and those still work. */}
+              Nest's key). 5147: the old 6-character code no longer connects. */}
           <TextField
             form="code"
             length={12}

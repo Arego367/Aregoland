@@ -170,8 +170,8 @@ export async function redeemRendezvousCode(
  * off the terminal and registered the first half again with a key of their own
  * fails here, and nothing is sent. Slow on purpose (PBKDF2, 200 000 rounds,
  * salted with the one-time half): a fake key would have to be ground for hours,
- * the code lives five minutes. A Nest from before prints 6 characters — that
- * code still works the old way.
+ * the code lives five minutes. 5147: a 6-character code (a Nest from before
+ * 2949al) is refused — that Nest has to be updated and connected anew once.
  */
 const NEST_KEY_HALF_ITERATIONS = 200_000;
 const NEST_KEY_HALF_LEN = 6;
@@ -205,15 +205,15 @@ export type NestPairRedeem =
   | { kind: "mismatch" };
 
 /**
- * Redeems Code S as typed: 12 characters (since 2949al, checked against the
- * Nest's key) or 6 (a Nest from before, unchecked as before).
+ * Redeems Code S as typed: only the 12 characters (since 2949al), the second
+ * half checked against the Nest's key. 5147: the old 6-character code without
+ * that check is gone — it is `invalid` and nothing is redeemed.
  */
 export async function redeemNestPairCodeChecked(raw: string): Promise<NestPairRedeem> {
   const code = raw.toUpperCase().replace(/[^A-Z2-9]/g, "");
-  if (code.length !== 6 && code.length !== 6 + NEST_KEY_HALF_LEN) return { kind: "invalid" };
+  if (code.length !== 6 + NEST_KEY_HALF_LEN) return { kind: "invalid" };
   const info = await redeemNestPairCode(code.slice(0, 6));
   if (!info) return { kind: "invalid" };
-  if (code.length === 6) return { kind: "ok", info };
   let half: string;
   try {
     half = await nestKeyHalf(info.publicKeyJwk, code.slice(0, 6));

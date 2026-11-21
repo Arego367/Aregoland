@@ -6,7 +6,7 @@
 //      redeem → the Nest's info; the dialog may open.
 //   3. Someone registered the same first half with THEIR key → `mismatch`, and
 //      nothing beyond the redeem went over the wire.
-//   4. A Nest from before prints 6 characters → still redeemed as before.
+//   4. A Nest from before prints 6 characters → refused (5147), not even redeemed.
 //   5. Code A is checked against ANY of the anchors that arrived: a stranger's
 //      anchor first no longer makes the owner's code fail.
 //
@@ -90,10 +90,11 @@ await check('3 a foreign key behind the same first half → mismatch, nothing se
   assert.deepEqual(requests, [`/code/${S1}`], 'only the redeem went out');
 });
 
-await check('4 a 6-character code from an older Nest still redeems', async () => {
+await check('4 a 6-character code from an older Nest is refused (5147)', async () => {
   answering = nest;
   const r = await redeemNestPairCodeChecked(S1);
-  assert.equal(r.kind, 'ok');
+  assert.equal(r.kind, 'invalid');
+  assert.deepEqual(requests, [], 'not even redeemed');
 });
 
 await check('5 Code A is checked against every anchor that arrived', async () => {
