@@ -194,3 +194,23 @@ fn the_move_folds_only_an_unchanged_entry() {
     assert_eq!(feed[1]["photo"], "data:image/jpeg;base64,BBBB");
     assert!(feed[1].get("mediaId").is_none());
 }
+
+/// 5195: an audio carries bytes like a photo or a video — the move folds it,
+/// and an entry still holding its audio counts as rest.
+#[test]
+fn the_move_folds_an_audio_too() {
+    let mut r = rig();
+    let a1 = with(moment("a1", STAMP), "audio", json!("data:audio/ogg;base64,AAAA"));
+    let a2 = with(moment("a2", LATER), "audio", json!("data:audio/ogg;base64,BBBB"));
+    r.put(FEED, &json!([a1, a2]).to_string());
+    let moved_a1 = with(with(moment("a1", STAMP), "mediaId", json!("mm-a1")), "mediaKind", json!("audio"));
+    let moved = json!([["a1", moved_a1, STAMP]]);
+    let d = r.act(json!({ "op": "migrateFold", "queue": null, "moved": moved.to_string() })).unwrap();
+    assert_eq!(d["ok"], json!(true));
+    assert_eq!(d["rest"], json!(true), "a2 still carries its audio");
+    let feed = r.feed();
+    assert_eq!(feed[0]["mediaId"], "mm-a1");
+    assert_eq!(feed[0]["mediaKind"], "audio");
+    assert!(feed[0].get("audio").is_none());
+    assert_eq!(feed[1]["audio"], "data:audio/ogg;base64,BBBB");
+}

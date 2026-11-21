@@ -70,7 +70,8 @@ function saveSwitch(name: MomentSwitch, on: boolean): void {
  *  * asked („laden" tapped) → always taken;
  *  * above the value → waits (`size`); a photo under „Immer fragen" counts
  *    against the default instead of 0, so the feed keeps its pictures —
- *    a moment photo is small by construction (1280 px JPEG);
+ *    a moment photo is small by construction (1280 px JPEG); an audio (5195)
+ *    counts against the value exactly like a video;
  *  * a video on mobile data → waits (`cellular`), also below the value —
  *    except under „Nie fragen", which means exactly that, and with „Videos
  *    auch über mobile Daten laden" switched on (3613).

@@ -204,7 +204,7 @@ fn a_backup_item_cannot_file_another_moment() {
 }
 
 /// A medium the cleanup moved to the own cloud never goes up again, whatever
-/// its record says beside it; a restored medium is a video only by its head.
+/// its record says beside it; a restored medium is a video or an audio only by its head.
 #[test]
 fn media_records() {
     let r = rig();
@@ -218,6 +218,10 @@ fn media_records() {
     assert!(!up(Some("null")));
     let kind = |h: &str| r.read("momentKeep", json!({ "q": "mediaKind", "head": h })).unwrap();
     assert_eq!(kind("data:video"), "video");
+    // 5195: an audio is known by its head too, and only by the exact head.
+    assert_eq!(kind("data:audio"), "audio");
+    assert_eq!(kind("DATA:AUDIO"), "photo");
+    assert_eq!(kind("data:audi"), "photo");
     assert_eq!(kind("DATA:VIDEO"), "photo");
     assert_eq!(kind(" data:vide"), "photo");
     assert_eq!(kind(""), "photo");

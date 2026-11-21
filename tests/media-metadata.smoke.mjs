@@ -14,6 +14,10 @@
 //   6. HEIC (3405b): das Bild steht IN `meta` — nur die Exif- und XMP-Einträge
 //      werden genullt (per `iloc`, im `mdat` und in `idat`), Bild und Kästen
 //      bleiben; der Video-Weg lässt ein HEIC unangetastet.
+//   8. Audio (5195, Momente): MP3 ohne ID3v2/ID3v1, WAV ohne LIST/bext,
+//      FLAC ohne Kommentare und Bild, Ogg Opus und Ogg Vorbis mit leerem
+//      Kommentar-Kopf, neu nummerierten Seiten und gültigen Prüfsummen; der
+//      Klang bleibt Byte für Byte; ein kaputtes WAV wird abgelehnt.
 //   7. Nachweisfoto einer Raum-Aufgabe: ein JPEG mit GPS geht ohne in
 //      `encryptBlob` (Quelltext-Probe: `uploadRoomTaskAttachment` ruft
 //      `stripMediaMetadata` vor `encryptBlob`).
@@ -24,6 +28,7 @@ import {
   stripMediaMetadata,
   stripImageMetadata,
   stripVideoMetadata,
+  stripAudioMetadata,
   MediaMetadataError,
 } from "../src/app/lib/media-metadata.ts";
 
@@ -178,6 +183,80 @@ function sampleHeic() {
   ok("heic: picture kept", has(out, "HEVC-PICTURE-DATA"));
   ok("heic: meta, iinf, iloc kept", has(out, "meta") && has(out, "iinf") && has(out, "iloc") && has(out, "hvc1"));
   ok("heic: the video walk leaves a HEIC alone", (await stripVideoMetadata(new Blob([heic]))) === null);
+}
+
+// ── 8 Audio (5195) ──────────────────────────────────────────────────────────
+{
+  const le32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
+  const syncsafe = (n) => Buffer.from([(n >> 21) & 0x7f, (n >> 14) & 0x7f, (n >> 7) & 0x7f, n & 0x7f]);
+  const SOUND = cat(Buffer.from([0xff, 0xfb, 0x90, 0x64]), enc("MPEG-SOUND-FRAMES"));
+  // MP3: ID3v2 (title, a place in a comment) + frames + ID3v1
+  const id3body = enc("TIT2\0\0\0\x08\0\0\0Mias LiedCOMM\0\0\0\x10\0\0\0GPS 52.52 Berlin");
+  const mp3 = cat(enc("ID3"), Buffer.from([4, 0, 0]), syncsafe(id3body.length), id3body, SOUND, enc("TAG"), Buffer.alloc(125, 0x41));
+  ok("mp3: sample carries tags", has(mp3, "Berlin") && has(mp3, "TAG"));
+  const mp3out = await bytesOf(await stripMediaMetadata(new File([mp3], "a.mp3", { type: "audio/mpeg" })));
+  ok("mp3: ID3v2 and ID3v1 gone", !has(mp3out, "Berlin") && !has(mp3out, "ID3") && !has(mp3out, "TAG"));
+  ok("mp3: frames byte for byte", Buffer.from(mp3out).equals(Buffer.from(SOUND)));
+  ok("mp3 without tags: unchanged bytes", Buffer.from(await bytesOf(await stripMediaMetadata(new File([SOUND], "b.mp3", { type: "audio/mpeg" })))).equals(Buffer.from(SOUND)));
+
+  // WAV: fmt + LIST/INFO + bext + data
+  const chunk = (id, body) => cat(enc(id), le32(body.length), body, body.length & 1 ? Buffer.alloc(1) : Buffer.alloc(0));
+  const fmt = chunk("fmt ", Buffer.alloc(16, 1));
+  const data = chunk("data", enc("PCM-SAMPLES-1234"));
+  const inner = cat(enc("WAVE"), fmt, chunk("LIST", enc("INFOINAM\x05\0\0\0Garten")), chunk("bext", enc("Recorder X1 2026-11-21")), data);
+  const wav = cat(enc("RIFF"), le32(inner.length), inner);
+  ok("wav: sample carries text chunks", has(wav, "Garten") && has(wav, "Recorder X1"));
+  const wavout = Buffer.from(await bytesOf(await stripMediaMetadata(new File([wav], "a.wav", { type: "audio/wav" }))));
+  ok("wav: LIST and bext gone", !has(wavout, "Garten") && !has(wavout, "Recorder X1"));
+  ok("wav: fmt and data kept", wavout.includes(Buffer.from(fmt)) && wavout.includes(Buffer.from(data)));
+  ok("wav: RIFF size written anew", wavout.readUInt32LE(4) === wavout.length - 8);
+  const broken = cat(enc("RIFF"), le32(40), enc("WAVE"), enc("data"), le32(1000), enc("x"));
+  let threw = false;
+  try { await stripAudioMetadata(new Blob([broken])); } catch (e) { threw = e instanceof MediaMetadataError; }
+  ok("wav: a broken file is refused, not sent raw", threw);
+
+  // FLAC: STREAMINFO, VORBIS_COMMENT, PICTURE (last), frames
+  const block = (type, body, last) => cat(Buffer.from([(last ? 0x80 : 0) | type, (body.length >> 16) & 0xff, (body.length >> 8) & 0xff, body.length & 0xff]), body);
+  const streaminfo = Buffer.alloc(34, 2);
+  const flac = cat(enc("fLaC"), block(0, streaminfo, false), block(4, enc("vendor ARTIST=Aras LOCATION=Berlin"), false), block(6, enc("COVER-JPEG"), true), enc("FLAC-FRAMES"));
+  const flacout = Buffer.from(await bytesOf(await stripMediaMetadata(new File([flac], "a.flac", { type: "audio/flac" }))));
+  ok("flac: comments and picture gone", !has(flacout, "Berlin") && !has(flacout, "COVER-JPEG"));
+  ok("flac: STREAMINFO kept and marked last", flacout[4] === 0x80 && flacout.subarray(8, 42).equals(streaminfo));
+  ok("flac: frames byte for byte", flacout.subarray(42).equals(Buffer.from(enc("FLAC-FRAMES"))));
+
+  // Ogg: pages with a real checksum
+  const CRC = new Uint32Array(256).map((_, n) => { let r = n << 24; for (let k = 0; k < 8; k++) r = r & 0x80000000 ? (r << 1) ^ 0x04c11db7 : r << 1; return r >>> 0; });
+  const crcOf = (page) => { let c = 0; page.forEach((x, i) => { c = ((c << 8) ^ CRC[((c >>> 24) ^ (i >= 22 && i < 26 ? 0 : x)) & 0xff]) >>> 0; }); return c; };
+  const page = (seq, flags, packets, granule = 0) => {
+    const lacing = [];
+    for (const p of packets) { let n = p.length; while (n >= 255) { lacing.push(255); n -= 255; } lacing.push(n); }
+    const head = Buffer.alloc(27 + lacing.length);
+    head.write("OggS", 0, "latin1"); head[5] = flags; head.writeUInt32LE(granule, 6); head.writeUInt32LE(0xabcd, 14); head.writeUInt32LE(seq, 18);
+    head[26] = lacing.length; Buffer.from(lacing).copy(head, 27);
+    const p = Buffer.concat([head, ...packets.map((x) => Buffer.from(x))]);
+    p.writeUInt32LE(crcOf(p), 22);
+    return p;
+  };
+  const pagesOf = (buf) => { const out = []; let i = 0; while (i < buf.length) { const n = buf[i + 26]; let len = 27 + n; for (let k = 0; k < n; k++) len += buf[i + 27 + k]; out.push(buf.subarray(i, i + len)); i += len; } return out; };
+  const valid = (buf) => pagesOf(buf).every((p, n) => p.readUInt32LE(22) === crcOf(p) && p.readUInt32LE(18) === n);
+
+  const opusHead = cat(enc("OpusHead"), Buffer.from([1, 1, 0x38, 1, 0x80, 0xbb, 0, 0, 0, 0, 0]));
+  const tags = cat(enc("OpusTags"), le32(8), enc("Recorder"), le32(1), le32(26), enc("LOCATION=52.52,13.40Berlin"), Buffer.alloc(600, 0x50));
+  const opus = Buffer.concat([page(0, 2, [opusHead]), page(1, 0, [tags]), page(2, 0, [enc("OPUS-AUDIO-1")], 960), page(3, 4, [enc("OPUS-AUDIO-2")], 1920)]);
+  ok("opus: sample carries a place", has(opus, "Berlin") && valid(opus));
+  const opusout = Buffer.from(await bytesOf(await stripMediaMetadata(new File([opus], "a.opus", { type: "audio/ogg" }))));
+  ok("opus: comment header empty", !has(opusout, "Berlin") && !has(opusout, "Recorder") && has(opusout, "OpusTags"));
+  ok("opus: every page numbered and checked anew", valid(opusout));
+  ok("opus: OpusHead and audio kept", has(opusout, "OpusHead") && has(opusout, "OPUS-AUDIO-1") && has(opusout, "OPUS-AUDIO-2"));
+  ok("opus: the last page stays the end of the stream", pagesOf(opusout).at(-1)[5] === 4);
+
+  const vorbisId = cat(Buffer.from([1]), enc("vorbis"), Buffer.alloc(23, 3));
+  const vorbisComment = cat(Buffer.from([3]), enc("vorbis"), le32(6), enc("Lavf60"), le32(1), le32(12), enc("TITLE=Mamas"), Buffer.from([1]));
+  const vorbisSetup = cat(Buffer.from([5]), enc("vorbis"), Buffer.alloc(700, 0x53));
+  const vorbis = Buffer.concat([page(0, 2, [vorbisId]), page(1, 0, [vorbisComment, vorbisSetup]), page(2, 4, [enc("VORBIS-AUDIO")], 4096)]);
+  const vorbisout = Buffer.from(await bytesOf(await stripMediaMetadata(new File([vorbis], "a.ogg", { type: "audio/ogg" }))));
+  ok("vorbis: comment gone, setup kept", !has(vorbisout, "Mamas") && !has(vorbisout, "Lavf60") && vorbisout.includes(Buffer.from(vorbisSetup)));
+  ok("vorbis: pages valid", valid(vorbisout) && has(vorbisout, "VORBIS-AUDIO"));
 }
 
 // ── 7 Proof photo of a room task ────────────────────────────────────────────

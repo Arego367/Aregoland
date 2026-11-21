@@ -451,8 +451,17 @@ pub fn query(cx: &Context, q: KeepQuery) -> Result<Value, CoreError> {
             return ask.finish(Ok(r.map_or(Value::Null, |s| Value::String(s.text()))));
         }
         KeepQuery::ArchiveRestore { item_id, parsed } => Value::Bool(archive_restore(&item_id, value(parsed)?.as_ref())),
-        // `dataUrl.startsWith("data:video") ? "video" : "photo"`
-        KeepQuery::MediaKind { head } => Value::String(if head.starts_with("data:video") { "video" } else { "photo" }.into()),
+        // `data:video` → video, `data:audio` → audio (5195), else photo.
+        KeepQuery::MediaKind { head } => Value::String(
+            if head.starts_with("data:video") {
+                "video"
+            } else if head.starts_with("data:audio") {
+                "audio"
+            } else {
+                "photo"
+            }
+            .into(),
+        ),
         // `!media || media.inCloud` → nothing; an empty data URL neither.
         KeepQuery::MediaUpload { media } => {
             let m = value(media)?;

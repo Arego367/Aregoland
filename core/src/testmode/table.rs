@@ -220,6 +220,8 @@ pub const SCENARIOS: &[Row] = &[
     row("media.picture", "media", &["partner"], &["4.72", "4.126"], &["partner", "send", "receipt"], None),
     row("media.pictures", "media", &["partner"], &["4.72"], &["partner", "send", "receipt"], None),
     row("media.moment-video-cellular", "media", &[], &["11.9"], &["rule", "words"], None),
+    // 5195: audio as a moment medium on this device (11.9) — sorting a pick, the tags out of a voice file, the length read from a sound, the receive rule, the words; nothing is shared.
+    row("media.moment-audio", "media", &[], &["11.9"], &["pick", "strip", "length", "rule", "words"], None),
     // 4118: the smiley in the moment comment line — the chat's picker loads.
     row("media.moment-comment-emoji", "media", &[], &["11.9"], &["picker", "words"], None),
     // 4949k: Einstellungen › Kreis as read on this device (11.8, 11.9) — the keep rule as its two switches, Empfangen, Teilen, the Kreis Vorrang, „An diesem Tag", „Ausgeblendet", the group words; nothing is set.

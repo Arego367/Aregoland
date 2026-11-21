@@ -84,8 +84,9 @@ const DB_VERSION = 2;
  * „Fotos & Videos" führt: die Anzeige braucht ein `<img>` bzw. ein `<video>`,
  * und das darf sie nicht aus dem DataURL-Kopf raten müssen, bevor die Bytes
  * geladen sind (die Kachel zeigt das Play-Zeichen, ohne das Video anzufassen).
+ * 5195: `audio` — a voice message or an audio file, played without a picture.
  */
-export type MomentMediaKind = "photo" | "video";
+export type MomentMediaKind = "photo" | "video" | "audio";
 
 /**
  * Why a moment's medium was not taken in on arrival (1490af, card 11.9):
@@ -364,7 +365,8 @@ export async function writeMomentMediaFlag(key: string, value: unknown): Promise
  *
  * `kind: 'photo'` für BEIDES: der Sicherungs-Umfang kennt genau einen Schalter
  * „Fotos & Videos" (`BinaryMediaKind`, `cloud-backup-engine.ts`) — ein Video
- * als `file` zu führen hinge es an keinem Schalter des Nutzers.
+ * als `file` zu führen hinge es an keinem Schalter des Nutzers. Ein Audio
+ * (5195) geht denselben Weg — sonst sicherte kein Schalter es.
  *
  * `updatedAt` ist `storedAt`: ein Medium wird angelegt und gelöscht, nie
  * verändert — der Zeitstempel bleibt konstant und der Motor lädt es genau

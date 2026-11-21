@@ -246,7 +246,7 @@ async function candidates(): Promise<{ list: MomentKeepCandidate[]; warmIds: Map
   for (const m of [...warm, ...archived]) {
     // Only an original can leave: a small version (`mediaSmall`, „Bleibt klein")
     // is all there is, and bytes still on the entry are an old form.
-    if (!m?.mediaId || m.mediaSmall || m.keepsSmall || m.photo || m.video || m.mediaWaiting) continue;
+    if (!m?.mediaId || m.mediaSmall || m.keepsSmall || m.photo || m.video || m.audio || m.mediaWaiting) continue;
     if (waiting.has(m.id) || seen.has(m.mediaId)) continue;
     seen.add(m.mediaId);
     list.push({ mediaId: m.mediaId, createdAt: m.createdAt, groupId: m.groupId, bytes: m.mediaBytes ?? 0 });

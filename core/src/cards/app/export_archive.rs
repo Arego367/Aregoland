@@ -211,7 +211,8 @@ fn other_refs(i: &Jv) -> Refs {
             if let Some(v) = m.get("createdAt") {
                 o.set("timestamp", v.clone());
             }
-            o.set("type", Jv::s(if m.get("mediaKind").is_some_and(|k| k.is_str("video")) { "video" } else { "image" }));
+            let kind = m.get("mediaKind");
+            o.set("type", Jv::s(if kind.is_some_and(|k| k.is_str("video")) { "video" } else if kind.is_some_and(|k| k.is_str("audio")) { "audio" } else { "image" }));
             refs.push(o);
         }
     };

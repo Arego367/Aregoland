@@ -103,6 +103,10 @@ const SCENARIOS: Scenario[] = [
       { op: 'recv', moment: wire('m5', T0, { photo: 'data:video/mp4;base64,AA' }), peer: 'dev-ben' },
       { op: 'recv', moment: wire('m5', T0, { video: 'data:image/png;base64,AA' }), peer: 'dev-ben' },
       { op: 'recv', moment: wire('m5', T0, { photo: 5 }), peer: 'dev-ben' },
+      // 5195: an audio is only an audio by its head.
+      { op: 'recv', moment: wire('m5', T0, { audio: 'data:video/mp4;base64,AA' }), peer: 'dev-ben' },
+      { op: 'recv', moment: wire('m5', T0, { video: 'data:audio/ogg;base64,AA' }), peer: 'dev-ben' },
+      { op: 'recv', moment: wire('m5', T0, { audio: 7 }), peer: 'dev-ben' },
       { op: 'recv', moment: wire('m6', T0, { recipients: [{ deviceId: 'dev-cara', name: 'Cara' }] }), peer: 'dev-ben' },
       { op: 'recv', moment: wire('m-tomb', T0), peer: 'dev-ben' },
       { op: 'recv', moment: wire('m7', T0, { authorDeviceId: 'dev-emil' }), peer: 'dev-emil' },

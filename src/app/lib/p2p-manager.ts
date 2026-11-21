@@ -1438,6 +1438,11 @@ export interface MomentWire {
   tags?: string[];
 }
 
+/** 5195: what a moment's bytes are, for the head (`photo` where it carries none). */
+function wireMomentKind(moment: { photo?: string; video?: string; audio?: string }): MomentMediaKind {
+  return moment.photo ? 'photo' : moment.video ? 'video' : moment.audio ? 'audio' : 'photo';
+}
+
 /** Moment-Kopf: Metadaten + Medien-Chunk-Zahl (0 = ohne Medien, Paket komplett). */
 export interface MomentStartMessage {
   _t: 'moment_start';
@@ -1446,8 +1451,8 @@ export interface MomentStartMessage {
   momentId: string;
   moment: MomentWire;
   totalChunks: number;
-  /** Was die Chunks tragen — fehlend = Foto (Teil-1-Pakete). */
-  mediaKind?: 'photo' | 'video';
+  /** Was die Chunks tragen — fehlend = Foto (Teil-1-Pakete); `audio` since 5195. */
+  mediaKind?: MomentMediaKind;
   /**
    * 1490af: the medium's size in bytes, so the receiver can show it and decide
    * before a chunk arrives. Trusted only where `totalChunks` agrees
@@ -2520,7 +2525,7 @@ export class P2PManager {
   private taskInviteDeclineCb: ((roomId: string, msg: TaskInviteDeclineMessage) => ReceiptResult) | null = null;
   private taskApprovalReportCb: ((roomId: string, msg: TaskApprovalReportMessage) => ReceiptResult) | null = null;
   private taskApprovalDecisionCb: ((roomId: string, msg: TaskApprovalDecisionMessage) => ReceiptResult) | null = null;
-  private momentPostCb: ((roomId: string, moment: MomentWire & { photo?: string; video?: string }, held?: MomentMediaHeld, small?: { kind: MomentMediaKind; originalBytes: number }) => ReceiptResult) | null = null;
+  private momentPostCb: ((roomId: string, moment: MomentWire & { photo?: string; video?: string; audio?: string }, held?: MomentMediaHeld, small?: { kind: MomentMediaKind; originalBytes: number }) => ReceiptResult) | null = null;
   /** 1490af: may this head's medium be taken in? No callback = take (tests, old wiring). */
   private momentMediaAdmitCb: ((roomId: string, head: { momentId: string; kind: MomentMediaKind; bytes: number }) => 'take' | MomentMediaHoldCause) | null = null;
   private momentMediaRequestCb: ((roomId: string, msg: MomentMediaRequestMessage) => void) | null = null;
@@ -2553,7 +2558,7 @@ export class P2PManager {
   private familyRoundCb: ((roomId: string, msg: FamilyRoundMessage) => ReceiptResult) | null = null;
   private momentCommentCb: ((roomId: string, msg: MomentCommentMessage) => ReceiptResult) | null = null;
   /** Reassembly-Puffer für Moment-Medien (Key `roomId|momentId`), analog fileBuffers. */
-  private momentBuffers = new Map<string, { moment: MomentWire; totalChunks: number; chunks: Map<number, string>; received: number; mediaKind: 'photo' | 'video'; mediaBytes?: number; lastAt: number; ob?: string; small?: { originalBytes: number } }>();
+  private momentBuffers = new Map<string, { moment: MomentWire; totalChunks: number; chunks: Map<number, string>; received: number; mediaKind: MomentMediaKind; mediaBytes?: number; lastAt: number; ob?: string; small?: { originalBytes: number } }>();
   /** 3005x: runs while half moments are open, drops the idle ones (`sweepMomentBuffers`). */
   private momentSweepTimer: ReturnType<typeof setInterval> | null = null;
   private attachmentBuffers = new Map<string, { senderDeviceId: string; mime: string; groupId: string; scope?: 'group' | 'task'; totalChunks: number; chunks: string[]; received: number; lastAt: number; ob?: string }>();
@@ -2966,7 +2971,7 @@ export class P2PManager {
   onTaskInviteDecline(cb: (roomId: string, msg: TaskInviteDeclineMessage) => ReceiptResult) { this.taskInviteDeclineCb = cb; }
   onTaskApprovalReport(cb: (roomId: string, msg: TaskApprovalReportMessage) => ReceiptResult) { this.taskApprovalReportCb = cb; }
   onTaskApprovalDecision(cb: (roomId: string, msg: TaskApprovalDecisionMessage) => ReceiptResult) { this.taskApprovalDecisionCb = cb; }
-  onMomentPost(cb: (roomId: string, moment: MomentWire & { photo?: string; video?: string }, held?: MomentMediaHeld, small?: { kind: MomentMediaKind; originalBytes: number }) => ReceiptResult) { this.momentPostCb = cb; }
+  onMomentPost(cb: (roomId: string, moment: MomentWire & { photo?: string; video?: string; audio?: string }, held?: MomentMediaHeld, small?: { kind: MomentMediaKind; originalBytes: number }) => ReceiptResult) { this.momentPostCb = cb; }
   onMomentMediaAdmit(cb: (roomId: string, head: { momentId: string; kind: MomentMediaKind; bytes: number }) => 'take' | MomentMediaHoldCause) { this.momentMediaAdmitCb = cb; }
   onMomentMediaRequest(cb: (roomId: string, msg: MomentMediaRequestMessage) => void) { this.momentMediaRequestCb = cb; }
   onMomentMediaProgress(cb: (momentId: string, received: number, total: number) => void) { this.momentProgressCb = cb; }
@@ -4775,7 +4780,7 @@ export class P2PManager {
    */
   async sendMoment(
     room: SendRoom,
-    moment: MomentWire & { photo?: string; video?: string },
+    moment: MomentWire & { photo?: string; video?: string; audio?: string },
     ob?: string | null,
     /**
      * 1490be: the small version of the medium and how big the original is. A
@@ -4796,14 +4801,14 @@ export class P2PManager {
     // 4220bo: no ready line — the member's Nest may take the moment with its
     // original medium, up to its limit; a larger one waits as before.
     if (!this.isEncryptionReady(c)) {
-      const media = moment.photo ?? moment.video ?? '';
+      const media = moment.photo ?? moment.video ?? moment.audio ?? '';
       const comma = media.indexOf(',');
       const mediaBytes = media ? Math.floor(((media.length - comma - 1) * 3) / 4) : 0;
       const totalChunks = media ? Math.ceil(media.length / MOMENT_CHUNK_CHARS) : 0;
       const startFrame = async (): Promise<NestFrame> => {
-        const { photo: _p, video: _v, ...wire } = moment;
+        const { photo: _p, video: _v, audio: _a, ...wire } = moment;
         const start: MomentStartMessage = {
-          _t: 'moment_start', momentId: moment.id, moment: wire, totalChunks, mediaKind: moment.video ? 'video' : 'photo',
+          _t: 'moment_start', momentId: moment.id, moment: wire, totalChunks, mediaKind: wireMomentKind(moment),
           ...(media ? { mediaBytes, sendId: genCallSignalNonce() } : {}),
           ...(ob ? { _ob: ob } : {}),
         };
@@ -4827,10 +4832,10 @@ export class P2PManager {
     try {
       const CHUNK_SIZE = MOMENT_CHUNK_CHARS; // 3005x: the receiver holds chunks to this
       const useSmall = !!small && c.peerMomentSmallCapable === true;
-      const media = useSmall ? small!.small : (moment.photo ?? moment.video ?? '');
-      const mediaKind: 'photo' | 'video' = useSmall ? small!.kind : (moment.video ? 'video' : 'photo');
+      const media = useSmall ? small!.small : (moment.photo ?? moment.video ?? moment.audio ?? '');
+      const mediaKind: MomentMediaKind = useSmall ? small!.kind : wireMomentKind(moment);
       const totalChunks = media ? Math.ceil(media.length / CHUNK_SIZE) : 0;
-      const { photo: _drop, video: _drop2, ...wire } = moment;
+      const { photo: _drop, video: _drop2, audio: _drop3, ...wire } = moment;
       // 1490af: size and transfer id ride on the head — the receiver decides
       // on them before a chunk arrives, and may stop this transfer by its id.
       const comma = media.indexOf(',');
@@ -7054,7 +7059,7 @@ export class P2PManager {
         // 1490af: the receive bound — a medium this device does not take in
         // gets no buffer at all; the `moment_start` branch files the moment
         // without it, and its chunks find nothing to land in.
-        const kind: MomentMediaKind = start.mediaKind === 'video' ? 'video' : 'photo';
+        const kind: MomentMediaKind = start.mediaKind === 'video' || start.mediaKind === 'audio' ? start.mediaKind : 'photo';
         const bytes = momentHeadBytes(start.totalChunks, start.mediaBytes);
         // 1490be: a small version is taken in by itself — it is what everyone
         // gets first. Bounded all the same: a head that only CLAIMS to be small
@@ -7085,14 +7090,14 @@ export class P2PManager {
         const mediaBytes = typeof start.mediaBytes === 'number' && Number.isSafeInteger(start.mediaBytes) ? start.mediaBytes : undefined;
         const before = this.momentBuffers.get(key);
         const resumed = !!before && !smallForm && !before.small && mediaBytes !== undefined
-          && before.totalChunks === start.totalChunks && before.mediaKind === (start.mediaKind ?? 'photo') && before.mediaBytes === mediaBytes;
+          && before.totalChunks === start.totalChunks && before.mediaKind === kind && before.mediaBytes === mediaBytes;
         this.momentBuffers.set(key, {
           moment: start.moment,
           totalChunks: start.totalChunks,
           // Sparse (1490l): only arrived chunks take memory, whatever the count.
           chunks: resumed ? before!.chunks : new Map(),
           received: resumed ? before!.received : 0,
-          mediaKind: start.mediaKind ?? 'photo',
+          mediaKind: kind,
           ...(mediaBytes !== undefined ? { mediaBytes } : {}),
           lastAt: Date.now(),
           ...(smallForm ? { small: { originalBytes: Number.isSafeInteger(start.originalBytes) && (start.originalBytes as number) >= 0 ? start.originalBytes as number : 0 } } : {}),
@@ -7168,7 +7173,9 @@ export class P2PManager {
           ? this.momentPostCb?.(c.roomId, { ...buf.moment, photo: media }, undefined, { kind: buf.mediaKind, originalBytes: buf.small.originalBytes })
           : this.momentPostCb?.(
             c.roomId,
-            buf.mediaKind === 'video' ? { ...buf.moment, video: media } : { ...buf.moment, photo: media },
+            buf.mediaKind === 'video' ? { ...buf.moment, video: media }
+              : buf.mediaKind === 'audio' ? { ...buf.moment, audio: media }
+                : { ...buf.moment, photo: media },
           );
         if (buf.ob) this.ackWhenFiled(c.roomId, [buf.ob], filed, 'door-ack'); // 1758l
       }

@@ -615,6 +615,11 @@ fn fair_warm(all: &[Jv], cap: f64) -> Result<Vec<usize>, CoreError> {
     Ok(keep)
 }
 
+/// The moment still carries its bytes (a photo, a video or an audio, 5195).
+fn carries_media(m: &Jv) -> bool {
+    jsx::truthy(m.get("photo")) || jsx::truthy(m.get("video")) || jsx::truthy(m.get("audio"))
+}
+
 /// One pass of the move: what leaves the warm feed (`[]` = nothing).
 fn drain_pick(cx: &Context) -> Result<Vec<Jv>, CoreError> {
     let all = load(cx);
@@ -628,7 +633,7 @@ fn drain_pick(cx: &Context) -> Result<Vec<Jv>, CoreError> {
     Ok(idx
         .into_iter()
         .filter(|&i| jsx::truthy(all[i].get("id")) && !kept.has((all[i].get("id"), Some(i))))
-        .filter(|&i| !jsx::truthy(all[i].get("photo")) && !jsx::truthy(all[i].get("video")))
+        .filter(|&i| !carries_media(&all[i]))
         .take(ARCHIVE_BATCH)
         .map(|i| all[i].clone())
         .collect())
@@ -645,7 +650,7 @@ fn warm_pick(cx: &Context, ids: Option<Jv>) -> Result<Vec<Jv>, CoreError> {
         .into_iter()
         .filter(|m| {
             let id = m.get("id");
-            ids.iter().any(|w| same_value((Some(w), None), (id, None))) && !jsx::truthy(m.get("photo")) && !jsx::truthy(m.get("video"))
+            ids.iter().any(|w| same_value((Some(w), None), (id, None))) && !carries_media(m)
         })
         .collect())
 }
@@ -1211,6 +1216,7 @@ fn readers(m: Option<&Jv>) -> Result<Value, CoreError> {
     let kind = match jsx::get(m, "mediaKind") {
         Some(k) if k.truthy() => k.to_value(),
         _ if t("video") => json!("video"),
+        _ if t("audio") => json!("audio"),
         _ if t("photo") => json!("photo"),
         _ => Value::Null,
     };
@@ -1233,7 +1239,7 @@ fn readers(m: Option<&Jv>) -> Result<Value, CoreError> {
     };
     Ok(json!({
         "removed": t("removedBy"),
-        "hasMedia": t("mediaId") || t("photo") || t("video"),
+        "hasMedia": t("mediaId") || t("photo") || t("video") || t("audio"),
         "kind": kind,
         "modGroup": lossy(&moderation_group(m)),
         "active": active.map(|a| Jv::Arr(a).text()),
@@ -1306,11 +1312,13 @@ pub fn wire_tags(t: Option<&Jv>) -> Option<Jv> {
 fn draft(ask: &mut Ask, input: Option<Jv>, small: Option<Jv>, now: &str, child: bool) -> Run<Value> {
     let input = input.as_ref();
     let get = |k: &str| -> Result<Option<Jv>, CoreError> { Ok(jsx::prop(input, k)?.cloned()) };
-    let (photo, video) = (get("photo")?, get("video")?);
-    let media_url = match &photo {
-        None | Some(Jv::Null) => video.clone(),
-        p => p.clone(),
+    let (photo, video, audio) = (get("photo")?, get("video")?, get("audio")?);
+    let media_url = match (&photo, &video) {
+        (None | Some(Jv::Null), None | Some(Jv::Null)) => audio.clone(),
+        (None | Some(Jv::Null), v) => v.clone(),
+        (p, _) => p.clone(),
     };
+    // 5195: audio has no small version — only a photo or a video can stay small.
     let has_kind = jsx::truthy(video.as_ref()) || jsx::truthy(photo.as_ref());
     let keep_small = jsx::truthy(get("keepSmall")?.as_ref());
     if keep_small && jsx::truthy(media_url.as_ref()) && !jsx::truthy(small.as_ref()) {
@@ -1327,6 +1335,9 @@ fn draft(ask: &mut Ask, input: Option<Jv>, small: Option<Jv>, now: &str, child: 
     }
     if jsx::truthy(video.as_ref()) {
         d.set("video", video.clone());
+    }
+    if jsx::truthy(audio.as_ref()) {
+        d.set("audio", audio.clone());
     }
     if jsx::truthy(group.as_ref()) {
         d.set("groupId", group.clone()).set("groupIdVetted", Some(Jv::Bool(true)));

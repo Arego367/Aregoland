@@ -82,6 +82,11 @@ export interface Moment extends MomentWire {
   /** Video-DataURL (jede Größe, 1490l; reist in Chunks) — TRANSIT wie {@link photo}. */
   video?: string;
   /**
+   * 5195: audio data URL (a voice message or an audio file, any size; travels in
+   * chunks like a video) — TRANSIT like {@link photo}. An audio has no small version.
+   */
+  audio?: string;
+  /**
    * Der Verweis in den Medien-Speicher (`moment-media.ts`) — die SPEICHER-Form
    * von Foto/Video. Nur diese Kennung liegt im `localStorage`; die Bytes liegen
    * in der IndexedDB, die auch dann noch annimmt, wenn der Schlüssel-Speicher
@@ -326,7 +331,7 @@ interface FeedReaders {
 function readersOf(moment: Moment | null | undefined): FeedReaders {
   const m = !moment || typeof moment !== "object" ? moment : {
     removedBy: moment.removedBy, mediaId: moment.mediaId, mediaKind: moment.mediaKind,
-    photo: !!moment.photo, video: !!moment.video,
+    photo: !!moment.photo, video: !!moment.video, audio: !!moment.audio,
     groupId: moment.groupId, groupIdVetted: moment.groupIdVetted, hearts: moment.hearts,
   };
   return feedRead<FeedReaders>({ q: "readers", moment: jsonOrNull(m) });
@@ -345,6 +350,16 @@ function readersOf(moment: Moment | null | undefined): FeedReaders {
 // Termin, kein Kontakt, keine Zustellung ans Kind. Ein Moment mit Kurzvideo
 // (~4,2 Mio. Zeichen) füllte sie mit einem einzigen Stück. Der 200er-Deckel
 // unten wurde damit nie erreicht; er ist jetzt endlich erreichbar.
+
+/** 5195: the medium's bytes on the entry (transit form) — a photo, a video or an audio. */
+export function momentBytes(moment: Pick<Moment, "photo" | "video" | "audio"> | null | undefined): string | undefined {
+  return moment?.photo ?? moment?.video ?? moment?.audio;
+}
+
+/** 5195: the kind of the bytes on the entry (`null` = none on the entry). */
+export function momentBytesKind(moment: Pick<Moment, "photo" | "video" | "audio"> | null | undefined): MomentMediaKind | null {
+  return moment?.photo ? "photo" : moment?.video ? "video" : moment?.audio ? "audio" : null;
+}
 
 /** Trägt der Moment ein Medium — egal ob als Verweis oder (noch) als Bytes? */
 export function momentHasMedia(moment: Moment | null | undefined): boolean {
@@ -367,9 +382,9 @@ export function momentMediaKind(moment: Moment | null | undefined): MomentMediaK
  * `externalizeMedia` im Chat.
  */
 async function storeMomentMedia(moment: Moment, id: string, small?: string): Promise<Moment> {
-  const dataUrl = moment.photo ?? moment.video;
-  if (!dataUrl) return moment;
-  const kind: MomentMediaKind = moment.video ? "video" : "photo";
+  const dataUrl = momentBytes(moment);
+  const kind = momentBytesKind(moment);
+  if (!dataUrl || !kind) return moment;
   try {
     await putMomentMedia({ id, kind, dataUrl, storedAt: new Date().toISOString() });
     // 1490bd: the small version in its own record (`momentSmallId`); without it the medium still stands.
@@ -381,6 +396,7 @@ async function storeMomentMedia(moment: Moment, id: string, small?: string): Pro
   const out: Moment = { ...moment, mediaId: id, mediaKind: kind, mediaBytes: dataUrlBytes(dataUrl) };
   delete out.photo;
   delete out.video;
+  delete out.audio;
   return out;
 }
 
@@ -393,7 +409,7 @@ async function storeMomentMedia(moment: Moment, id: string, small?: string): Pro
  * EIGENEN Gerät gespiegelt wird, behält seine.
  */
 export async function externalizeMomentMedia(moment: Moment, small?: string): Promise<Moment> {
-  if (!moment.photo && !moment.video) return moment;
+  if (!momentBytes(moment)) return moment;
   return storeMomentMedia(moment, newMomentMediaId(), small);
 }
 
@@ -403,9 +419,10 @@ export const MOMENT_SMALL_MAX_EDGE = 640;
 /**
  * 1490be: the small version of a medium — a JPEG, for a video its still frame.
  * `null` where it cannot be made (no canvas, a video the browser cannot read):
- * then everyone gets the original as before.
+ * then everyone gets the original as before. 5195: an audio has none, ever.
  */
 export async function makeMomentSmall(dataUrl: string, kind: MomentMediaKind): Promise<string | null> {
+  if (kind === "audio") return null;
   try {
     const { dataUrlToBlob, makeImagePreview, makeVideoPreview } = await import("@/app/lib/media-preview");
     const blob = dataUrlToBlob(dataUrl)?.blob;
@@ -449,7 +466,7 @@ export async function momentSmallForWire(moment: Moment): Promise<{ small: strin
  * zeigte der gespiegelte Eintrag drüben ins Leere.
  */
 export async function internalizeMomentMedia(moment: Moment): Promise<Moment> {
-  if (!moment.photo && !moment.video) return moment;
+  if (!momentBytes(moment)) return moment;
   if (!moment.mediaId) return externalizeMomentMedia(moment);
   return storeMomentMedia(moment, moment.mediaId);
 }
@@ -468,7 +485,7 @@ export async function internalizeMomentMedia(moment: Moment): Promise<Moment> {
  */
 export async function inlineMomentMedia(moment: Moment, keepId = false): Promise<Moment | null> {
   if (!moment.mediaId) return moment; // reiner Text, oder Bestand mit Bytes am Eintrag
-  if (moment.photo || moment.video) return moment;
+  if (momentBytes(moment)) return moment;
   let media: Awaited<ReturnType<typeof getMomentMedia>> = null;
   try {
     media = await getMomentMedia(moment.mediaId);
@@ -478,7 +495,9 @@ export async function inlineMomentMedia(moment: Moment, keepId = false): Promise
   if (!media?.dataUrl) return null;
   const withBytes: Moment = media.kind === "video"
     ? { ...moment, video: media.dataUrl }
-    : { ...moment, photo: media.dataUrl };
+    : media.kind === "audio"
+      ? { ...moment, audio: media.dataUrl }
+      : { ...moment, photo: media.dataUrl };
   if (keepId) return withBytes;
   const out = { ...withBytes };
   delete out.mediaId;
@@ -878,6 +897,8 @@ export async function addOwnMoment(input: {
   text: string;
   photo?: string;
   video?: string;
+  /** 5195: an audio (voice message or audio file) — never kept small. */
+  audio?: string;
   recipients: { deviceId: string; name: ShareableName }[];
   /** Die Gruppe, in der gepostet wird — der Zuordnungs-Anker (siehe unten). */
   groupId?: string;
@@ -905,8 +926,8 @@ export async function addOwnMoment(input: {
 }): Promise<MomentAction<Moment>> {
   const now = new Date().toISOString();
   // 1490be: the small version, made at once from the original — it goes to every member first.
-  const mediaUrl = input.photo ?? input.video;
-  const mediaKind: MomentMediaKind | null = input.video ? "video" : input.photo ? "photo" : null;
+  const mediaUrl = momentBytes(input);
+  const mediaKind = momentBytesKind(input);
   const small = mediaUrl && mediaKind ? await makeMomentSmall(mediaUrl, mediaKind) : null;
   // The record is the core's (`moment_feed.rs`, `draft`): „Bleibt klein" without a
   // small version answers `nosmall`; the group vetted, the moderators clean, the
@@ -1035,10 +1056,11 @@ export async function fillMomentOriginal(momentId: string, bytes: Uint8Array, mi
   const local = loadMoments().find((m) => m.id === momentId);
   const waiting = local?.mediaWaiting;
   if (!local || !waiting?.peer || isMomentRemoved(local) || (momentHasMedia(local) && !local.mediaSmall)) return false;
-  if (!bytes.length || !mime.startsWith(waiting.kind === "video" ? "video/" : "image/")) return false;
+  const field = waiting.kind === "video" ? "video" : waiting.kind === "audio" ? "audio" : "photo";
+  if (!bytes.length || !mime.startsWith(field === "photo" ? "image/" : `${field}/`)) return false;
   const wire: Moment = { ...local };
-  for (const k of ["photo", "video", "mediaId", "mediaKind", "mediaSmall", "mediaWaiting", "mediaBytes"] as const) delete wire[k];
-  wire[waiting.kind === "video" ? "video" : "photo"] = `data:${mime};base64,${base64OfBytes(bytes)}`;
+  for (const k of ["photo", "video", "audio", "mediaId", "mediaKind", "mediaSmall", "mediaWaiting", "mediaBytes"] as const) delete wire[k];
+  wire[field] = `data:${mime};base64,${base64OfBytes(bytes)}`;
   await applyReceivedMoment(wire, waiting.peer);
   const after = loadMoments().find((m) => m.id === momentId);
   return !!after && momentHasMedia(after) && !after.mediaSmall && !after.mediaWaiting;
@@ -1863,8 +1885,8 @@ const SYNC_BACKFILL_KEY = localKey("aregoland_moments_sync_backfill", {
 let applyingSynced = false;
 
 function withoutMedia(moment: Moment): Moment {
-  if (!moment.photo && !moment.video) return moment;
-  const { photo: _photo, video: _video, ...rest } = moment;
+  if (!momentBytes(moment)) return moment;
+  const { photo: _photo, video: _video, audio: _audio, ...rest } = moment;
   return rest as Moment;
 }
 
@@ -1887,7 +1909,7 @@ function mirrorMoment(moment: Moment, withMedia: boolean, bytesFrom?: Moment): v
   // Die Bytes liegen dem Aufrufer noch vor (gerade ausgewählt, gerade über die
   // Leitung gekommen) — dann geht der Spiegel SOFORT raus, ohne Umweg über den
   // Medien-Speicher (1381: „erst schreiben, dann spiegeln", so kurz wie möglich).
-  const bytes = bytesFrom?.photo ?? bytesFrom?.video ?? moment.photo ?? moment.video;
+  const bytes = momentBytes(bytesFrom) ?? momentBytes(moment);
   // 3892v: a medium above the live budget does not ride along (a 54 MB video
   // killed the Galaxy's WebView with a V8 OOM) — the core decides, by the
   // bytes' length or the size on the entry; the entry goes, the medium stays.
@@ -1896,7 +1918,7 @@ function mirrorMoment(moment: Moment, withMedia: boolean, bytesFrom?: Moment): v
   });
   if (how === "plain") { syncUpsert(POT_MOMENT, withoutMedia(moment)); return; }
   if (how === "bytes") {
-    const kind = bytesFrom?.video ?? moment.video ? "video" : "photo";
+    const kind = momentBytesKind(momentBytes(bytesFrom) ? bytesFrom : moment) ?? "photo";
     syncUpsert(POT_MOMENT, bytes ? { ...moment, [kind]: bytes } : moment);
     return;
   }
@@ -1986,7 +2008,7 @@ async function pushMomentMediaToOwnDevices(peerId = ""): Promise<void> {
   for (const { moment, mark, chars } of JSON.parse(list) as { moment: Moment; mark: string; chars: number }[]) {
     if (chars > budget) continue;
     const full = await inlineMomentMedia(moment, true).catch(() => null);
-    const bytes = (full?.photo?.length ?? 0) + (full?.video?.length ?? 0);
+    const bytes = (full?.photo?.length ?? 0) + (full?.video?.length ?? 0) + (full?.audio?.length ?? 0);
     if (!full || !bytes) continue;
     // 2950d: `continue`, nicht `break` — ein Video über dem Rest-Budget hielt
     // vorher jedes kleinere Foto dahinter auf.
@@ -2073,7 +2095,7 @@ function wireMomentSync(): void {
     // Seit 1461 tragen fast alle Stände KEINE Bytes mehr: der Eintrag ist klein
     // und geht darum ganz normal über die Outbox, auch an ein Gerät, das gerade
     // offline ist. Nur der Medien-Spiegel und der Nachreiche-Lauf hängen sie an.
-    volatileItem: (m) => !!(m?.photo || m?.video),
+    volatileItem: (m) => !!momentBytes(m),
     applyUpsert: (m) => applySyncedMoment(m),
     applyRemove: (id) => {
       applyingSynced = true;
@@ -2378,13 +2400,13 @@ export async function migrateInlineMomentMedia(): Promise<void> {
     const next: Moment[] = [];
     let changed = false;
     for (const m of list) {
-      if (!m || (!m.photo && !m.video)) { next.push(m); continue; }
+      if (!m || !momentBytes(m)) { next.push(m); continue; }
       // Already assigned means: these very bytes already lie under that id. The
       // store call repeats (idempotent, same key) — what does NOT happen is a
       // second row.
       const known = assigned.get(m.id);
       const moved = known ? await storeMomentMedia(m, known) : await externalizeMomentMedia(m);
-      if (moved.photo || moved.video) complete = false; // Ablegen scheiterte
+      if (momentBytes(moved)) complete = false; // Ablegen scheiterte
       else {
         changed = true;
         if (moved.mediaId) assigned.set(m.id, moved.mediaId);
@@ -2407,7 +2429,7 @@ export async function migrateInlineMomentMedia(): Promise<void> {
     const moved: [string, Moment, string][] = [];
     before.forEach((m, i) => {
       const a = after[i];
-      if (m?.id && a && a !== m && !a.photo && !a.video) moved.push([m.id, a, m.updatedAt ?? ""]);
+      if (m?.id && a && a !== m && !momentBytes(a)) moved.push([m.id, a, m.updatedAt ?? ""]);
     });
     return moved;
   };
@@ -2439,7 +2461,7 @@ export async function migrateInlineMomentMedia(): Promise<void> {
     try {
       const items = loadMomentPending(roomId);
       const posts = items.filter((x): x is Extract<PendingMomentItem, { kind: "post" }> => x?.kind === "post");
-      if (!posts.some((x) => x.moment?.photo || x.moment?.video)) continue;
+      if (!posts.some((x) => momentBytes(x.moment))) continue;
       const snapshot = posts.map((x) => x.moment);
       const { next } = await moveAll(snapshot);
       // 2950d: dieselbe frische Lesung wie beim Feed — ein Paket, das während

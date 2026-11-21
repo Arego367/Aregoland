@@ -137,7 +137,7 @@ fn or_empty(v: Option<&Jv>) -> Jv {
 
 /// `momentHasMedia(m)`.
 pub(super) fn has_media(m: &Jv) -> bool {
-    jsx::truthy(m.get("mediaId")) || jsx::truthy(m.get("photo")) || jsx::truthy(m.get("video"))
+    jsx::truthy(m.get("mediaId")) || jsx::truthy(m.get("photo")) || jsx::truthy(m.get("video")) || jsx::truthy(m.get("audio"))
 }
 
 /// `stampAfter(previous)`: a stamp that is newer than `previous` for sure.
@@ -164,7 +164,7 @@ pub(super) fn keep_removed_empty(m: Jv) -> Jv {
     }
     let mut o = Lit::new();
     o.spread(Some(&m));
-    for k in ["photo", "video", "mediaId", "mediaKind", "mediaWaiting", "hearts", "comments"] {
+    for k in ["photo", "video", "audio", "mediaId", "mediaKind", "mediaWaiting", "hearts", "comments"] {
         o.0.remove(k);
     }
     o.set("text", Some(s("")));
@@ -296,7 +296,7 @@ fn from_wire(cx: &Context, ask: &mut Ask, m: &Jv) -> Result<Jv, CoreError> {
     if let Some(t) = if take { wire_tags(m.get("tags")) } else { None } {
         o.set("tags", Some(t));
     }
-    for k in ["photo", "video"] {
+    for k in ["photo", "video", "audio"] {
         if let Some(v) = m.get(k) {
             o.set(k, Some(v.clone()));
         }
@@ -416,7 +416,9 @@ fn door(cx: &Context, ask: &mut Ask, inc: Option<Jv>, peer: Option<Jv>, held: Op
     if !recipients.iter().all(|r| r.truthy() && matches!(r, Jv::Obj(_) | Jv::Arr(_)) && is_wire_id(r.get("deviceId"))) {
         return Ok(no("malformed"));
     }
-    if (inc.get("photo").is_some() && !is_wire_media(inc.get("photo"), "image")) || (inc.get("video").is_some() && !is_wire_media(inc.get("video"), "video")) {
+    if (inc.get("photo").is_some() && !is_wire_media(inc.get("photo"), "image")) || (inc.get("video").is_some() && !is_wire_media(inc.get("video"), "video"))
+        || (inc.get("audio").is_some() && !is_wire_media(inc.get("audio"), "audio"))
+    {
         return Ok(no("malformed"));
     }
     let mut mine = false;
@@ -442,7 +444,7 @@ fn door(cx: &Context, ask: &mut Ask, inc: Option<Jv>, peer: Option<Jv>, held: Op
         None => without(&v, "moderators"),
     };
     v = keep_sender_own(ask, v, peer.as_ref())?;
-    let photo_or_video = |v: &Jv| jsx::truthy(v.get("photo")) || jsx::truthy(v.get("video"));
+    let photo_or_video = |v: &Jv| jsx::truthy(v.get("photo")) || jsx::truthy(v.get("video")) || jsx::truthy(v.get("audio"));
     if let (Some(h), false, Some(p)) = (held.as_ref().filter(|h| h.truthy()), photo_or_video(&v), peer.as_ref().filter(|p| p.truthy())) {
         let mut w = Lit::new();
         w.set("kind", jsx::prop(Some(h), "kind")?.cloned()).set("bytes", jsx::prop(Some(h), "bytes")?.cloned()).set("cause", jsx::prop(Some(h), "cause")?.cloned()).set("peer", Some(p.clone()));

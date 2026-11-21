@@ -109,7 +109,8 @@
       "cloudSearch": "In deiner Wolke suchen",
       "cloudEmpty": "In deiner Wolke liegt die Datei nicht.",
       "photos_one": "Ein Foto liegt nicht auf diesem Gerät.",
-      "photos_other": "{{count}} Fotos liegen nicht auf diesem Gerät."
+      "photos_other": "{{count}} Fotos liegen nicht auf diesem Gerät.",
+      "audio": "Das Audio liegt nicht auf diesem Gerät."
     },
     "notChecked": {
       "photo": "Ob das Foto auf diesem Gerät liegt, konnte die App nicht nachsehen.",
@@ -119,7 +120,8 @@
       "held": "Aregoland ist noch in einem anderen Fenster offen und hält den Speicher fest. Schließe es, dann sieh noch einmal nach.",
       "denied": "Dein Browser lässt Aregoland diesen Speicher nicht öffnen. Prüfe, ob du ein privates Fenster benutzt oder ob Seiten-Daten gesperrt sind.",
       "failed": "Versuch es noch einmal — hilft das nicht, starte Aregoland neu.",
-      "retry": "Noch einmal nachsehen"
+      "retry": "Noch einmal nachsehen",
+      "audio": "Ob das Audio auf diesem Gerät liegt, konnte die App nicht nachsehen."
     },
     "tapToOpen": "Antippen zum Öffnen",
     "open": "Öffnen",
@@ -571,7 +573,6 @@
     "commentPlaceholder": "Kommentar schreiben …",
     "commentSend": "Senden",
     "commentSendAria": "Kommentar senden",
-    "composeAddMedia": "Foto oder Kurzvideo hinzufügen",
     "composeVideoAlt": "Gewähltes Video",
     "memberRemoveAction": "Entfernen",
     "createGroup": "Gruppe erstellen",
@@ -1324,7 +1325,18 @@
     "timetableSymbolSchool": "Schulhaus",
     "timetableSymbolGuitar": "Gitarre",
     "timetableSymbolDrum": "Trommel",
-    "timetableSymbolBasketball": "Basketball"
+    "timetableSymbolBasketball": "Basketball",
+    "composePick": "Auswählen",
+    "composePickPhotoVideo": "Foto oder Video",
+    "composePickAudio": "Audiodatei",
+    "composeRemoveAudio": "Audio entfernen",
+    "momentAudioAria": "Audio von {{author}}",
+    "momentFileNotFit": "Diese Datei passt nicht in einen Moment. Hier gehen Foto, Video und Audio. Andere Dateien teilst du über die Wolke.",
+    "momentAudioFailed": "Die Audiodatei ließ sich nicht lesen. Wähle sie bitte noch einmal aus.",
+    "momentAudioWaiting": "Audio, {{size}}",
+    "momentAudioWaitingNoSize": "Audio",
+    "momentAudioLoad": "Audio laden",
+    "momentAudioTransferAria": "Übertragung des Audios"
   },
   "diary": {
     "title": "Tagebuch",

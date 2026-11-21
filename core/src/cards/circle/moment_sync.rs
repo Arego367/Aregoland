@@ -48,10 +48,10 @@ fn parse_strict(text: &str) -> Result<Jv, CoreError> {
 
 /// `withoutMedia(m)`.
 fn without_media(m: &Jv) -> Jv {
-    if !jsx::truthy(jsx::get(Some(m), "photo")) && !jsx::truthy(jsx::get(Some(m), "video")) {
+    if !jsx::truthy(jsx::get(Some(m), "photo")) && !jsx::truthy(jsx::get(Some(m), "video")) && !jsx::truthy(jsx::get(Some(m), "audio")) {
         return m.clone();
     }
-    with(m, &[("photo", None), ("video", None)])
+    with(m, &[("photo", None), ("video", None), ("audio", None)])
 }
 
 /// `momentMediaChars(m)`: the medium's size as a data URL, from `mediaBytes`.
@@ -160,7 +160,7 @@ fn sync_merge(cx: &Context, incoming: Jv) -> Result<Value, CoreError> {
                     o.set("mediaKind", Some(k));
                 }
             }
-            for kind in ["photo", "video"] {
+            for kind in ["photo", "video", "audio"] {
                 if !jsx::truthy(local.get(kind)) {
                     if let Some(b) = truthy_member(&incoming, kind) {
                         o.set(kind, Some(b));
@@ -269,7 +269,7 @@ fn fold_one(m: &Jv, moved: &[Jv]) -> Option<Jv> {
     let id = jsx::get(Some(m), "id").filter(|id| id.truthy())?;
     let hit = moved.iter().find(|e| matches!(e, Jv::Arr(a) if a.len() == 3 && jsx::same(Some(&a[0]), Some(id))))?;
     let Jv::Arr(a) = hit else { return None };
-    let carries = jsx::truthy(m.get("photo")) || jsx::truthy(m.get("video"));
+    let carries = jsx::truthy(m.get("photo")) || jsx::truthy(m.get("video")) || jsx::truthy(m.get("audio"));
     if !carries || !jsx::same(Some(&or_empty(m.get("updatedAt"))), Some(&a[2])) {
         return None;
     }
@@ -278,7 +278,7 @@ fn fold_one(m: &Jv, moved: &[Jv]) -> Option<Jv> {
 
 /// The feed (`room: None`) or one line's queue after the bytes were laid down.
 fn migrate_fold(cx: &Context, queue: Option<String>, moved: Vec<Jv>) -> Result<Value, CoreError> {
-    let carries = |m: Option<&Jv>| jsx::truthy(jsx::get(m, "photo")) || jsx::truthy(jsx::get(m, "video"));
+    let carries = |m: Option<&Jv>| jsx::truthy(jsx::get(m, "photo")) || jsx::truthy(jsx::get(m, "video")) || jsx::truthy(jsx::get(m, "audio"));
     match queue {
         None => {
             let merged: Vec<Jv> = load(cx).into_iter().map(|m| fold_one(&m, &moved).unwrap_or(m)).collect();
