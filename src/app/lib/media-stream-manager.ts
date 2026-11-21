@@ -237,6 +237,37 @@ export class MediaStreamManager {
     return this.stream?.getAudioTracks()[0]?.enabled ?? false;
   }
 
+  /**
+   * 5204 — the microphone again in a running call: iOS stopped the capture
+   * (an audio session interruption — the CallKit report the shell must make
+   * for every VoIP push, also one for a call the page has already taken) and
+   * WebKit leaves the track muted for good. A fresh microphone track replaces
+   * it in the call's stream and keeps the old one's on/off (the test devices'
+   * rule 5144 and the person's own mute stay as they were); the old one is
+   * stopped. Throws when the microphone is refused; a cleanup() meanwhile
+   * stops the late track and throws `MediaAcquireCancelledError`.
+   */
+  async micAgain(): Promise<MediaStreamTrack> {
+    const stream = this.stream;
+    if (!stream) throw new MediaAcquireCancelledError();
+    const old = stream.getAudioTracks()[0];
+    const myGen = this.gen;
+    const got = await getUserMediaNoted({ audio: AUDIO_CONSTRAINTS });
+    const track = got.getAudioTracks()[0];
+    if (myGen !== this.gen || this.stream !== stream || !track) {
+      got.getTracks().forEach((t) => t.stop());
+      throw new MediaAcquireCancelledError();
+    }
+    if (old) {
+      track.enabled = old.enabled;
+      old.stop();
+      stream.removeTrack(old);
+    }
+    stream.addTrack(track);
+    logDiag('sensors', 'mic again (call)');
+    return track;
+  }
+
   // ── Camera Toggle ─────────────────────────────────────────────────────────
 
   /** Kamera ein/aus (track.enabled), kein Stream-Neustart. Gibt neuen State zurück. */

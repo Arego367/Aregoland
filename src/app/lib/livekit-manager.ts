@@ -263,6 +263,17 @@ export class LiveKitManager {
     }
   }
 
+  /** 5204: the microphone track replaced (a fresh one after iOS stopped the capture). */
+  async replaceMicTrack(newTrack: MediaStreamTrack): Promise<void> {
+    if (!this.room) return;
+    for (const [, pub] of this.room.localParticipant.trackPublications) {
+      if (pub.source === Track.Source.Microphone && pub.track) {
+        await (pub.track as LocalTrack).replaceTrack(newTrack);
+        return;
+      }
+    }
+  }
+
   /** Kamera-Track tauschen (Kamera-Wechsel) ohne Renegotiation-Bruch. */
   async replaceCameraTrack(newTrack: MediaStreamTrack): Promise<void> {
     if (!this.room) return;

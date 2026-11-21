@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-call-manager.ts
++++ b/src/app/lib/space-call-manager.ts
+@@ -1946,7 +1946,7 @@
+     } else {
+       for (const [, peer] of this.meshPeers) {
+         const tx = peer.pc.getTransceivers().find((t) => (t.sender.track?.kind ?? t.receiver.track?.kind) === 'audio');
+-        if (tx) await tx.sender.replaceTrack(track).catch(() => {});
++        void tx; // mutant 5204: the fresh microphone never reaches the line
+       }
+     }
+     this.callbacks.onLocalStream(this.media.getStream());

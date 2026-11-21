@@ -288,6 +288,11 @@ interface MeshPeer {
   plainFrames: boolean;
 }
 
+/** 5204: how long a muted microphone track may stay so before the call takes a fresh one. */
+const MIC_MUTE_GRACE_MS = 1_500;
+/** 5204: fresh microphones per call at most. */
+const MIC_AGAIN_MAX = 3;
+
 /** 5133: how long, after a description of a mesh line was applied, its receivers are looked at for a track no `ontrack` announced. */
 const UNANNOUNCED_TRACK_WATCH_MS = 15_000;
 /** 5133: how often within that time. */
@@ -777,6 +782,8 @@ export class SpaceCallManager {
       await this.media.acquire(mediaType);
       logCallDiag('Haus-Anruf Mikrofon da');
       this.callbacks.onLocalStream(this.media.getStream());
+      this.micAgainTries = 0;
+      this.watchMic(this.media.getStream()?.getAudioTracks()[0]);
 
       // 2. WebSocket zum Signaling-Server oeffnen
       await this.connectSignaling(spaceId);
@@ -1887,6 +1894,63 @@ export class SpaceCallManager {
       ?? video.find((t) => peer.remoteStream.getVideoTracks().includes(t.receiver.track))
       ?? video.find((t) => !t.sender.track && t.mid !== null)
       ?? null;
+  }
+
+  /** 5204: how often this call took a fresh microphone after iOS stopped the capture. */
+  private micAgainTries = 0;
+
+  /**
+   * 5204: iOS may stop the microphone of a running call — the CallKit report
+   * the shell must make for every VoIP push (also one for a call the page took
+   * already, VoipCalls.swift) interrupts the audio session, and WebKit leaves
+   * the capture track muted: the call stood, the others heard nothing (kind
+   * calling the iPhone, calls.group-accept). A track that goes muted while the
+   * page is visible and stays so for `MIC_MUTE_GRACE_MS` is replaced by a fresh
+   * one (`micAgain`), at most `MIC_AGAIN_MAX` times per call.
+   */
+  private watchMic(track: MediaStreamTrack | undefined): void {
+    if (!track) return;
+    const spaceId = this.spaceId;
+    const look = () => {
+      setTimeout(() => {
+        if (this.spaceId !== spaceId || this.state === 'idle') return;
+        if (!track.muted || track.readyState !== 'live') return;
+        if (this.media.getStream()?.getAudioTracks()[0] !== track) return;
+        if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+          // A hidden page may lose the microphone by rule; it is looked at again on return.
+          const back = () => { document.removeEventListener('visibilitychange', back); look(); };
+          document.addEventListener('visibilitychange', back);
+          return;
+        }
+        void this.takeMicAgain(spaceId);
+      }, MIC_MUTE_GRACE_MS);
+    };
+    track.addEventListener('mute', look);
+    if (track.muted) look();
+  }
+
+  private async takeMicAgain(spaceId: string | null): Promise<void> {
+    if (this.micAgainTries >= MIC_AGAIN_MAX) return;
+    this.micAgainTries += 1;
+    let track: MediaStreamTrack;
+    try {
+      track = await this.media.micAgain();
+    } catch (err) {
+      logCallDiag('Haus-Anruf Mikrofon neu geholt: nein', err instanceof Error ? err.name : String(err));
+      return;
+    }
+    if (this.spaceId !== spaceId) return;
+    logCallDiag('Haus-Anruf Mikrofon neu geholt', `versuch=${this.micAgainTries}${track.muted ? ' noch-stumm' : ''}`);
+    if (this.mode === 'sfu' && this.livekit) {
+      await this.livekit.replaceMicTrack(track).catch(() => {});
+    } else {
+      for (const [, peer] of this.meshPeers) {
+        const tx = peer.pc.getTransceivers().find((t) => (t.sender.track?.kind ?? t.receiver.track?.kind) === 'audio');
+        if (tx) await tx.sender.replaceTrack(track).catch(() => {});
+      }
+    }
+    this.callbacks.onLocalStream(this.media.getStream());
+    this.watchMic(track);
   }
 
   isMicEnabled(): boolean { return this.media.isMicEnabled(); }
