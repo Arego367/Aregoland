@@ -399,7 +399,7 @@ fn every_own_change_as_the_web_said_it() {
     let r = Rig { m: RefCell::new(m), store, now };
     let mut w = Web { lists: LISTS.iter().map(|p| (p.to_string(), vec![])).collect(), vals: VALUES.iter().map(|p| (p.to_string(), Jv::Null)).collect(), hidden: false, sent: vec![], said: vec![], applied: vec![], snap: vec![] };
     for pot in VALUES {
-        r.act(json!({ "op": "valueWire", "pot": pot, "ser": "null" }));
+        r.act(json!({ "op": "valueWire", "pot": pot, "key": stamp_key(pot), "ser": "null" }));
     }
     let steps = v["steps"].as_array().unwrap();
     let mut seen_ops: HashMap<String, usize> = HashMap::new();

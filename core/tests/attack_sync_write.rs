@@ -179,3 +179,15 @@ fn an_unregistered_pot_is_said_once() {
     assert_eq!(said, 1);
     assert!(r.act(json!({ "op": "missing", "call": "syncRemove", "pot": "x" })).is_string());
 }
+
+#[test]
+fn only_a_value_pots_stamp_key_is_written() {
+    let r = rig();
+    for key in ["aregoland_testrolle", "aregoland_identity", "aregoland_sync_at_", "x"] {
+        let wired = r.m.borrow_mut().act(Card::Account, json!({ "sync": { "op": "valueWire", "pot": "av", "key": key, "ser": "null" } }));
+        assert!(wired.is_err(), "{key}");
+        let sent = r.m.borrow_mut().act(Card::Account, json!({ "sync": { "op": "valueSend", "pot": "av", "key": key, "ser": "1" } }));
+        assert!(sent.is_err(), "{key}");
+    }
+    assert!(r.m.borrow_mut().act(Card::Account, json!({ "sync": { "op": "valueWire", "pot": "av", "key": "aregoland_link_safety_at", "ser": "null" } })).is_ok());
+}

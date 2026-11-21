@@ -319,8 +319,9 @@ pub enum Action {
     /// — sent only when `ser` is not what was sent last, and only once the
     /// stamp under `key` reads back as written.
     ValueSend { pot: String, key: String, ser: String },
-    /// 4928g: a value pot is wired; `ser` counts as sent.
-    ValueWire { pot: String, ser: String },
+    /// 4928g: a value pot is wired; `ser` counts as sent. `key`: its stamp
+    /// key, refused here when the core does not know it.
+    ValueWire { pot: String, key: String, ser: String },
     /// 4928g, a sibling's value before the pot is asked: `{take}` or
     /// `{take: false, deferred}`. `has`: the entry carries a value; `oldest`:
     /// the account-key merge (the oldest creation wins: `cur`, `curAt`,
@@ -488,7 +489,7 @@ impl Action {
                 hidden: m.list("hidden")?.into_iter().map(|v| v.as_bool().ok_or("sync: hidden holds booleans")).collect::<Result<_, _>>()?,
             },
             "valueSend" => Action::ValueSend { pot: m.string("pot")?, key: m.string("key")?, ser: m.string("ser")? },
-            "valueWire" => Action::ValueWire { pot: m.string("pot")?, ser: m.string("ser")? },
+            "valueWire" => Action::ValueWire { pot: m.string("pot")?, key: m.string("key")?, ser: m.string("ser")? },
             "valueTake" => Action::ValueTake {
                 pot: m.string("pot")?,
                 key: m.string("key")?,
@@ -1088,7 +1089,8 @@ pub fn act(sync: &mut Sync, cx: &Context, a: Action) -> Result<(Value, bool), Co
         Action::Upsert { pot, id, stamp, hidden, vol, origin, resend } => (upsert(sync, cx, &pot, id.as_deref().unwrap_or(""), &stamp, hidden, vol, &origin, resend), false),
         Action::Remove { pot, ids, at, many, origin, hidden } => (remove(sync, cx, &pot, &ids, at.as_ref(), many, &origin, &hidden), false),
         Action::ValueSend { pot, key, ser } => (value_send(sync, cx, &pot, &key, ser)?, false),
-        Action::ValueWire { pot, ser } => {
+        Action::ValueWire { pot, key, ser } => {
+            stamp_key(&key)?;
             sync.last_value.insert(pot, ser);
             (Value::Null, false)
         }
@@ -1544,9 +1546,38 @@ fn remove(sync: &Sync, cx: &Context, pot: &str, ids: &[String], at: Option<&Valu
     json!({ "sends": sends, "notes": true, "arm": arm })
 }
 
-/// The stamp key of a value pot, as the platform declared it.
+/// The value pots' own stamp keys (`atKey`), as the web declares them.
+const STAMP_KEYS: [&crate::doors::LocalKey; 14] = [
+    &keys::AREGOLAND_ACCOUNT_PROOF_FP_AT,
+    &keys::AREGOLAND_ALLOW_LINKS_AT,
+    &keys::AREGOLAND_APP_SETTING_AT_CALENDAR_COLORS,
+    &keys::AREGOLAND_APP_SETTING_AT_CONTACT_REQUEST_POLICY,
+    &keys::AREGOLAND_APP_SETTING_AT_JOIN_ALWAYS_MAIN,
+    &keys::AREGOLAND_APP_SETTING_AT_PRIVACY_VISIBILITY,
+    &keys::AREGOLAND_APP_SETTING_AT_UNKNOWN_CALL_POLICY,
+    &keys::AREGOLAND_APP_SETTING_AT_UNKNOWN_POLICY,
+    &keys::AREGOLAND_APP_SETTING_AT_WEATHER_LOCATIONS,
+    &keys::AREGOLAND_BACKUP_CLOUD_ACCESS_AT,
+    &keys::AREGOLAND_LINK_SAFETY_AT,
+    &keys::AREGOLAND_NEST_ENDPOINTS_AT,
+    &keys::AREGOLAND_OWN_PROFILE_SYNC_AT,
+    &keys::AREGOLAND_UNLOCK_SECRET_AT,
+];
+
+/// The stamp key of a value pot: one of the declared `atKey`s, or the
+/// default family `aregoland_sync_at_<pot>`. Resolved from this fixed set and
+/// not through the whole key registry: that would link every declared key —
+/// the test world's too — into the start module (card 0.130, 4928bq). A value
+/// pot with a key outside the set fails at its wiring (`valueWire`).
 fn stamp_key(name: &str) -> Result<crate::doors::LocalKey, CoreError> {
-    crate::doors::LocalKey::known(name).ok_or_else(|| bad(&format!("`{name}` is no declared stamp key")))
+    if let Some(k) = STAMP_KEYS.iter().find(|k| k.name() == name) {
+        return Ok((*k).clone());
+    }
+    let fam = &crate::doors::families::AREGOLAND_SYNC_AT_;
+    match name.strip_prefix(fam.prefix()) {
+        Some(pot) if !pot.is_empty() => Ok(fam.key(pot)),
+        _ => Err(bad(&format!("`{name}` is no value pot's stamp key (add it to STAMP_KEYS)"))),
+    }
 }
 
 /// The stamp under `name` as stored (`""`: none).

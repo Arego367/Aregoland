@@ -819,7 +819,7 @@ function wireValueSpec(spec: SyncedValueSpec): void {
   if (!pots.has(spec.pot)) registerSyncPot(potSpecForValue(spec));
   // Aktuellen Stand als „zuletzt gesendet" merken, damit ein unbeteiligtes
   // Change-Event ohne echte Wert-Änderung nicht sendet.
-  historyAct<null>({ op: "valueWire", pot: spec.pot, ser: serialize(spec.read()) });
+  historyAct<null>({ op: "valueWire", pot: spec.pot, key: valueAtKey(spec), ser: serialize(spec.read()) });
   if (typeof window !== "undefined") {
     for (const name of spec.changeEvents ?? []) {
       window.addEventListener(name, () => syncValueChanged(spec.pot));
