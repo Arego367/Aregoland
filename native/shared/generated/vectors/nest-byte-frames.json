@@ -1,0 +1,1116 @@
+{
+  "note": "Card 10 Nest byte frames (5200d): a holder's reply to an offer, a Nest's answer over the line, an asked medium refused or offered, offers of a file, pieces taken whole and in windows, which media are answered from which store, and the safety chain before an original is reduced to its preview — with the frames sent, what the caller got and what lies here after.",
+  "scenarios": [
+    {
+      "name": "a holder's reply to an offer",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "send",
+          "reply": "{\"k\":\"have\"}",
+          "ret": "{\"ok\":true,\"frames\":[\"peer {\\\"k\\\":\\\"offer\\\",\\\"id\\\":\\\"id\\\",\\\"hash\\\":\\\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\\\",\\\"area\\\":\\\"documents\\\",\\\"name\\\":\\\"n\\\",\\\"mime\\\":\\\"application/pdf\\\",\\\"size\\\":10,\\\"chunks\\\":1}\"],\"chunks\":[],\"last\":-1,\"waits\":[20000]}",
+          "size": "10"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584060000,
+          "op": "send",
+          "reply": "{\"k\":\"skip\"}",
+          "ret": "{\"ok\":false,\"frames\":[\"peer {\\\"k\\\":\\\"offer\\\",\\\"id\\\":\\\"id\\\",\\\"hash\\\":\\\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\\\",\\\"area\\\":\\\"documents\\\",\\\"name\\\":\\\"n\\\",\\\"mime\\\":\\\"application/pdf\\\",\\\"size\\\":10,\\\"chunks\\\":1}\"],\"chunks\":[],\"last\":-1,\"waits\":[20000]}",
+          "size": "10"
+        },
+        {
+          "ack": "true",
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584120000,
+          "op": "send",
+          "reply": "{\"k\":\"need\"}",
+          "ret": "{\"ok\":true,\"frames\":[\"peer {\\\"k\\\":\\\"offer\\\",\\\"id\\\":\\\"id\\\",\\\"hash\\\":\\\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\\\",\\\"area\\\":\\\"documents\\\",\\\"name\\\":\\\"n\\\",\\\"mime\\\":\\\"application/pdf\\\",\\\"size\\\":0,\\\"chunks\\\":1}\"],\"chunks\":[0],\"last\":0,\"waits\":[20000,60000]}",
+          "size": "0"
+        },
+        {
+          "ack": "true",
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584180000,
+          "op": "send",
+          "reply": "{\"k\":\"need\"}",
+          "ret": "{\"ok\":true,\"frames\":[\"peer {\\\"k\\\":\\\"offer\\\",\\\"id\\\":\\\"id\\\",\\\"hash\\\":\\\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\\\",\\\"area\\\":\\\"documents\\\",\\\"name\\\":\\\"n\\\",\\\"mime\\\":\\\"application/pdf\\\",\\\"size\\\":50000,\\\"chunks\\\":3}\"],\"chunks\":[0,1,2],\"last\":2,\"waits\":[20000,61000]}",
+          "size": "50000"
+        },
+        {
+          "ack": "false",
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584240000,
+          "op": "send",
+          "reply": "{\"k\":\"need\"}",
+          "ret": "{\"ok\":false,\"frames\":[\"peer {\\\"k\\\":\\\"offer\\\",\\\"id\\\":\\\"id\\\",\\\"hash\\\":\\\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\\\",\\\"area\\\":\\\"documents\\\",\\\"name\\\":\\\"n\\\",\\\"mime\\\":\\\"application/pdf\\\",\\\"size\\\":50000,\\\"chunks\\\":3}\"],\"chunks\":[0,1,2],\"last\":2,\"waits\":[20000,61000]}",
+          "size": "50000"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584300000,
+          "op": "send",
+          "reply": "{\"k\":\"need\"}",
+          "ret": "{\"ok\":false,\"frames\":[\"peer {\\\"k\\\":\\\"offer\\\",\\\"id\\\":\\\"id\\\",\\\"hash\\\":\\\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\\\",\\\"area\\\":\\\"documents\\\",\\\"name\\\":\\\"n\\\",\\\"mime\\\":\\\"application/pdf\\\",\\\"size\\\":50000,\\\"chunks\\\":3}\"],\"chunks\":[0,1,2],\"last\":2,\"waits\":[20000,61000]}",
+          "size": "50000"
+        },
+        {
+          "ack": "true",
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584360000,
+          "op": "send",
+          "reply": "{\"k\":\"need\",\"have\":\"AQ==\",\"win\":40}",
+          "ret": "{\"ok\":true,\"frames\":[\"peer {\\\"k\\\":\\\"offer\\\",\\\"id\\\":\\\"id\\\",\\\"hash\\\":\\\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\\\",\\\"area\\\":\\\"documents\\\",\\\"name\\\":\\\"n\\\",\\\"mime\\\":\\\"application/pdf\\\",\\\"size\\\":984000,\\\"chunks\\\":41}\"],\"chunks\":[40],\"last\":40,\"waits\":[20000,61000]}",
+          "size": "984000"
+        },
+        {
+          "ack": "true",
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584420000,
+          "op": "send",
+          "reply": "{\"k\":\"need\",\"have\":\"AQ==\",\"win\":20}",
+          "ret": "{\"ok\":true,\"frames\":[\"peer {\\\"k\\\":\\\"offer\\\",\\\"id\\\":\\\"id\\\",\\\"hash\\\":\\\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\\\",\\\"area\\\":\\\"documents\\\",\\\"name\\\":\\\"n\\\",\\\"mime\\\":\\\"application/pdf\\\",\\\"size\\\":984000,\\\"chunks\\\":41}\"],\"chunks\":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40],\"last\":40,\"waits\":[20000,61000]}",
+          "size": "984000"
+        },
+        {
+          "ack": "true",
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584480000,
+          "op": "send",
+          "reply": "{\"k\":\"need\",\"have\":\"AQ==\"}",
+          "ret": "{\"ok\":true,\"frames\":[\"peer {\\\"k\\\":\\\"offer\\\",\\\"id\\\":\\\"id\\\",\\\"hash\\\":\\\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\\\",\\\"area\\\":\\\"documents\\\",\\\"name\\\":\\\"n\\\",\\\"mime\\\":\\\"application/pdf\\\",\\\"size\\\":984000,\\\"chunks\\\":41}\"],\"chunks\":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40],\"last\":40,\"waits\":[20000,61000]}",
+          "size": "984000"
+        },
+        {
+          "ack": "true",
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584540000,
+          "op": "send",
+          "reply": "{\"k\":\"need\",\"have\":\"Ag==\",\"win\":40}",
+          "ret": "{\"ok\":true,\"frames\":[\"peer {\\\"k\\\":\\\"offer\\\",\\\"id\\\":\\\"id\\\",\\\"hash\\\":\\\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\\\",\\\"area\\\":\\\"documents\\\",\\\"name\\\":\\\"n\\\",\\\"mime\\\":\\\"application/pdf\\\",\\\"size\\\":1944000,\\\"chunks\\\":81}\"],\"chunks\":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,80],\"last\":80,\"waits\":[20000,61000]}",
+          "size": "1944000"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584600000,
+          "op": "send",
+          "reply": "null",
+          "ret": "{\"ok\":false,\"frames\":[\"peer {\\\"k\\\":\\\"offer\\\",\\\"id\\\":\\\"id\\\",\\\"hash\\\":\\\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\\\",\\\"area\\\":\\\"documents\\\",\\\"name\\\":\\\"n\\\",\\\"mime\\\":\\\"application/pdf\\\",\\\"size\\\":10,\\\"chunks\\\":1}\"],\"chunks\":[],\"last\":-1,\"waits\":[20000]}",
+          "size": "10"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584660000,
+          "op": "send",
+          "reply": "{\"k\":\"have\"}",
+          "ret": "{\"ok\":true,\"frames\":[\"peer {\\\"k\\\":\\\"offer\\\",\\\"id\\\":\\\"id\\\",\\\"hash\\\":\\\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\\\",\\\"area\\\":\\\"documents\\\",\\\"name\\\":\\\"n\\\",\\\"mime\\\":\\\"application/pdf\\\",\\\"size\\\":30000000,\\\"chunks\\\":1250}\"],\"chunks\":[],\"last\":-1,\"waits\":[20000]}",
+          "size": "30000000"
+        }
+      ]
+    },
+    {
+      "name": "a Nest's answer over the line",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "body": "\"eyJvayI6dHJ1ZX0=\"",
+          "by": "\"nest\"",
+          "events": [],
+          "headers": "{\"content-type\":\"application/json\"}",
+          "now": 1792584000000,
+          "op": "line",
+          "ret": "{\"got\":{\"status\":200,\"body\":\"{\\\"ok\\\":true}\",\"headers\":{\"content-type\":\"application/json\"}},\"open\":false}",
+          "status": "200"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "body": "\"eA==\"",
+          "by": "\"other\"",
+          "events": [],
+          "now": 1792584060000,
+          "op": "line",
+          "ret": "{\"got\":\"none\",\"open\":true}",
+          "status": "200"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "body": "\"eA==\"",
+          "by": "\"nest\"",
+          "events": [],
+          "now": 1792584120000,
+          "op": "line",
+          "ret": "{\"got\":{\"status\":204,\"body\":\"\",\"headers\":{}},\"open\":false}",
+          "status": "204"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "by": "\"nest\"",
+          "events": [],
+          "now": 1792584180000,
+          "op": "line",
+          "ret": "{\"got\":{\"status\":304,\"body\":\"\",\"headers\":{}},\"open\":false}",
+          "status": "304"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "by": "\"nest\"",
+          "events": [],
+          "now": 1792584240000,
+          "op": "line",
+          "ret": "{\"got\":{\"status\":502,\"body\":\"\",\"headers\":{}},\"open\":false}",
+          "status": "199"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "by": "\"nest\"",
+          "events": [],
+          "now": 1792584300000,
+          "op": "line",
+          "ret": "{\"got\":{\"status\":502,\"body\":\"\",\"headers\":{}},\"open\":false}",
+          "status": "600"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "by": "\"nest\"",
+          "events": [],
+          "now": 1792584360000,
+          "op": "line",
+          "ret": "{\"got\":{\"status\":502,\"body\":\"\",\"headers\":{}},\"open\":false}",
+          "status": "404.5"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "by": "\"nest\"",
+          "events": [],
+          "now": 1792584420000,
+          "op": "line",
+          "ret": "{\"got\":{\"status\":502,\"body\":\"\",\"headers\":{}},\"open\":false}",
+          "status": "\"200\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "body": "\"\"",
+          "by": "\"nest\"",
+          "events": [],
+          "now": 1792584480000,
+          "op": "line",
+          "ret": "{\"got\":{\"status\":500,\"body\":\"\",\"headers\":{}},\"open\":false}",
+          "status": "500"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "body": "5",
+          "by": "\"nest\"",
+          "events": [],
+          "headers": "\"x\"",
+          "now": 1792584540000,
+          "op": "line",
+          "ret": "{\"got\":{\"status\":200,\"body\":\"\",\"headers\":{}},\"open\":false}",
+          "status": "200"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "by": "\"nest\"",
+          "events": [],
+          "headers": "[\"a\"]",
+          "now": 1792584600000,
+          "op": "line",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "status": "200"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "by": "\"nest\"",
+          "events": [],
+          "now": 1792584660000,
+          "op": "line",
+          "ret": "{\"got\":\"none\",\"open\":false}",
+          "status": "200",
+          "unknown": "true"
+        }
+      ]
+    },
+    {
+      "name": "an asked medium refused or offered",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "asked": "[\"a\",\"b\"]",
+          "by": "[\"a\"]",
+          "events": [],
+          "now": 1792584000000,
+          "op": "mnone",
+          "ret": "{\"got\":[],\"wanted\":{\"from\":null,\"refused\":[\"a\"]}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "asked": "[\"a\",\"b\"]",
+          "by": "[\"a\",\"b\"]",
+          "events": [],
+          "now": 1792584060000,
+          "op": "mnone",
+          "ret": "{\"got\":[null],\"wanted\":null}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "asked": "[\"a\"]",
+          "by": "[\"c\"]",
+          "events": [],
+          "now": 1792584120000,
+          "op": "mnone",
+          "ret": "{\"got\":[],\"wanted\":{\"from\":null,\"refused\":[]}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "asked": "[\"a\"]",
+          "by": "[\"a\",\"a\"]",
+          "events": [],
+          "now": 1792584180000,
+          "op": "mnone",
+          "ret": "{\"got\":[null],\"wanted\":null}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "by": "[\"a\"]",
+          "events": [],
+          "none": "true",
+          "now": 1792584240000,
+          "op": "mnone",
+          "ret": "{\"got\":[],\"wanted\":null}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "asked": "[\"a\"]",
+          "by": "\"a\"",
+          "events": [],
+          "now": 1792584300000,
+          "op": "moffer",
+          "ret": "{\"frames\":[\"a {\\\"k\\\":\\\"need\\\",\\\"id\\\":\\\"o1\\\"}\"],\"wanted\":{\"from\":\"a\",\"refused\":[]},\"incoming\":{\"persist\":false,\"parts\":1,\"windows\":null}}",
+          "size": "10"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "asked": "[\"a\"]",
+          "by": "\"c\"",
+          "events": [],
+          "now": 1792584360000,
+          "op": "moffer",
+          "ret": "{\"frames\":[\"c {\\\"k\\\":\\\"skip\\\",\\\"id\\\":\\\"o1\\\"}\"],\"wanted\":{\"from\":null,\"refused\":[]},\"incoming\":null}",
+          "size": "10"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "asked": "[\"a\",\"b\"]",
+          "by": "\"a\"",
+          "events": [],
+          "from": "\"b\"",
+          "now": 1792584420000,
+          "op": "moffer",
+          "ret": "{\"frames\":[\"a {\\\"k\\\":\\\"skip\\\",\\\"id\\\":\\\"o1\\\"}\"],\"wanted\":{\"from\":\"b\",\"refused\":[]},\"incoming\":null}",
+          "size": "10"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "asked": "[\"a\",\"b\"]",
+          "by": "\"a\"",
+          "events": [],
+          "from": "\"a\"",
+          "now": 1792584480000,
+          "op": "moffer",
+          "ret": "{\"frames\":[\"a {\\\"k\\\":\\\"need\\\",\\\"id\\\":\\\"o1\\\"}\"],\"wanted\":{\"from\":\"a\",\"refused\":[]},\"incoming\":{\"persist\":false,\"parts\":1,\"windows\":null}}",
+          "size": "10"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "asked": "[\"a\"]",
+          "by": "\"a\"",
+          "chunks": "2",
+          "events": [],
+          "now": 1792584540000,
+          "op": "moffer",
+          "ret": "{\"frames\":[\"a {\\\"k\\\":\\\"skip\\\",\\\"id\\\":\\\"o1\\\"}\"],\"wanted\":{\"from\":null,\"refused\":[]},\"incoming\":null}",
+          "size": "10"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "asked": "[\"a\"]",
+          "by": "\"a\"",
+          "chunks": "1",
+          "events": [],
+          "now": 1792584600000,
+          "op": "moffer",
+          "ret": "{\"frames\":[\"a {\\\"k\\\":\\\"skip\\\",\\\"id\\\":\\\"o1\\\"}\"],\"wanted\":{\"from\":null,\"refused\":[]},\"incoming\":null}",
+          "size": "-1"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "asked": "[\"a\"]",
+          "by": "\"a\"",
+          "chunks": "1",
+          "events": [],
+          "now": 1792584660000,
+          "op": "moffer",
+          "ret": "{\"frames\":[\"a {\\\"k\\\":\\\"skip\\\",\\\"id\\\":\\\"o1\\\"}\"],\"wanted\":{\"from\":null,\"refused\":[]},\"incoming\":null}",
+          "size": "1.5"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "by": "\"a\"",
+          "events": [],
+          "none": "true",
+          "now": 1792584720000,
+          "op": "moffer",
+          "ret": "{\"frames\":[\"a {\\\"k\\\":\\\"skip\\\",\\\"id\\\":\\\"o1\\\"}\"],\"wanted\":null,\"incoming\":null}",
+          "size": "10"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "asked": "[\"a\"]",
+          "by": "\"a\"",
+          "events": [],
+          "now": 1792584780000,
+          "op": "moffer",
+          "ret": "{\"frames\":[\"a {\\\"k\\\":\\\"need\\\",\\\"id\\\":\\\"o1\\\",\\\"have\\\":\\\"AAA=\\\",\\\"win\\\":40}\"],\"wanted\":{\"from\":\"a\",\"refused\":[]},\"incoming\":{\"persist\":false,\"parts\":0,\"windows\":9}}",
+          "size": "8388608"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "asked": "[\"a\"]",
+          "by": "\"a\"",
+          "events": [],
+          "hash": "\"XYZ\"",
+          "now": 1792584840000,
+          "op": "moffer",
+          "ret": "{\"frames\":[\"a {\\\"k\\\":\\\"need\\\",\\\"id\\\":\\\"o1\\\"}\"],\"wanted\":{\"from\":\"a\",\"refused\":[]},\"incoming\":{\"persist\":false,\"parts\":350,\"windows\":null}}",
+          "size": "8388608"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "asked": "[\"a\"]",
+          "by": "\"a\"",
+          "events": [],
+          "now": 1792584900000,
+          "op": "moffer",
+          "ret": "{\"frames\":[\"a {\\\"k\\\":\\\"need\\\",\\\"id\\\":\\\"o1\\\"}\"],\"wanted\":{\"from\":\"a\",\"refused\":[]},\"incoming\":{\"persist\":false,\"parts\":350,\"windows\":null}}",
+          "size": "8388607"
+        }
+      ]
+    },
+    {
+      "name": "an offer of a file",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "file": "1",
+          "mode": "\"all\"",
+          "now": 1792584000000,
+          "op": "offer",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"need\\\",\\\"id\\\":\\\"o1\\\",\\\"have\\\":\\\"AA==\\\",\\\"win\\\":40}\"],\"incoming\":{\"persist\":true,\"parts\":0,\"windows\":{\"count\":1,\"stored\":[]}}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "file": "1",
+          "have": "true",
+          "mode": "\"all\"",
+          "now": 1792584060000,
+          "op": "offer",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"have\\\",\\\"id\\\":\\\"o1\\\",\\\"hash\\\":\\\"<hash>\\\"}\"],\"incoming\":null}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "file": "2",
+          "mode": "\"not-this\"",
+          "now": 1792584120000,
+          "op": "offer",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"skip\\\",\\\"id\\\":\\\"o1\\\"}\"],\"incoming\":null}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "file": "2",
+          "mode": "\"not-this\"",
+          "now": 1792584180000,
+          "op": "offer",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"need\\\",\\\"id\\\":\\\"o1\\\"}\"],\"incoming\":{\"persist\":false,\"parts\":2,\"windows\":null}}",
+          "wanted": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "file": "3",
+          "mode": "\"only-this\"",
+          "now": 1792584240000,
+          "op": "offer",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"need\\\",\\\"id\\\":\\\"o1\\\",\\\"have\\\":\\\"AA==\\\",\\\"win\\\":40}\"],\"incoming\":{\"persist\":true,\"parts\":0,\"windows\":{\"count\":1,\"stored\":[]}}}",
+          "wanted": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "file": "4",
+          "mode": "\"all\"",
+          "now": 1792584300000,
+          "op": "offer",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"skip\\\",\\\"id\\\":\\\"o1\\\"}\"],\"incoming\":null}",
+          "set": "{\"area\":\"music\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "file": "4",
+          "mode": "\"all\"",
+          "now": 1792584360000,
+          "op": "offer",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"skip\\\",\\\"id\\\":\\\"o1\\\"}\"],\"incoming\":null}",
+          "set": "{\"chunks\":3}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "file": "4",
+          "mode": "\"all\"",
+          "now": 1792584420000,
+          "op": "offer",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"skip\\\",\\\"id\\\":\\\"o1\\\"}\"],\"incoming\":null}",
+          "set": "{\"hash\":\"ABC\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "file": "4",
+          "mode": "\"all\"",
+          "now": 1792584480000,
+          "op": "offer",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"skip\\\",\\\"id\\\":\\\"o1\\\"}\"],\"incoming\":null}",
+          "set": "{\"size\":2.5,\"chunks\":1}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "file": "4",
+          "mode": "\"all\"",
+          "now": 1792584540000,
+          "op": "offer",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"need\\\",\\\"id\\\":\\\"o1\\\",\\\"have\\\":\\\"AA==\\\",\\\"win\\\":40}\"],\"incoming\":{\"persist\":true,\"parts\":0,\"windows\":{\"count\":1,\"stored\":[]}}}",
+          "set": "{\"area\":\"photos\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "file": "5",
+          "mode": "\"all\"",
+          "now": 1792584600000,
+          "op": "offer",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"need\\\",\\\"id\\\":\\\"o1\\\",\\\"have\\\":\\\"AQ==\\\",\\\"win\\\":40}\",\"peer {\\\"k\\\":\\\"ack\\\",\\\"id\\\":\\\"o1\\\",\\\"hash\\\":\\\"<hash>\\\",\\\"ok\\\":true}\"],\"incoming\":null}",
+          "windows": "[0]"
+        }
+      ]
+    },
+    {
+      "name": "pieces taken",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "file": "11",
+          "mode": "\"all\"",
+          "now": 1792584000000,
+          "op": "pieces",
+          "pieces": "[0,1,2]",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"need\\\",\\\"id\\\":\\\"o1\\\",\\\"have\\\":\\\"AA==\\\",\\\"win\\\":40}\",\"peer {\\\"k\\\":\\\"ack\\\",\\\"id\\\":\\\"o1\\\",\\\"hash\\\":\\\"<hash>\\\",\\\"ok\\\":true}\"],\"media\":[],\"wantedGot\":[],\"stored\":true,\"windowsLeft\":[],\"open\":false}",
+          "size": "50000"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "file": "12",
+          "mode": "\"all\"",
+          "now": 1792584060000,
+          "op": "pieces",
+          "pieces": "[2,2,0,5,-1,1]",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"need\\\",\\\"id\\\":\\\"o1\\\",\\\"have\\\":\\\"AA==\\\",\\\"win\\\":40}\",\"peer {\\\"k\\\":\\\"ack\\\",\\\"id\\\":\\\"o1\\\",\\\"hash\\\":\\\"<hash>\\\",\\\"ok\\\":true}\"],\"media\":[],\"wantedGot\":[],\"stored\":true,\"windowsLeft\":[],\"open\":false}",
+          "size": "50000"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "file": "13",
+          "lie": "true",
+          "mode": "\"all\"",
+          "now": 1792584120000,
+          "op": "pieces",
+          "pieces": "[0,1,2]",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"need\\\",\\\"id\\\":\\\"o1\\\",\\\"have\\\":\\\"AA==\\\",\\\"win\\\":40}\",\"peer {\\\"k\\\":\\\"ack\\\",\\\"id\\\":\\\"o1\\\",\\\"hash\\\":\\\"<hash>\\\",\\\"ok\\\":false}\"],\"media\":[],\"wantedGot\":[],\"stored\":false,\"windowsLeft\":[],\"open\":false}",
+          "size": "50000"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "file": "14",
+          "mode": "\"all\"",
+          "now": 1792584180000,
+          "op": "pieces",
+          "pieces": "[\"bad\",1,2]",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"need\\\",\\\"id\\\":\\\"o1\\\",\\\"have\\\":\\\"AA==\\\",\\\"win\\\":40}\"],\"media\":[],\"wantedGot\":[],\"stored\":false,\"windowsLeft\":[],\"open\":true}",
+          "size": "50000"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "file": "23",
+          "mode": "\"all\"",
+          "now": 1792584240000,
+          "op": "pieces",
+          "pieces": "[\"bad\",1,2,0]",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"need\\\",\\\"id\\\":\\\"o1\\\",\\\"have\\\":\\\"AA==\\\",\\\"win\\\":40}\",\"peer {\\\"k\\\":\\\"ack\\\",\\\"id\\\":\\\"o1\\\",\\\"hash\\\":\\\"<hash>\\\",\\\"ok\\\":true}\"],\"media\":[],\"wantedGot\":[],\"stored\":true,\"windowsLeft\":[],\"open\":false}",
+          "size": "50000"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "file": "15",
+          "from": "\"other\"",
+          "mode": "\"all\"",
+          "now": 1792584300000,
+          "op": "pieces",
+          "pieces": "[0,1]",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"need\\\",\\\"id\\\":\\\"o1\\\",\\\"have\\\":\\\"AA==\\\",\\\"win\\\":40}\"],\"media\":[],\"wantedGot\":[],\"stored\":false,\"windowsLeft\":[],\"open\":true}",
+          "size": "50000"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "file": "16",
+          "mode": "\"not-this\"",
+          "now": 1792584360000,
+          "op": "pieces",
+          "pieces": "[0,1,2]",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"need\\\",\\\"id\\\":\\\"o1\\\"}\",\"peer {\\\"k\\\":\\\"ack\\\",\\\"id\\\":\\\"o1\\\",\\\"hash\\\":\\\"<hash>\\\",\\\"ok\\\":true}\"],\"media\":[],\"wantedGot\":[\"right\"],\"stored\":false,\"windowsLeft\":[],\"open\":false}",
+          "size": "50000",
+          "wanted": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "file": "17",
+          "lie": "true",
+          "mode": "\"not-this\"",
+          "now": 1792584420000,
+          "op": "pieces",
+          "pieces": "[0,1,2]",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"need\\\",\\\"id\\\":\\\"o1\\\"}\",\"peer {\\\"k\\\":\\\"ack\\\",\\\"id\\\":\\\"o1\\\",\\\"hash\\\":\\\"<hash>\\\",\\\"ok\\\":false}\"],\"media\":[],\"wantedGot\":[],\"stored\":false,\"windowsLeft\":[],\"open\":false}",
+          "size": "50000",
+          "wanted": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "file": "18",
+          "media": "true",
+          "now": 1792584480000,
+          "op": "pieces",
+          "pieces": "[0,1,2]",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"need\\\",\\\"id\\\":\\\"o1\\\"}\",\"peer {\\\"k\\\":\\\"ack\\\",\\\"id\\\":\\\"o1\\\",\\\"hash\\\":\\\"<hash>\\\",\\\"ok\\\":true}\"],\"media\":[{\"mime\":\"application/pdf\",\"size\":50000,\"hash\":\"9ce83abbf05f9f04c8f85dd6226703f26ef77f49b15554b663a66b0759394a1b\",\"done\":false}],\"wantedGot\":[],\"stored\":false,\"windowsLeft\":[],\"open\":false,\"wanted\":null}",
+          "size": "50000"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "file": "19",
+          "lie": "true",
+          "media": "true",
+          "now": 1792584540000,
+          "op": "pieces",
+          "pieces": "[0,1,2]",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"need\\\",\\\"id\\\":\\\"o1\\\"}\",\"peer {\\\"k\\\":\\\"ack\\\",\\\"id\\\":\\\"o1\\\",\\\"hash\\\":\\\"<hash>\\\",\\\"ok\\\":false}\"],\"media\":[null],\"wantedGot\":[],\"stored\":false,\"windowsLeft\":[],\"open\":false,\"wanted\":null}",
+          "size": "50000"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "asked": "[\"a\",\"b\"]",
+          "events": [],
+          "file": "20",
+          "media": "true",
+          "now": 1792584600000,
+          "op": "pieces",
+          "pieces": "[0,1,2]",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"skip\\\",\\\"id\\\":\\\"o1\\\"}\"],\"media\":[],\"wantedGot\":[],\"stored\":false,\"windowsLeft\":[],\"open\":false,\"wanted\":{\"from\":null,\"refused\":[]}}",
+          "size": "50000"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "asked": "[\"peer\",\"b\"]",
+          "events": [],
+          "file": "21",
+          "lie": "true",
+          "media": "true",
+          "now": 1792584660000,
+          "op": "pieces",
+          "pieces": "[0,1,2]",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"need\\\",\\\"id\\\":\\\"o1\\\"}\",\"peer {\\\"k\\\":\\\"ack\\\",\\\"id\\\":\\\"o1\\\",\\\"hash\\\":\\\"<hash>\\\",\\\"ok\\\":false}\"],\"media\":[],\"wantedGot\":[],\"stored\":false,\"windowsLeft\":[],\"open\":false,\"wanted\":{\"from\":null,\"refused\":[\"peer\"]}}",
+          "size": "50000"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "file": "24",
+          "media": "true",
+          "now": 1792584720000,
+          "op": "pieces",
+          "pieces": "\"all\"",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"need\\\",\\\"id\\\":\\\"o1\\\",\\\"have\\\":\\\"AAA=\\\",\\\"win\\\":40}\",\"peer {\\\"k\\\":\\\"ack\\\",\\\"id\\\":\\\"o1\\\",\\\"hash\\\":\\\"<hash>\\\",\\\"ok\\\":true}\"],\"media\":[{\"mime\":\"application/pdf\",\"size\":8388608,\"hash\":\"221382843d1fb628e62dbb0b1c814b3b1a0c1649e55a3bc8d541c886d5d7a45c\",\"done\":true}],\"wantedGot\":[],\"stored\":false,\"windowsLeft\":[0,1,2,3,4,5,6,7,8],\"open\":false,\"wanted\":null}",
+          "size": "8388608"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "asked": "[\"peer\",\"b\"]",
+          "events": [],
+          "file": "25",
+          "lie": "true",
+          "media": "true",
+          "now": 1792584780000,
+          "op": "pieces",
+          "pieces": "\"all\"",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"need\\\",\\\"id\\\":\\\"o1\\\",\\\"have\\\":\\\"AAA=\\\",\\\"win\\\":40}\",\"peer {\\\"k\\\":\\\"ack\\\",\\\"id\\\":\\\"o1\\\",\\\"hash\\\":\\\"<hash>\\\",\\\"ok\\\":false}\"],\"media\":[],\"wantedGot\":[],\"stored\":false,\"windowsLeft\":[],\"open\":false,\"wanted\":{\"from\":null,\"refused\":[\"peer\"]}}",
+          "size": "8388608"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "file": "22",
+          "mode": "\"all\"",
+          "now": 1792584840000,
+          "op": "pieces",
+          "pieces": "[0,1.5,1,2]",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"need\\\",\\\"id\\\":\\\"o1\\\",\\\"have\\\":\\\"AA==\\\",\\\"win\\\":40}\",\"peer {\\\"k\\\":\\\"ack\\\",\\\"id\\\":\\\"o1\\\",\\\"hash\\\":\\\"<hash>\\\",\\\"ok\\\":true}\"],\"media\":[],\"wantedGot\":[],\"stored\":true,\"windowsLeft\":[],\"open\":false}",
+          "size": "50000"
+        }
+      ]
+    },
+    {
+      "name": "which media are answered and from where",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "attachment": "{\"dataUrl\":\"data:image/png;base64,AAEC\",\"mime\":\"image/png\"}",
+          "events": [
+            "aregoland-attachment-changed"
+          ],
+          "id": "\"att-0123456789abcdef0123\"",
+          "now": 1792584000000,
+          "op": "mreq",
+          "ret": "{\"frames\":[],\"sent\":[{\"peer\":\"peer\",\"hash\":\"ae4b3280e56e2faf83f414a6e3dabe9d5fbe18976544c05fed121accb85b53fc\",\"area\":\"photos\",\"name\":\"att-0123456789abcdef0123\",\"mime\":\"image/png\",\"size\":3,\"opts\":{\"mediaId\":\"att-0123456789abcdef0123\",\"gate\":\"kreis\"}}]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "attachment": "{\"dataUrl\":\"data:application/pdf;base64,AAEC\",\"mime\":\"\"}",
+          "events": [
+            "aregoland-attachment-changed"
+          ],
+          "id": "\"att-0123456789abcdef0124\"",
+          "now": 1792584060000,
+          "op": "mreq",
+          "ret": "{\"frames\":[],\"sent\":[{\"peer\":\"peer\",\"hash\":\"ae4b3280e56e2faf83f414a6e3dabe9d5fbe18976544c05fed121accb85b53fc\",\"area\":\"documents\",\"name\":\"att-0123456789abcdef0124\",\"mime\":\"application/octet-stream\",\"size\":3,\"opts\":{\"mediaId\":\"att-0123456789abcdef0124\",\"gate\":\"kreis\"}}]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "attachment": "{\"dataUrl\":\"kaputt\",\"mime\":\"x/y\"}",
+          "events": [
+            "aregoland-attachment-changed"
+          ],
+          "id": "\"att-0123456789abcdef0125\"",
+          "now": 1792584120000,
+          "op": "mreq",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"mnone\\\",\\\"id\\\":\\\"q1\\\",\\\"mediaId\\\":\\\"att-0123456789abcdef0125\\\"}\"],\"sent\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"att-0123456789abcdef0126\"",
+          "now": 1792584180000,
+          "op": "mreq",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"mnone\\\",\\\"id\\\":\\\"q1\\\",\\\"mediaId\\\":\\\"att-0123456789abcdef0126\\\"}\"],\"sent\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"cm-0123456789abcdef\"",
+          "now": 1792584240000,
+          "op": "mreq",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"mnone\\\",\\\"id\\\":\\\"q1\\\",\\\"mediaId\\\":\\\"cm-0123456789abcdef\\\"}\"],\"sent\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"mom:abc_DEF-1\"",
+          "now": 1792584300000,
+          "op": "mreq",
+          "ret": "{\"frames\":[\"peer {\\\"k\\\":\\\"mnone\\\",\\\"id\\\":\\\"q1\\\",\\\"mediaId\\\":\\\"mom:abc_DEF-1\\\"}\"],\"sent\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"mom:\"",
+          "now": 1792584360000,
+          "op": "mreq",
+          "ret": "{\"frames\":[],\"sent\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"att-0123\"",
+          "now": 1792584420000,
+          "op": "mreq",
+          "ret": "{\"frames\":[],\"sent\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"cm-0123456789ABCDEF\"",
+          "now": 1792584480000,
+          "op": "mreq",
+          "ret": "{\"frames\":[],\"sent\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "5",
+          "now": 1792584540000,
+          "op": "mreq",
+          "ret": "{\"frames\":[],\"sent\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"x\"",
+          "now": 1792584600000,
+          "op": "mreq",
+          "ret": "{\"frames\":[],\"sent\":[]}"
+        }
+      ]
+    },
+    {
+      "name": "an original reduced to its preview",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "file": "31",
+          "mime": "\"image/jpeg\"",
+          "now": 1792584000000,
+          "op": "reduce",
+          "ret": "{\"freed\":0,\"local\":true,\"preview\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "consent": "true",
+          "events": [],
+          "file": "32",
+          "mime": "\"image/jpeg\"",
+          "missing": "true",
+          "now": 1792584060000,
+          "op": "reduce",
+          "ret": "{\"freed\":0,\"local\":false,\"preview\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "consent": "true",
+          "events": [],
+          "file": "33",
+          "mime": "\"application/pdf\"",
+          "now": 1792584120000,
+          "op": "reduce",
+          "ret": "{\"freed\":0,\"local\":true,\"preview\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "consent": "true",
+          "events": [],
+          "file": "34",
+          "mime": "\"image/jpeg\"",
+          "now": 1792584180000,
+          "op": "reduce",
+          "ret": "{\"freed\":0,\"local\":true,\"preview\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "consent": "true",
+          "events": [],
+          "file": "35",
+          "mime": "\"image/jpeg\"",
+          "now": 1792584240000,
+          "op": "reduce",
+          "ret": "{\"freed\":0,\"local\":true,\"preview\":false}",
+          "size": "10"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "src/app/lib/nest/nest-byte-transport.ts"
+  ]
+}

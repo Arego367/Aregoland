@@ -98,7 +98,7 @@ import {
 // 1830 — Rückholweg ohne Nest: Chat-Anhänge und Kreis-/Aufgaben-Anhänge
 // (1759) von einem eigenen Gerät holen.
 import { getChatMedia, getChatMediaBlob } from "@/app/lib/chat-media";
-import { getAttachment, ATTACHMENT_ID_RE } from "@/app/lib/group-attachments";
+import { getAttachment } from "@/app/lib/group-attachments";
 import { noteMediaHolding } from "@/app/lib/media-holders";
 import { CoreCard, cardsReady, queryCard, whenCards } from "@/app/lib/core/app-core";
 
@@ -115,15 +115,11 @@ interface QueueLimits { meshTarget: string; queueEveryMs: number; queueStartMs: 
 const waitsForWifi = (auto: boolean): boolean => rule<boolean>("waitsForWifi", { auto, defer: auto ? shouldDeferAutoUpload() : false });
 
 const ROOM_PREFIX = "nbrtc:";
-/** Rohe Stückgröße vor Verschlüsselung. Verschlüsselt + base64 bleibt < Mesh-Limit. */
-const CHUNK_RAW_BYTES = 24_000;
+// 5200d: the raw piece size (24,000 bytes before sealing), the offer's reply
+// wait and the ack's wait are the core's (`rule("frame")`).
 /** Backpressure: über dieser Puffer-Füllung pausieren, bis sie wieder abfließt. */
 const BUFFER_HIGH = 256_000;
 const BUFFER_LOW = 64_000;
-/** Auf eine Offer-Antwort (have/need/skip) so lange warten. */
-const OFFER_REPLY_TIMEOUT_MS = 20_000;
-/** Auf das Schluss-Ack (gespeichert + Hash geprüft) so lange warten. */
-const ACK_TIMEOUT_MS = 60_000;
 /** 3471: the device-list seed's pace while the app is in the background. */
 const SEED_HIDDEN_MS = 5 * 60_000;
 /** Medium holen (1830): so lange ohne jedes Lebenszeichen (Angebot, Stück,
@@ -132,8 +128,6 @@ const SEED_HIDDEN_MS = 5 * 60_000;
 const MEDIA_IDLE_TIMEOUT_MS = 30_000;
 /** 4220ax: how long a request over the line waits for the Nest's answer. */
 const LINE_HTTP_TIMEOUT_MS = 120_000;
-/** Form einer Chat-Medien-Kennung (`newChatMediaId`: „cm-" + 16 Hex). */
-const CHAT_MEDIA_ID_RE = /^cm-[0-9a-f]{16}$/;
 /**
  * 4220i: the original of a Kreis moment, asked by the MOMENT's id — each device
  * files a received medium under a fresh media id of its own (`moments.ts`), so
@@ -141,12 +135,14 @@ const CHAT_MEDIA_ID_RE = /^cm-[0-9a-f]{16}$/;
  * list these; the answer is the proof, as for the others (1830f).
  */
 export const MOMENT_HELD_PREFIX = "mom:";
-const MOMENT_HELD_ID_RE = /^mom:[A-Za-z0-9_-]{1,128}$/;
-/** Was `mreq` beantwortet: eine Kennung aus einem der beiden Speicher, die der
- *  Halter-Topf kennt — Chat-Medien und Anhänge (`group-attachments.ts`) —, und
- *  das Original eines Moments (4220i). */
+/** 5200d: which store answers a media id — a chat medium (`cm-` + 16 hex), an
+ *  attachment (`group-attachments.ts`) or a moment's original (4220i) — is the
+ *  core's (`heldMedia`); `null` = not answered. */
+type HeldKind = "chat" | "attachment" | "moment";
+const heldMediaKind = (id: unknown): HeldKind | null => rule<HeldKind | null>("heldMedia", { id: jt(id) });
+/** Was `mreq` beantwortet. Asked once the cards stand. */
 function isHeldMediaId(id: unknown): id is string {
-  return typeof id === "string" && (CHAT_MEDIA_ID_RE.test(id) || ATTACHMENT_ID_RE.test(id) || MOMENT_HELD_ID_RE.test(id));
+  return heldMediaKind(id) !== null;
 }
 /** Beim Lesen für die Mesh so viel auf einmal aus dem Blob holen (dann in
  *  CHUNK_RAW_BYTES-Stücke teilen) — ein `slice` je 24-KB-Stück wäre zäh. */
@@ -965,7 +961,11 @@ export class NestByteTransport {
     if (!this.mesh) return false;
     const id = crypto.randomUUID();
     const size = input.blob.size;
-    const chunks = Math.max(1, Math.ceil(size / CHUNK_RAW_BYTES));
+    // 5200d: the piece count and the waits are the core's.
+    if (!cardsReady()) await whenCards();
+    const frame = ruleJson<{ chunks: number; pieceBytes: number; replyWaitMs: number; ackWaitMs: number }>("frame", { size });
+    const chunks = frame.chunks;
+    const CHUNK_RAW_BYTES = frame.pieceBytes;
     const pending: PendingSend = { hash, area, reply: new Map(), ackResolve: new Map() };
     this.pending.set(id, pending);
     try {
@@ -978,11 +978,16 @@ export class NestByteTransport {
         size, chunks,
         ...(opts.mediaId ? { mediaId: opts.mediaId } : {}),
       });
-      const reply = await withTimeout<OfferReply>(replyP, OFFER_REPLY_TIMEOUT_MS, { k: "skip" });
-      if (reply.k === "have") return true;     // Halter hat den Inhalt schon (Dedup).
-      if (reply.k === "skip") return false;    // Halter hält diesen Bereich nicht.
-      // Fortsetzen (2916g): Fenster, die der Halter schon hat, bleiben aus.
-      const held = reply.have && reply.win === NEST_WINDOW_CHUNKS
+      const reply = await withTimeout<OfferReply>(replyP, frame.replyWaitMs, { k: "skip" });
+      // 5200d: what the reply means is the core's — `done`: the holder has it
+      // already (dedup), `refused`: it does not hold this area, `send`: the pieces,
+      // `resume` (2916g): the windows it holds stay out.
+      const meant = ruleJson<{ do: "done" | "refused" | "send"; resume: boolean }>("reply", {
+        k: reply.k, have: jt(reply.k === "need" ? reply.have : null), win: jt(reply.k === "need" ? reply.win : null),
+      });
+      if (meant.do === "done") return true;
+      if (meant.do === "refused") return false;
+      const held = meant.resume && reply.k === "need" && reply.have
         ? windowsFromBitmap(reply.have, Math.ceil(chunks / NEST_WINDOW_CHUNKS))
         : new Set<number>();
 
@@ -1020,7 +1025,7 @@ export class NestByteTransport {
       }
       // Der Empfänger setzt zusammen und prüft den Fingerabdruck über das Ganze —
       // bei einigen GB dauert das; die Frist wächst mit (grob 10 MB/s).
-      return await withTimeout(ackP, ACK_TIMEOUT_MS + Math.ceil(size / 10_000_000) * 1000, false);
+      return await withTimeout(ackP, frame.ackWaitMs, false);
     } catch {
       return false;
     } finally {
@@ -1104,16 +1109,19 @@ export class NestByteTransport {
   }
 
   private async handleControl(msg: ControlMsg, fromPeer: string): Promise<void> {
+    // 5200d: what each frame may do is the core's (card 10 part `nestTransport`).
+    if (!cardsReady()) await whenCards();
     // 4220ax: the answer of a Nest to a request over the line — only from the Nest asked.
     if (msg.k === "http-r") {
       const r = this.lineRequests.get(msg.id);
-      if (!r || r.from !== fromPeer) return;
+      const a = ruleJson<{ take: boolean; status: number; noBody: boolean; headers: boolean; body: boolean }>("lineAnswer", {
+        asked: jt(r ? r.from : null), by: fromPeer, status: jt(msg.status), headers: jt(msg.headers), body: jt(msg.body),
+      });
+      if (!r || !a.take) return;
       this.lineRequests.delete(msg.id);
       clearTimeout(r.timer);
-      const status = Number.isInteger(msg.status) && msg.status >= 200 && msg.status <= 599 ? msg.status : 502;
-      const bytes = typeof msg.body === "string" && msg.body ? base64ToBytes(msg.body) : new Uint8Array(0);
-      const noBody = status === 204 || status === 304;
-      r.resolve(new Response(noBody ? null : (bytes as BlobPart), { status, headers: msg.headers && typeof msg.headers === "object" ? msg.headers : {} }));
+      const bytes = a.body ? base64ToBytes(msg.body as string) : new Uint8Array(0);
+      r.resolve(new Response(a.noBody ? null : (bytes as BlobPart), { status: a.status, headers: a.headers ? msg.headers : {} }));
       return;
     }
     if (msg.k === "http") return; // only a Nest answers these
@@ -1132,22 +1140,23 @@ export class NestByteTransport {
     }
     if (msg.k === "mnone") {
       const w = this.wantedMedia.get(msg.mediaId);
-      if (!w || !w.asked.has(fromPeer)) return;
+      if (!w || !rule<boolean>("refusalCounts", { via: "mnone", asked: w.asked.has(fromPeer), isFrom: w.from === fromPeer })) return;
       w.refused.add(fromPeer);
-      if (w.refused.size >= w.asked.size) this.resolveWantedMedia(msg.mediaId, null, "refused");
+      if (rule<boolean>("allRefused", { refused: w.refused.size, of: w.asked.size })) this.resolveWantedMedia(msg.mediaId, null, "refused");
       return;
     }
     // Medien-Bitte (1830). Die Leitung ist mit dem Konto-Material
     // verschlüsselt — hier reden nur eigene Geräte, derselbe Kreis wie beim
     // Geräte-Abgleich, der den Eintrag selbst schon trägt.
     if (msg.k === "mreq") {
-      if (!isHeldMediaId(msg.mediaId)) return;
-      const held = await readHeldMedia(msg.mediaId);
+      const kind = heldMediaKind(msg.mediaId);
+      if (kind === null) return;
+      const held = await readHeldMedia(msg.mediaId, kind);
       if (!held) {
         // Stand dieses Gerät als Halter in der Liste, stimmt das nicht mehr
         // (reduziert, gelöscht, vor dem Anschluss verschwunden) — hier
         // berichtigen, statt die nächste Anfrage wieder herzulocken.
-        if (!MOMENT_HELD_ID_RE.test(msg.mediaId)) noteMediaHolding(msg.mediaId, false);
+        if (kind !== "moment") noteMediaHolding(msg.mediaId, false);
         await this.sendControl(fromPeer, { k: "mnone", id: msg.id, mediaId: msg.mediaId });
         return;
       }
@@ -1178,20 +1187,24 @@ export class NestByteTransport {
       // Gerät, nur das erste Angebot, und nur in der Form, die ein Stück-Zähler
       // aus der Größe ergibt (sonst hielte ein falsches `chunks` den Empfang offen).
       const w = this.wantedMedia.get(msg.mediaId);
-      const chunksOk = Number.isInteger(msg.size) && msg.size >= 0 &&
-        msg.chunks === Math.max(1, Math.ceil(msg.size / CHUNK_RAW_BYTES));
-      if (!w || !w.asked.has(fromPeer) || (w.from !== null && w.from !== fromPeer) || !chunksOk) {
+      // 5200d: `skip` unless asked from this device, the first offer, of the
+      // form a piece count from its size gives; `windows` for a big medium
+      // (4352c), `whole` otherwise.
+      const take = ruleJson<{ do: "skip" | "windows" | "whole"; count?: number }>("mediaOffer", {
+        wanted: !!w, asked: !!w && w.asked.has(fromPeer), from: jt(w ? w.from : null), by: fromPeer,
+        size: jt(msg.size), chunks: jt(msg.chunks), hash: jt(msg.hash),
+      });
+      if (!w || take.do === "skip") {
         await this.sendControl(fromPeer, { k: "skip", id: msg.id });
         return;
       }
       w.from = fromPeer;
       this.touchWantedMedia(msg.mediaId);
-      if (!cardsReady()) await whenCards(); // 5200c: the clearing is the core's
       this.evictStaleIncoming();
       // 4352c: a big medium in windows on the disk (resumable, keyed by the
       // offered hash), assembled and checked in `finishWindowed`.
-      if (msg.size >= MEDIA_WINDOWED_MIN_BYTES && typeof msg.hash === "string" && /^[0-9a-f]{64}$/.test(msg.hash)) {
-        const count = Math.ceil(msg.chunks / NEST_WINDOW_CHUNKS);
+      if (take.do === "windows") {
+        const count = take.count!;
         const stored = await heldNestWindows(msg.hash);
         this.incoming.set(msg.id, {
           offer: msg, area: msg.area, parts: [], got: 0, fromPeer, touched: Date.now(), persist: false,
@@ -1212,34 +1225,33 @@ export class NestByteTransport {
       return;
     }
     if (msg.k === "offer") {
-      // Form prüfen wie im Medien-Zweig: ein falsches `chunks` sprengte sonst
-      // `new Array(…)` oder hielte den Empfang ewig offen (2916f).
-      const shapeOk = typeof msg.hash === "string" && /^[0-9a-f]{64}$/.test(msg.hash) &&
-        Number.isInteger(msg.size) && msg.size >= 0 &&
-        msg.chunks === Math.max(1, Math.ceil(msg.size / CHUNK_RAW_BYTES)) &&
-        (msg.area === "photos" || msg.area === "videos" || msg.area === "documents");
-      if (!shapeOk) { await this.sendControl(fromPeer, { k: "skip", id: msg.id }); return; }
-      // Halte ICH diesen Bereich? Nur dann annehmen — ES SEI DENN, ich habe den
-      // Inhalt ausdrücklich zurückgefordert (843: `wanted`), dann nehme ich ihn
-      // trotz `not-this`/`only-this`-Wahl an (bewusstes Zurückholen).
+      // 5200d: the core checks the form (a wrong `chunks` would burst
+      // `new Array(…)` or hold the transfer open, 2916f), then whether I hold
+      // this area — or asked for the content back (843: `wanted`, taken despite a
+      // `not-this`/`only-this` choice) —, then a duplicate (`have`, dedup).
+      const shape = { size: jt(msg.size), chunks: jt(msg.chunks), hash: jt(msg.hash), area: jt(msg.area) };
+      type OfferTake = { do: "skip" | "askPlan" | "askHave" | "have" | "windows" | "whole"; count?: number };
+      let take = ruleJson<OfferTake>("offerIn", shape);
+      if (take.do === "skip") { await this.sendControl(fromPeer, { k: "skip", id: msg.id }); return; }
       // 3835m: the placements are card 10's (cards module).
-      if (!cardsReady()) await whenCards();
       const map = getNestPlacements();
       const known = getNestKnownDeviceIds();
       const plan = routingPlan(map, msg.area, this.ownDeviceId ?? "", known);
-      if (!plan.hold && !this.wanted.has(msg.hash)) { await this.sendControl(fromPeer, { k: "skip", id: msg.id }); return; }
-      // Inhalt schon da? → have (Dedup, Schritt E).
-      if (await hasNestByteObject(msg.hash)) {
+      const asked = { ...shape, hold: plan.hold, wanted: this.wanted.has(msg.hash) };
+      take = ruleJson<OfferTake>("offerIn", asked);
+      if (take.do === "skip") { await this.sendControl(fromPeer, { k: "skip", id: msg.id }); return; }
+      take = ruleJson<OfferTake>("offerIn", { ...asked, have: await hasNestByteObject(msg.hash) });
+      if (take.do === "have") {
         await this.sendControl(fromPeer, { k: "have", id: msg.id, hash: msg.hash });
         return;
       }
       // Sonst: Empfang vorbereiten + need. Vorher abgestandene Empfänge wegräumen
       // und den Deckel wahren (ein abgebrochener Sender darf nicht ewig RAM halten).
       this.evictStaleIncoming();
-      if (plan.hold) {
+      if (take.do === "windows") {
         // Fortsetzbar (2916g): was aus einem früheren Anlauf schon liegt, meldet
         // die Antwort — der Sender schickt nur den Rest.
-        const count = Math.ceil(msg.chunks / NEST_WINDOW_CHUNKS);
+        const count = take.count!;
         const stored = await heldNestWindows(msg.hash);
         this.incoming.set(msg.id, {
           offer: msg, area: msg.area, parts: [], got: 0, fromPeer, touched: Date.now(), persist: true,
@@ -1266,8 +1278,9 @@ export class NestByteTransport {
   private async handleChunk(payload: ChunkPayload, fromPeer: string): Promise<void> {
     const xfer = this.incoming.get(payload.id);
     if (!xfer || xfer.fromPeer !== fromPeer) return;
+    if (!cardsReady()) await whenCards(); // 5200d: which pieces count is the core's
     if (xfer.windows) { await this.handleWindowedChunk(xfer, payload, fromPeer); return; }
-    if (payload.idx < 0 || payload.idx >= xfer.parts.length) return;
+    if (!rule<boolean>("chunkIn", { idx: jt(payload.idx), parts: xfer.parts.length })) return;
     const mat = await this.ensureMaterial();
     if (!mat) return;
     const bytes = (await decryptBytes(mat.key, payload.iv, payload.ct)) ??
@@ -1285,43 +1298,44 @@ export class NestByteTransport {
     this.incoming.delete(payload.id);
     const full = concatBytes(xfer.parts as Uint8Array[]);
     const hash = await sha256Hex(full);
-    let ok = hash === xfer.offer.hash;
-    if (ok) {
-      // Nur ablegen, wenn dieses Gerät den Bereich normal HÄLT. Ein reiner
-      // Rückhol-Empfang (843: `persist=false`) geht an den Aufrufer, wird aber
-      // NICHT lokal gespeichert (Placement bleibt unangetastet).
-      if (xfer.persist) {
-        try {
-          await putNestByteObject({
-            hash, area: xfer.area, name: xfer.offer.name, mime: xfer.offer.mime,
-            sizeBytes: full.length, blob: new Blob([full as BlobPart], { type: xfer.offer.mime }),
-            storedAt: new Date().toISOString(),
-          });
-          logDiag("sync", "nest byte received", `area=${xfer.area} from=${diagShortId(fromPeer)}`); // 564b
-        } catch {
-          // Speichern fehlgeschlagen (z.B. IndexedDB-Quota) → NICHT bestätigen, damit
-          // der Sender den Inhalt behält (sicheres Löschen hängt am Ack).
-          ok = false;
-        }
+    // 5200d: the end is the core's — stored only when this device normally HOLDS
+    // the area (`persist`; a pure fetch back, 843, goes to the caller and is not
+    // stored, the placement stays) and the fingerprint holds; a failed store is no
+    // ack, so the sender keeps it (safe deletion hangs on the ack).
+    type End = { do: "store" | "end"; ok?: boolean; give?: "media" | "wanted" | null; failed?: boolean };
+    const endArgs = { hashOk: hash === xfer.offer.hash, persist: xfer.persist, media: !!xfer.offer.mediaId, wanted: true };
+    let end = ruleJson<End>("received", endArgs);
+    if (end.do === "store") {
+      let stored = true;
+      try {
+        await putNestByteObject({
+          hash, area: xfer.area, name: xfer.offer.name, mime: xfer.offer.mime,
+          sizeBytes: full.length, blob: new Blob([full as BlobPart], { type: xfer.offer.mime }),
+          storedAt: new Date().toISOString(),
+        });
+        logDiag("sync", "nest byte received", `area=${xfer.area} from=${diagShortId(fromPeer)}`); // 564b
+      } catch {
+        stored = false; // z.B. IndexedDB-Quota
       }
-      // Rückhol-Wunsch (843) mit den geprüften Bytes erfüllen — ob abgelegt oder nicht.
-      if (ok && xfer.offer.mediaId) this.resolveWantedMedia(xfer.offer.mediaId, { blob: new Blob([full as BlobPart], { type: xfer.offer.mime }), mime: xfer.offer.mime }, "ok");
-      else if (ok) this.resolveWanted(hash, full);
+      end = ruleJson<End>("received", { ...endArgs, stored });
     }
+    // Rückhol-Wunsch (843) mit den geprüften Bytes erfüllen — ob abgelegt oder nicht.
+    if (end.give === "media") this.resolveWantedMedia(xfer.offer.mediaId!, { blob: new Blob([full as BlobPart], { type: xfer.offer.mime }), mime: xfer.offer.mime }, "ok");
+    else if (end.give === "wanted") this.resolveWanted(hash, full);
     // Ein gescheiterter Medien-Empfang (falscher Fingerabdruck) hält die Bitte
     // nicht mehr an diesem Gerät fest: es zählt als Absage, ein anderer Halter
     // darf liefern — statt 30 s stumm zu warten (2916f).
-    if (!ok && xfer.offer.mediaId) this.mediaDeliveryFailed(xfer.offer.mediaId, fromPeer);
-    await this.sendControl(fromPeer, { k: "ack", id: payload.id, hash: xfer.offer.hash, ok });
+    if (end.failed) this.mediaDeliveryFailed(xfer.offer.mediaId!, fromPeer);
+    await this.sendControl(fromPeer, { k: "ack", id: payload.id, hash: xfer.offer.hash, ok: !!end.ok });
   }
 
   /** A media transfer from this holder failed (wrong hash, disk full): it counts as its refusal. */
   private mediaDeliveryFailed(mediaId: string, fromPeer: string): void {
     const w = this.wantedMedia.get(mediaId);
-    if (w && w.from === fromPeer) {
+    if (w && rule<boolean>("refusalCounts", { via: "failed", asked: w.asked.has(fromPeer), isFrom: w.from === fromPeer })) {
       w.from = null;
       w.refused.add(fromPeer);
-      if (w.refused.size >= w.asked.size) this.resolveWantedMedia(mediaId, null, "refused");
+      if (rule<boolean>("allRefused", { refused: w.refused.size, of: w.asked.size })) this.resolveWantedMedia(mediaId, null, "refused");
     }
   }
 
@@ -1333,9 +1347,12 @@ export class NestByteTransport {
   private async handleWindowedChunk(xfer: IncomingTransfer, payload: ChunkPayload, fromPeer: string): Promise<void> {
     const w = xfer.windows!;
     const chunks = xfer.offer.chunks;
-    if (!Number.isInteger(payload.idx) || payload.idx < 0 || payload.idx >= chunks) return;
-    const win = Math.floor(payload.idx / NEST_WINDOW_CHUNKS);
-    if (w.stored.has(win)) return; // liegt schon (doppelt geschickt)
+    // 5200d: a piece in range, of a window not on the disk yet (sent twice), is the core's.
+    const slot = ruleJson<{ take: boolean; win?: number; at?: number; size?: number }>("windowIn", {
+      idx: jt(payload.idx), chunks, stored: jt([...w.stored]),
+    });
+    if (!slot.take) return;
+    const win = slot.win!;
     const mat = await this.ensureMaterial();
     if (!mat) return;
     const bytes = (await decryptBytes(mat.key, payload.iv, payload.ct)) ??
@@ -1346,11 +1363,10 @@ export class NestByteTransport {
     if (xfer.offer.mediaId) this.touchWantedMedia(xfer.offer.mediaId);
     w.chain = w.chain.then(async () => {
       if (w.finished || w.stored.has(win)) return;
-      const first = win * NEST_WINDOW_CHUNKS;
-      const size = Math.min(NEST_WINDOW_CHUNKS, chunks - first);
+      const size = slot.size!;
       let open = w.open.get(win);
       if (!open) { open = { parts: new Array(size), got: 0 }; w.open.set(win, open); }
-      const at = payload.idx - first;
+      const at = slot.at!;
       if (open.parts[at] !== undefined) return;
       open.parts[at] = bytes;
       open.got++;
@@ -1384,30 +1400,41 @@ export class NestByteTransport {
       if (b) parts.push(b);
     }
     const blob = new Blob(parts, { type: mime });
-    let ok = parts.length === xfer.windows.count && blob.size === size &&
-      (await sha256HexOfBlob(blob)) === hash;
-    if (ok && xfer.offer.mediaId) {
-      // 4352c: a fetched medium goes to the caller (it files it in its own
-      // store) — never into the Nest objects. The Blob stands on the windows,
-      // so they stay until the caller has filed it (`done`).
-      this.resolveWantedMedia(xfer.offer.mediaId, { blob, mime, done: () => dropNestWindows(hash) }, "ok");
-    } else if (ok) {
+    // 5200d: the end is the core's — whole, the size right, then the
+    // fingerprint over the whole (asked only then), then stored.
+    type End = { do: "askHash" | "store" | "end"; ok?: boolean; give?: "media" | "wanted" | null; failed?: boolean; dropWindows?: boolean };
+    const media = !!xfer.offer.mediaId;
+    let endArgs: Record<string, unknown> = { parts: parts.length, count: xfer.windows.count, blobSize: blob.size, size, media, wanted: this.wanted.has(hash) };
+    let end = ruleJson<End>("windowedEnd", endArgs);
+    if (end.do === "askHash") {
+      endArgs = { ...endArgs, hashOk: (await sha256HexOfBlob(blob)) === hash };
+      end = ruleJson<End>("windowedEnd", endArgs);
+    }
+    if (end.do === "store") {
+      let stored = true;
       try {
         await putNestByteObject({
           hash, area: xfer.area, name, mime, sizeBytes: blob.size, blob, storedAt: new Date().toISOString(),
         });
         logDiag("sync", "nest byte received", `area=${xfer.area} from=${diagShortId(fromPeer)}`); // 564b
-        if (this.wanted.has(hash)) this.resolveWanted(hash, new Uint8Array(await blob.arrayBuffer()));
       } catch {
-        ok = false; // Speicher voll → nicht bestätigen, der Sender behält es
+        stored = false; // Speicher voll → nicht bestätigen, der Sender behält es
+      }
+      end = ruleJson<End>("windowedEnd", { ...endArgs, stored, wanted: this.wanted.has(hash) });
+      if (end.give === "wanted") {
+        try { this.resolveWanted(hash, new Uint8Array(await blob.arrayBuffer())); } catch { end = { ...end, ok: false, dropWindows: true }; }
       }
     }
+    // 4352c: a fetched medium goes to the caller (it files it in its own
+    // store) — never into the Nest objects. The Blob stands on the windows,
+    // so they stay until the caller has filed it (`done`).
+    if (end.give === "media") this.resolveWantedMedia(xfer.offer.mediaId!, { blob, mime, done: () => dropNestWindows(hash) }, "ok");
     // Fertig oder verdorben: der Zwischenstand geht in jedem Fall. Bei falschem
     // Fingerabdruck fängt der nächste Anlauf sauber von vorn an, statt die
     // falschen Fenster zu behalten.
-    if (!ok && xfer.offer.mediaId) this.mediaDeliveryFailed(xfer.offer.mediaId, fromPeer);
-    if (!(ok && xfer.offer.mediaId)) await dropNestWindows(hash).catch(() => { /* Aufräumen ist best effort */ });
-    await this.sendControl(fromPeer, { k: "ack", id, hash, ok });
+    if (end.failed) this.mediaDeliveryFailed(xfer.offer.mediaId!, fromPeer);
+    if (end.dropWindows) await dropNestWindows(hash).catch(() => { /* Aufräumen ist best effort */ });
+    await this.sendControl(fromPeer, { k: "ack", id, hash, ok: !!end.ok });
   }
 
   /** Abgestandene/überzählige Empfänge wegräumen (Speicher-Schutz, Fund 577h-Audit). */
@@ -2349,6 +2376,7 @@ export class NestByteTransport {
    *  Server). Die Mesh-Peers sind ohnehin die cluster-richtige Menge — `seedPeers`
    *  setzt sie nur aus einer Antwort, in der das eigene Gerät steht. */
   private async fetchViaMesh(hash: string): Promise<Uint8Array | null> {
+    if (!cardsReady()) await whenCards(); // 5200d: the waits are the core's
     if (this.stopped || !this.mesh || !this.material) return null;
     const existing = this.wanted.get(hash);
     if (existing) return existing.promise; // laufende Bitte teilen
@@ -2356,10 +2384,12 @@ export class NestByteTransport {
     if (!peers.length) return null;
     let resolve!: (bytes: Uint8Array | null) => void;
     const promise = new Promise<Uint8Array | null>((r) => { resolve = r; });
+    // 5200d: an offer's reply wait plus an ack's base wait (the core's `frame`).
+    const waits = ruleJson<{ replyWaitMs: number; ackWaitMs: number }>("frame", { size: 0 });
     const timer = setTimeout(() => {
       const w = this.wanted.get(hash);
       if (w) { this.wanted.delete(hash); w.resolve(null); }
-    }, OFFER_REPLY_TIMEOUT_MS + ACK_TIMEOUT_MS);
+    }, waits.replyWaitMs + waits.ackWaitMs);
     timer.unref?.();
     this.wanted.set(hash, { resolve, timer, promise });
     const id = crypto.randomUUID();
@@ -2421,6 +2451,8 @@ export class NestByteTransport {
     mediaId: string,
     opts: { onProgress?: (got: number, total: number) => void } = {},
   ): Promise<HeldMediaBlob | null> {
+    // 5200d: which ids are answered is the core's.
+    if (!cardsReady()) return whenCards().then(() => this.fetchHeldMediaBlob(mediaId, opts));
     if (this.stopped || !this.mesh || !this.material || !isHeldMediaId(mediaId)) {
       return Promise.resolve(null);
     }
@@ -2501,30 +2533,31 @@ export class NestByteTransport {
  * Freigabe-Aufgabe, die auf dem fragenden Gerät schon liegt, muss hier nicht
  * liegen, und der Beweis ist die Kennung selbst (1759g).
  */
-async function readHeldMedia(mediaId: string): Promise<{ blob: Blob; mime: string; gate: TransferKind } | null> {
+async function readHeldMedia(mediaId: string, kind: HeldKind): Promise<{ blob: Blob; mime: string; gate: TransferKind } | null> {
+  // 5200d: which store (`kind`, from `heldMedia`), what counts as held there,
+  // the type and the gate are the core's; the stores stay here.
   try {
-    if (MOMENT_HELD_ID_RE.test(mediaId)) {
+    if (kind === "moment") {
       const m = await readHeldMomentOriginal(mediaId.slice(MOMENT_HELD_PREFIX.length));
       return m ? { blob: new Blob([m.bytes as BlobPart], { type: m.mime }), mime: m.mime, gate: m.gate } : null;
     }
-    if (ATTACHMENT_ID_RE.test(mediaId)) {
+    if (kind === "attachment") {
       const att = await getAttachment(mediaId);
       const comma = att?.dataUrl.indexOf(";base64,") ?? -1;
-      if (!att || comma < 0) return null;
+      const a = ruleJson<{ ok: boolean; mime: string; gate: TransferKind }>("attachmentMedia", { found: !!att, comma, mime: jt(att?.mime) });
+      if (!att || !a.ok) return null;
       const bytes = base64ToBytes(att.dataUrl.slice(comma + ";base64,".length));
-      const mime = att.mime || "application/octet-stream";
       // Derselbe Weg wie beim Fächern an die Mitglieder (`sendAttachment`).
-      return { blob: new Blob([bytes as BlobPart], { type: mime }), mime, gate: "kreis" };
+      return { blob: new Blob([bytes as BlobPart], { type: a.mime }), mime: a.mime, gate: a.gate };
     }
     const media = await getChatMedia(mediaId);
     const blob = media ? await getChatMediaBlob(mediaId) : null;
-    if (!media || !blob) return null;
+    const c = ruleJson<{ ok: boolean; mime: string; gate: TransferKind }>("chatMedia", {
+      found: !!media, blob: !!blob, mime: jt(media?.mime), blobType: jt(blob?.type), origin: jt(media?.origin),
+    });
+    if (!media || !blob || !c.ok) return null;
     // 4352c: the Blob itself — a big medium is read piecewise by the sender.
-    return {
-      blob,
-      mime: media.mime || blob.type || "application/octet-stream",
-      gate: media.origin === "space" ? "community" : "menschen",
-    };
+    return { blob, mime: c.mime, gate: c.gate };
   } catch {
     return null; // Speicher zu → wie „nicht hier"
   }
@@ -2540,13 +2573,21 @@ export async function readHeldMomentOriginal(momentId: string): Promise<{ bytes:
   const { loadMoments, momentHasMedia, isMomentRemoved } = await import("@/app/lib/moments");
   const { getMomentMedia } = await import("@/app/lib/moment-media");
   const moment = loadMoments().find((m) => m.id === momentId);
-  if (!moment || isMomentRemoved(moment) || !momentHasMedia(moment) || moment.mediaSmall || !moment.mediaId) return null;
-  const media = await getMomentMedia(moment.mediaId);
+  // 5200d: only a moment's whole original — never its small version, never a
+  // medium moved to the own cloud — is the core's rule (`momentOriginal`, `momentMedia`).
+  const usable = rule<boolean>("momentOriginal", {
+    found: !!moment, removed: !!moment && isMomentRemoved(moment), hasMedia: !!moment && momentHasMedia(moment),
+    small: !!moment?.mediaSmall, mediaId: !!moment?.mediaId,
+  });
+  if (!moment || !usable) return null;
+  const media = await getMomentMedia(moment.mediaId!);
   const dataUrl = media?.dataUrl ?? "";
   const comma = dataUrl.indexOf(";base64,");
-  if (!media || media.inCloud || comma < 0) return null;
-  const mime = dataUrl.slice(5, comma) || (media.kind === "video" ? "video/mp4" : "image/jpeg");
-  return { bytes: base64ToBytes(dataUrl.slice(comma + ";base64,".length)), mime, gate: "kreis" };
+  const mm = ruleJson<{ ok: boolean; mime: string }>("momentMedia", {
+    found: !!media, inCloud: !!media?.inCloud, comma, head: comma < 0 ? "" : dataUrl.slice(5, comma), kind: jt(media?.kind),
+  });
+  if (!media || !mm.ok) return null;
+  return { bytes: base64ToBytes(dataUrl.slice(comma + ";base64,".length)), mime: mm.mime, gate: "kreis" };
 }
 
 /** 4220ax: a request body as base64 for the line; `null` = a body kind it cannot carry. */
@@ -2648,30 +2689,40 @@ export async function startNestByteTransport(): Promise<void> {
  * das Volloriginal liegen, nie ein toter Zustand ohne Anzeigbares).
  */
 export async function reduceNestObjectToPreview(hash: string): Promise<number> {
-  // 940: Ohne ausdrückliche Erlaubnis dieses Geräts wird NICHTS ersetzt (Riegel
-  // am Ersetzer selbst, nicht nur beim Aufrufer).
-  if (!mayReplaceOriginalWithPreview()) return 0;
-  const local = await getNestByteObject(hash);
-  if (!local) return 0; // nicht (mehr) lokal
-  if (!shouldMakePreview(local.mime, local.sizeBytes)) return 0;
+  // 5200d: the order of the chain is the core's (`reduceChain`): every link
+  // must hold, or the original stays — never a dead state without anything to show.
+  if (!cardsReady()) await whenCards();
+  let local: Awaited<ReturnType<typeof getNestByteObject>> = null;
   let preview: string | null = null;
-  try {
-    preview = await makePreview(local.blob, local.mime);
-  } catch {
-    return 0; // Erzeugung scheiterte (kein Canvas o.Ä.) → NICHT löschen
+  for (const link of ruleJson<string[]>("reduceChain")) {
+    switch (link) {
+      // 940: Ohne ausdrückliche Erlaubnis dieses Geräts wird NICHTS ersetzt (Riegel
+      // am Ersetzer selbst, nicht nur beim Aufrufer).
+      case "consent": if (!mayReplaceOriginalWithPreview()) return 0; break;
+      case "local": local = await getNestByteObject(hash); if (!local) return 0; break; // nicht (mehr) lokal
+      case "previewable": if (!shouldMakePreview(local!.mime, local!.sizeBytes)) return 0; break;
+      case "make":
+        try {
+          preview = await makePreview(local!.blob, local!.mime);
+        } catch {
+          return 0; // Erzeugung scheiterte (kein Canvas o.Ä.) → NICHT löschen
+        }
+        if (!preview) return 0; // nicht vorschaubar → Original NICHT wegwerfen
+        break;
+      case "put":
+        try {
+          await putNestPreview(hash, preview!);
+        } catch {
+          return 0; // Spiegelbild nicht ablegbar → Original behalten
+        }
+        break;
+      // Gegen-Prüfung, BEVOR das Original fällt: `putNestPreview` ist ein STILLER
+      // No-Op, wenn gerade keine Identität geladen ist (owner === null) — dann läge
+      // KEIN Spiegelbild vor. Nur löschen, wenn das Spiegelbild nachweislich abgelegt ist.
+      case "verify": if (!(await getNestPreview(hash))) return 0; break;
+      case "delete": await deleteNestByteObject(hash); break;
+      default: return 0; // a link this file does not know: nothing goes
+    }
   }
-  if (!preview) return 0; // nicht vorschaubar → Original NICHT wegwerfen
-  try {
-    await putNestPreview(hash, preview);
-  } catch {
-    return 0; // Spiegelbild nicht ablegbar → Original behalten
-  }
-  // Gegen-Prüfung, BEVOR das Original fällt: `putNestPreview` ist ein STILLER
-  // No-Op, wenn gerade keine Identität geladen ist (owner === null) — dann läge
-  // KEIN Spiegelbild vor, und ein blindes Löschen hinterließe einen toten Zustand
-  // ohne Anzeigbares (was diese Funktion ausdrücklich nie tun soll). Nur löschen,
-  // wenn das Spiegelbild nachweislich abgelegt ist.
-  if (!(await getNestPreview(hash))) return 0;
-  await deleteNestByteObject(hash);
-  return Math.max(0, local.sizeBytes - new Blob([preview]).size);
+  return rule<number>("reduceFreed", { size: local!.sizeBytes, previewSize: new Blob([preview!]).size });
 }
