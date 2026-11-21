@@ -220,8 +220,6 @@ export interface SyncedValueSpec {
 
 const pots = new Map<string, SyncPotSpec<any>>();
 const values = new Map<string, SyncedValueSpec>();
-/** Letzter selbst gesendeter/angewandter Wert pro Wert-Topf (Echo-/No-Op-Schutz). */
-const lastValue = new Map<string, string>();
 
 /**
  * Nest-Sende-Filter auf Topf-Ebene (Aufgabe 577a): true → dieser Topf bleibt
@@ -531,188 +529,94 @@ function tsMs(iso?: string): number {
 // ── Nicht angemeldeter Topf: laut statt still ────────────────────────────────
 
 /** Schon gemeldete `<fn>|<pot>`-Paare — laut ja, Dauergeschrei nein. */
-const reportedMissingPots = new Set<string>();
+// 4928g: the write side's rules are the core's (card 4 part `sync`): the line
+// for an unregistered pot (once per call and pot), what an upsert, a resend
+// and a removal note, record and send, and a value pot's stamp. What stays
+// here: the pots' callbacks (id, stamp, volatile, hidden match) and the send.
 
-/**
- * Ein Schreibversuch auf einen Topf, den nie jemand angemeldet hat.
- *
- * Bis 1662a stand an den vier Sende-Stellen nur `if (!spec) return;`. Das ist
- * die stille Sorte Fehler: die Funktion läuft auf dem eigenen Gerät tadellos,
- * die Daten verlassen es nur nie. Gemessen (Befund 1641ae, echtes Modul,
- * derselbe Aufruf zweimal): Topf angemeldet → 1 Historie-Eintrag, Topf nicht
- * angemeldet → 0, dabei kein Fehler, kein Log, kein Wurf. Bemerkt wurde so
- * etwas erst, wenn ein Mensch meldet, dass ihm auf seinem Zweitgerät etwas
- * fehlt.
- *
- * BEWUSST KEIN WURF, und der Grund ist gemessen: die Töpfe melden sich alle
- * erst in ihrem `init*Sync()` an, und die ganze Kette hängt in `App.tsx` hinter
- * `startDeviceSync().then(…)`. Bis die durchgelaufen ist, ist JEDER Topf
- * unbekannt — und lehnt `start()` ab, schluckt das angehängte
- * `.catch(() => {})` den Fehler und es bleibt die ganze Sitzung so. Ein Wurf
- * träfe hier also nicht den vergessenen Topf, sondern einen echten Nutzer
- * mitten in seiner Eingabe. `guardian-anchors.ts` schreibt dieses Fenster für
- * seinen Anker sogar ausdrücklich hin.
- *
- * Hart wurde es darum eine Ebene früher, wo niemand zu Schaden kommt:
- * ein Smoke las die Quellen und wurde rot, sobald ein benutzter Topf nirgends
- * angemeldet war (im Schnitt 2870a69d gelöscht). Das ist der Zeitpunkt, an dem es
- * ein Mensch bemerken soll — beim Bauen. Hier bleibt die laute Meldung für
- * das, was eine Quelltext-Lesung nicht sieht.
- */
 function missingPot(fn: string, pot: string): void {
-  const seen = `${fn}|${pot}`;
-  if (reportedMissingPots.has(seen)) return; // einmal je Paar, kein Dauergeschrei
-  reportedMissingPots.add(seen);
-  console.error(
-    `[sync-engine] ${fn}("${pot}", …): Topf "${pot}" ist NICHT angemeldet — diese ` +
-      `Änderung bleibt auf DIESEM Gerät und reist zu keinem anderen. Fehlt ein ` +
-      `registerSyncPot/registerJsonArrayPot/registerSyncedValue für "${pot}", oder ` +
-      `lief der Aufruf vor der Anmelde-Kette in App.tsx?`,
-  );
+  const line = historyAct<string | null>({ op: "missing", call: fn, pot: String(pot) });
+  if (line) console.error(line);
 }
 
-/**
- * Eine lokal schon GESCHRIEBENE Änderung verteilen: Historie fortschreiben und
- * an die anderen Geräte senden (Outbox + Live). Der Aufrufer hat den Eintrag
- * bereits in seinem Speicher — die Engine schreibt ihn NICHT erneut.
- */
+interface UpsertPlan { send: boolean; notes?: boolean; arm?: boolean; updatedAt?: string; at?: number; ts?: string; vol?: boolean }
+
+function announceUpsert<T>(spec: SyncPotSpec<T>, pot: string, item: T, resend: boolean): void {
+  const id = spec.idOf(item);
+  const plan = historyAct<UpsertPlan>({
+    op: "upsert", pot, id: coreId(id), stamp: id ? spec.updatedAtOf(item) || "" : "",
+    hidden: !!id && !!homeMatcher()?.(pot, id, item), vol: !!id && !resend && !!spec.volatileItem?.(item),
+    origin: getOwnDeviceName(), resend,
+  });
+  if (plan.notes) tombstonesChangedByCore();
+  if (plan.arm) armHistoryWrite();
+  if (!plan.send) return;
+  const event: DeviceSyncEvent = {
+    type: "sync_change",
+    pot,
+    op: "upsert",
+    id,
+    item,
+    updatedAt: plan.updatedAt!,
+    at: plan.at!,
+    origin: getOwnDeviceName(),
+    ts: plan.ts!,
+  };
+  if (plan.vol) (event as { vol?: boolean }).vol = true;
+  getDeviceSync().broadcast(event).catch(() => {});
+}
+
 export function syncUpsert<T>(pot: SyncPot<T>, item: T): void {
   const spec = pots.get(pot);
   if (!spec) return missingPot("syncUpsert", pot);
-  const id = spec.idOf(item);
-  if (!id) return;
-  // Legitimes Wieder-Anlegen überholt eine alte Lösch-Notiz.
-  clearTombstone(pot, id);
-  recordHistory(pot, id, getOwnDeviceName());
-  // 3301 (H5b): a hidden identity's entry is kept here (the history has it).
-  if (homeMatcher()?.(pot, id, item)) return;
-  const updatedAt = spec.updatedAtOf(item) || nowIso();
-  const event: DeviceSyncEvent = {
-    type: "sync_change",
-    pot,
-    op: "upsert",
-    id,
-    item,
-    updatedAt,
-    at: changedAtOf(pot, id),
-    origin: getOwnDeviceName(),
-    ts: nowIso(),
-  };
-  if (spec.volatileItem?.(item)) (event as { vol?: boolean }).vol = true;
-  getDeviceSync().broadcast(event).catch(() => {});
+  announceUpsert(spec, pot, item, false);
 }
 
-/**
- * Einen SCHON BEKANNTEN Stand noch einmal live anbieten — ohne Historie (1461).
- *
- * Der Unterschied zu {@link syncUpsert} ist der ganze Zweck: das hier ist keine
- * Änderung, sondern dasselbe noch einmal. Über `syncUpsert` bekäme der Eintrag
- * eine frische Sequenz-Nummer, das Geschwistergerät läse ihn beim nächsten Delta
- * als „neu" — und weil es dann seinerseits nachreicht, schöben sich zwei Geräte
- * denselben unveränderten Bestand für immer im Kreis zu.
- *
- * Wofür: Töpfe, deren Voll-/Delta-Stand die großen Bytes nicht tragen kann
- * (Momente-Medien). Der Eintrag ist drüben längst da; was fehlt, sind die Bytes.
- * Sie reisen darum als reines Live-Paket (`vol`), das die Outbox nicht puffert —
- * wer offline ist, bekommt sie beim nächsten Treffen, nicht als Altlast.
- *
- * Keine Lösch-Notiz wird dabei aufgehoben: ein Nachreichen darf einen
- * zurückgezogenen Eintrag nicht wiederbeleben.
- */
+/** The same again, no change: no note, no history row, the old change time — and volatile. */
 export function syncResend<T>(pot: SyncPot<T>, item: T): void {
   const spec = pots.get(pot);
   if (!spec) return missingPot("syncResend", pot);
-  const id = spec.idOf(item);
-  if (!id) return;
-  if (homeMatcher()?.(pot, id, item)) return; // 3301 (H5b)
-  const event: DeviceSyncEvent = {
-    type: "sync_change",
-    pot,
-    op: "upsert",
-    id,
-    item,
-    updatedAt: spec.updatedAtOf(item) || nowIso(),
-    // Dasselbe noch einmal, keine Änderung: der Zeitpunkt bleibt der alte.
-    at: changedAtOf(pot, id),
-    origin: getOwnDeviceName(),
-    ts: nowIso(),
-  };
-  (event as { vol?: boolean }).vol = true;
-  getDeviceSync().broadcast(event).catch(() => {});
+  announceUpsert(spec, pot, item, true);
 }
 
-/**
- * Eine lokale Löschung verteilen. Hinterlässt AUCH lokal die Lösch-Notiz —
- * sonst belebt ein späterer Voll-Stand eines Dritt-Geräts den Eintrag wieder.
- */
 export function syncRemove(pot: SyncPot<unknown>, id: string, deletedAtMs: number = Date.now()): void {
-  const spec = pots.get(pot);
-  if (!spec) return missingPot("syncRemove", pot);
-  if (!id) return;
-  markTombstone(pot, id, deletedAtMs);
-  announceRemove(pot, id, deletedAtMs);
+  if (!pots.get(pot)) return missingPot("syncRemove", pot);
+  announceRemoves(pot, [id], deletedAtMs, false);
 }
 
-/**
- * 4030: {@link syncRemove} for many ids of one pot — the deletion notes go
- * into the store in ONE write ({@link markTombstones}); history and sending
- * are per id as before (the history is written later anyway, 3660).
- */
 export function syncRemoveMany(pot: SyncPot<unknown>, ids: readonly string[], deletedAtMs: number = Date.now()): void {
-  const spec = pots.get(pot);
-  if (!spec) return missingPot("syncRemoveMany", pot);
-  const real = ids.filter((id) => !!id);
-  if (real.length === 0) return;
-  markTombstones(pot, real, deletedAtMs);
-  for (const id of real) announceRemove(pot, id, deletedAtMs);
+  if (!pots.get(pot)) return missingPot("syncRemoveMany", pot);
+  announceRemoves(pot, ids, deletedAtMs, true);
 }
 
-function announceRemove(pot: SyncPot<unknown>, id: string, deletedAtMs: number): void {
-  recordHistory(pot, id, getOwnDeviceName(), deletedAtMs);
-  if (homeMatcher()?.(pot, id)) return; // 3301 (H5b): even the id would tell
-  getDeviceSync()
-    .broadcast({
-      type: "sync_change",
-      pot,
-      op: "remove",
-      id,
-      updatedAt: new Date(deletedAtMs).toISOString(),
-      origin: getOwnDeviceName(),
-      ts: nowIso(),
-    })
-    .catch(() => {});
+function announceRemoves(pot: string, ids: readonly unknown[], deletedAtMs: number, many: boolean): void {
+  const home = homeMatcher();
+  const given = ids.map((id) => (id ? String(id) : ""));
+  const plan = historyAct<{ sends: { id: string; updatedAt: string; ts: string }[]; notes: boolean; arm: boolean }>({
+    op: "remove", pot, ids: given, many, origin: getOwnDeviceName(),
+    // JSON has no NaN or Infinity: those travel as their names (the core removes nothing then).
+    at: Number.isFinite(deletedAtMs) ? deletedAtMs : String(deletedAtMs),
+    hidden: given.map((id) => !!id && !!home?.(pot, id)),
+  });
+  if (plan.notes) tombstonesChangedByCore();
+  if (plan.arm) armHistoryWrite();
+  for (const s of plan.sends) {
+    getDeviceSync()
+      .broadcast({ type: "sync_change", pot, op: "remove", id: s.id, updatedAt: s.updatedAt, origin: getOwnDeviceName(), ts: s.ts })
+      .catch(() => {});
+  }
 }
 
-/** Einen Wert-Topf senden, wenn sich sein Wert seit dem letzten Senden änderte. */
 export function syncValueChanged(pot: SyncValuePot): void {
   const spec = values.get(pot);
   if (!spec) return missingPot("syncValueChanged", pot);
   const value = spec.read();
-  const ser = serialize(value);
-  if (lastValue.get(pot) === ser) return;
-  const updatedAt = nowIso();
-  // Erst der Stempel, dann das Senden (1409b). Liegt er nicht, reiste der Wert
-  // mit leerem `updatedAt` — und der AELTERE Stand des Geschwistergeraets
-  // gewaenne den LWW-Vergleich. Bei `link_safety` und `unlock_secret` ist der
-  // aeltere Stand der LOCKERERE; im Zweifel bleibt der sichere Zustand stehen,
-  // nicht der freiere (**P16**).
-  //
-  // Geprueft wird ueber `readValueAt`, nicht ueber den Rueckgabewert allein: ein
-  // Stempel, der auf dem Nachhol-Brett liegt, IST der Stand, den die App meint —
-  // `readState` gibt genau diesen weiter, das Angebot bleibt also stimmig.
-  setValueAt(spec, updatedAt);
-  if (readValueAt(spec) !== updatedAt) return; // kein Stempel ⇒ kein Angebot
-  // `lastValue` erst hier: sonst gaelte die Aenderung als gesendet, und derselbe
-  // Wert kaeme nie wieder zum Senden, wenn spaeter wieder Platz ist.
-  lastValue.set(pot, ser);
-  syncUpsert(pot as unknown as SyncPot<ValueItem>, { id: VALUE_ID, value, updatedAt });
+  // The stamp first, then the send (1409b, P16) — the core's.
+  const plan = historyAct<{ send: boolean; updatedAt?: string }>({ op: "valueSend", pot, key: valueAtKey(spec), ser: serialize(value) });
+  if (!plan.send) return;
+  syncUpsert(pot as unknown as SyncPot<ValueItem>, { id: VALUE_ID, value, updatedAt: plan.updatedAt! });
 }
 
-/**
- * 3301 (H5d): what every pot holds right now (`id` → serialized item), as the
- * "before" of a bulk write that did NOT go through the pots — a profile's
- * put-away stand merging into the one view (`identities/profile-merge.ts`).
- */
 export function snapshotPots(): Map<string, Map<string, string>> {
   const snap = new Map<string, Map<string, string>>();
   for (const [pot, spec] of values) {
@@ -745,37 +649,40 @@ export function snapshotPots(): Map<string, Map<string, string>> {
 export function announcePotChanges(before: Map<string, Map<string, string>>): { announced: number; keptDeleted: number } {
   let announced = 0;
   let keptDeleted = 0;
+  // What is announced is the core's (4928g, `announcePlan`); here the pots are read.
+  const asked: { spec: SyncedValueSpec | SyncPotSpec<unknown>; items: unknown[] | null }[] = [];
+  const plan: { pot: string; value: boolean; rows: [string | null, number, number][] }[] = [];
+  const was = (map: Map<string, string> | undefined, id: string, ser: string): number => (!map?.has(id) ? 0 : map.get(id) === ser ? 2 : 1);
   for (const [pot, spec] of values) {
-    if (before.get(pot)?.get(VALUE_ID) === serialize(spec.read())) continue;
-    syncValueChanged(spec.pot);
-    announced++;
+    asked.push({ spec, items: null });
+    plan.push({ pot, value: true, rows: [[VALUE_ID, was(before.get(pot), VALUE_ID, serialize(spec.read())), 0]] });
   }
   for (const [pot, spec] of pots) {
     if (values.has(pot)) continue;
-    const was = before.get(pot) ?? new Map<string, string>();
+    const had = before.get(pot);
     let items: unknown[];
     try { items = spec.readState(); } catch { continue; }
-    for (const item of items) {
-      const id = spec.idOf(item);
-      if (!id || was.get(id) === serialize(item)) continue;
-      if (!was.has(id) && isResurrection(pot, id, tsMs(spec.updatedAtOf(item)))) {
-        if (spec.applyRemove(id)) keptDeleted++;
-        continue;
-      }
-      syncUpsert(pot as SyncPot<unknown>, item);
-      announced++;
-    }
+    asked.push({ spec, items });
+    plan.push({
+      pot, value: false,
+      rows: items.map((item) => {
+        const id = spec.idOf(item);
+        return [coreId(id), id ? was(had, id, serialize(item)) : 0, id ? tsMs(spec.updatedAtOf(item)) : 0];
+      }),
+    });
   }
+  const verdicts = historyAsk<string[][]>({ q: "announcePlan", pots: plan });
+  asked.forEach(({ spec, items }, p) => {
+    verdicts[p].forEach((v, i) => {
+      if (v === "value") { syncValueChanged((spec as SyncedValueSpec).pot); announced++; return; }
+      const pot = spec as SyncPotSpec<unknown>;
+      if (v === "keep") { if (pot.applyRemove(pot.idOf(items![i]))) keptDeleted++; return; }
+      if (v === "send") { syncUpsert(plan[p].pot as SyncPot<unknown>, items![i]); announced++; }
+    });
+  });
   return { announced, keptDeleted };
 }
 
-/**
- * 3301 (H5b): announce every entry that `match` names (by id or content) as a
- * fresh change — for entries that were kept home while their identity was
- * hidden and may travel now that it is shown again. Their old changes lie
- * behind every device's pointer; without a new history line they would only
- * reach the others at the next full exchange.
- */
 export function announcePotItemsWhere(match: (text: string) => boolean): number {
   let announced = 0;
   for (const [pot, spec] of pots) {
@@ -817,29 +724,25 @@ function valueAtKey(spec: SyncedValueSpec): LocalKey {
 }
 
 /**
- * Der Aenderungs-Stempel des Wert-Topfs.
+ * Der Aenderungs-Stempel des Wert-Topfs, als Zahl fuer den Kern.
  *
  * Ueber `readLocal`, nicht direkt am `localStorage` (1409b/1409n): sonst sieht
  * diese Stelle den Stempel nicht, den der Speicher gerade abgelehnt hat und der
- * auf dem Nachhol-Brett liegt — anders als die Listen-Toepfe, die seit 1445
- * ueber `readLocalList` lesen. Zwei Sichten auf denselben Schluessel waren genau
- * der gemessene Fall 2 aus 1409k.
+ * auf dem Nachhol-Brett liegt. The core reads and writes the stamp itself
+ * (through the same door); it gets the stamp's time from here because a
+ * sibling's stamp may be any text `Date.parse` reads.
  */
-function readValueAt(spec: SyncedValueSpec): string {
-  return readLocal(valueAtKey(spec)) ?? "";
-}
-
-/** Stempel ablegen — `false` heisst, er liegt NICHT (1409b). */
-function setValueAt(spec: SyncedValueSpec, ts: string): boolean {
-  return writeLocal(valueAtKey(spec), ts);
+function valueAtMs(spec: SyncedValueSpec): number {
+  return tsMs(readLocal(valueAtKey(spec)) ?? "");
 }
 
 function serialize(value: unknown): string {
   try { return JSON.stringify(value ?? null); } catch { return "null"; }
 }
 
-/** Wert-Spec als Topf-Spec einhängen (LWW über den eigenen Änderungs-Stempel). */
+/** Wert-Spec als Topf-Spec einhängen (LWW über den eigenen Änderungs-Stempel; 4928g: the core decides). */
 function potSpecForValue(spec: SyncedValueSpec): SyncPotSpec<ValueItem> {
+  const key = valueAtKey(spec);
   return {
     // Die einzige erlaubte Umdeutung im Haus: ein Wert-Topf IST intern ein
     // gewöhnlicher Topf mit fester ID. Beide Marken sind derselbe Text — die
@@ -850,43 +753,30 @@ function potSpecForValue(spec: SyncedValueSpec): SyncPotSpec<ValueItem> {
     updatedAtOf: (item) => item.updatedAt ?? "",
     ...(spec.accept ? { accept: (item: ValueItem) => spec.accept!(item?.value) } : {}),
     applyUpsert(item) {
-      if (!item || item.value === undefined) return false;
-      if (spec.merge === "oldest") {
-        // Konvergenz statt LWW: der ÄLTESTE Wert gewinnt (Konto-Schlüssel).
-        const cur = spec.read();
-        const curAt = cur == null ? Infinity : tsMs(spec.createdAtOf?.(cur) ?? "");
-        const incAt = tsMs(spec.createdAtOf?.(item.value) ?? "");
-        if (cur != null && curAt <= incAt) return false;
-      } else {
-        const cur = readValueAt(spec);
-        if (cur && tsMs(cur) >= tsMs(item.updatedAt)) return false;
-        // Kein eigener Stempel, aber ein eigener Wert — UND der Speicher weist
-        // genau diesen Stempel-Schluessel gerade ab (1409b). Dann ist unser
-        // Stand womoeglich der neuere, und wir koennen es nicht beweisen: ein
-        // Fern-Wert wuerde ihn kampflos ueberschreiben. Kein Angebot, keine
-        // Uebernahme — der Fern-Wert kommt beim naechsten Abgleich wieder
-        // (`applyIncomingUpsert` schreibt ihn nicht in die Historie), und sobald
-        // wieder Platz ist, entscheidet der Stempel-Vergleich wie immer.
-        if (!cur && spec.read() != null && localWriteFailure(valueAtKey(spec))) {
-          valueDeferrals += 1;
-          return false;
-        }
-      }
-      // lastValue VOR dem Anwenden setzen, damit das von apply() ausgelöste
-      // Change-Event nicht sofort wieder zurück-broadcastet.
-      const lastBefore = lastValue.get(spec.pot);
-      lastValue.set(spec.pot, serialize(item.value));
-      if (spec.apply(item.value) === false) {
-        // Not stored: no stamp, no acknowledgement — "not yet", it comes again.
-        if (lastBefore === undefined) lastValue.delete(spec.pot);
-        else lastValue.set(spec.pot, lastBefore);
-        valueDeferrals += 1;
+      const has = !!item && item.value !== undefined;
+      const oldest = spec.merge === "oldest";
+      const cur = has ? spec.read() : null;
+      const take = historyAct<{ take: boolean; deferred?: boolean }>({
+        op: "valueTake", pot: spec.pot, key, has, oldest, cur: cur != null,
+        curAt: oldest && cur != null ? tsMs(spec.createdAtOf?.(cur) ?? "") : 0,
+        incAt: oldest && has ? tsMs(spec.createdAtOf?.(item.value) ?? "") : 0,
+        stampMs: has && !oldest ? valueAtMs(spec) : 0,
+        incTs: has ? tsMs(item.updatedAt) : 0,
+        refused: has && !oldest && cur != null && !!localWriteFailure(key),
+        ser: has ? serialize(item.value) : "",
+      });
+      if (!take.take) {
+        if (take.deferred) valueDeferrals += 1;
         return false;
       }
-      // A merging apply may have offered its merged result back during the
-      // call (new, newer stamp) — keep that stamp instead of lowering it.
-      if (tsMs(readValueAt(spec)) < tsMs(item.updatedAt || nowIso())) {
-        setValueAt(spec, item.updatedAt || nowIso());
+      const ok = spec.apply(item.value) !== false;
+      const done = historyAct<{ deferred: boolean }>({
+        op: "valueTaken", pot: spec.pot, key, ok, stampMs: ok ? valueAtMs(spec) : 0,
+        updatedAt: item.updatedAt || "", incTs: tsMs(item.updatedAt),
+      });
+      if (done.deferred) {
+        valueDeferrals += 1;
+        return false;
       }
       spec.afterApply?.(item.value);
       return true;
@@ -894,11 +784,9 @@ function potSpecForValue(spec: SyncedValueSpec): SyncPotSpec<ValueItem> {
     applyRemove: () => false, // Werte werden nicht gelöscht, nur überschrieben
     readState() {
       const value = spec.read();
-      const at = readValueAt(spec);
-      // Bewusst GELEERTER Wert (Stempel da, Wert weg) reist als null mit — sonst
-      // behielte ein Alt-Gerät beim Voll-Abgleich seinen überholten Stand.
-      if (value == null) return at ? [{ id: VALUE_ID, value: null, updatedAt: at }] : [];
-      return [{ id: VALUE_ID, value, updatedAt: at }];
+      const at = historyAsk<string | null>({ q: "valueRow", key, empty: value == null });
+      if (at === null) return [];
+      return [{ id: VALUE_ID, value: value == null ? null : value, updatedAt: at }];
     },
   };
 }
@@ -931,7 +819,7 @@ function wireValueSpec(spec: SyncedValueSpec): void {
   if (!pots.has(spec.pot)) registerSyncPot(potSpecForValue(spec));
   // Aktuellen Stand als „zuletzt gesendet" merken, damit ein unbeteiligtes
   // Change-Event ohne echte Wert-Änderung nicht sendet.
-  lastValue.set(spec.pot, serialize(spec.read()));
+  historyAct<null>({ op: "valueWire", pot: spec.pot, ser: serialize(spec.read()) });
   if (typeof window !== "undefined") {
     for (const name of spec.changeEvents ?? []) {
       window.addEventListener(name, () => syncValueChanged(spec.pot));

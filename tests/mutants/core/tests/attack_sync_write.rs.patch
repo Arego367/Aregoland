@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/sync.rs b/core/src/cards/account/sync.rs
+--- a/core/src/cards/account/sync.rs
++++ b/core/src/cards/account/sync.rs
+@@ -1537,7 +1537,7 @@
+     for (i, id) in real {
+         arm |= sync.history.borrow_mut().record(cx.store.as_ref(), now, pot, id, origin, Some(at), None);
+         if hidden.get(i).copied().unwrap_or(false) {
+-            continue; // 3301 (H5b): even the id would tell
++            // mutant 4928g: a hidden identity's removal is sent
+         }
+         sends.push(json!({ "id": id, "updatedAt": iso(at.trunc() as i64), "ts": iso(now) }));
+     }

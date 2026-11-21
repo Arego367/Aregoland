@@ -1,0 +1,1711 @@
+{
+  "about": "what this device says about its own changes (4928g, card 4 part `sync`)",
+  "steps": [
+    {
+      "applied": [],
+      "args": "{\"op\":\"upsert\",\"now\":1792584000000,\"pot\":\"nope\",\"item\":{\"id\":\"x\"}}",
+      "history": null,
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [
+        "[sync-engine] syncUpsert(\"nope\", …): Topf \"nope\" ist NICHT angemeldet — diese Änderung bleibt auf DIESEM Gerät und reist zu keinem anderen. Fehlt ein registerSyncPot/registerJsonArrayPot/registerSyncedValue für \"nope\", oder lief der Aufruf vor der Anmelde-Kette in App.tsx?"
+      ],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": null,
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"upsert\",\"now\":1792584000001,\"pot\":\"nope\",\"item\":{\"id\":\"y\"}}",
+      "history": null,
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": null,
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"resend\",\"now\":1792584000002,\"pot\":\"nope\",\"item\":{\"id\":\"x\"}}",
+      "history": null,
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [
+        "[sync-engine] syncResend(\"nope\", …): Topf \"nope\" ist NICHT angemeldet — diese Änderung bleibt auf DIESEM Gerät und reist zu keinem anderen. Fehlt ein registerSyncPot/registerJsonArrayPot/registerSyncedValue für \"nope\", oder lief der Aufruf vor der Anmelde-Kette in App.tsx?"
+      ],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": null,
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"remove\",\"now\":1792584000003,\"pot\":\"nope\",\"id\":\"x\"}",
+      "history": null,
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [
+        "[sync-engine] syncRemove(\"nope\", …): Topf \"nope\" ist NICHT angemeldet — diese Änderung bleibt auf DIESEM Gerät und reist zu keinem anderen. Fehlt ein registerSyncPot/registerJsonArrayPot/registerSyncedValue für \"nope\", oder lief der Aufruf vor der Anmelde-Kette in App.tsx?"
+      ],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": null,
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"removeMany\",\"now\":1792584000004,\"pot\":\"nope\",\"ids\":[\"x\"]}",
+      "history": null,
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [
+        "[sync-engine] syncRemoveMany(\"nope\", …): Topf \"nope\" ist NICHT angemeldet — diese Änderung bleibt auf DIESEM Gerät und reist zu keinem anderen. Fehlt ein registerSyncPot/registerJsonArrayPot/registerSyncedValue für \"nope\", oder lief der Aufruf vor der Anmelde-Kette in App.tsx?"
+      ],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": null,
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"removeMany\",\"now\":1792584000005,\"pot\":\"nope\",\"ids\":[\"x\"]}",
+      "history": null,
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": null,
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"value\",\"now\":1792584000006,\"pot\":\"nopev\",\"value\":1}",
+      "history": null,
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [
+        "[sync-engine] syncValueChanged(\"nopev\", …): Topf \"nopev\" ist NICHT angemeldet — diese Änderung bleibt auf DIESEM Gerät und reist zu keinem anderen. Fehlt ein registerSyncPot/registerJsonArrayPot/registerSyncedValue für \"nopev\", oder lief der Aufruf vor der Anmelde-Kette in App.tsx?"
+      ],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": null,
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"upsert\",\"now\":1792587600000,\"pot\":\"wp\",\"item\":{\"id\":\"a\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\",\"t\":1}}",
+      "history": "{\"seq\":1792587600001,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792587600001,\"o\":\"Unknown\",\"c\":1792587600001}}}",
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[{\"type\":\"sync_change\",\"pot\":\"wp\",\"op\":\"upsert\",\"id\":\"a\",\"item\":{\"id\":\"a\",\"updatedAt\":\"2026-10-21T11:00:00.000Z\",\"t\":1},\"updatedAt\":\"2026-10-21T11:00:00.000Z\",\"at\":1792587600001,\"origin\":\"Unknown\",\"ts\":\"2026-10-21T13:00:00.000Z\"}]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": null,
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"upsert\",\"now\":1792587600001,\"pot\":\"wp\",\"item\":{\"id\":\"\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}",
+      "history": "{\"seq\":1792587600001,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792587600001,\"o\":\"Unknown\",\"c\":1792587600001}}}",
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": null,
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"upsert\",\"now\":1792587600002,\"pot\":\"wp\",\"item\":{\"id\":\"b\"}}",
+      "history": "{\"seq\":1792587600002,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792587600001,\"o\":\"Unknown\",\"c\":1792587600001},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002}}}",
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[{\"type\":\"sync_change\",\"pot\":\"wp\",\"op\":\"upsert\",\"id\":\"b\",\"item\":{\"id\":\"b\"},\"updatedAt\":\"2026-10-21T13:00:00.002Z\",\"at\":1792587600002,\"origin\":\"Unknown\",\"ts\":\"2026-10-21T13:00:00.002Z\"}]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": null,
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"upsert\",\"now\":1792587600003,\"pot\":\"wp\",\"item\":{\"id\":7,\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"vol\":true}}",
+      "history": "{\"seq\":1792587600003,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792587600001,\"o\":\"Unknown\",\"c\":1792587600001},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003}}}",
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[{\"type\":\"sync_change\",\"pot\":\"wp\",\"op\":\"upsert\",\"id\":\"7\",\"item\":{\"id\":7,\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"vol\":true},\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"at\":1792587600003,\"origin\":\"Unknown\",\"ts\":\"2026-10-21T13:00:00.003Z\",\"vol\":true}]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": null,
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"upsert\",\"now\":1792587600004,\"pot\":\"wq\",\"item\":{\"id\":\"q1\",\"updatedAt\":\"kein Datum\",\"vol\":false}}",
+      "history": "{\"seq\":1792587600004,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792587600001,\"o\":\"Unknown\",\"c\":1792587600001},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004}}}",
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[{\"type\":\"sync_change\",\"pot\":\"wq\",\"op\":\"upsert\",\"id\":\"q1\",\"item\":{\"id\":\"q1\",\"updatedAt\":\"kein Datum\",\"vol\":false},\"updatedAt\":\"kein Datum\",\"at\":1792587600004,\"origin\":\"Unknown\",\"ts\":\"2026-10-21T13:00:00.004Z\"}]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": null,
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"remove\",\"now\":1792591200000,\"pot\":\"wp\",\"id\":\"a\",\"at\":1792591199990}",
+      "history": "{\"seq\":1792591200000,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792591200000,\"o\":\"Unknown\",\"d\":1792591199990,\"c\":1792591200000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004}}}",
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[{\"type\":\"sync_change\",\"pot\":\"wp\",\"op\":\"remove\",\"id\":\"a\",\"updatedAt\":\"2026-10-21T13:59:59.990Z\",\"origin\":\"Unknown\",\"ts\":\"2026-10-21T14:00:00.000Z\"}]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": "{\"wp\":{\"a\":1792591199990}}",
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"remove\",\"now\":1792591200001,\"pot\":\"wp\",\"id\":\"\"}",
+      "history": "{\"seq\":1792591200000,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792591200000,\"o\":\"Unknown\",\"d\":1792591199990,\"c\":1792591200000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004}}}",
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": "{\"wp\":{\"a\":1792591199990}}",
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"remove\",\"now\":1792591200002,\"pot\":\"wp\",\"id\":\"gone\"}",
+      "history": "{\"seq\":1792591200002,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792591200000,\"o\":\"Unknown\",\"d\":1792591199990,\"c\":1792591200000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002}}}",
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[{\"type\":\"sync_change\",\"pot\":\"wp\",\"op\":\"remove\",\"id\":\"gone\",\"updatedAt\":\"2026-10-21T14:00:00.002Z\",\"origin\":\"Unknown\",\"ts\":\"2026-10-21T14:00:00.002Z\"}]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": "{\"wp\":{\"a\":1792591199990,\"gone\":1792591200002}}",
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"upsert\",\"now\":1792594800000,\"pot\":\"wp\",\"item\":{\"id\":\"a\",\"updatedAt\":\"2026-10-21T15:00:00.000Z\",\"t\":2}}",
+      "history": "{\"seq\":1792594800000,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002}}}",
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[{\"type\":\"sync_change\",\"pot\":\"wp\",\"op\":\"upsert\",\"id\":\"a\",\"item\":{\"id\":\"a\",\"updatedAt\":\"2026-10-21T15:00:00.000Z\",\"t\":2},\"updatedAt\":\"2026-10-21T15:00:00.000Z\",\"at\":1792594800000,\"origin\":\"Unknown\",\"ts\":\"2026-10-21T15:00:00.000Z\"}]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002}}",
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"resend\",\"now\":1792598400000,\"pot\":\"wp\",\"item\":{\"id\":\"a\",\"updatedAt\":\"2026-10-21T15:00:00.000Z\",\"t\":2}}",
+      "history": "{\"seq\":1792594800000,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002}}}",
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[{\"type\":\"sync_change\",\"pot\":\"wp\",\"op\":\"upsert\",\"id\":\"a\",\"item\":{\"id\":\"a\",\"updatedAt\":\"2026-10-21T15:00:00.000Z\",\"t\":2},\"updatedAt\":\"2026-10-21T15:00:00.000Z\",\"at\":1792594800000,\"origin\":\"Unknown\",\"ts\":\"2026-10-21T16:00:00.000Z\",\"vol\":true}]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002}}",
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"resend\",\"now\":1792598400001,\"pot\":\"wp\",\"item\":{\"id\":\"never\"}}",
+      "history": "{\"seq\":1792594800000,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002}}}",
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[{\"type\":\"sync_change\",\"pot\":\"wp\",\"op\":\"upsert\",\"id\":\"never\",\"item\":{\"id\":\"never\"},\"updatedAt\":\"2026-10-21T16:00:00.001Z\",\"at\":1792587600000,\"origin\":\"Unknown\",\"ts\":\"2026-10-21T16:00:00.001Z\",\"vol\":true}]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002}}",
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"resend\",\"now\":1792598400002,\"pot\":\"wp\",\"item\":{\"id\":\"\"}}",
+      "history": "{\"seq\":1792594800000,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002}}}",
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002}}",
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"removeMany\",\"now\":1792602000000,\"pot\":\"wq\",\"ids\":[\"m1\",\"\",\"m2\",\"m1\"],\"at\":1792601999995}",
+      "history": "{\"seq\":1792602000002,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001}}}",
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[{\"type\":\"sync_change\",\"pot\":\"wq\",\"op\":\"remove\",\"id\":\"m1\",\"updatedAt\":\"2026-10-21T16:59:59.995Z\",\"origin\":\"Unknown\",\"ts\":\"2026-10-21T17:00:00.000Z\"},{\"type\":\"sync_change\",\"pot\":\"wq\",\"op\":\"remove\",\"id\":\"m2\",\"updatedAt\":\"2026-10-21T16:59:59.995Z\",\"origin\":\"Unknown\",\"ts\":\"2026-10-21T17:00:00.000Z\"},{\"type\":\"sync_change\",\"pot\":\"wq\",\"op\":\"remove\",\"id\":\"m1\",\"updatedAt\":\"2026-10-21T16:59:59.995Z\",\"origin\":\"Unknown\",\"ts\":\"2026-10-21T17:00:00.000Z\"}]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995}}",
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"removeMany\",\"now\":1792602000001,\"pot\":\"wq\",\"ids\":[\"\",\"\"]}",
+      "history": "{\"seq\":1792602000002,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001}}}",
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995}}",
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"removeMany\",\"now\":1792602000002,\"pot\":\"wq\",\"ids\":[\"m3\"]}",
+      "history": "{\"seq\":1792602000003,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003}}}",
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[{\"type\":\"sync_change\",\"pot\":\"wq\",\"op\":\"remove\",\"id\":\"m3\",\"updatedAt\":\"2026-10-21T17:00:00.002Z\",\"origin\":\"Unknown\",\"ts\":\"2026-10-21T17:00:00.002Z\"}]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002}}",
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"hide\",\"now\":1792605600000}",
+      "history": "{\"seq\":1792602000003,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003}}}",
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002}}",
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"upsert\",\"now\":1792605600001,\"pot\":\"wp\",\"item\":{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}",
+      "history": "{\"seq\":1792605600001,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600001,\"o\":\"Unknown\",\"c\":1792605600001}}}",
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002}}",
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"upsert\",\"now\":1792605600002,\"pot\":\"wp\",\"item\":{\"id\":\"hiddendev0002-2\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}",
+      "history": "{\"seq\":1792605600002,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600001,\"o\":\"Unknown\",\"c\":1792605600001},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600002,\"o\":\"Unknown\",\"c\":1792605600002}}}",
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002}}",
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"upsert\",\"now\":1792605600003,\"pot\":\"wp\",\"item\":{\"id\":\"open\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}",
+      "history": "{\"seq\":1792605600003,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600001,\"o\":\"Unknown\",\"c\":1792605600001},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600002,\"o\":\"Unknown\",\"c\":1792605600002},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003}}}",
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[{\"type\":\"sync_change\",\"pot\":\"wp\",\"op\":\"upsert\",\"id\":\"open\",\"item\":{\"id\":\"open\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"at\":1792605600003,\"origin\":\"Unknown\",\"ts\":\"2026-10-21T18:00:00.003Z\"}]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002}}",
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"resend\",\"now\":1792605600004,\"pot\":\"wp\",\"item\":{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}}",
+      "history": "{\"seq\":1792605600003,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600001,\"o\":\"Unknown\",\"c\":1792605600001},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600002,\"o\":\"Unknown\",\"c\":1792605600002},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003}}}",
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002}}",
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"remove\",\"now\":1792605600005,\"pot\":\"wp\",\"id\":\"hiddendev0002-2\"}",
+      "history": "{\"seq\":1792605600005,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600001,\"o\":\"Unknown\",\"c\":1792605600001},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003}}}",
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002}}",
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"remove\",\"now\":1792605600006,\"pot\":\"wp\",\"id\":\"h1\"}",
+      "history": "{\"seq\":1792605600006,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600006,\"o\":\"Unknown\",\"d\":1792605600006,\"c\":1792605600006},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003}}}",
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[{\"type\":\"sync_change\",\"pot\":\"wp\",\"op\":\"remove\",\"id\":\"h1\",\"updatedAt\":\"2026-10-21T18:00:00.006Z\",\"origin\":\"Unknown\",\"ts\":\"2026-10-21T18:00:00.006Z\"}]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005,\"h1\":1792605600006},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002}}",
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"removeMany\",\"now\":1792605600007,\"pot\":\"wq\",\"ids\":[\"hiddendev0002-3\",\"q9\"]}",
+      "history": "{\"seq\":1792605600008,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600006,\"o\":\"Unknown\",\"d\":1792605600006,\"c\":1792605600006},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008}}}",
+      "lists": "{\"wp\":[],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[{\"type\":\"sync_change\",\"pot\":\"wq\",\"op\":\"remove\",\"id\":\"q9\",\"updatedAt\":\"2026-10-21T18:00:00.007Z\",\"origin\":\"Unknown\",\"ts\":\"2026-10-21T18:00:00.007Z\"}]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005,\"h1\":1792605600006},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"edit\",\"now\":1792605600008,\"pot\":\"wp\",\"list\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]}",
+      "history": "{\"seq\":1792605600008,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600006,\"o\":\"Unknown\",\"d\":1792605600006,\"c\":1792605600006},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005,\"h1\":1792605600006},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"show\",\"now\":1792605600009}",
+      "history": "{\"seq\":1792605600008,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600006,\"o\":\"Unknown\",\"d\":1792605600006,\"c\":1792605600006},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005,\"h1\":1792605600006},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"where\",\"now\":1792605600010,\"text\":\"hiddendev0002\"}",
+      "history": "{\"seq\":1792605600011,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": null,
+      "ret": 2,
+      "said": [],
+      "sent": "[{\"type\":\"sync_change\",\"pot\":\"wp\",\"op\":\"upsert\",\"id\":\"h1\",\"item\":{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"at\":1792605600010,\"origin\":\"Unknown\",\"ts\":\"2026-10-21T18:00:00.010Z\"},{\"type\":\"sync_change\",\"pot\":\"wp\",\"op\":\"upsert\",\"id\":\"hiddendev0002-4\",\"item\":{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"at\":1792605600011,\"origin\":\"Unknown\",\"ts\":\"2026-10-21T18:00:00.010Z\"}]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"where\",\"now\":1792605600011,\"text\":\"nirgends\"}",
+      "history": "{\"seq\":1792605600011,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": null,
+      "ret": 0,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": null
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"value\",\"now\":1792609200000,\"pot\":\"wv\",\"value\":{\"a\":1}}",
+      "history": "{\"seq\":1792609200000,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792609200000,\"o\":\"Unknown\",\"c\":1792609200000}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[{\"type\":\"sync_change\",\"pot\":\"wv\",\"op\":\"upsert\",\"id\":\"v\",\"item\":{\"id\":\"v\",\"value\":{\"a\":1},\"updatedAt\":\"2026-10-21T19:00:00.000Z\"},\"updatedAt\":\"2026-10-21T19:00:00.000Z\",\"at\":1792609200000,\"origin\":\"Unknown\",\"ts\":\"2026-10-21T19:00:00.000Z\"}]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": "2026-10-21T19:00:00.000Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":{\"a\":1},\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"value\",\"now\":1792609200001,\"pot\":\"wv\",\"value\":{\"a\":1}}",
+      "history": "{\"seq\":1792609200000,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792609200000,\"o\":\"Unknown\",\"c\":1792609200000}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": "2026-10-21T19:00:00.000Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":{\"a\":1},\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"value\",\"now\":1792609200002,\"pot\":\"wv\",\"value\":{\"a\":2}}",
+      "history": "{\"seq\":1792609200002,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792609200002,\"o\":\"Unknown\",\"c\":1792609200002}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[{\"type\":\"sync_change\",\"pot\":\"wv\",\"op\":\"upsert\",\"id\":\"v\",\"item\":{\"id\":\"v\",\"value\":{\"a\":2},\"updatedAt\":\"2026-10-21T19:00:00.002Z\"},\"updatedAt\":\"2026-10-21T19:00:00.002Z\",\"at\":1792609200002,\"origin\":\"Unknown\",\"ts\":\"2026-10-21T19:00:00.002Z\"}]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": "2026-10-21T19:00:00.002Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":{\"a\":2},\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"refuse\",\"now\":1792609200003,\"keys\":[\"aregoland_sync_at_wv\"]}",
+      "history": "{\"seq\":1792609200002,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792609200002,\"o\":\"Unknown\",\"c\":1792609200002}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": "2026-10-21T19:00:00.002Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":{\"a\":2},\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"value\",\"now\":1792609200004,\"pot\":\"wv\",\"value\":{\"a\":3}}",
+      "history": "{\"seq\":1792609200004,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792609200004,\"o\":\"Unknown\",\"c\":1792609200004}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[{\"type\":\"sync_change\",\"pot\":\"wv\",\"op\":\"upsert\",\"id\":\"v\",\"item\":{\"id\":\"v\",\"value\":{\"a\":3},\"updatedAt\":\"2026-10-21T19:00:00.004Z\"},\"updatedAt\":\"2026-10-21T19:00:00.004Z\",\"at\":1792609200004,\"origin\":\"Unknown\",\"ts\":\"2026-10-21T19:00:00.004Z\"}]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": "2026-10-21T19:00:00.002Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":{\"a\":3},\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"refuse\",\"now\":1792609200005,\"keys\":[]}",
+      "history": "{\"seq\":1792609200004,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792609200004,\"o\":\"Unknown\",\"c\":1792609200004}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": "2026-10-21T19:00:00.004Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":{\"a\":3},\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"value\",\"now\":1792609200006,\"pot\":\"wv\",\"value\":{\"a\":3}}",
+      "history": "{\"seq\":1792609200004,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792609200004,\"o\":\"Unknown\",\"c\":1792609200004}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": "2026-10-21T19:00:00.004Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":{\"a\":3},\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"value\",\"now\":1792609200007,\"pot\":\"wv\",\"value\":null}",
+      "history": "{\"seq\":1792609200007,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792609200007,\"o\":\"Unknown\",\"c\":1792609200007}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": null,
+      "ret": null,
+      "said": [],
+      "sent": "[{\"type\":\"sync_change\",\"pot\":\"wv\",\"op\":\"upsert\",\"id\":\"v\",\"item\":{\"id\":\"v\",\"value\":null,\"updatedAt\":\"2026-10-21T19:00:00.007Z\"},\"updatedAt\":\"2026-10-21T19:00:00.007Z\",\"at\":1792609200007,\"origin\":\"Unknown\",\"ts\":\"2026-10-21T19:00:00.007Z\"}]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": "2026-10-21T19:00:00.007Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"full\",\"now\":1792609200008}",
+      "history": "{\"seq\":1792609200007,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792609200007,\"o\":\"Unknown\",\"c\":1792609200007}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": null,
+      "ret": {
+        "changedAt": {
+          "wv": {
+            "v": 1792609200007
+          }
+        },
+        "full": true,
+        "maxSeq": 1792609200007,
+        "pots": {
+          "wv": [
+            {
+              "id": "v",
+              "updatedAt": "2026-10-21T19:00:00.007Z",
+              "value": null
+            }
+          ]
+        },
+        "tombstones": {},
+        "ts": "2026-10-21T19:00:00.008Z",
+        "type": "sync_state"
+      },
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": "2026-10-21T19:00:00.007Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"state\",\"now\":1792612800000,\"event\":{\"type\":\"sync_state\",\"full\":false,\"maxSeq\":10,\"origin\":\"Tablet\",\"pots\":{\"wv\":[{\"id\":\"v\",\"value\":{\"a\":\"alt\"},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]}}}",
+      "history": "{\"seq\":1792609200007,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792609200007,\"o\":\"Unknown\",\"c\":1792609200007}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": "{\"dev1\":10}",
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": "2026-10-21T19:00:00.007Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [
+        {
+          "pot": "wv",
+          "v": {
+            "a": "neu"
+          }
+        }
+      ],
+      "args": "{\"op\":\"state\",\"now\":1792612800001,\"event\":{\"type\":\"sync_state\",\"full\":false,\"maxSeq\":11,\"origin\":\"Tablet\",\"pots\":{\"wv\":[{\"id\":\"v\",\"value\":{\"a\":\"neu\"},\"updatedAt\":\"2026-10-21T20:00:00.000Z\"}]}}}",
+      "history": "{\"seq\":1792612800001,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800001,\"o\":\"Tablet\",\"c\":1792612800001}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": "{\"dev1\":11}",
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.000Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":{\"a\":\"neu\"},\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"state\",\"now\":1792612800002,\"event\":{\"type\":\"sync_state\",\"full\":false,\"maxSeq\":12,\"origin\":\"Tablet\",\"pots\":{\"wv\":[{\"id\":\"v\",\"value\":{\"a\":\"gleich\"},\"updatedAt\":\"2026-10-21T20:00:00.000Z\"}]}}}",
+      "history": "{\"seq\":1792612800001,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800001,\"o\":\"Tablet\",\"c\":1792612800001}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": "{\"dev1\":12}",
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.000Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":{\"a\":\"neu\"},\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"state\",\"now\":1792612800003,\"event\":{\"type\":\"sync_state\",\"full\":false,\"maxSeq\":13,\"origin\":\"Tablet\",\"pots\":{\"wv\":[{\"id\":\"v\",\"updatedAt\":\"2026-10-21T21:00:00.000Z\"}]}}}",
+      "history": "{\"seq\":1792612800001,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800001,\"o\":\"Tablet\",\"c\":1792612800001}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": "{\"dev1\":13}",
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.000Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":{\"a\":\"neu\"},\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [
+        {
+          "pot": "wv",
+          "v": null
+        }
+      ],
+      "args": "{\"op\":\"state\",\"now\":1792612800004,\"event\":{\"type\":\"sync_state\",\"full\":false,\"maxSeq\":14,\"origin\":\"Tablet\",\"pots\":{\"wv\":[{\"id\":\"v\",\"value\":null,\"updatedAt\":\"2026-10-21T21:00:00.000Z\"}]}}}",
+      "history": "{\"seq\":1792612800004,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800004,\"o\":\"Tablet\",\"c\":1792612800004}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": "{\"dev1\":14}",
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": "2026-10-21T21:00:00.000Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"value\",\"now\":1792612800005,\"pot\":\"wv\",\"value\":{\"a\":\"neu\"}}",
+      "history": "{\"seq\":1792612800005,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800005,\"o\":\"Unknown\",\"c\":1792612800005}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": "{\"dev1\":14}",
+      "ret": null,
+      "said": [],
+      "sent": "[{\"type\":\"sync_change\",\"pot\":\"wv\",\"op\":\"upsert\",\"id\":\"v\",\"item\":{\"id\":\"v\",\"value\":{\"a\":\"neu\"},\"updatedAt\":\"2026-10-21T20:00:00.005Z\"},\"updatedAt\":\"2026-10-21T20:00:00.005Z\",\"at\":1792612800005,\"origin\":\"Unknown\",\"ts\":\"2026-10-21T20:00:00.005Z\"}]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.005Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":{\"a\":\"neu\"},\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"value\",\"now\":1792612800006,\"pot\":\"wv\",\"value\":null}",
+      "history": "{\"seq\":1792612800006,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800006,\"o\":\"Unknown\",\"c\":1792612800006}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": "{\"dev1\":14}",
+      "ret": null,
+      "said": [],
+      "sent": "[{\"type\":\"sync_change\",\"pot\":\"wv\",\"op\":\"upsert\",\"id\":\"v\",\"item\":{\"id\":\"v\",\"value\":null,\"updatedAt\":\"2026-10-21T20:00:00.006Z\"},\"updatedAt\":\"2026-10-21T20:00:00.006Z\",\"at\":1792612800006,\"origin\":\"Unknown\",\"ts\":\"2026-10-21T20:00:00.006Z\"}]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": null,
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.006Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":null,\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"state\",\"now\":1792616400000,\"event\":{\"type\":\"sync_state\",\"full\":false,\"maxSeq\":20,\"origin\":\"Tablet\",\"pots\":{\"wo\":[{\"id\":\"v\",\"value\":{\"k\":\"b\",\"createdAt\":\"2026-10-21T10:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]}}}",
+      "history": "{\"seq\":1792616400000,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800006,\"o\":\"Unknown\",\"c\":1792612800006},\"wo\\u0000v\":{\"s\":1792616400000,\"o\":\"Tablet\",\"c\":1792616400000}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": "{\"dev1\":20}",
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": "2026-10-21T12:00:00.000Z",
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.006Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":{\"k\":\"b\",\"createdAt\":\"2026-10-21T10:00:00.000Z\"},\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"state\",\"now\":1792616400001,\"event\":{\"type\":\"sync_state\",\"full\":false,\"maxSeq\":21,\"origin\":\"Tablet\",\"pots\":{\"wo\":[{\"id\":\"v\",\"value\":{\"k\":\"c\",\"createdAt\":\"2026-10-21T11:00:00.000Z\"},\"updatedAt\":\"2026-10-21T21:00:00.000Z\"}]}}}",
+      "history": "{\"seq\":1792616400000,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800006,\"o\":\"Unknown\",\"c\":1792612800006},\"wo\\u0000v\":{\"s\":1792616400000,\"o\":\"Tablet\",\"c\":1792616400000}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": "{\"dev1\":21}",
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": "2026-10-21T12:00:00.000Z",
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.006Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":{\"k\":\"b\",\"createdAt\":\"2026-10-21T10:00:00.000Z\"},\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"state\",\"now\":1792616400002,\"event\":{\"type\":\"sync_state\",\"full\":false,\"maxSeq\":22,\"origin\":\"Tablet\",\"pots\":{\"wo\":[{\"id\":\"v\",\"value\":{\"k\":\"d\",\"createdAt\":\"2026-10-21T09:00:00.000Z\"},\"updatedAt\":\"2026-10-21T07:00:00.000Z\"}]}}}",
+      "history": "{\"seq\":1792616400002,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800006,\"o\":\"Unknown\",\"c\":1792612800006},\"wo\\u0000v\":{\"s\":1792616400002,\"o\":\"Tablet\",\"c\":1792616400002}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": "{\"dev1\":22}",
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": "2026-10-21T12:00:00.000Z",
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.006Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":{\"k\":\"d\",\"createdAt\":\"2026-10-21T09:00:00.000Z\"},\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"state\",\"now\":1792616400003,\"event\":{\"type\":\"sync_state\",\"full\":false,\"maxSeq\":23,\"origin\":\"Tablet\",\"pots\":{\"wo\":[{\"id\":\"v\",\"value\":{\"k\":\"e\"},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]}}}",
+      "history": "{\"seq\":1792616400003,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800006,\"o\":\"Unknown\",\"c\":1792612800006},\"wo\\u0000v\":{\"s\":1792616400003,\"o\":\"Tablet\",\"c\":1792616400003}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": "{\"dev1\":23}",
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": "2026-10-21T12:00:00.000Z",
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.006Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":{\"k\":\"e\"},\"wd\":null,\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"set\",\"now\":1792620000000,\"pot\":\"wd\",\"value\":{\"mine\":1}}",
+      "history": "{\"seq\":1792616400003,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800006,\"o\":\"Unknown\",\"c\":1792612800006},\"wo\\u0000v\":{\"s\":1792616400003,\"o\":\"Tablet\",\"c\":1792616400003}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": "{\"dev1\":23}",
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": "2026-10-21T12:00:00.000Z",
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.006Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":{\"k\":\"e\"},\"wd\":{\"mine\":1},\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"refuse\",\"now\":1792620000001,\"keys\":[\"aregoland_sync_at_wd\",\"aregoland_sync_at_wdx\",\"aregoland_sync_history_v1\"]}",
+      "history": "{\"seq\":1792616400003,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800006,\"o\":\"Unknown\",\"c\":1792612800006},\"wo\\u0000v\":{\"s\":1792616400003,\"o\":\"Tablet\",\"c\":1792616400003}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": "{\"dev1\":23}",
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": "2026-10-21T12:00:00.000Z",
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.006Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":{\"k\":\"e\"},\"wd\":{\"mine\":1},\"wdx\":null,\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"value\",\"now\":1792620000003,\"pot\":\"wdx\",\"value\":{\"x\":1}}",
+      "history": "{\"seq\":1792616400003,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800006,\"o\":\"Unknown\",\"c\":1792612800006},\"wo\\u0000v\":{\"s\":1792616400003,\"o\":\"Tablet\",\"c\":1792616400003}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": "{\"dev1\":23}",
+      "ret": null,
+      "said": [],
+      "sent": "[{\"type\":\"sync_change\",\"pot\":\"wdx\",\"op\":\"upsert\",\"id\":\"v\",\"item\":{\"id\":\"v\",\"value\":{\"x\":1},\"updatedAt\":\"2026-10-21T22:00:00.003Z\"},\"updatedAt\":\"2026-10-21T22:00:00.003Z\",\"at\":1792620000003,\"origin\":\"Unknown\",\"ts\":\"2026-10-21T22:00:00.003Z\"}]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": "2026-10-21T12:00:00.000Z",
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.006Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":{\"k\":\"e\"},\"wd\":{\"mine\":1},\"wdx\":{\"x\":1},\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"state\",\"now\":1792620000004,\"event\":{\"type\":\"sync_state\",\"full\":false,\"maxSeq\":30,\"origin\":\"Tablet\",\"pots\":{\"wd\":[{\"id\":\"v\",\"value\":{\"theirs\":1},\"updatedAt\":\"2026-10-21T22:00:00.000Z\"}]}}}",
+      "history": "{\"seq\":1792616400003,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800006,\"o\":\"Unknown\",\"c\":1792612800006},\"wo\\u0000v\":{\"s\":1792616400003,\"o\":\"Tablet\",\"c\":1792616400003}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": "{\"dev1\":23}",
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": null,
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": "2026-10-21T12:00:00.000Z",
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.006Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":{\"k\":\"e\"},\"wd\":{\"mine\":1},\"wdx\":{\"x\":1},\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"refuse\",\"now\":1792620000005,\"keys\":[]}",
+      "history": "{\"seq\":1792620000003,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800006,\"o\":\"Unknown\",\"c\":1792612800006},\"wo\\u0000v\":{\"s\":1792616400003,\"o\":\"Tablet\",\"c\":1792616400003},\"wdx\\u0000v\":{\"s\":1792620000003,\"o\":\"Unknown\",\"c\":1792620000003}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": "{\"dev1\":23}",
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": null,
+        "aregoland_sync_at_wdx": "2026-10-21T22:00:00.003Z",
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": "2026-10-21T12:00:00.000Z",
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.006Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":{\"k\":\"e\"},\"wd\":{\"mine\":1},\"wdx\":{\"x\":1},\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"state\",\"now\":1792620000007,\"event\":{\"type\":\"sync_state\",\"full\":false,\"maxSeq\":32,\"origin\":\"Tablet\",\"pots\":{\"wd\":[{\"id\":\"v\",\"value\":{\"theirs\":3},\"updatedAt\":\"2026-10-21T22:00:00.001Z\"}]}}}",
+      "history": "{\"seq\":1792620000007,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800006,\"o\":\"Unknown\",\"c\":1792612800006},\"wo\\u0000v\":{\"s\":1792616400003,\"o\":\"Tablet\",\"c\":1792616400003},\"wdx\\u0000v\":{\"s\":1792620000003,\"o\":\"Unknown\",\"c\":1792620000003},\"wd\\u0000v\":{\"s\":1792620000007,\"o\":\"Tablet\",\"c\":1792620000007}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": "{\"dev1\":32}",
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": "2026-10-21T22:00:00.001Z",
+        "aregoland_sync_at_wdx": "2026-10-21T22:00:00.003Z",
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": "2026-10-21T12:00:00.000Z",
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.006Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":{\"k\":\"e\"},\"wd\":{\"theirs\":3},\"wdx\":{\"x\":1},\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"state\",\"now\":1792620000004,\"event\":{\"type\":\"sync_state\",\"full\":false,\"maxSeq\":31,\"origin\":\"Tablet\",\"pots\":{\"wd\":[{\"id\":\"v\",\"value\":{\"theirs\":2},\"updatedAt\":\"2026-10-21T22:00:00.000Z\"}]}}}",
+      "history": "{\"seq\":1792620000007,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800006,\"o\":\"Unknown\",\"c\":1792612800006},\"wo\\u0000v\":{\"s\":1792616400003,\"o\":\"Tablet\",\"c\":1792616400003},\"wdx\\u0000v\":{\"s\":1792620000003,\"o\":\"Unknown\",\"c\":1792620000003},\"wd\\u0000v\":{\"s\":1792620000007,\"o\":\"Tablet\",\"c\":1792620000007}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": "{\"dev1\":32}",
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": null,
+        "aregoland_sync_at_wd": "2026-10-21T22:00:00.001Z",
+        "aregoland_sync_at_wdx": "2026-10-21T22:00:00.003Z",
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": "2026-10-21T12:00:00.000Z",
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.006Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":{\"k\":\"e\"},\"wd\":{\"theirs\":3},\"wdx\":{\"x\":1},\"wn\":null,\"wk\":null,\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"value\",\"now\":1792623600000,\"pot\":\"wk\",\"value\":{\"c\":1}}",
+      "history": "{\"seq\":1792623600000,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800006,\"o\":\"Unknown\",\"c\":1792612800006},\"wo\\u0000v\":{\"s\":1792616400003,\"o\":\"Tablet\",\"c\":1792616400003},\"wdx\\u0000v\":{\"s\":1792620000003,\"o\":\"Unknown\",\"c\":1792620000003},\"wd\\u0000v\":{\"s\":1792620000007,\"o\":\"Tablet\",\"c\":1792620000007},\"wk\\u0000v\":{\"s\":1792623600000,\"o\":\"Unknown\",\"c\":1792623600000}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": "{\"dev1\":32}",
+      "ret": null,
+      "said": [],
+      "sent": "[{\"type\":\"sync_change\",\"pot\":\"wk\",\"op\":\"upsert\",\"id\":\"v\",\"item\":{\"id\":\"v\",\"value\":{\"c\":1},\"updatedAt\":\"2026-10-21T23:00:00.000Z\"},\"updatedAt\":\"2026-10-21T23:00:00.000Z\",\"at\":1792623600000,\"origin\":\"Unknown\",\"ts\":\"2026-10-21T23:00:00.000Z\"}]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": "2026-10-21T23:00:00.000Z",
+        "aregoland_sync_at_wd": "2026-10-21T22:00:00.001Z",
+        "aregoland_sync_at_wdx": "2026-10-21T22:00:00.003Z",
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": "2026-10-21T12:00:00.000Z",
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.006Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":{\"k\":\"e\"},\"wd\":{\"theirs\":3},\"wdx\":{\"x\":1},\"wn\":null,\"wk\":{\"c\":1},\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"state\",\"now\":1792623600001,\"event\":{\"type\":\"sync_state\",\"full\":false,\"maxSeq\":40,\"origin\":\"Tablet\",\"pots\":{\"wk\":[{\"id\":\"v\",\"value\":{\"c\":2,\"refuse\":true},\"updatedAt\":\"2026-10-22T00:00:00.000Z\"}]}}}",
+      "history": "{\"seq\":1792623600000,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800006,\"o\":\"Unknown\",\"c\":1792612800006},\"wo\\u0000v\":{\"s\":1792616400003,\"o\":\"Tablet\",\"c\":1792616400003},\"wdx\\u0000v\":{\"s\":1792620000003,\"o\":\"Unknown\",\"c\":1792620000003},\"wd\\u0000v\":{\"s\":1792620000007,\"o\":\"Tablet\",\"c\":1792620000007},\"wk\\u0000v\":{\"s\":1792623600000,\"o\":\"Unknown\",\"c\":1792623600000}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": "{\"dev1\":32}",
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": "2026-10-21T23:00:00.000Z",
+        "aregoland_sync_at_wd": "2026-10-21T22:00:00.001Z",
+        "aregoland_sync_at_wdx": "2026-10-21T22:00:00.003Z",
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": "2026-10-21T12:00:00.000Z",
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.006Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":{\"k\":\"e\"},\"wd\":{\"theirs\":3},\"wdx\":{\"x\":1},\"wn\":null,\"wk\":{\"c\":1},\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"value\",\"now\":1792623600002,\"pot\":\"wk\",\"value\":{\"c\":1}}",
+      "history": "{\"seq\":1792623600000,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800006,\"o\":\"Unknown\",\"c\":1792612800006},\"wo\\u0000v\":{\"s\":1792616400003,\"o\":\"Tablet\",\"c\":1792616400003},\"wdx\\u0000v\":{\"s\":1792620000003,\"o\":\"Unknown\",\"c\":1792620000003},\"wd\\u0000v\":{\"s\":1792620000007,\"o\":\"Tablet\",\"c\":1792620000007},\"wk\\u0000v\":{\"s\":1792623600000,\"o\":\"Unknown\",\"c\":1792623600000}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": "{\"dev1\":32}",
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": "2026-10-21T23:00:00.000Z",
+        "aregoland_sync_at_wd": "2026-10-21T22:00:00.001Z",
+        "aregoland_sync_at_wdx": "2026-10-21T22:00:00.003Z",
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": "2026-10-21T12:00:00.000Z",
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.006Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":{\"k\":\"e\"},\"wd\":{\"theirs\":3},\"wdx\":{\"x\":1},\"wn\":null,\"wk\":{\"c\":1},\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"state\",\"now\":1792623600003,\"event\":{\"type\":\"sync_state\",\"full\":false,\"maxSeq\":41,\"origin\":\"Tablet\",\"pots\":{\"wk\":[{\"id\":\"v\",\"value\":{\"c\":3,\"merge\":true},\"updatedAt\":\"2026-10-21T23:00:00.002Z\"}]}}}",
+      "history": "{\"seq\":1792623600004,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800006,\"o\":\"Unknown\",\"c\":1792612800006},\"wo\\u0000v\":{\"s\":1792616400003,\"o\":\"Tablet\",\"c\":1792616400003},\"wdx\\u0000v\":{\"s\":1792620000003,\"o\":\"Unknown\",\"c\":1792620000003},\"wd\\u0000v\":{\"s\":1792620000007,\"o\":\"Tablet\",\"c\":1792620000007},\"wk\\u0000v\":{\"s\":1792623600004,\"o\":\"Tablet\",\"c\":1792623600004}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": "{\"dev1\":41}",
+      "ret": null,
+      "said": [],
+      "sent": "[{\"type\":\"sync_change\",\"pot\":\"wk\",\"op\":\"upsert\",\"id\":\"v\",\"item\":{\"id\":\"v\",\"value\":{\"c\":3,\"merge\":true,\"merged\":true},\"updatedAt\":\"2026-10-21T23:00:00.003Z\"},\"updatedAt\":\"2026-10-21T23:00:00.003Z\",\"at\":1792623600003,\"origin\":\"Unknown\",\"ts\":\"2026-10-21T23:00:00.003Z\"}]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": "2026-10-21T23:00:00.003Z",
+        "aregoland_sync_at_wd": "2026-10-21T22:00:00.001Z",
+        "aregoland_sync_at_wdx": "2026-10-21T22:00:00.003Z",
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": "2026-10-21T12:00:00.000Z",
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.006Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":{\"k\":\"e\"},\"wd\":{\"theirs\":3},\"wdx\":{\"x\":1},\"wn\":null,\"wk\":{\"c\":3,\"merge\":true,\"merged\":true},\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"state\",\"now\":1792623600004,\"event\":{\"type\":\"sync_state\",\"full\":false,\"maxSeq\":42,\"origin\":\"Tablet\",\"pots\":{\"wk\":[{\"id\":\"v\",\"value\":{\"c\":4},\"updatedAt\":\"\"}]}}}",
+      "history": "{\"seq\":1792623600004,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800006,\"o\":\"Unknown\",\"c\":1792612800006},\"wo\\u0000v\":{\"s\":1792616400003,\"o\":\"Tablet\",\"c\":1792616400003},\"wdx\\u0000v\":{\"s\":1792620000003,\"o\":\"Unknown\",\"c\":1792620000003},\"wd\\u0000v\":{\"s\":1792620000007,\"o\":\"Tablet\",\"c\":1792620000007},\"wk\\u0000v\":{\"s\":1792623600004,\"o\":\"Tablet\",\"c\":1792623600004}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": "{\"dev1\":42}",
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": "2026-10-21T23:00:00.003Z",
+        "aregoland_sync_at_wd": "2026-10-21T22:00:00.001Z",
+        "aregoland_sync_at_wdx": "2026-10-21T22:00:00.003Z",
+        "aregoland_sync_at_wn": null,
+        "aregoland_sync_at_wo": "2026-10-21T12:00:00.000Z",
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.006Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":{\"k\":\"e\"},\"wd\":{\"theirs\":3},\"wdx\":{\"x\":1},\"wn\":null,\"wk\":{\"c\":3,\"merge\":true,\"merged\":true},\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"state\",\"now\":1792623600005,\"event\":{\"type\":\"sync_state\",\"full\":false,\"maxSeq\":43,\"origin\":\"Tablet\",\"pots\":{\"wn\":[{\"id\":\"v\",\"value\":{\"n\":1},\"updatedAt\":\"\"}]}}}",
+      "history": "{\"seq\":1792623600005,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800006,\"o\":\"Unknown\",\"c\":1792612800006},\"wo\\u0000v\":{\"s\":1792616400003,\"o\":\"Tablet\",\"c\":1792616400003},\"wdx\\u0000v\":{\"s\":1792620000003,\"o\":\"Unknown\",\"c\":1792620000003},\"wd\\u0000v\":{\"s\":1792620000007,\"o\":\"Tablet\",\"c\":1792620000007},\"wk\\u0000v\":{\"s\":1792623600004,\"o\":\"Tablet\",\"c\":1792623600004},\"wn\\u0000v\":{\"s\":1792623600005,\"o\":\"Tablet\",\"c\":1792623600005}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": "{\"dev1\":43}",
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": "2026-10-21T23:00:00.003Z",
+        "aregoland_sync_at_wd": "2026-10-21T22:00:00.001Z",
+        "aregoland_sync_at_wdx": "2026-10-21T22:00:00.003Z",
+        "aregoland_sync_at_wn": "2026-10-21T23:00:00.005Z",
+        "aregoland_sync_at_wo": "2026-10-21T12:00:00.000Z",
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.006Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":{\"k\":\"e\"},\"wd\":{\"theirs\":3},\"wdx\":{\"x\":1},\"wn\":{\"n\":1},\"wk\":{\"c\":3,\"merge\":true,\"merged\":true},\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"state\",\"now\":1792623600006,\"event\":{\"type\":\"sync_state\",\"full\":false,\"maxSeq\":44,\"origin\":\"Tablet\",\"pots\":{\"wn\":[{\"id\":\"v\",\"value\":{\"n\":2},\"updatedAt\":\"kein Datum\"}]}}}",
+      "history": "{\"seq\":1792623600005,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800006,\"o\":\"Unknown\",\"c\":1792612800006},\"wo\\u0000v\":{\"s\":1792616400003,\"o\":\"Tablet\",\"c\":1792616400003},\"wdx\\u0000v\":{\"s\":1792620000003,\"o\":\"Unknown\",\"c\":1792620000003},\"wd\\u0000v\":{\"s\":1792620000007,\"o\":\"Tablet\",\"c\":1792620000007},\"wk\\u0000v\":{\"s\":1792623600004,\"o\":\"Tablet\",\"c\":1792623600004},\"wn\\u0000v\":{\"s\":1792623600005,\"o\":\"Tablet\",\"c\":1792623600005}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": "{\"dev1\":44}",
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": "2026-10-21T23:00:00.003Z",
+        "aregoland_sync_at_wd": "2026-10-21T22:00:00.001Z",
+        "aregoland_sync_at_wdx": "2026-10-21T22:00:00.003Z",
+        "aregoland_sync_at_wn": "2026-10-21T23:00:00.005Z",
+        "aregoland_sync_at_wo": "2026-10-21T12:00:00.000Z",
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.006Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":{\"k\":\"e\"},\"wd\":{\"theirs\":3},\"wdx\":{\"x\":1},\"wn\":{\"n\":1},\"wk\":{\"c\":3,\"merge\":true,\"merged\":true},\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"full\",\"now\":1792623600005}",
+      "history": "{\"seq\":1792623600005,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800006,\"o\":\"Unknown\",\"c\":1792612800006},\"wo\\u0000v\":{\"s\":1792616400003,\"o\":\"Tablet\",\"c\":1792616400003},\"wdx\\u0000v\":{\"s\":1792620000003,\"o\":\"Unknown\",\"c\":1792620000003},\"wd\\u0000v\":{\"s\":1792620000007,\"o\":\"Tablet\",\"c\":1792620000007},\"wk\\u0000v\":{\"s\":1792623600004,\"o\":\"Tablet\",\"c\":1792623600004},\"wn\\u0000v\":{\"s\":1792623600005,\"o\":\"Tablet\",\"c\":1792623600005}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": "{\"dev1\":44}",
+      "ret": {
+        "changedAt": {
+          "wd": {
+            "v": 1792620000007
+          },
+          "wdx": {
+            "v": 1792620000003
+          },
+          "wk": {
+            "v": 1792623600004
+          },
+          "wn": {
+            "v": 1792623600005
+          },
+          "wo": {
+            "v": 1792616400003
+          },
+          "wv": {
+            "v": 1792612800006
+          }
+        },
+        "full": true,
+        "maxSeq": 1792623600005,
+        "pots": {
+          "wd": [
+            {
+              "id": "v",
+              "updatedAt": "2026-10-21T22:00:00.001Z",
+              "value": {
+                "theirs": 3
+              }
+            }
+          ],
+          "wdx": [
+            {
+              "id": "v",
+              "updatedAt": "2026-10-21T22:00:00.003Z",
+              "value": {
+                "x": 1
+              }
+            }
+          ],
+          "wk": [
+            {
+              "id": "v",
+              "updatedAt": "2026-10-21T23:00:00.003Z",
+              "value": {
+                "c": 3,
+                "merge": true,
+                "merged": true
+              }
+            }
+          ],
+          "wn": [
+            {
+              "id": "v",
+              "updatedAt": "2026-10-21T23:00:00.005Z",
+              "value": {
+                "n": 1
+              }
+            }
+          ],
+          "wo": [
+            {
+              "id": "v",
+              "updatedAt": "2026-10-21T12:00:00.000Z",
+              "value": {
+                "k": "e"
+              }
+            }
+          ],
+          "wv": [
+            {
+              "id": "v",
+              "updatedAt": "2026-10-21T20:00:00.006Z",
+              "value": null
+            }
+          ]
+        },
+        "tombstones": {},
+        "ts": "2026-10-21T23:00:00.005Z",
+        "type": "sync_state"
+      },
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": "2026-10-21T23:00:00.003Z",
+        "aregoland_sync_at_wd": "2026-10-21T22:00:00.001Z",
+        "aregoland_sync_at_wdx": "2026-10-21T22:00:00.003Z",
+        "aregoland_sync_at_wn": "2026-10-21T23:00:00.005Z",
+        "aregoland_sync_at_wo": "2026-10-21T12:00:00.000Z",
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.006Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":{\"k\":\"e\"},\"wd\":{\"theirs\":3},\"wdx\":{\"x\":1},\"wn\":{\"n\":1},\"wk\":{\"c\":3,\"merge\":true,\"merged\":true},\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"snapshot\",\"now\":1792627200000}",
+      "history": "{\"seq\":1792623600005,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800006,\"o\":\"Unknown\",\"c\":1792612800006},\"wo\\u0000v\":{\"s\":1792616400003,\"o\":\"Tablet\",\"c\":1792616400003},\"wdx\\u0000v\":{\"s\":1792620000003,\"o\":\"Unknown\",\"c\":1792620000003},\"wd\\u0000v\":{\"s\":1792620000007,\"o\":\"Tablet\",\"c\":1792620000007},\"wk\\u0000v\":{\"s\":1792623600004,\"o\":\"Tablet\",\"c\":1792623600004},\"wn\\u0000v\":{\"s\":1792623600005,\"o\":\"Tablet\",\"c\":1792623600005}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": "{\"dev1\":44}",
+      "ret": [
+        [
+          "wv",
+          [
+            [
+              "v",
+              "null"
+            ]
+          ]
+        ],
+        [
+          "wo",
+          [
+            [
+              "v",
+              "{\"k\":\"e\"}"
+            ]
+          ]
+        ],
+        [
+          "wd",
+          [
+            [
+              "v",
+              "{\"theirs\":3}"
+            ]
+          ]
+        ],
+        [
+          "wdx",
+          [
+            [
+              "v",
+              "{\"x\":1}"
+            ]
+          ]
+        ],
+        [
+          "wn",
+          [
+            [
+              "v",
+              "{\"n\":1}"
+            ]
+          ]
+        ],
+        [
+          "wk",
+          [
+            [
+              "v",
+              "{\"c\":3,\"merge\":true,\"merged\":true}"
+            ]
+          ]
+        ],
+        [
+          "wp",
+          [
+            [
+              "h1",
+              "{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}"
+            ],
+            [
+              "hiddendev0002-4",
+              "{\"id\":\"hiddendev0002-4\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}"
+            ],
+            [
+              "plain",
+              "{\"id\":\"plain\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}"
+            ]
+          ]
+        ],
+        [
+          "wq",
+          []
+        ]
+      ],
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": "2026-10-21T23:00:00.003Z",
+        "aregoland_sync_at_wd": "2026-10-21T22:00:00.001Z",
+        "aregoland_sync_at_wdx": "2026-10-21T22:00:00.003Z",
+        "aregoland_sync_at_wn": "2026-10-21T23:00:00.005Z",
+        "aregoland_sync_at_wo": "2026-10-21T12:00:00.000Z",
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.006Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":{\"k\":\"e\"},\"wd\":{\"theirs\":3},\"wdx\":{\"x\":1},\"wn\":{\"n\":1},\"wk\":{\"c\":3,\"merge\":true,\"merged\":true},\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"edit\",\"now\":1792627200001,\"pot\":\"wp\",\"list\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-22T00:00:00.000Z\",\"changed\":true},{\"id\":\"neu1\",\"updatedAt\":\"2026-10-22T00:00:00.000Z\"},{\"id\":\"a\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]}",
+      "history": "{\"seq\":1792623600005,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800006,\"o\":\"Unknown\",\"c\":1792612800006},\"wo\\u0000v\":{\"s\":1792616400003,\"o\":\"Tablet\",\"c\":1792616400003},\"wdx\\u0000v\":{\"s\":1792620000003,\"o\":\"Unknown\",\"c\":1792620000003},\"wd\\u0000v\":{\"s\":1792620000007,\"o\":\"Tablet\",\"c\":1792620000007},\"wk\\u0000v\":{\"s\":1792623600004,\"o\":\"Tablet\",\"c\":1792623600004},\"wn\\u0000v\":{\"s\":1792623600005,\"o\":\"Tablet\",\"c\":1792623600005}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-22T00:00:00.000Z\",\"changed\":true},{\"id\":\"neu1\",\"updatedAt\":\"2026-10-22T00:00:00.000Z\"},{\"id\":\"a\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[]}",
+      "peers": "{\"dev1\":44}",
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": "2026-10-21T23:00:00.003Z",
+        "aregoland_sync_at_wd": "2026-10-21T22:00:00.001Z",
+        "aregoland_sync_at_wdx": "2026-10-21T22:00:00.003Z",
+        "aregoland_sync_at_wn": "2026-10-21T23:00:00.005Z",
+        "aregoland_sync_at_wo": "2026-10-21T12:00:00.000Z",
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.006Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":{\"k\":\"e\"},\"wd\":{\"theirs\":3},\"wdx\":{\"x\":1},\"wn\":{\"n\":1},\"wk\":{\"c\":3,\"merge\":true,\"merged\":true},\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"edit\",\"now\":1792627200002,\"pot\":\"wq\",\"list\":[{\"id\":\"m2\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"m3\",\"updatedAt\":\"2026-10-22T08:00:00.000Z\"}]}",
+      "history": "{\"seq\":1792623600005,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800006,\"o\":\"Unknown\",\"c\":1792612800006},\"wo\\u0000v\":{\"s\":1792616400003,\"o\":\"Tablet\",\"c\":1792616400003},\"wdx\\u0000v\":{\"s\":1792620000003,\"o\":\"Unknown\",\"c\":1792620000003},\"wd\\u0000v\":{\"s\":1792620000007,\"o\":\"Tablet\",\"c\":1792620000007},\"wk\\u0000v\":{\"s\":1792623600004,\"o\":\"Tablet\",\"c\":1792623600004},\"wn\\u0000v\":{\"s\":1792623600005,\"o\":\"Tablet\",\"c\":1792623600005}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-22T00:00:00.000Z\",\"changed\":true},{\"id\":\"neu1\",\"updatedAt\":\"2026-10-22T00:00:00.000Z\"},{\"id\":\"a\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[{\"id\":\"m2\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"m3\",\"updatedAt\":\"2026-10-22T08:00:00.000Z\"}]}",
+      "peers": "{\"dev1\":44}",
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": "2026-10-21T23:00:00.003Z",
+        "aregoland_sync_at_wd": "2026-10-21T22:00:00.001Z",
+        "aregoland_sync_at_wdx": "2026-10-21T22:00:00.003Z",
+        "aregoland_sync_at_wn": "2026-10-21T23:00:00.005Z",
+        "aregoland_sync_at_wo": "2026-10-21T12:00:00.000Z",
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.006Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":{\"k\":\"e\"},\"wd\":{\"theirs\":3},\"wdx\":{\"x\":1},\"wn\":{\"n\":1},\"wk\":{\"c\":3,\"merge\":true,\"merged\":true},\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"set\",\"now\":1792627200003,\"pot\":\"wd\",\"value\":{\"mine\":2}}",
+      "history": "{\"seq\":1792623600005,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792594800000,\"o\":\"Unknown\",\"c\":1792594800000},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792602000003,\"o\":\"Unknown\",\"d\":1792602000002,\"c\":1792602000003},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800006,\"o\":\"Unknown\",\"c\":1792612800006},\"wo\\u0000v\":{\"s\":1792616400003,\"o\":\"Tablet\",\"c\":1792616400003},\"wdx\\u0000v\":{\"s\":1792620000003,\"o\":\"Unknown\",\"c\":1792620000003},\"wd\\u0000v\":{\"s\":1792620000007,\"o\":\"Tablet\",\"c\":1792620000007},\"wk\\u0000v\":{\"s\":1792623600004,\"o\":\"Tablet\",\"c\":1792623600004},\"wn\\u0000v\":{\"s\":1792623600005,\"o\":\"Tablet\",\"c\":1792623600005}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-22T00:00:00.000Z\",\"changed\":true},{\"id\":\"neu1\",\"updatedAt\":\"2026-10-22T00:00:00.000Z\"},{\"id\":\"a\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[{\"id\":\"m2\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"m3\",\"updatedAt\":\"2026-10-22T08:00:00.000Z\"}]}",
+      "peers": "{\"dev1\":44}",
+      "ret": null,
+      "said": [],
+      "sent": "[]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": "2026-10-21T23:00:00.003Z",
+        "aregoland_sync_at_wd": "2026-10-21T22:00:00.001Z",
+        "aregoland_sync_at_wdx": "2026-10-21T22:00:00.003Z",
+        "aregoland_sync_at_wn": "2026-10-21T23:00:00.005Z",
+        "aregoland_sync_at_wo": "2026-10-21T12:00:00.000Z",
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.006Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"m3\":1792602000002,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":{\"k\":\"e\"},\"wd\":{\"mine\":2},\"wdx\":{\"x\":1},\"wn\":{\"n\":1},\"wk\":{\"c\":3,\"merge\":true,\"merged\":true},\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"announce\",\"now\":1792627200004}",
+      "history": "{\"seq\":1792627200008,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792627200007,\"o\":\"Unknown\",\"c\":1792627200007},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792627200008,\"o\":\"Unknown\",\"c\":1792627200008},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800006,\"o\":\"Unknown\",\"c\":1792612800006},\"wo\\u0000v\":{\"s\":1792616400003,\"o\":\"Tablet\",\"c\":1792616400003},\"wdx\\u0000v\":{\"s\":1792620000003,\"o\":\"Unknown\",\"c\":1792620000003},\"wd\\u0000v\":{\"s\":1792627200004,\"o\":\"Unknown\",\"c\":1792627200004},\"wk\\u0000v\":{\"s\":1792623600004,\"o\":\"Tablet\",\"c\":1792623600004},\"wn\\u0000v\":{\"s\":1792623600005,\"o\":\"Tablet\",\"c\":1792623600005},\"wp\\u0000plain\":{\"s\":1792627200005,\"o\":\"Unknown\",\"c\":1792627200005},\"wp\\u0000neu1\":{\"s\":1792627200006,\"o\":\"Unknown\",\"c\":1792627200006}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-22T00:00:00.000Z\",\"changed\":true},{\"id\":\"neu1\",\"updatedAt\":\"2026-10-22T00:00:00.000Z\"},{\"id\":\"a\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[{\"id\":\"m3\",\"updatedAt\":\"2026-10-22T08:00:00.000Z\"}]}",
+      "peers": "{\"dev1\":44}",
+      "ret": {
+        "announced": 5,
+        "keptDeleted": 1
+      },
+      "said": [],
+      "sent": "[{\"type\":\"sync_change\",\"pot\":\"wd\",\"op\":\"upsert\",\"id\":\"v\",\"item\":{\"id\":\"v\",\"value\":{\"mine\":2},\"updatedAt\":\"2026-10-22T00:00:00.004Z\"},\"updatedAt\":\"2026-10-22T00:00:00.004Z\",\"at\":1792627200004,\"origin\":\"Unknown\",\"ts\":\"2026-10-22T00:00:00.004Z\"},{\"type\":\"sync_change\",\"pot\":\"wp\",\"op\":\"upsert\",\"id\":\"plain\",\"item\":{\"id\":\"plain\",\"updatedAt\":\"2026-10-22T00:00:00.000Z\",\"changed\":true},\"updatedAt\":\"2026-10-22T00:00:00.000Z\",\"at\":1792627200005,\"origin\":\"Unknown\",\"ts\":\"2026-10-22T00:00:00.004Z\"},{\"type\":\"sync_change\",\"pot\":\"wp\",\"op\":\"upsert\",\"id\":\"neu1\",\"item\":{\"id\":\"neu1\",\"updatedAt\":\"2026-10-22T00:00:00.000Z\"},\"updatedAt\":\"2026-10-22T00:00:00.000Z\",\"at\":1792627200006,\"origin\":\"Unknown\",\"ts\":\"2026-10-22T00:00:00.004Z\"},{\"type\":\"sync_change\",\"pot\":\"wp\",\"op\":\"upsert\",\"id\":\"a\",\"item\":{\"id\":\"a\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"at\":1792627200007,\"origin\":\"Unknown\",\"ts\":\"2026-10-22T00:00:00.004Z\"},{\"type\":\"sync_change\",\"pot\":\"wq\",\"op\":\"upsert\",\"id\":\"m3\",\"item\":{\"id\":\"m3\",\"updatedAt\":\"2026-10-22T08:00:00.000Z\"},\"updatedAt\":\"2026-10-22T08:00:00.000Z\",\"at\":1792627200008,\"origin\":\"Unknown\",\"ts\":\"2026-10-22T00:00:00.004Z\"}]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": "2026-10-21T23:00:00.003Z",
+        "aregoland_sync_at_wd": "2026-10-22T00:00:00.004Z",
+        "aregoland_sync_at_wdx": "2026-10-21T22:00:00.003Z",
+        "aregoland_sync_at_wn": "2026-10-21T23:00:00.005Z",
+        "aregoland_sync_at_wo": "2026-10-21T12:00:00.000Z",
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.006Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":{\"k\":\"e\"},\"wd\":{\"mine\":2},\"wdx\":{\"x\":1},\"wn\":{\"n\":1},\"wk\":{\"c\":3,\"merge\":true,\"merged\":true},\"nopev\":1}"
+    },
+    {
+      "applied": [],
+      "args": "{\"op\":\"announce\",\"now\":1792627200005}",
+      "history": "{\"seq\":1792627200012,\"start\":1792587600000,\"base\":1792587600000,\"entries\":{\"wp\\u0000a\":{\"s\":1792627200011,\"o\":\"Unknown\",\"c\":1792627200011},\"wp\\u0000b\":{\"s\":1792587600002,\"o\":\"Unknown\",\"c\":1792587600002},\"wp\\u00007\":{\"s\":1792587600003,\"o\":\"Unknown\",\"c\":1792587600003},\"wq\\u0000q1\":{\"s\":1792587600004,\"o\":\"Unknown\",\"c\":1792587600004},\"wp\\u0000gone\":{\"s\":1792591200002,\"o\":\"Unknown\",\"d\":1792591200002,\"c\":1792591200002},\"wq\\u0000m1\":{\"s\":1792602000002,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000002},\"wq\\u0000m2\":{\"s\":1792602000001,\"o\":\"Unknown\",\"d\":1792601999995,\"c\":1792602000001},\"wq\\u0000m3\":{\"s\":1792627200012,\"o\":\"Unknown\",\"c\":1792627200012},\"wp\\u0000h1\":{\"s\":1792605600010,\"o\":\"Unknown\",\"c\":1792605600010},\"wp\\u0000hiddendev0002-2\":{\"s\":1792605600005,\"o\":\"Unknown\",\"d\":1792605600005,\"c\":1792605600005},\"wp\\u0000open\":{\"s\":1792605600003,\"o\":\"Unknown\",\"c\":1792605600003},\"wq\\u0000hiddendev0002-3\":{\"s\":1792605600007,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600007},\"wq\\u0000q9\":{\"s\":1792605600008,\"o\":\"Unknown\",\"d\":1792605600007,\"c\":1792605600008},\"wp\\u0000hiddendev0002-4\":{\"s\":1792605600011,\"o\":\"Unknown\",\"c\":1792605600011},\"wv\\u0000v\":{\"s\":1792612800006,\"o\":\"Unknown\",\"c\":1792612800006},\"wo\\u0000v\":{\"s\":1792616400003,\"o\":\"Tablet\",\"c\":1792616400003},\"wdx\\u0000v\":{\"s\":1792620000003,\"o\":\"Unknown\",\"c\":1792620000003},\"wd\\u0000v\":{\"s\":1792627200004,\"o\":\"Unknown\",\"c\":1792627200004},\"wk\\u0000v\":{\"s\":1792623600004,\"o\":\"Tablet\",\"c\":1792623600004},\"wn\\u0000v\":{\"s\":1792623600005,\"o\":\"Tablet\",\"c\":1792623600005},\"wp\\u0000plain\":{\"s\":1792627200009,\"o\":\"Unknown\",\"c\":1792627200009},\"wp\\u0000neu1\":{\"s\":1792627200010,\"o\":\"Unknown\",\"c\":1792627200010}}}",
+      "lists": "{\"wp\":[{\"id\":\"h1\",\"who\":\"hiddendev0002 da\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"plain\",\"updatedAt\":\"2026-10-22T00:00:00.000Z\",\"changed\":true},{\"id\":\"neu1\",\"updatedAt\":\"2026-10-22T00:00:00.000Z\"},{\"id\":\"a\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"wq\":[{\"id\":\"m3\",\"updatedAt\":\"2026-10-22T08:00:00.000Z\"}]}",
+      "peers": "{\"dev1\":44}",
+      "ret": {
+        "announced": 5,
+        "keptDeleted": 0
+      },
+      "said": [],
+      "sent": "[{\"type\":\"sync_change\",\"pot\":\"wp\",\"op\":\"upsert\",\"id\":\"plain\",\"item\":{\"id\":\"plain\",\"updatedAt\":\"2026-10-22T00:00:00.000Z\",\"changed\":true},\"updatedAt\":\"2026-10-22T00:00:00.000Z\",\"at\":1792627200009,\"origin\":\"Unknown\",\"ts\":\"2026-10-22T00:00:00.005Z\"},{\"type\":\"sync_change\",\"pot\":\"wp\",\"op\":\"upsert\",\"id\":\"neu1\",\"item\":{\"id\":\"neu1\",\"updatedAt\":\"2026-10-22T00:00:00.000Z\"},\"updatedAt\":\"2026-10-22T00:00:00.000Z\",\"at\":1792627200010,\"origin\":\"Unknown\",\"ts\":\"2026-10-22T00:00:00.005Z\"},{\"type\":\"sync_change\",\"pot\":\"wp\",\"op\":\"upsert\",\"id\":\"a\",\"item\":{\"id\":\"a\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"at\":1792627200011,\"origin\":\"Unknown\",\"ts\":\"2026-10-22T00:00:00.005Z\"},{\"type\":\"sync_change\",\"pot\":\"wq\",\"op\":\"upsert\",\"id\":\"m3\",\"item\":{\"id\":\"m3\",\"updatedAt\":\"2026-10-22T08:00:00.000Z\"},\"updatedAt\":\"2026-10-22T08:00:00.000Z\",\"at\":1792627200012,\"origin\":\"Unknown\",\"ts\":\"2026-10-22T00:00:00.005Z\"}]",
+      "stamps": {
+        "aregoland_app_setting_at_calendar_colors": "2026-10-21T23:00:00.003Z",
+        "aregoland_sync_at_wd": "2026-10-22T00:00:00.004Z",
+        "aregoland_sync_at_wdx": "2026-10-21T22:00:00.003Z",
+        "aregoland_sync_at_wn": "2026-10-21T23:00:00.005Z",
+        "aregoland_sync_at_wo": "2026-10-21T12:00:00.000Z",
+        "aregoland_sync_at_wv": "2026-10-21T20:00:00.006Z"
+      },
+      "tombstones": "{\"wp\":{\"gone\":1792591200002,\"hiddendev0002-2\":1792605600005},\"wq\":{\"m1\":1792601999995,\"m2\":1792601999995,\"hiddendev0002-3\":1792605600007,\"q9\":1792605600007}}",
+      "vals": "{\"wv\":null,\"wo\":{\"k\":\"e\"},\"wd\":{\"mine\":2},\"wdx\":{\"x\":1},\"wn\":{\"n\":1},\"wk\":{\"c\":3,\"merge\":true,\"merged\":true},\"nopev\":1}"
+    }
+  ]
+}

@@ -101,6 +101,12 @@ pub struct Sync {
     /// 869: when each sibling was last served a reconnect offer (module
     /// state of `sync-engine.ts`, kept across a new manager).
     offer_served: HashMap<String, i64>,
+    /// 4928g, module state of `sync-engine.ts`: the calls for unregistered
+    /// pots already said (`call|pot`), the value each value pot sent last,
+    /// and while a sibling's value is applied the one before it.
+    missing_said: std::collections::HashSet<String>,
+    last_value: HashMap<String, String>,
+    value_before: HashMap<String, Option<String>>,
 }
 
 /// `parsed` (3660) and `waiting` (3718) of `device-sync-outbox.ts`.
@@ -198,6 +204,15 @@ pub enum Query {
     /// `buildRestoreOffer`: per pot (`{pot, sizes, ats}`) `[pot, {n, bytes,
     /// oldest?, newest?}]` for the pots that hold entries.
     RestoreOffer { pots: Vec<Value> },
+    /// 4928g, `announcePotChanges` after a bulk change: per pot (`{pot,
+    /// value, rows: [[id | null, was, ts]]}`, `was` 0 = not in the snapshot,
+    /// 1 = other there, 2 = the same) per row `"skip"`, `"send"`, `"value"`
+    /// (a value pot's change) or `"keep"` (new, but a deletion note covers it:
+    /// removed again, not sent).
+    AnnouncePlan { pots: Vec<Value> },
+    /// 4928g, a value pot's `readState`: the stamp its row travels with, or
+    /// `null` for no row (no value and no stamp). `empty`: the value is null.
+    ValueRow { key: String, empty: bool },
 }
 
 #[derive(Debug, Clone)]
@@ -287,6 +302,36 @@ pub enum Action {
     /// After the pot's removal: `{outcome, why, arm}`; an applied one records
     /// its history row with the deletion time.
     RemovalDone { pot: String, id: String, origin: String, at: f64, rejected: bool, removed: bool },
+    /// 4928g: a call for a pot nobody registered — the line to say, once per
+    /// call and pot (`null` after that).
+    Missing { call: String, pot: String },
+    /// 4928g, `syncUpsert` / `syncResend` of one entry: `{send: false}` or
+    /// `{send: true, updatedAt, at, ts, vol}` (+ `notes`, `arm`). An upsert
+    /// clears the deletion note and records its row with `origin` first;
+    /// a resend does neither. `hidden`: a hidden identity's entry (sent not).
+    Upsert { pot: String, id: Option<String>, stamp: String, hidden: bool, vol: bool, origin: String, resend: bool },
+    /// 4928g, `syncRemove` (`many` false: the first id) / `syncRemoveMany`:
+    /// the notes marked, the rows recorded with the deletion time, `{sends:
+    /// [{id, updatedAt, ts}], notes, arm}` — none for an id that stays here
+    /// (`hidden`, per given id). `at`: the deletion time (absent: now).
+    Remove { pot: String, ids: Vec<String>, at: Option<Value>, many: bool, origin: String, hidden: Vec<bool> },
+    /// 4928g, `syncValueChanged`: `{send: false}` or `{send: true, updatedAt}`
+    /// — sent only when `ser` is not what was sent last, and only once the
+    /// stamp under `key` reads back as written.
+    ValueSend { pot: String, key: String, ser: String },
+    /// 4928g: a value pot is wired; `ser` counts as sent.
+    ValueWire { pot: String, ser: String },
+    /// 4928g, a sibling's value before the pot is asked: `{take}` or
+    /// `{take: false, deferred}`. `has`: the entry carries a value; `oldest`:
+    /// the account-key merge (the oldest creation wins: `cur`, `curAt`,
+    /// `incAt`); else by the stamp under `key` (`stampMs`) against `incTs`,
+    /// held back while the own value has no stamp and its key is `refused`.
+    /// A taken value counts as sent (`ser`) before the pot applies it.
+    ValueTake { pot: String, key: String, has: bool, oldest: bool, cur: bool, cur_at: f64, inc_at: f64, stamp_ms: f64, inc_ts: f64, refused: bool, ser: String },
+    /// 4928g, after the pot's apply: `{deferred}` — refused (`ok` false): the
+    /// last sent value is the one before; else the stamp raised to the
+    /// entry's (`updatedAt`, `incTs`; empty: now) unless it is newer already.
+    ValueTaken { pot: String, key: String, ok: bool, stamp_ms: f64, updated_at: String, inc_ts: f64 },
 }
 
 impl Query {
@@ -330,6 +375,8 @@ impl Query {
                 row_home: m.list("rowHome")?.into_iter().map(|v| v.as_bool().ok_or("sync: rowHome holds booleans")).collect::<Result<_, _>>()?,
             },
             "restoreOffer" => Query::RestoreOffer { pots: m.list("pots")? },
+            "announcePlan" => Query::AnnouncePlan { pots: m.list("pots")? },
+            "valueRow" => Query::ValueRow { key: m.string("key")?, empty: m.bool("empty")? },
             "statePlan" => Query::StatePlan { from: m.string("from")?, full: m.bool("full")?, pots: m.list("pots")? },
             "missedText" => Query::MissedText {
                 entries: m
@@ -422,6 +469,40 @@ impl Action {
             },
             "offerServe" => Action::OfferServe { from: m.string("from")? },
             "removalDone" => Action::RemovalDone { pot: m.string("pot")?, id: m.string("id")?, origin: m.string("origin")?, at: m.number("at")?, rejected: m.bool("rejected")?, removed: m.bool("removed")? },
+            "missing" => Action::Missing { call: m.string("call")?, pot: m.string("pot")? },
+            "upsert" => Action::Upsert {
+                pot: m.string("pot")?,
+                id: m.opt_string("id")?,
+                stamp: m.string("stamp")?,
+                hidden: m.bool("hidden")?,
+                vol: m.bool("vol")?,
+                origin: m.string("origin")?,
+                resend: m.bool("resend")?,
+            },
+            "remove" => Action::Remove {
+                pot: m.string("pot")?,
+                ids: m.strings("ids")?,
+                at: m.opt_value("at")?,
+                many: m.bool("many")?,
+                origin: m.string("origin")?,
+                hidden: m.list("hidden")?.into_iter().map(|v| v.as_bool().ok_or("sync: hidden holds booleans")).collect::<Result<_, _>>()?,
+            },
+            "valueSend" => Action::ValueSend { pot: m.string("pot")?, key: m.string("key")?, ser: m.string("ser")? },
+            "valueWire" => Action::ValueWire { pot: m.string("pot")?, ser: m.string("ser")? },
+            "valueTake" => Action::ValueTake {
+                pot: m.string("pot")?,
+                key: m.string("key")?,
+                has: m.bool("has")?,
+                oldest: m.bool("oldest")?,
+                cur: m.bool("cur")?,
+                cur_at: m.number("curAt")?,
+                inc_at: m.number("incAt")?,
+                stamp_ms: m.number("stampMs")?,
+                inc_ts: m.number("incTs")?,
+                refused: m.bool("refused")?,
+                ser: m.string("ser")?,
+            },
+            "valueTaken" => Action::ValueTaken { pot: m.string("pot")?, key: m.string("key")?, ok: m.bool("ok")?, stamp_ms: m.number("stampMs")?, updated_at: m.string("updatedAt")?, inc_ts: m.number("incTs")? },
             other => return Err(format!("sync action: unknown variant `{other}`")),
         };
         m.done()?;
@@ -542,6 +623,13 @@ pub fn query(sync: &Sync, cx: &Context, q: Query) -> Result<Value, CoreError> {
         Query::FullPlan { restore, need_id, origins, pots } => full_plan(sync, cx, restore.as_deref(), need_id, origins, &pots)?,
         Query::DeltaPlan { since, pots, row_home } => delta_plan(sync, cx, &since, &pots, &row_home)?,
         Query::RestoreOffer { pots } => restore_offer(&pots)?,
+        Query::AnnouncePlan { pots } => announce_plan(sync, cx, &pots)?,
+        Query::ValueRow { key, empty } => {
+            let at = stamp_text(cx, &key)?;
+            // A value cleared on purpose (stamp there, value gone) travels as
+            // null — else an old device kept its outdated stand at a full sync.
+            if empty && at.is_empty() { Value::Null } else { json!(at) }
+        }
         Query::StatePlan { from, full, pots } => state_plan(cx, &from, full, &pots)?,
         Query::HistoryOrigins { pot } => {
             let now = cx.clock.now();
@@ -990,6 +1078,63 @@ pub fn act(sync: &mut Sync, cx: &Context, a: Action) -> Result<(Value, bool), Co
             let arm = (o == Outcome::Applied).then(|| sync.history.borrow_mut().record(cx.store.as_ref(), now, &pot, &id, &origin, Some(at), None));
             (outcome_json(o, arm), false)
         }
+        // 4928g: the write side changes no screen either.
+        Action::Missing { call, pot } => {
+            if !sync.missing_said.insert(format!("{call}|{pot}")) {
+                return Ok((Value::Null, false)); // once per pair, no constant shouting
+            }
+            (json!(missing_line(&call, &pot)), false)
+        }
+        Action::Upsert { pot, id, stamp, hidden, vol, origin, resend } => (upsert(sync, cx, &pot, id.as_deref().unwrap_or(""), &stamp, hidden, vol, &origin, resend), false),
+        Action::Remove { pot, ids, at, many, origin, hidden } => (remove(sync, cx, &pot, &ids, at.as_ref(), many, &origin, &hidden), false),
+        Action::ValueSend { pot, key, ser } => (value_send(sync, cx, &pot, &key, ser)?, false),
+        Action::ValueWire { pot, ser } => {
+            sync.last_value.insert(pot, ser);
+            (Value::Null, false)
+        }
+        Action::ValueTake { pot, key, has, oldest, cur, cur_at, inc_at, stamp_ms, inc_ts, refused, ser } => {
+            let take = if !has {
+                Some(false)
+            } else if oldest {
+                // Convergence instead of LWW: the OLDEST value wins (the account key).
+                (cur && cur_at <= inc_at).then_some(false)
+            } else if !stamp_text(cx, &key)?.is_empty() {
+                (stamp_ms >= inc_ts).then_some(false)
+            } else if cur && refused {
+                // No own stamp but an own value — and the store refuses this
+                // very stamp key now (1409b): ours may be the newer one and
+                // cannot prove it. Held back; it comes again at the next sync.
+                return Ok((json!({ "take": false, "deferred": true }), false));
+            } else {
+                None
+            };
+            if take == Some(false) {
+                return Ok((json!({ "take": false, "deferred": false }), false));
+            }
+            // Counts as sent BEFORE the apply: the change event it fires must
+            // not send it straight back.
+            let before = sync.last_value.insert(pot.clone(), ser);
+            sync.value_before.insert(pot, before);
+            (json!({ "take": true }), false)
+        }
+        Action::ValueTaken { pot, key, ok, stamp_ms, updated_at, inc_ts } => {
+            let before = sync.value_before.remove(&pot).flatten();
+            if !ok {
+                // Not stored: no stamp, no acknowledgement — "not yet", it comes again.
+                match before {
+                    None => sync.last_value.remove(&pot),
+                    Some(b) => sync.last_value.insert(pot, b),
+                };
+                return Ok((json!({ "deferred": true }), false));
+            }
+            // A merging apply may have offered its merged result back during
+            // the call (a newer stamp) — that stamp stays.
+            let (stamp, ms) = if updated_at.is_empty() { (iso(now), now as f64) } else { (updated_at, inc_ts) };
+            if stamp_ms < ms {
+                let _ = cx.store.put(&stamp_key(&key)?, stamp.as_bytes());
+            }
+            (json!({ "deferred": false }), false)
+        }
     })
 }
 
@@ -1316,4 +1461,151 @@ fn state_end(sync: &Sync, cx: &Context, from: &str, full: bool, answers: Option<
     let complete = device && super::restore::query(cx, super::restore::Query::Phase)? == json!("chosen");
     let _ = sync;
     Ok(json!({ "complete": complete }))
+}
+
+// ── 4928g: the write side (this device's own changes) ────────────────────────
+
+/// The line for a call on a pot nobody registered (said once per call and pot).
+fn missing_line(call: &str, pot: &str) -> String {
+    format!(
+        "[sync-engine] {call}(\"{pot}\", …): Topf \"{pot}\" ist NICHT angemeldet — diese \
+         Änderung bleibt auf DIESEM Gerät und reist zu keinem anderen. Fehlt ein \
+         registerSyncPot/registerJsonArrayPot/registerSyncedValue für \"{pot}\", oder \
+         lief der Aufruf vor der Anmelde-Kette in App.tsx?"
+    )
+}
+
+/// One own entry: an upsert clears its note and records its row (a resend is
+/// the same again, no change: neither, and its change time stays the old one);
+/// a hidden identity's entry stays here (3301 H5b: the history has it).
+#[allow(clippy::too_many_arguments)]
+fn upsert(sync: &Sync, cx: &Context, pot: &str, id: &str, stamp: &str, hidden: bool, vol: bool, origin: &str, resend: bool) -> Value {
+    if id.is_empty() {
+        return json!({ "send": false });
+    }
+    let now = cx.clock.now();
+    let mut out = json!({ "send": false });
+    if !resend {
+        // A legitimate re-creation overrides an old deletion note.
+        let _ = sync.with_tombstones(cx, |t| t.clear(pot, id));
+        let arm = sync.history.borrow_mut().record(cx.store.as_ref(), now, pot, id, origin, None, None);
+        out = json!({ "send": false, "notes": true, "arm": arm });
+    }
+    if hidden {
+        return out;
+    }
+    out["send"] = json!(true);
+    out["updatedAt"] = json!(if stamp.is_empty() { iso(now) } else { stamp.to_string() });
+    out["at"] = num_value(sync.history.borrow_mut().changed_at(cx.store.as_ref(), now, pot, id));
+    out["ts"] = json!(iso(now));
+    out["vol"] = json!(resend || vol);
+    out
+}
+
+/// `new Date(ms).toISOString()` holds years 0..=9999 here (beyond: no removal).
+const ISO_MIN_MS: f64 = -62_167_219_200_000.0;
+const ISO_MAX_MS: f64 = 253_402_300_799_999.0;
+
+/// Own removals: the notes, the rows with the deletion time, the sends.
+#[allow(clippy::too_many_arguments)]
+fn remove(sync: &Sync, cx: &Context, pot: &str, ids: &[String], at: Option<&Value>, many: bool, origin: &str, hidden: &[bool]) -> Value {
+    let now = cx.clock.now();
+    let none = json!({ "sends": [], "notes": false, "arm": false });
+    // A time without a date (NaN, ±Infinity, beyond the calendar) removes nothing.
+    let at = match at {
+        None | Some(Value::Null) => now as f64,
+        Some(Value::Number(n)) => match n.as_f64() {
+            Some(a) if (ISO_MIN_MS..=ISO_MAX_MS).contains(&a) => a,
+            _ => return none,
+        },
+        Some(_) => return none,
+    };
+    let real: Vec<(usize, &str)> = ids.iter().enumerate().take(if many { ids.len() } else { 1 }).filter(|(_, id)| !id.is_empty()).map(|(i, id)| (i, id.as_str())).collect();
+    if real.is_empty() {
+        return none;
+    }
+    let _ = sync.with_tombstones(cx, |t| {
+        if many {
+            let list: Vec<&str> = real.iter().map(|(_, id)| *id).collect();
+            t.mark_many(pot, &list, at, now)
+        } else {
+            t.mark(pot, real[0].1, at, now)
+        }
+    });
+    let mut arm = false;
+    let mut sends = Vec::new();
+    for (i, id) in real {
+        arm |= sync.history.borrow_mut().record(cx.store.as_ref(), now, pot, id, origin, Some(at), None);
+        if hidden.get(i).copied().unwrap_or(false) {
+            continue; // 3301 (H5b): even the id would tell
+        }
+        sends.push(json!({ "id": id, "updatedAt": iso(at.trunc() as i64), "ts": iso(now) }));
+    }
+    json!({ "sends": sends, "notes": true, "arm": arm })
+}
+
+/// The stamp key of a value pot, as the platform declared it.
+fn stamp_key(name: &str) -> Result<crate::doors::LocalKey, CoreError> {
+    crate::doors::LocalKey::known(name).ok_or_else(|| bad(&format!("`{name}` is no declared stamp key")))
+}
+
+/// The stamp under `name` as stored (`""`: none).
+fn stamp_text(cx: &Context, name: &str) -> Result<String, CoreError> {
+    Ok(cx.store.get(&stamp_key(name)?).ok().flatten().map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default())
+}
+
+/// A value pot's own change: the stamp first, then the send (1409b). Without
+/// the stamp the value would travel with an empty `updatedAt` and the
+/// sibling's OLDER stand would win — for `link_safety` and `unlock_secret` the
+/// looser one (P16). A stamp on the store's shelf IS the stand the app means.
+fn value_send(sync: &mut Sync, cx: &Context, pot: &str, key: &str, ser: String) -> Result<Value, CoreError> {
+    if sync.last_value.get(pot) == Some(&ser) {
+        return Ok(json!({ "send": false }));
+    }
+    let k = stamp_key(key)?;
+    let updated = iso(cx.clock.now());
+    let _ = cx.store.put(&k, updated.as_bytes());
+    if stamp_text(cx, key)? != updated {
+        return Ok(json!({ "send": false })); // no stamp, no offer
+    }
+    // Only now counts as sent: else the same value never went again once
+    // there is room.
+    sync.last_value.insert(pot.to_string(), ser);
+    Ok(json!({ "send": true, "updatedAt": updated }))
+}
+
+/// After a bulk change (a profile merge): what is announced — a changed or new
+/// entry, but a new one a deletion note covers is removed again (kept deleted).
+fn announce_plan(sync: &Sync, cx: &Context, pots: &[Value]) -> Result<Value, CoreError> {
+    let mut out = Vec::with_capacity(pots.len());
+    for p in pots {
+        let pot = p.get("pot").and_then(Value::as_str).ok_or_else(|| bad("a pot without name"))?;
+        let value = p.get("value").and_then(Value::as_bool).unwrap_or(false);
+        let rows = p.get("rows").and_then(Value::as_array).ok_or_else(|| bad("a pot without rows"))?;
+        let mut verdicts = Vec::with_capacity(rows.len());
+        // An entry sent here clears its note on the way (`syncUpsert`): a
+        // second entry of the same id is no resurrection any more.
+        let mut sent: std::collections::HashSet<&str> = std::collections::HashSet::new();
+        for r in rows {
+            let (id, was, ts) = match r.as_array().map(Vec::as_slice) {
+                Some([id, was, ts]) => (id.as_str().unwrap_or(""), was.as_f64().unwrap_or(0.0), ts.as_f64().unwrap_or(0.0)),
+                _ => return Err(bad("a row is no [id, was, ts]")),
+            };
+            let v = if was == 2.0 {
+                "skip"
+            } else if value {
+                "value"
+            } else if id.is_empty() {
+                "skip"
+            } else if was == 0.0 && !sent.contains(id) && sync.with_tombstones(cx, |t| t.is_resurrection(pot, id, ts)) {
+                "keep"
+            } else {
+                sent.insert(id);
+                "send"
+            };
+            verdicts.push(json!(v));
+        }
+        out.push(Value::Array(verdicts));
+    }
+    Ok(Value::Array(out))
 }
