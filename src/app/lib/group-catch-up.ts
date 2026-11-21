@@ -47,7 +47,7 @@
  * there (Aras 5117m), as in other messengers.
  *
  * Covered areas: Pinnwand, polls, „Wer bringt was", Essen, timetable (part
- * 5192b), moments (5192c). Appointments and lists follow in their own parts.
+ * 5192b), moments (5192c), appointments (5192d). Lists follow in their own part.
  */
 import { announcePinboardEntry, loadPinboardEntries } from "@/app/lib/pinboard";
 import { announcePoll, loadPolls } from "@/app/lib/poll";
@@ -59,6 +59,9 @@ import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { addMomentRecipient, loadMoments, type Moment } from "@/app/lib/moments";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { NO_NAME } from "@/app/lib/shareable-name";
+import { loadCalendarEvents, saveCalendarEvents } from "@/app/lib/calendar-events-store";
+import { broadcastEventUpsert, stampUpdatedAt } from "@/app/lib/calendar-sync";
+import type { CalendarEvent } from "@/app/types";
 
 /** The window event `App.tsx` turns into the `catch_up` group event. */
 export const GROUP_CATCH_UP_ASK_EVENT = "aregoland-group-catch-up-ask";
@@ -109,6 +112,7 @@ export interface CatchUpSent {
   food: number;
   timetable: number;
   moments: number;
+  events: number;
 }
 
 /**
@@ -131,7 +135,7 @@ export function answerGroupCatchUp(groupId: string, askerDeviceId: string, me: s
   for (const l of bring) announceBringList(l, to);
   for (const o of food) announceFoodOffer(o, to);
   for (const t of timetable) announceTimetablePlan(t, to);
-  return { pinboard: pinboard.length, polls: polls.length, bring: bring.length, food: food.length, timetable: timetable.length, moments: answerMoments(groupId, askerDeviceId, me, mine) };
+  return { pinboard: pinboard.length, polls: polls.length, bring: bring.length, food: food.length, timetable: timetable.length, moments: answerMoments(groupId, askerDeviceId, me, mine), events: answerEvents(groupId, askerDeviceId, mine) };
 }
 
 /**
@@ -165,5 +169,59 @@ function answerMoments(groupId: string, askerDeviceId: string, me: string, mine:
       n++;
     } catch { /* noop */ }
   }
+  return n;
+}
+
+/** Today as `YYYY-MM-DD` in the device's time, as the appointments' dates. */
+function todayIso(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/**
+ * 5192d: my upcoming appointments of this group that reached every member —
+ * as invitees, or as „Für alle in der Gruppe sichtbar" viewers (4699). One
+ * member reached by neither makes it a chosen-people appointment, and it does
+ * not go (the same core rule, the missing count as the audience). Past ones
+ * (start and end before today, no series) and shielded ones (1179) do not go.
+ * The newcomer joins the way the others are in: as a viewer when the
+ * appointment has viewers (it sees it, view only), else as an invitee with no
+ * answer yet. Then the appointment goes through the invitation path to the
+ * asking device only — there the invitation from a fellow member asks first,
+ * as every one does (4175, 4.81). My own devices take the new list by sync.
+ */
+function answerEvents(groupId: string, askerDeviceId: string, mine: (author: string) => boolean): number {
+  const members = loadGroupMembers(groupId);
+  const same = (a: string, b: string) => a === b || isSenderAccountProven(a, b) || isSenderAccountProven(b, a);
+  const asker = members.find((m) => same(m.deviceId, askerDeviceId));
+  if (!asker) return 0;
+  const others = members.filter((m) => !mine(m.deviceId) && m !== asker);
+  const today = todayIso();
+  const all = loadCalendarEvents();
+  const reached = (ev: CalendarEvent) => [...(ev.invitees ?? []).map((i) => i.deviceId), ...(ev.viewers ?? [])];
+  const missing = (ev: CalendarEvent) => others.filter((o) => !reached(ev).some((r) => same(o.deviceId, r))).length;
+  const past = (ev: CalendarEvent) => !ev.rrule && (ev.endDate ?? ev.date) < today;
+  const ofGroup = all.filter((ev) => ev.groupId === groupId);
+  const items = ofGroup.map((ev) => ({ ev, audience: missing(ev) > 0 ? ["chosen"] : null, deleted: !!ev.shielded || past(ev) }));
+  const picked = pickCatchUp(items, (i) => i.ev.organizerDeviceId, mine);
+  if (picked.length === 0 || typeof window === "undefined") return 0;
+  const changed = new Map<string, CalendarEvent>();
+  for (const { ev } of picked) {
+    if (reached(ev).some((r) => same(asker.deviceId, r))) { changed.set(ev.id, ev); continue; }
+    const next = (ev.viewers?.length ?? 0) > 0
+      ? { ...ev, viewers: [...(ev.viewers ?? []), asker.deviceId] }
+      : { ...ev, invitees: [...(ev.invitees ?? []), { deviceId: asker.deviceId, displayName: asker.displayName ?? NO_NAME, status: "pending" as const }] };
+    changed.set(ev.id, stampUpdatedAt(next));
+  }
+  saveCalendarEvents(all.map((ev) => changed.get(ev.id) ?? ev));
+  let n = 0;
+  for (const ev of changed.values()) {
+    broadcastEventUpsert(ev);
+    try {
+      window.dispatchEvent(new CustomEvent("aregoland-send-calendar-invite", { detail: { event: ev, inviteeDeviceIds: [askerDeviceId] } }));
+      n++;
+    } catch { /* noop */ }
+  }
+  try { window.dispatchEvent(new CustomEvent("aregoland-calendar-changed")); } catch { /* noop */ }
   return n;
 }
