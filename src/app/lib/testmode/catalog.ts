@@ -3906,7 +3906,8 @@ async function hasCamera(): Promise<boolean> {
 
 const cameraSwitch = scenarioOf({
   id: 'calls.camera-switch',
-  timeoutMs: 240_000,
+  // 5225: 80 s more for a camera that gave no frame and is asked again.
+  timeoutMs: 320_000,
   async run(ctx) {
     const { calls } = getTestBridge();
     await ctx.step('free', async () => {
@@ -3968,7 +3969,19 @@ const cameraSwitch = scenarioOf({
         if (!on) {
           throw new Error(`die Kamera ging im Sprachanruf nicht an${a.isCameraUnavailable() ? ` (Kamera nicht verfügbar: ${await cameraRefusal()}, ${Math.round(CAMERA_BUSY_WAIT_MS / 1000)} s gewartet)` : ''}`);
         }
-        const live = await pollFor(async () => remoteVideo().some((t) => t.readyState === 'live' && !t.muted), CAMERA_SWITCH_WAIT_MS, ctx.signal);
+        const pictureAtB = () => pollFor(async () => remoteVideo().some((t) => t.readyState === 'live' && !t.muted), CAMERA_SWITCH_WAIT_MS, ctx.signal);
+        let live = await pictureAtB();
+        // 5225: on the shared Windows PC Firefox hands out a live camera track
+        // that gives no frame while another role's run holds the camera (A
+        // encoded 0 frames, B saw nothing). Such a camera is turned off and
+        // asked again until the other run gave it back, as a refused one is.
+        const framesGiveUp = Date.now() + CAMERA_BUSY_WAIT_MS;
+        while (!live && bothActive() && (await a.videoFramesOut()) === 0 && Date.now() < framesGiveUp && !ctx.signal.aborted) {
+          await a.setCamera(false);
+          await new Promise((r) => setTimeout(r, 3000));
+          if (!await a.setCamera(true)) break;
+          live = await pictureAtB();
+        }
         if (!bothActive()) throw new Error(`der Anruf endete beim Einschalten (A ${a.getState()}, B ${b.getState()})`);
         // 5188: a lone firefox-laptop red gave only the track count — the text
         // now says whether the camera gave frames, they went out, and came in.

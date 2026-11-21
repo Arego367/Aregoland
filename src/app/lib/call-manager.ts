@@ -221,6 +221,25 @@ export class CallManager {
     } catch { /* an engine without getStats */ }
     return `Kamera ${camText}, ${pc.signalingState}, ${counts.join(', ') || 'keine Bildzähler'}`;
   }
+  /**
+   * 5225 — how many video frames the own side has encoded on this call so
+   * far (summed over its outbound video counters); null without a connection
+   * or counters. A live camera track that encodes 0 frames gave no picture
+   * at all — on a computer whose camera another program holds, Firefox hands
+   * out such a track instead of refusing.
+   */
+  async videoFramesOut(): Promise<number | null> {
+    const pc = this.pc;
+    if (!pc) return null;
+    let frames: number | null = null;
+    try {
+      (await pc.getStats()).forEach((r: Record<string, unknown>) => {
+        if (r.type !== 'outbound-rtp' || (r.kind !== 'video' && r.mediaType !== 'video')) return;
+        frames = (frames ?? 0) + (typeof r.framesEncoded === 'number' ? r.framesEncoded : 0);
+      });
+    } catch { /* an engine without getStats */ }
+    return frames;
+  }
   /** Caller: the callee's device confirmed it rings (or the fallback passed). */
   isPeerRinging(): boolean { return this.machine.read().peerRinging; }
 
