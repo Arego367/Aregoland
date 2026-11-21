@@ -26169,6 +26169,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.dialog-centre",
+            "st": "reihe"
+          },
+          {
             "id": "connection.update-ready",
             "st": "reihe"
           },
@@ -26914,6 +26918,10 @@
           },
           {
             "id": "connection.select-touch",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.dialog-centre",
             "st": "reihe"
           },
           {
@@ -27689,6 +27697,10 @@
           },
           {
             "id": "connection.select-touch",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.dialog-centre",
             "st": "reihe"
           },
           {
@@ -28442,6 +28454,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.dialog-centre",
+            "st": "reihe"
+          },
+          {
             "id": "connection.update-ready",
             "st": "reihe"
           },
@@ -29174,6 +29190,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.dialog-centre",
+            "st": "reihe"
+          },
+          {
             "id": "connection.update-ready",
             "st": "reihe"
           },
@@ -29647,6 +29667,7 @@
           "connection.accent-painted",
           "connection.button-names",
           "connection.select-touch",
+          "connection.dialog-centre",
           "connection.update-ready",
           "connection.notif-texts",
           "connection.seal-cert",
@@ -29796,6 +29817,7 @@
           "connection.accent-painted",
           "connection.button-names",
           "connection.select-touch",
+          "connection.dialog-centre",
           "connection.update-ready",
           "connection.notif-texts",
           "connection.seal-cert",
@@ -29945,6 +29967,7 @@
           "connection.accent-painted",
           "connection.button-names",
           "connection.select-touch",
+          "connection.dialog-centre",
           "connection.update-ready",
           "connection.notif-texts",
           "connection.seal-cert",
@@ -30105,6 +30128,7 @@
           "connection.accent-painted",
           "connection.button-names",
           "connection.select-touch",
+          "connection.dialog-centre",
           "connection.update-ready",
           "connection.notif-texts",
           "connection.seal-cert",
@@ -30277,6 +30301,7 @@
           "connection.accent-painted",
           "connection.button-names",
           "connection.select-touch",
+          "connection.dialog-centre",
           "connection.update-ready",
           "connection.notif-texts",
           "connection.seal-cert",
@@ -32093,6 +32118,20 @@
         "scroll",
         "tap",
         "mouse"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.dialog-centre",
+      "needs": [],
+      "sections": [
+        "0.1",
+        "0.1.8"
+      ],
+      "steps": [
+        "sheet",
+        "card",
+        "rows"
       ]
     },
     {
