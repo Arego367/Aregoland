@@ -26577,6 +26577,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.timetable-day",
+            "st": "reihe"
+          },
+          {
             "id": "family.group-audience",
             "st": "reihe"
           },
@@ -27326,6 +27330,10 @@
           },
           {
             "id": "family.group-timetable",
+            "st": "reihe"
+          },
+          {
+            "id": "family.timetable-day",
             "st": "reihe"
           },
           {
@@ -28121,6 +28129,10 @@
           },
           {
             "id": "family.group-timetable",
+            "st": "reihe"
+          },
+          {
+            "id": "family.timetable-day",
             "st": "reihe"
           },
           {
@@ -28882,6 +28894,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.timetable-day",
+            "st": "reihe"
+          },
+          {
             "id": "family.group-audience",
             "st": "reihe"
           },
@@ -29618,6 +29634,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.timetable-day",
+            "st": "reihe"
+          },
+          {
             "id": "family.group-audience",
             "st": "reihe"
           },
@@ -29785,6 +29805,7 @@
           "family.guardian-delivery",
           "family.child-calendar-invite",
           "family.group-timetable",
+          "family.timetable-day",
           "family.group-audience",
           "family.group-give-up",
           "family.group-round",
@@ -29936,6 +29957,7 @@
           "family.guardian-delivery",
           "family.child-calendar-invite",
           "family.group-timetable",
+          "family.timetable-day",
           "family.group-audience",
           "family.group-give-up",
           "family.group-round",
@@ -30095,6 +30117,7 @@
           "family.guardian-delivery",
           "family.child-calendar-invite",
           "family.group-timetable",
+          "family.timetable-day",
           "family.group-audience",
           "family.group-give-up",
           "family.group-round",
@@ -30262,6 +30285,7 @@
           "family.guardian-delivery",
           "family.child-calendar-invite",
           "family.group-timetable",
+          "family.timetable-day",
           "family.group-audience",
           "family.group-give-up",
           "family.group-round",
@@ -30435,6 +30459,7 @@
           "family.guardian-delivery",
           "family.child-calendar-invite",
           "family.group-timetable",
+          "family.timetable-day",
           "family.group-audience",
           "family.group-give-up",
           "family.group-round",
@@ -33548,6 +33573,22 @@
         "removal",
         "rights",
         "ticks",
+        "gone"
+      ]
+    },
+    {
+      "category": "family",
+      "id": "family.timetable-day",
+      "needs": [],
+      "sections": [
+        "11.31"
+      ],
+      "steps": [
+        "default",
+        "after",
+        "weekend",
+        "paging",
+        "words",
         "gone"
       ]
     },
