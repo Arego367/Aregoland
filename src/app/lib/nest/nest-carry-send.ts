@@ -215,9 +215,10 @@ export async function buildNestDoor(args: {
   const card = getOwnNestCard();
   if (!carry<boolean>("doorMay", { me: jt(identity?.deviceId), touch: !!identity && requiresTouchToSign(identity), card: jt(card), space: jt(args.space) })) return null;
   if (!identity || !card?.line || !card.jwk) return null;
-  // 5146j: the key my Nest keeps for this target (one of its own, or its contact's);
-  // the shared one only while my Nest still takes it (until 5146g).
-  const line = (await doorLineKey(args.target)) ?? card.line.key;
+  // 5146j: the key my Nest keeps for this target (one of its own, or its
+  // contact's). 5146g: never the shared one — my Nest takes it no more; no key, no door.
+  const line = await doorLineKey(args.target);
+  if (!line) return null;
   const at = new Date((args.now ?? Date.now)()).toISOString();
   const fields = { nest: card.nestId, x: card.jwk.x, y: card.jwk.y, line, space: args.space, to: args.target, at };
   try {

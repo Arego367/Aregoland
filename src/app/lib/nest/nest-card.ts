@@ -248,6 +248,8 @@ interface OwnLines {
   parts: Record<string, OwnLinePart>;
   /** What was asked last and when — the round asks again only when it changed, or after LINE_KEYS_AGAIN_MS. */
   asked?: { sum: string; at: number };
+  /** 5146g: my Nest took `end` — it opens no line under the shared key any more, so the shared part stays home. */
+  ended?: boolean;
   /** 5146j: door keys per target device (bare hex) — for house members who hold no card of mine. */
   doors?: Record<string, { ref: string; key: string; at: number }>;
 }
@@ -305,15 +307,21 @@ export function ownLinePartFor(anchor: string): OwnLinePart | null {
 
 /**
  * My card as it goes to ONE contact (`anchor` = the contact's anchor id): with
- * that contact's own line part when my Nest gave it one; else as stored (its
- * shared line part goes only until 5146g ends the shared key).
+ * that contact's own line part when my Nest gave it one. 5146g: once my Nest
+ * took `end`, never with the shared part (no recipient, or none of its own
+ * yet: the card goes without a line part); a Nest from before 5146, which
+ * knows only the shared key, still gets it on the card.
  */
 export function nestCardFor(anchor: string | null): NestCard | null {
   const card = getOwnNestCard();
-  if (!card || !card.nestId || !anchor) return card;
-  const part = ownLinePartFor(anchor);
-  if (!part) return card;
-  return { ...card, line: { key: part.key, at: part.at, sig: part.sig } };
+  if (!card || !card.nestId) return card;
+  const part = anchor ? ownLinePartFor(anchor) : null;
+  if (part) return { ...card, line: { key: part.key, at: part.at, sig: part.sig } };
+  const own = readOwnLines();
+  if (!own?.ended || !sameDeviceId(own.nestId, card.nestId)) return card;
+  const bare: NestCard = { ...card };
+  delete bare.line;
+  return bare;
 }
 
 /**
@@ -365,9 +373,11 @@ export async function keepContactLines(
   }
   const keys: Record<string, string> = {};
   const refs = [...new Set(refOf.values())];
-  for (let i = 0; i < refs.length; i += LINE_REFS_PER_CALL) {
+  // 5146g: every call says `end` — from now on my Nest opens no line under the
+  // shared key (CEO 5146c Q1 A); one call even without any contact.
+  for (let i = 0; i === 0 || i < refs.length; i += LINE_REFS_PER_CALL) {
     const batch = refs.slice(i, i + LINE_REFS_PER_CALL);
-    const res = await post("/nest/line/keys", { refs: batch, devices: Object.fromEntries(batch.map((r) => [r, devices[r] ?? []])) });
+    const res = await post("/nest/line/keys", { refs: batch, devices: Object.fromEntries(batch.map((r) => [r, devices[r] ?? []])), end: true });
     // A Nest from before 5146 knows no such door: the shared key stays on the card, asked again in LINE_KEYS_AGAIN_MS.
     if (res.status === 404) { writeOwnLines({ ...own, asked: { sum, at: now } }); return -1; }
     if (!res.ok) return -1;
@@ -389,7 +399,7 @@ export async function keepContactLines(
     parts[a] = { key, at, sig, ref };
     signed++;
   }
-  writeOwnLines({ ...own, nestId, parts, asked: { sum, at: now } });
+  writeOwnLines({ ...own, nestId, parts, asked: { sum, at: now }, ended: true });
   return signed;
 }
 

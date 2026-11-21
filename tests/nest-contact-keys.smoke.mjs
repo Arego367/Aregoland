@@ -14,6 +14,7 @@
 //          is asked for at once
 //   [core] the app's knock to a Nest is v2 under the card's key id, and the Nest
 //          takes it; a Nest's v2 knock is taken only under the id of the card's key
+//   [core] 5146g: the keys call says `end`; no device list carries the shared part
 //   [core] 5146f: a removed and a blocked contact lose their key at my Nest at the
 //          next round (sealed), the others keep theirs; unblocked, a FRESH key;
 //          a card signed anew for the same Nest keeps the parts
@@ -128,7 +129,7 @@ ok(reg[benRef] && reg[caraRef] && reg[benRef].key !== reg[caraRef].key, '[core] 
 ok(reg[benRef]?.devices.includes(hex(ben.id)) && line.lineRefOfDevice(nstore, cara.id) === caraRef, '[core] …naming each contact\'s devices');
 ok(keyCalls.length === 1 && keyCalls[0].sealed, '[core] …in one sealed request');
 ok(Object.keys(reg).every((r) => r.length === 22 && !hex(ben.id).includes(r) && !hex(cara.id).includes(r)) && refOf(ben.id) !== line.lineKid(shared), '[core] …the ref itself is no contact id');
-ok(!line.lineRegistered(nstore), '[core] …and the shared key stays open (it ends only with 5146g)');
+ok(line.lineRegistered(nstore), '[core] …and says `end`: my Nest opens no line under the shared key any more (5146g)');
 
 const benPart = card.ownLinePartFor(ben.id);
 ok(benPart?.key === reg[benRef].key && benPart.ref === benRef, '[core] my device keeps Ben\'s part');
@@ -147,7 +148,9 @@ const benText = JSON.stringify(toBen);
 ok(!benText.includes(reg[caraRef].key) && !benText.includes(shared) && !('lines' in (toBen?.nest ?? {})), '[core] …none the other\'s, nor the shared key, nor the kept parts');
 ok(!('lines' in (card.getOwnNestCard() ?? {})) && JSON.parse(store.get('aregoland_own_nest_card')).lines?.parts, '[core] the parts are kept beside the stored card, never read with it');
 const toNobody = await buildMyDeviceRosterMessage();
-ok(!JSON.stringify(toNobody ?? {}).includes(reg[benRef].key), '[core] a device list without recipient carries no contact\'s key');
+ok(!JSON.stringify(toNobody ?? {}).includes(reg[benRef].key) && toNobody?.nest?.nestId === nestId && !toNobody.nest.line, '[core] a device list without recipient carries my card, but no line part at all — not the shared one');
+const stranger = await buildMyDeviceRosterMessage('AC-FFFF-EEEE-DDDD-CCCC');
+ok(!stranger?.nest?.line, '[core] …nor one for a peer without a key of its own');
 
 // Ben takes it as any card.
 ok(await card.absorbContactNestCard('AC-ARAS-0000-0000-0001', toBen.nest, myAccountJwk) === true && card.contactNestOf('AC-ARAS-0000-0000-0001')?.line?.key === reg[benRef].key,

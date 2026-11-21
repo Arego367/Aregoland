@@ -156,6 +156,8 @@ const transit = [];
     return true;
   };
   t.folderChange = async (_url, _folder, change) => { for (const p of change.put ?? []) transit.push(p.path); return { put: (change.put ?? []).length, removed: 0 }; };
+  // 5146g: the door carries the member's own key from the Nest's register (what POST /nest/line/keys does).
+  t.nestLineKey = async (id, ref, devices) => (id === NEST ? line.lineKeysFor(nstore, [ref], Date.now(), { devices: { [ref]: devices } }).keys[ref] ?? null : null);
 }
 
 // ── 1. the sender's phone parks the copy, then goes off ─────────────────────
@@ -239,7 +241,7 @@ sides.nest = contactLine;
 const carrier = createNestCarrier({ line: lineFor('nest'), nestId: NEST, syncStore, contactLine: () => contactLine, objects: nestStorage, log: (m) => { if (process.env.DBG) console.log(m); } });
 
 // The member's app: the mesh form in werift, the APP's knock check, engine and handler (as `lineFor` wires them).
-const d = await app.deriveLine(K);
+const d = await app.deriveLine(line.lineKeyOf(nstore, line.lineRefOfDevice(nstore, M.deviceId)) ?? K); // 5146g: the member's own door key
 const joinKeys = await daemonIdentity.loadOrCreateIdentity(mkdtempSync(join(tmpdir(), 'xo-join-')));
 let engine = null;
 let doors = null;
