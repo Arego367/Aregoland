@@ -558,7 +558,7 @@ fn less(a: f64, b: &Jv) -> bool {
 }
 
 /// TS `filterDropsEntry`.
-fn drops(filter: &Jv, pot: &str, at: Option<f64>, kind: &str) -> Result<bool, CoreError> {
+pub(crate) fn drops(filter: &Jv, pot: &str, at: Option<f64>, kind: &str) -> Result<bool, CoreError> {
     let Some(at) = at.filter(|a| a.is_finite()) else { return Ok(false) };
     if !filter.truthy() {
         return Ok(false);

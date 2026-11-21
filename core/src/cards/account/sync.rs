@@ -173,6 +173,22 @@ pub enum Query {
     PruneIds { pot: String, items: Vec<(String, f64)> },
     /// `missedText`: `[[key, n], …]` as one line.
     MissedText { entries: Vec<(String, f64)> },
+    /// 4928e, `buildFullState` / the full `exportChangesSince`: per pot (in
+    /// the platform's order, `{pot, ids, home}`) which entries go — `keep` (positions),
+    /// `changedAt` (`[[id, at]]` in their order), `origins` (one per kept
+    /// entry, when asked) — and `maxSeq`. `restore`: the reconnect choice as
+    /// JSON text; `needId`: an entry without id stays out (the export).
+    FullPlan { restore: Option<String>, need_id: bool, origins: bool, pots: Vec<Value> },
+    /// `buildStateSince` / the delta `exportChangesSince`: the history's rows
+    /// newer than `since`, each matched with the pot's entry (`pots`:
+    /// `{pot: {ids, home}}`, only the pots that are known and not held back by
+    /// the Nest; `rowHome`: per row, whether its id stays here) — `picks`
+    /// (`{row, pot, id, o?, item, c}` or `{row, pot, id, at}` for a removal
+    /// with evidence) and `touched` (the pots whose rows were looked at).
+    DeltaPlan { since: Option<Value>, pots: Value, row_home: Vec<bool> },
+    /// `buildRestoreOffer`: per pot (`{pot, sizes, ats}`) `[pot, {n, bytes,
+    /// oldest?, newest?}]` for the pots that hold entries.
+    RestoreOffer { pots: Vec<Value> },
 }
 
 #[derive(Debug, Clone)]
@@ -289,6 +305,13 @@ impl Query {
                     })
                     .collect::<Result<_, String>>()?,
             },
+            "fullPlan" => Query::FullPlan { restore: m.opt_string("restore")?, need_id: m.bool("needId")?, origins: m.bool("origins")?, pots: m.list("pots")? },
+            "deltaPlan" => Query::DeltaPlan {
+                since: m.opt_value("since")?,
+                pots: m.required("pots")?,
+                row_home: m.list("rowHome")?.into_iter().map(|v| v.as_bool().ok_or("sync: rowHome holds booleans")).collect::<Result<_, _>>()?,
+            },
+            "restoreOffer" => Query::RestoreOffer { pots: m.list("pots")? },
             "missedText" => Query::MissedText {
                 entries: m
                     .list("entries")?
@@ -477,36 +500,13 @@ pub fn query(sync: &Sync, cx: &Context, q: Query) -> Result<Value, CoreError> {
         }
         Query::Pieces { raw, id } => json!(mesh::split(&raw, &id)),
         Query::HistorySince { since } => {
-            let now = cx.clock.now();
-            let mut hist = sync.history.borrow_mut();
-            let h = hist.rows(cx.store.as_ref(), now);
-            // `since === null || since < h.start`; `entry.s <= since` (JS compares as numbers).
-            let n = match &since {
-                None => None,
-                Some(Value::Null) => None,
-                Some(v) => Some(crate::js::js_number(v)),
-            };
-            let full = matches!(since, Some(Value::Null)) || n.is_some_and(|n| n < h.start);
-            let mut rows = Vec::new();
-            if !full {
-                for (key, row) in h.entries.iter() {
-                    if n.is_some_and(|n| row.s <= n) {
-                        continue;
-                    }
-                    let Some((pot, id)) = key.split_once('\u{0}') else { continue };
-                    let mut r = serde_json::Map::new();
-                    r.insert("pot".into(), json!(pot));
-                    r.insert("id".into(), json!(id));
-                    r.insert("c".into(), num_value(row.changed));
-                    r.insert("d".into(), row.deleted_at.map(num_value).unwrap_or(Value::Null));
-                    if let Some(o) = row.origin() {
-                        r.insert("o".into(), o.to_value());
-                    }
-                    rows.push(Value::Object(r));
-                }
-            }
-            json!({ "seq": num_value(h.seq), "start": num_value(h.start), "full": full, "rows": rows })
+            let (seq, start, full, rows) = since_rows(sync, cx, &since);
+            let rows: Vec<Value> = rows.iter().map(SinceRow::to_value).collect();
+            json!({ "seq": num_value(seq), "start": num_value(start), "full": full, "rows": rows })
         }
+        Query::FullPlan { restore, need_id, origins, pots } => full_plan(sync, cx, restore.as_deref(), need_id, origins, &pots)?,
+        Query::DeltaPlan { since, pots, row_home } => delta_plan(sync, cx, &since, &pots, &row_home)?,
+        Query::RestoreOffer { pots } => restore_offer(&pots)?,
         Query::HistoryOrigins { pot } => {
             let now = cx.clock.now();
             let mut hist = sync.history.borrow_mut();
@@ -946,4 +946,212 @@ fn outcome_json(o: Outcome, arm: Option<bool>) -> Value {
         v["arm"] = json!(a);
     }
     v
+}
+
+// ── 4928e: the state the siblings get ────────────────────────────────────────
+
+/// One history row newer than the asked sequence.
+struct SinceRow {
+    pot: String,
+    id: String,
+    c: f64,
+    d: Option<f64>,
+    o: Option<Jv>,
+}
+
+impl SinceRow {
+    fn to_value(&self) -> Value {
+        let mut r = serde_json::Map::new();
+        r.insert("pot".into(), json!(self.pot));
+        r.insert("id".into(), json!(self.id));
+        r.insert("c".into(), num_value(self.c));
+        r.insert("d".into(), self.d.map(num_value).unwrap_or(Value::Null));
+        if let Some(o) = &self.o {
+            r.insert("o".into(), o.to_value());
+        }
+        Value::Object(r)
+    }
+}
+
+/// `since === null || since < start` (JS compares as numbers), and when not
+/// full the rows with `s > since`, in the history's order.
+fn since_rows(sync: &Sync, cx: &Context, since: &Option<Value>) -> (f64, f64, bool, Vec<SinceRow>) {
+    let now = cx.clock.now();
+    let mut hist = sync.history.borrow_mut();
+    let h = hist.rows(cx.store.as_ref(), now);
+    let n = match since {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(crate::js::js_number(v)),
+    };
+    let full = matches!(since, Some(Value::Null)) || n.is_some_and(|n| n < h.start);
+    let mut rows = Vec::new();
+    if !full {
+        for (key, row) in h.entries.iter() {
+            if n.is_some_and(|n| row.s <= n) {
+                continue;
+            }
+            let Some((pot, id)) = key.split_once('\u{0}') else { continue };
+            rows.push(SinceRow { pot: pot.to_string(), id: id.to_string(), c: row.changed, d: row.deleted_at, o: row.origin().cloned() });
+        }
+    }
+    (h.seq, h.start, full, rows)
+}
+
+fn bad(why: &str) -> CoreError {
+    CoreError::Format(format!("sync: {why}"))
+}
+
+/// A pot's entries as the platform read them: the ids (`null` = no text id)
+/// and whether each stays on this device (a hidden identity's, 3301 H5b).
+fn pot_entries(v: &Value) -> Result<(Vec<Option<String>>, Vec<bool>), CoreError> {
+    let ids = v.get("ids").and_then(Value::as_array).ok_or_else(|| bad("a pot without ids"))?;
+    let home = v.get("home").and_then(Value::as_array).ok_or_else(|| bad("a pot without home"))?;
+    if ids.len() != home.len() {
+        return Err(bad("ids and home differ in length"));
+    }
+    let ids = ids.iter().map(|i| i.as_str().map(str::to_string)).collect();
+    let home = home.iter().map(|h| h.as_bool().ok_or_else(|| bad("home holds booleans"))).collect::<Result<_, _>>()?;
+    Ok((ids, home))
+}
+
+fn full_plan(sync: &Sync, cx: &Context, restore: Option<&str>, need_id: bool, origins: bool, pots: &[Value]) -> Result<Value, CoreError> {
+    let now = cx.clock.now();
+    let filter = match restore {
+        None => None,
+        Some(t) => Some(Jv::parse(t).ok_or_else(|| bad("`restore` is no JSON text"))?),
+    };
+    let mut out = Vec::with_capacity(pots.len());
+    for p in pots {
+        let pot = p.get("pot").and_then(Value::as_str).ok_or_else(|| bad("a pot without name"))?;
+        let (ids, home) = pot_entries(p)?;
+        let mut hist = sync.history.borrow_mut();
+        let orig = if origins {
+            let h = hist.rows(cx.store.as_ref(), now);
+            let mut m: HashMap<String, Value> = HashMap::new();
+            for (key, row) in h.entries.iter() {
+                if let Some((rp, id)) = key.split_once('\u{0}') {
+                    if rp == pot {
+                        if let Some(o) = row.origin() {
+                            m.insert(id.to_string(), o.to_value());
+                        }
+                    }
+                }
+            }
+            Some(m)
+        } else {
+            None
+        };
+        let (mut keep, mut changed, mut os) = (vec![], vec![], vec![]);
+        for (i, id) in ids.iter().enumerate() {
+            let id = id.as_deref().filter(|t| !t.is_empty());
+            if need_id && id.is_none() {
+                continue;
+            }
+            let at = id.map(|id| hist.changed_at(cx.store.as_ref(), now, pot, id));
+            if let (Some(f), Some(t)) = (&filter, at) {
+                if t.is_finite() && super::restore::drops(f, pot, Some(t), "full")? {
+                    continue;
+                }
+            }
+            if home[i] {
+                continue;
+            }
+            keep.push(json!(i));
+            if let (Some(id), Some(t)) = (id, at) {
+                changed.push(json!([id, num_value(t)]));
+            }
+            if let Some(m) = &orig {
+                os.push(id.and_then(|id| m.get(id).cloned()).unwrap_or(Value::Null));
+            }
+        }
+        let mut r = json!({ "keep": keep, "changedAt": changed });
+        if origins {
+            r["origins"] = Value::Array(os);
+        }
+        out.push(r);
+    }
+    let seq = sync.history.borrow_mut().rows(cx.store.as_ref(), now).seq;
+    Ok(json!({ "maxSeq": num_value(seq), "pots": out }))
+}
+
+fn delta_plan(sync: &Sync, cx: &Context, since: &Option<Value>, pots: &Value, row_home: &[bool]) -> Result<Value, CoreError> {
+    let (seq, start, full, rows) = since_rows(sync, cx, since);
+    if full {
+        return Ok(json!({ "seq": num_value(seq), "start": num_value(start), "full": true, "picks": [], "touched": [] }));
+    }
+    let pots = pots.as_object().ok_or_else(|| bad("`pots` is no object"))?;
+    let mut read: HashMap<&str, (Vec<Option<String>>, Vec<bool>)> = HashMap::new();
+    for (pot, v) in pots {
+        read.insert(pot.as_str(), pot_entries(v)?);
+    }
+    let mut picks = vec![];
+    let mut touched: Vec<String> = vec![];
+    for (k, r) in rows.iter().enumerate() {
+        let Some((ids, home)) = read.get(r.pot.as_str()) else { continue }; // unknown, or held back by the Nest
+        if row_home.get(k).copied().unwrap_or(false) {
+            continue; // 3301 (H5b)
+        }
+        // The pot's first entry with this id (`find` order).
+        let item = ids.iter().position(|i| i.as_deref() == Some(r.id.as_str()));
+        if item.is_some_and(|i| home[i]) {
+            continue;
+        }
+        if !touched.contains(&r.pot) {
+            touched.push(r.pot.clone());
+        }
+        let mut p = json!({ "row": k, "pot": r.pot, "id": r.id });
+        if let Some(o) = &r.o {
+            p["o"] = o.to_value();
+        }
+        match item {
+            Some(i) => {
+                p["item"] = json!(i);
+                p["c"] = num_value(r.c);
+            }
+            None => {
+                // 1445: missing here is no deletion without evidence — a note, or the row's own deletion time.
+                let tomb = sync.with_tombstones(cx, |t| t.tombstoned_at(&r.pot, &r.id));
+                let at = if tomb > 0.0 { Some(tomb) } else { r.d };
+                let Some(at) = at else { continue };
+                p["at"] = num_value(at);
+            }
+        }
+        picks.push(p);
+    }
+    Ok(json!({ "seq": num_value(seq), "start": num_value(start), "full": false, "picks": picks, "touched": touched }))
+}
+
+/// 869: per pot the count, the rough bytes and the span of its stamps — no
+/// content, no ids. Stamps compare as JavaScript compares strings.
+fn restore_offer(pots: &[Value]) -> Result<Value, CoreError> {
+    let mut out = vec![];
+    for p in pots {
+        let pot = p.get("pot").and_then(Value::as_str).ok_or_else(|| bad("a pot without name"))?;
+        let sizes = p.get("sizes").and_then(Value::as_array).ok_or_else(|| bad("a pot without sizes"))?;
+        let ats = p.get("ats").and_then(Value::as_array).ok_or_else(|| bad("a pot without ats"))?;
+        if sizes.is_empty() {
+            continue;
+        }
+        let bytes: f64 = sizes.iter().map(|v| v.as_f64().unwrap_or(0.0)).sum();
+        let (mut oldest, mut newest): (Option<&str>, Option<&str>) = (None, None);
+        for at in ats.iter().filter_map(Value::as_str).filter(|t| !t.is_empty()) {
+            if oldest.is_none_or(|o| at.encode_utf16().lt(o.encode_utf16())) {
+                oldest = Some(at);
+            }
+            if newest.is_none_or(|n| at.encode_utf16().gt(n.encode_utf16())) {
+                newest = Some(at);
+            }
+        }
+        let mut e = serde_json::Map::new();
+        e.insert("n".into(), json!(sizes.len()));
+        e.insert("bytes".into(), num_value(bytes));
+        if let Some(o) = oldest {
+            e.insert("oldest".into(), json!(o));
+        }
+        if let Some(n) = newest {
+            e.insert("newest".into(), json!(n));
+        }
+        out.push(json!([pot, Value::Object(e)]));
+    }
+    Ok(Value::Array(out))
 }

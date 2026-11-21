@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/sync.rs b/core/src/cards/account/sync.rs
+--- a/core/src/cards/account/sync.rs
++++ b/core/src/cards/account/sync.rs
+@@ -1092,7 +1092,7 @@
+             continue; // 3301 (H5b)
+         }
+         // The pot's first entry with this id (`find` order).
+-        let item = ids.iter().position(|i| i.as_deref() == Some(r.id.as_str()));
++        let item = ids.iter().rposition(|i| i.as_deref() == Some(r.id.as_str())); // mutant 4928e: a doubled id sends its last entry, not the one the web found first
+         if item.is_some_and(|i| home[i]) {
+             continue;
+         }

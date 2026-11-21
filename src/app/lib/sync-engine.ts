@@ -59,7 +59,6 @@ import {
   isResurrection,
   exportTombstones,
   mergeTombstones,
-  tombstonedAt,
   tombstonesChangedByCore,
 } from "@/app/lib/device-sync-tombstones";
 import { clampFutureMs } from "@/app/lib/device-sync-clock";
@@ -450,11 +449,6 @@ function historySince(since: unknown): HistorySince {
   // JSON has no NaN or Infinity: those travel as their names (the core reads them as JavaScript's Number does).
   const carried = typeof since === "number" && !Number.isFinite(since) ? String(since) : since;
   return historyAsk<HistorySince>({ q: "historySince", since: carried });
-}
-
-/** The next sequence base (`maxSeq` of an answer). */
-function historySeq(): number {
-  return historySince(null).seq;
 }
 
 /**
@@ -1094,6 +1088,48 @@ function pruneTombstonedLocals(pot: string): string[] {
 // ── Voll-Stand / Delta bauen ──────────────────────────────────────────────────
 
 /**
+ * 4928e: which entries go to the siblings and the Nest is the core's (card 4
+ * part `sync`): the full state, the delta since a sequence (the history's
+ * rows with their pot's entry, a removal only with evidence — 1445), the
+ * Nest's export, the reconnect offer. The platform reads its pots (their
+ * order, ids, stamps, sizes), asks the identities layer which entries stay on
+ * this device (3301 H5b) and the Nest which pots it holds back, and keeps the
+ * objects; the core answers positions.
+ */
+type Home = ReturnType<typeof homeMatcher>;
+
+interface PotRead { pot: string; items: unknown[]; ids: string[] }
+
+/** The pots a state may carry, in their order: not filtered out by the caller, not held back by the Nest. */
+function readPots(potFilter?: (pot: string) => boolean): PotRead[] {
+  const out: PotRead[] = [];
+  for (const [pot, spec] of pots) {
+    if (potFilter && !potFilter(pot)) continue;
+    if (isPotSuppressed(pot)) continue; // Nest `only-this`: Bestand bleibt lokal
+    const items = spec.readState();
+    out.push({ pot, items, ids: items.map((item) => spec.idOf(item)) });
+  }
+  return out;
+}
+
+/** Per entry: does it stay on this device (a hidden identity's, by id or content)? */
+function homeFlags(p: PotRead, home: Home): boolean[] {
+  return p.items.map((item, i) => !!home?.(p.pot, p.ids[i], item));
+}
+
+interface FullPick { keep: number[]; changedAt: [string, number][]; origins?: (string | null)[] }
+
+function fullPlan(list: PotRead[], home: Home, opts: { restore?: RestoreFilter | null; needId: boolean; origins: boolean }): { maxSeq: number; pots: FullPick[] } {
+  return historyAsk({
+    q: "fullPlan",
+    ...(opts.restore ? { restore: JSON.stringify(opts.restore) } : {}),
+    needId: opts.needId,
+    origins: opts.origins,
+    pots: list.map((p) => ({ pot: p.pot, ids: p.ids.map(coreId), home: homeFlags(p, home) })),
+  });
+}
+
+/**
  * Voll-Stand über alle (oder gefilterte) Töpfe — auch Basis der Cloud-Sicherung.
  * `restore` (869) ist die Wahl des Frischlings beim Neuverbinden: abgewählte
  * Gruppen bleiben ganz draußen, zu alte Einträge fallen weg.
@@ -1104,36 +1140,21 @@ export function buildFullState(
 ): SyncStateEvent {
   const state: Record<string, unknown[]> = {};
   const changedAt: Record<string, Record<string, number>> = {};
-  const potNames: string[] = [];
   const home = homeMatcher();
-  for (const [pot, spec] of pots) {
-    if (potFilter && !potFilter(pot)) continue;
-    if (isPotSuppressed(pot)) continue; // Nest `only-this`: Bestand bleibt lokal
-    potNames.push(pot);
-    const items: unknown[] = [];
-    const all = spec.readState();
-    const ids = all.map((item) => spec.idOf(item));
-    // One question per pot: the history's change times of every entry with an id.
-    const ats = historyAsk<number[]>({ q: "changedAtMany", pot, ids: ids.filter((id) => id).map(String) });
-    let nextAt = 0;
-    for (let i = 0; i < all.length; i++) {
-      const item = all[i];
-      const id = ids[i];
-      const at = id ? ats[nextAt++] : undefined;
-      if (restore && filterDropsEntry(restore, pot, at, "full")) continue;
-      if (home?.(pot, id, item)) continue; // 3301 (H5b)
-      items.push(item);
-      if (id && at !== undefined) (changedAt[pot] ??= {})[id] = at;
-    }
-    if (items.length) state[pot] = items;
-  }
+  const list = readPots(potFilter);
+  const plan = fullPlan(list, home, { restore, needId: false, origins: false });
+  list.forEach((p, k) => {
+    const pick = plan.pots[k];
+    if (pick.keep.length) state[p.pot] = pick.keep.map((i) => p.items[i]);
+    for (const [id, at] of pick.changedAt) (changedAt[p.pot] ??= {})[id] = at;
+  });
   return {
     type: "sync_state",
     full: true,
-    maxSeq: historySeq(),
+    maxSeq: plan.maxSeq,
     pots: state,
     changedAt,
-    tombstones: travellingTombstones(potNames, home),
+    tombstones: travellingTombstones(list.map((p) => p.pot), home),
     ts: nowIso(),
   };
 }
@@ -1146,23 +1167,21 @@ export function buildFullState(
  * würde, darf auch nicht angeboten werden.
  */
 export function buildRestoreOffer(): Record<string, { n: number; bytes: number; oldest?: string; newest?: string }> {
-  const offer: Record<string, { n: number; bytes: number; oldest?: string; newest?: string }> = {};
+  const read: { pot: string; sizes: number[]; ats: string[] }[] = [];
   for (const [pot, spec] of pots) {
     if (isPotSuppressed(pot)) continue;
     let items: unknown[];
     try { items = spec.readState(); } catch { continue; }
-    if (!items.length) continue;
-    let bytes = 0;
-    let oldest = "";
-    let newest = "";
-    for (const item of items) {
-      try { bytes += JSON.stringify(item)?.length ?? 0; } catch { /* nicht messbar */ }
-      const at = spec.updatedAtOf(item);
-      if (!at) continue;
-      if (!oldest || at < oldest) oldest = at;
-      if (!newest || at > newest) newest = at;
-    }
-    offer[pot] = { n: items.length, bytes, ...(oldest ? { oldest } : {}), ...(newest ? { newest } : {}) };
+    read.push({
+      pot,
+      sizes: items.map((item) => { try { return JSON.stringify(item)?.length ?? 0; } catch { return 0; /* nicht messbar */ } }),
+      ats: items.map((item) => spec.updatedAtOf(item) || ""),
+    });
+  }
+  const offer: Record<string, { n: number; bytes: number; oldest?: string; newest?: string }> = {};
+  for (const [pot, entry] of historyAsk<[string, { n: number; bytes: number; oldest?: string; newest?: string }][]>({ q: "restoreOffer", pots: read })) {
+    // The members in the order the offer has always had (n, bytes, oldest, newest).
+    offer[pot] = { n: entry.n, bytes: entry.bytes, ...(entry.oldest ? { oldest: entry.oldest } : {}), ...(entry.newest ? { newest: entry.newest } : {}) };
   }
   return offer;
 }
@@ -1185,59 +1204,32 @@ export interface NestChangeEntry {
   deletedAt?: number;
 }
 
-/**
- * Exportiert alle Änderungen seit Sequenz `since` als explizite Einträge —
- * die Push-Nutzlast der Nest-Brücke. `since` null oder vor dem Historien-
- * Horizont → Voll-Stand (alle Einträge aller Töpfe + alle Lösch-Notizen).
- * Nest-gedrückte Töpfe (`only-this`) bleiben draußen (setPotEmitFilter).
- */
-/**
- * Frieren beim Öffnen: `readState()` ist je Topf teuer — der Chat-Spiegel etwa
- * lädt ALLE Verläufe — und stand PRO geändertem Eintrag in den Delta-Schleifen
- * (exportChangesSince/buildStateSince). Bei N Änderungen × großem Bestand
- * blockierte das den JS-Thread sekundenlang, genau im Aufwach-Moment (die Peers
- * fragen dann ihre Deltas an). Ein Index je Topf und Aufruf macht die Suche
- * O(1); bei doppelter id gewinnt wie beim früheren `find()` der ERSTE Treffer.
- */
-/**
- * Beleg für eine LÖSCHUNG, oder null.
- *
- * Der Delta-Export findet einen Eintrag in der Historie, aber nicht mehr im
- * Bestand. Bis 1445 hieß das immer „gelöscht", und der Lösch-Zeitpunkt wurde
- * notfalls erfunden (`Date.now()`). Gemessen wurde daran ein Datenverlust auf
- * einem GESUNDEN Gerät: auf dem vollen Handy nahm der Speicher einen neuen
- * Tagebuch-Eintrag nicht an, die Oberfläche meldete trotzdem Erfolg — und das
- * Delta an das Tablet lautete `remove`, wo der Eintrag längst lag.
- *
- * Ein Eintrag kann aus mehreren Gründen fehlen, ohne gelöscht zu sein:
- *  - der Speicher hat ihn nie angenommen (voller localStorage),
- *  - `readState()` deckelt seinen Bestand (Chat-Spiegel u.a.),
- *  - er kam als Fern-Änderung herein und ließ sich nicht ablegen.
- *
- * Darum wird jetzt ein BELEG verlangt: eine Lösch-Notiz, oder ein
- * Lösch-Vermerk in der Historie. Ohne Beleg fehlt der Eintrag hier — gelöscht
- * ist er nicht, und niemandem sonst wird er weggenommen.
- */
-function removalEvidence(pot: string, id: string, entry: HistoryRow): number | null {
-  const tomb = tombstonedAt(pot, id);
-  if (tomb > 0) return tomb;
-  return entry.d;
-}
+interface DeltaPick { row: number; pot: string; id: string; o?: string; item?: number; c?: number; at?: number }
 
-function makePotIndex(): (pot: string, spec: SyncPotSpec<any>, id: string) => unknown {
-  const cache = new Map<string, Map<string, unknown>>();
-  return (pot, spec, id) => {
-    let idx = cache.get(pot);
-    if (!idx) {
-      idx = new Map();
-      for (const item of spec.readState()) {
-        const itemId = spec.idOf(item);
-        if (!idx.has(itemId)) idx.set(itemId, item);
-      }
-      cache.set(pot, idx);
+/** The delta's choice: the rows newer than `since`, matched with what the pots hold (or `full`). */
+function deltaPlan(since: unknown, home: Home): { seq: number; full: boolean; picks: DeltaPick[]; touched: string[]; read: Map<string, PotRead> } {
+  const h = historySince(since);
+  const read = new Map<string, PotRead>();
+  if (h.full) return { seq: h.seq, full: true, picks: [], touched: [], read };
+  const rowHome: boolean[] = [];
+  for (const row of h.rows) {
+    const spec = pots.get(row.pot);
+    const counts = !!spec && !isPotSuppressed(row.pot);
+    rowHome.push(counts && !!home?.(row.pot, row.id));
+    if (counts && !read.has(row.pot)) {
+      const items = spec!.readState();
+      read.set(row.pot, { pot: row.pot, items, ids: items.map((item) => spec!.idOf(item)) });
     }
-    return idx.get(id);
-  };
+  }
+  const potsIn: Record<string, { ids: (string | null)[]; home: boolean[] }> = {};
+  for (const [pot, p] of read) {
+    potsIn[pot] = { ids: p.ids.map((id) => (typeof id === "string" ? id : null)), home: homeFlags(p, home) };
+  }
+  const carried = typeof since === "number" && !Number.isFinite(since) ? String(since) : since;
+  const plan = historyAsk<{ seq: number; full: boolean; picks: DeltaPick[]; touched: string[] }>({
+    q: "deltaPlan", pots: potsIn, rowHome, ...(since === undefined ? {} : { since: carried }),
+  });
+  return { ...plan, read };
 }
 
 export function exportChangesSince(since: number | null): {
@@ -1245,82 +1237,63 @@ export function exportChangesSince(since: number | null): {
   full: boolean;
   changes: NestChangeEntry[];
 } {
-  const h = historySince(since);
   const changes: NestChangeEntry[] = [];
   const home = homeMatcher();
-  if (h.full) {
-    for (const [pot, spec] of pots) {
-      if (isPotSuppressed(pot)) continue;
-      const origins = historyAsk<Record<string, string | undefined>>({ q: "historyOrigins", pot });
-      for (const item of spec.readState()) {
-        const id = spec.idOf(item);
-        if (!id) continue;
-        if (home?.(pot, id, item)) continue; // 3301 (H5b)
-        const origin = Object.prototype.hasOwnProperty.call(origins, id) ? origins[id] : undefined;
-        changes.push({ pot, id, op: "upsert", updatedAt: spec.updatedAtOf(item) || "", origin, item });
-      }
-      const tombs = travellingTombstones([pot], home)[pot] ?? {};
+  const delta = deltaPlan(since, home);
+  if (delta.full) {
+    const list = readPots();
+    const plan = fullPlan(list, home, { needId: true, origins: true });
+    list.forEach((p, k) => {
+      const spec = pots.get(p.pot)!;
+      const pick = plan.pots[k];
+      pick.keep.forEach((i, n) => {
+        const item = p.items[i];
+        changes.push({ pot: p.pot, id: p.ids[i], op: "upsert", updatedAt: spec.updatedAtOf(item) || "", origin: pick.origins?.[n] ?? undefined, item });
+      });
+      const tombs = travellingTombstones([p.pot], home)[p.pot] ?? {};
       for (const [id, at] of Object.entries(tombs)) {
-        changes.push({ pot, id, op: "remove", updatedAt: new Date(at).toISOString(), deletedAt: at });
+        changes.push({ pot: p.pot, id, op: "remove", updatedAt: new Date(at).toISOString(), deletedAt: at });
       }
-    }
-    return { maxSeq: h.seq, full: true, changes };
+    });
+    return { maxSeq: plan.maxSeq, full: true, changes };
   }
-  const itemFor = makePotIndex();
-  for (const entry of h.rows) {
-    const { pot, id } = entry;
-    const spec = pots.get(pot);
-    if (!spec || isPotSuppressed(pot)) continue;
-    if (home?.(pot, id)) continue; // 3301 (H5b)
-    const item = itemFor(pot, spec, id);
-    if (home && item !== undefined && home(pot, id, item)) continue;
-    if (item !== undefined) {
-      changes.push({ pot, id, op: "upsert", updatedAt: spec.updatedAtOf(item) || "", origin: entry.o, item });
+  for (const pick of delta.picks) {
+    const { pot, id } = pick;
+    if (pick.item !== undefined) {
+      const item = delta.read.get(pot)!.items[pick.item];
+      changes.push({ pot, id, op: "upsert", updatedAt: pots.get(pot)!.updatedAtOf(item) || "", origin: pick.o, item });
       continue;
     }
-    const at = removalEvidence(pot, id, entry);
-    if (at === null) continue; // fehlt hier, ist aber nicht gelöscht (1445)
-    changes.push({ pot, id, op: "remove", updatedAt: new Date(at).toISOString(), deletedAt: at });
+    changes.push({ pot, id, op: "remove", updatedAt: new Date(pick.at!).toISOString(), deletedAt: pick.at });
   }
-  return { maxSeq: h.seq, full: false, changes };
+  return { maxSeq: delta.seq, full: false, changes };
 }
 
-/** Delta seit `since` — fällt auf den Voll-Stand zurück, wenn der Horizont fehlt. */
-function buildStateSince(since: number | null, restore?: RestoreFilter | null): SyncStateEvent {
-  const h = historySince(since);
-  if (h.full) return buildFullState(undefined, restore);
+/** Delta seit `since` — fällt auf den Voll-Stand zurück, wenn der Horizont fehlt. Exported for the vectors (`sync-state.ts`). */
+export function buildStateSince(since: number | null, restore?: RestoreFilter | null): SyncStateEvent {
+  const home = homeMatcher();
+  const delta = deltaPlan(since, home);
+  if (delta.full) return buildFullState(undefined, restore);
   const state: Record<string, unknown[]> = {};
   const changedAt: Record<string, Record<string, number>> = {};
   const removes: Record<string, { id: string; at: number }[]> = {};
-  const touchedPots = new Set<string>();
-  const itemFor = makePotIndex();
-  const home = homeMatcher();
-  for (const entry of h.rows) {
-    const { pot, id } = entry;
-    const spec = pots.get(pot);
-    if (!spec) continue;
-    if (isPotSuppressed(pot)) continue; // Nest `only-this`: Bestand bleibt lokal
-    if (home?.(pot, id)) continue; // 3301 (H5b)
-    const item = itemFor(pot, spec, id);
-    if (home && item !== undefined && home(pot, id, item)) continue;
-    touchedPots.add(pot);
-    if (item !== undefined) {
-      (state[pot] ??= []).push(item);
-      (changedAt[pot] ??= {})[id] = entry.c;
+  for (const pick of delta.picks) {
+    const { pot, id } = pick;
+    if (pick.item !== undefined) {
+      (state[pot] ??= []).push(delta.read.get(pot)!.items[pick.item]);
+      (changedAt[pot] ??= {})[id] = pick.c!;
       continue;
     }
-    const at = removalEvidence(pot, id, entry);
-    if (at === null) continue; // fehlt hier, ist aber nicht gelöscht (1445)
-    (removes[pot] ??= []).push({ id, at });
+    (removes[pot] ??= []).push({ id, at: pick.at! });
   }
   return {
     type: "sync_state",
     full: false,
-    maxSeq: h.seq,
+    maxSeq: delta.seq,
     pots: state,
     changedAt,
     removes,
-    tombstones: travellingTombstones([...touchedPots], home),
+    tombstones: travellingTombstones(delta.touched, home),
     ts: nowIso(),
   };
 }
