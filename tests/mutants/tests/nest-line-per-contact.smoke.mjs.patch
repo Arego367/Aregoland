@@ -1,0 +1,11 @@
+--- a/daemon/nest/nest-contact-line.js
++++ b/daemon/nest/nest-contact-line.js
+@@ -115,7 +115,7 @@
+     keys[ref] = reg[ref].key;
+   }
+   if (made) store.set(CONTACT_LINE_REFS, JSON.stringify(reg));
+-  if (!lineRegistered(store)) store.set(CONTACT_LINE_REGISTERED, at);
++  // mutant 5146: registering contacts does not end the shared key
+   return { keys, made, full };
+ }
+ 

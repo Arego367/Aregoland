@@ -144,7 +144,7 @@ import { join } from 'path';
 import { createUploadManager, PIECE_MAX_BYTES } from './nest-uploads.js';
 import { deriveNestByteMaterial, tokenMatches, signatureMatches, decryptUploadBody, encryptResponseBody, SIGNATURE_WINDOW_MS, sealedKey, sealEnvelope, openEnvelope } from './nest-byte-crypto.js';
 import { runHandler } from './nest-line-http.js';
-import { contactLineKey } from './nest-contact-line.js';
+import { contactLineKey, lineKeysFor, dropLineRefs, lineRegistered, LINE_REFS_PER_CALL } from './nest-contact-line.js';
 import { checkMailKey } from './nest-mail-seal.js';
 import { parseStorageLimit } from './storage-quota.js';
 import { createRotationDoor, HANDOVER_MAX_BYTES } from './nest-rotation.js';
@@ -375,7 +375,7 @@ function sendJson(res, status, obj) {
  * und Speicher-Limit aus der App über DENSELBEN gekoppelten Kanal (Bearer-Token
  * aus dem Konto-Geheimnis, verschlüsselter Body) — nicht mehr beim Install.
  */
-export function startByteServer({ cfg, nestStorage, material = null, accountSecret = null, store, account, identity = null, syncStore = null, mailStore = null, log = () => {} }) {
+export function startByteServer({ cfg, nestStorage, material = null, accountSecret = null, store, account, identity = null, syncStore = null, mailStore = null, onLineChange = null, log = () => {} }) {
   // 4307g: the Nest holds only `material` (byte key + token). `accountSecret`
   // is for callers from before 4307g (tests): turned into the material here,
   // never kept.
@@ -1227,6 +1227,40 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
         try { payload = JSON.parse(plain.toString('utf8')); } catch { payload = null; }
         if (!payload || !Array.isArray(payload.ids)) { sendJson(res, 400, { ok: false, error: 'bad_request' }); return; }
         sendJson(res, 200, { ok: true, taken: mailStore.take(payload.ids.slice(0, MAIL_PAGE)) });
+        return;
+      }
+
+      // ── 5146: one line key per contact (`nest-contact-line.js`) ─────────────
+      // Only account devices. `keys`: my device names the refs of its contacts
+      // and gets each one's own key (a fresh one for a ref not known yet) —
+      // sealed, so only my devices learn them; from the first call on the shared
+      // key opens no line. `drop`: a removed or blocked contact's ref goes,
+      // its key with it, and its line is closed.
+      if ((req.url === '/nest/line/keys' || req.url === '/nest/line/drop') && req.method === 'POST') {
+        if (!authed) { deny(); return; }
+        if (!store?.get || !store?.set) { sendJson(res, 503, { ok: false, error: 'store_unavailable' }); return; }
+        let body;
+        try { body = await readBody(req, SETTINGS_MAX_BYTES); }
+        catch { sendTooLarge(req, res); return; }
+        const plain = decryptUploadBody(key, body);
+        if (!plain) { sendJson(res, 400, { ok: false, error: 'decrypt_failed' }); return; }
+        let payload;
+        try { payload = JSON.parse(plain.toString('utf8')); } catch { payload = null; }
+        if (!payload || !Array.isArray(payload.refs) || payload.refs.length > LINE_REFS_PER_CALL) { sendJson(res, 400, { ok: false, error: 'bad_request' }); return; }
+        if (req.url === '/nest/line/drop') {
+          const dropped = dropLineRefs(store, payload.refs);
+          if (dropped) log(`[nest-line] ${dropped} Kontakt-Schlüssel entfernt.`);
+          onLineChange?.();
+          sendJson(res, 200, { ok: true, dropped });
+          return;
+        }
+        const first = !lineRegistered(store);
+        const r = lineKeysFor(store, payload.refs);
+        if (r.made) log(`[nest-line] ${r.made} Kontakt-Schlüssel neu.`);
+        if (first) onLineChange?.();
+        const encrypted = encryptResponseBody(key, Buffer.from(JSON.stringify({ ok: true, keys: r.keys, full: r.full }), 'utf8'));
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': encrypted.length });
+        res.end(encrypted);
         return;
       }
 

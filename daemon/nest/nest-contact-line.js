@@ -39,6 +39,98 @@ export function contactLineKey(store) {
   return fresh;
 }
 
+// ── One key per contact (5146; finding 8 of 5120, Aras Q985) ────────────────
+//
+// The shared key above is no longer handed to contacts: each contact gets a key
+// of its own, so a removed contact loses its line and contacts cannot read each
+// other's line traffic.
+//
+//   * my device names a contact by a REF = b64url(HMAC(<shared key>, contact
+//     anchor id))[0..22] — only my devices hold the shared key, so neither the
+//     server (which passes the knock) nor anyone else can tie a ref to a person;
+//   * it asks this Nest (sealed, POST /nest/line/keys) for the keys of its refs;
+//     the Nest makes a fresh random key for a ref it does not know and keeps
+//     the register `contact_line_refs` {ref: {key, at}} in the account store;
+//   * the card my device hands to ONE contact carries only that contact's key
+//     and ref; the contact's knock names the ref (knock v2) and the line of
+//     that contact — pair room, knock, seal — is derived from that key alone;
+//   * removing (or blocking) a contact = my device drops its ref (POST
+//     /nest/line/drop): the Nest forgets the key, the line is closed and no
+//     knock under it is taken again; a contact added again gets a fresh key;
+//   * from the first registration on (`contact_line_registered`) the Nest takes
+//     no knock under the shared key any more (CEO 5146c, Q1 A).
+
+export const CONTACT_LINE_REFS = 'contact_line_refs';
+export const CONTACT_LINE_REGISTERED = 'contact_line_registered';
+/** 16 bytes in b64url without padding. */
+export const LINE_REF_RE = /^[A-Za-z0-9_-]{22}$/;
+/** At most this many contacts hold a key of this Nest. */
+export const MAX_LINE_REFS = 5000;
+/** At most this many refs in one request. */
+export const LINE_REFS_PER_CALL = 500;
+
+const newLineKey = () => randomBytes(32).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+/** The register `{ref: {key, at}}` — only well-formed rows. */
+export function lineRefs(store) {
+  let raw = null;
+  try { raw = JSON.parse(store?.get?.(CONTACT_LINE_REFS) || '{}'); } catch { raw = null; }
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [ref, row] of Object.entries(raw)) {
+    if (LINE_REF_RE.test(ref) && row && LINE_KEY_RE.test(String(row.key ?? ''))) out[ref] = { key: row.key, at: String(row.at ?? '') };
+  }
+  return out;
+}
+
+/** The key of one ref, or null when the register does not hold it. */
+export function lineKeyOf(store, ref) {
+  if (typeof ref !== 'string' || !LINE_REF_RE.test(ref)) return null;
+  return lineRefs(store)[ref]?.key ?? null;
+}
+
+/** Has one of my devices registered its contacts? Then the shared key opens no line. */
+export function lineRegistered(store) {
+  return !!store?.get?.(CONTACT_LINE_REGISTERED);
+}
+
+/**
+ * The keys of `refs` — a fresh one for a ref not yet known. `{ keys, made, full }`;
+ * a ref beyond MAX_LINE_REFS gets no key (`full` counts them). Marks the register as used.
+ */
+export function lineKeysFor(store, refs, now = Date.now()) {
+  const keys = {};
+  let made = 0;
+  let full = 0;
+  if (!store?.get || !store?.set || !Array.isArray(refs)) return { keys, made, full };
+  const reg = lineRefs(store);
+  const at = new Date(now).toISOString();
+  for (const ref of refs.slice(0, LINE_REFS_PER_CALL)) {
+    if (typeof ref !== 'string' || !LINE_REF_RE.test(ref)) continue;
+    if (!reg[ref]) {
+      if (Object.keys(reg).length >= MAX_LINE_REFS) { full++; continue; }
+      reg[ref] = { key: newLineKey(), at };
+      made++;
+    }
+    keys[ref] = reg[ref].key;
+  }
+  if (made) store.set(CONTACT_LINE_REFS, JSON.stringify(reg));
+  if (!lineRegistered(store)) store.set(CONTACT_LINE_REGISTERED, at);
+  return { keys, made, full };
+}
+
+/** Forgets the keys of `refs`. Answers how many were known. */
+export function dropLineRefs(store, refs) {
+  if (!store?.get || !store?.set || !Array.isArray(refs)) return 0;
+  const reg = lineRefs(store);
+  let n = 0;
+  for (const ref of refs.slice(0, LINE_REFS_PER_CALL)) {
+    if (typeof ref === 'string' && reg[ref]) { delete reg[ref]; n++; }
+  }
+  if (n) store.set(CONTACT_LINE_REFS, JSON.stringify(reg));
+  return n;
+}
+
 // ── The line (4353c) ────────────────────────────────────────────────────────
 //
 // Everything below is spoken the same in the app (`src/app/lib/nest/nest-contact-line.ts`);
@@ -132,7 +224,9 @@ export async function deriveLine(lineKey) {
   return { channelId, sealKey, knockKey };
 }
 
-export function knockSignedData(to, from, at) {
+export function knockSignedData(to, from, at, ref = null) {
+  // 5146: a knock under a contact's own key names its ref (v2).
+  if (ref) return `aregoland/nest-line-knock/v2|${idHex(to)}|${idHex(from)}|${ref}|${at}`;
   return `aregoland/nest-line-knock/v1|${idHex(to)}|${idHex(from)}|${at}`;
 }
 
@@ -154,34 +248,44 @@ async function verifyEc(jwk, sigB64, data) {
   }
 }
 
-/** The knock frame of `from` (this identity) for `to`. */
-export async function buildKnock({ from, to, identity, knockKey, now = Date.now() }) {
+/** The knock frame of `from` (this identity) for `to`. 5146: with `ref`, a v2 knock under that contact's key. */
+export async function buildKnock({ from, to, identity, knockKey, ref = null, now = Date.now() }) {
   const at = new Date(now).toISOString();
-  const data = knockSignedData(to, from, at);
+  const data = knockSignedData(to, from, at, ref);
   const proof = Buffer.from(await globalThis.crypto.subtle.sign('HMAC', knockKey, enc.encode(data))).toString('base64');
   const sig = await signWithKey(await importPrivateKey(identity.privateKeyJwk), `${data}|${proof}`);
   const { kty, crv, x, y } = identity.publicKeyJwk;
-  return { type: 'nest_line_knock', v: 1, from, to, jwk: { kty, crv, x, y }, at, proof, sig };
+  return ref
+    ? { type: 'nest_line_knock', v: 2, from, to, ref, jwk: { kty, crv, x, y }, at, proof, sig }
+    : { type: 'nest_line_knock', v: 1, from, to, jwk: { kty, crv, x, y }, at, proof, sig };
 }
 
-/** Checks a knock for `ownId` under `knockKey`. `{ ok, from, jwk }` or `{ ok: false, why }`. */
-export async function checkKnock(msg, { ownId, knockKey, now = Date.now() }) {
-  if (!msg || msg.type !== 'nest_line_knock' || msg.v !== 1) return { ok: false, why: 'form' };
+/**
+ * Checks a knock for `ownId`. v1 under `knockKey` (the shared key's; null = v1 is
+ * not taken), 5146 v2 under `knockKeyFor(ref)` (null = no such ref).
+ * `{ ok, from, jwk, ref }` or `{ ok: false, why }`.
+ */
+export async function checkKnock(msg, { ownId, knockKey = null, knockKeyFor = async () => null, now = Date.now() }) {
+  if (!msg || msg.type !== 'nest_line_knock' || (msg.v !== 1 && msg.v !== 2)) return { ok: false, why: 'form' };
   const { from, to, jwk, at, proof, sig } = msg;
+  const ref = msg.v === 2 ? msg.ref : null;
+  if (msg.v === 2 && (typeof ref !== 'string' || !LINE_REF_RE.test(ref))) return { ok: false, why: 'form' };
   if (typeof from !== 'string' || !DEVICE_RE.test(from) || idHex(from) === idHex(ownId)) return { ok: false, why: 'from' };
   if (typeof to !== 'string' || idHex(to) !== idHex(ownId)) return { ok: false, why: 'to' };
   if (!jwk || jwk.kty !== 'EC' || jwk.crv !== 'P-256' || typeof jwk.x !== 'string' || typeof jwk.y !== 'string') return { ok: false, why: 'jwk' };
   if (typeof at !== 'string' || !Number.isFinite(Date.parse(at)) || Math.abs(now - Date.parse(at)) > KNOCK_SKEW_MS) return { ok: false, why: 'time' };
   if (typeof proof !== 'string' || typeof sig !== 'string') return { ok: false, why: 'form' };
-  const data = knockSignedData(to, from, at);
+  const key = ref ? await knockKeyFor(ref) : knockKey;
+  if (!key) return { ok: false, why: ref ? 'ref' : 'shared' };
+  const data = knockSignedData(to, from, at, ref);
   let proven = false;
-  try { proven = await globalThis.crypto.subtle.verify('HMAC', knockKey, Buffer.from(proof, 'base64'), enc.encode(data)); } catch { proven = false; }
+  try { proven = await globalThis.crypto.subtle.verify('HMAC', key, Buffer.from(proof, 'base64'), enc.encode(data)); } catch { proven = false; }
   if (!proven) return { ok: false, why: 'proof' };
   let derived = null;
   try { derived = await deriveDeviceIdFromJwk(jwk); } catch { derived = null; }
   if (!derived || idHex(derived) !== idHex(from)) return { ok: false, why: 'not-self-certified' };
   if (!(await verifyEc(jwk, sig, `${data}|${proof}`))) return { ok: false, why: 'signature' };
-  return { ok: true, from, jwk: { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y } };
+  return { ok: true, from, jwk: { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y }, ref };
 }
 
 /** `jwk` when `deviceId` is its fingerprint, else null. */
@@ -337,7 +441,12 @@ export function createLineTransfers({
     signKey ??= await importPrivateKey(identity.privateKeyJwk);
     return signWithKey(signKey, data);
   };
-  const out = async (peerId, obj) => sendRaw(peerId, await sealFrame(sealKey, me, peerId, obj));
+  // 5146: `sealKey` may be `(peerId) => key` — the Nest's side holds one key per contact.
+  const keyFor = typeof sealKey === 'function' ? sealKey : () => sealKey;
+  const out = async (peerId, obj) => {
+    const k = keyFor(peerId);
+    return k ? sendRaw(peerId, await sealFrame(k, me, peerId, obj)) : false;
+  };
 
   const finishIncoming = async (peerId, key, st) => {
     const { sha, path, rest } = await bodies.finish(peerId, st.id);
@@ -435,7 +544,8 @@ export function createLineTransfers({
   };
 
   async function takeOne(raw, peerId) {
-    const m = await openFrame(sealKey, peerId, me, raw);
+    const k = keyFor(peerId);
+    const m = k ? await openFrame(k, peerId, me, raw) : null;
     if (!m || typeof m.t !== 'string' || typeof m.id !== 'string') return false;
     if (m.t === 'offer') { void onOffer(peerId, m).catch(() => {}); return true; }
     if (m.t === 'piece') { onPiece(peerId, m); return true; }
@@ -517,34 +627,88 @@ export function createContactLine({
 }) {
   const lineKey = contactLineKey(store);
   if (!lineKey) return null;
-  const peers = new Map(); // peerId → { jwk, at }
+  // 5146: one LANE per key — '' = the shared key (only until my devices
+  // registered their contacts), else a contact's ref. A lane is a mesh of its
+  // own (channel and seal from its key); one engine serves all of them, so the
+  // disk reservations of 5126 count across every contact.
+  const lanes = new Map(); // lane → { d, mesh }
+  const peers = new Map(); // peerId → { jwk, at, lane }
   const waiting = new Map(); // peerId → [resolve]
-  let mesh = null;
   let engine = null;
-  const ready = (async () => {
-    const d = await deriveLine(lineKey);
-    mesh = createNestMesh({
+  let online = false;
+  const sharedOpen = () => !lineRegistered(store);
+  const laneKey = (lane) => (lane === '' ? (sharedOpen() ? lineKey : null) : lineKeyOf(store, lane));
+  const openLane = async (lane) => {
+    const key = laneKey(lane);
+    // A ref dropped and given again has a fresh key: the old lane goes first.
+    if (lanes.has(lane) && lanes.get(lane).key !== key) { closeLane(lane); syncPeers(); }
+    if (!key) return null;
+    const had = lanes.get(lane);
+    if (had) return had;
+    const d = await deriveLine(key);
+    const again = lanes.get(lane);
+    if (again) return again.key === key ? again : null;
+    const l = { d, key, mesh: null };
+    l.mesh = createNestMesh({
       line, deviceId: nestId, identity, channelId: d.channelId, RTCPeerConnection, iceServers,
       prefix: LINE_ROOM_PREFIX, relay: false, log, joinerMaxChars: LINE_JOINER_MAX_CHARS,
-      onFrame: (raw, peerId) => { touch(peerId); void engine.take(raw, peerId); },
-      onPeerReachable: (peerId) => { for (const r of waiting.get(peerId) ?? []) r(true); waiting.delete(peerId); },
+      onFrame: (raw, peerId) => { if (peers.get(peerId)?.lane !== lane) return; touch(peerId); void engine.take(raw, peerId); },
+      onPeerReachable: (peerId) => { if (peers.get(peerId)?.lane !== lane) return; for (const r of waiting.get(peerId) ?? []) r(true); waiting.delete(peerId); },
     });
+    lanes.set(lane, l);
+    if (online) l.mesh.lineUp();
+    return l;
+  };
+  const closeLane = (lane) => {
+    const l = lanes.get(lane);
+    if (!l) return;
+    l.mesh.close();
+    lanes.delete(lane);
+    for (const [id, p] of peers) if (p.lane === lane) peers.delete(id);
+  };
+  /** The lane of a peer, while its key still holds. */
+  const laneOf = (peerId) => {
+    const p = peers.get(peerId);
+    if (!p) return null;
+    const l = lanes.get(p.lane);
+    return l && laneKey(p.lane) === l.key ? l : null;
+  };
+  const ready = (async () => {
     engine = createLineTransfers({
-      me: nestId, identity, sealKey: d.sealKey, log, now, mayTake, onTransfer,
-      sendRaw: (peerId, raw) => { touch(peerId); return mesh.send(peerId, raw); },
+      me: nestId, identity, log, now, mayTake,
+      sealKey: (peerId) => laneOf(peerId)?.d.sealKey ?? null,
+      // 5146: a contact dropped meanwhile hands nothing over any more.
+      onTransfer: async (t) => (laneOf(t.peerId) ? onTransfer(t) : { ok: false, why: 'gone' }),
+      sendRaw: (peerId, raw) => { touch(peerId); const l = laneOf(peerId); return l ? l.mesh.send(peerId, raw) : false; },
       peerJwk: (peerId) => peers.get(peerId)?.jwk ?? null,
       bodies: createFsBodies(join(dataDir, 'contact-line'), { seal: sealBodies }),
     });
-    return d;
+    // The shared lane stands from the start while it is open (as before 5146).
+    if (sharedOpen()) await openLane('');
+    return lanes.get('')?.d ?? null;
   })();
   /** 4354g: lines to contacts' Nests, by their line key — dropped after PEER_IDLE_MS unused. */
   const clients = new Map();
   const touch = (peerId) => { const p = peers.get(peerId); if (p) p.at = now(); };
-  const syncPeers = () => mesh?.setPeers([...peers.keys()]);
-  const sweep = setInterval(() => {
+  const syncPeers = () => {
+    for (const [lane, l] of lanes) l.mesh.setPeers([...peers].filter(([, p]) => p.lane === lane).map(([id]) => id));
+  };
+  /** 5146: lanes whose key is gone (a dropped contact; the shared key once registered) are closed. */
+  const sweepLanes = () => {
     let changed = false;
+    for (const [lane, l] of [...lanes]) {
+      if (laneKey(lane) !== l.key) { closeLane(lane); changed = true; log(`[nest-line] Leitung geschlossen (${lane ? 'Kontakt entfernt' : 'gemeinsamer Schlüssel abgelöst'}).`); }
+    }
+    return changed;
+  };
+  const sweep = setInterval(() => {
+    let changed = sweepLanes();
     for (const [id, p] of peers) {
       if (now() - p.at > peerIdleMs && !(engine?.incomingCount() > 0)) { peers.delete(id); changed = true; }
+    }
+    // A contact's lane without peers is let go; the shared one stays while open.
+    for (const lane of [...lanes.keys()]) {
+      if (lane !== '' && ![...peers.values()].some((p) => p.lane === lane)) { closeLane(lane); }
     }
     if (changed) syncPeers();
     for (const [key, c] of clients) {
@@ -552,17 +716,20 @@ export function createContactLine({
     }
   }, 60_000);
   sweep.unref?.();
-  const addPeer = (peerId, jwk) => {
+  const addPeer = (peerId, jwk, lane) => {
     const had = peers.get(peerId);
-    peers.set(peerId, { jwk: jwk ?? had?.jwk ?? null, at: now() });
-    if (!had) syncPeers();
+    peers.set(peerId, { jwk: jwk ?? had?.jwk ?? null, at: now(), lane });
+    if (!had || had.lane !== lane) syncPeers();
   };
+  const knockKeyFor = async (ref) => (await openLane(ref))?.d.knockKey ?? null;
 
   return {
     ready,
     async lineUp() {
       await ready;
-      mesh.lineUp();
+      online = true;
+      sweepLanes();
+      for (const l of lanes.values()) l.mesh.lineUp();
       for (const c of clients.values()) c.mesh?.lineUp();
       if (joinInbox) {
         const nonce = line.nonce?.();
@@ -573,27 +740,35 @@ export function createContactLine({
     handle(msg) {
       if (msg?.type === 'nest_line_knock') {
         void (async () => {
-          const d = await ready;
-          const r = await checkKnock(msg, { ownId: nestId, knockKey: d.knockKey, now: now() });
+          await ready;
+          const shared = sharedOpen() ? (await openLane(''))?.d.knockKey ?? null : null;
+          const r = await checkKnock(msg, { ownId: nestId, knockKey: shared, knockKeyFor, now: now() });
           if (!r.ok) { log(`[nest-line] Anklopfen verworfen: ${r.why}`); return; }
-          addPeer(r.from, r.jwk);
+          addPeer(r.from, r.jwk, r.ref ?? '');
         })().catch((err) => log(`[nest-line] Fehler: ${err.message}`));
         return true;
       }
-      if (mesh && mesh.handle(msg)) return true;
+      for (const l of lanes.values()) if (l.mesh.handle(msg)) return true;
       for (const c of clients.values()) if (c.mesh?.handle(msg)) return true;
       return false;
     },
     /**
      * My Nest → a contact's device (part 6): knock in its inbox, then send the
      * transfer once the channel stands. `jwk` = that device's key (the receipt
-     * must be signed by it). `{ ok, … }` as the engine answers.
+     * must be signed by it). 5146: `ref` = the contact's ref, its own key opens
+     * the line; without one, the lane that device knocked on last (or the
+     * shared one while it is open). `{ ok, … }` as the engine answers.
      */
-    async deliver(peerId, jwk, transfer, door = null) {
-      const d = await ready;
-      addPeer(peerId, jwk);
+    async deliver(peerId, jwk, transfer, door = null, ref = null) {
+      await ready;
+      sweepLanes();
+      if (ref !== null && (typeof ref !== 'string' || !LINE_REF_RE.test(ref))) return { ok: false, why: 'form' };
+      const lane = ref ?? peers.get(peerId)?.lane ?? '';
+      const l = await openLane(lane);
+      if (!l) return { ok: false, why: lane ? 'ref' : 'shared' };
+      addPeer(peerId, jwk, lane);
       const knockOnce = async () => {
-        const knock = await buildKnock({ from: nestId, to: peerId, identity, knockKey: d.knockKey, now: now() });
+        const knock = await buildKnock({ from: nestId, to: peerId, identity, knockKey: l.d.knockKey, ref: lane || null, now: now() });
         const room = `inbox:${peerId}`;
         line.send({ type: 'join', roomId: room });
         // 4896: a door (the owner's device sealed it to that device) rides along, blind.
@@ -601,8 +776,8 @@ export function createContactLine({
         line.send({ type: 'leave', roomId: room });
       };
       // 4896: a line that stands still learns the door's author by a knock.
-      if (door && mesh.reachable().includes(peerId)) { await knockOnce(); await new Promise((r) => setTimeout(r, 500)); }
-      if (!mesh.reachable().includes(peerId)) {
+      if (door && l.mesh.reachable().includes(peerId)) { await knockOnce(); await new Promise((r) => setTimeout(r, 500)); }
+      if (!l.mesh.reachable().includes(peerId)) {
         await knockOnce();
         const up = await new Promise((resolve) => {
           const list = waiting.get(peerId) ?? [];
@@ -610,7 +785,7 @@ export function createContactLine({
           waiting.set(peerId, list);
           setTimeout(() => resolve(false), openWaitMs).unref?.();
         });
-        if (!up && !mesh.reachable().includes(peerId)) return { ok: false, why: 'no-line' };
+        if (!up && !l.mesh.reachable().includes(peerId)) return { ok: false, why: 'no-line' };
       }
       return engine.send(peerId, transfer);
     },
@@ -621,11 +796,11 @@ export function createContactLine({
      * packet is a `nest:body` one. `{ ok: true, ack }` = the target's signed
      * `nest_carry_ack` (the carrier takes it as from the inbox), or `{ ok: false, why }`.
      */
-    async deliverCarry(target, frame, body = null, door = null) {
+    async deliverCarry(target, frame, body = null, door = null, ref = null) {
       if (frame?.type !== 'nest_carry' || typeof frame.id !== 'string' || !ID_RE.test(frame.id)) return { ok: false, why: 'form' };
       // 4896: `door` = `{ from, jwk, sealed }` of the order, for a target that holds no card of this Nest.
       const okDoor = door && typeof door.from === 'string' && typeof door.sealed === 'string' && door.jwk && typeof door.jwk.x === 'string' ? door : null;
-      const r = await this.deliver(target, null, { id: frame.id, head: JSON.stringify(frame), body }, okDoor);
+      const r = await this.deliver(target, null, { id: frame.id, head: JSON.stringify(frame), body }, okDoor, ref);
       return r.ok ? { ok: true, ack: r.extra ?? null, receipt: r.receipt } : r;
     },
     /**
@@ -634,13 +809,16 @@ export function createContactLine({
      * contact's Nest card): knock with that key, join its room, send the
      * transfer. That Nest's mailbox takes it as a carried mail (`nest-mail.js`
      * `checkCarriedLineMail`); `{ ok: true, ack }` = its signed `nest_mail_ack`.
+     * 5146: `nest.ref` = the ref that Nest gave my account — the knock names it.
      */
     async deliverToNest(nest, head, body = null) {
       if (!nest || typeof nest.id !== 'string' || !LINE_KEY_RE.test(String(nest.line ?? ''))) return { ok: false, why: 'form' };
+      const ref = nest.ref == null ? null : String(nest.ref);
+      if (ref !== null && !LINE_REF_RE.test(ref)) return { ok: false, why: 'form' };
       let c = clients.get(nest.line);
       if (!c) {
         const d = await deriveLine(nest.line);
-        c = { d, waiting: [], at: now(), mesh: null, engine: null };
+        c = { d, ref, waiting: [], at: now(), mesh: null, engine: null };
         const client = c;
         client.mesh = createNestMesh({
           line, deviceId: nestId, identity, channelId: d.channelId, RTCPeerConnection, iceServers,
@@ -662,7 +840,7 @@ export function createContactLine({
       c.at = now();
       c.mesh.setPeers([nest.id]);
       if (!c.mesh.reachable().includes(nest.id)) {
-        const knock = await buildKnock({ from: nestId, to: nest.id, identity, knockKey: c.d.knockKey, now: now() });
+        const knock = await buildKnock({ from: nestId, to: nest.id, identity, knockKey: c.d.knockKey, ref: c.ref, now: now() });
         const room = `inbox:${nest.id}`;
         line.send({ type: 'join', roomId: room });
         line.send({ ...knock, room });
@@ -680,7 +858,9 @@ export function createContactLine({
       return r.ok ? { ok: true, ack: r.extra ?? null, receipt: r.receipt } : r;
     },
     peers: () => [...peers.keys()],
-    reachable: () => mesh?.reachable() ?? [],
-    close() { clearInterval(sweep); mesh?.close(); for (const c of clients.values()) c.mesh?.close(); clients.clear(); },
+    reachable: () => [...lanes.values()].flatMap((l) => l.mesh.reachable()),
+    /** 5146: closes at once what dropped refs (or the end of the shared key) left standing. */
+    sweepLanes: () => { if (sweepLanes()) syncPeers(); },
+    close() { clearInterval(sweep); for (const l of lanes.values()) l.mesh.close(); lanes.clear(); for (const c of clients.values()) c.mesh?.close(); clients.clear(); },
   };
 }

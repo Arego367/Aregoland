@@ -239,7 +239,9 @@ async function main() {
   } catch (err) {
     log(`[nest] Postfach nicht verfügbar: ${err.message}`);
   }
-  const byteServer = startByteServer({ cfg, nestStorage, material: account.material, store, account, identity, syncStore, mailStore, log });
+  let contactLine = null;
+  // 5146: a contact's key dropped (or the shared key ended) closes its line at once.
+  const byteServer = startByteServer({ cfg, nestStorage, material: account.material, store, account, identity, syncStore, mailStore, onLineChange: () => contactLine?.sweepLanes(), log });
   if (!byteServer.server) {
     log('[nest] Bereit (Byte-Empfang aus — Port 0, Speicher nicht bereit oder Konto-Geheimnis fehlt).');
   }
@@ -258,8 +260,7 @@ async function main() {
   let mailbox = null;
   // 4220cn: and it sends for its owner — the waiting orders the owner's devices left behind.
   let carrier = null;
-  // 4353c: the direct line contact ↔ this Nest (knock in the inbox, `ncl:` rooms).
-  let contactLine = null;
+  // 4353c: the direct line contact ↔ this Nest (knock in the inbox, `ncl:` rooms) — declared above the byte server.
   const line = cfg.wsUrl
     ? startNestLine({
       wsUrl: cfg.wsUrl, deviceId: account.deviceId, identity, store, log,

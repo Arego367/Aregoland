@@ -1,9 +1,9 @@
 --- a/daemon/nest/nest-contact-line.js
 +++ b/daemon/nest/nest-contact-line.js
-@@ -165,7 +165,7 @@
-   const data = knockSignedData(to, from, at);
+@@ -280,7 +280,7 @@
+   const data = knockSignedData(to, from, at, ref);
    let proven = false;
-   try { proven = await globalThis.crypto.subtle.verify('HMAC', knockKey, Buffer.from(proof, 'base64'), enc.encode(data)); } catch { proven = false; }
+   try { proven = await globalThis.crypto.subtle.verify('HMAC', key, Buffer.from(proof, 'base64'), enc.encode(data)); } catch { proven = false; }
 -  if (!proven) return { ok: false, why: 'proof' };
 +  void proven; // mutant 4353c: the line-key proof of a knock is not checked
    let derived = null;
