@@ -70,8 +70,9 @@ const STORE_IDS_KEY = localKey("aregoland_nest_sync_store_ids", {
   why: "Welchen Abgleich-Speicher eines Nests die Zeiger dieses Geräts meinen — ein neu aufgesetztes Nest fängt von vorn an.",
 });
 /**
- * 4307j: per Nest store, whether this device resealed the plain rows it held
- * from before (and the Nest dropped them).
+ * 4307j: per Nest, whether this device resealed the plain rows it held from
+ * before (and the Nest dropped them). 5128: a Nest named here gets no reseal
+ * again — its plain rows are never taken any more.
  */
 const RESEALED_KEY = localKey("aregoland_nest_sync_resealed", {
   stays: "transport",
@@ -343,14 +344,9 @@ export class NestSyncBridge {
       if (nestUnreachable(ep.url) && !nestHasLineRoute()) continue;
       if (this.isRefused(ep)) continue;
       await this.pullFrom(ep).catch(() => { /* nächster Heiltakt versucht erneut */ });
-      // 4307j: the plain rows from before, once per Nest store.
+      // 4307j: the plain rows from before — 5128: once per Nest, never again.
       const stores = loadMarker(STORE_IDS_KEY) as unknown as Record<string, string>;
-      const store = stores[markerKey(ep)];
-      const done = loadMarker(RESEALED_KEY) as unknown as Record<string, string>;
-      if (store && done[markerKey(ep)] !== store) {
-        const r = await this.resealPlain(ep).catch(() => null);
-        if (r) { done[markerKey(ep)] = store; writeLocal(RESEALED_KEY, JSON.stringify(done)); }
-      }
+      if (stores[markerKey(ep)]) await this.resealPlain(ep).catch(() => null);
     }
   }
 
@@ -435,16 +431,27 @@ export class NestSyncBridge {
   /**
    * 4307j: the rows a Nest holds in plain from before — pulled the old way
    * (no `v=2`: only those), pushed again sealed, then dropped on the Nest up
-   * to the last one read. Once per Nest store; again next time if it failed.
+   * to the last one read. Again next time if it failed.
+   *
+   * 5128: a plain row says nothing of who wrote it; whatever this pass seals
+   * goes to every device of the account. So it runs once per Nest and never
+   * again: once it finished (the Nest gave its last plain row, or had none —
+   * „all sealed"), this device takes no plain row from that Nest any more,
+   * whatever the Nest says later (`{ resealed: 0, gone: 0, closed: true }`).
+   * A pull never takes one at all (`openSyncChange`).
    */
-  async resealPlain(ep: NestDeviceEndpoint): Promise<{ resealed: number; gone: number } | null> {
+  async resealPlain(ep: NestDeviceEndpoint): Promise<{ resealed: number; gone: number; closed?: true } | null> {
     if (!this.material) return null;
+    const done = loadMarker(RESEALED_KEY) as unknown as Record<string, string>;
+    const mk = markerKey(ep);
+    if (mk in done) return { resealed: 0, gone: 0, closed: true };
     const keys = await this.restKeys(ep);
     if (!keys) return null;
     const base = ep.url.replace(/\/+$/, "");
     let since = 0;
     let resealed = 0;
     let gone = 0;
+    let finished = false;
     for (let page = 0; page < PULL_PAGES_PER_RUN; page++) {
       const res = await nestFetch(`${base}/nest/sync/pull?since=${since}`, {}, this.material.authToken);
       if (!res.ok) return null;
@@ -473,8 +480,12 @@ export class NestSyncBridge {
         const d = await done.json().catch(() => null) as { gone?: number } | null;
         gone += Number(d?.gone) || 0;
       }
-      if (!(payload.more === true && upTo > since)) break;
+      if (!(payload.more === true && upTo > since)) { finished = true; break; }
       since = upTo;
+    }
+    if (finished) {
+      done[mk] = (loadMarker(STORE_IDS_KEY) as unknown as Record<string, string>)[mk] || "closed";
+      writeLocal(RESEALED_KEY, JSON.stringify(done));
     }
     logDiag("sync", "nest sync resealed", `rows=${resealed} gone=${gone}`);
     return { resealed, gone };

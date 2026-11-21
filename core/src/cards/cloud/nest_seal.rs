@@ -7,8 +7,8 @@
 //!   (`potPlain`: the carrier's `delivery_order`), what is sealed (`sealInner`:
 //!   pot and id, with origin and entry unless removed) and the entry the Nest
 //!   keeps (`sealOut`: the tags, the stamps, the carrier's clear part);
-//! * a change the Nest answered (`openPlan`: refused, a row from before kept
-//!   as it is, or opened; `innerOk`; `openOut`: only the row of this entry,
+//! * a change the Nest answered (`openPlan`: refused — a plain row too, 5128
+//!   — or opened; `innerOk`; `openOut`: only the row of this entry,
 //!   the carrier's try counts merged slot by slot to the higher);
 //! * a Nest's rest secret R (`wraps`: the wraps of the Nest's answer,
 //!   `restTry`: which of them to open, `restDecide`: R from a wrap, the
@@ -255,15 +255,13 @@ pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
             if cr.is_none() || str_of(get(cr, "pot")).is_none() || str_of(get(cr, "id")).is_none() {
                 o.set("do", Jv::s("drop"));
             } else if !sealed(get(cr, "item")) {
-                // A row from before 4307j (plain on the Nest): its pot is a real name, never a tag.
-                if str_of(get(cr, "pot")).is_some_and(is_hex64) {
-                    o.set("do", Jv::s("drop"));
-                } else {
-                    let mut out = cr.map(Jv::spread).unwrap_or_default();
-                    out.set("legacy", Jv::Bool(true));
-                    o.set("do", Jv::s("legacy"));
-                    o.set("out", Jv::Obj(out));
-                }
+                // 5128: a plain row is never taken from a pull — nothing in it
+                // says an account device wrote it, so the host (or anyone with
+                // the token) could plant contacts, appointments or carrier
+                // orders on every device. The rows from before 4307j reach the
+                // devices only through the one reseal (`nest-sync-bridge.ts`
+                // `resealPlain`), sealed, like every other row.
+                o.set("do", Jv::s("drop"));
             } else {
                 o.set("do", Jv::s("open"));
             }

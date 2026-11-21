@@ -1,6 +1,6 @@
 //! Attacks on card 10's Nest seal (4459h, `core/src/cards/cloud/nest_seal.rs`):
 //! a row of another entry that opens, a carrier that lowers or poisons the try
-//! counts, a plain row dressed as a tag, wraps of the wrong form, a cache of
+//! counts, a plain row dressed as a tag, a plain row planted (5128), wraps of the wrong form, a cache of
 //! the wrong form or of another Nest, a second R beside one that lies there,
 //! a memo that never ends, retries without bound, a folder inside another.
 //! Each asserts the safe outcome.
@@ -46,6 +46,19 @@ fn a_tag_is_never_a_plain_row() {
     let c = json!({ "pot": "a".repeat(64), "id": "e1", "op": "upsert", "updatedAt": "u", "item": { "title": "x" } });
     assert_eq!(q(json!({ "q": "openPlan", "c": t(c) }))["do"], json!("drop"));
     assert_eq!(q(json!({ "q": "sealed", "item": t(json!({ "v": 2, "s": 5 })) })), json!(false));
+}
+
+#[test]
+fn a_plain_row_is_never_taken() {
+    // 5128: a host plants a contact, an appointment, a carrier order in plain.
+    for pot in ["contacts", "calendar", "delivery_order"] {
+        let c = json!({ "pot": pot, "id": "planted", "op": "upsert", "updatedAt": "u", "item": { "name": "x" } });
+        let plan = q(json!({ "q": "openPlan", "c": t(c) }));
+        assert_eq!(plan["do"], json!("drop"), "{pot}");
+        assert!(plan.get("out").is_none());
+    }
+    let rm = json!({ "pot": "contacts", "id": "c1", "op": "remove", "updatedAt": "u", "deletedAt": 1 });
+    assert_eq!(q(json!({ "q": "openPlan", "c": t(rm) }))["do"], json!("drop"), "nor a plain remove");
 }
 
 #[test]

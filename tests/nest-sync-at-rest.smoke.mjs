@@ -17,7 +17,10 @@
 //      carrier part, counts its try there (the device sees it), and a signed
 //      receipt removes the order — the device learns which one went;
 //   5. nest.db, its WAL and every file under the Nest's folder hold no pot
-//      name, id, title, name or device name in the clear.
+//      name, id, title, name or device name in the clear;
+//   6. (5128) rows the host plants in plain afterwards — a contact, a carrier
+//      order, a remove — reach no device: a pull drops them, the reseal ran
+//      once and stays closed.
 //
 // Mutant (tests/mutants/tests/nest-sync-at-rest.smoke.mjs.patch): an entry
 // goes up with its real pot name — 5 goes red.
@@ -202,6 +205,24 @@ try {
         assert.ok(!hit, `„${needle}" lies readable in ${hit?.path}`);
       }
     }
+  });
+  await check('6 (5128) a plain row the host plants is never taken', async () => {
+    // The host (or anyone with the token) lays rows in plain beside the sealed ones.
+    syncStore.applyChanges([
+      { pot: 'contacts_book', id: 'c-planted-5128', op: 'upsert', updatedAt: at(0), item: { id: 'c-planted-5128', name: 'Fremder-5128' } },
+      { pot: 'delivery_order', id: 'o-planted-5128', op: 'upsert', updatedAt: at(0), item: { id: 'o-planted-5128', text: 'untergeschoben' } },
+      { pot: 'calendar_events', id: 'ev-neu-4307j', op: 'remove', updatedAt: at(0), deletedAt: Date.now() },
+    ]);
+    assert.ok(syncStore.plainCount() >= 3, 'planted in plain');
+    events.length = 0;
+    await bridge.pullPage(ep);
+    const seen = JSON.stringify(events);
+    assert.ok(!seen.includes('planted-5128') && !seen.includes('Fremder-5128'), 'a pull takes no plain row');
+    assert.ok(!seen.includes('ev-neu-4307j'), 'nor a plain remove');
+    const r = await bridge.resealPlain(ep);
+    assert.deepStrictEqual(r, { resealed: 0, gone: 0, closed: true }, 'the reseal ran once and stays closed');
+    const sealedPull = await pullRaw('v=2&since=0');
+    assert.ok(!sealedPull.changes.some((c) => c.item?.v === 2 && c.op === 'upsert' && c.pot === 'delivery_order' && c.item?.carrier && JSON.stringify(c).includes('o-planted-5128')), 'nothing planted came back sealed');
   });
 } finally {
   handle.server.close();

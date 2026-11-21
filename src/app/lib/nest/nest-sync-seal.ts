@@ -67,14 +67,14 @@ export async function sealSyncChange(keys: NestRestKeys, c: NestChangeEntry): Pr
 /**
  * One change as the Nest answered it, opened: the real pot, id, origin and
  * entry. null when it does not open (another Nest's keys, moved to another
- * row, changed) — it is left out. A row from before (`legacy: true`) comes
- * back as it is.
+ * row, changed) — it is left out. 5128: so is a plain row — nothing says an
+ * account device wrote it; the rows from before 4307j come only through the
+ * one reseal (`resealPlain` in `nest-sync-bridge.ts`), sealed.
  */
-export async function openSyncChange(keys: NestRestKeys, c: NestChangeEntry): Promise<(NestChangeEntry & { legacy?: boolean }) | null> {
+export async function openSyncChange(keys: NestRestKeys, c: NestChangeEntry): Promise<NestChangeEntry | null> {
   await whenCards();
-  const plan = JSON.parse(ask<string>("openPlan", { c: jt(c) })) as { do: "drop" | "legacy" | "open"; out?: NestChangeEntry & { legacy: true } };
-  if (plan.do === "drop") return null;
-  if (plan.do === "legacy") return plan.out ?? null;
+  const plan = JSON.parse(ask<string>("openPlan", { c: jt(c) })) as { do: "drop" | "open" };
+  if (plan.do !== "open") return null;
   const inner = await nestRestSyncOpen<Inner>(keys, c.pot, c.id, (c.item as SealedItem).s);
   if (!ask<boolean>("innerOk", { inner: jt(inner) })) return null;
   // The row must be the one of this entry (the AAD binds it; this says so in names).

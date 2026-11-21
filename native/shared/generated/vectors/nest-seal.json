@@ -268,7 +268,7 @@
           "kind": "\"plain\"",
           "now": 1792584420000,
           "op": "open",
-          "ret": "{\"pot\":\"calendar\",\"id\":\"e1\",\"op\":\"upsert\",\"updatedAt\":\"u\",\"item\":{\"title\":\"alt\"},\"legacy\":true}"
+          "ret": "null"
         },
         {
           "after": {
