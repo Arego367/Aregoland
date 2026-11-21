@@ -100,7 +100,19 @@ import {
 import { getChatMedia, getChatMediaBlob } from "@/app/lib/chat-media";
 import { getAttachment, ATTACHMENT_ID_RE } from "@/app/lib/group-attachments";
 import { noteMediaHolding } from "@/app/lib/media-holders";
-import { cardsReady, whenCards } from "@/app/lib/core/app-core";
+import { CoreCard, cardsReady, queryCard, whenCards } from "@/app/lib/core/app-core";
+
+// 5200c: the queue's rules (holder candidates and targets, an offer's end, one
+// entry's round, waiting for Wi-Fi, the incoming transfers cleared, their caps
+// and beats) are card 10's part `nestTransport` (cards module); this file keeps
+// the sends, uploads, proofs, stores, the mesh's reach and the timers.
+const rule = <T>(q: string, args: Record<string, unknown> = {}): T =>
+  queryCard<T>(CoreCard.Cloud, { nestTransport: { q, ...args } });
+const ruleJson = <T>(q: string, args: Record<string, unknown> = {}): T => JSON.parse(rule<string>(q, args)) as T;
+const jt = (v: unknown): string => JSON.stringify(v ?? null);
+interface QueueLimits { meshTarget: string; queueEveryMs: number; queueStartMs: number; maxIncoming: number; incomingStaleMs: number }
+/** 939: does this file wait for Wi-Fi? Mobile data is asked only for what goes out by itself. */
+const waitsForWifi = (auto: boolean): boolean => rule<boolean>("waitsForWifi", { auto, defer: auto ? shouldDeferAutoUpload() : false });
 
 const ROOM_PREFIX = "nbrtc:";
 /** Rohe Stückgröße vor Verschlüsselung. Verschlüsselt + base64 bleibt < Mesh-Limit. */
@@ -139,12 +151,8 @@ function isHeldMediaId(id: unknown): id is string {
 /** Beim Lesen für die Mesh so viel auf einmal aus dem Blob holen (dann in
  *  CHUNK_RAW_BYTES-Stücke teilen) — ein `slice` je 24-KB-Stück wäre zäh. */
 const MESH_READ_WINDOW_BYTES = 1024 * 1024;
-/** Vorsilbe eines Warteschlangen-Ziels, das ein eigenes Gerät über die Mesh ist. */
-const MESH_TARGET = "mesh:";
-/** So oft arbeitet der Transport die Nest-Warteschlange von selbst ab. */
-const QUEUE_INTERVAL_MS = 10 * 60_000;
-/** Nach dem Start kurz warten — erst sollen Anmeldung und Netz stehen. */
-const QUEUE_START_DELAY_MS = 15_000;
+// 5200c: the queue's mesh prefix (`mesh:<id>`), its beats and the incoming
+// transfers' caps are the core's (`rule("limits")`).
 /** Rückhol-HTTP-Anfragen (Liste/Objekt) hart deckeln, damit ein Speicher-Gerät,
  *  das die Verbindung annimmt aber nicht antwortet, die UI nicht hängen lässt (843). */
 const RETRIEVE_FETCH_TIMEOUT_MS = 15_000;
@@ -503,10 +511,6 @@ interface WantedMedia {
   onProgress?: (got: number, total: number) => void;
 }
 
-/** Höchstzahl gleichzeitig offener Empfänge (Speicher-Schutz). */
-const MAX_INCOMING = 16;
-/** Ein angefangener Empfang, der so lange keinen Chunk mehr bekam, verfällt. */
-const INCOMING_STALE_MS = 5 * 60_000;
 /** 4307i: a reseal round at most this often per Nest, its lease, and its bounds. */
 const RESEAL_GAP_MS = 2 * 60_000;
 const RESEAL_LEASE_MS = 10 * 60_000;
@@ -616,8 +620,12 @@ export class NestByteTransport {
     // Halbe Empfänge, die seit 7 Tagen nicht weiterkamen, wegräumen (2916g).
     void sweepNestWindows().catch(() => { /* nächster Start */ });
     // Nest-Warteschlange (2916c): beim Start, bei Netz-Rückkehr, regelmäßig.
-    this.queueStartTimer = setTimeout(() => this.kickQueue(), QUEUE_START_DELAY_MS);
-    this.queueTimer = setInterval(() => this.kickQueue(), QUEUE_INTERVAL_MS);
+    // 5200c: the beats are the core's (cards module).
+    if (!cardsReady()) await whenCards();
+    if (this.stopped) return;
+    const beats = ruleJson<QueueLimits>("limits");
+    this.queueStartTimer = setTimeout(() => this.kickQueue(), beats.queueStartMs);
+    this.queueTimer = setInterval(() => this.kickQueue(), beats.queueEveryMs);
     if (typeof window !== "undefined") window.addEventListener("online", this.onOnline);
   }
 
@@ -719,7 +727,7 @@ export class NestByteTransport {
     // greift unten von selbst der bestehende „kein Halter erreichbar"-Zweig:
     // lokal behalten, NIE blind löschen. Das sichere Löschen bleibt also
     // unangetastet, ohne dass es hier einen Sonderweg braucht.
-    const deferred = (opts.auto ?? false) && shouldDeferAutoUpload();
+    const deferred = waitsForWifi(opts.auto ?? false);
 
     // Die Nester, die diesen Bereich halten, kommen in die Warteschlange — auch
     // wenn es gleich klappt: steht der Eintrag, kann ein Abriss mitten im
@@ -734,45 +742,26 @@ export class NestByteTransport {
     const confirmedHolders = deferred ? 0 : await this.distribute(hash, area, input, plan.targets);
 
     // Sicheres Löschen (not-this): lokal NUR löschen, wenn ein Halter bestätigt hat.
-    let droppedLocal = false;
-    let keptLocal = false;
-    if (plan.drop) {
-      // 940: Lag das Objekt hier schon, BEVOR dieser Lauf begann? Dann wäre das
-      // Löschen ein WEGNEHMEN von schon Vorhandenem und braucht die Erlaubnis
-      // dieses Geräts. War es nie hier (frisch angeboten, nur durchgereicht), wird
-      // niemandem etwas weggenommen — dann bleibt es beim Verteilen wie bisher.
-      // Der Unterschied zählt, weil die Wahl „nur Vorschau" die Nest-Wahl
-      // `not-this` ableitet und damit auf JEDEM Zweitgerät steht, ohne dass je
-      // jemand gefragt wurde. Bei `plan.drop` legt dieser Lauf oben nichts ab, die
-      // Prüfung sagt also wirklich „lag vorher da" — und sie kostet nur etwas,
-      // wenn die (billige) Erlaubnis-Frage schon Nein gesagt hat.
-      const wouldTakeAway =
-        confirmedHolders > 0 && !mayReplaceOriginalWithPreview() && (await hasNestByteObject(hash));
-      if (wouldTakeAway) {
-        // Ohne Erlaubnis: das Volloriginal bleibt liegen, wo es liegt. Kein
-        // Spiegelbild anlegen — das Original ist ja noch da, die Vorschau wäre
-        // nur zusätzlicher Platzverbrauch.
-        keptLocal = true;
-      } else if (confirmedHolders > 0) {
-        await this.dropToPreview(hash, input.mime, input.blob);
-        droppedLocal = true;
-      } else {
-        // Kein Halter erreichbar → lokal behalten; die Nest-Warteschlange bietet
-        // es beim nächsten Treffen erneut an (2916c). NIE blind löschen.
-        await putNestByteObject({
-          hash, area, name: input.name, mime: input.mime,
-          sizeBytes: input.blob.size, blob: input.blob,
-          storedAt: new Date().toISOString(),
-        });
-      }
+    // 5200c: what happens to the file here is the core's (`offerEnd`).
+    const endArgs = { drop: plan.drop, hold: plan.hold, confirmed: confirmedHolders, consent: confirmedHolders > 0 && mayReplaceOriginalWithPreview() };
+    let end = ruleJson<{ do: "none" | "askHad" | "keep" | "preview" | "store"; droppedLocal: boolean; heldLocal: boolean }>("offerEnd", endArgs);
+    if (end.do === "askHad") end = ruleJson("offerEnd", { ...endArgs, had: await hasNestByteObject(hash) });
+    if (end.do === "preview") {
+      await this.dropToPreview(hash, input.mime, input.blob);
+    } else if (end.do === "store") {
+      await putNestByteObject({
+        hash, area, name: input.name, mime: input.mime,
+        sizeBytes: input.blob.size, blob: input.blob,
+        storedAt: new Date().toISOString(),
+      });
     }
 
     if (confirmedHolders > 0) this.recordConfirmed(area, confirmedHolders);
-    // `keptLocal` (940): bei `drop` ohne Erlaubnis bleibt das Objekt lokal liegen —
+    // `keep` (940): bei `drop` ohne Erlaubnis bleibt das Objekt lokal liegen —
     // das ist ein Halten, auch wenn der Plan es nicht vorsah.
     return {
-      hash, area, confirmed: confirmedHolders, droppedLocal,
-      heldLocal: (plan.hold || keptLocal) && !droppedLocal,
+      hash, area, confirmed: confirmedHolders, droppedLocal: end.droppedLocal,
+      heldLocal: end.heldLocal,
       deferred,
     };
   }
@@ -810,9 +799,7 @@ export class NestByteTransport {
    * own it gets the default (`all`) — it holds every area.
    */
   private knownHolderCandidates(): string[] {
-    const ids = new Set(getNestKnownDeviceIds());
-    for (const ep of this.getEndpoints()) if (ep.deviceId) ids.add(ep.deviceId);
-    return [...ids];
+    return ruleJson<string[]>("candidates", { known: jt(getNestKnownDeviceIds()), eps: jt(this.getEndpoints()) });
   }
 
   /**
@@ -831,8 +818,7 @@ export class NestByteTransport {
   }
 
   private nestTargetsFor(targets: string[]): string[] {
-    const targetSet = new Set(targets);
-    return this.getEndpoints().filter((ep) => ep.deviceId && targetSet.has(ep.deviceId)).map((ep) => ep.url);
+    return ruleJson<string[]>("nestTargets", { targets: jt(targets), eps: jt(this.getEndpoints()) });
   }
 
   /**
@@ -841,11 +827,7 @@ export class NestByteTransport {
    * so wird auch ein Gerät, das gerade aus ist, beim nächsten Treffen bedient.
    */
   private queueTargetsFor(targets: string[]): string[] {
-    const nestIds = new Set(this.getEndpoints().map((ep) => ep.deviceId).filter(Boolean));
-    const mesh = targets
-      .filter((id) => id && id !== this.ownDeviceId && !nestIds.has(id))
-      .map((id) => `${MESH_TARGET}${id}`);
-    return [...this.nestTargetsFor(targets), ...mesh];
+    return ruleJson<string[]>("queueTargets", { targets: jt(targets), eps: jt(this.getEndpoints()), own: jt(this.ownDeviceId) });
   }
 
   /** Verteilt eine Datei an die Halter-Geräte (Mesh) UND die Speicher-Geräte (HTTP) —
@@ -880,7 +862,7 @@ export class NestByteTransport {
     const skip = new Set<string>();
     for (const item of loadNestQueue()) {
       if (this.stopped) return;
-      if (item.auto && shouldDeferAutoUpload()) continue; // 939: wartet aufs WLAN
+      if (waitsForWifi(item.auto)) continue; // 939: wartet aufs WLAN
       await this.workQueueItem(item.hash, null, skip);
     }
   }
@@ -908,15 +890,19 @@ export class NestByteTransport {
     if (!blob) { removeNestQueueItem(hash); return 0; }
     // Nur Ziele, die laut Verteilung (noch) Halter sind und eingetragen bleiben.
     const plan = routingPlan(getNestPlacements(), item.area, this.ownDeviceId ?? "", this.knownHolderCandidates());
-    const due = new Set(this.queueTargetsFor(plan.targets));
+    const due = this.queueTargetsFor(plan.targets);
     let confirmed = 0;
-    for (const url of Object.keys(item.targets)) {
-      if (!due.has(url)) { dropNestQueueTarget(hash, url); continue; }
-      if (skip.has(url)) continue;
+    // 5200c: what each address of the entry gets now is the core's (`queueSteps`).
+    const steps = ruleJson<Array<{ url: string; do: "drop" | "skip" | "mesh" | "nest"; peer?: string }>>("queueSteps", {
+      targets: jt(Object.keys(item.targets)), due: jt(due), skip: jt([...skip]),
+    });
+    for (const { url, do: what, peer } of steps) {
+      if (what === "drop") { dropNestQueueTarget(hash, url); continue; }
+      if (what === "skip") continue;
       // Eigenes Gerät über die Mesh (2916g): nur wenn es gerade erreichbar ist —
       // sonst bleibt es stehen bis zum nächsten Treffen (onPeerReachable).
-      if (url.startsWith(MESH_TARGET)) {
-        const peerId = url.slice(MESH_TARGET.length);
+      if (what === "mesh") {
+        const peerId = peer!;
         if (!this.mesh?.isReachable(peerId)) continue;
         const sent = await this.sendToPeer(peerId, hash, item.area, { name: item.name, mime: item.mime, blob });
         if (sent) confirmed++;
@@ -930,14 +916,15 @@ export class NestByteTransport {
       // permission to drop the original here) the Nest counts only with its
       // proof. A Nest from before 2949f keeps the original on this device.
       // 4307h: proof v2 over the sealed bytes this device sealed.
-      if (outcome.kind === "ok" && (await nestProvesHeld(url, mat, item.hash, outcome.ctHash ?? (await this.ctOf(mat, item.hash))))) confirmed++;
-      if (outcome.kind === "full" || outcome.kind === "interrupted") skip.add(url);
+      const after = ruleJson<{ prove: boolean; skip: boolean }>("afterUpload", { kind: outcome.kind });
+      if (after.prove && (await nestProvesHeld(url, mat, item.hash, (outcome.kind === "ok" ? outcome.ctHash : null) ?? (await this.ctOf(mat, item.hash))))) confirmed++;
+      if (after.skip) skip.add(url);
     }
     if (confirmed > 0) this.recordConfirmed(item.area, confirmed);
     // `not-this`: kam es erst jetzt auf ein Nest, darf es lokal weichen — mit
     // denselben Riegeln wie beim ersten Anbieten (940: nichts wegnehmen ohne
     // Erlaubnis dieses Geräts). Beim ersten Anbieten entscheidet offerObject selbst.
-    if (confirmed > 0 && item.drop && !given && mayReplaceOriginalWithPreview()) {
+    if (rule<boolean>("queueDrop", { confirmed, drop: item.drop, given: !!given, consent: mayReplaceOriginalWithPreview() })) {
       await this.dropToPreview(hash, item.mime, blob);
     }
     return confirmed;
@@ -954,7 +941,7 @@ export class NestByteTransport {
         hash: item.hash, area: item.area, name: item.name, mime: item.mime, blob,
         uploadId: item.targets[url]?.uploadId ?? null,
       }, {
-        mayContinue: () => !this.stopped && !(item.auto && shouldDeferAutoUpload()),
+        mayContinue: () => !this.stopped && !waitsForWifi(item.auto),
         onUploadId: (id) => noteNestUploadId(item.hash, url, id),
         beforePiece: (n) => pass.bytes(n),
       });
@@ -1199,6 +1186,7 @@ export class NestByteTransport {
       }
       w.from = fromPeer;
       this.touchWantedMedia(msg.mediaId);
+      if (!cardsReady()) await whenCards(); // 5200c: the clearing is the core's
       this.evictStaleIncoming();
       // 4352c: a big medium in windows on the disk (resumable, keyed by the
       // offered hash), assembled and checked in `finishWindowed`.
@@ -1424,16 +1412,11 @@ export class NestByteTransport {
 
   /** Abgestandene/überzählige Empfänge wegräumen (Speicher-Schutz, Fund 577h-Audit). */
   private evictStaleIncoming(): void {
-    const now = Date.now();
-    for (const [id, xfer] of this.incoming) {
-      if (now - xfer.touched > INCOMING_STALE_MS) this.incoming.delete(id);
-    }
-    // Deckel: ältesten (zuerst eingefügten) verwerfen, bis wieder Platz ist.
-    while (this.incoming.size >= MAX_INCOMING) {
-      const oldest = this.incoming.keys().next().value;
-      if (oldest === undefined) break;
-      this.incoming.delete(oldest);
-    }
+    // 5200c: which ones go is the core's (`evict`: stale ones, then the oldest
+    // — first put in — until there is room again). Called once the cards stand.
+    const ids = [...this.incoming.keys()];
+    const gone = rule<number[]>("evict", { now: Date.now(), touched: jt(ids.map((id) => this.incoming.get(id)!.touched)) });
+    for (const i of gone) this.incoming.delete(ids[i]);
   }
 
   // ── Wire-Helfer ──────────────────────────────────────────────────────────────

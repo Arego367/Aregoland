@@ -1,0 +1,995 @@
+{
+  "note": "Card 10 Nest byte queue (5200c): holder candidates and queue targets, files offered under every placement (Nests that hold, refuse, are full or prove nothing, own devices in and out of reach, mobile data, the preview consent, a file that lay here before), the queue drained later, stale or surplus incoming transfers cleared — with what was sent where, the queue after and what lies here.",
+  "scenarios": [
+    {
+      "name": "holder candidates and targets",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "devices": "[\"me\"]",
+          "endpoints": "[]",
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "now": 1792584000000,
+          "op": "targets",
+          "ret": "{\"known\":[\"me\"],\"candidates\":[\"me\"],\"nest\":[],\"queue\":[]}",
+          "targets": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "devices": "[\"me\",\"tab\"]",
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "now": 1792584060000,
+          "op": "targets",
+          "ret": "{\"known\":[\"me\",\"tab\"],\"candidates\":[\"me\",\"tab\",\"NEST-1\"],\"nest\":[\"n1\"],\"queue\":[\"n1\",\"mesh:tab\"]}",
+          "targets": "[\"tab\",\"NEST-1\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "devices": "[\"me\",\"tab\",\"NEST-1\"]",
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"},{\"url\":\"http://192.168.1.22:7443\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "now": 1792584120000,
+          "op": "targets",
+          "ret": "{\"known\":[\"me\",\"tab\",\"NEST-1\"],\"candidates\":[\"me\",\"tab\",\"NEST-1\"],\"nest\":[\"n1\"],\"queue\":[\"n1\",\"mesh:tab\",\"mesh:NEST-2\"]}",
+          "targets": "[\"me\",\"tab\",\"NEST-1\",\"NEST-2\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "devices": "[\"me\"]",
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"},{\"url\":\"http://192.168.1.22:7443\",\"deviceId\":\"NEST-1\"},{\"url\":\"http://192.168.1.23:7443\",\"deviceId\":\"NEST-3\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "now": 1792584180000,
+          "op": "targets",
+          "ret": "{\"known\":[\"me\"],\"candidates\":[\"me\",\"NEST-1\",\"NEST-3\"],\"nest\":[\"n1\",\"n2\",\"n3\"],\"queue\":[\"n1\",\"n2\",\"n3\",\"mesh:pc\"]}",
+          "targets": "[\"NEST-1\",\"NEST-3\",\"pc\",\"\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "devices": "[\"me\",\"pc\"]",
+          "endpoints": "[{\"url\":\"http://192.168.1.22:7443\",\"deviceId\":\"NEST-2\"},{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "now": 1792584240000,
+          "op": "targets",
+          "ret": "{\"known\":[\"me\",\"pc\"],\"candidates\":[\"me\",\"pc\",\"NEST-2\",\"NEST-1\"],\"nest\":[\"n2\",\"n1\"],\"queue\":[\"n2\",\"n1\",\"mesh:pc\",\"mesh:pc\"]}",
+          "targets": "[\"NEST-1\",\"NEST-2\",\"pc\",\"pc\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "devices": "[\"me\",\"pc\"]",
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "now": 1792584300000,
+          "op": "targets",
+          "ret": "{\"known\":[\"me\",\"pc\"],\"candidates\":[\"me\",\"pc\",\"NEST-1\"],\"nest\":[],\"queue\":[\"mesh:nest-1\",\"mesh:PC\"]}",
+          "targets": "[\"nest-1\",\"PC\"]"
+        }
+      ]
+    },
+    {
+      "name": "a file offered",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "file": "1",
+          "mode": "\"only-this\"",
+          "now": 1792584000000,
+          "op": "offer",
+          "ret": "{\"result\":{\"hash\":\"f1\",\"area\":\"documents\",\"confirmed\":0,\"droppedLocal\":false,\"heldLocal\":true,\"deferred\":false},\"calls\":[],\"queue\":[],\"local\":{\"f1\":\"file\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}"
+          ],
+          "file": "2",
+          "mode": "\"all\"",
+          "nests": "{\"n1\":{\"upload\":\"ok\",\"proves\":true}}",
+          "now": 1792584060000,
+          "op": "offer",
+          "ret": "{\"result\":{\"hash\":\"f2\",\"area\":\"documents\",\"confirmed\":1,\"droppedLocal\":false,\"heldLocal\":true,\"deferred\":false},\"calls\":[\"upload n1 f2\",\"GET n1 /nest/health\",\"GET n1 held\"],\"queue\":[],\"local\":{\"f2\":\"file\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed"
+          ],
+          "file": "3",
+          "mode": "\"all\"",
+          "nests": "{\"n1\":{\"upload\":\"ok\",\"proves\":false}}",
+          "now": 1792584120000,
+          "op": "offer",
+          "ret": "{\"result\":{\"hash\":\"f3\",\"area\":\"documents\",\"confirmed\":0,\"droppedLocal\":false,\"heldLocal\":true,\"deferred\":false},\"calls\":[\"upload n1 f3\",\"GET n1 /nest/health\",\"GET n1 held\"],\"queue\":[],\"local\":{\"f3\":\"file\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed"
+          ],
+          "file": "4",
+          "mode": "\"all\"",
+          "nests": "{\"n1\":{\"upload\":\"interrupted\"}}",
+          "now": 1792584180000,
+          "op": "offer",
+          "ret": "{\"result\":{\"hash\":\"f4\",\"area\":\"documents\",\"confirmed\":0,\"droppedLocal\":false,\"heldLocal\":true,\"deferred\":false},\"calls\":[\"upload n1 f4\"],\"queue\":[{\"file\":\"f4\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:03:00.000Z\"}}}],\"local\":{\"f4\":\"file\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed"
+          ],
+          "file": "5",
+          "mode": "\"all\"",
+          "nests": "{\"n1\":{\"upload\":\"full\"}}",
+          "now": 1792584240000,
+          "op": "offer",
+          "ret": "{\"result\":{\"hash\":\"f5\",\"area\":\"documents\",\"confirmed\":0,\"droppedLocal\":false,\"heldLocal\":true,\"deferred\":false},\"calls\":[\"upload n1 f5\"],\"queue\":[{\"file\":\"f4\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:03:00.000Z\"}}},{\"file\":\"f5\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0,\"lastTryAt\":\"2026-10-21T12:04:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:04:00.000Z\"},\"uploadId\":null}}}],\"local\":{\"f5\":\"file\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed"
+          ],
+          "file": "6",
+          "mode": "\"all\"",
+          "nests": "{\"n1\":{\"upload\":\"rejected\"}}",
+          "now": 1792584300000,
+          "op": "offer",
+          "ret": "{\"result\":{\"hash\":\"f6\",\"area\":\"documents\",\"confirmed\":0,\"droppedLocal\":false,\"heldLocal\":true,\"deferred\":false},\"calls\":[\"upload n1 f6\"],\"queue\":[{\"file\":\"f4\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:03:00.000Z\"}}},{\"file\":\"f5\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0,\"lastTryAt\":\"2026-10-21T12:04:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:04:00.000Z\"},\"uploadId\":null}}},{\"file\":\"f6\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:05:00.000Z\",\"uploadId\":null}}}],\"local\":{\"f6\":\"file\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}"
+          ],
+          "file": "7",
+          "mode": "\"all\"",
+          "nests": "{\"n1\":{\"upload\":\"noct\",\"proves\":true}}",
+          "now": 1792584360000,
+          "op": "offer",
+          "ret": "{\"result\":{\"hash\":\"f7\",\"area\":\"documents\",\"confirmed\":1,\"droppedLocal\":false,\"heldLocal\":true,\"deferred\":false},\"calls\":[\"upload n1 f7\",\"ctOf\",\"GET n1 /nest/health\",\"GET n1 held\"],\"queue\":[{\"file\":\"f4\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:03:00.000Z\"}}},{\"file\":\"f5\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0,\"lastTryAt\":\"2026-10-21T12:04:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:04:00.000Z\"},\"uploadId\":null}}},{\"file\":\"f6\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:05:00.000Z\",\"uploadId\":null}}}],\"local\":{\"f7\":\"file\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}"
+          ],
+          "file": "8",
+          "mode": "\"not-this\"",
+          "nests": "{\"n1\":{\"upload\":\"ok\",\"proves\":true}}",
+          "now": 1792584420000,
+          "op": "offer",
+          "ret": "{\"result\":{\"hash\":\"f8\",\"area\":\"documents\",\"confirmed\":1,\"droppedLocal\":true,\"heldLocal\":false,\"deferred\":false},\"calls\":[\"upload n1 f8\",\"GET n1 /nest/health\",\"GET n1 held\"],\"queue\":[{\"file\":\"f4\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:03:00.000Z\"}}},{\"file\":\"f5\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0,\"lastTryAt\":\"2026-10-21T12:04:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:04:00.000Z\"},\"uploadId\":null}}},{\"file\":\"f6\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:05:00.000Z\",\"uploadId\":null}}}],\"local\":{}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "consent": "true",
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}"
+          ],
+          "file": "9",
+          "mode": "\"not-this\"",
+          "nests": "{\"n1\":{\"upload\":\"ok\",\"proves\":true}}",
+          "now": 1792584480000,
+          "op": "offer",
+          "ret": "{\"result\":{\"hash\":\"f9\",\"area\":\"documents\",\"confirmed\":1,\"droppedLocal\":true,\"heldLocal\":false,\"deferred\":false},\"calls\":[\"upload n1 f9\",\"GET n1 /nest/health\",\"GET n1 held\"],\"queue\":[{\"file\":\"f4\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:03:00.000Z\"}}},{\"file\":\"f5\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0,\"lastTryAt\":\"2026-10-21T12:04:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:04:00.000Z\"},\"uploadId\":null}}},{\"file\":\"f6\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:05:00.000Z\",\"uploadId\":null}}}],\"local\":{}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "consent": "true",
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed"
+          ],
+          "file": "10",
+          "mode": "\"not-this\"",
+          "nests": "{\"n1\":{\"upload\":\"ok\",\"proves\":false}}",
+          "now": 1792584540000,
+          "op": "offer",
+          "ret": "{\"result\":{\"hash\":\"f10\",\"area\":\"documents\",\"confirmed\":0,\"droppedLocal\":false,\"heldLocal\":false,\"deferred\":false},\"calls\":[\"upload n1 f10\",\"GET n1 /nest/health\",\"GET n1 held\"],\"queue\":[{\"file\":\"f4\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:03:00.000Z\"}}},{\"file\":\"f5\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0,\"lastTryAt\":\"2026-10-21T12:04:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:04:00.000Z\"},\"uploadId\":null}}},{\"file\":\"f6\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:05:00.000Z\",\"uploadId\":null}}}],\"local\":{\"f10\":\"file\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}"
+          ],
+          "file": "11",
+          "had": "true",
+          "mode": "\"not-this\"",
+          "nests": "{\"n1\":{\"upload\":\"ok\",\"proves\":true}}",
+          "now": 1792584600000,
+          "op": "offer",
+          "ret": "{\"result\":{\"hash\":\"f11\",\"area\":\"documents\",\"confirmed\":1,\"droppedLocal\":false,\"heldLocal\":true,\"deferred\":false},\"calls\":[\"upload n1 f11\",\"GET n1 /nest/health\",\"GET n1 held\"],\"queue\":[{\"file\":\"f4\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:03:00.000Z\"}}},{\"file\":\"f5\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0,\"lastTryAt\":\"2026-10-21T12:04:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:04:00.000Z\"},\"uploadId\":null}}},{\"file\":\"f6\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:05:00.000Z\",\"uploadId\":null}}}],\"local\":{\"f11\":\"file\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "consent": "true",
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}"
+          ],
+          "file": "12",
+          "had": "true",
+          "mode": "\"not-this\"",
+          "nests": "{\"n1\":{\"upload\":\"ok\",\"proves\":true}}",
+          "now": 1792584660000,
+          "op": "offer",
+          "ret": "{\"result\":{\"hash\":\"f12\",\"area\":\"documents\",\"confirmed\":1,\"droppedLocal\":true,\"heldLocal\":false,\"deferred\":false},\"calls\":[\"upload n1 f12\",\"GET n1 /nest/health\",\"GET n1 held\"],\"queue\":[{\"file\":\"f4\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:03:00.000Z\"}}},{\"file\":\"f5\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0,\"lastTryAt\":\"2026-10-21T12:04:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:04:00.000Z\"},\"uploadId\":null}}},{\"file\":\"f6\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:05:00.000Z\",\"uploadId\":null}}}],\"local\":{}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed"
+          ],
+          "file": "13",
+          "had": "true",
+          "mode": "\"not-this\"",
+          "nests": "{\"n1\":{\"upload\":\"interrupted\"}}",
+          "now": 1792584720000,
+          "op": "offer",
+          "ret": "{\"result\":{\"hash\":\"f13\",\"area\":\"documents\",\"confirmed\":0,\"droppedLocal\":false,\"heldLocal\":false,\"deferred\":false},\"calls\":[\"upload n1 f13\"],\"queue\":[{\"file\":\"f4\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:03:00.000Z\"}}},{\"file\":\"f5\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0,\"lastTryAt\":\"2026-10-21T12:04:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:04:00.000Z\"},\"uploadId\":null}}},{\"file\":\"f6\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:05:00.000Z\",\"uploadId\":null}}},{\"file\":\"f13\",\"area\":\"documents\",\"auto\":false,\"drop\":true,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:12:00.000Z\"}}}],\"local\":{\"f13\":\"file\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "auto": "true",
+          "cellular": "true",
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed"
+          ],
+          "file": "14",
+          "mode": "\"all\"",
+          "nests": "{\"n1\":{\"upload\":\"ok\",\"proves\":true}}",
+          "now": 1792584780000,
+          "op": "offer",
+          "ret": "{\"result\":{\"hash\":\"f14\",\"area\":\"documents\",\"confirmed\":0,\"droppedLocal\":false,\"heldLocal\":true,\"deferred\":true},\"calls\":[],\"queue\":[{\"file\":\"f4\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:03:00.000Z\"}}},{\"file\":\"f5\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0,\"lastTryAt\":\"2026-10-21T12:04:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:04:00.000Z\"},\"uploadId\":null}}},{\"file\":\"f6\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:05:00.000Z\",\"uploadId\":null}}},{\"file\":\"f13\",\"area\":\"documents\",\"auto\":false,\"drop\":true,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:12:00.000Z\"}}},{\"file\":\"f14\",\"area\":\"documents\",\"auto\":true,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0}}}],\"local\":{\"f14\":\"file\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "auto": "true",
+          "cellular": "true",
+          "cellularAllowed": "true",
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}"
+          ],
+          "file": "15",
+          "mode": "\"all\"",
+          "nests": "{\"n1\":{\"upload\":\"ok\",\"proves\":true}}",
+          "now": 1792584840000,
+          "op": "offer",
+          "ret": "{\"result\":{\"hash\":\"f15\",\"area\":\"documents\",\"confirmed\":1,\"droppedLocal\":false,\"heldLocal\":true,\"deferred\":false},\"calls\":[\"upload n1 f15\",\"GET n1 /nest/health\",\"GET n1 held\"],\"queue\":[{\"file\":\"f4\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:03:00.000Z\"}}},{\"file\":\"f5\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0,\"lastTryAt\":\"2026-10-21T12:04:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:04:00.000Z\"},\"uploadId\":null}}},{\"file\":\"f6\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:05:00.000Z\",\"uploadId\":null}}},{\"file\":\"f13\",\"area\":\"documents\",\"auto\":false,\"drop\":true,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:12:00.000Z\"}}},{\"file\":\"f14\",\"area\":\"documents\",\"auto\":true,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0}}}],\"local\":{\"f15\":\"file\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "cellular": "true",
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}"
+          ],
+          "file": "16",
+          "mode": "\"all\"",
+          "nests": "{\"n1\":{\"upload\":\"ok\",\"proves\":true}}",
+          "now": 1792584900000,
+          "op": "offer",
+          "ret": "{\"result\":{\"hash\":\"f16\",\"area\":\"documents\",\"confirmed\":1,\"droppedLocal\":false,\"heldLocal\":true,\"deferred\":false},\"calls\":[\"upload n1 f16\",\"GET n1 /nest/health\",\"GET n1 held\"],\"queue\":[{\"file\":\"f4\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:03:00.000Z\"}}},{\"file\":\"f5\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0,\"lastTryAt\":\"2026-10-21T12:04:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:04:00.000Z\"},\"uploadId\":null}}},{\"file\":\"f6\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:05:00.000Z\",\"uploadId\":null}}},{\"file\":\"f13\",\"area\":\"documents\",\"auto\":false,\"drop\":true,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:12:00.000Z\"}}},{\"file\":\"f14\",\"area\":\"documents\",\"auto\":true,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0}}}],\"local\":{\"f16\":\"file\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "auto": "true",
+          "cellular": "true",
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "file": "17",
+          "mode": "\"only-this\"",
+          "now": 1792584960000,
+          "op": "offer",
+          "ret": "{\"result\":{\"hash\":\"f17\",\"area\":\"documents\",\"confirmed\":0,\"droppedLocal\":false,\"heldLocal\":true,\"deferred\":false},\"calls\":[],\"queue\":[{\"file\":\"f4\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:03:00.000Z\"}}},{\"file\":\"f5\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0,\"lastTryAt\":\"2026-10-21T12:04:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:04:00.000Z\"},\"uploadId\":null}}},{\"file\":\"f6\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:05:00.000Z\",\"uploadId\":null}}},{\"file\":\"f13\",\"area\":\"documents\",\"auto\":false,\"drop\":true,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:12:00.000Z\"}}},{\"file\":\"f14\",\"area\":\"documents\",\"auto\":true,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0}}}],\"local\":{\"f17\":\"file\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "auto": "true",
+          "cellular": "true",
+          "consent": "true",
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed"
+          ],
+          "file": "18",
+          "mode": "\"not-this\"",
+          "nests": "{\"n1\":{\"upload\":\"ok\",\"proves\":true}}",
+          "now": 1792585020000,
+          "op": "offer",
+          "ret": "{\"result\":{\"hash\":\"f18\",\"area\":\"documents\",\"confirmed\":0,\"droppedLocal\":false,\"heldLocal\":false,\"deferred\":true},\"calls\":[],\"queue\":[{\"file\":\"f4\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:03:00.000Z\"}}},{\"file\":\"f5\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0,\"lastTryAt\":\"2026-10-21T12:04:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:04:00.000Z\"},\"uploadId\":null}}},{\"file\":\"f6\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:05:00.000Z\",\"uploadId\":null}}},{\"file\":\"f13\",\"area\":\"documents\",\"auto\":false,\"drop\":true,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:12:00.000Z\"}}},{\"file\":\"f14\",\"area\":\"documents\",\"auto\":true,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0}}},{\"file\":\"f18\",\"area\":\"documents\",\"auto\":true,\"drop\":true,\"targets\":{\"n1\":{\"tries\":0}}}],\"local\":{\"f18\":\"file\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}"
+          ],
+          "file": "19",
+          "mode": "\"all\"",
+          "now": 1792585080000,
+          "op": "offer",
+          "peers": "{\"tab\":{\"reachable\":true,\"sent\":true}}",
+          "ret": "{\"result\":{\"hash\":\"f19\",\"area\":\"documents\",\"confirmed\":1,\"droppedLocal\":false,\"heldLocal\":true,\"deferred\":false},\"calls\":[\"send tab f19 documents f19.pdf\"],\"queue\":[{\"file\":\"f4\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:03:00.000Z\"}}},{\"file\":\"f5\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0,\"lastTryAt\":\"2026-10-21T12:04:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:04:00.000Z\"},\"uploadId\":null}}},{\"file\":\"f6\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:05:00.000Z\",\"uploadId\":null}}},{\"file\":\"f13\",\"area\":\"documents\",\"auto\":false,\"drop\":true,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:12:00.000Z\"}}},{\"file\":\"f14\",\"area\":\"documents\",\"auto\":true,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0}}},{\"file\":\"f18\",\"area\":\"documents\",\"auto\":true,\"drop\":true,\"targets\":{\"n1\":{\"tries\":0}}}],\"local\":{\"f19\":\"file\"}}",
+          "roster": "[\"tab\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed"
+          ],
+          "file": "20",
+          "mode": "\"all\"",
+          "now": 1792585140000,
+          "op": "offer",
+          "peers": "{\"tab\":{\"reachable\":false,\"sent\":true}}",
+          "ret": "{\"result\":{\"hash\":\"f20\",\"area\":\"documents\",\"confirmed\":0,\"droppedLocal\":false,\"heldLocal\":true,\"deferred\":false},\"calls\":[],\"queue\":[{\"file\":\"f4\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:03:00.000Z\"}}},{\"file\":\"f5\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0,\"lastTryAt\":\"2026-10-21T12:04:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:04:00.000Z\"},\"uploadId\":null}}},{\"file\":\"f6\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:05:00.000Z\",\"uploadId\":null}}},{\"file\":\"f13\",\"area\":\"documents\",\"auto\":false,\"drop\":true,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:12:00.000Z\"}}},{\"file\":\"f14\",\"area\":\"documents\",\"auto\":true,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0}}},{\"file\":\"f18\",\"area\":\"documents\",\"auto\":true,\"drop\":true,\"targets\":{\"n1\":{\"tries\":0}}},{\"file\":\"f20\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"mesh:tab\":{\"tries\":0}}}],\"local\":{\"f20\":\"file\"}}",
+          "roster": "[\"tab\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed"
+          ],
+          "file": "21",
+          "mode": "\"all\"",
+          "now": 1792585200000,
+          "op": "offer",
+          "peers": "{\"tab\":{\"reachable\":true,\"sent\":false}}",
+          "ret": "{\"result\":{\"hash\":\"f21\",\"area\":\"documents\",\"confirmed\":0,\"droppedLocal\":false,\"heldLocal\":true,\"deferred\":false},\"calls\":[\"send tab f21 documents f21.pdf\"],\"queue\":[{\"file\":\"f4\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:03:00.000Z\"}}},{\"file\":\"f5\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0,\"lastTryAt\":\"2026-10-21T12:04:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:04:00.000Z\"},\"uploadId\":null}}},{\"file\":\"f6\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:05:00.000Z\",\"uploadId\":null}}},{\"file\":\"f13\",\"area\":\"documents\",\"auto\":false,\"drop\":true,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:12:00.000Z\"}}},{\"file\":\"f14\",\"area\":\"documents\",\"auto\":true,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0}}},{\"file\":\"f18\",\"area\":\"documents\",\"auto\":true,\"drop\":true,\"targets\":{\"n1\":{\"tries\":0}}},{\"file\":\"f20\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"mesh:tab\":{\"tries\":0}}},{\"file\":\"f21\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"mesh:tab\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:20:00.000Z\"}}}],\"local\":{\"f21\":\"file\"}}",
+          "roster": "[\"tab\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "consent": "true",
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}"
+          ],
+          "file": "22",
+          "mode": "\"not-this\"",
+          "nests": "{\"n1\":{\"upload\":\"full\"}}",
+          "now": 1792585260000,
+          "op": "offer",
+          "peers": "{\"tab\":{\"reachable\":true,\"sent\":true}}",
+          "ret": "{\"result\":{\"hash\":\"f22\",\"area\":\"documents\",\"confirmed\":1,\"droppedLocal\":true,\"heldLocal\":false,\"deferred\":false},\"calls\":[\"upload n1 f22\",\"send tab f22 documents f22.pdf\"],\"queue\":[{\"file\":\"f4\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:03:00.000Z\"}}},{\"file\":\"f5\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0,\"lastTryAt\":\"2026-10-21T12:04:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:04:00.000Z\"},\"uploadId\":null}}},{\"file\":\"f6\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:05:00.000Z\",\"uploadId\":null}}},{\"file\":\"f13\",\"area\":\"documents\",\"auto\":false,\"drop\":true,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:12:00.000Z\"}}},{\"file\":\"f14\",\"area\":\"documents\",\"auto\":true,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0}}},{\"file\":\"f18\",\"area\":\"documents\",\"auto\":true,\"drop\":true,\"targets\":{\"n1\":{\"tries\":0}}},{\"file\":\"f20\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"mesh:tab\":{\"tries\":0}}},{\"file\":\"f21\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"mesh:tab\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:20:00.000Z\"}}},{\"file\":\"f22\",\"area\":\"documents\",\"auto\":false,\"drop\":true,\"targets\":{\"n1\":{\"tries\":0,\"lastTryAt\":\"2026-10-21T12:21:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:21:00.000Z\"},\"uploadId\":null}}}],\"local\":{}}",
+          "roster": "[\"tab\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"},{\"url\":\"http://192.168.1.22:7443\",\"deviceId\":\"NEST-2\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}"
+          ],
+          "file": "23",
+          "mode": "\"all\"",
+          "nests": "{\"n1\":{\"upload\":\"ok\",\"proves\":true},\"n2\":{\"upload\":\"ok\",\"proves\":true}}",
+          "now": 1792585320000,
+          "op": "offer",
+          "ret": "{\"result\":{\"hash\":\"f23\",\"area\":\"documents\",\"confirmed\":2,\"droppedLocal\":false,\"heldLocal\":true,\"deferred\":false},\"calls\":[\"upload n1 f23\",\"GET n1 /nest/health\",\"GET n1 held\",\"upload n2 f23\",\"GET n2 /nest/health\",\"GET n2 held\"],\"queue\":[{\"file\":\"f4\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:03:00.000Z\"}}},{\"file\":\"f5\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0,\"lastTryAt\":\"2026-10-21T12:04:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:04:00.000Z\"},\"uploadId\":null}}},{\"file\":\"f6\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:05:00.000Z\",\"uploadId\":null}}},{\"file\":\"f13\",\"area\":\"documents\",\"auto\":false,\"drop\":true,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:12:00.000Z\"}}},{\"file\":\"f14\",\"area\":\"documents\",\"auto\":true,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0}}},{\"file\":\"f18\",\"area\":\"documents\",\"auto\":true,\"drop\":true,\"targets\":{\"n1\":{\"tries\":0}}},{\"file\":\"f20\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"mesh:tab\":{\"tries\":0}}},{\"file\":\"f21\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"mesh:tab\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:20:00.000Z\"}}},{\"file\":\"f22\",\"area\":\"documents\",\"auto\":false,\"drop\":true,\"targets\":{\"n1\":{\"tries\":0,\"lastTryAt\":\"2026-10-21T12:21:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:21:00.000Z\"},\"uploadId\":null}}}],\"local\":{\"f23\":\"file\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"},{\"url\":\"http://192.168.1.22:7443\",\"deviceId\":\"NEST-2\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}"
+          ],
+          "file": "24",
+          "mode": "\"all\"",
+          "nests": "{\"n1\":{\"upload\":\"ok\",\"proves\":true}}",
+          "noKeys": "[\"n2\"]",
+          "now": 1792585380000,
+          "op": "offer",
+          "ret": "{\"result\":{\"hash\":\"f24\",\"area\":\"documents\",\"confirmed\":1,\"droppedLocal\":false,\"heldLocal\":true,\"deferred\":false},\"calls\":[\"upload n1 f24\",\"GET n1 /nest/health\",\"GET n1 held\"],\"queue\":[{\"file\":\"f4\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:03:00.000Z\"}}},{\"file\":\"f5\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0,\"lastTryAt\":\"2026-10-21T12:04:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:04:00.000Z\"},\"uploadId\":null}}},{\"file\":\"f6\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:05:00.000Z\",\"uploadId\":null}}},{\"file\":\"f13\",\"area\":\"documents\",\"auto\":false,\"drop\":true,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:12:00.000Z\"}}},{\"file\":\"f14\",\"area\":\"documents\",\"auto\":true,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0}}},{\"file\":\"f18\",\"area\":\"documents\",\"auto\":true,\"drop\":true,\"targets\":{\"n1\":{\"tries\":0}}},{\"file\":\"f20\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"mesh:tab\":{\"tries\":0}}},{\"file\":\"f21\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"mesh:tab\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:20:00.000Z\"}}},{\"file\":\"f22\",\"area\":\"documents\",\"auto\":false,\"drop\":true,\"targets\":{\"n1\":{\"tries\":0,\"lastTryAt\":\"2026-10-21T12:21:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:21:00.000Z\"},\"uploadId\":null}}},{\"file\":\"f24\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n2\":{\"tries\":0}}}],\"local\":{\"f24\":\"file\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"},{\"url\":\"http://192.168.1.22:7443\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}"
+          ],
+          "file": "25",
+          "mode": "\"all\"",
+          "nests": "{\"n1\":{\"upload\":\"ok\",\"proves\":true}}",
+          "now": 1792585440000,
+          "op": "offer",
+          "ret": "{\"result\":{\"hash\":\"f25\",\"area\":\"documents\",\"confirmed\":1,\"droppedLocal\":false,\"heldLocal\":true,\"deferred\":false},\"calls\":[\"upload n1 f25\",\"GET n1 /nest/health\",\"GET n1 held\"],\"queue\":[{\"file\":\"f4\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:03:00.000Z\"}}},{\"file\":\"f5\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0,\"lastTryAt\":\"2026-10-21T12:04:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:04:00.000Z\"},\"uploadId\":null}}},{\"file\":\"f6\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:05:00.000Z\",\"uploadId\":null}}},{\"file\":\"f13\",\"area\":\"documents\",\"auto\":false,\"drop\":true,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:12:00.000Z\"}}},{\"file\":\"f14\",\"area\":\"documents\",\"auto\":true,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0}}},{\"file\":\"f18\",\"area\":\"documents\",\"auto\":true,\"drop\":true,\"targets\":{\"n1\":{\"tries\":0}}},{\"file\":\"f20\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"mesh:tab\":{\"tries\":0}}},{\"file\":\"f21\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"mesh:tab\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:20:00.000Z\"}}},{\"file\":\"f22\",\"area\":\"documents\",\"auto\":false,\"drop\":true,\"targets\":{\"n1\":{\"tries\":0,\"lastTryAt\":\"2026-10-21T12:21:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:21:00.000Z\"},\"uploadId\":null}}},{\"file\":\"f24\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n2\":{\"tries\":0}}}],\"local\":{\"f25\":\"file\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "area": "\"photos\"",
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-objects-changed {\"area\":\"photos\"}",
+            "aregoland-nest-objects-changed {\"area\":\"photos\"}"
+          ],
+          "file": "26",
+          "mime": "\"image/jpeg\"",
+          "mode": "\"all\"",
+          "nests": "{\"n1\":{\"upload\":\"ok\",\"proves\":true}}",
+          "now": 1792585500000,
+          "op": "offer",
+          "ret": "{\"result\":{\"hash\":\"f26\",\"area\":\"photos\",\"confirmed\":1,\"droppedLocal\":false,\"heldLocal\":true,\"deferred\":false},\"calls\":[\"upload n1 f26\",\"GET n1 /nest/health\",\"GET n1 held\"],\"queue\":[{\"file\":\"f4\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:03:00.000Z\"}}},{\"file\":\"f5\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0,\"lastTryAt\":\"2026-10-21T12:04:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:04:00.000Z\"},\"uploadId\":null}}},{\"file\":\"f6\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:05:00.000Z\",\"uploadId\":null}}},{\"file\":\"f13\",\"area\":\"documents\",\"auto\":false,\"drop\":true,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:12:00.000Z\"}}},{\"file\":\"f14\",\"area\":\"documents\",\"auto\":true,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0}}},{\"file\":\"f18\",\"area\":\"documents\",\"auto\":true,\"drop\":true,\"targets\":{\"n1\":{\"tries\":0}}},{\"file\":\"f20\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"mesh:tab\":{\"tries\":0}}},{\"file\":\"f21\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"mesh:tab\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:20:00.000Z\"}}},{\"file\":\"f22\",\"area\":\"documents\",\"auto\":false,\"drop\":true,\"targets\":{\"n1\":{\"tries\":0,\"lastTryAt\":\"2026-10-21T12:21:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:21:00.000Z\"},\"uploadId\":null}}},{\"file\":\"f24\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n2\":{\"tries\":0}}}],\"local\":{\"f26\":\"file\"}}"
+        }
+      ]
+    },
+    {
+      "name": "the queue drained later",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"},{\"url\":\"http://192.168.1.22:7443\",\"deviceId\":\"NEST-2\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed"
+          ],
+          "file": "31",
+          "mode": "\"all\"",
+          "nests": "{\"n1\":{\"upload\":\"interrupted\"},\"n2\":{\"upload\":\"interrupted\"}}",
+          "now": 1792584000000,
+          "op": "offer",
+          "peers": "{\"tab\":{\"reachable\":false}}",
+          "ret": "{\"result\":{\"hash\":\"f31\",\"area\":\"documents\",\"confirmed\":0,\"droppedLocal\":false,\"heldLocal\":true,\"deferred\":false},\"calls\":[\"upload n1 f31\",\"upload n2 f31\"],\"queue\":[{\"file\":\"f31\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:00:00.000Z\"},\"n2\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:00:00.000Z\"},\"mesh:tab\":{\"tries\":0}}}],\"local\":{\"f31\":\"file\"}}",
+          "roster": "[\"tab\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"},{\"url\":\"http://192.168.1.22:7443\",\"deviceId\":\"NEST-2\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed"
+          ],
+          "file": "32",
+          "mode": "\"all\"",
+          "nests": "{\"n1\":{\"upload\":\"interrupted\"},\"n2\":{\"upload\":\"interrupted\"}}",
+          "now": 1792584060000,
+          "op": "offer",
+          "peers": "{\"tab\":{\"reachable\":false}}",
+          "ret": "{\"result\":{\"hash\":\"f32\",\"area\":\"documents\",\"confirmed\":0,\"droppedLocal\":false,\"heldLocal\":true,\"deferred\":false},\"calls\":[\"upload n1 f32\",\"upload n2 f32\"],\"queue\":[{\"file\":\"f31\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:00:00.000Z\"},\"n2\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:00:00.000Z\"},\"mesh:tab\":{\"tries\":0}}},{\"file\":\"f32\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:01:00.000Z\"},\"n2\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:01:00.000Z\"},\"mesh:tab\":{\"tries\":0}}}],\"local\":{\"f32\":\"file\"}}",
+          "roster": "[\"tab\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"},{\"url\":\"http://192.168.1.22:7443\",\"deviceId\":\"NEST-2\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed"
+          ],
+          "mode": "\"all\"",
+          "nests": "{\"n1\":{\"upload\":\"full\"},\"n2\":{\"upload\":\"interrupted\"}}",
+          "now": 1792584120000,
+          "op": "drain",
+          "peers": "{\"tab\":{\"reachable\":false}}",
+          "ret": "{\"calls\":[\"upload n1 f31\",\"upload n2 f31\"],\"queue\":[{\"file\":\"f31\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:02:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:02:00.000Z\"},\"uploadId\":null},\"n2\":{\"tries\":2,\"lastTryAt\":\"2026-10-21T12:02:00.000Z\"},\"mesh:tab\":{\"tries\":0}}},{\"file\":\"f32\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:01:00.000Z\"},\"n2\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:01:00.000Z\"},\"mesh:tab\":{\"tries\":0}}}],\"local\":{\"f31\":\"file\",\"f32\":\"file\"}}",
+          "roster": "[\"tab\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"},{\"url\":\"http://192.168.1.22:7443\",\"deviceId\":\"NEST-2\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}"
+          ],
+          "mode": "\"all\"",
+          "nests": "{\"n2\":{\"upload\":\"ok\",\"proves\":true}}",
+          "noKeys": "[\"n1\"]",
+          "now": 1792584180000,
+          "op": "drain",
+          "peers": "{\"tab\":{\"reachable\":true,\"sent\":true}}",
+          "ret": "{\"calls\":[\"upload n2 f31\",\"GET n2 /nest/health\",\"GET n2 held\",\"send tab f31 documents f31.pdf\",\"upload n2 f32\",\"GET n2 /nest/health\",\"GET n2 held\",\"send tab f32 documents f32.pdf\"],\"queue\":[{\"file\":\"f31\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:02:00.000Z\",\"full\":{\"at\":\"2026-10-21T12:02:00.000Z\"},\"uploadId\":null}}},{\"file\":\"f32\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:01:00.000Z\"}}}],\"local\":{\"f31\":\"file\",\"f32\":\"file\"}}",
+          "roster": "[\"tab\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}"
+          ],
+          "mode": "\"all\"",
+          "nests": "{\"n1\":{\"upload\":\"ok\",\"proves\":true}}",
+          "now": 1792584240000,
+          "op": "drain",
+          "ret": "{\"calls\":[\"upload n1 f31\",\"GET n1 /nest/health\",\"GET n1 held\",\"upload n1 f32\",\"GET n1 /nest/health\",\"GET n1 held\"],\"queue\":[],\"local\":{\"f31\":\"file\",\"f32\":\"file\"}}",
+          "roster": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed"
+          ],
+          "file": "33",
+          "mode": "\"not-this\"",
+          "nests": "{\"n1\":{\"upload\":\"interrupted\"}}",
+          "now": 1792584300000,
+          "op": "offer",
+          "ret": "{\"result\":{\"hash\":\"f33\",\"area\":\"documents\",\"confirmed\":0,\"droppedLocal\":false,\"heldLocal\":false,\"deferred\":false},\"calls\":[\"upload n1 f33\"],\"queue\":[{\"file\":\"f33\",\"area\":\"documents\",\"auto\":false,\"drop\":true,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:05:00.000Z\"}}}],\"local\":{\"f33\":\"file\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed"
+          ],
+          "file": "34",
+          "mode": "\"not-this\"",
+          "nests": "{\"n1\":{\"upload\":\"interrupted\"}}",
+          "now": 1792584360000,
+          "op": "offer",
+          "ret": "{\"result\":{\"hash\":\"f34\",\"area\":\"documents\",\"confirmed\":0,\"droppedLocal\":false,\"heldLocal\":false,\"deferred\":false},\"calls\":[\"upload n1 f34\"],\"queue\":[{\"file\":\"f33\",\"area\":\"documents\",\"auto\":false,\"drop\":true,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:05:00.000Z\"}}},{\"file\":\"f34\",\"area\":\"documents\",\"auto\":false,\"drop\":true,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:06:00.000Z\"}}}],\"local\":{\"f34\":\"file\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}",
+            "aregoland-nest-queue-changed"
+          ],
+          "gone": "[34]",
+          "mode": "\"not-this\"",
+          "nests": "{\"n1\":{\"upload\":\"ok\",\"proves\":true}}",
+          "now": 1792584420000,
+          "op": "drain",
+          "ret": "{\"calls\":[\"upload n1 f33\",\"GET n1 /nest/health\",\"GET n1 held\"],\"queue\":[],\"local\":{\"f31\":\"file\",\"f32\":\"file\",\"f33\":\"file\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed"
+          ],
+          "file": "35",
+          "mode": "\"not-this\"",
+          "nests": "{\"n1\":{\"upload\":\"interrupted\"}}",
+          "now": 1792584480000,
+          "op": "offer",
+          "ret": "{\"result\":{\"hash\":\"f35\",\"area\":\"documents\",\"confirmed\":0,\"droppedLocal\":false,\"heldLocal\":false,\"deferred\":false},\"calls\":[\"upload n1 f35\"],\"queue\":[{\"file\":\"f35\",\"area\":\"documents\",\"auto\":false,\"drop\":true,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:08:00.000Z\"}}}],\"local\":{\"f35\":\"file\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "consent": "true",
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}"
+          ],
+          "mode": "\"not-this\"",
+          "nests": "{\"n1\":{\"upload\":\"ok\",\"proves\":true}}",
+          "now": 1792584540000,
+          "op": "drain",
+          "ret": "{\"calls\":[\"upload n1 f35\",\"GET n1 /nest/health\",\"GET n1 held\"],\"queue\":[],\"local\":{\"f31\":\"file\",\"f32\":\"file\",\"f33\":\"file\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "auto": "true",
+          "cellular": "true",
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed"
+          ],
+          "file": "36",
+          "mode": "\"all\"",
+          "now": 1792584600000,
+          "op": "offer",
+          "ret": "{\"result\":{\"hash\":\"f36\",\"area\":\"documents\",\"confirmed\":0,\"droppedLocal\":false,\"heldLocal\":true,\"deferred\":true},\"calls\":[],\"queue\":[{\"file\":\"f36\",\"area\":\"documents\",\"auto\":true,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0}}}],\"local\":{\"f36\":\"file\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-queue-changed"
+          ],
+          "file": "37",
+          "mode": "\"all\"",
+          "nests": "{\"n1\":{\"upload\":\"interrupted\"}}",
+          "now": 1792584660000,
+          "op": "offer",
+          "ret": "{\"result\":{\"hash\":\"f37\",\"area\":\"documents\",\"confirmed\":0,\"droppedLocal\":false,\"heldLocal\":true,\"deferred\":false},\"calls\":[\"upload n1 f37\"],\"queue\":[{\"file\":\"f36\",\"area\":\"documents\",\"auto\":true,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0}}},{\"file\":\"f37\",\"area\":\"documents\",\"auto\":false,\"drop\":false,\"targets\":{\"n1\":{\"tries\":1,\"lastTryAt\":\"2026-10-21T12:11:00.000Z\"}}}],\"local\":{\"f37\":\"file\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "cellular": "true",
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed",
+            "aregoland-nest-objects-changed {\"area\":\"documents\"}"
+          ],
+          "mode": "\"all\"",
+          "nests": "{\"n1\":{\"upload\":\"ok\",\"proves\":true}}",
+          "now": 1792584720000,
+          "op": "drain",
+          "ret": "{\"calls\":[\"upload n1 f37\",\"GET n1 /nest/health\",\"GET n1 held\"],\"queue\":[{\"file\":\"f36\",\"area\":\"documents\",\"auto\":true,\"drop\":false,\"targets\":{\"n1\":{\"tries\":0}}}],\"local\":{\"f31\":\"file\",\"f32\":\"file\",\"f33\":\"file\",\"f36\":\"file\",\"f37\":\"file\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed",
+            "aregoland-nest-queue-changed"
+          ],
+          "mode": "\"all\"",
+          "nests": "{\"n1\":{\"upload\":\"ok\",\"proves\":false}}",
+          "now": 1792584780000,
+          "op": "drain",
+          "ret": "{\"calls\":[\"upload n1 f36\",\"GET n1 /nest/health\",\"GET n1 held\"],\"queue\":[],\"local\":{\"f31\":\"file\",\"f32\":\"file\",\"f33\":\"file\",\"f36\":\"file\",\"f37\":\"file\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "mode": "\"all\"",
+          "nests": "{\"n1\":{\"upload\":\"ok\",\"proves\":true}}",
+          "now": 1792584840000,
+          "op": "drain",
+          "ret": "{\"calls\":[],\"queue\":[],\"local\":{\"f31\":\"file\",\"f32\":\"file\",\"f33\":\"file\",\"f36\":\"file\",\"f37\":\"file\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "endpoints": "[{\"url\":\"http://192.168.1.21:7443\",\"deviceId\":\"NEST-1\"}]",
+          "events": [
+            "aregoland-nest-endpoints-changed"
+          ],
+          "mode": "\"all\"",
+          "nests": "{\"n1\":{\"upload\":\"ok\",\"proves\":true}}",
+          "now": 1792584900000,
+          "op": "drain",
+          "ret": "{\"calls\":[],\"queue\":[],\"local\":{\"f31\":\"file\",\"f32\":\"file\",\"f33\":\"file\",\"f36\":\"file\",\"f37\":\"file\"}}"
+        }
+      ]
+    },
+    {
+      "name": "stale incoming transfers cleared",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "evict",
+          "ret": "[]",
+          "rows": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584060000,
+          "op": "evict",
+          "ret": "[\"a\",\"b\"]",
+          "rows": "[[\"a\",0],[\"b\",300000],[\"c\",300001],[\"d\",3600000]]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584120000,
+          "op": "evict",
+          "ret": "[\"r1\",\"r2\",\"r3\",\"r4\",\"r5\",\"r6\",\"r7\",\"r8\",\"r9\",\"r10\",\"r11\",\"r12\",\"r13\",\"r14\",\"r15\"]",
+          "rows": "[[\"r0\",0],[\"r1\",1000],[\"r2\",2000],[\"r3\",3000],[\"r4\",4000],[\"r5\",5000],[\"r6\",6000],[\"r7\",7000],[\"r8\",8000],[\"r9\",9000],[\"r10\",10000],[\"r11\",11000],[\"r12\",12000],[\"r13\",13000],[\"r14\",14000],[\"r15\",15000]]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584180000,
+          "op": "evict",
+          "ret": "[\"r0\",\"r1\",\"r2\",\"r3\",\"r4\",\"r5\",\"r6\",\"r7\",\"r8\",\"r9\",\"r10\",\"r11\",\"r12\",\"r13\",\"r14\"]",
+          "rows": "[[\"r0\",0],[\"r1\",1000],[\"r2\",2000],[\"r3\",3000],[\"r4\",4000],[\"r5\",5000],[\"r6\",6000],[\"r7\",7000],[\"r8\",8000],[\"r9\",9000],[\"r10\",10000],[\"r11\",11000],[\"r12\",12000],[\"r13\",13000],[\"r14\",14000]]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584240000,
+          "op": "evict",
+          "ret": "[\"r5\",\"r6\",\"r7\",\"r8\",\"r9\",\"r10\",\"r11\",\"r12\",\"r13\",\"r14\",\"r15\",\"r16\",\"r17\",\"r18\",\"r19\"]",
+          "rows": "[[\"r0\",0],[\"r1\",0],[\"r2\",0],[\"r3\",360000],[\"r4\",0],[\"r5\",0],[\"r6\",0],[\"r7\",0],[\"r8\",0],[\"r9\",0],[\"r10\",0],[\"r11\",0],[\"r12\",0],[\"r13\",0],[\"r14\",0],[\"r15\",0],[\"r16\",0],[\"r17\",0],[\"r18\",0],[\"r19\",0]]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584300000,
+          "op": "evict",
+          "ret": "[\"x\",\"y\"]",
+          "rows": "[[\"x\",-60000],[\"y\",299999]]"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "src/app/lib/nest/nest-byte-transport.ts"
+  ]
+}
