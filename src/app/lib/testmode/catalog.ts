@@ -6659,7 +6659,7 @@ const selectTouch = scenarioOf({
  */
 const dialogCentre = scenarioOf({
   id: 'connection.dialog-centre',
-  timeoutMs: 15_000,
+  timeoutMs: 25_000,
   async run(ctx) {
     const MARK = 'testlauf-dialog-centre';
     const host = document.createElement('div');
@@ -6682,7 +6682,16 @@ const dialogCentre = scenarioOf({
         ? createElement(AdaptiveSheet, { ...props, size: 'lg', className: `${MARK} flex flex-col overflow-hidden`, children: [head, list] })
         : createElement(CenteredDialog, { ...props, className: MARK, children: [head, createElement('p', { key: 'p', className: 'px-4 pb-4' }, 'Mitte')] })));
       // Open animations run 200–300 ms; measured before, the surface is still moving.
-      await new Promise((r) => setTimeout(r, 600));
+      // A slow engine (5206: kind2's WebKitGTK) may need longer than the nominal
+      // time, so wait until the animations of the surface really ended, capped at 5 s.
+      await new Promise((r) => setTimeout(r, 300));
+      const el = document.querySelector(`.${MARK}`) as HTMLElement | null;
+      const running = el?.getAnimations?.({ subtree: true }) ?? [];
+      await Promise.race([
+        Promise.allSettled(running.map((a) => a.finished)),
+        new Promise((r) => setTimeout(r, 5_000)),
+      ]);
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
     };
     const still = (el: HTMLElement) => {
       const cs = getComputedStyle(el);
