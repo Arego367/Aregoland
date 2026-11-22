@@ -222,6 +222,8 @@ pub(super) fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<V
             super::removal::run(&mut r, op, m)
         } else if super::leave::OPS.contains(&op) || super::leave::OPS_APPLY.contains(&op) {
             super::leave::run(&mut r, op, m)
+        } else if super::leave_sync::OPS.contains(&op) {
+            super::leave_sync::run(&mut r, op, m)
         } else if super::death::OPS.contains(&op) {
             super::death::run(&mut r, op, m)
         } else if super::death_sync::OPS.contains(&op) {

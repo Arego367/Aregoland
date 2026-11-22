@@ -275,6 +275,11 @@ fn write_pending(r: &Run, list: Vec<Jv>) -> bool {
     true
 }
 
+/// `pendingLeaveOf(spaceId)` (5202c: the death's end in `leave_sync`).
+pub(super) fn pending_of(r: &Run, space: Option<&Jv>) -> Option<Jv> {
+    of_space(&pending(r), space)
+}
+
 fn of_space(list: &[Jv], space: Option<&Jv>) -> Option<Jv> {
     list.iter().find(|p| same(p.get("spaceId"), space)).cloned()
 }

@@ -92,6 +92,7 @@ pub mod download_seals;
 pub mod death_sync;
 pub mod purge;
 pub mod leave;
+pub mod leave_sync;
 pub mod removal;
 pub mod rights;
 pub mod roles;

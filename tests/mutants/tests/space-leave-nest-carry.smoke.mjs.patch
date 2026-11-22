@@ -1,7 +1,7 @@
 --- a/src/app/lib/space-leave-sync.ts
 +++ b/src/app/lib/space-leave-sync.ts
-@@ -465,7 +465,7 @@
-     if (!target || target === me.deviceId) continue;
+@@ -471,7 +471,7 @@
+   for (const target of plan.targets) {
      if (queue.loadOrders(target).some((o) => o.receipt === receipt && o.carry)) continue;
      if (tombstonedAt(LEAVE_ORDER_POT, queue.orderId(target, receipt)) > 0) continue; // my Nest delivered it already
 -    const jwk = (await rosterDeviceKey(space, target)) ?? deviceKeyOf(target);

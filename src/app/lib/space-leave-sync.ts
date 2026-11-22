@@ -44,7 +44,7 @@ import { sendSpaceSync } from '@/app/lib/spaces-api';
 import { sendSpaceSyncTo } from '@/app/lib/space-sync-send';
 import { verifySpaceDeath } from '@/app/lib/space-death';
 import type { SpaceDeathMessage } from '@/app/lib/space-death-sync';
-import { memberDeviceIds, memberHasDevice, saveSpaces, type Space, type SpaceMember } from '@/app/lib/spaces-domain';
+import { memberDeviceIds, saveSpaces, type Space, type SpaceMember } from '@/app/lib/spaces-domain';
 import { createSpaceRemoval } from '@/app/lib/space-removal';
 import { broadcastSpaceRemoval } from '@/app/lib/space-removal-sync';
 import { type SpaceLeave } from '@/app/lib/space-leave';
@@ -130,9 +130,9 @@ function readPending(): PendingLeave[] {
   return [...parsed.list];
 }
 
-/** 4350f: may this parked request travel to the own devices? Not one of a further identity. */
+/** 4350f: may this parked request travel to the own devices? Not one of a further identity (the core's rule, 5202c). */
 function leaveTravels(p: PendingLeave): boolean {
-  return !furtherIdentityOfDevice(p.leave?.device_id ?? '');
+  return houseRoles<boolean>('leaveTravels', { further: T(furtherIdentityOfDevice(p.leave?.device_id ?? '')) });
 }
 
 /** 4350f: what this device last told its own devices, per house (the entry as JSON text). */
@@ -263,7 +263,18 @@ let again = false;
  * nothing (S2) and the founder's line may come up seconds after this one, so a
  * request goes again shortly after, not only in five minutes. Tests set them.
  */
-export const leaveTiming = { postTimeoutMs: 20_000, earlyRetriesMs: [15_000, 45_000, 120_000] as number[] };
+interface LeaveTiming { postTimeoutMs: number; earlyRetriesMs: number[]; resendIntervalMs: number; doneThrottleMs: number }
+/** 5202c: the clock is the core's (`leaveTiming`); a test's setting stands over it. */
+function timing(): LeaveTiming {
+  return houseRoles<LeaveTiming>('leaveTiming', {});
+}
+const timingSet: { postTimeoutMs?: number; earlyRetriesMs?: number[] } = {};
+export const leaveTiming = {
+  get postTimeoutMs(): number { return timingSet.postTimeoutMs ?? timing().postTimeoutMs; },
+  set postTimeoutMs(ms: number) { timingSet.postTimeoutMs = ms; },
+  get earlyRetriesMs(): number[] { return timingSet.earlyRetriesMs ?? timing().earlyRetriesMs; },
+  set earlyRetriesMs(ms: number[]) { timingSet.earlyRetriesMs = ms; },
+};
 
 function postBounded(from: string, target: string, message: SpaceLeaveMessage): Promise<boolean> {
   return new Promise<boolean>((resolve) => {
@@ -301,9 +312,9 @@ type LeavePlan =
  * applier binds it to the member's row). `null`: nobody of this device may.
  */
 export function leavePoster(p: { from: string; memberDevices?: string[] }): string | null {
-  if (sessionTokenOf(p.from) !== null || isOwnDeviceId(p.from)) return p.from;
-  for (const d of p.memberDevices ?? []) if (isOwnDeviceId(d)) return d;
-  return null;
+  // 5202c: the order is the core's; which ids are mine and hold a token is read here.
+  const own = [p.from, ...(p.memberDevices ?? [])].filter(isOwnDeviceId);
+  return houseRoles<string | null>('leavePoster', { from: T(p.from), memberDevices: T(p.memberDevices), fromToken: T(sessionTokenOf(p.from) !== null), own: T(own) });
 }
 
 function isOwnDeviceId(id: string): boolean {
@@ -376,9 +387,10 @@ export function sendPendingLeavesSoon(): void {
  * such a request went out every few minutes for seven days, to every target.
  */
 export async function endLeaveByDeath(msg: SpaceDeathMessage, envelopeSpaceId: string): Promise<boolean> {
-  const p = pendingLeaveOf(envelopeSpaceId);
-  if (!p || msg?.space_id !== envelopeSpaceId) return false;
-  if (!(await verifySpaceDeath(msg.death, { spaceId: envelopeSpaceId, founderId: p.leave.founder_id }))) return false;
+  // 5202c: whether the death touches a parked request, and whose it must be, the core says.
+  const p = houseRoles<{ founderId: string } | null>('leaveDeathFor', { msg: T(msg), envelopeSpaceId: T(envelopeSpaceId) });
+  if (!p) return false;
+  if (!(await verifySpaceDeath(msg.death, { spaceId: envelopeSpaceId, founderId: p.founderId }))) return false;
   const dropped = houseRolesAct<boolean>('dropPendingLeave', { spaceId: T(envelopeSpaceId) });
   mirrorPendingLeaves();
   void dropLeaveCarries(envelopeSpaceId);
@@ -419,24 +431,15 @@ const LEAVE_ORDER_POT = 'delivery_order';
 
 /** The receipt of the orders that carry this leave (one per target). */
 export function leaveCarryReceipt(spaceId: string, leftAt: number): string {
-  return `leave:${spaceId}:${Number(leftAt) || 0}`;
+  return houseRoles<string>('leaveCarryReceipt', { spaceId: T(spaceId), leftAt: T(leftAt) });
 }
-const leaveCarryPrefix = (spaceId: string) => `leave:${spaceId}:`;
 
 /** A target device's identity key as the house roster holds it (self-certifying), or null. */
 export async function rosterDeviceKey(space: Pick<Space, 'members'> | null | undefined, deviceId: string): Promise<JsonWebKey | null> {
-  for (const m of space?.members ?? []) {
-    if (!memberHasDevice(m, deviceId)) continue;
-    const own = m.deviceId === deviceId;
-    const candidates = [
-      own ? m.signalBundle?.publicKeyJwk : undefined,
-      own ? m.memberDevices?.identityPublicKeyJwk : undefined,
-      m.deviceBundles?.[deviceId]?.publicKeyJwk,
-      m.memberDevices?.devices?.find((d) => d?.deviceId === deviceId)?.publicKeyJwk,
-    ];
-    for (const jwk of candidates) {
-      if (jwk && await isKeySelfCertifying(deviceId, jwk)) return jwk;
-    }
+  // 5202c: the rows' keys in the order the core tries them; the check is WebCrypto's.
+  const candidates = houseRoles<JsonWebKey[]>('leaveRosterKeys', { space: T(space ?? null), deviceId: T(deviceId) });
+  for (const jwk of candidates) {
+    if (await isKeySelfCertifying(deviceId, jwk)) return jwk;
   }
   return null;
 }
@@ -448,11 +451,14 @@ export async function rosterDeviceKey(space: Pick<Space, 'members'> | null | und
  * or without a key for the target.
  */
 export async function carryLeaveForOwnNest(p: PendingLeave, space: Pick<Space, 'members'> | null): Promise<number> {
-  if (!leaveTravels(p)) return 0;
+  // 5202c: whether and to whom it is carried is the core's: not a further
+  // identity's request, and only from a device the applier's roster names for
+  // the member; never to an empty target or to this device.
   const me = loadIdentity();
-  if (!me?.deviceId) return 0;
-  // The applier takes it only from a device its roster names for the member.
-  if (p.leave.device_id !== me.deviceId && !(p.memberDevices ?? []).includes(me.deviceId)) return 0;
+  const plan = houseRoles<{ receipt: string; message: SpaceLeaveMessage; targets: string[] } | null>('leaveCarryPlan', {
+    entry: T(p), me: T(me?.deviceId ?? null), further: T(furtherIdentityOfDevice(p.leave?.device_id ?? '')),
+  });
+  if (!plan || !me) return 0;
   const { getOwnNestCard } = await import('@/app/lib/nest/nest-card');
   await (await import('@/app/lib/core/app-core')).whenCards(); // 4459g: the own card is read by the core
   if (!getOwnNestCard()) return 0;
@@ -460,11 +466,9 @@ export async function carryLeaveForOwnNest(p: PendingLeave, space: Pick<Space, '
   const { buildCarry, deviceKeyOf } = await import('@/app/lib/nest/nest-carry-send');
   const { deriveRoomId } = await import('@/app/auth/share');
   const { tombstonedAt } = await import('@/app/lib/device-sync-tombstones');
-  const receipt = leaveCarryReceipt(p.spaceId, p.leave.left_at);
-  const message: SpaceLeaveMessage = { kind: 'space-leave', space_id: p.spaceId, leave: p.leave };
+  const { receipt, message } = plan;
   let laid = 0;
-  for (const target of p.targets) {
-    if (!target || target === me.deviceId) continue;
+  for (const target of plan.targets) {
     if (queue.loadOrders(target).some((o) => o.receipt === receipt && o.carry)) continue;
     if (tombstonedAt(LEAVE_ORDER_POT, queue.orderId(target, receipt)) > 0) continue; // my Nest delivered it already
     const jwk = (await rosterDeviceKey(space, target)) ?? deviceKeyOf(target);
@@ -494,15 +498,10 @@ async function carriableLeaves(): Promise<Map<string, PendingLeave>> {
 export async function dropLeaveCarries(spaceId: string): Promise<void> {
   try {
     const queue = await import('@/app/lib/delivery-queue');
-    const p = pendingLeaveOf(spaceId);
-    const wanted = p ? new Set(p.targets) : new Set<string>();
-    const keep = p ? leaveCarryReceipt(p.spaceId, p.leave.left_at) : null;
-    for (const target of queue.targetsWithOrders()) {
-      const gone = queue.loadOrders(target)
-        .filter((o) => o.receipt.startsWith(leaveCarryPrefix(spaceId)) && !(o.receipt === keep && wanted.has(target)))
-        .map((o) => o.receipt);
-      if (gone.length) queue.removeOrders(target, gone);
-    }
+    // 5202c: which of them go is the core's; the queue is read and changed here.
+    const orders = queue.targetsWithOrders().map((target) => [target, queue.loadOrders(target).map((o) => o.receipt)]);
+    const gone = houseRoles<[string, string[]][]>('leaveCarriesGone', { spaceId: T(spaceId), pending: T(pendingLeaveOf(spaceId)), orders: T(orders) });
+    for (const [target, receipts] of gone) queue.removeOrders(target, receipts);
   } catch { /* the next answer or run drops them */ }
 }
 
@@ -542,15 +541,13 @@ export async function startSpaceLeave(spaceId: string, opts?: { allowTouch?: boo
   return 'parked';
 }
 
-/** How often the parked requests go out again while the app runs. */
-export const LEAVE_RESEND_INTERVAL_MS = 5 * 60 * 1000;
 let resendTimer: ReturnType<typeof setInterval> | null = null;
 let earlyTimers: ReturnType<typeof setTimeout>[] = [];
 let tokenUnsub: (() => void) | null = null;
 
 /**
  * Called when the inbox line is logged in: one run now, then every
- * {@link LEAVE_RESEND_INTERVAL_MS}. A request signed as a further identity
+ * resend interval of the core (`leaveTiming`, five minutes). A request signed as a further identity
  * (the Haus profile) has no token yet at the line's own login — that one goes
  * out the moment the identity is proven on the line (3386h; before, it waited
  * for the first tick, up to five minutes).
@@ -570,7 +567,7 @@ export function startSpaceLeaveResends(): void {
   resendTimer = setInterval(() => {
     if (readPending().length === 0) return;
     void sendPendingLeaves().catch(() => 0);
-  }, LEAVE_RESEND_INTERVAL_MS);
+  }, timing().resendIntervalMs); // 5202c: the core's resend interval
 }
 
 /**
@@ -630,16 +627,13 @@ export type ApplyLeaveResult =
 const inFlight = new Set<string>();
 /** Last answer per `peer|haus` — a member that keeps sending gets one a minute. */
 const lastDone = new Map<string, number>();
-export const DONE_THROTTLE_MS = 60 * 1000;
 
 function answerDone(leave: SpaceLeave, to: string, now: number): void {
   const key = `${to}|${leave.space_id}`;
-  const prev = lastDone.get(key);
-  if (prev !== undefined && now - prev < DONE_THROTTLE_MS) return;
+  // 5202c: the minute's brake and the answer's shape are the core's.
+  const done = houseRoles<SpaceLeaveDoneMessage | null>('leaveDoneAnswer', { leave: T(leave), prev: T(lastDone.get(key)), now: T(now) });
+  if (!done) return;
   lastDone.set(key, now);
-  const done: SpaceLeaveDoneMessage = {
-    kind: 'space-leave-done', space_id: leave.space_id, member_id: leave.member_id, left_at: leave.left_at,
-  };
   void leaveTransport.answer(to, done).catch(() => undefined);
 }
 
@@ -698,15 +692,17 @@ async function afterLeaveApplied(
   me: NonNullable<ReturnType<typeof hausIdentity>>,
   myRow: SpaceMember | null,
 ): Promise<void> {
-  const myRole = isFounderDevice(updated, me) ? 'founder' : (myRow?.role ?? 'guest'); // 3510ab: any founder device
+  // 5202c: my role (any founder device is the founder, 3510ab) and the remaining members the new roster goes to are the core's.
+  const after = houseRoles<{ myRole: string; rosterTo: string[] }>('leaveAfterApplied', {
+    updated: T(updated), me: T(me.deviceId), founderDevice: T(isFounderDevice(updated, me)), myRow: T(myRow),
+  });
+  const myRole = after.myRole;
   try {
     const { SpaceVersionStore } = await import('@/app/lib/gossip');
     SpaceVersionStore.increment(updated.id, me.deviceId, myRole);
   } catch { /* the next change bumps it */ }
   // The new roster to the remaining members (as the founder heartbeat does).
-  for (const m of updated.members) {
-    if (m.deviceId && !memberHasDevice(m, me.deviceId) && m.deviceId !== 'aregoland') void sendSpaceSyncTo(m.deviceId, updated);
-  }
+  for (const to of after.rosterTo) void sendSpaceSyncTo(to, updated);
   // Card 6.99: the signed removal notice — the member's other devices clear the house.
   try {
     const removal = await createSpaceRemoval({
