@@ -1610,8 +1610,11 @@ const groupCatchUpScenario = scenarioOf({
     await ctx.step('list', async () => {
       await whenCards();
       const group = `tm-cu-group-${newNonce()}`;
-      const list = addTaskList({ title: 'Testlauf-Liste', groupId: group, viewers: ['tm-cu-bene'] });
+      // Made the way the app makes it (CalendarScreen `handleCreateList`):
+      // the list with its title, then group and viewers as a change.
+      const list = addTaskList({ title: 'Testlauf-Liste' });
       try {
+        updateTaskList(list.id, { groupId: group, viewers: ['tm-cu-bene'] });
         updateTaskList(list.id, { viewers: ['tm-cu-bene', 'tm-cu-neu'] });
         const got = loadTaskLists().find((l) => l.id === list.id);
         if (!got) throw new Error('die Gruppen-Liste liegt nicht');
