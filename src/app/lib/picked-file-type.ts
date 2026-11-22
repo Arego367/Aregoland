@@ -11,14 +11,6 @@ const VIDEO_EXT: Record<string, string> = {
   ogv: "video/ogg", mpg: "video/mpeg", mpeg: "video/mpeg",
 };
 
-// 5195: audio for moments (Emma's voice file was taken for a video). `.webm`
-// and `.ogv` stay video above; `.ogg`/`.opus` are the voice messages of messengers.
-const AUDIO_EXT: Record<string, string> = {
-  mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", ogg: "audio/ogg", oga: "audio/ogg",
-  opus: "audio/ogg", wav: "audio/wav", flac: "audio/flac", weba: "audio/webm", amr: "audio/amr",
-  "3ga": "audio/3gpp",
-};
-
 const IMAGE_EXT: Record<string, string> = {
   jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif",
   webp: "image/webp", heic: "image/heic", heif: "image/heif", bmp: "image/bmp",
@@ -29,19 +21,7 @@ const IMAGE_EXT: Record<string, string> = {
 export function pickedFileMime(file: Pick<File, "type" | "name">): string {
   if (file.type) return file.type;
   const ext = /\.([a-z0-9]+)$/i.exec(file.name || "")?.[1]?.toLowerCase() ?? "";
-  return VIDEO_EXT[ext] ?? AUDIO_EXT[ext] ?? IMAGE_EXT[ext] ?? "";
-}
-
-/**
- * 5195: which medium of a moment a resolved MIME is — a photo, a video or an
- * audio; `null` for anything else (PDF, documents, archives, an unknown type):
- * those do not belong in a moment.
- */
-export function momentPickKind(mime: string): "photo" | "video" | "audio" | null {
-  if (mime.startsWith("image/")) return "photo";
-  if (mime.startsWith("video/")) return "video";
-  if (mime.startsWith("audio/")) return "audio";
-  return null;
+  return VIDEO_EXT[ext] ?? IMAGE_EXT[ext] ?? "";
 }
 
 /** The same file, carrying the resolved MIME — so `readAsDataURL` yields `data:video/…` instead of octet-stream. */
