@@ -53,7 +53,7 @@ const PROTO_NAMES: &[&str] = &[
     "__lookupSetter__", "isPrototypeOf", "propertyIsEnumerable", "toString", "valueOf", "__proto__", "toLocaleString",
 ];
 
-fn bad(why: String) -> CoreError {
+pub(crate) fn bad(why: String) -> CoreError {
     CoreError::Format(format!("gossip: {why}"))
 }
 
@@ -105,7 +105,7 @@ pub fn to_num(v: Option<&Jv>) -> f64 {
 }
 
 /// `a < b`: `None` where JavaScript's answer is `undefined` (a NaN).
-fn less(a: Option<&Jv>, b: Option<&Jv>) -> Option<bool> {
+pub(crate) fn less(a: Option<&Jv>, b: Option<&Jv>) -> Option<bool> {
     let (pa, pb) = (prim(a), prim(b));
     if let (Some(Jv::Str(x)), Some(Jv::Str(y))) = (&pa, &pb) {
         return Some(x < y);
@@ -114,7 +114,7 @@ fn less(a: Option<&Jv>, b: Option<&Jv>) -> Option<bool> {
     if x.is_nan() || y.is_nan() { None } else { Some(x < y) }
 }
 
-fn gt(a: Option<&Jv>, b: Option<&Jv>) -> bool {
+pub(crate) fn gt(a: Option<&Jv>, b: Option<&Jv>) -> bool {
     less(b, a) == Some(true)
 }
 
@@ -123,7 +123,7 @@ fn le(a: Option<&Jv>, b: Option<&Jv>) -> bool {
 }
 
 /// `a + b` where `b` is a number.
-fn plus(a: Option<&Jv>, b: f64) -> Jv {
+pub(crate) fn plus(a: Option<&Jv>, b: f64) -> Jv {
     match prim(a) {
         Some(Jv::Str(mut s)) => {
             s.extend(u16s(&js_num(b)));
@@ -439,7 +439,7 @@ pub fn query(cx: &Context, v: &Value) -> Result<Value, CoreError> {
             };
             answer(Some(&bounded(&meta_of(&a, "l"), &meta_of(&a, "i"), &meta_of(&a, "s"), now)?))
         }
-        other => return Err(bad(format!("unknown question `{other}`"))),
+        other => return super::gossip_catchup::query(other, &a),
     };
     Ok(out)
 }

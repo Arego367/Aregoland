@@ -26,27 +26,31 @@ export interface SpaceVersionMeta {
   lastChangedAt: string;
 }
 
+/**
+ * The core names the JavaScript error the web's own code threw
+ * (`TypeError: …`, `RangeError: …`); it is thrown here as that error again.
+ */
+function asWeb<T>(run: () => T): T {
+  try {
+    return run();
+  } catch (err) {
+    const m = err instanceof Error ? /\b(TypeError|RangeError): (.*)$/s.exec(err.message) : null;
+    if (m) throw m[1] === "TypeError" ? new TypeError(m[2]) : new RangeError(m[2]);
+    throw err;
+  }
+}
+
 function gossipAsk(q: string, a: unknown): unknown {
-  return queryCard(CoreCard.App, { gossip: { q, a: JSON.stringify(a) } });
+  return asWeb(() => queryCard(CoreCard.App, { gossip: { q, a: JSON.stringify(a) } }));
 }
 
 function gossipDo(op: string, a: unknown): unknown {
-  return actCard(CoreCard.App, { gossip: { op, a: JSON.stringify(a) } });
+  return asWeb(() => actCard(CoreCard.App, { gossip: { op, a: JSON.stringify(a) } }));
 }
 
 /** A meta answer: the value's text, or `null` for undefined. */
 function metaOf<T>(text: unknown): T {
   return (typeof text === "string" ? JSON.parse(text) : undefined) as T;
-}
-
-/** The core says RangeError where `toISOString` threw it on the web. */
-function timeChecked<T>(run: () => T): T {
-  try {
-    return run();
-  } catch (err) {
-    if (err instanceof Error && err.message.includes("RangeError: Invalid time value")) throw new RangeError("Invalid time value");
-    throw err;
-  }
 }
 
 // ── Konfliktauflösung ──
@@ -125,7 +129,7 @@ export const SpaceVersionStore = {
   },
 
   increment(spaceId: string, changerDeviceId: string, changerRole: string): SpaceVersionMeta {
-    return metaOf<SpaceVersionMeta>(timeChecked(() => gossipDo("versionIncrement", { s: spaceId, by: changerDeviceId, role: changerRole })));
+    return metaOf<SpaceVersionMeta>(gossipDo("versionIncrement", { s: spaceId, by: changerDeviceId, role: changerRole }));
   },
 
   set(spaceId: string, meta: SpaceVersionMeta): void {
@@ -168,7 +172,47 @@ export function boundedVersionMeta(
   // An omitted time is the core's clock; one JSON cannot write (NaN,
   // ±Infinity) goes as its text, which the core reads as that number.
   const now = nowMs === undefined || Number.isFinite(nowMs) ? nowMs : String(nowMs);
-  return metaOf<SpaceVersionMeta>(timeChecked(() => gossipAsk("bounded", { l: local, i: incoming, s: sender, now })));
+  return metaOf<SpaceVersionMeta>(gossipAsk("bounded", { l: local, i: incoming, s: sender, now }));
+}
+
+
+// ── Catch-up (4929c: the rules are the core's) ──
+//
+// Digest, sketch, bounds and answers live in card App's part `gossip`
+// (`core/src/cards/app/gossip_catchup.rs`, card 0 0.134.8). The adapters
+// send the items reduced to `id`/`timestamp`; a subset comes back as
+// positions and is handed back as the caller's own items.
+
+/** An item as the core reads it. */
+function idAndTime(m: { id?: unknown; timestamp?: unknown }): { id: unknown; timestamp: unknown } {
+  return { id: m.id, timestamp: m.timestamp };
+}
+
+/** The `v` of a catch-up answer (undefined when it has none). */
+function valueOf(text: unknown): unknown {
+  return (JSON.parse(text as string) as { v?: unknown }).v;
+}
+
+/** The caller's items at the core's positions. */
+function picked<T>(items: readonly T[], at: readonly number[]): T[] {
+  return at.map((i) => items[i]);
+}
+
+let caps: { have: number; want: number } | null = null;
+/** The longest foreign texts the core reads (asked once, on first use). */
+function catchupCaps(): { have: number; want: number } {
+  return (caps ??= queryCard<{ have: number; want: number }>(CoreCard.App, { gossip: { q: "caps", a: "{}" } }));
+}
+
+/**
+ * A foreign value as the core gets it: a text within the core's cap as it
+ * is; a longer one only by its length — a frame may reach the relay's
+ * ~100 MiB, and copying that across would be the very load the cap stands
+ * against —; anything else as no text.
+ */
+function carried(raw: unknown, cap: number): { s?: string; len?: number } {
+  if (typeof raw !== "string") return {};
+  return raw.length <= cap ? { s: raw } : { len: raw.length };
 }
 
 // ── Gossip Message Types für Status & Buchung ──
@@ -199,34 +243,24 @@ export function buildDigest(
   gap?: { held: readonly { id: string; timestamp: string }[]; wantFrom: string | null },
 ): ChatDigest {
   const last = messages.length > 0 ? messages[messages.length - 1] : null;
-  const digest: ChatDigest = {
-    channelId,
-    lastMessageId: last?.id ?? null,
-    lastMessageTimestamp: last?.timestamp ?? null,
-    messageCount: messages.length,
-    requesterId,
-  };
-  if (gap) {
-    digest.have = buildHaveSketch(gap.held);
-    digest.wantFrom = gap.wantFrom;
-  }
-  return digest;
+  return valueOf(gossipAsk("digest", {
+    channel: channelId,
+    count: messages.length,
+    last: last == null ? last : idAndTime(last),
+    requester: requesterId,
+    gap: gap ? { held: gap.held.map(idAndTime), wantFrom: gap.wantFrom } : gap,
+  })) as ChatDigest;
 }
 
 export function computeBackfill<T extends { id: string; timestamp: string }>(
   myMessages: T[],
   afterTimestamp: string | null,
 ): T[] {
-  if (!afterTimestamp) {
-    // Requester hat keine Nachrichten → sende die neuesten
-    return myMessages.slice(-BACKFILL_MAX);
-  }
-  const missing = myMessages.filter(m => m.timestamp > afterTimestamp);
-  return missing.slice(0, BACKFILL_MAX);
+  return picked(myMessages, valueOf(gossipAsk("backfill", { mine: myMessages.map(idAndTime), after: afterTimestamp })) as number[]);
 }
 
 export function randomBackfillDelay(): number {
-  return BACKFILL_DELAY_MIN + Math.random() * (BACKFILL_DELAY_MAX - BACKFILL_DELAY_MIN);
+  return valueOf(gossipAsk("delay", { r: Math.random() })) as number;
 }
 
 // ── Nachfragen nach Kennung statt nach Stand (1646be) ───────────────────────
@@ -293,16 +327,6 @@ export const DIGEST_HAVE_MAX = 1000;
  */
 export const DIGEST_MAX_ROUNDS = 12;
 
-/** FNV-1a, 32 Bit, mit waehlbarem Startwert. */
-function fnv1a32(input: string, basis: number): number {
-  let h = basis >>> 0;
-  for (let i = 0; i < input.length; i++) {
-    h ^= input.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return h >>> 0;
-}
-
 /**
  * Der Abdruck einer Nachrichten-Kennung — 48 Bit als 12 Hex-Zeichen.
  *
@@ -319,9 +343,7 @@ function fnv1a32(input: string, basis: number): number {
  * jedem Kanal-Oeffnen (**P10**), und `crypto.subtle.digest` ist asynchron.
  */
 export function haveFingerprint(id: string): string {
-  const a = fnv1a32(id, 0x811c9dc5);
-  const b = fnv1a32(id, 0x9e3779b9);
-  return a.toString(16).padStart(8, "0") + (b & 0xffff).toString(16).padStart(4, "0");
+  return valueOf(gossipAsk("fp", { id })) as string;
 }
 
 /**
@@ -335,13 +357,7 @@ export function haveFingerprint(id: string): string {
  * Zurueckkehrender sucht, und die einzige, die sein Speicher auch halten kann.
  */
 export function buildHaveSketch(held: readonly { id: string; timestamp: string }[]): string {
-  const newestFirst = [...held].sort((a, b) => (a.timestamp < b.timestamp ? 1 : a.timestamp > b.timestamp ? -1 : 0));
-  const seen = new Set<string>();
-  for (const m of newestFirst) {
-    if (seen.size >= DIGEST_HAVE_MAX) break;
-    seen.add(haveFingerprint(m.id));
-  }
-  return [...seen].join("");
+  return valueOf(gossipAsk("sketch", { held: held.map(idAndTime) })) as string;
 }
 
 /**
@@ -355,24 +371,13 @@ export function buildHaveSketch(held: readonly { id: string; timestamp: string }
  * steht. `.length` kostet nichts.
  */
 export function parseHaveSketch(raw: unknown): Set<string> | null {
-  // Die LEERE Liste ist eine Aussage und kein Fehlen: „ich habe nichts". Sie
-  // muss von „kein Digest-Teil dabei" (Anfragender auf altem Stand → `null`,
-  // alte Marke) unterscheidbar bleiben, sonst bekaeme ein frisches Geraet die
-  // Antwort der alten Bauform statt der neuen.
-  if (typeof raw !== "string") return null;
-  if (raw.length > DIGEST_HAVE_MAX * HAVE_FP_CHARS) return null;
-  if (raw.length % HAVE_FP_CHARS !== 0) return null;
-  if (!/^[0-9a-f]*$/.test(raw)) return null;
-  const out = new Set<string>();
-  for (let i = 0; i < raw.length; i += HAVE_FP_CHARS) out.add(raw.slice(i, i + HAVE_FP_CHARS));
-  return out;
+  const fps = valueOf(gossipAsk("parseHave", { raw: carried(raw, catchupCaps().have) })) as string[] | null;
+  return fps ? new Set(fps) : null;
 }
 
 /** Die `wantFrom`-Untergrenze eines fremden Digests lesen. */
 export function parseWantFrom(raw: unknown): string | null {
-  // Ein ISO-Zeitstempel ist keine 40 Zeichen lang; alles darueber ist kein
-  // Zeitpunkt, sondern eine Zeichenkette, die je Nachricht verglichen wuerde.
-  return typeof raw === "string" && raw.length > 0 && raw.length <= 40 ? raw : null;
+  return valueOf(gossipAsk("parseWant", { raw: carried(raw, catchupCaps().want) })) as string | null;
 }
 
 /**
@@ -394,12 +399,7 @@ export function gapWantFrom(
   floor: string | null,
   keepLimit: number,
 ): string | null {
-  let from: string | null = null;
-  if (held.length >= keepLimit) {
-    for (const m of held) if (from === null || m.timestamp < from) from = m.timestamp;
-  }
-  if (floor && (from === null || floor > from)) from = floor;
-  return from;
+  return valueOf(gossipAsk("want", { held: held.map((m) => ({ timestamp: m.timestamp })), floor, keep: keepLimit })) as string | null;
 }
 
 // ── Der Ausloeser: fragen, wenn jemand da ist, der hoeren kann (1646bf) ─────
@@ -556,16 +556,7 @@ export function computeGapBackfill<T extends { id: string; timestamp: string }>(
   wantFrom: string | null,
   max: number,
 ): T[] {
-  const sorted = [...mine].sort((a, b) => (a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : 0));
-  const picked: T[] = [];
-  for (let i = sorted.length - 1; i >= 0 && picked.length < max; i--) {
-    const m = sorted[i];
-    // Sortiert: ab hier ist alles aelter als die Untergrenze.
-    if (wantFrom !== null && m.timestamp < wantFrom) break;
-    if (have.has(haveFingerprint(m.id))) continue;
-    picked.push(m);
-  }
-  return picked.reverse();
+  return picked(mine, valueOf(gossipAsk("gap", { mine: mine.map(idAndTime), have: [...have], wantFrom, max })) as number[]);
 }
 
 /**
@@ -609,7 +600,7 @@ export function computeGapBackfill<T extends { id: string; timestamp: string }>(
 
 /** Der Bestand beim Fragen, als Menge von Kennungen. */
 export function heldIdSet(held: readonly { id: string }[]): Set<string> {
-  return new Set(held.map((m) => m.id));
+  return new Set(valueOf(gossipAsk("held", { held: held.map((m) => ({ id: m.id })) })) as string[]);
 }
 
 /**
@@ -625,8 +616,7 @@ export function somethingArrivedSince(
   before: ReadonlySet<string>,
   now: readonly { id: string }[],
 ): boolean {
-  for (const m of now) if (!before.has(m.id)) return true;
-  return false;
+  return valueOf(gossipAsk("arrived", { before: [...before], now: now.map((m) => ({ id: m.id })) })) as boolean;
 }
 
 /**
@@ -646,9 +636,7 @@ export function somethingArrivedSince(
  * kann — dieselbe Ueberlegung wie beim `DigestTrigger`.
  */
 export function mergeGapReport(current: boolean | null, reported: unknown): boolean | null {
-  if (reported === true) return true;
-  if (reported === false && current !== true) return false;
-  return current;
+  return valueOf(gossipAsk("merge", { current, reported })) as boolean | null;
 }
 
 export function computeGapAnswer<T extends { id: string; timestamp: string }>(
@@ -657,9 +645,8 @@ export function computeGapAnswer<T extends { id: string; timestamp: string }>(
   wantFrom: string | null,
   max: number,
 ): { send: T[]; beyond: boolean } {
-  const picked = computeGapBackfill(mine, have, wantFrom, max + 1);
-  const beyond = picked.length > max;
-  return { send: beyond ? picked.slice(1) : picked, beyond };
+  const a = valueOf(gossipAsk("answer", { mine: mine.map(idAndTime), have: [...have], wantFrom, max })) as { send: number[]; beyond: boolean };
+  return { send: picked(mine, a.send), beyond: a.beyond };
 }
 
 // ── Was die Auskunft BEDEUTET (1646bp) ──────────────────────────────────────
@@ -708,7 +695,7 @@ export const BACKFILL_END_TYPE = "space-chat-backfill-end";
  * sie die Frage, die der Empfaenger wirklich stellt.
  */
 export function gapStillMissing(beyond: boolean, skipped: number): boolean {
-  return beyond || skipped > 0;
+  return valueOf(gossipAsk("still", { beyond, skipped })) as boolean;
 }
 
 // ── Backfill-Bremse ──

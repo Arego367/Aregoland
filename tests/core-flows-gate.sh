@@ -2345,10 +2345,10 @@ fi
   # Auskunft. Mutanten: das Ausgelassene wieder vergessen -> 4 rot; die
   # Auswahl-Seite vergessen -> 2 rot; immer „es fehlt etwas" -> 3 rot.
   # Ohne Browser, Millisekunden, deterministisch.
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
-  #   src/app/lib/gossip.ts computeGapBackfill(): line 610 `if
-  #   (have.has(haveFingerprint(m.id))) continue;` commented out (have-list
-  #   ignored) -> 29 checks X.
+  # Proof (4929c, measured 2026-11-22 on 03081f3cf; the rule is the core's
+  # since then): red when core/src/cards/app/gossip_catchup.rs gap(): the
+  # `if have.contains(&fingerprint(...)?) { continue; }` commented out
+  # (have-list ignored) and the wasm rebuilt -> 29 checks X.
   # ^ tests/gap-backfill.smoke.mjs
   # WER RAUS IST, SCHREIBT NICHT MEHR HINEIN (1262). Ein Rauswurf lief nur P2P:
   # der EHRLICHE Client des Entfernten hoerte danach von selbst auf, weil das Haus
