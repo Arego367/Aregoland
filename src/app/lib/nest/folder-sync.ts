@@ -142,10 +142,8 @@ export interface FolderRoundResult {
   refused: string[];
 }
 
-const mimeOf = (path: string) => {
-  const ext = path.split(".").pop()?.toLowerCase() ?? "";
-  return ({ jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", heic: "image/heic", mp4: "video/mp4", mov: "video/quicktime", pdf: "application/pdf", txt: "text/plain" } as Record<string, string>)[ext] ?? "application/octet-stream";
-};
+// 5200i: the type an upload goes with, by its extension, is the core's (`folderSync` `mimeOf`).
+const mimeOf = (path: string) => core<string>("mimeOf", { path });
 
 /** One round for one folder (see the head of this file). Never throws. */
 export async function syncFolderOnce(folder: SyncedFolder, shell: FolderShell, device = ""): Promise<FolderRoundResult> {
@@ -176,12 +174,9 @@ export async function syncFolderOnce(folder: SyncedFolder, shell: FolderShell, d
   // 3. Proof for what could go („Nur im Nest" only — nothing else drops).
   const proved: string[] = [];
   if (folder.mode === "nestOnly") {
-    const byPath = new Map(nest.map((e) => [e.path, e.hash]));
-    const known = new Map(state.map((e) => [e.path, e]));
-    for (const l of local) {
-      const s = known.get(l.path);
-      const h = l.hash ?? (s && s.size === l.size && s.mtime === l.mtime ? s.hash : undefined);
-      if (h && byPath.get(l.path) === h && !proved.includes(h) && await t.folderProves(url, h)) proved.push(h);
+    // 5200i: which files are asked for the Nest's proof is the core's (`proofCandidates`).
+    for (const h of core<string[]>("proofCandidates", { local, state, nest })) {
+      if (!proved.includes(h) && await t.folderProves(url, h)) proved.push(h);
     }
   }
 
@@ -229,18 +224,8 @@ export async function syncFolderOnce(folder: SyncedFolder, shell: FolderShell, d
   if (after) {
     let nowFiles: LocalFile[] = [];
     try { nowFiles = await shell.list(folder.root); } catch { /* keep the old state */ }
-    const hashOf = new Map<string, string>();
-    for (const l of local) if (l.hash) hashOf.set(l.path, l.hash);
-    for (const s of state) if (!hashOf.has(s.path)) hashOf.set(s.path, s.hash);
-    for (const d of plan.download) hashOf.set(d.path, d.hash);
-    const here = new Map(nowFiles.map((f) => [f.path, f]));
-    const next: NestFolderEntry[] = [];
-    for (const e of after) {
-      const f = here.get(e.path);
-      if (f && hashOf.get(e.path) === e.hash) next.push({ path: e.path, hash: e.hash, size: f.size, mtime: f.mtime });
-      // „Nur im Nest": not here and listed there is the agreed state.
-      else if (!f && folder.mode === "nestOnly") next.push(e);
-    }
+    // 5200i: the agreed state — what both sides hold now — is the core's (`agreedState`).
+    const next = core<NestFolderEntry[]>("agreedState", { after, now: nowFiles, local, state, download: plan.download, mode: folder.mode });
     saveState(folder.id, next);
   }
   out.ok = out.failed.length === 0;

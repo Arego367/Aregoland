@@ -34,6 +34,17 @@
 //! whose content must be hashed (new, or size/mtime differ from `state`);
 //! `{"folderSync": {"q": "plan", mode, local, nest, state, proved}}` →
 //! `{upload, download, deleteLocal, deleteNest, dropLocal, alias, refused}`.
+//!
+//! The round's own rules (5200i, from `syncFolderOnce`): `proofCandidates`
+//! (local, state, nest) → per local file of a „Nur im Nest" folder the
+//! fingerprint to ask the Nest's proof for — its hash from this round, else
+//! the agreed state's when size and mtime still fit, and only when the Nest
+//! lists exactly that hash under the path; `agreedState` (after, now, local,
+//! state, download, mode) → the new agreed state: an entry the Nest lists now
+//! and that lies here with the hash this round knows for it (this round's
+//! hash, else the old state's, a download's), with this device's size and
+//! mtime; under „Nur im Nest" also an entry not here; `mimeOf` (path) → the
+//! type an upload goes with, by the extension.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -298,6 +309,119 @@ impl Plan {
     }
 }
 
+fn arr(v: Option<&Jv>) -> &[Jv] {
+    match v {
+        Some(Jv::Arr(a)) => a.as_slice(),
+        _ => &[],
+    }
+}
+
+/// `new Map(list.map((e) => [e.path, e]))`: the last entry of a path wins.
+fn by_path<'a>(list: &'a [Jv]) -> Vec<(&'a Jv, &'a Jv)> {
+    let mut out: Vec<(&Jv, &Jv)> = Vec::new();
+    for e in list {
+        let p = e.get("path").unwrap_or(&Jv::Null);
+        match out.iter_mut().find(|(k, _)| k.strict_eq(p)) {
+            Some(slot) => slot.1 = e,
+            None => out.push((p, e)),
+        }
+    }
+    out
+}
+
+fn find<'a>(map: &'a [(&'a Jv, &'a Jv)], path: &Jv) -> Option<&'a Jv> {
+    map.iter().find(|(k, _)| k.strict_eq(path)).map(|(_, v)| *v)
+}
+
+fn same(a: Option<&Jv>, b: Option<&Jv>) -> bool {
+    match (a, b) {
+        (Some(x), Some(y)) => x.strict_eq(y),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+/// The fingerprints a „Nur im Nest" round asks the Nest's proof for, one per local file.
+fn proof_candidates(input: &Jv) -> Jv {
+    let nest = by_path(arr(input.get("nest")));
+    let state = by_path(arr(input.get("state")));
+    let mut out = Vec::new();
+    for l in arr(input.get("local")) {
+        let path = l.get("path").unwrap_or(&Jv::Null);
+        let s = find(&state, path);
+        let h = match l.get("hash") {
+            Some(h) if !matches!(h, Jv::Null) => Some(h),
+            _ => s.filter(|s| same(s.get("size"), l.get("size")) && same(s.get("mtime"), l.get("mtime"))).and_then(|s| s.get("hash")),
+        };
+        if let Some(h) = h.filter(|h| h.truthy()) {
+            if find(&nest, path).and_then(|e| e.get("hash")).is_some_and(|n| n.strict_eq(h)) {
+                out.push(h.clone());
+            }
+        }
+    }
+    Jv::Arr(out)
+}
+
+/// The new agreed state after a round.
+fn agreed_state(input: &Jv) -> Jv {
+    let mut hash_of: Vec<(Jv, Jv)> = Vec::new();
+    let set = |p: &Jv, h: &Jv, keep_first: bool, map: &mut Vec<(Jv, Jv)>| match map.iter_mut().find(|(k, _)| k.strict_eq(p)) {
+        Some(slot) => {
+            if !keep_first {
+                slot.1 = h.clone();
+            }
+        }
+        None => map.push((p.clone(), h.clone())),
+    };
+    for l in arr(input.get("local")) {
+        if let Some(h) = l.get("hash").filter(|h| h.truthy()) {
+            set(l.get("path").unwrap_or(&Jv::Null), h, false, &mut hash_of);
+        }
+    }
+    for st in arr(input.get("state")) {
+        set(st.get("path").unwrap_or(&Jv::Null), st.get("hash").unwrap_or(&Jv::Null), true, &mut hash_of);
+    }
+    for d in arr(input.get("download")) {
+        set(d.get("path").unwrap_or(&Jv::Null), d.get("hash").unwrap_or(&Jv::Null), false, &mut hash_of);
+    }
+    let here = by_path(arr(input.get("now")));
+    let nest_only = input.get("mode").is_some_and(|m| m.is_str("nestOnly"));
+    let mut next = Vec::new();
+    for e in arr(input.get("after")) {
+        let path = e.get("path").unwrap_or(&Jv::Null);
+        let f = find(&here, path);
+        let known = hash_of.iter().find(|(k, _)| k.strict_eq(path)).map(|(_, h)| h);
+        match f {
+            Some(f) if known.is_some_and(|h| e.get("hash").is_some_and(|x| x.strict_eq(h))) => {
+                let mut o = Jv::obj();
+                o.set("path", path.clone());
+                o.set("hash", e.get("hash").cloned().unwrap_or(Jv::Null));
+                o.set("size", f.get("size").cloned().unwrap_or(Jv::Null));
+                o.set("mtime", f.get("mtime").cloned().unwrap_or(Jv::Null));
+                next.push(Jv::Obj(o));
+            }
+            None if nest_only => next.push(e.clone()),
+            _ => {}
+        }
+    }
+    Jv::Arr(next)
+}
+
+/// The type an upload goes with, by its extension (lower case).
+fn mime_of(path: &str) -> &'static str {
+    let ext = path.rsplit('.').next().unwrap_or("").to_lowercase();
+    match ext.as_str() {
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "heic" => "image/heic",
+        "mp4" => "video/mp4",
+        "mov" => "video/quicktime",
+        "pdf" => "application/pdf",
+        "txt" => "text/plain",
+        _ => "application/octet-stream",
+    }
+}
+
 /// The question as the card hears it.
 pub fn query(q: &str, input: &Jv) -> Result<Jv, String> {
     let mut refused = BTreeSet::new();
@@ -328,6 +452,9 @@ pub fn query(q: &str, input: &Jv) -> Result<Jv, String> {
             };
             Ok(plan(mode, &local, &nest, &state, &proved, refused).to_jv())
         }
+        "proofCandidates" => Ok(proof_candidates(input)),
+        "agreedState" => Ok(agreed_state(input)),
+        "mimeOf" => Ok(Jv::s(mime_of(&input.get("path").and_then(Jv::as_str).map(String::from_utf16_lossy).unwrap_or_default()))),
         other => Err(format!("folderSync: unknown question `{other}`")),
     }
 }
