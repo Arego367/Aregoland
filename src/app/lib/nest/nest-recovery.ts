@@ -43,6 +43,10 @@ import { actCard, cardsReady, queryCard, whenCards, CoreCard } from "@/app/lib/c
 // 3835l: the vault, the deposit memo and the health verdict are the core's
 // (`core/src/cards/cloud/nest_pieces.rs`); the network and the sealing stay here.
 const rules = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { nestPieces: q });
+/** 5200h: the recovery's flow is the core's (`nest_recovery.rs`, part `nestRecovery`). */
+const flow = <T>(q: string, args: Record<string, unknown> = {}): T => queryCard<T>(CoreCard.Cloud, { nestRecovery: { q, ...args } });
+const flowJson = <T>(q: string, args: Record<string, unknown> = {}): T => JSON.parse(flow<string>(q, args)) as T;
+const fj = (v: unknown): string => JSON.stringify(v === undefined ? null : v);
 
 /** Merker: welcher Stand liegt auf welchen Nestern? (nur lokal, reine Anzeige) */
 localKey("aregoland_eudi_recovery_deposited", {
@@ -51,7 +55,7 @@ localKey("aregoland_eudi_recovery_deposited", {
 });
 
 /** Wie lange wir beim Abholen auf ein Nest warten (es antwortet direkt, kein Server). */
-const RECOVER_FETCH_TIMEOUT_MS = 15_000;
+// 5200h: the recovery request's wait (15 s) is the core's (`flow("limits")`).
 
 export interface RecoveryDepositState {
   /** Fingerabdruck des zuletzt hinterlegten Tresor-Inhalts. */
@@ -153,33 +157,32 @@ export async function depositRecoveryVault(opts: {
   const vault = buildRecoveryVault();
   const transport = getNestByteTransport();
   const urls = transport.getEndpoints().map((e) => e.url);
-  if (!vault || !urls.length) return { ok: false, stored: [], failed: urls, conflicts: [] };
+  if (flow<boolean>("depositEmpty", { vault: !!vault, urls: urls.length })) return { ok: false, stored: [], failed: urls, conflicts: [] };
 
   const proof = opts.proof ?? ensureLocalEudiProof();
   const mat = await deriveEudiRecoveryMaterial(proof);
-  const sealed = await sealRecoveryVault(mat, vault);
+  const sealed = await sealRecoveryVault(mat, vault!);
 
-  const stored: string[] = [];
-  const failed: string[] = [];
-  const conflicts: string[] = [];
+  const answers: Array<[string, string]> = [];
   for (const url of urls) {
     const res = await transport.pushRecoveryVault(url, {
       recoveryId: mat.recoveryId, sealed, replace: opts.replace,
     });
-    if (res === "ok") stored.push(url);
-    else if (res === "other_proof") conflicts.push(url);
-    else failed.push(url);
+    answers.push([url, res]);
   }
-  if (stored.length) {
+  // 5200h: taken, another proof there, not reachable — and the memo only when one took it.
+  const sorted = flowJson<RecoveryDepositResult & { save: boolean }>("depositSort", { answers: fj(answers) });
+  const { stored, failed, conflicts } = sorted;
+  if (sorted.save) {
     saveDepositState({
-      fingerprint: await recoveryVaultFingerprint(vault),
+      fingerprint: await recoveryVaultFingerprint(vault!),
       proofFingerprint: await eudiProofFingerprint(proof),
       recoveryId: mat.recoveryId,
       urls: stored,
       at: new Date().toISOString(),
     });
   }
-  return { ok: stored.length > 0, stored, failed, conflicts };
+  return { ok: sorted.ok, stored, failed, conflicts };
 }
 
 /**
@@ -199,8 +202,9 @@ export async function dropRecoveryVault(): Promise<{ ok: boolean; failed: string
   for (const url of urls) {
     if (!await transport.dropRecoveryVault(url)) failed.push(url);
   }
-  if (!failed.length) clearDepositState();
-  return { ok: failed.length === 0, failed };
+  const done = flow<boolean>("dropDone", { failed: failed.length });
+  if (done) clearDepositState();
+  return { ok: done, failed };
 }
 
 // ── Merker: passt das Hinterlegte noch zum aktuellen Stand? ───────────────────
@@ -283,13 +287,16 @@ export interface RecoveryHealthResult {
  */
 export async function checkRecoveryHealth(): Promise<RecoveryHealthResult> {
   if (!cardsReady()) await whenCards();
+  // 5200h: the order none → stale → missing → the Nests' answers is the core's (`healthPre`).
   const state = getDepositState();
-  if (!state) return { health: "none", goodUrls: [], badUrls: [] };
-  if (!await isDepositContentCurrent()) return { health: "stale", goodUrls: [], badUrls: [] };
+  type Pre = "none" | "askCurrent" | "stale" | "askUrls" | "missing" | "ask";
+  if (flow<Pre>("healthPre", { state: !!state }) === "none" || !state) return { health: "none", goodUrls: [], badUrls: [] };
+  const current = await isDepositContentCurrent();
+  if (flow<Pre>("healthPre", { state: true, current }) === "stale") return { health: "stale", goodUrls: [], badUrls: [] };
 
   const transport = getNestByteTransport();
   const urls = transport.getEndpoints().map((e) => e.url);
-  if (!urls.length) return { health: "missing", goodUrls: [], badUrls: [] };
+  if (flow<Pre>("healthPre", { state: true, current, urls: urls.length }) === "missing") return { health: "missing", goodUrls: [], badUrls: [] };
 
   // Nicht erreichbar sagt nichts über den Tresor aus; ohne gemerkte Marke
   // (Merker aus einer früheren Fassung) reicht „liegt was da" (the core decides).
@@ -317,15 +324,14 @@ async function isDepositContentCurrent(): Promise<boolean> {
   const state = getDepositState();
   if (!state) return false;
   const vault = buildRecoveryVault();
-  if (!vault) return false;
-  if (await recoveryVaultFingerprint(vault) !== state.fingerprint) return false;
   // Auch der Nachweis muss noch derselbe sein — sonst öffnet der aufgeschriebene
   // den Tresor nicht mehr. Fehlt der Fingerabdruck im Merker, gilt das als NICHT
-  // aktuell: die eine Prüfung, für die das Feld da ist, darf nicht ausgerechnet
-  // im Zweifelsfall wegfallen.
+  // aktuell (5200h: the core's `current`, over the vault's and the proof's fingerprints).
   const proof = getLocalEudiProof();
-  if (!proof || !state.proofFingerprint) return false;
-  return await eudiProofFingerprint(proof) === state.proofFingerprint;
+  return flow<boolean>("current", {
+    vault: !!vault, vaultFp: fj(vault ? await recoveryVaultFingerprint(vault) : null), stateFp: fj(state.fingerprint),
+    proof: !!proof, proofFp: fj(proof ? await eudiProofFingerprint(proof) : null), stateProofFp: fj(state.proofFingerprint),
+  });
 }
 
 /**
@@ -349,7 +355,7 @@ export async function renewRecoveryProof(): Promise<RecoveryDepositResult & { pr
   const res = await depositRecoveryVault({ proof: fresh, replace: true });
   // Erst festschreiben, wenn er wirklich irgendwo liegt — sonst zeigte die App
   // einen Nachweis an, zu dem es keinen Tresor gibt.
-  if (res.ok) setLocalEudiProof(fresh);
+  if (flow<boolean>("renewKeep", { ok: res.ok })) setLocalEudiProof(fresh);
   // Den frischen Nachweis MITGEBEN, nicht die Karte ihn aus dem Speicher
   // zurücklesen lassen: schlägt das Schreiben still fehl (voller Speicher), läse
   // sie den ALTEN zurück und forderte zum Aufschreiben auf — der Mensch notierte
@@ -367,15 +373,16 @@ export async function renewRecoveryProof(): Promise<RecoveryDepositResult & { pr
 export async function refreshRecoveryDepositIfStale(): Promise<void> {
   // 3835l: the memo is the core's (cards module) — this runs at the start.
   if (!cardsReady()) await whenCards();
-  if (!getDepositState()) return;
+  // 5200h: only with a memo and a proof, and only when the deposit is not current (the core's `refreshDue`).
   // NIE `ensureLocalEudiProof` im stillen Lauf: fehlt der Nachweis lokal (Speicher
   // voll beim Schreiben, teilweise gelöschter Speicher), würfelte der App-Start
   // ungefragt einen neuen, den der Mensch nie zu sehen bekommt — und die Karte
   // zeigte ab da einen Nachweis an, der nichts öffnet.
+  const state = !!getDepositState();
   const proof = getLocalEudiProof();
-  if (!proof) return;
-  if (await isDepositContentCurrent()) return;
-  await depositRecoveryVault({ proof });
+  if (flow<string>("refreshDue", { state, proof: !!proof }) === "no") return;
+  if (flow<string>("refreshDue", { state, proof: !!proof, current: await isDepositContentCurrent() }) !== "deposit") return;
+  await depositRecoveryVault({ proof: proof! });
 }
 
 // ── Zurückholen (auf dem nackten Gerät) ──────────────────────────────────────
@@ -389,8 +396,10 @@ export async function refreshRecoveryDepositIfStale(): Promise<void> {
  * brächte nichts.
  */
 export async function recoverAccountFromNest(url: string, proof: EudiProof): Promise<RecoveryFetchResult> {
-  const base = url.trim().replace(/\/+$/, "");
-  if (!/^https?:\/\//i.test(base)) return { status: "unreachable" };
+  if (!cardsReady()) await whenCards();
+  // 5200h: an http(s) address, the answers' mapping and the vault's opening are the core's.
+  const base = flow<string | null>("recoverBase", { url });
+  if (base === null) return { status: "unreachable" };
 
   const mat = await deriveEudiRecoveryMaterial(proof);
 
@@ -398,7 +407,7 @@ export async function recoverAccountFromNest(url: string, proof: EudiProof): Pro
   try {
     res = await fetch(base + "/nest/recovery", {
       headers: { "Authorization": `Bearer ${mat.recoveryId}` },
-      signal: AbortSignal.timeout(RECOVER_FETCH_TIMEOUT_MS),
+      signal: AbortSignal.timeout(flowJson<{ recoverMs: number }>("limits").recoverMs),
     });
   } catch {
     return { status: "unreachable" };
@@ -406,23 +415,24 @@ export async function recoverAccountFromNest(url: string, proof: EudiProof): Pro
   // 404 deckt zwei Fälle ab, die für den Nutzer derselbe sind: hier liegt keine
   // Rettung — entweder nie hinterlegt oder ein Nest-Stand vor 867 (kennt die
   // Adresse gar nicht).
-  if (res.status === 404) return { status: "no_vault" };
-  if (res.status === 401) return { status: "denied" };
-  if (!res.ok) return { status: "unreachable" };
+  const read = flow<RecoveryFetchStatus | "read">("recoverAnswer", { status: res.status, ok: res.ok });
+  if (read !== "read") return { status: read };
 
   let payload: { sealed?: unknown; storedAt?: unknown };
   try { payload = await res.json(); } catch { return { status: "unreachable" }; }
-  const sealed = typeof payload?.sealed === "string" ? payload.sealed : "";
-  if (!sealed) return { status: "no_vault" };
+  const found = flowJson<{ sealed?: string; status?: RecoveryFetchStatus }>("recoverPayload", { payload: fj(payload) });
+  if (found.status) return { status: found.status };
+  const sealed = found.sealed!;
 
   const vault = await openSealedRecoveryVault(mat, sealed);
   // Marke passte, Umschlag geht nicht auf → der Nachweis gehört zu einem anderen
   // Konto oder der Tresor ist beschädigt. Für den Nutzer dasselbe: kommt nicht rein.
-  if (!vault) return { status: "denied" };
+  const opened = flowJson<{ status: RecoveryFetchStatus; storedAt?: string }>("recoverOpened", { opened: !!vault, storedAt: fj(payload?.storedAt) });
+  if (opened.status !== "ok") return { status: opened.status };
   return {
     status: "ok",
-    vault,
+    vault: vault!,
     recoveryId: mat.recoveryId,
-    storedAt: typeof payload?.storedAt === "string" ? payload.storedAt : "",
+    storedAt: opened.storedAt,
   };
 }

@@ -1,0 +1,451 @@
+{
+  "about": "the Nest recovery flow (5200h, card 10): deposit, drop, the health order, the deposit current, renew, the silent refresh, an account recovered from a Nest",
+  "deposits": [
+    {
+      "calls": [
+        "push 1",
+        "push 2"
+      ],
+      "memo": {
+        "at": "2026-10-21T12:01:00.000Z",
+        "fingerprint": "fp",
+        "proofFingerprint": "pfp",
+        "recoveryId": "ed57y-fOLyKHQLZxsFiif3bI5mGGuya03qKcKcpCWrA",
+        "urls": [
+          "http://192.168.1.60:1",
+          "http://192.168.1.60:2"
+        ]
+      },
+      "name": "all taken",
+      "ret": {
+        "conflicts": [],
+        "failed": [],
+        "ok": true,
+        "stored": [
+          "http://192.168.1.60:1",
+          "http://192.168.1.60:2"
+        ]
+      }
+    },
+    {
+      "calls": [
+        "push 1",
+        "push 2",
+        "push 3"
+      ],
+      "memo": {
+        "at": "2026-10-21T12:02:00.000Z",
+        "fingerprint": "fp",
+        "proofFingerprint": "pfp",
+        "recoveryId": "ed57y-fOLyKHQLZxsFiif3bI5mGGuya03qKcKcpCWrA",
+        "urls": [
+          "http://192.168.1.60:1"
+        ]
+      },
+      "name": "one taken, one another proof, one down",
+      "ret": {
+        "conflicts": [
+          "http://192.168.1.60:2"
+        ],
+        "failed": [
+          "http://192.168.1.60:3"
+        ],
+        "ok": true,
+        "stored": [
+          "http://192.168.1.60:1"
+        ]
+      }
+    },
+    {
+      "calls": [
+        "push 1",
+        "push 2"
+      ],
+      "memo": null,
+      "name": "none taken",
+      "ret": {
+        "conflicts": [
+          "http://192.168.1.60:2"
+        ],
+        "failed": [
+          "http://192.168.1.60:1"
+        ],
+        "ok": false,
+        "stored": []
+      }
+    },
+    {
+      "calls": [],
+      "memo": null,
+      "name": "no vault (no secret)",
+      "ret": {
+        "conflicts": [],
+        "failed": [
+          "http://192.168.1.60:1"
+        ],
+        "ok": false,
+        "stored": []
+      }
+    },
+    {
+      "calls": [],
+      "memo": null,
+      "name": "no Nest",
+      "ret": {
+        "conflicts": [],
+        "failed": [],
+        "ok": false,
+        "stored": []
+      }
+    }
+  ],
+  "drops": [
+    {
+      "calls": [
+        "drop 1",
+        "drop 2"
+      ],
+      "memo": null,
+      "name": "all gone",
+      "ret": {
+        "failed": [],
+        "ok": true
+      }
+    },
+    {
+      "calls": [
+        "drop 1",
+        "drop 2"
+      ],
+      "memo": {
+        "at": "2026-10-21T12:07:00.000Z",
+        "fingerprint": "fp",
+        "proofFingerprint": "pfp",
+        "recoveryId": "ed57y-fOLyKHQLZxsFiif3bI5mGGuya03qKcKcpCWrA",
+        "urls": [
+          "http://192.168.1.60:1"
+        ]
+      },
+      "name": "one failed",
+      "ret": {
+        "failed": [
+          "http://192.168.1.60:2"
+        ],
+        "ok": false
+      }
+    },
+    {
+      "calls": [],
+      "memo": null,
+      "name": "no Nest",
+      "ret": {
+        "failed": [],
+        "ok": true
+      }
+    }
+  ],
+  "health": [
+    {
+      "calls": [],
+      "name": "no memo",
+      "ret": {
+        "badUrls": [],
+        "goodUrls": [],
+        "health": "none"
+      }
+    },
+    {
+      "calls": [],
+      "name": "secret rotated",
+      "ret": {
+        "badUrls": [],
+        "goodUrls": [],
+        "health": "stale"
+      }
+    },
+    {
+      "calls": [],
+      "name": "proof changed",
+      "ret": {
+        "badUrls": [],
+        "goodUrls": [],
+        "health": "stale"
+      }
+    },
+    {
+      "calls": [],
+      "name": "no proof here",
+      "ret": {
+        "badUrls": [],
+        "goodUrls": [],
+        "health": "stale"
+      }
+    },
+    {
+      "calls": [],
+      "name": "no Nest entered",
+      "ret": {
+        "badUrls": [],
+        "goodUrls": [],
+        "health": "missing"
+      }
+    },
+    {
+      "calls": [
+        "state 1",
+        "state 2"
+      ],
+      "name": "every Nest has it",
+      "ret": {
+        "badUrls": [],
+        "goodUrls": [
+          "http://192.168.1.60:1",
+          "http://192.168.1.60:2"
+        ],
+        "health": "ok"
+      }
+    },
+    {
+      "calls": [
+        "state 1",
+        "state 2"
+      ],
+      "name": "one has another",
+      "ret": {
+        "badUrls": [
+          "http://192.168.1.60:2"
+        ],
+        "goodUrls": [
+          "http://192.168.1.60:1"
+        ],
+        "health": "partial"
+      }
+    },
+    {
+      "calls": [
+        "state 1",
+        "state 2"
+      ],
+      "name": "none reachable",
+      "ret": {
+        "badUrls": [],
+        "goodUrls": [],
+        "health": "unknown"
+      }
+    }
+  ],
+  "recover": [
+    {
+      "calls": [
+        "http://192.168.1.61:1/nest/recovery bearer=recoveryId"
+      ],
+      "name": "right",
+      "ret": {
+        "recoveryId": "rid",
+        "status": "ok",
+        "storedAt": "2026-11-01T00:00:00Z",
+        "vault": "vault"
+      },
+      "url": "http://192.168.1.61:1/"
+    },
+    {
+      "calls": [
+        "HTTPS://192.168.1.61:2/nest/recovery bearer=recoveryId"
+      ],
+      "name": "right, no time",
+      "ret": {
+        "recoveryId": "rid",
+        "status": "ok",
+        "storedAt": "",
+        "vault": "vault"
+      },
+      "url": " HTTPS://192.168.1.61:2// "
+    },
+    {
+      "calls": [],
+      "name": "not a web address",
+      "ret": {
+        "status": "unreachable"
+      },
+      "url": "ftp://192.168.1.61:3"
+    },
+    {
+      "calls": [],
+      "name": "no scheme",
+      "ret": {
+        "status": "unreachable"
+      },
+      "url": "192.168.1.61:4"
+    },
+    {
+      "calls": [
+        "http://192.168.1.61:5/nest/recovery bearer=recoveryId"
+      ],
+      "name": "throws",
+      "ret": {
+        "status": "unreachable"
+      },
+      "url": "http://192.168.1.61:5"
+    },
+    {
+      "calls": [
+        "http://192.168.1.61:6/nest/recovery bearer=recoveryId"
+      ],
+      "name": "404",
+      "ret": {
+        "status": "no_vault"
+      },
+      "url": "http://192.168.1.61:6"
+    },
+    {
+      "calls": [
+        "http://192.168.1.61:7/nest/recovery bearer=recoveryId"
+      ],
+      "name": "401",
+      "ret": {
+        "status": "denied"
+      },
+      "url": "http://192.168.1.61:7"
+    },
+    {
+      "calls": [
+        "http://192.168.1.61:8/nest/recovery bearer=recoveryId"
+      ],
+      "name": "500",
+      "ret": {
+        "status": "unreachable"
+      },
+      "url": "http://192.168.1.61:8"
+    },
+    {
+      "calls": [
+        "http://192.168.1.61:9/nest/recovery bearer=recoveryId"
+      ],
+      "name": "no JSON",
+      "ret": {
+        "status": "unreachable"
+      },
+      "url": "http://192.168.1.61:9"
+    },
+    {
+      "calls": [
+        "http://192.168.1.61:10/nest/recovery bearer=recoveryId"
+      ],
+      "name": "JSON null",
+      "ret": {
+        "status": "no_vault"
+      },
+      "url": "http://192.168.1.61:10"
+    },
+    {
+      "calls": [
+        "http://192.168.1.61:11/nest/recovery bearer=recoveryId"
+      ],
+      "name": "no sealed",
+      "ret": {
+        "status": "no_vault"
+      },
+      "url": "http://192.168.1.61:11"
+    },
+    {
+      "calls": [
+        "http://192.168.1.61:12/nest/recovery bearer=recoveryId"
+      ],
+      "name": "sealed empty",
+      "ret": {
+        "status": "no_vault"
+      },
+      "url": "http://192.168.1.61:12"
+    },
+    {
+      "calls": [
+        "http://192.168.1.61:13/nest/recovery bearer=recoveryId"
+      ],
+      "name": "sealed no text",
+      "ret": {
+        "status": "no_vault"
+      },
+      "url": "http://192.168.1.61:13"
+    },
+    {
+      "calls": [
+        "http://192.168.1.61:14/nest/recovery bearer=recoveryId"
+      ],
+      "name": "another proof's vault",
+      "ret": {
+        "status": "denied"
+      },
+      "url": "http://192.168.1.61:14"
+    }
+  ],
+  "refresh": [
+    {
+      "calls": [],
+      "memo": null,
+      "name": "no memo"
+    },
+    {
+      "calls": [],
+      "memo": {
+        "at": "2026-10-21T12:18:00.000Z",
+        "fingerprint": "fp",
+        "proofFingerprint": "pfp",
+        "recoveryId": "ed57y-fOLyKHQLZxsFiif3bI5mGGuya03qKcKcpCWrA",
+        "urls": [
+          "http://192.168.1.60:1"
+        ]
+      },
+      "name": "current"
+    },
+    {
+      "calls": [
+        "push 1"
+      ],
+      "memo": {
+        "at": "2026-10-21T12:19:00.000Z",
+        "fingerprint": "fp",
+        "proofFingerprint": "pfp",
+        "recoveryId": "ed57y-fOLyKHQLZxsFiif3bI5mGGuya03qKcKcpCWrA",
+        "urls": [
+          "http://192.168.1.60:1"
+        ]
+      },
+      "name": "stale"
+    },
+    {
+      "calls": [],
+      "memo": {
+        "at": "2026-10-21T12:20:00.000Z",
+        "fingerprint": "fp",
+        "proofFingerprint": "pfp",
+        "recoveryId": "ed57y-fOLyKHQLZxsFiif3bI5mGGuya03qKcKcpCWrA",
+        "urls": [
+          "http://192.168.1.60:1"
+        ]
+      },
+      "name": "no proof"
+    }
+  ],
+  "renew": [
+    {
+      "calls": [
+        "push 1 replace"
+      ],
+      "name": "went out",
+      "ok": true,
+      "oldKept": false,
+      "proofGiven": true,
+      "proofKeptIsNew": true
+    },
+    {
+      "calls": [
+        "push 1 replace"
+      ],
+      "name": "did not",
+      "ok": false,
+      "oldKept": true,
+      "proofGiven": false,
+      "proofKeptIsNew": false
+    }
+  ]
+}

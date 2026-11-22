@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/cloud/nest_recovery.rs b/core/src/cards/cloud/nest_recovery.rs
+--- a/core/src/cards/cloud/nest_recovery.rs
++++ b/core/src/cards/cloud/nest_recovery.rs
+@@ -97,7 +97,8 @@
+         }
+         "dropDone" => {
+             let failed = num(m, "failed")?;
+-            Value::Bool(failed == 0.0)
++            // mutant 5200h: the memo goes though a Nest kept the vault
++            Value::Bool(failed <= 1.0)
+         }
+         "healthPre" => {
+             let state = flag(m, "state")?;
