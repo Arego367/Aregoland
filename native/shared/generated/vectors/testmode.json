@@ -33677,14 +33677,16 @@
       "id": "family.group-catch-up",
       "needs": [],
       "sections": [
-        "11.69"
+        "11.69",
+        "11.7"
       ],
       "steps": [
         "whole",
         "assigned",
         "gone",
         "others",
-        "key"
+        "key",
+        "list"
       ]
     },
     {
