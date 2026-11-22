@@ -10301,7 +10301,8 @@
             "assigned": "Ein nur einigen zugewiesener Eintrag geht nicht mit",
             "gone": "Ein gelöschter Eintrag geht nicht mit",
             "others": "Einträge anderer Mitglieder schicken diese selbst",
-            "key": "Die Frage des neuen Mitglieds hat ihren Platz in der Warteschlange"
+            "key": "Die Frage des neuen Mitglieds hat ihren Platz in der Warteschlange",
+            "list": "Eine Gruppen-Liste für alle nimmt ein neues Mitglied als Sehenden auf und ist danach wieder weg"
           }
         },
         "group-audience": {

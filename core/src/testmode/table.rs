@@ -257,7 +257,7 @@ pub const SCENARIOS: &[Row] = &[
     // 4161: „… zuweisen" for Pinnwand, Abstimmungen, „Wer bringt was", Essen — whom the item and every later change go to.
     row("family.group-audience", "family", &[], &["11.13"], &["chosen", "everyone", "resend", "name"], None),
     // 5192: a member who joins later gets what the group holds — each member answers with its own whole-group items; the ask has its queue slot.
-    row("family.group-catch-up", "family", &[], &["11.69"], &["whole", "assigned", "gone", "others", "key"], None),
+    row("family.group-catch-up", "family", &[], &["11.69", "11.7"], &["whole", "assigned", "gone", "others", "key", "list"], None),
     // 4219: „Nicht mehr senden" at the row above the group list (0.1.68) — made-up group and peers, cleaned up.
     row("family.group-give-up", "family", &[], &["0.1.68", "11.2"], &["park", "ended", "giveup", "kept"], None),
     // 2837h: the group window's round on this device (11.2) — all its people in, mine aside; two rows and „more"; local only.

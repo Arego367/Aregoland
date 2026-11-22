@@ -59,7 +59,7 @@ import { stampUpdatedAt } from '@/app/lib/calendar-sync';
 import { mergeTaskReplicas } from '@/app/lib/tasks-sync';
 import { buildCalendarResync, chunkCalendarResync } from '@/app/lib/calendar-resync';
 import { callSync } from '@/app/lib/day-core';
-import { askInTaskSession, isContentLockedFor } from '@/app/lib/tasks';
+import { addTaskList, askInTaskSession, isContentLockedFor, loadTaskLists, removeTaskList, updateTaskList } from '@/app/lib/tasks';
 import { buildSnapshot } from '@/app/lib/day-widget';
 import { loadDayWidgetFilter } from '@/app/lib/day-preferences';
 import { birthdayAges, birthdayDateInYear, birthdayReminderDate, daysInMonth, parseBirthdayDE } from '@/app/lib/calendar-birthdays';
@@ -1603,6 +1603,26 @@ const groupCatchUpScenario = scenarioOf({
       await whenCards();
       const key = groupEventKey({ _t: 'group_event', groupId: 'tm-cu-group', action: 'catch_up', senderDeviceId: me, ts: new Date(0).toISOString() } as never);
       if (key !== 'catch_up:tm-cu-group') throw new Error(`die Frage hat keinen eigenen Platz in der Warteschlange (${String(key)})`);
+    });
+    // 11.7 (5192e): a list of the group for everybody takes a later member as
+    // viewer and stays the group's; a made-up group, only stored here, taken
+    // out again at the end.
+    await ctx.step('list', async () => {
+      await whenCards();
+      const group = `tm-cu-group-${newNonce()}`;
+      const list = addTaskList({ title: 'Testlauf-Liste', groupId: group, viewers: ['tm-cu-bene'] });
+      try {
+        updateTaskList(list.id, { viewers: ['tm-cu-bene', 'tm-cu-neu'] });
+        const got = loadTaskLists().find((l) => l.id === list.id);
+        if (!got) throw new Error('die Gruppen-Liste liegt nicht');
+        if (got.groupId !== group) throw new Error('die Liste hat ihre Gruppe verloren');
+        if (!(got.viewers ?? []).includes('tm-cu-neu')) throw new Error('das neue Mitglied steht nicht bei den Sehenden der Liste');
+        const picked = pickCatchUp([{ author: me, audience: null as string[] | null }], (i) => i.author, mine);
+        if (picked.length !== 1) throw new Error('eine Liste für alle ginge nicht an das neue Mitglied');
+      } finally {
+        removeTaskList(list.id);
+      }
+      if (loadTaskLists().some((l) => l.id === list.id)) throw new Error('die Testliste ist danach nicht weg');
     });
   },
 });
