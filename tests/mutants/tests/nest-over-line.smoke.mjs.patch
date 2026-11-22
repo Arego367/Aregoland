@@ -1,12 +1,12 @@
 --- a/src/app/lib/nest/nest-auth.ts
 +++ b/src/app/lib/nest/nest-auth.ts
-@@ -204,9 +204,7 @@
+@@ -220,9 +220,7 @@
      return res;
    } catch (err) {
      if (isUnreachableFailure(err, init.signal)) {
 -      log(act({ op: "unreachable", origin, now: Date.now() }));
 -      const viaLine = await overLine(url, init, authToken);
--      if (viaLine) { noteNestAnswer(url); return viaLine; }
+-      if (viaLine) { noteNestAnswer(url, Date.now(), "line"); return viaLine; }
 +      log(act({ op: "unreachable", origin, now: Date.now() })); // mutant 4220ax: no way over the line
      }
      throw err;

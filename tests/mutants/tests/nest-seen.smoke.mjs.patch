@@ -1,10 +1,10 @@
 --- a/src/app/lib/nest/nest-auth.ts
 +++ b/src/app/lib/nest/nest-auth.ts
-@@ -168,7 +168,7 @@
+@@ -216,7 +216,7 @@
    try {
      const res = await signedFetch(url, init, authToken);
      log(act({ op: "reachable", origin, now: Date.now() }));
--    noteNestAnswer(url); // 4220bb: any answer = the Nest runs
+-    noteNestAnswer(url, Date.now(), "address"); // 4220bb: any answer = the Nest runs
 +    // mutant 4220bb: a direct answer is not stamped
      return res;
    } catch (err) {

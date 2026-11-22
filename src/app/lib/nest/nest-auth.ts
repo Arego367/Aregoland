@@ -103,7 +103,7 @@ const REST_ORIGINS_KEY = localKey("aregoland_nest_rest_origins", {
   stays: "device",
   why: "Welche Nest-Adressen dieses Gerät schon „nur versiegelt ablegen“ sagen sah — nur sie bekommen Dateien, und keine spätere Antwort nimmt das zurück.",
 });
-const HEALTH_TIMEOUT_MS = 10_000;
+// 5200g: the open health's wait (10 s) is the core's (`flow("limits")`).
 
 /** Thrown by {@link nestFetch} while a Nest waits out its backoff — no request went. */
 export class NestUnreachableError extends Error {
@@ -115,6 +115,10 @@ export class NestUnreachableError extends Error {
 
 const ask = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { nestAuth: q });
 const act = <T>(a: Record<string, unknown>): T => actCard<T>(CoreCard.Cloud, { nestAuth: a });
+/** 5200g: the door's flow rules (rest memory, retry, envelope checks) are the core's (`nest_auth_flow.rs`). */
+const flow = <T>(q: string, args: Record<string, unknown> = {}): T => queryCard<T>(CoreCard.Cloud, { nestAuthFlow: { q, ...args } });
+const flowJson = <T>(q: string, args: Record<string, unknown> = {}): T => JSON.parse(flow<string>(q, args)) as T;
+const fj = (v: unknown): string => JSON.stringify(v === undefined ? null : v);
 
 async function ready(): Promise<void> {
   if (!cardsReady()) await whenCards();
@@ -166,7 +170,7 @@ async function probeSigns(url: string): Promise<{ signs: boolean; healthDown: bo
   let outcome: "ok" | "notOk" | "unreachable";
   let body: string | null = null;
   try {
-    const res = await fetch(`${origin}/nest/health`, { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) });
+    const res = await fetch(`${origin}/nest/health`, { signal: AbortSignal.timeout(flowJson<{ healthMs: number }>("limits").healthMs) });
     outcome = res.ok ? "ok" : "notOk";
     if (res.ok) body = await res.text().catch(() => null);
   } catch {
@@ -339,7 +343,8 @@ export async function openEnvelope(authToken: string, sealed: Uint8Array): Promi
   if (at < 0) return null;
   let head: unknown;
   try { head = JSON.parse(new TextDecoder().decode(plain.subarray(4, at))); } catch { return null; }
-  if (!head || typeof head !== "object" || Array.isArray(head) || (head as { v?: unknown }).v !== 1) return null;
+  await ready();
+  if (!flow<boolean>("envelopeHead", { head: fj(head) })) return null;
   return { head: head as Record<string, unknown>, body: plain.subarray(at) };
 }
 
@@ -372,18 +377,15 @@ async function sealedFetch(url: string, init: RequestInit, authToken: string, au
   });
   if (res.status !== 200) return res;
   const opened = await openEnvelope(authToken, new Uint8Array(await res.arrayBuffer()));
-  if (!opened || opened.head.id !== id) throw new NestSealedAnswerError();
-  const status = Number(opened.head.status);
-  if (!Number.isInteger(status) || status < 200 || status > 599) throw new NestSealedAnswerError();
+  if (!opened) throw new NestSealedAnswerError();
+  // 5200g: the answer to this request, a whole status 200–599, text headers only — the core's.
+  const a = flowJson<{ ok: boolean; status: number; noBody: boolean }>("sealedAnswer", { headId: fj(opened.head.id), id, status: fj(opened.head.status) });
+  if (!a.ok) throw new NestSealedAnswerError();
   const outHeaders = new Headers();
-  const h = opened.head.headers;
-  if (h && typeof h === "object") {
-    for (const [k, v] of Object.entries(h as Record<string, unknown>)) {
-      if (typeof v === "string") { try { outHeaders.set(k, v); } catch { /* not a header */ } }
-    }
+  for (const [k, v] of flowJson<Array<[string, string]>>("answerHeaders", { h: fj(opened.head.headers) })) {
+    try { outHeaders.set(k, v); } catch { /* not a header */ }
   }
-  const noBody = status === 204 || status === 304;
-  return new Response(noBody ? null : (opened.body as BlobPart), { status, headers: outHeaders });
+  return new Response(a.noBody ? null : (opened.body as BlobPart), { status: a.status, headers: outHeaders });
 }
 
 async function signedFetch(url: string, init: RequestInit, authToken: string): Promise<Response> {
@@ -407,7 +409,7 @@ async function signedFetch(url: string, init: RequestInit, authToken: string): P
   } catch (err) {
     // 3361: the health call already went first — when it reached nothing too,
     // the Nest is gone, not a dead keep-alive line.
-    if (init.signal?.aborted || healthDown) throw err;
+    if (!flow<boolean>("retry", { aborted: !!init.signal?.aborted, healthDown })) throw err;
     return once(); // tote Keep-Alive-Leitung nach einem Nest-Neustart
   }
   if (res.status === 401) {
@@ -419,7 +421,7 @@ async function signedFetch(url: string, init: RequestInit, authToken: string): P
     // 2949f: the Nest may still hold the secret from before a rotation that
     // reached this device over the mesh — hand it over, then once more.
     const body = await res.clone().json().catch(() => null) as { error?: unknown } | null;
-    if (body?.error === "unauthorized") {
+    if (flow<boolean>("handoverDue", { status: res.status, error: fj(body?.error) })) {
       const { handOverAfterUnauthorized } = await import("./nest-secret-handover");
       if (await handOverAfterUnauthorized(new URL(url).origin)) return once();
     }
@@ -435,27 +437,21 @@ async function signedFetch(url: string, init: RequestInit, authToken: string): P
 // between, turns its uploads back. A readable „no" is asked again after a
 // while — the owner may update the Nest meanwhile.
 
-/** How long a readable „no rest" stands before the Nest is asked again. */
-const REST_NO_RECHECK_MS = 5 * 60_000;
+// 5200g: how long a readable „no rest" stands (5 min) and how many origins are
+// remembered (64) are the core's (`flow("restAsked")`, `flow("restRemember")`).
 const restNo = new Map<string, number>();
 
 function restOrigins(): string[] {
-  try {
-    const v = JSON.parse(readLocal(REST_ORIGINS_KEY) || "[]") as unknown;
-    return Array.isArray(v) ? v.filter((o): o is string => typeof o === "string") : [];
-  } catch {
-    return [];
-  }
+  return flowJson<string[]>("restOrigins", { stored: fj(readLocal(REST_ORIGINS_KEY) || "[]") });
 }
 
 /** 5130: does the open health (plain, as {@link probeSigns} asks it) say the Nest cannot seal? */
 async function healthSaysNoSeal(url: string): Promise<boolean> {
   if (addressBlockedHere(url)) return false;
   try {
-    const res = await fetch(`${new URL(url).origin}/nest/health`, { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) });
-    if (!res.ok) return false;
-    const body = await res.json().catch(() => null) as { seal?: unknown } | null;
-    return !!body && typeof body === "object" && body.seal !== 1;
+    const res = await fetch(`${new URL(url).origin}/nest/health`, { signal: AbortSignal.timeout(flowJson<{ healthMs: number }>("limits").healthMs) });
+    const body = res.ok ? await res.json().catch(() => null) as { seal?: unknown } | null : null;
+    return flow<boolean>("noSealSays", { ok: res.ok, body: fj(body) });
   } catch {
     return false;
   }
@@ -463,6 +459,7 @@ async function healthSaysNoSeal(url: string): Promise<boolean> {
 
 /** Remembered: this Nest said `rest: 1`. */
 export function nestKnownRest(url: string): boolean {
+  if (!cardsReady()) return false; // nothing remembered can be read before the cards module stands
   return restOrigins().includes(new URL(url).origin);
 }
 
@@ -472,33 +469,33 @@ export function nestKnownRest(url: string): boolean {
  * „Nest bitte aktualisieren"), `unknown` (nothing readable came back).
  */
 export async function nestTakesRest(url: string, authToken: string): Promise<"yes" | "no" | "unknown"> {
+  await ready();
   const origin = new URL(url).origin;
   if (restOrigins().includes(origin)) return "yes";
-  const askedAt = restNo.get(origin);
-  if (askedAt !== undefined && Date.now() - askedAt < REST_NO_RECHECK_MS) return "no";
-  let body: { rest?: unknown } | null = null;
+  if (flow<boolean>("restAsked", { askedAt: fj(restNo.get(origin) ?? null), now: Date.now() })) return "no";
+  let body: unknown = null;
+  let ok = false;
   try {
     // Through `nestFetch`: sealed when the Nest seals, over the line when its
     // address is out of reach.
-    const res = await nestFetch(`${origin}/nest/health`, { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) }, authToken);
+    const limits = flowJson<{ healthMs: number }>("limits");
+    const res = await nestFetch(`${origin}/nest/health`, { signal: AbortSignal.timeout(limits.healthMs) }, authToken);
+    ok = res.ok;
     // 5130: every request is sealed. A Nest before 1.16 has no door for it
     // (401/404); its open health then says it cannot seal → „bitte
     // aktualisieren". That reading can only hold uploads back, never send one.
-    if (!res.ok) {
-      if (await healthSaysNoSeal(url)) { restNo.set(origin, Date.now()); return "no"; }
-      return "unknown";
-    }
-    body = await res.json().catch(() => null) as { rest?: unknown } | null;
+    if (ok) body = await res.json().catch(() => null);
   } catch {
     return "unknown";
   }
-  if (!body || typeof body !== "object") return "unknown";
-  if (body.rest === 1) {
-    const list = restOrigins();
-    if (!list.includes(origin)) writeLocal(REST_ORIGINS_KEY, JSON.stringify([...list, origin].slice(-64)));
-    restNo.delete(origin);
-    return "yes";
+  type RestAnswer = { answer: "yes" | "no" | "unknown" | "askOpen"; noteNo: boolean; clearNo: boolean };
+  let a = flowJson<RestAnswer>("restAnswer", { ok, body: fj(body), noSeal: fj(null) });
+  if (a.answer === "askOpen") a = flowJson<RestAnswer>("restAnswer", { ok, body: fj(body), noSeal: fj(await healthSaysNoSeal(url)) });
+  if (a.answer === "yes") {
+    const list = flowJson<string[] | null>("restRemember", { list: fj(restOrigins()), origin });
+    if (list) writeLocal(REST_ORIGINS_KEY, JSON.stringify(list));
   }
-  restNo.set(origin, Date.now());
-  return "no";
+  if (a.clearNo) restNo.delete(origin);
+  if (a.noteNo) restNo.set(origin, Date.now());
+  return a.answer === "askOpen" ? "unknown" : a.answer;
 }
