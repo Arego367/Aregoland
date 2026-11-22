@@ -10070,6 +10070,8 @@ const moduleGear = scenarioOf({
       } finally { root.unmount(); probe.remove(); }
     });
     await ctx.step('cooking', async () => {
+      // Kochen reads card 14 on mount; it lives in the cards module (5231).
+      await whenCards();
       const { default: CookingScreen } = await import('@/app/components/CookingScreen');
       const { probe, root } = offScreen();
       probe.style.height = '800px';
