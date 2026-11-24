@@ -1665,18 +1665,36 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     todayIsoStr: familyRewardToday(),
     refresh: () => setSnapshot(loadSnapshot()),
   });
-  /** The group's tasks as cards: a series by its next day, open ones first. */
+  /**
+   * The group's tasks as cards, open ones first. A series stands by its next
+   * OPEN day (5261): today's done occurrence no longer pulls the whole series
+   * under „Erledigt" — it stands there for today beside the next open one —
+   * and a series whose next day lies far ahead (monthly, yearly) is still
+   * shown. Only a series with no open day left is done.
+   */
   const groupTaskEntries = (groupId: string): GroupTaskEntry[] => {
     const today = familyRewardToday();
-    const horizon = new Date();
-    horizon.setDate(horizon.getDate() + 60);
+    const dayAhead = (n: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() + n);
+      return toDateStr(d);
+    };
+    const finished = (item: Task) => isFinishedForCard(item, snapshot.tasks, taskMe, taskOwnIds);
     const out: GroupTaskEntry[] = [];
     for (const task of snapshot.tasks) {
       if (!task.groupId || currentGroupId(task.groupId) !== groupId || task.listId || task.parentTaskId) continue;
-      const item = task.recurrence ? expandTaskOccurrences([task], today, toDateStr(horizon))[0] : task;
-      if (!item) continue;
-      const done = (!task.recurrence && circleTaskDone(task)) || isFinishedForCard(item, snapshot.tasks, taskMe, taskOwnIds);
-      out.push({ item, done });
+      if (!task.recurrence) {
+        out.push({ item: task, done: circleTaskDone(task) || finished(task) });
+        continue;
+      }
+      // Near days first; only when none of them is open, up to two years on.
+      const near = expandTaskOccurrences([task], today, dayAhead(60));
+      const nextOpen = near.find((o) => !finished(o))
+        ?? expandTaskOccurrences([task], dayAhead(61), dayAhead(731)).find((o) => !finished(o));
+      const todays = near[0]?.dueDate === today && finished(near[0]) ? near[0] : undefined;
+      if (nextOpen) out.push({ item: nextOpen, done: false });
+      if (todays) out.push({ item: todays, done: true });
+      else if (!nextOpen && near[0]) out.push({ item: near[0], done: true });
     }
     return out.sort((a, b) => (a.done !== b.done ? (a.done ? 1 : -1) : (a.item.dueDate || "9999").localeCompare(b.item.dueDate || "9999")));
   };
