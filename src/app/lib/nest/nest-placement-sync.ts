@@ -136,8 +136,8 @@ export async function pruneUnlinked(read: typeof readOwnClusterDevices = readOwn
   // `unanswered` = Server nicht erreichbar (nichts wegwerfen, S10); `missing` =
   // die Antwort handelt nicht von diesem Gerät — sie darf die Nest-Wahl seiner
   // Geschwister nicht löschen.
-  if (snapshot.self !== 'listed') return;
-  if (act<boolean>({ op: "prune", self: ownDeviceId(), allowed: snapshot.devices.map((d) => d.deviceId) })) notifyChanged();
+  // 5200z: the measure is the core's (`prune` drops nothing unless `answer` is `listed`).
+  if (act<boolean>({ op: "prune", self: ownDeviceId(), answer: snapshot.self, allowed: snapshot.devices.map((d) => d.deviceId) })) notifyChanged();
 }
 
 /**

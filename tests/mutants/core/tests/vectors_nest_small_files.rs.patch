@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/cloud/nest_pieces.rs b/core/src/cards/cloud/nest_pieces.rs
+--- a/core/src/cards/cloud/nest_pieces.rs
++++ b/core/src/cards/cloud/nest_pieces.rs
+@@ -369,7 +369,8 @@
+     match mime {
+         Some(m) if m.truthy() => m.clone(),
+         _ if family.is_some_and(|f| f.is_str("video")) => Jv::s("video/mp4"),
+-        _ => Jv::s("image/jpeg"),
++        // mutant 5200z: a picture without a type goes as a PNG
++        _ => Jv::s("image/png"),
+     }
+ }
+ 

@@ -960,6 +960,17 @@ export function nest_rest_piece_count(plain_len) {
 }
 
 /**
+ * Does a plain piece of `plain_len` bytes fit its place (only the last may be shorter)?
+ * @param {number} plain_len
+ * @param {boolean} last
+ * @returns {boolean}
+ */
+export function nest_rest_piece_fits(plain_len, last) {
+    const ret = wasm.nest_rest_piece_fits(plain_len, last);
+    return ret !== 0;
+}
+
+/**
  * The nonce of piece `index`.
  * @param {number} index
  * @returns {Uint8Array}
@@ -1074,6 +1085,16 @@ export function nest_rest_sealed_len(plain_len) {
     } finally {
         wasm.__wbindgen_add_to_stack_pointer(16);
     }
+}
+
+/**
+ * Can `sealed_len` sealed bytes be one piece?
+ * @param {number} sealed_len
+ * @returns {boolean}
+ */
+export function nest_rest_sealed_piece_fits(sealed_len) {
+    const ret = wasm.nest_rest_sealed_piece_fits(sealed_len);
+    return ret !== 0;
 }
 
 /**

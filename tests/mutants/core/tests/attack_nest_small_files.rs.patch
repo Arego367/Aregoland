@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/cloud/nest_pieces.rs b/core/src/cards/cloud/nest_pieces.rs
+--- a/core/src/cards/cloud/nest_pieces.rs
++++ b/core/src/cards/cloud/nest_pieces.rs
+@@ -320,7 +320,8 @@
+     if let Some(Jv::Arr(a)) = rows {
+         for r in a {
+             let key = r.get("key").cloned().unwrap_or(Jv::Null);
+-            if matches!(r.get("sealed"), Some(Jv::Num(n)) if *n == 1.0) {
++            // mutant 5200z: any seal mark counts
++            if r.get("sealed").is_some_and(Jv::truthy) {
+                 held.push(r.get("win").cloned().unwrap_or(Jv::Null));
+                 if matches!(r.get("blob"), Some(Jv::Bool(true))) {
+                     open.push(key);

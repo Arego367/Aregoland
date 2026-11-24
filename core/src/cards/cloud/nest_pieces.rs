@@ -17,6 +17,12 @@
 //!   from the future is answered 1 ms after it; only the remover, right after
 //!   its rotation, may hand over past a stamp in the forgeable band), the
 //!   signed string, and the refusal line's language key.
+//! * **The small files** (5200z): which stored windows of a content count
+//!   (sealed `1` held, others from before 4889 go, only a sealed blob is
+//!   opened); a carried rest body's form (`nest-rest-crypto.ts`, 4354f); the
+//!   type an auto-captured picture goes with and whether anyone besides this
+//!   device could hold it (`nest-capture-manager.ts`, 2949an); a waiting
+//!   file's order and the hash a byte fetch takes (`nest-transit.ts`, 4352d).
 //! * **The recovery deposit** (867, 876, 3301): the vault from this device's
 //!   state, the deposit memo (`aregoland_eudi_recovery_deposited`) and the
 //!   health from what each Nest answered.
@@ -297,4 +303,102 @@ pub fn health(recovery_id: &str, answers: &[(String, Option<Jv>)]) -> (&'static 
         "partial"
     };
     (verdict, good, bad)
+}
+
+// ── the small files (5200z) ─────────────────────────────────────────────────
+
+fn is_hex64(v: Option<&Jv>) -> bool {
+    matches!(v, Some(Jv::Str(s)) if s.len() == 64 && s.iter().all(|c| matches!(c, 0x30..=0x39 | 0x61..=0x66)))
+}
+
+/// `windowRows`: the stored windows of one content (`{key, win, sealed,
+/// blob}`, `blob` = it is a Blob). Held are the windows of the rows sealed
+/// `1`; the others are from before 4889 (`legacy`, deleted); only a sealed
+/// row with a blob is opened (`open`), every other row goes when opening.
+pub fn window_rows(rows: Option<&Jv>) -> Jv {
+    let (mut held, mut legacy, mut open) = (Vec::new(), Vec::new(), Vec::new());
+    if let Some(Jv::Arr(a)) = rows {
+        for r in a {
+            let key = r.get("key").cloned().unwrap_or(Jv::Null);
+            if matches!(r.get("sealed"), Some(Jv::Num(n)) if *n == 1.0) {
+                held.push(r.get("win").cloned().unwrap_or(Jv::Null));
+                if matches!(r.get("blob"), Some(Jv::Bool(true))) {
+                    open.push(key);
+                }
+            } else {
+                legacy.push(key);
+            }
+        }
+    }
+    let mut o = Jv::obj();
+    o.set("held", Jv::Arr(held));
+    o.set("legacy", Jv::Arr(legacy));
+    o.set("open", Jv::Arr(open));
+    Jv::Obj(o)
+}
+
+/// `carriedRest`: the form a carried `nest:body` names its rest seal in
+/// (4354f). None given = the body is the contact's own (`"plain"`); else
+/// `{size, sha}` when the key is base64 of 32 bytes, the size a safe integer
+/// and the hash 64 lower hex; null for any other form.
+pub fn carried_rest(rest: Option<&Jv>) -> Jv {
+    let Some(r) = rest else { return Jv::s("plain") };
+    if !r.is_obj() {
+        return Jv::Null;
+    }
+    let Some(Jv::Str(key)) = r.get("key") else { return Jv::Null };
+    let size = match r.get("size") {
+        Some(Jv::Num(n)) if n.is_finite() && n.fract() == 0.0 && n.abs() <= 9_007_199_254_740_991.0 => *n,
+        _ => return Jv::Null,
+    };
+    if !is_hex64(r.get("sha")) {
+        return Jv::Null;
+    }
+    if crate::js::atob(&lossy(key)).is_none_or(|k| k.len() != 32) {
+        return Jv::Null;
+    }
+    let mut o = Jv::obj();
+    o.set("size", Jv::Num(size));
+    o.set("sha", r.get("sha").cloned().unwrap_or(Jv::Null));
+    Jv::Obj(o)
+}
+
+/// `captureMime`: the type an auto-captured picture goes with — its own
+/// when it names one, else a video's `video/mp4`, a photo's `image/jpeg`.
+pub fn capture_mime(mime: Option<&Jv>, family: Option<&Jv>) -> Jv {
+    match mime {
+        Some(m) if m.truthy() => m.clone(),
+        _ if family.is_some_and(|f| f.is_str("video")) => Jv::s("video/mp4"),
+        _ => Jv::s("image/jpeg"),
+    }
+}
+
+/// `holderElsewhere` (2949an): could anyone besides this device hold a
+/// capture — an entered Nest, or another own device it knows?
+pub fn holder_elsewhere(endpoints: f64, linked: Option<&Jv>, own: &str) -> bool {
+    if endpoints > 0.0 {
+        return true;
+    }
+    matches!(linked, Some(Jv::Arr(a)) if a.iter().any(|id| id.truthy() && !id.is_str(own)))
+}
+
+/// `transitUpload`: what a waiting file's order puts up — its medium and
+/// hash as text, else nothing; its type, else `application/octet-stream`.
+pub fn transit_upload(order: Option<&Jv>) -> Jv {
+    let Some(o) = order.filter(|o| o.truthy()) else { return Jv::Null };
+    let (Some(m @ Jv::Str(_)), Some(h @ Jv::Str(_))) = (o.get("mediaId"), o.get("hash")) else { return Jv::Null };
+    let mime = match o.get("fileMime") {
+        Some(t @ Jv::Str(_)) => t.clone(),
+        _ => Jv::s("application/octet-stream"),
+    };
+    let mut out = Jv::obj();
+    out.set("mediaId", m.clone());
+    out.set("hash", h.clone());
+    out.set("mime", mime);
+    Jv::Obj(out)
+}
+
+/// `contentHash`: a content hash a byte fetch takes — 64 lower hex.
+pub fn content_hash(hash: Option<&Jv>) -> bool {
+    is_hex64(hash)
 }

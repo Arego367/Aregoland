@@ -392,7 +392,11 @@ pub(super) fn act(cx: &Context, part: &str, v: Value) -> Result<Value, CoreError
         }
         ("nestPlacements", "prune") => {
             let own = m.opt_string("self").map_err(bad)?;
-            Value::Bool(npl::prune(cx, own.as_deref(), &m.strings("allowed").map_err(bad)?))
+            // 1131a: only an answer that lists this very device is a measure —
+            // `unanswered` (the server not reached) and `missing` drop nothing.
+            let listed = matches!(m.value("answer"), Some(Jv::Str(a)) if lossy(&a) == "listed");
+            let allowed = m.strings("allowed").map_err(bad)?;
+            Value::Bool(listed && npl::prune(cx, own.as_deref(), &allowed))
         }
         ("nestPlacements", "forget") => {
             let own = m.opt_string("self").map_err(bad)?;
@@ -712,6 +716,16 @@ fn pieces_q(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreError> {
             let (verdict, good, bad_urls) = np::health(&rid, &answers);
             json!({ "health": verdict, "goodUrls": good, "badUrls": bad_urls })
         }
+        // ── the small files (5200z) ──
+        "windowRows" => Value::String(np::window_rows(m.value("rows").as_ref()).text()),
+        "carriedRest" => Value::String(np::carried_rest(m.value("rest").as_ref()).text()),
+        "captureMime" => Value::String(np::capture_mime(m.value("mime").as_ref(), m.value("family").as_ref()).text()),
+        "holderElsewhere" => {
+            let own = m.string("self").map_err(bad)?;
+            Value::Bool(np::holder_elsewhere(f64_of(m.value("endpoints")), m.value("linked").as_ref(), &own))
+        }
+        "transitUpload" => Value::String(np::transit_upload(m.value("order").as_ref()).text()),
+        "contentHash" => Value::Bool(np::content_hash(m.value("hash").as_ref())),
         other => return Err(bad(format!("cloud nestPieces question: unknown variant `{other}`"))),
     })
 }

@@ -13,7 +13,7 @@
  * (`nest-rest-secret.ts` finds R for one Nest).
  */
 
-import { cardsWasm } from "@/app/lib/core/app-core";
+import { cardsReady, cardsWasm, queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
 
 export interface NestRestKeys {
   /** Content key (32 raw bytes) — each object's piece key comes from it. */
@@ -94,7 +94,7 @@ export async function nestRestPiecesForRange(plainLen: number, offset: number, l
 /** Seals piece `index` (WebCrypto on the core's nonce and AAD). */
 export async function nestRestSealPiece(objKey: CryptoKey, index: number, last: boolean, plain: Uint8Array): Promise<Uint8Array> {
   const w = await cardsWasm();
-  if (plain.length > w.nest_rest_piece() || (!last && plain.length !== w.nest_rest_piece())) {
+  if (!w.nest_rest_piece_fits(plain.length, last)) {
     throw new Error("format: a piece is 1 MiB, only the last may be shorter");
   }
   const ct = await crypto.subtle.encrypt(
@@ -107,7 +107,7 @@ export async function nestRestSealPiece(objKey: CryptoKey, index: number, last: 
 /** Opens piece `index`; null when it is not that piece of that content. */
 export async function nestRestOpenPiece(objKey: CryptoKey, index: number, last: boolean, sealed: Uint8Array): Promise<Uint8Array | null> {
   const w = await cardsWasm();
-  if (sealed.length < 16 || sealed.length > w.nest_rest_piece() + 16) return null;
+  if (!w.nest_rest_sealed_piece_fits(sealed.length)) return null;
   try {
     return new Uint8Array(await crypto.subtle.decrypt(
       { name: "AES-GCM", iv: w.nest_rest_piece_nonce(index) as BufferSource, additionalData: w.nest_rest_piece_aad(index, last) as BufferSource },
@@ -298,14 +298,15 @@ export async function nestRestOpenBlob(keyRaw: Uint8Array, sealed: Blob, plain: 
  * (a contact's own body, 4353d); `null` = it does not open or is another content.
  */
 export async function openCarriedRestBody(rest: unknown, body: Blob): Promise<Blob | null> {
-  if (rest === undefined) return body;
-  const r = rest as { key?: unknown; size?: unknown; sha?: unknown } | null;
-  if (!r || typeof r.key !== "string" || !Number.isSafeInteger(r.size) || typeof r.sha !== "string" || !/^[0-9a-f]{64}$/.test(r.sha)) return null;
+  // 5200z: the form is the core's (`nestPieces` `carriedRest`).
+  if (!cardsReady()) await whenCards();
+  const form = JSON.parse(queryCard<string>(CoreCard.Cloud, { nestPieces: { q: "carriedRest", rest } })) as "plain" | { size: number; sha: string } | null;
+  if (form === "plain") return body;
+  if (!form) return null;
   let raw: Uint8Array;
-  try { raw = b64ToBytes(r.key); } catch { return null; }
-  if (raw.length !== 32) return null;
+  try { raw = b64ToBytes((rest as { key: string }).key); } catch { return null; }
   try {
-    return await nestRestOpenBlob(raw, body, { size: r.size as number, sha: r.sha });
+    return await nestRestOpenBlob(raw, body, form);
   } finally {
     raw.fill(0);
   }

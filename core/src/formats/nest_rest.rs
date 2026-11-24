@@ -337,10 +337,21 @@ pub fn pieces_for_range(plain_len: u64, offset: u64, len: u64) -> Option<(u64, u
     Some((offset / REST_PIECE, (end - 1) / REST_PIECE))
 }
 
+/// Does a plain piece of `len` bytes fit its place? A piece is 1 MiB; only
+/// the last may be shorter (5200z: the web's WebCrypto seal asks this too).
+pub fn piece_fits(len: u64, last: bool) -> bool {
+    len <= REST_PIECE && (last || len == REST_PIECE)
+}
+
+/// Can `len` sealed bytes be one piece (its tag up to 1 MiB + its tag)?
+pub fn sealed_piece_fits(len: u64) -> bool {
+    (REST_TAG..=REST_PIECE + REST_TAG).contains(&len)
+}
+
 /// Seals one piece (the core's software AES — native apps and vectors; the
 /// web seals bulk with WebCrypto on [`piece_nonce`] / [`piece_aad`]).
 pub fn seal_piece(obj_key: &[u8; 32], index: u64, last: bool, plain: &[u8]) -> Result<Vec<u8>> {
-    if plain.len() as u64 > REST_PIECE || (!last && plain.len() as u64 != REST_PIECE) {
+    if !piece_fits(plain.len() as u64, last) {
         return Err(CryptoError::Input("a piece is 1 MiB, only the last may be shorter"));
     }
     crypto::aes_gcm_encrypt(obj_key, &piece_nonce(index), &piece_aad(index, last), plain)
@@ -348,7 +359,7 @@ pub fn seal_piece(obj_key: &[u8; 32], index: u64, last: bool, plain: &[u8]) -> R
 
 /// Opens one sealed piece; refuses a piece from another place or content.
 pub fn open_piece(obj_key: &[u8; 32], index: u64, last: bool, sealed: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
-    if (sealed.len() as u64) < REST_TAG || sealed.len() as u64 > REST_PIECE + REST_TAG {
+    if !sealed_piece_fits(sealed.len() as u64) {
         return Err(CryptoError::Input("a sealed piece is 16 bytes to 1 MiB + 16"));
     }
     crypto::aes_gcm_decrypt(obj_key, &piece_nonce(index), &piece_aad(index, last), sealed)

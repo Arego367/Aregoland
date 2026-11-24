@@ -191,6 +191,11 @@ export function nest_rest_piece_at(plain_len: number, index: number): string;
 export function nest_rest_piece_count(plain_len: number): number;
 
 /**
+ * Does a plain piece of `plain_len` bytes fit its place (only the last may be shorter)?
+ */
+export function nest_rest_piece_fits(plain_len: number, last: boolean): boolean;
+
+/**
  * The nonce of piece `index`.
  */
 export function nest_rest_piece_nonce(index: number): Uint8Array;
@@ -214,6 +219,11 @@ export function nest_rest_seal_meta(meta_key: Uint8Array, json: string): string;
  * The sealed size of a content of `plain_len` bytes.
  */
 export function nest_rest_sealed_len(plain_len: number): number;
+
+/**
+ * Can `sealed_len` sealed bytes be one piece?
+ */
+export function nest_rest_sealed_piece_fits(sealed_len: number): boolean;
 
 /**
  * 4307j: the tag of an entry's id inside its pot.
@@ -306,11 +316,13 @@ export interface InitOutput {
     readonly nest_rest_piece_aad: (a: number, b: number, c: number) => void;
     readonly nest_rest_piece_at: (a: number, b: number, c: number) => void;
     readonly nest_rest_piece_count: (a: number, b: number) => void;
+    readonly nest_rest_piece_fits: (a: number, b: number) => number;
     readonly nest_rest_piece_nonce: (a: number, b: number) => void;
     readonly nest_rest_pieces_for_range: (a: number, b: number, c: number, d: number) => void;
     readonly nest_rest_plain_len: (a: number) => number;
     readonly nest_rest_seal_meta: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly nest_rest_sealed_len: (a: number, b: number) => void;
+    readonly nest_rest_sealed_piece_fits: (a: number) => number;
     readonly nest_rest_sync_id: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly nest_rest_sync_open: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly nest_rest_sync_pot: (a: number, b: number, c: number, d: number, e: number) => void;

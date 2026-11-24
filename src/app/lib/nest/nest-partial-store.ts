@@ -26,6 +26,13 @@ import { openBlob, sealBlob } from "@/app/lib/media-at-rest";
 
 // 3835l: the bitmap and the expiry are the core's (`nest_pieces.rs`); IndexedDB stays here.
 const rules = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { nestPieces: q });
+const rulesJson = <T>(q: Record<string, unknown>): T => JSON.parse(rules<string>(q)) as T;
+
+/** 5200z: which rows count is the core's (`windowRows`) — sealed `1` held, a sealed blob opened. */
+async function sortRows(rows: WindowRow[]): Promise<{ held: number[]; legacy: string[]; open: string[] }> {
+  if (!cardsReady()) await whenCards();
+  return rulesJson({ q: "windowRows", rows: rows.map((r) => ({ key: r.key, win: r.win, sealed: r.sealed, blob: r.blob instanceof Blob })) });
+}
 
 const DB_NAME = "aregoland-nest-partials";
 const STORE = "windows";
@@ -113,10 +120,9 @@ async function deleteKeys(keys: string[]): Promise<void> {
  * wird gelöscht.
  */
 export async function heldNestWindows(hash: string): Promise<Set<number>> {
-  const rows = await rowsOf(hash);
-  const legacy = rows.filter((r) => r.sealed !== 1).map((r) => r.key);
-  await deleteKeys(legacy).catch(() => { /* the sweep takes it */ });
-  return new Set(rows.filter((r) => r.sealed === 1).map((r) => r.win));
+  const sorted = await sortRows(await rowsOf(hash));
+  await deleteKeys(sorted.legacy).catch(() => { /* the sweep takes it */ });
+  return new Set(sorted.held);
 }
 
 /**
@@ -126,10 +132,11 @@ export async function heldNestWindows(hash: string): Promise<Set<number>> {
  */
 export async function getNestWindows(hash: string): Promise<Map<number, Blob>> {
   const rows = await rowsOf(hash);
+  const open = new Set((await sortRows(rows)).open);
   const out = new Map<number, Blob>();
   const gone: string[] = [];
   for (const r of rows) {
-    if (r.sealed !== 1 || !(r.blob instanceof Blob)) { gone.push(r.key); continue; }
+    if (!open.has(r.key)) { gone.push(r.key); continue; }
     try {
       out.set(r.win, await openBlob(r.blob, windowAad(hash, r.win), ""));
     } catch {

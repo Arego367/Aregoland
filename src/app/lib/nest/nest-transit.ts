@@ -31,6 +31,7 @@
 import type { NestByteTransport, NestFolderEntry } from "@/app/lib/nest/nest-byte-transport";
 import type { DeliveryOrder } from "@/app/lib/delivery-queue";
 import { deliveryAsk } from "@/app/lib/core/delivery-core";
+import { cardsReady, queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
 
 /** The hidden folder on the own Nest that names the bytes of waiting files. */
 export const TRANSIT_FOLDER_ID = "aregoland-transit";
@@ -87,11 +88,12 @@ export async function reconcileTransit(t: TransitNest, pot: TransitPot, now: num
     const put: NestFolderEntry[] = [];
     for (const id of plan.up) {
       const o = byId.get(id);
-      const ord = o?.order as { mediaId?: unknown; hash?: unknown; fileMime?: unknown } | undefined;
-      if (!ord || typeof ord.mediaId !== "string" || typeof ord.hash !== "string") continue;
+      // 5200z: what an order puts up is the core's (`transitUpload`).
+      const ord = JSON.parse(queryCard<string>(CoreCard.Cloud, { nestPieces: { q: "transitUpload", order: o?.order } })) as { mediaId: string; hash: string; mime: string } | null;
+      if (!ord) continue;
       const blob = await pot.bytes(ord.mediaId).catch(() => null);
       if (!blob) continue;
-      const mime = typeof ord.fileMime === "string" ? ord.fileMime : "application/octet-stream";
+      const mime = ord.mime;
       const up = await t.folderUpload(ep.url, { hash: ord.hash, name: id, mime, blob }).catch(() => false);
       if (up) put.push({ path: id, hash: ord.hash, size: blob.size, mtime: now });
     }
@@ -106,7 +108,8 @@ export async function reconcileTransit(t: TransitNest, pot: TransitPot, now: num
 
 /** The bytes of a waiting file from the own Nest, by its content hash — checked there against it (`downloadFromNest`). */
 export async function fetchTransitBytes(t: TransitNest, hash: string): Promise<Blob | null> {
-  if (!/^[0-9a-f]{64}$/.test(hash)) return null;
+  if (!cardsReady()) await whenCards();
+  if (!queryCard<boolean>(CoreCard.Cloud, { nestPieces: { q: "contentHash", hash } })) return null;
   for (const ep of t.getEndpoints()) {
     const blob = await t.folderDownload(ep.url, hash).catch(() => null);
     if (blob) return blob;

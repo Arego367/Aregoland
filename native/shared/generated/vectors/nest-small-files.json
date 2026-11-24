@@ -1,0 +1,378 @@
+{
+  "about": "the small Nest files (5200z, card 10): the rest pieces' sizes, the carried rest body, the partial windows that count, the auto-capture's type and holder, the waiting files on the own Nest",
+  "capture": [
+    {
+      "name": "a Nest entered",
+      "offered": [
+        "photos a.png \"image/png\" 9 {\"auto\":true}",
+        "photos b \"image/jpeg\" 9 {\"auto\":true}",
+        "videos c \"video/mp4\" 9 {\"auto\":true}",
+        "videos d \"video/mp4\" 9 {\"auto\":true}"
+      ],
+      "skipped": 0
+    },
+    {
+      "name": "no Nest, no other device",
+      "offered": [],
+      "skipped": 1
+    },
+    {
+      "name": "no Nest, only this device known",
+      "offered": [],
+      "skipped": 1
+    },
+    {
+      "name": "no Nest, another own device",
+      "offered": [
+        "photos a.png \"image/png\" 9 {\"auto\":true}",
+        "photos b \"image/jpeg\" 9 {\"auto\":true}",
+        "videos c \"video/mp4\" 9 {\"auto\":true}",
+        "videos d \"video/mp4\" 9 {\"auto\":true}"
+      ],
+      "skipped": 0
+    }
+  ],
+  "carried": [
+    {
+      "name": "none",
+      "ret": "unchanged"
+    },
+    {
+      "name": "null",
+      "ret": null
+    },
+    {
+      "name": "a text",
+      "ret": null
+    },
+    {
+      "name": "empty",
+      "ret": null
+    },
+    {
+      "name": "right",
+      "ret": {
+        "hash": "400b475e0c2ddc66",
+        "length": 5000
+      }
+    },
+    {
+      "name": "key with white space",
+      "ret": {
+        "hash": "400b475e0c2ddc66",
+        "length": 5000
+      }
+    },
+    {
+      "name": "key without padding",
+      "ret": {
+        "hash": "400b475e0c2ddc66",
+        "length": 5000
+      }
+    },
+    {
+      "name": "key url-safe",
+      "ret": null
+    },
+    {
+      "name": "key a number",
+      "ret": null
+    },
+    {
+      "name": "key not base64",
+      "ret": null
+    },
+    {
+      "name": "key of 31 bytes",
+      "ret": null
+    },
+    {
+      "name": "key of 33 bytes",
+      "ret": null
+    },
+    {
+      "name": "another key",
+      "ret": null
+    },
+    {
+      "name": "size not whole",
+      "ret": null
+    },
+    {
+      "name": "size a text",
+      "ret": null
+    },
+    {
+      "name": "size too big",
+      "ret": null
+    },
+    {
+      "name": "size another",
+      "ret": null
+    },
+    {
+      "name": "size negative",
+      "ret": null
+    },
+    {
+      "name": "hash upper case",
+      "ret": null
+    },
+    {
+      "name": "hash short",
+      "ret": null
+    },
+    {
+      "name": "hash another",
+      "ret": null
+    },
+    {
+      "name": "hash a number",
+      "ret": null
+    }
+  ],
+  "fetches": [
+    {
+      "asked": [
+        "a abab",
+        "b abab"
+      ],
+      "hash": "abababababababababababababababababababababababababababababababab",
+      "ret": "b"
+    },
+    {
+      "asked": [],
+      "hash": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB",
+      "ret": null
+    },
+    {
+      "asked": [],
+      "hash": "bababababababababababababababababababababababababababababababab",
+      "ret": null
+    },
+    {
+      "asked": [],
+      "hash": "abababababababababababababababababababababababababababababababab0",
+      "ret": null
+    },
+    {
+      "asked": [],
+      "hash": "gbababababababababababababababababababababababababababababababab",
+      "ret": null
+    },
+    {
+      "asked": [],
+      "hash": "",
+      "ret": null
+    },
+    {
+      "asked": [],
+      "hash": " abababababababababababababababababababababababababababababababab",
+      "ret": null
+    },
+    {
+      "asked": [],
+      "hash": "abababababababababababababababababababababababababababababababab\n",
+      "ret": null
+    }
+  ],
+  "opens": [
+    {
+      "index": 0,
+      "last": true,
+      "len": 0,
+      "name": "empty",
+      "ret": null
+    },
+    {
+      "index": 0,
+      "last": true,
+      "len": 15,
+      "name": "15 bytes",
+      "ret": null
+    },
+    {
+      "index": 0,
+      "last": true,
+      "len": 16,
+      "name": "16 bytes",
+      "ret": null
+    },
+    {
+      "index": 0,
+      "last": false,
+      "len": 1048592,
+      "name": "a whole piece",
+      "ret": {
+        "hash": "1c59b86700273841",
+        "length": 1048576
+      }
+    },
+    {
+      "index": 0,
+      "last": true,
+      "len": 1048592,
+      "name": "a whole piece as the last",
+      "ret": null
+    },
+    {
+      "index": 0,
+      "last": false,
+      "len": 1048593,
+      "name": "one byte over",
+      "ret": null
+    },
+    {
+      "index": 2,
+      "last": true,
+      "len": 316,
+      "name": "a short last piece",
+      "ret": {
+        "hash": "a4d0aa44152179b0",
+        "length": 300
+      }
+    },
+    {
+      "index": 1,
+      "last": true,
+      "len": 316,
+      "name": "at another index",
+      "ret": null
+    },
+    {
+      "index": 2,
+      "last": true,
+      "len": 316,
+      "name": "a byte changed",
+      "ret": null
+    }
+  ],
+  "seals": [
+    {
+      "last": true,
+      "len": 0,
+      "ret": {
+        "hash": "4f9693405bf2d1f8",
+        "length": 16
+      }
+    },
+    {
+      "last": true,
+      "len": 1,
+      "ret": {
+        "hash": "094becf45a8e91a8",
+        "length": 17
+      }
+    },
+    {
+      "last": true,
+      "len": 1048575,
+      "ret": {
+        "hash": "9412bccd86cb5888",
+        "length": 1048591
+      }
+    },
+    {
+      "last": true,
+      "len": 1048576,
+      "ret": {
+        "hash": "74b34a15094f231f",
+        "length": 1048592
+      }
+    },
+    {
+      "last": true,
+      "len": 1048577,
+      "ret": "throws: format: a piece is 1 MiB, only the last may be shorter"
+    },
+    {
+      "last": false,
+      "len": 1048575,
+      "ret": "throws: format: a piece is 1 MiB, only the last may be shorter"
+    },
+    {
+      "last": false,
+      "len": 1048576,
+      "ret": {
+        "hash": "0e509701494beeaf",
+        "length": 1048592
+      }
+    },
+    {
+      "last": false,
+      "len": 1048577,
+      "ret": "throws: format: a piece is 1 MiB, only the last may be shorter"
+    },
+    {
+      "last": false,
+      "len": 0,
+      "ret": "throws: format: a piece is 1 MiB, only the last may be shorter"
+    }
+  ],
+  "transit": [
+    {
+      "calls": [
+        "upload o1 0101 image/jpeg 8",
+        "upload o2 0202 application/octet-stream 8",
+        "upload o3 0303 application/octet-stream 8",
+        "upload o8 0808 text/plain 8",
+        "change aregoland-transit {\"name\":\"aregoland-transit\",\"put\":[{\"path\":\"o1\",\"hash\":\"0101010101010101010101010101010101010101010101010101010101010101\",\"size\":8,\"mtime\":1700000000000},{\"path\":\"o2\",\"hash\":\"0202020202020202020202020202020202020202020202020202020202020202\",\"size\":8,\"mtime\":1700000000000},{\"path\":\"o3\",\"hash\":\"0303030303030303030303030303030303030303030303030303030303030303\",\"size\":8,\"mtime\":1700000000000}],\"remove\":[]}"
+      ],
+      "name": "every upload taken",
+      "ret": {
+        "put": 1,
+        "removed": 0
+      }
+    },
+    {
+      "calls": [
+        "upload o1 0101 image/jpeg 8",
+        "upload o2 0202 application/octet-stream 8",
+        "upload o3 0303 application/octet-stream 8",
+        "upload o8 0808 text/plain 8"
+      ],
+      "name": "the uploads fail",
+      "ret": {
+        "put": 0,
+        "removed": 0
+      }
+    }
+  ],
+  "windows": {
+    "afterHeld": [
+      "h-windows:0",
+      "h-windows:2",
+      "h-windows:3",
+      "h-windows:5",
+      "h-windows:6",
+      "other:0"
+    ],
+    "afterOpen": [
+      "h-windows:0",
+      "h-windows:2",
+      "h-windows:3",
+      "other:0"
+    ],
+    "held": [
+      0,
+      2,
+      3,
+      5,
+      6
+    ],
+    "opened": [
+      [
+        0,
+        "w0"
+      ],
+      [
+        2,
+        "w2"
+      ],
+      [
+        3,
+        "w3"
+      ]
+    ]
+  }
+}

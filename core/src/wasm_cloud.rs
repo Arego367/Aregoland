@@ -318,6 +318,18 @@ pub fn nest_rest_piece_at(plain_len: f64, index: u32) -> Result<String, JsError>
     })
 }
 
+/// Does a plain piece of `plain_len` bytes fit its place (only the last may be shorter)?
+#[wasm_bindgen]
+pub fn nest_rest_piece_fits(plain_len: f64, last: bool) -> bool {
+    whole(plain_len).is_ok_and(|n| nest_rest::piece_fits(n, last))
+}
+
+/// Can `sealed_len` sealed bytes be one piece?
+#[wasm_bindgen]
+pub fn nest_rest_sealed_piece_fits(sealed_len: f64) -> bool {
+    whole(sealed_len).is_ok_and(nest_rest::sealed_piece_fits)
+}
+
 /// The pieces covering a plain range: `[first, last]`, or null.
 #[wasm_bindgen]
 pub fn nest_rest_pieces_for_range(plain_len: f64, offset: f64, len: f64) -> Result<String, JsError> {

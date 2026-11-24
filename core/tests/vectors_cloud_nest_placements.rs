@@ -138,10 +138,11 @@ fn every_placement_step_as_the_web_did_it() {
                 r
             }
             "prune" => {
+                // A read that throws asks nothing; since 5200z the core weighs the answer itself.
                 let snap = &s["snapshot"];
-                if snap.is_object() && snap["self"] == "listed" {
+                if snap.is_object() {
                     let allowed: Vec<Value> = snap["devices"].as_array().unwrap().iter().map(|d| d["deviceId"].clone()).collect();
-                    if act(json!({ "op": "prune", "self": me, "allowed": allowed })) == json!(true) {
+                    if act(json!({ "op": "prune", "self": me, "answer": snap["self"], "allowed": allowed })) == json!(true) {
                         events += 1;
                     }
                 }

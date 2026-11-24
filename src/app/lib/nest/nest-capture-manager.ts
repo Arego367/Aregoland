@@ -62,7 +62,7 @@ import { logDiag } from "@/app/lib/diagnostics";
 // und wartet darum im Mobilfunk aufs WLAN, solange der Schalter aus ist.
 import { shouldDeferAutoUpload, subscribeAutoUploadPolicy } from "@/app/lib/auto-upload-policy";
 import { parkWaiting, takeWaiting } from "@/app/lib/media-capture-state";
-import { cardsReady, whenCards } from "@/app/lib/core/app-core";
+import { cardsReady, queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
 
 const OBSERVER_OWNER = "nest-capture";
 // 939 — Aufnahmen, die aufs WLAN warten, liegen auf der Platte (die neuesten
@@ -128,7 +128,8 @@ async function processQueue(): Promise<void> {
         continue;
       }
       try {
-        const mime = item.mimeType || (item.family === "video" ? "video/mp4" : "image/jpeg");
+        // 5200z: the type is the core's (`captureMime`).
+        const mime = JSON.parse(queryCard<string>(CoreCard.Cloud, { nestPieces: { q: "captureMime", mime: item.mimeType, family: item.family } })) as string;
         // Stückweise über die Brücke gelesen (2916c) — ein langes Video kommt
         // nie als EIN Base64 in den Speicher.
         const blob = await readMediaItemBlob(item.uri, mime);
@@ -157,8 +158,7 @@ async function processQueue(): Promise<void> {
 
 /** 2949an: is there anyone besides this device the capture could reach? */
 function hasHolderElsewhere(deviceId: string): boolean {
-  if (getNestByteTransport().getEndpoints().length > 0) return true;
-  return loadOwnLinkedDeviceIds().some((id) => id && id !== deviceId);
+  return queryCard<boolean>(CoreCard.Cloud, { nestPieces: { q: "holderElsewhere", endpoints: getNestByteTransport().getEndpoints().length, linked: loadOwnLinkedDeviceIds(), self: deviceId } });
 }
 
 function enqueue(items: PhotoBackupItem[]): void {
