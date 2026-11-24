@@ -1,0 +1,667 @@
+{
+  "note": "Card 6 member continue flow (5202d): the rules of space-member-continue.ts beside the core's statement — the own soft block, the one-copy guards and the sender check, the server's same-person question and its answer, the founder's own continuation and the seat move with the server's answers mapped and the records signed anew, the seat moves before a device leaves. Each step: its answer, the server calls (path, ids, whether the old side signed; the verify body's keys), the prefixes of the strings signed, the members the house went to, the houses after. Device ids as @<letter> (M member, P its profile, F founder, Q his profile, F2 his other device, O a member, X a stranger).",
+  "scenarios": [
+    {
+      "name": "an own soft block stops the continuation",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "member",
+          "ret": "{\"ret\":null,\"calls\":[],\"signed\":[],\"sentTo\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "blocks": "[]",
+          "events": [
+            "aregoland-space-continue-changed"
+          ],
+          "now": 1792584060000,
+          "op": "start",
+          "ret": "{\"ret\":\"waiting\",\"calls\":[[\"/soft-blocks\"]],\"signed\":[\"soft-blocks-list\",\"space-member-continue\",\"space-member-continue\"],\"sentTo\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "blocks": "[{\"scope_target\":\"space-5202d\",\"status\":\"active\",\"expires_at\":\"2099-01-01T00:00:00Z\"}]",
+          "events": [],
+          "now": 1792584120000,
+          "op": "start",
+          "ret": "{\"ret\":\"blocked\",\"calls\":[[\"/soft-blocks\"]],\"signed\":[\"soft-blocks-list\"],\"sentTo\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "blocks": "[{\"scope_target\":\"space-5202d\",\"status\":\"lifted\",\"expires_at\":\"2099-01-01T00:00:00Z\"}]",
+          "events": [
+            "aregoland-space-continue-changed"
+          ],
+          "now": 1792584180000,
+          "op": "start",
+          "ret": "{\"ret\":\"waiting\",\"calls\":[[\"/soft-blocks\"]],\"signed\":[\"soft-blocks-list\",\"space-member-continue\",\"space-member-continue\"],\"sentTo\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "blocks": "[{\"scope_target\":\"space-5202d\",\"status\":\"active\",\"expires_at\":\"2026-10-21T12:00:00.000Z\"}]",
+          "events": [
+            "aregoland-space-continue-changed"
+          ],
+          "now": 1792584240000,
+          "op": "start",
+          "ret": "{\"ret\":\"waiting\",\"calls\":[[\"/soft-blocks\"]],\"signed\":[\"soft-blocks-list\",\"space-member-continue\",\"space-member-continue\"],\"sentTo\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "blocks": "[{\"scope_target\":\"space-5202d\",\"status\":\"active\",\"expires_at\":\"2026-10-21T12:00:00.001Z\"}]",
+          "events": [
+            "aregoland-space-continue-changed"
+          ],
+          "now": 1792584300000,
+          "op": "start",
+          "ret": "{\"ret\":\"waiting\",\"calls\":[[\"/soft-blocks\"]],\"signed\":[\"soft-blocks-list\",\"space-member-continue\",\"space-member-continue\"],\"sentTo\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "blocks": "[{\"scope_target\":\"space-5202d-other\",\"status\":\"active\",\"expires_at\":\"2099-01-01T00:00:00Z\"}]",
+          "events": [
+            "aregoland-space-continue-changed"
+          ],
+          "now": 1792584360000,
+          "op": "start",
+          "ret": "{\"ret\":\"waiting\",\"calls\":[[\"/soft-blocks\"]],\"signed\":[\"soft-blocks-list\",\"space-member-continue\",\"space-member-continue\"],\"sentTo\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "blocks": "[{\"scope_target\":\"space-5202d-other\",\"status\":\"active\",\"expires_at\":\"2099-01-01T00:00:00Z\"},{\"scope_target\":\"space-5202d\",\"status\":\"active\",\"expires_at\":\"2099-01-01T00:00:00Z\"}]",
+          "events": [],
+          "now": 1792584420000,
+          "op": "start",
+          "ret": "{\"ret\":\"blocked\",\"calls\":[[\"/soft-blocks\"]],\"signed\":[\"soft-blocks-list\"],\"sentTo\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "blocks": "[{\"scope_target\":\"space-5202d\",\"status\":\"active\",\"expires_at\":4102444800000}]",
+          "events": [
+            "aregoland-space-continue-changed"
+          ],
+          "now": 1792584480000,
+          "op": "start",
+          "ret": "{\"ret\":\"waiting\",\"calls\":[[\"/soft-blocks\"]],\"signed\":[\"soft-blocks-list\",\"space-member-continue\",\"space-member-continue\"],\"sentTo\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "blocks": "[{\"scope_target\":\"space-5202d\",\"status\":\"active\"}]",
+          "events": [
+            "aregoland-space-continue-changed"
+          ],
+          "now": 1792584540000,
+          "op": "start",
+          "ret": "{\"ret\":\"waiting\",\"calls\":[[\"/soft-blocks\"]],\"signed\":[\"soft-blocks-list\",\"space-member-continue\",\"space-member-continue\"],\"sentTo\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "blocks": "\"down\"",
+          "events": [
+            "aregoland-space-continue-changed"
+          ],
+          "now": 1792584600000,
+          "op": "start",
+          "ret": "{\"ret\":\"waiting\",\"calls\":[[\"/soft-blocks\"]],\"signed\":[\"soft-blocks-list\",\"space-member-continue\",\"space-member-continue\"],\"sentTo\":[]}"
+        }
+      ]
+    },
+    {
+      "name": "one copy at a time, and only from the old id",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-account-devices-updated",
+            "aregoland-account-devices-updated",
+            "aregoland-identities-changed"
+          ],
+          "now": 1792584000000,
+          "op": "founder",
+          "ret": "{\"ret\":null,\"calls\":[],\"signed\":[\"aregoland-account-key-cert:v1:{\\\"kty\\\":\\\"EC\\\",\\\"crv\\\":\\\"P-256\\\",\\\"x\\\":\\\"vQ3jkxbWbyrh_HqaBpXwmIeYuH_UV5CV3NnzXdOfjmc\\\",\\\"y\\\":\\\"j93vnthfa8gUL4x5J107QgC5IFkDZJX1OD91R4hSfeY\\\"}\"],\"sentTo\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland:spaces-changed"
+          ],
+          "now": 1792584060000,
+          "op": "apply",
+          "ret": "{\"ret\":\"applied\",\"calls\":[[\"/soft-blocks\"],[\"/space-member-continue/verify\",[\"caller_id\",\"timestamp\",\"signature\",\"public_key_jwk\",\"statement\"],[\"kind\",\"v\",\"space_id\",\"at\",\"old\",\"next\",\"next_name\",\"next_al_id\"]],[\"/space-channel-acl\"]],\"signed\":[\"soft-blocks-list\",\"space-member-continue-verify\",\"space-role-grant\",\"space-channel-acl\"],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@P\",\"admin\",true],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[\"@M\"],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "sender": "\"M\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584120000,
+          "op": "apply",
+          "ret": "{\"ret\":\"ignored\",\"calls\":[],\"signed\":[],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "sender": "\"X\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584180000,
+          "op": "apply",
+          "ret": "{\"ret\":\"ignored\",\"calls\":[],\"signed\":[],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "sender": "\"\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "noOld": "true",
+          "now": 1792584240000,
+          "op": "apply",
+          "ret": "{\"ret\":\"ignored\",\"calls\":[],\"signed\":[],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "sender": "\"M\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland:spaces-changed"
+          ],
+          "now": 1792584300000,
+          "op": "applyTwice",
+          "ret": "{\"ret\":[\"applied\",\"ignored\"],\"calls\":[[\"/soft-blocks\"],[\"/space-member-continue/verify\",[\"caller_id\",\"timestamp\",\"signature\",\"public_key_jwk\",\"statement\"],[\"kind\",\"v\",\"space_id\",\"at\",\"old\",\"next\",\"next_name\",\"next_al_id\"]],[\"/space-channel-acl\"]],\"signed\":[\"soft-blocks-list\",\"space-member-continue-verify\",\"space-role-grant\",\"space-channel-acl\"],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@P\",\"admin\",true],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[\"@M\"],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "sender": "\"M\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584360000,
+          "op": "member",
+          "ret": "{\"ret\":null,\"calls\":[],\"signed\":[],\"sentTo\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-space-continue-changed"
+          ],
+          "now": 1792584420000,
+          "op": "answeredTwice",
+          "ret": "{\"ret\":{\"both\":[true,false],\"pending\":[\"blocked\"]},\"calls\":[],\"signed\":[],\"sentTo\":[]}"
+        }
+      ]
+    },
+    {
+      "name": "what the founder asks the server, and how its answer reads",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "founder",
+          "ret": "{\"ret\":null,\"calls\":[],\"signed\":[],\"sentTo\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland:spaces-changed"
+          ],
+          "now": 1792584060000,
+          "op": "apply",
+          "ret": "{\"ret\":\"applied\",\"calls\":[[\"/soft-blocks\"],[\"/space-member-continue/verify\",[\"caller_id\",\"timestamp\",\"signature\",\"public_key_jwk\",\"statement\"],[\"kind\",\"v\",\"space_id\",\"at\",\"old\",\"next\",\"next_name\",\"next_al_id\"]],[\"/space-channel-acl\"]],\"signed\":[\"soft-blocks-list\",\"space-member-continue-verify\",\"space-role-grant\",\"space-channel-acl\"],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@P\",\"admin\",true],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[\"@M\"],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "sender": "\"M\"",
+          "verify": "{\"status\":200,\"json\":{\"ok\":true}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584120000,
+          "op": "apply",
+          "ret": "{\"ret\":\"retry-later\",\"calls\":[[\"/soft-blocks\"],[\"/space-member-continue/verify\",[\"caller_id\",\"timestamp\",\"signature\",\"public_key_jwk\",\"statement\"],[\"kind\",\"v\",\"space_id\",\"at\",\"old\",\"next\",\"next_name\",\"next_al_id\"]]],\"signed\":[\"soft-blocks-list\",\"space-member-continue-verify\"],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "sender": "\"M\"",
+          "verify": "{\"status\":200,\"json\":{\"ok\":\"yes\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584180000,
+          "op": "apply",
+          "ret": "{\"ret\":\"retry-later\",\"calls\":[[\"/soft-blocks\"],[\"/space-member-continue/verify\",[\"caller_id\",\"timestamp\",\"signature\",\"public_key_jwk\",\"statement\"],[\"kind\",\"v\",\"space_id\",\"at\",\"old\",\"next\",\"next_name\",\"next_al_id\"]]],\"signed\":[\"soft-blocks-list\",\"space-member-continue-verify\"],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "sender": "\"M\"",
+          "verify": "{\"status\":200,\"json\":{}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584240000,
+          "op": "apply",
+          "ret": "{\"ret\":\"retry-later\",\"calls\":[[\"/soft-blocks\"],[\"/space-member-continue/verify\",[\"caller_id\",\"timestamp\",\"signature\",\"public_key_jwk\",\"statement\"],[\"kind\",\"v\",\"space_id\",\"at\",\"old\",\"next\",\"next_name\",\"next_al_id\"]]],\"signed\":[\"soft-blocks-list\",\"space-member-continue-verify\"],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "sender": "\"M\"",
+          "verify": "{\"status\":403,\"json\":{\"ok\":true}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584300000,
+          "op": "apply",
+          "ret": "{\"ret\":\"refused\",\"calls\":[[\"/soft-blocks\"],[\"/space-member-continue/verify\",[\"caller_id\",\"timestamp\",\"signature\",\"public_key_jwk\",\"statement\"],[\"kind\",\"v\",\"space_id\",\"at\",\"old\",\"next\",\"next_name\",\"next_al_id\"]]],\"signed\":[\"soft-blocks-list\",\"space-member-continue-verify\"],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "sender": "\"M\"",
+          "verify": "{\"status\":403,\"json\":{\"error\":\"not_same_person\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584360000,
+          "op": "apply",
+          "ret": "{\"ret\":\"refused\",\"calls\":[[\"/soft-blocks\"],[\"/space-member-continue/verify\",[\"caller_id\",\"timestamp\",\"signature\",\"public_key_jwk\",\"statement\"],[\"kind\",\"v\",\"space_id\",\"at\",\"old\",\"next\",\"next_name\",\"next_al_id\"]]],\"signed\":[\"soft-blocks-list\",\"space-member-continue-verify\"],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "sender": "\"M\"",
+          "verify": "{\"status\":403,\"json\":{\"error\":\"not_allowed\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584420000,
+          "op": "apply",
+          "ret": "{\"ret\":\"refused\",\"calls\":[[\"/soft-blocks\"],[\"/space-member-continue/verify\",[\"caller_id\",\"timestamp\",\"signature\",\"public_key_jwk\",\"statement\"],[\"kind\",\"v\",\"space_id\",\"at\",\"old\",\"next\",\"next_name\",\"next_al_id\"]]],\"signed\":[\"soft-blocks-list\",\"space-member-continue-verify\"],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "sender": "\"M\"",
+          "verify": "{\"status\":400,\"json\":{\"error\":\"invalid_statement\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584480000,
+          "op": "apply",
+          "ret": "{\"ret\":\"refused\",\"calls\":[[\"/soft-blocks\"],[\"/space-member-continue/verify\",[\"caller_id\",\"timestamp\",\"signature\",\"public_key_jwk\",\"statement\"],[\"kind\",\"v\",\"space_id\",\"at\",\"old\",\"next\",\"next_name\",\"next_al_id\"]]],\"signed\":[\"soft-blocks-list\",\"space-member-continue-verify\"],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "sender": "\"M\"",
+          "verify": "{\"status\":400,\"json\":{\"error\":\"statement_expired\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584540000,
+          "op": "apply",
+          "ret": "{\"ret\":\"retry-later\",\"calls\":[[\"/soft-blocks\"],[\"/space-member-continue/verify\",[\"caller_id\",\"timestamp\",\"signature\",\"public_key_jwk\",\"statement\"],[\"kind\",\"v\",\"space_id\",\"at\",\"old\",\"next\",\"next_name\",\"next_al_id\"]]],\"signed\":[\"soft-blocks-list\",\"space-member-continue-verify\"],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "sender": "\"M\"",
+          "verify": "{\"status\":400,\"json\":{\"error\":\"NOT_ALLOWED\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584600000,
+          "op": "apply",
+          "ret": "{\"ret\":\"retry-later\",\"calls\":[[\"/soft-blocks\"],[\"/space-member-continue/verify\",[\"caller_id\",\"timestamp\",\"signature\",\"public_key_jwk\",\"statement\"],[\"kind\",\"v\",\"space_id\",\"at\",\"old\",\"next\",\"next_name\",\"next_al_id\"]]],\"signed\":[\"soft-blocks-list\",\"space-member-continue-verify\"],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "sender": "\"M\"",
+          "verify": "{\"status\":400,\"json\":{\"error\":7}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584660000,
+          "op": "apply",
+          "ret": "{\"ret\":\"retry-later\",\"calls\":[[\"/soft-blocks\"],[\"/space-member-continue/verify\",[\"caller_id\",\"timestamp\",\"signature\",\"public_key_jwk\",\"statement\"],[\"kind\",\"v\",\"space_id\",\"at\",\"old\",\"next\",\"next_name\",\"next_al_id\"]]],\"signed\":[\"soft-blocks-list\",\"space-member-continue-verify\"],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "sender": "\"M\"",
+          "verify": "{\"status\":503,\"json\":null}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584720000,
+          "op": "apply",
+          "ret": "{\"ret\":\"retry-later\",\"calls\":[[\"/soft-blocks\"],[\"/space-member-continue/verify\",[\"caller_id\",\"timestamp\",\"signature\",\"public_key_jwk\",\"statement\"],[\"kind\",\"v\",\"space_id\",\"at\",\"old\",\"next\",\"next_name\",\"next_al_id\"]]],\"signed\":[\"soft-blocks-list\",\"space-member-continue-verify\"],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "sender": "\"M\"",
+          "verify": "\"broken-json\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584780000,
+          "op": "apply",
+          "ret": "{\"ret\":\"retry-later\",\"calls\":[[\"/soft-blocks\"],[\"/space-member-continue/verify\",[\"caller_id\",\"timestamp\",\"signature\",\"public_key_jwk\",\"statement\"],[\"kind\",\"v\",\"space_id\",\"at\",\"old\",\"next\",\"next_name\",\"next_al_id\"]]],\"signed\":[\"soft-blocks-list\",\"space-member-continue-verify\"],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "sender": "\"M\"",
+          "verify": "\"offline\""
+        }
+      ]
+    },
+    {
+      "name": "the founder continues under another of his identities",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "founder",
+          "ret": "{\"ret\":null,\"calls\":[],\"signed\":[],\"sentTo\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584060000,
+          "op": "founderContinue",
+          "ret": "{\"ret\":{\"ret\":\"not-possible\",\"binding\":null},\"calls\":[],\"signed\":[],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "to": "\"profile-none\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-identity-account-changed"
+          ],
+          "now": 1792584120000,
+          "op": "founderContinue",
+          "ret": "{\"ret\":{\"ret\":\"unreachable\",\"binding\":null},\"calls\":[[\"/space-founder-continue\",\"@F\",\"@Q\",true]],\"signed\":[\"aregoland-account-key-cert:v1:{\\\"kty\\\":\\\"EC\\\",\\\"crv\\\":\\\"P-256\\\",\\\"x\\\":\\\"xMhh6-vo9we6pBQizCnCrxpv1BAI70oSZiY-tL6dOsI\\\",\\\"y\\\":\\\"kDgrTT5Pg61r7izqbcVBhijJhgamNPzRjhLumXC_dx0\\\"}\",\"space-founder-transfer\",\"space-founder-continue\",\"space-founder-continue\"],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "server": "[\"offline\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584180000,
+          "op": "founderContinue",
+          "ret": "{\"ret\":{\"ret\":\"refused\",\"binding\":null},\"calls\":[[\"/space-founder-continue\",\"@F\",\"@Q\",true]],\"signed\":[\"space-founder-transfer\",\"space-founder-continue\",\"space-founder-continue\"],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "server": "[{\"status\":403,\"json\":{\"error\":\"not_anchor\"}}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584240000,
+          "op": "founderContinue",
+          "ret": "{\"ret\":{\"ret\":\"refused\",\"binding\":null},\"calls\":[[\"/space-founder-continue\",\"@F\",\"@Q\",true]],\"signed\":[\"space-founder-transfer\",\"space-founder-continue\",\"space-founder-continue\"],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "server": "[{\"status\":500,\"json\":{}}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-space-anchor-failed"
+          ],
+          "now": 1792584300000,
+          "op": "founderContinue",
+          "ret": "{\"ret\":{\"ret\":\"unreachable\",\"binding\":null},\"calls\":[[\"/space-founder-continue\",\"@F\",\"@Q\",true],[\"/spaces/space-5202d/subscription\"],[\"/space-founder-continue\",\"@F\",\"@Q\",true]],\"signed\":[\"space-founder-transfer\",\"space-founder-continue\",\"space-founder-continue\",\"space-sub-init\",\"space-founder-continue\",\"space-founder-continue\"],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "server": "[{\"status\":404,\"json\":{\"error\":\"unknown_space\"}},\"offline\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-space-anchor-failed"
+          ],
+          "now": 1792584360000,
+          "op": "founderContinue",
+          "ret": "{\"ret\":{\"ret\":\"refused\",\"binding\":null},\"calls\":[[\"/space-founder-continue\",\"@F\",\"@Q\",true],[\"/spaces/space-5202d/subscription\"],[\"/space-founder-continue\",\"@F\",\"@Q\",true]],\"signed\":[\"space-founder-transfer\",\"space-founder-continue\",\"space-founder-continue\",\"space-sub-init\",\"space-founder-continue\",\"space-founder-continue\"],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "server": "[{\"status\":404,\"json\":{\"error\":\"unknown_space\"}},{\"status\":404,\"json\":{\"error\":\"unknown_space\"}}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "handOver": "false",
+          "now": 1792584420000,
+          "op": "founderContinue",
+          "ret": "{\"ret\":{\"ret\":\"refused\",\"binding\":null},\"calls\":[[\"/space-founder-continue\",\"@F\",\"@Q\",true],[\"/space-founder-continue\",\"@Q\",\"@F\",true]],\"signed\":[\"space-founder-transfer\",\"space-founder-continue\",\"space-founder-continue\",\"space-founder-continue\",\"space-founder-continue\"],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "server": "[{\"status\":200,\"json\":{\"ok\":true,\"approval\":{\"v\":1}}},{\"status\":200,\"json\":{\"ok\":true,\"approval\":{\"v\":1}}}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584480000,
+          "op": "founderContinue",
+          "ret": "{\"ret\":{\"ret\":\"refused\",\"binding\":null},\"calls\":[[\"/space-founder-continue\",\"@F\",\"@Q\",true]],\"signed\":[\"space-founder-transfer\",\"space-founder-continue\",\"space-founder-continue\"],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "server": "[{\"status\":200,\"json\":{\"ok\":true}}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-identities-changed",
+            "aregoland:spaces-changed",
+            "aregoland:spaces-changed"
+          ],
+          "handOver": "true",
+          "now": 1792584540000,
+          "op": "founderContinue",
+          "ret": "{\"ret\":{\"ret\":\"done\",\"binding\":\"profile-Q\"},\"calls\":[[\"/space-founder-continue\",\"@F\",\"@Q\",true],[\"/space-channel-acl\"]],\"signed\":[\"space-founder-transfer\",\"space-founder-continue\",\"space-founder-continue\",\"space-role-grant\",\"space-role-grant\",\"space-role-grant\",\"space-role-matrix\",\"space-al-id\",\"space-fsk\",\"space-channel-acl\"],\"sentTo\":[\"@M\",\"@M\",\"@O\",\"@O\",\"\"],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@Q\",\"members\":[[\"@Q\",\"founder\",false],[\"@M\",\"admin\",true],[\"@O\",\"member\",true],[\"\",\"member\",true]],\"removed\":[\"@F\"],\"handOver\":true,\"alIdGrant\":true,\"fskGrant\":true,\"roleMatrix\":true}]}",
+          "server": "[{\"status\":200,\"json\":{\"ok\":true,\"approval\":{\"v\":1}}}]"
+        }
+      ]
+    },
+    {
+      "name": "the founder seat moves to this device",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-account-devices-updated",
+            "aregoland-account-devices-updated"
+          ],
+          "now": 1792584000000,
+          "op": "seatDevice",
+          "ret": "{\"ret\":null,\"calls\":[],\"signed\":[\"aregoland-account-key-cert:v1:{\\\"kty\\\":\\\"EC\\\",\\\"crv\\\":\\\"P-256\\\",\\\"x\\\":\\\"vQ3jkxbWbyrh_HqaBpXwmIeYuH_UV5CV3NnzXdOfjmc\\\",\\\"y\\\":\\\"j93vnthfa8gUL4x5J107QgC5IFkDZJX1OD91R4hSfeY\\\"}\"],\"sentTo\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584060000,
+          "op": "seatHere",
+          "ret": "{\"ret\":\"unreachable\",\"calls\":[[\"/space-founder-continue\",\"@F\",\"@F2\",false]],\"signed\":[\"space-founder-continue\"],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false},{\"id\":\"space-5202d-other\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false},{\"id\":\"space-5202d-dead\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false},{\"id\":\"space-5202d-foreign\",\"founderId\":\"@X\",\"members\":[[\"@X\",\"founder\",false],[\"@F\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "server": "[\"offline\"]",
+          "space": "\"space-5202d\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584120000,
+          "op": "seatHere",
+          "ret": "{\"ret\":\"refused\",\"calls\":[[\"/space-founder-continue\",\"@F\",\"@F2\",false]],\"signed\":[\"space-founder-continue\"],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false},{\"id\":\"space-5202d-other\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false},{\"id\":\"space-5202d-dead\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false},{\"id\":\"space-5202d-foreign\",\"founderId\":\"@X\",\"members\":[[\"@X\",\"founder\",false],[\"@F\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "server": "[{\"status\":403,\"json\":{\"error\":\"not_founder_account\"}}]",
+          "space": "\"space-5202d\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584180000,
+          "op": "seatHere",
+          "ret": "{\"ret\":\"refused\",\"calls\":[[\"/space-founder-continue\",\"@F\",\"@F2\",false]],\"signed\":[\"space-founder-continue\"],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false},{\"id\":\"space-5202d-other\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false},{\"id\":\"space-5202d-dead\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false},{\"id\":\"space-5202d-foreign\",\"founderId\":\"@X\",\"members\":[[\"@X\",\"founder\",false],[\"@F\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "server": "[{\"status\":404,\"json\":{\"error\":\"unknown_space\"}}]",
+          "space": "\"space-5202d\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "handOver": "false",
+          "now": 1792584240000,
+          "op": "seatHere",
+          "ret": "{\"ret\":\"refused\",\"calls\":[[\"/space-founder-continue\",\"@F\",\"@F2\",false]],\"signed\":[\"space-founder-continue\"],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false},{\"id\":\"space-5202d-other\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false},{\"id\":\"space-5202d-dead\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false},{\"id\":\"space-5202d-foreign\",\"founderId\":\"@X\",\"members\":[[\"@X\",\"founder\",false],[\"@F\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "server": "[{\"status\":200,\"json\":{\"ok\":true,\"approval\":{\"v\":1}}}]",
+          "space": "\"space-5202d\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584300000,
+          "op": "seatsFrom",
+          "ret": "{\"ret\":{\"ok\":false,\"failed\":[\"Sonnenweg\",\"space-5202d-other\"],\"unreachable\":[\"Sonnenweg\"]},\"calls\":[[\"/space-founder-continue\",\"@F\",\"@F2\",false],[\"/space-founder-continue\",\"@F\",\"@F2\",false]],\"signed\":[\"space-founder-continue\",\"space-founder-continue\"],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false},{\"id\":\"space-5202d-other\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false},{\"id\":\"space-5202d-dead\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false},{\"id\":\"space-5202d-foreign\",\"founderId\":\"@X\",\"members\":[[\"@X\",\"founder\",false],[\"@F\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "server": "{\"space-5202d\":[\"offline\"],\"space-5202d-other\":[{\"status\":403,\"json\":{\"error\":\"nope\"}}]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584360000,
+          "op": "seatsFrom",
+          "ret": "{\"ret\":{\"ok\":false,\"failed\":[\"Sonnenweg\",\"space-5202d-other\"],\"unreachable\":[\"Sonnenweg\",\"space-5202d-other\"]},\"calls\":[[\"/space-founder-continue\",\"@F\",\"@F2\",false],[\"/space-founder-continue\",\"@F\",\"@F2\",false]],\"signed\":[\"space-founder-continue\",\"space-founder-continue\"],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false},{\"id\":\"space-5202d-other\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false},{\"id\":\"space-5202d-dead\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false},{\"id\":\"space-5202d-foreign\",\"founderId\":\"@X\",\"members\":[[\"@X\",\"founder\",false],[\"@F\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "server": "{\"space-5202d\":[\"offline\"],\"space-5202d-other\":[\"offline\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland:spaces-changed",
+            "aregoland:spaces-changed",
+            "aregoland:spaces-changed",
+            "aregoland:spaces-changed"
+          ],
+          "handOver": "true",
+          "now": 1792584420000,
+          "op": "seatsFrom",
+          "ret": "{\"ret\":{\"ok\":true,\"failed\":[],\"unreachable\":[]},\"calls\":[[\"/space-founder-continue\",\"@F\",\"@F2\",false],[\"/space-channel-acl\"],[\"/space-founder-continue\",\"@F\",\"@F2\",false],[\"/space-channel-acl\"]],\"signed\":[\"space-founder-continue\",\"space-role-grant\",\"space-role-matrix\",\"space-fsk\",\"space-channel-acl\",\"space-founder-continue\",\"space-role-grant\",\"space-role-matrix\",\"space-fsk\",\"space-channel-acl\"],\"sentTo\":[\"@M\",\"@M\",\"@M\",\"@M\"],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F2\",\"members\":[[\"@F2\",\"founder\",false],[\"@M\",\"admin\",true]],\"removed\":[\"@F\"],\"handOver\":true,\"alIdGrant\":false,\"fskGrant\":true,\"roleMatrix\":true},{\"id\":\"space-5202d-other\",\"founderId\":\"@F2\",\"members\":[[\"@F2\",\"founder\",false],[\"@M\",\"admin\",true]],\"removed\":[\"@F\"],\"handOver\":true,\"alIdGrant\":false,\"fskGrant\":true,\"roleMatrix\":true},{\"id\":\"space-5202d-dead\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false},{\"id\":\"space-5202d-foreign\",\"founderId\":\"@X\",\"members\":[[\"@X\",\"founder\",false],[\"@F\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "server": "{\"space-5202d\":[{\"status\":200,\"json\":{\"ok\":true,\"approval\":{\"v\":1}}}],\"space-5202d-other\":[{\"status\":200,\"json\":{\"ok\":true,\"approval\":{\"v\":1}}}]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584480000,
+          "op": "seatHere",
+          "ret": "{\"ret\":\"not-possible\",\"calls\":[],\"signed\":[],\"sentTo\":[],\"houses\":[{\"id\":\"space-5202d\",\"founderId\":\"@F2\",\"members\":[[\"@F2\",\"founder\",false],[\"@M\",\"admin\",true]],\"removed\":[\"@F\"],\"handOver\":true,\"alIdGrant\":false,\"fskGrant\":true,\"roleMatrix\":true},{\"id\":\"space-5202d-other\",\"founderId\":\"@F2\",\"members\":[[\"@F2\",\"founder\",false],[\"@M\",\"admin\",true]],\"removed\":[\"@F\"],\"handOver\":true,\"alIdGrant\":false,\"fskGrant\":true,\"roleMatrix\":true},{\"id\":\"space-5202d-dead\",\"founderId\":\"@F\",\"members\":[[\"@F\",\"founder\",false],[\"@M\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false},{\"id\":\"space-5202d-foreign\",\"founderId\":\"@X\",\"members\":[[\"@X\",\"founder\",false],[\"@F\",\"admin\",false],[\"@O\",\"member\",false],[\"\",\"member\",false]],\"removed\":[],\"handOver\":false,\"alIdGrant\":false,\"fskGrant\":false,\"roleMatrix\":false}]}",
+          "server": "[]",
+          "space": "\"space-5202d\""
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "src/app/lib/space-member-continue.ts"
+  ]
+}

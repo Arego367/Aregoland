@@ -88,7 +88,7 @@ fn canonical(space: Option<&Jv>, old: Option<&Jv>, new: Option<&Jv>, at: Option<
 }
 
 /// `!!p && typeof p === 'object' && p.kind === kind`.
-fn is_kind(p: Option<&Jv>, kind: &str) -> bool {
+pub(super) fn is_kind(p: Option<&Jv>, kind: &str) -> bool {
     matches!(p, Some(Jv::Obj(_)) | Some(Jv::Arr(_))) && p.and_then(|v| v.get("kind")).is_some_and(|k| k.is_str(kind))
 }
 
@@ -446,7 +446,7 @@ fn to_send(r: &mut Run, space: Option<&Jv>, me: Option<&Jv>) -> S<Jv> {
 
 // ── the founder's apply and the member's answer (4010z) ─────────────────────
 
-fn mark_of(msg: Option<&Jv>) -> S<U16> {
+pub(super) fn mark_of(msg: Option<&Jv>) -> S<U16> {
     let mut k = tpl(dot(msg, "space_id")?.as_ref());
     for part in [dot(dot(msg, "old")?.as_ref(), "device_id")?, dot(dot(msg, "next")?.as_ref(), "device_id")?, dot(msg, "at")?] {
         k.push(u16::from(b'|'));
@@ -786,7 +786,7 @@ fn removal(outcome: Option<&Jv>, anyway: bool) -> S<&'static str> {
 }
 
 /// `resignTargets(space, meId)`.
-fn resign_targets(space: Option<&Jv>, me: Option<&Jv>) -> S<Jv> {
+pub(super) fn resign_targets(space: Option<&Jv>, me: Option<&Jv>) -> S<Jv> {
     let mut out = Vec::new();
     for m in mapped(&dot(space, "members")?.unwrap_or(Jv::Null))? {
         let id = dot(Some(&m), "deviceId")?;

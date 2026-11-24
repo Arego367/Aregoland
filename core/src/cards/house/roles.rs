@@ -188,6 +188,8 @@ pub(super) fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<V
             super::founder_binding::run(&mut r, op, m)
         } else if super::member_devices::OPS.contains(&op) {
             super::member_devices::run(&mut r, op, m)
+        } else if super::continue_flow::OPS.contains(&op) {
+            super::continue_flow::run(&mut r, op, m)
         } else if super::member_continue::OPS.contains(&op) {
             super::member_continue::run(&mut r, op, m)
         } else if super::group_actor::OPS.contains(&op) {

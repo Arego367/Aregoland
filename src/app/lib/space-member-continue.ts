@@ -275,8 +275,8 @@ export async function startSpaceContinuation(spaceId: string, toIdentityId: stri
   try {
     const { listSoftBlocks } = await import('@/app/lib/soft-blocks');
     const own = await listSoftBlocks(from.deviceId, { callerId: from.deviceId, signingKey: getSigningKey(from), publicKeyJwk: from.publicKeyJwk });
-    const nowIso = new Date().toISOString();
-    if (own.blocks.some((b) => b.scope_target === spaceId && b.status === 'active' && b.expires_at > nowIso)) return 'blocked';
+    // 5202d: which block counts (this house, active, not run out) is the core's.
+    if (houseRoles<boolean>('continueOwnBlocked', { blocks: T(own.blocks), spaceId: T(spaceId), now: T(new Date().toISOString()) })) return 'blocked';
   } catch { /* the founder checks it anyway */ }
   const message = await buildContinueStatement({ spaceId, from, to });
   if (!message) return 'not-possible';
@@ -305,21 +305,9 @@ const APPLIED_KEY = localKey('aregoland_space_continue_applied', {
 // 4010z: the applied marks are kept and read by the core (`applyContinuation`).
 void APPLIED_KEY;
 
-/** One statement's mark — the in-flight guard's key (the core keeps the same as the applied mark). */
-function appliedKey(m: SpaceMemberContinueMessage): string {
-  return `${m.space_id}|${m.old.device_id}|${m.next.device_id}|${m.at}`;
-}
-
 async function answer(founderSide: SpaceMemberContinueMessage, status: 'done' | 'refused', reason?: ContinueRefusal): Promise<void> {
-  const reply: SpaceMemberContinuedMessage = {
-    kind: 'space-member-continued',
-    space_id: founderSide.space_id,
-    old_id: founderSide.old.device_id,
-    new_id: founderSide.next.device_id,
-    at: founderSide.at,
-    status,
-    ...(reason ? { reason } : {}),
-  };
+  // 5202d: the answer's shape is the core's.
+  const reply = houseRoles<SpaceMemberContinuedMessage>('continueReply', { msg: T(founderSide), status: T(status), reason: T(reason) });
   await sendSpaceSync(founderSide.old.device_id, reply, { noFanout: true }).catch(() => undefined);
 }
 
@@ -335,13 +323,13 @@ export type ApplyContinueResult = 'applied' | 'confirmed-again' | 'refused' | 'i
  * answer (the member sends it again).
  */
 export async function applyIncomingSpaceContinuation(msg: SpaceMemberContinueMessage, senderDeviceId: string): Promise<ApplyContinueResult> {
-  if (!isSpaceMemberContinueMessage(msg) || !senderDeviceId || msg.old?.device_id !== senderDeviceId) return 'ignored';
   // 3347n: one copy at a time. `wasApplied` is read at the start and noted
   // after several awaits — two copies in flight both applied (sender keys
   // rotated and MLS reconciled twice). The second copy leaves it to the first,
-  // which answers the member.
-  const key = `continue|${appliedKey(msg)}`;
-  if (inFlight.has(key)) return 'ignored';
+  // which answers the member. 5202d: the sender check and the key (the
+  // applied mark) are the core's.
+  const key = houseRoles<string | null>('continueGuardKey', { msg: T(msg), senderDeviceId: T(senderDeviceId) });
+  if (key === null || inFlight.has(key)) return 'ignored';
   inFlight.add(key);
   try {
     return await applyContinuationOnce(msg);
@@ -396,19 +384,16 @@ async function applyContinuationOnce(msg: SpaceMemberContinueMessage): Promise<A
 async function confirmContinuationOnServer(msg: SpaceMemberContinueMessage, me: UserIdentity): Promise<'ok' | 'refused' | 'unconfirmed'> {
   try {
     const timestamp = Date.now();
-    const canonical = `space-member-continue-verify|${me.deviceId}|${msg.space_id}|${msg.old.device_id}|${msg.next.device_id}|${msg.at}|${timestamp}`;
+    // 5202d: the signed string and the statement sent (without its bundle) are the core's.
+    const { canonical, statement } = houseRoles<{ canonical: string; statement: unknown }>('continueVerifyBody', { me: T({ deviceId: me.deviceId }), msg: T(msg), timestamp: T(timestamp) });
     const signature = await signData(getSigningKey(me), canonical);
-    const { next_bundle: _nb, ...statement } = msg;
-    void _nb;
     const res = await fetch(`${BASE}/space-member-continue/verify`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ caller_id: me.deviceId, timestamp, signature, public_key_jwk: me.publicKeyJwk, statement }),
     });
-    const data = await res.json().catch(() => ({})) as { ok?: unknown; error?: unknown };
-    if (res.ok && data?.ok === true) return 'ok';
-    const error = typeof data?.error === 'string' ? data.error : '';
-    return ['not_same_person', 'not_allowed', 'invalid_statement', 'statement_expired'].includes(error) ? 'refused' : 'unconfirmed';
+    const data = await res.json().catch(() => ({})) as unknown;
+    return houseRoles<'ok' | 'refused' | 'unconfirmed'>('continueVerifyAnswer', { ok: T(res.ok), data: T(data ?? null) });
   } catch {
     return 'unconfirmed';
   }
@@ -422,7 +407,8 @@ async function afterApply(space: Space, me: UserIdentity, oldId: string, newId: 
   } catch { /* the next change bumps it */ }
   if (opts.moveRights !== false) try {
     const rights = await import('@/app/lib/space-room-rights-sync');
-    for (const r of rights.readRoomRights(space.id).filter((x) => x.memberDeviceId === oldId)) {
+    const moving = houseRoles<ReturnType<typeof rights.readRoomRights>>('continueRightsToMove', { rights: T(rights.readRoomRights(space.id)), oldId: T(oldId) });
+    for (const r of moving) {
       await rights.setMemberRoomRights(space.id, r.roomId, newId, { canSee: r.canSee, canUpload: r.canUpload, canDelete: r.canDelete });
       await rights.removeMemberRoomRights(space.id, r.roomId, oldId);
     }
@@ -451,10 +437,9 @@ async function afterApply(space: Space, me: UserIdentity, oldId: string, newId: 
  * the statement this device keeps pending.
  */
 export async function applyIncomingSpaceContinued(msg: SpaceMemberContinuedMessage, senderDeviceId: string): Promise<boolean> {
-  if (!isSpaceMemberContinuedMessage(msg)) return false;
-  // 3347n: one copy of the founder's answer at a time (see the founder side).
-  const key = `continued|${msg.space_id}|${msg.old_id}|${msg.new_id}|${msg.at}`;
-  if (inFlight.has(key)) return false;
+  // 3347n: one copy of the founder's answer at a time (see the founder side); 5202d: its key is the core's.
+  const key = houseRoles<string | null>('continuedGuardKey', { msg: T(msg) });
+  if (key === null || inFlight.has(key)) return false;
   inFlight.add(key);
   try {
     return await applyContinuedOnce(msg, senderDeviceId);
@@ -625,16 +610,20 @@ export async function startFounderContinuation(spaceId: string, toIdentityId: st
   const { continueFounderOnServer, initSpaceSubscription } = await import('@/app/lib/spaces-api');
   const fromAuth = { deviceId: from.deviceId, signingKey: getSigningKey(from), publicKeyJwk: from.publicKeyJwk };
   const toAuth = { deviceId: to.deviceId, signingKey: getSigningKey(to), publicKeyJwk: to.publicKeyJwk };
+  // 5202d: how the server's answer reads is the core's (`founderServerAnswer`).
+  const readAnswer = (a: unknown, canAnchor: boolean) => houseRoles<'go' | 'anchor' | 'unreachable' | 'refused'>('founderServerAnswer', { answer: T(a), canAnchor: T(canAnchor) });
   let answerOf = await continueFounderOnServer(spaceId, fromAuth, toAuth);
-  if (!answerOf.ok && answerOf.error === 'unknown_space') {
+  let read = readAnswer(answerOf, true);
+  if (read === 'anchor') {
     // A Haus the server has no anchor for yet: anchor it (as the founder does
     // at every opening), then ask again.
     await initSpaceSubscription(spaceId, from.deviceId, fromAuth, space.name).catch(() => null);
     answerOf = await continueFounderOnServer(spaceId, fromAuth, toAuth);
+    read = readAnswer(answerOf, false);
   }
-  if (!answerOf.ok) {
+  if (read !== 'go' || !answerOf.ok) {
     await undoMls();
-    return answerOf.error === 'network_error' ? 'unreachable' : 'refused';
+    return read === 'unreachable' ? 'unreachable' : 'refused';
   }
   /**
    * 3347e: the server has swung the anchor, but this device cannot follow.
@@ -676,7 +665,7 @@ export async function startFounderContinuation(spaceId: string, toIdentityId: st
   // answer carries the hand-over).
   try {
     const { sendSpaceSyncTo } = await import('@/app/lib/space-sync-send');
-    for (const m of next.members) if (m.deviceId !== to.deviceId) void sendSpaceSyncTo(m.deviceId, next);
+    for (const id of houseRoles<string[]>('founderRosterTo', { space: T(next), me: T(to.deviceId) })) void sendSpaceSyncTo(id, next);
   } catch { /* the next sync carries it */ }
   return 'done';
 }
@@ -719,7 +708,9 @@ export async function moveFounderSeatHere(spaceId: string): Promise<FounderConti
   const { continueFounderOnServer } = await import('@/app/lib/spaces-api');
   const meAuth = { deviceId: me.deviceId, signingKey: getSigningKey(me), publicKeyJwk: me.publicKeyJwk };
   const answer = await continueFounderOnServer(spaceId, { deviceId: oldId }, meAuth);
-  if (!answer.ok) return seatNot(answer.error === 'network_error' ? 'unreachable' : 'refused', spaceId, `server: ${answer.error ?? 'refused'}`);
+  // 5202d: the core reads the server's answer (no anchoring here: the founder's own house is anchored).
+  const read = houseRoles<'go' | 'anchor' | 'unreachable' | 'refused'>('founderServerAnswer', { answer: T(answer), canAnchor: T(false) });
+  if (read !== 'go' || !answer.ok) return seatNot(read === 'unreachable' ? 'unreachable' : 'refused', spaceId, `server: ${(answer as { error?: string }).error ?? 'refused'}`);
   const handOver = { ...transfer, approval: answer.approval };
   if (!(await verifyFounderTransfer(handOver, { spaceId, currentFounderId: oldId, newFounderId: me.deviceId }))) {
     // The server took the move, the hand-over does not hold here (it cannot be
@@ -740,7 +731,7 @@ export async function moveFounderSeatHere(spaceId: string): Promise<FounderConti
   } catch { /* the next opening builds the device proof */ }
   try {
     const { sendSpaceSyncTo } = await import('@/app/lib/space-sync-send');
-    for (const m of next.members) if (m.deviceId !== me.deviceId) void sendSpaceSyncTo(m.deviceId, next);
+    for (const id of houseRoles<string[]>('founderRosterTo', { space: T(next), me: T(me.deviceId) })) void sendSpaceSyncTo(id, next);
   } catch { /* the next sync carries it */ }
   return 'done';
 }
@@ -752,18 +743,16 @@ export async function moveFounderSeatHere(spaceId: string): Promise<FounderConti
  * over, the move can no longer be signed in the leaving device's name).
  */
 export async function moveFounderSeatsFrom(leavingId: string): Promise<SeatMoveOutcome> {
-  const failed: string[] = [];
-  const unreachable: string[] = [];
+  const results: Array<{ name: string; id: string; result: FounderContinueResult }> = [];
   const { isSpaceDead } = await import('@/app/lib/space-death');
   const all = readRawSpaces();
   for (const id of seatSpaceIds(all, leavingId, isSpaceDead)) {
     const sp = all.find((s) => s?.id === id)!;
-    const r = await moveFounderSeatHere(id).catch(() => 'refused' as const);
-    if (r === 'done') continue;
-    failed.push(sp.name || sp.id);
-    if (r === 'unreachable') unreachable.push(sp.name || sp.id);
+    const result = await moveFounderSeatHere(id).catch(() => 'refused' as const);
+    results.push({ name: sp.name, id: sp.id, result });
   }
-  return { ok: failed.length === 0, failed, unreachable };
+  // 5202d: which failed, and which only for want of a network, is the core's.
+  return houseRoles<SeatMoveOutcome>('seatMovesOutcome', { results: T(results) });
 }
 
 /** 3510bz: what became of the seat moves before a removal; `unreachable` ⊆ `failed` (no network). */
@@ -786,8 +775,14 @@ export function removalAfterSeatMoves(outcome: SeatMoveOutcome, removeAnyway = f
 /** Everything in the Haus the founder signs, signed anew as the new founder. */
 async function resignAsFounder(space: Space, me: UserIdentity): Promise<void> {
   const { createRoleGrant } = await import('@/app/lib/space-role-signature');
+  // 5202d: what is signed anew, and with which arguments, is the core's.
+  const plan = houseRoles<{
+    targets: ReturnType<typeof resignTargets>;
+    alIdGrant: { spaceId: string; alId: string; founderId: string; previousIssuedAt?: number } | null;
+    fskGrant: { spaceId: string; founderId: string; previousIssuedAt?: number };
+  }>('founderResignPlan', { space: T(space), me: T(me.deviceId) });
   const grants: Record<string, unknown> = {};
-  for (const t of resignTargets(space, me.deviceId)) {
+  for (const t of plan.targets) {
     const grant = await createRoleGrant({ spaceId: space.id, targetDeviceId: t.deviceId, roles: t.roles, allowTouch: true }).catch(() => null);
     if (grant) grants[t.deviceId] = grant;
   }
@@ -798,15 +793,16 @@ async function resignAsFounder(space: Space, me: UserIdentity): Promise<void> {
     if (matrix) next = { ...next, roleMatrix: matrix };
   } catch { /* the screen signs it at the next opening */ }
   try {
-    if (next.alId) {
+    if (plan.alIdGrant) {
       const { createSpaceAlIdGrant } = await import('@/app/lib/space-al-id-grant');
-      const g = await createSpaceAlIdGrant({ spaceId: next.id, alId: next.alId, founderId: me.deviceId, previousIssuedAt: next.alIdGrant?.issued_at, allowTouch: true });
+      const g = await createSpaceAlIdGrant({ ...plan.alIdGrant, allowTouch: true });
       if (g) next = { ...next, alIdGrant: g };
     }
   } catch { /* the screen signs it at the next opening */ }
   try {
     const { createSpaceFskGrant, grantableFskLevels } = await import('@/app/lib/space-fsk-grant');
-    const g = await createSpaceFskGrant({ spaceId: next.id, levels: grantableFskLevels(next), founderId: me.deviceId, previousIssuedAt: next.fskGrant?.issued_at, allowTouch: true });
+    const f = plan.fskGrant;
+    const g = await createSpaceFskGrant({ spaceId: f.spaceId, levels: grantableFskLevels(next), founderId: f.founderId, previousIssuedAt: f.previousIssuedAt, allowTouch: true });
     if (g) next = { ...next, fskGrant: g };
   } catch { /* the screen signs it at the next opening */ }
   writeSpace(next);

@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/house/continue_flow.rs b/core/src/cards/house/continue_flow.rs
+--- a/core/src/cards/house/continue_flow.rs
++++ b/core/src/cards/house/continue_flow.rs
+@@ -190,7 +190,8 @@
+     let mut out = Vec::new();
+     for m in members::iterate(&dot(space, "members")?.unwrap_or(Jv::Null))? {
+         let id = dot(Some(&m), "deviceId")?;
+-        if !same(id.as_ref(), me) {
++        // mutant 5202d: the new founder sends the house to himself too
++        if true {
+             out.push(id.unwrap_or(Jv::Null));
+         }
+     }
