@@ -720,8 +720,9 @@ export default function TaskEditorModal({
       recurrence,
       invitedMemberIds: memberIds.length > 0 ? memberIds : undefined,
       dependsOn: resolvedDeps.length > 0 ? resolvedDeps : null,
-      allowMultiTap: recurrence ? allowMultiTap : undefined,
-      timesPerDay: recurrence && allowMultiTap && !house ? Math.max(2, Math.round(timesPerDay)) : undefined,
+      // 5267: with and without repeat; without one only with its count.
+      allowMultiTap: house ? undefined : recurrence ? allowMultiTap : allowMultiTap || undefined,
+      timesPerDay: allowMultiTap && !house ? Math.max(2, Math.round(timesPerDay)) : undefined,
       dueTime: dueTimeOn && dueDate && !house && /^\d{2}:\d{2}$/.test(dueTime) ? dueTime : undefined,
       timeBlockId: (dependsOnAny && timeBlockOn && timeBlockId) || undefined,
       priority: priorityOn ? clampTaskPriority(priority) : TASK_PRIORITY_DEFAULT,
@@ -920,7 +921,7 @@ export default function TaskEditorModal({
     ...(isRecurring ? [t("day.editorSumRepeat")] : []),
     ...(dueTimeOn && dueDate && !house ? [t("day.editorSumDueTime", { time: dueTime })] : []),
     ...(priorityOn ? [t("day.taskCard.priority")] : []),
-    ...(isRecurring && allowMultiTap && !house ? [t("day.editorSumTimesPerDay", { n: Math.max(2, Math.round(timesPerDay)) })] : []),
+    ...(allowMultiTap && !house ? [t("day.editorSumTimesPerDay", { n: Math.max(2, Math.round(timesPerDay)) })] : []),
     ...(dependsOnAny ? [t("day.editorSumDepends")] : []),
     ...(listOn ? [t("day.taskCard.list")] : []),
   ].join(" · ");
@@ -1188,8 +1189,8 @@ export default function TaskEditorModal({
               )}
             </FormPart>
 
-            {/* Mehrmals am Tag erledigen (1155b) → „Wie oft am Tag". */}
-            {isRecurring && !house && (
+            {/* Mehrmals am Tag erledigen (1155b) → „Wie oft am Tag" — with and without repeat (5267). */}
+            {!house && (
               <FormPart>
                 <SettingRow
                   title={t("day.editorMultiDay")}

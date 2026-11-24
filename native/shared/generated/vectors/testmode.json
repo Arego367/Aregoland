@@ -26421,6 +26421,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.times-per-day",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.task-places",
             "st": "reihe"
           },
@@ -27186,6 +27190,10 @@
           },
           {
             "id": "calendar.task-form-repeat",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.times-per-day",
             "st": "reihe"
           },
           {
@@ -27989,6 +27997,10 @@
           },
           {
             "id": "calendar.task-form-repeat",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.times-per-day",
             "st": "reihe"
           },
           {
@@ -28762,6 +28774,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.times-per-day",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.task-places",
             "st": "reihe"
           },
@@ -29514,6 +29530,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.times-per-day",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.task-places",
             "st": "reihe"
           },
@@ -29820,6 +29840,7 @@
           "calendar.label-remove",
           "calendar.task-behind-cap",
           "calendar.task-form-repeat",
+          "calendar.times-per-day",
           "calendar.task-places",
           "calendar.task-window",
           "calendar.event-places",
@@ -29974,6 +29995,7 @@
           "calendar.label-remove",
           "calendar.task-behind-cap",
           "calendar.task-form-repeat",
+          "calendar.times-per-day",
           "calendar.task-places",
           "calendar.task-window",
           "calendar.event-places",
@@ -30136,6 +30158,7 @@
           "calendar.label-remove",
           "calendar.task-behind-cap",
           "calendar.task-form-repeat",
+          "calendar.times-per-day",
           "calendar.task-places",
           "calendar.task-window",
           "calendar.event-places",
@@ -30301,6 +30324,7 @@
           "calendar.label-remove",
           "calendar.task-behind-cap",
           "calendar.task-form-repeat",
+          "calendar.times-per-day",
           "calendar.task-places",
           "calendar.task-window",
           "calendar.event-places",
@@ -30478,6 +30502,7 @@
           "calendar.label-remove",
           "calendar.task-behind-cap",
           "calendar.task-form-repeat",
+          "calendar.times-per-day",
           "calendar.task-places",
           "calendar.task-window",
           "calendar.event-places",
@@ -33881,6 +33906,22 @@
         "weekdays",
         "end",
         "follow",
+        "names"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.times-per-day",
+      "needs": [],
+      "sections": [
+        "5.34",
+        "5.49",
+        "0.1.119"
+      ],
+      "steps": [
+        "rule",
+        "series",
+        "one-off",
         "names"
       ]
     },

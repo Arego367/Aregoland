@@ -591,6 +591,27 @@ export function reopenTask(id: string): Task | undefined {
  * (`priorityEscalation`) einer Serie +1 je verpasstem Vorkommen seit der
  * letzten Erledigung, Deckel 10. Bei Vorkommen den MASTER übergeben.
  */
+/**
+ * 5267 „Wie oft am Tag" (card 0.1.119): the ticks a day needs to be done —
+ * `timesPerDay` (≥ 2) while „Mehrmals am Tag erledigen" is on, else 1. The
+ * same rule as the core's `ticks_needed` (core/src/cards/day/tasks.rs), which
+ * decides the stored state; this one only tells the card how to show it.
+ */
+export function taskTicksNeeded(task: Pick<Task, "allowMultiTap" | "timesPerDay">): number {
+  const n = task.timesPerDay;
+  return task.allowMultiTap === true && typeof n === "number" && Number.isFinite(n) && n >= 2 ? Math.floor(n) : 1;
+}
+
+/**
+ * 1155b / 5267: the card counts taps (the „2×" pill) — a series with
+ * „Mehrmals am Tag erledigen", or a one-off task with „Wie oft am Tag".
+ * Shared tasks never count (their state lives in each member's entry).
+ */
+export function isMultiTapTask(master: Task): boolean {
+  if (master.allowMultiTap !== true || (master.invitedMembers?.length ?? 0) > 0) return false;
+  return !!master.recurrence || taskTicksNeeded(master) > 1;
+}
+
 export function effectiveTaskPriority(task: Task, today: string = todayIso()): number {
   return tasksAsk<number>("priority", { task, today });
 }

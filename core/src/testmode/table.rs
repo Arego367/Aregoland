@@ -277,6 +277,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calendar.task-behind-cap", "calendar", &[], &["5.59"], &["split", "reveal"], None),
     // 4390: „Neue Aufgabe“ repeats like an appointment (0.1.113 second round) — the rule both ways, the end, the preset weekday, the texts.
     row("calendar.task-form-repeat", "calendar", &[], &["5.39"], &["off", "weekdays", "end", "follow", "names"], None),
+    // 5267v: „Mehrmals am Tag erledigen" with „Wie oft am Tag" — the day done at its count, a series and a one-off test task (removed at the end), the texts.
+    row("calendar.times-per-day", "calendar", &[], &["5.34", "5.49", "0.1.119"], &["rule", "series", "one-off", "names"], None),
     row("calendar.task-places", "calendar", &[], &["0.1.119"], &["defaults", "group", "house", "alltag"], None),
     // 4894u (P160): a house task's own list, time block and „Wartet auf …" stay on this device; the house task and another member's device get none.
     row("house.task-own", "house", &[], &["0.1.119"], &["fields", "own", "other"], None),

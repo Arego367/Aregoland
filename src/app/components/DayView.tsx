@@ -79,6 +79,8 @@ import {
   removeTask,
   markTaskDone,
   unmarkTaskDone,
+  isMultiTapTask,
+  taskTicksNeeded,
   clearTaskOccurrence,
   snoozeTask,
   cancelTask,
@@ -1130,7 +1132,8 @@ export default function DayView({
       groupId: patch.groupId ?? existing?.groupId,
       viewers,
       dependsOn: patch.dependsOn === null ? undefined : patch.dependsOn,
-      allowMultiTap: patch.recurrence ? patch.allowMultiTap : undefined,
+      // 5267: a one-off task keeps the switch with its count („Wie oft am Tag").
+      allowMultiTap: patch.recurrence || patch.timesPerDay ? patch.allowMultiTap : undefined,
       timesPerDay: patch.timesPerDay,
       dueTime: patch.dueTime,
       timeBlockId: patch.timeBlockId,
@@ -2948,7 +2951,7 @@ function ContainerBubble({
   const renderTaskCard = (item: Task) => {
     const masterId = parseTaskOccurrenceId(item.id)?.masterId ?? item.id;
     const master = allTasks.find((tk) => tk.id === masterId) ?? item;
-    const multiTap = !!master.recurrence && master.allowMultiTap === true && !isInvitedTask(master);
+    const multiTap = isMultiTapTask(master);
     return (
       <TaskCard
         key={item.id}
@@ -3575,14 +3578,16 @@ export function useTaskCardActions({
     const currentStatus: TaskStatus =
       isInvitedTask(master) ? (ownMember?.status ?? 'open') : (master.status ?? 'open');
     const isRecOcc = !!occ && !!master.recurrence;
-    const occStatus = isRecOcc && master.completedDates && (master.completedDates[occ!.date] ?? 0) > 0
+    // 5267: with „Wie oft am Tag" the day is done at its count.
+    const occStatus = isRecOcc && master.completedDates && (master.completedDates[occ!.date] ?? 0) >= taskTicksNeeded(master)
+      && (master.completedDates[occ!.date] ?? 0) > 0
       ? 'done'
       : 'open';
     const effective = isRecOcc ? occStatus : currentStatus;
     const nextStatus: TaskStatus = effective === 'done' ? 'open' : 'done';
     // Multi-Tap ist seit 1161d Opt-in (Default aus): nur aktiv, wenn der Nutzer
     // `allowMultiTap` ausdrücklich eingeschaltet hat.
-    const multiTap = !!master.recurrence && master.allowMultiTap === true;
+    const multiTap = isMultiTapTask(master) || (!!master.recurrence && master.allowMultiTap === true);
 
     if (isInvitedTask(master) && myDeviceId) {
       // Freigabe-Aufgabe (5.60): als Mitglied (nicht Urheber) läuft „erledigt"
@@ -3638,7 +3643,11 @@ export function useTaskCardActions({
       // schon erledigt (Zähler ≥ 1), wählt ein Tap es komplett wieder ab (Zähler 0);
       // sonst markiert er +1. Weiter hochzählen läuft über die Counter-Pille (+1),
       // -1-Korrektur über deren Long-Press.
-      if (effective === 'done') {
+      if (!master.recurrence) {
+        // 5267: a one-off task with „Wie oft am Tag" — done takes one tick back.
+        if (effective === 'done') unmarkTaskDone(taskId);
+        else markTaskDone(taskId);
+      } else if (effective === 'done') {
         clearTaskOccurrence(masterId, occ ? occ.date : todayIsoStr);
       } else {
         markTaskDone(taskId);
@@ -3925,7 +3934,7 @@ function ItemRow({
   const isRecurrenceInstance = !!occ;
   const hasReminder = !!master.reminder;
   // Multi-Tap seit 1161d Opt-in (Default aus) — nur bei ausdrücklich gesetztem Flag.
-  const allowMultiTap = !!master.recurrence && master.allowMultiTap === true && !isInvited;
+  const allowMultiTap = isMultiTapTask(master) && !isInvited;
   const completedCount = master.completedDates?.[day] ?? 0;
   // Pille schon ab Zähler 1: das Häkchen togglet (Variante B), Hochzählen läuft
   // über die Pille — also muss sie erscheinen, sobald das Vorkommen erledigt ist.
@@ -4239,8 +4248,9 @@ export function isFinishedForCard(item: Task, allTasks: Task[], myDeviceId: stri
   if (item.cancelledAt) return true;
   const masterId = parseTaskOccurrenceId(item.id)?.masterId ?? item.id;
   const master = allTasks.find((t) => t.id === masterId) ?? item;
-  const multiTap = !!master.recurrence && master.allowMultiTap === true && !isInvitedTask(master);
-  if (multiTap) return false;
+  // 5267: with „Wie oft am Tag" the day is finished at its count; without
+  // one a multi-tap habit stays on the card.
+  if (isMultiTapTask(master) && taskTicksNeeded(master) <= 1) return false;
   return effectiveStatus(item, myDeviceId, own) === "done";
 }
 
@@ -4446,7 +4456,7 @@ export function TaskCard({
   const ownerAssignedOnly = ownerNotParticipating(master, myDeviceId, ownIds);
   // 4115t: a viewer only looks — no Erledigt/Später/Absagen, no sub ticks.
   const viewOnly = taskViewOnly(master);
-  const allowMultiTap = !!master.recurrence && master.allowMultiTap === true && !isInvited;
+  const allowMultiTap = isMultiTapTask(master) && !isInvited;
   const completedCount = master.completedDates?.[day] ?? 0;
   const isApprovalTask = !!master.requiresApproval && isInvited;
   const ownPendingApproval = !isApprovalTask

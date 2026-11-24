@@ -59,7 +59,7 @@ import { stampUpdatedAt } from '@/app/lib/calendar-sync';
 import { mergeTaskReplicas } from '@/app/lib/tasks-sync';
 import { buildCalendarResync, chunkCalendarResync } from '@/app/lib/calendar-resync';
 import { callSync } from '@/app/lib/day-core';
-import { addTaskList, askInTaskSession, isContentLockedFor, loadTaskLists, removeTaskList, updateTaskList } from '@/app/lib/tasks';
+import { addTask, addTaskList, askInTaskSession, expandTaskOccurrences, isContentLockedFor, isMultiTapTask, loadTaskLists, markTaskDone, removeTask, removeTaskList, taskTicksNeeded, unmarkTaskDone, updateTaskList } from '@/app/lib/tasks';
 import { buildSnapshot } from '@/app/lib/day-widget';
 import { loadDayWidgetFilter } from '@/app/lib/day-preferences';
 import { birthdayAges, birthdayDateInYear, birthdayReminderDate, daysInMonth, parseBirthdayDE } from '@/app/lib/calendar-birthdays';
@@ -70,7 +70,7 @@ import { loadRewardConfig, REWARD_MAX_WEEKLY_BONUS, REWARD_PRESETS } from '@/app
 import { definePot, potTravels, snapshotPots, SYNC_HISTORY_KEY } from '@/app/lib/sync-engine';
 import { loadLabels, removeLabel, saveLabels } from '@/app/lib/calendar-labels';
 import { formatDurationClock, formatDurationWords } from '@/app/lib/duration-presets';
-import type { CalendarEvent, TimeBlock } from '@/app/types';
+import type { CalendarEvent, Task, TimeBlock } from '@/app/types';
 import { resolvePeerName } from '@/app/lib/app-helpers';
 import { loadCallLog } from '@/app/lib/calls';
 import { CHAT_CALL_PIECE_WAIT_MS, chunkPhase } from '@/app/lib/chunk-phase';
@@ -2546,6 +2546,58 @@ const taskFormRepeat = scenarioOf({
     });
     await ctx.step('names', async () => {
       const keys = ['day.taskGroupWhat', 'day.descriptionOptional', 'day.taskCreate', 'day.taskUntitled', 'day.recurEndUntilBeforeDue'];
+      const missing = keys.filter((k) => i18n.t(k) === k);
+      if (missing.length) throw new Error(`texts missing: ${missing.join()}`);
+    });
+  },
+});
+
+/**
+ * 5267v (card 5 5.34/5.49, 0.1.119): „Mehrmals am Tag erledigen" with „Wie
+ * oft am Tag" — a day counts as done once it was ticked that many times, on a
+ * series and on a one-off task; without a count a multi-tap series is done
+ * from its first tick. The series part reads example tasks only; the one-off
+ * part makes one own test task „Testlauf: Mehrmals", ticks it and removes it
+ * at the end (it is nobody else's, so nothing is sent to anybody).
+ */
+const timesPerDay = scenarioOf({
+  id: 'calendar.times-per-day',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    await whenCards();
+    const day = '2026-11-04';
+    const series = (count: number, extra: Partial<Task>): string =>
+      expandTaskOccurrences([{
+        id: 'tm-mehrmals-serie', title: 'Serie', status: 'open', createdAt: `${day}T06:00:00.000Z`,
+        dueDate: '2026-11-01', recurrence: 'FREQ=DAILY', allowMultiTap: true, completedDates: { [day]: count }, ...extra,
+      } as Task], day, day)[0]?.status ?? 'none';
+    await ctx.step('rule', async () => {
+      if (taskTicksNeeded({ allowMultiTap: true, timesPerDay: 3 }) !== 3) throw new Error('a count of 3 does not need 3 ticks');
+      if (taskTicksNeeded({ allowMultiTap: false, timesPerDay: 3 }) !== 1) throw new Error('a count without the switch counts');
+      if (taskTicksNeeded({ allowMultiTap: true }) !== 1) throw new Error('the switch without a count needs more than one tick');
+      if (!isMultiTapTask({ id: 'x', title: 'x', status: 'open', allowMultiTap: true, timesPerDay: 2 } as Task)) throw new Error('a one-off task with a count does not count on the card');
+    });
+    await ctx.step('series', async () => {
+      if (series(1, { timesPerDay: 2 }) !== 'open') throw new Error('1 of 2 ticks already done');
+      if (series(2, { timesPerDay: 2 }) !== 'done') throw new Error('2 of 2 ticks not done');
+      if (series(1, {}) !== 'done') throw new Error('a multi-tap series without a count is not done at its first tick');
+    });
+    let id: string | null = null;
+    try {
+      await ctx.step('one-off', async () => {
+        id = addTask({ title: 'Testlauf: Mehrmals', allowMultiTap: true, timesPerDay: 2 } as Omit<Task, 'id' | 'createdAt' | 'status' | 'updatedAt'>).id;
+        const first = markTaskDone(id);
+        if (first?.status !== 'open') throw new Error(`after 1 of 2 ticks the task is ${first?.status}`);
+        const second = markTaskDone(id);
+        if (second?.status !== 'done') throw new Error(`after 2 of 2 ticks the task is ${second?.status}`);
+        const back = unmarkTaskDone(id);
+        if (back?.status !== 'open') throw new Error(`one tick back leaves it ${back?.status}`);
+      });
+    } finally {
+      if (id) removeTask(id);
+    }
+    await ctx.step('names', async () => {
+      const keys = ['day.editorMultiDay', 'day.editorMultiDayHint', 'day.editorTimesPerDay', 'day.editorSumTimesPerDay'];
       const missing = keys.filter((k) => i18n.t(k) === k);
       if (missing.length) throw new Error(`texts missing: ${missing.join()}`);
     });
@@ -10310,6 +10362,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   labelRemove,
   taskBehindCap,
   taskFormRepeat,
+  timesPerDay,
   taskPlaces,
   houseTaskOwnScenario,
   taskWindow,

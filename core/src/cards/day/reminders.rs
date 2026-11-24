@@ -943,7 +943,8 @@ impl<'a> Planner<'a> {
                     None | Some(Jv::Null) => Jv::Num(0.0),
                     Some(x) => x.clone(),
                 };
-                if gt(Some(&count), Some(&Jv::Num(0.0))) {
+                // 5267: a day short of its „Wie oft am Tag" still reminds.
+                if super::tasks::day_done(task, Some(&count))? {
                     continue;
                 }
                 if matches!(taking_part(self.my_status(task, Some(date))?), Some(Some(s)) if s.is_str("done")) {

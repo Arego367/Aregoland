@@ -60,12 +60,12 @@ test('two open groups, one closed card of switches, no gear', async ({ page }) =
   });
   let b = await body();
   expect(b.heads).toEqual([]);
-  expect(b.switches).toEqual(['Wiederholen', 'Priorität', 'Hängt von etwas ab', 'Gehört in eine Liste']);
+  expect(b.switches).toEqual(['Wiederholen', 'Priorität', 'Mehrmals am Tag erledigen', 'Hängt von etwas ab', 'Gehört in eine Liste']);
   await expect(page.getByRole('switch', { name: /Mit Prio/ })).toHaveCount(0);
   // A switch shows its field only while on; the closed line names what is on.
   await page.getByRole('switch', { name: 'Hängt von etwas ab' }).click();
   b = await body();
-  expect(b.switches).toEqual(['Wiederholen', 'Priorität', 'Hängt von etwas ab', 'Wartet auf eine Aufgabe oder einen Termin', 'Gehört in eine Liste']);
+  expect(b.switches).toEqual(['Wiederholen', 'Priorität', 'Mehrmals am Tag erledigen', 'Hängt von etwas ab', 'Wartet auf eine Aufgabe oder einen Termin', 'Gehört in eine Liste']);
   // „Vorher eine andere Aufgabe anlegen" only where the page can make one (this mount cannot).
   await page.getByRole('switch', { name: 'Priorität' }).click();
   await expect(page.getByRole('button', { name: 'Priorität', exact: true })).toBeVisible();
@@ -83,6 +83,21 @@ test('a due date brings „Muss bis zu einer Uhrzeit erledigt sein" with „Bis"
   const saved = await page.evaluate(() => (window as unknown as { taskSaved: { dueTime?: string; priority?: number }[] }).taskSaved);
   expect(saved[0].dueTime).toBe('18:00');
   expect(saved[0].priority).toBe(5);
+});
+
+test('„Mehrmals am Tag erledigen" without repeat: „Wie oft am Tag" is saved with the switch (5267v)', async ({ page }) => {
+  await mount(page, '', 'merkt');
+  await page.getByRole('button', { name: /^Weitere Angaben/ }).click();
+  await page.getByRole('switch', { name: 'Mehrmals am Tag erledigen' }).click();
+  const field = page.getByRole('textbox', { name: 'Wie oft am Tag' });
+  await expect(field).toHaveValue('2');
+  await field.fill('3');
+  await expect(page.getByRole('button', { name: /^Weitere Angaben/ })).toContainText('3× am Tag');
+  await page.getByRole('button', { name: 'Aufgabe erstellen' }).click();
+  const saved = await page.evaluate(() => (window as unknown as { taskSaved: { allowMultiTap?: boolean; timesPerDay?: number; recurrence?: string }[] }).taskSaved);
+  expect(saved[0].allowMultiTap).toBe(true);
+  expect(saved[0].timesPerDay).toBe(3);
+  expect(saved[0].recurrence).toBeUndefined();
 });
 
 test('without a due date the switch is grey and says why', async ({ page }) => {

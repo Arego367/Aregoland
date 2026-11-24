@@ -18,7 +18,8 @@ await whenCards();
 
 export const HOST_ID = 'multi-tap-counter-host';
 
-export async function mountCounter(day: string, count: number, dark: boolean): Promise<void> {
+/** `extra` (5267v): more fields of the task, e.g. `{ timesPerDay: 3 }`. */
+export async function mountCounter(day: string, count: number, dark: boolean, extra: Record<string, unknown> = {}): Promise<void> {
   await i18n.changeLanguage('de');
   document.documentElement.classList.toggle('dark', dark);
   document.documentElement.classList.toggle('light', !dark);
@@ -35,6 +36,7 @@ export async function mountCounter(day: string, count: number, dark: boolean): P
         recurrence: 'FREQ=DAILY',
         allowMultiTap: true,
         completedDates: { [day]: count },
+        ...extra,
       },
     ]),
   );

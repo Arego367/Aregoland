@@ -38,7 +38,7 @@ use crate::doors::keys;
 use crate::jsv::jv::{type_error, u16s, Jv, U16};
 use crate::viewmodel::{Context, CoreError};
 
-use super::js::{self, def, ge, get, gt, le, same, same_value_zero, string, to_num, truthy, undef, R};
+use super::js::{self, def, ge, get, le, same, same_value_zero, string, to_num, truthy, undef, R};
 use super::tasks::{self, obj, opt_index, Clock, Session};
 use super::{arg, events, frame, rrule, span, store};
 
@@ -356,7 +356,7 @@ impl<'s, 'a> W<'s, 'a> {
                             None | Some(Jv::Null) => Jv::Num(0.0),
                             Some(v) => v,
                         };
-                        if gt(Some(&done), Some(&Jv::Num(0.0))) {
+                        if tasks::day_done(Some(t), Some(&done))? {
                             continue;
                         }
                         self.keep_first(&mut task_titles, d, get(Some(t), "title")?)?;

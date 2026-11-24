@@ -132,3 +132,21 @@ test('a long press on the minus or the number opens no menu', async ({ page }) =
   await page.getByRole('button', { name: 'Ein Glas Wasser, jedes Mal wenn ich aufstehe: Verschieben' }).click();
   await expect(menuItem, 'counter-check: „Verschieben" opens the snooze menu').toBeVisible();
 });
+
+// 5267v (card 5 5.49): with „Wie oft am Tag" the card counts on until the
+// count, then the day is done and the card leaves „Aufgaben".
+test('with „Wie oft am Tag" 3 the card stays at 2 and is done at 3', async ({ page }) => {
+  for (const [count, onCard] of [[2, true], [3, false]] as const) {
+    await page.goto('/');
+    await page.evaluate(
+      async ({ d, c }) => {
+        const m = await import('/tests/multi-tap-counter.mount.ts');
+        await m.mountCounter(d, c, false, { timesPerDay: 3 });
+      },
+      { d: DAY, c: count },
+    );
+    const counter = page.getByRole('spinbutton', { name: NAME });
+    if (onCard) await expect(counter).toBeVisible();
+    else await expect(counter).toHaveCount(0);
+  }
+});

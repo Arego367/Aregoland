@@ -483,7 +483,7 @@ fn build_occurrence(master: &Jv, date: &[u16]) -> R<Jv> {
     let cancelled = opt_index(get(Some(master), "cancelledDates")?, &d)?;
     let (status, snoozed, cancelled_at) = if truthy(cancelled.as_ref()) {
         ("done", None, cancelled)
-    } else if js::gt(Some(&opt_index(get(Some(master), "completedDates")?, &d)?.unwrap_or(Jv::Num(0.0))), Some(&Jv::Num(0.0))) {
+    } else if day_done(Some(master), opt_index(get(Some(master), "completedDates")?, &d)?.as_ref())? {
         ("done", None, None)
     } else {
         let s = opt_index(get(Some(master), "snoozedDates")?, &d)?;
@@ -503,6 +503,28 @@ fn build_occurrence(master: &Jv, date: &[u16]) -> R<Jv> {
         o.set(k, undef());
     }
     Ok(Jv::Obj(o))
+}
+
+/// 5267 „Wie oft am Tag": how many ticks make a day's occurrence done —
+/// `timesPerDay` (≥ 2) while `allowMultiTap` is on, else 1 (a multi-tap task
+/// without a count stays done from its first tick, as before 5267).
+pub(crate) fn ticks_needed(t: Option<&Jv>) -> R<f64> {
+    if !matches!(get(t, "allowMultiTap")?, Some(Jv::Bool(true))) {
+        return Ok(1.0);
+    }
+    Ok(match get(t, "timesPerDay")? {
+        Some(Jv::Num(n)) if n.is_finite() && *n >= 2.0 => n.floor(),
+        _ => 1.0,
+    })
+}
+
+/// 5267: does a day's tick count make that day done for `t`? With one tick
+/// needed this is the old „more than 0".
+pub(crate) fn day_done(t: Option<&Jv>, count: Option<&Jv>) -> R<bool> {
+    let need = ticks_needed(t)?;
+    let zero = Jv::Num(0.0);
+    let count = count.filter(|c| !matches!(c, Jv::Null)).unwrap_or(&zero);
+    Ok(if need <= 1.0 { js::gt(Some(count), Some(&zero)) } else { js::ge(Some(count), Some(&Jv::Num(need))) })
 }
 
 /// `withoutCancelled(master, date)`.
@@ -659,8 +681,7 @@ impl<'a> Session<'a> {
                 let all = self.load()?;
                 if let Some(i) = position(&all, Some(&m))? {
                     let count = opt_index(get(Some(&all[i]), "completedDates")?, &String::from_utf16_lossy(&date))?;
-                    let count = count.filter(|c| !matches!(c, Jv::Null)).unwrap_or(Jv::Num(0.0));
-                    if js::gt(Some(&count), Some(&Jv::Num(0.0))) {
+                    if day_done(Some(&all[i]), count.as_ref())? {
                         return Ok(Answer::Ret(Some(build_occurrence(&all[i], &date)?)));
                     }
                 }
@@ -973,6 +994,19 @@ impl<'a> Session<'a> {
                 self.stamp_resolve(Some(&master_id))?;
             }
             r
+        } else if let Some(counted) = self.count_one_off(&master, date, 1.0)? {
+            // 5267: a one-off task to do several times a day counts its ticks
+            // per day; it is done at the last one, and only then does
+            // everything below a done task follow.
+            let (r, reached) = counted;
+            if reached {
+                if !dependencies(Some(&master))?.is_empty() {
+                    self.stamp_resolve(Some(&master_id))?;
+                }
+                self.cascade_down(&master_id, "done")?;
+                self.cascade_up(Some(&master_id))?;
+            }
+            r
         } else {
             let now = self.now_iso();
             let r = self.update_plain(Some(&master_id), vec![("status", Some(Jv::s("done"))), ("snoozedUntil", None), ("completedAt", Some(now)), ("cancelledAt", None)])?;
@@ -999,6 +1033,44 @@ impl<'a> Session<'a> {
             }
         }
         Ok(result)
+    }
+
+    /// 5267: a one-off task with „Wie oft am Tag" (≥ 2 ticks needed) — one
+    /// tick more (`step` 1) or less (−1) on the day (`date`, else today) in
+    /// `completedDates`; done once the day reaches the count, open below it.
+    /// `None` for every other task (it goes the plain way). The answer is the
+    /// task and whether this tick made it done.
+    fn count_one_off(&mut self, master: &Jv, date: Option<&Jv>, step: f64) -> R<Option<(Option<Jv>, bool)>> {
+        let need = ticks_needed(Some(master))?;
+        if need <= 1.0 || truthy(get(Some(master), "recurrence")?) {
+            return Ok(None);
+        }
+        // The day the person sees: the local day, as the task card counts it.
+        let target = def(date).filter(|d| !matches!(d, Jv::Null)).cloned().unwrap_or_else(|| {
+            let local = self.local_today();
+            if truthy(Some(&local)) { local } else { self.today() }
+        });
+        let key = key_text(Some(&target));
+        let mut completed = spread_or_empty(get(Some(master), "completedDates")?);
+        let cur = to_num(def(completed.get(&key)).filter(|v| !matches!(v, Jv::Null)));
+        let cur = if cur.is_finite() { cur } else { 0.0 };
+        let next = (cur + step).max(0.0);
+        if next <= 0.0 {
+            completed.remove(&key);
+        } else {
+            completed.set(&key, Jv::Num(next));
+        }
+        let was_done = get(Some(master), "status")?.is_some_and(|s| s.is_str("done"));
+        let reached = next >= need;
+        let id = get(Some(master), "id")?.cloned();
+        let cd = if completed.is_empty() { None } else { Some(Jv::Obj(completed)) };
+        let r = if reached {
+            let at = if was_done { get(Some(master), "completedAt")?.cloned() } else { Some(self.now_iso()) };
+            self.update_plain(id.as_ref(), vec![("completedDates", cd), ("status", Some(Jv::s("done"))), ("snoozedUntil", None), ("completedAt", at), ("cancelledAt", None)])?
+        } else {
+            self.update_plain(id.as_ref(), vec![("completedDates", cd), ("status", Some(Jv::s("open"))), ("snoozedUntil", None), ("completedAt", None), ("cancelledAt", None)])?
+        };
+        Ok(Some((r, reached && !was_done)))
     }
 
     /// `stampDependencyResolve(taskId)`.
@@ -1100,6 +1172,11 @@ impl<'a> Session<'a> {
                 None => def(date).filter(|d| !matches!(d, Jv::Null)).cloned().unwrap_or_else(|| self.today()),
             };
             return self.occurrence(Some(&master_id), Some(&target), OccMove::Unmark, None);
+        }
+        let master = all[mi].clone();
+        if let Some((r, _)) = self.count_one_off(&master, date, -1.0)? {
+            self.cascade_down(&master_id, "open")?;
+            return Ok(r);
         }
         let r = self.update_plain(Some(&master_id), vec![("status", Some(Jv::s("open"))), ("snoozedUntil", None), ("completedAt", None), ("cancelledAt", None)])?;
         self.cascade_down(&master_id, "open")?;
@@ -1237,7 +1314,7 @@ pub fn priority(task: Option<&Jv>, today: Option<&Jv>) -> R<f64> {
     let mut last: Option<Jv> = None;
     for (date, count) in entries(cd) {
         let d = Jv::s(&date);
-        if js::gt(Some(&count), Some(&Jv::Num(0.0))) && (last.is_none() || js::gt(Some(&d), last.as_ref())) {
+        if day_done(task, Some(&count))? && (last.is_none() || js::gt(Some(&d), last.as_ref())) {
             last = Some(d);
         }
     }
@@ -1248,7 +1325,8 @@ pub fn priority(task: Option<&Jv>, today: Option<&Jv>) -> R<f64> {
             continue;
         }
         let c = opt_index(cd, &key_text(Some(occ)))?.filter(|v| !matches!(v, Jv::Null)).unwrap_or(Jv::Num(0.0));
-        if matches!(c, Jv::Num(n) if n == 0.0) {
+        // 5267: a day short of its count is missed too.
+        if matches!(c, Jv::Num(n) if n == 0.0) || (ticks_needed(task)? > 1.0 && !day_done(task, Some(&c))?) {
             missed += 1.0;
         }
     }
@@ -1488,7 +1566,7 @@ impl<'a> Session<'a> {
             if truthy(get(Some(&t), "recurrence")?) {
                 for (date, count) in entries(get(Some(&t), "completedDates")?.filter(|v| !matches!(v, Jv::Null))) {
                     let d = Jv::s(&date);
-                    if js::gt(Some(&count), Some(&Jv::Num(0.0))) && js::ge(Some(&d), from) && js::le(Some(&d), to) {
+                    if day_done(Some(&t), Some(&count))? && js::ge(Some(&d), from) && js::le(Some(&d), to) {
                         out.push(virtual_event(&t, &d)?);
                     }
                 }

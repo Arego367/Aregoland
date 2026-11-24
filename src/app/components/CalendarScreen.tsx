@@ -2296,7 +2296,8 @@ export default function CalendarScreen({
       groupId: patch.groupId ?? list?.groupId,
       viewers: viewers?.length ? viewers : undefined,
       dependsOn: patch.dependsOn === null ? undefined : patch.dependsOn,
-      allowMultiTap: patch.recurrence ? patch.allowMultiTap : undefined,
+      // 5267: a one-off task keeps the switch with its count („Wie oft am Tag").
+      allowMultiTap: patch.recurrence || patch.timesPerDay ? patch.allowMultiTap : undefined,
       timesPerDay: patch.timesPerDay,
       dueTime: patch.dueTime,
       timeBlockId: patch.timeBlockId,
