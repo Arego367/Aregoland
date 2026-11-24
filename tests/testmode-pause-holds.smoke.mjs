@@ -19,13 +19,19 @@ globalThis.window = globalThis;
 globalThis.addEventListener = () => {};
 globalThis.removeEventListener = () => {};
 globalThis.dispatchEvent = () => true;
-globalThis.document = { addEventListener() {}, removeEventListener() {}, documentElement: { style: {} }, createElement() { return { style: {} }; }, body: {}, visibilityState: 'visible' };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, documentElement: { style: {} }, createElement() { return { style: {}, setAttribute() {}, appendChild() {} }; }, body: {}, visibilityState: 'visible' };
 try { Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node', language: 'de', onLine: true }, configurable: true }); } catch { /* set */ }
 globalThis.location = { href: 'https://dev.aregoland.eu/', origin: 'https://dev.aregoland.eu', hostname: 'dev.aregoland.eu', host: 'dev.aregoland.eu', protocol: 'https:' };
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 // No network: every request hangs, so a running loop never gets through a scenario.
 const sent = [];
-globalThis.fetch = (url, init) => { sent.push({ url: String(url), body: init?.body }); return new Promise(() => {}); };
+// The test core's own .wasm (loadTestCore) comes from its file.
+const { readFileSync } = await import('node:fs');
+globalThis.fetch = (url, init) => {
+  if (String(url).startsWith('file:')) return Promise.resolve(new Response(readFileSync(new URL(String(url))), { headers: { 'Content-Type': 'application/wasm' } }));
+  sent.push({ url: String(url), body: init?.body });
+  return new Promise(() => {});
+};
 
 let failed = 0;
 function ok(cond, msg) {

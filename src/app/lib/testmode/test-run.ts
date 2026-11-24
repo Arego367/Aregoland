@@ -73,6 +73,32 @@ export function lastRunAt(id: string): number | undefined {
 /** Pause between two scenarios. */
 export const PAUSE_MS = 20_000;
 
+/**
+ * 5236: „Anhalten" ends by itself after this long. Three times a test device
+ * stood „Angehalten" for hours (5118, 5179, 5232): a hand session or a step
+ * file paused it, and nothing pressed „Weiter" when that work ended. Since the
+ * pause outlives restarts (3576aa), its many app restarts did not clear it either.
+ * A device job runs far shorter than this limit. Whoever still drives the device
+ * after the limit presses „Anhalten" again.
+ */
+export const PAUSE_LIMIT_MS = 60 * 60_000;
+let pauseLimit: ReturnType<typeof setTimeout> | null = null;
+
+function clearPauseLimit(): void {
+  if (pauseLimit !== null) clearTimeout(pauseLimit);
+  pauseLimit = null;
+}
+
+/** The pause's own end: „Weiter" at `pausedAt + PAUSE_LIMIT_MS` (never later than the limit from now). */
+function armPauseLimit(pausedAt: number, now = Date.now()): void {
+  clearPauseLimit();
+  const wait = Math.min(PAUSE_LIMIT_MS, Math.max(0, pausedAt + PAUSE_LIMIT_MS - now));
+  pauseLimit = setTimeout(() => {
+    pauseLimit = null;
+    resumeTestRun();
+  }, wait);
+}
+
 export interface RunState {
   role: string | null;
   running: boolean;
@@ -242,6 +268,7 @@ function round(probed: ReadonlySet<Capability>, startWith: Scenario | null, role
 }
 
 function go(role: string, caps: ReadonlySet<Capability>, startWith: Scenario | null): void {
+  clearPauseLimit();
   loop?.stop();
   setRoundBusy(false);
   setPausedByPerson(false);
@@ -285,12 +312,14 @@ export async function startTestRun(role: string): Promise<void> {
     const caps = capabilitiesFrom(first.probe);
     set({ caps: [...caps] });
     const pausedAt = Number(readLocal(pausedKey));
-    if (Number.isFinite(pausedAt) && pausedAt > 0) {
-      // Paused before this page: it comes up paused. The start itself went
-      // through — the start watch is told so; a pause left standing too long
-      // is the silent-device task's to name (3489gt).
+    // 5236: a pause older than its limit is over — this page runs.
+    if (Number.isFinite(pausedAt) && pausedAt > 0 && Date.now() - pausedAt >= PAUSE_LIMIT_MS) dropLocal(pausedKey);
+    else if (Number.isFinite(pausedAt) && pausedAt > 0) {
+      // Paused before this page: it comes up paused until the pause's limit.
+      // The start itself went through, and the start watch is told so.
       setPausedByPerson(true);
       set({ role, running: false, pausedAt, current: null, next: null });
+      armPauseLimit(pausedAt);
       startStage = 'started';
       void reportResult(startResult(true, PAGE_LOADED_AT));
       return;
@@ -311,9 +340,11 @@ export function pauseTestRun(now = Date.now()): void {
   setPausedByPerson(true);
   writeLocal(pausedKey, String(now));
   set({ running: false, pausedAt: now, current: null, next });
+  armPauseLimit(now);
 }
 
 export function resumeTestRun(): void {
+  clearPauseLimit();
   if (state.running || !state.role || !state.caps) return;
   dropLocal(pausedKey);
   setPausedByPerson(false);
@@ -321,6 +352,7 @@ export function resumeTestRun(): void {
 }
 
 export function stopTestRun(): void {
+  clearPauseLimit();
   loop?.stop();
   loop = null;
   setRoundBusy(false);
