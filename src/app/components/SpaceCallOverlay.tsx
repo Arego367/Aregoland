@@ -560,9 +560,9 @@ export default function SpaceCallOverlay({
   const isVideoCall = mediaType === 'video' || ownCameraLive;
   const totalParticipants = participants.length + 1; // +1 fuer mich
 
-  // FSK >= 16 Gate fuer Screen Sharing
+  // FSK >= 16 Gate fuer Screen Sharing — the rule is the core's (5202au).
   const fsk = loadFsk();
-  const canScreenShare = (fsk?.level ?? 0) >= 16;
+  const canScreenShare = SpaceCallManager.screenShareAllowedAt(fsk?.level ?? 0);
   const screenShareSupported = SpaceCallManager.isScreenShareSupported();
 
   // Aktiver Screen-Share finden. 5043 (Aras Q923, designer 5043n): in der

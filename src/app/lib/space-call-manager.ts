@@ -405,6 +405,15 @@ export class SpaceCallManager {
   }
 
   /**
+   * 5202au: may an account at this level share its screen in a house call?
+   * „Nur ab FSK ≥ 16" (card 6 6.25) — the core's rule
+   * (`houseCallScreenShareAllowed`, `core/src/cards/house/call_ring.rs`).
+   */
+  static screenShareAllowedAt(level: number): boolean {
+    return houseRoles<boolean>('houseCallScreenShareAllowed', { level: houseText(level) });
+  }
+
+  /**
    * 5019: does the mesh line to this participant stand (ICE connected)? Both
    * sides then opened each other's sealed candidates, so each holds the
    * other's call key — the group call's key sender stops repeating there.
@@ -1996,9 +2005,9 @@ export class SpaceCallManager {
       return;
     }
     // FSK gate here as well, not only in the overlay: other callers start the
-    // share directly, and the rule is "Nur ab FSK >= 16".
+    // share directly; the rule („Nur ab FSK ≥ 16") is the core's (5202au).
     // 2943cx: the stricter of the stored level and the last server answer (D8).
-    if (loadFskLevel() < 16) {
+    if (!SpaceCallManager.screenShareAllowedAt(loadFskLevel())) {
       console.warn('[SpaceCallManager] startScreenShare — erst ab FSK 16');
       return;
     }

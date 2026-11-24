@@ -1,4 +1,5 @@
-//! House chat and calls, slice a (card 6 6.141 part 7a, 4014a): the ring and
+//! House chat and calls, slice a (card 6 6.141 part 7a, 4014a; the screen
+//! share's level gate since 5202au): the ring and
 //! key rules beside the call machine (`crate::calls::house`, 3851k) — the
 //! decisions of `group-call-ring-gate.ts`, `group-ring-give-up.ts`,
 //! `group-call.ts` and `house-call-guest.ts`.
@@ -61,8 +62,12 @@ use crate::jsv::wire::Members;
 use crate::viewmodel::CoreError;
 use serde_json::Value;
 
-pub const OPS: [&str; 20] = [
-    "groupNotMineReason", "groupRingRefusal", "ringGiveUpStep", "groupCallSpaceIdOf", "isGroupCallSpaceId", "groupCallChannelId", "groupCallKeyPlan",
+/// The level from which a house call's screen may be shared (5202au; card 6
+/// 6.25: „Nur ab FSK ≥ 16").
+pub const SCREEN_SHARE_MIN_LEVEL: f64 = 16.0;
+
+pub const OPS: [&str; 21] = [
+    "houseCallScreenShareAllowed", "groupNotMineReason", "groupRingRefusal", "ringGiveUpStep", "groupCallSpaceIdOf", "isGroupCallSpaceId", "groupCallChannelId", "groupCallKeyPlan",
     "groupCallKeyRoute", "receivedGroupCallKey", "houseCallChannelId", "mayFileHouseCallKeyIn", "houseCallKeyRouteIn", "parkedKeyFates",
     "groupCallLiveOf", "groupCallLiveTeller", "groupCallLiveSendTo", "groupCallLiveFull", "groupCallLiveStale", "groupCallLiveWho",
     "groupCallLiveTimes",
@@ -510,6 +515,10 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         "isGroupCallSpaceId" => Jv::Bool(starts(a("id")?.as_ref(), GROUP_CALL_PREFIX)?),
         "groupCallChannelId" => Jv::Str(channel_of(a("callSpaceId")?.as_ref())),
         "houseCallChannelId" => Jv::Str(channel_of(a("spaceId")?.as_ref())),
+        // 5202au: a house call's screen share opens only from FSK 16, at the
+        // level the caller read (`loadFskLevel` in the call, the stored one in
+        // its overlay); anything not a number of at least 16 is refused.
+        "houseCallScreenShareAllowed" => Jv::Bool(crate::cards::people::js::number(a("level")?.as_ref()) >= SCREEN_SHARE_MIN_LEVEL),
         "groupCallKeyPlan" => {
             let (c, me, peers, own) = (a("channelId")?, a("myDeviceId")?, a("peerIds")?, a("own")?);
             key_plan(r, c.as_ref(), me.as_ref(), peers.as_ref(), own.as_ref())?
