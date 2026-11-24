@@ -88,7 +88,7 @@ const ChatScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.chatConversation, "chatC
 const CloudScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.cloud));
 const CalendarScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.calendar));
 import UpdateRequiredScreen from "@/app/components/UpdateRequiredScreen";
-import { useVersionSync } from "@/app/lib/version-sync";
+import { useVersionSync, setSilentRestartBusy } from "@/app/lib/version-sync";
 import NativeUpdateBanner from "@/app/components/NativeUpdateBanner";
 import DesktopUpdateBanner from "@/app/components/DesktopUpdateBanner";
 import UpdateReadyBanner from "@/app/components/UpdateReadyBanner";
@@ -2892,6 +2892,12 @@ export default function App() {
   const [groupCallState, setGroupCallState] = useState<SpaceCallState>("idle");
   // 4156: a hung screen piece reloads the page — never while a call rings or runs.
   const groupCallStateRef = useRef<SpaceCallState>("idle");
+  // 5216f: the silent restart onto a staged version waits while a call runs or rings.
+  useEffect(() => {
+    setSilentRestartBusy(() =>
+      activeCallRoomsRef.current.size > 0 || groupCallStateRef.current !== "idle" || incomingCallRef.current !== null);
+    return () => setSilentRestartBusy(null);
+  }, []);
   groupCallStateRef.current = groupCallState;
   useEffect(() => {
     holdStallReload(() => activeCallRoomsRef.current.size > 0 || incomingCallRef.current !== null || groupCallStateRef.current !== "idle");

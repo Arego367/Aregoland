@@ -1,0 +1,11 @@
+--- a/src/app/lib/version-sync.ts
++++ b/src/app/lib/version-sync.ts
+@@ -514,7 +514,7 @@
+ 
+ /** The pure rule of the silent restart (for the check run). */
+ export function silentRestartDue(o: { hiddenMs: number | null; ready: boolean; busy: boolean; typed: boolean }): boolean {
+-  return o.ready && !o.busy && !o.typed && o.hiddenMs !== null && o.hiddenMs >= SILENT_RESTART_HIDDEN_MS;
++  return o.ready && !o.busy && o.hiddenMs !== null && o.hiddenMs >= SILENT_RESTART_HIDDEN_MS; // mutant 5216f: typed text no longer holds the restart
+ }
+ 
+ export function startSilentAutoUpdate(): void {

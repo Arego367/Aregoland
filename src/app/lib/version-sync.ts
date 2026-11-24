@@ -312,7 +312,7 @@ export async function applyVersionUpdate(): Promise<void> {
  * in der eingebetteten Hülle über den signatur-prüfenden Rust-Downloader
  * (`otaCheckNow()`, 2.9.5).
  *
- * **Kein Reload aus der laufenden Sitzung heraus (Support #91).** Die
+ * **Kein Reload mitten in der Nutzung (Support #91).** Die
  * bereitgelegte Version wird erst beim nächsten ECHTEN Kaltstart aktiv — im Web
  * über den Netz-first-Navigation-Handler in src/sw.ts, in der Hülle über den
  * Aktive-Version-Zeiger beim Start. Früher schaltete der Updater beim
@@ -321,7 +321,10 @@ export async function applyVersionUpdate(): Promise<void> {
  * Hintergrund zurückzukommen IST mitten in der Nutzung — der Nutzer will genau
  * da weitermachen, wo er war. Ein Anruf während des Tippens hat so den halb
  * geschriebenen Text und die Stelle gekostet. Ein Reload verliert grundsätzlich
- * beides; darum passiert er nicht mehr von selbst.
+ * beides; darum passiert er nicht mehr von selbst — mit einer Ausnahme seit
+ * 5216f (Aras 5216d): eingebettet, nach mindestens einer Stunde im Hintergrund,
+ * mit bereitliegender neuer Version, ohne Anruf und ohne getippten Text
+ * ({@link silentRestartDue}).
  *
  * Der Hard-Block (`UpdateRequiredScreen`) bleibt als optionaler „Pflicht-Update-
  * sofort“-Kanal für Breaking-Changes erhalten und ist hier bewusst nicht
@@ -467,6 +470,53 @@ async function warmServiceWorker(): Promise<boolean> {
   }
 }
 
+/**
+ * 5216f — the silent restart (Aras 5216d: „Beides"). A phone app whose
+ * process is only ever thawed by wake pushes, never started anew, kept its web
+ * part for days although the new one lay ready (#286, AL-Mia). When such an
+ * app comes back to the foreground after at least {@link SILENT_RESTART_HIDDEN_MS}
+ * in the background, the new version already lies ready, no call runs or
+ * rings and nothing typed stands unsent on the page, it restarts onto the new
+ * version; the person sees the loading screen briefly. Otherwise nothing
+ * happens, and the 24-h block (5216e) stays the way of last resort.
+ */
+export const SILENT_RESTART_HIDDEN_MS = 60 * 60 * 1000;
+/** Calls that arrive with the wake (a tapped ring) are given this long to show. */
+export const SILENT_RESTART_SETTLE_MS = 3000;
+
+let silentRestartBusy: (() => boolean) | null = null;
+
+/** App.tsx says whether a call runs or rings (`true` = no restart now). */
+export function setSilentRestartBusy(check: (() => boolean) | null): void {
+  silentRestartBusy = check;
+}
+
+/**
+ * Does the page hold typed text that would be lost — a text field, text area
+ * or editable element with content? Conservative on purpose: any text counts,
+ * also one that would survive, because a restart then waits for the next return.
+ */
+export function pageHoldsTypedText(doc: Document | undefined = typeof document === "undefined" ? undefined : document): boolean {
+  if (!doc) return false;
+  const textTypes = new Set(["", "text", "search", "email", "url", "tel", "number", "password"]);
+  for (const el of Array.from(doc.querySelectorAll("input, textarea"))) {
+    const field = el as HTMLInputElement | HTMLTextAreaElement;
+    if (field.tagName === "INPUT" && !textTypes.has((field as HTMLInputElement).type ?? "")) continue;
+    if (field.disabled || (field as HTMLInputElement).readOnly) continue;
+    if (typeof field.value === "string" && field.value.trim() !== "") return true;
+  }
+  for (const el of Array.from(doc.querySelectorAll("[contenteditable]"))) {
+    if ((el.getAttribute("contenteditable") ?? "").toLowerCase() === "false") continue;
+    if ((el.textContent ?? "").trim() !== "") return true;
+  }
+  return false;
+}
+
+/** The pure rule of the silent restart (for the check run). */
+export function silentRestartDue(o: { hiddenMs: number | null; ready: boolean; busy: boolean; typed: boolean }): boolean {
+  return o.ready && !o.busy && !o.typed && o.hiddenMs !== null && o.hiddenMs >= SILENT_RESTART_HIDDEN_MS;
+}
+
 export function startSilentAutoUpdate(): void {
   if (silentAutoUpdateStarted) return;
   silentAutoUpdateStarted = true;
@@ -526,6 +576,29 @@ export function startSilentAutoUpdate(): void {
   };
   subscribeVersion(onInfo);
   onInfo(storeInfo);
+
+  // 5216f: back after an hour or more with the new version ready — restart
+  // onto it, unless a call runs or rings or typed text stands on the page.
+  if (embedded) {
+    let hiddenAt: number | null = document.visibilityState === "hidden" ? Date.now() : null;
+    let restarting = false;
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") {
+        hiddenAt = Date.now();
+        return;
+      }
+      const hiddenMs = hiddenAt === null ? null : Date.now() - hiddenAt;
+      hiddenAt = null;
+      if (restarting || !updateReady || hiddenMs === null || hiddenMs < SILENT_RESTART_HIDDEN_MS) return;
+      setTimeout(() => {
+        if (restarting || document.visibilityState !== "visible") return;
+        const busy = silentRestartBusy?.() ?? true;
+        if (!silentRestartDue({ hiddenMs, ready: updateReady, busy, typed: pageHoldsTypedText() })) return;
+        restarting = true;
+        void otaRestartShell().then((ok) => { if (!ok) restarting = false; }, () => { restarting = false; });
+      }, SILENT_RESTART_SETTLE_MS);
+    });
+  }
 
   // Bewusst KEIN visibilitychange-Reload mehr (Support #91). Der Store pollt
   // beim Vordergrund-Wechsel ohnehin selbst (ensureVersionStorePolling) — das
