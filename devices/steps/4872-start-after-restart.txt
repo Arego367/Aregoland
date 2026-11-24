@@ -1,12 +1,15 @@
 # 4872 (Aras 4872a): after a restart the app opens what Einstellungen → App →
 # „Startbildschirm" names - never the last place. A opens a chat, the app is
-# swiped away (close = HOME + am kill) and started again: the chat must NOT
+# swiped away and started again (close-cold = HOME + am kill, and kill -9 when
+# a service keeps the process, 4929aj; pid-new proves the cold start): the chat must NOT
 # come back, the start page stands (no header „Zurück", only the start page
 # has none, 3576bl). Then the same from the Menschen list. Run it with the
 # setting on „Übersicht" (the default); for the other values the tester sets
 # the value by hand and reads the first screen after `close` + `launch`.
-#   adb-steps devices/steps/4872-start-after-restart.txt a=emulator-5554 apkg=eu.aregoland.app.test toB=<B's name at A>
+#   adb-steps devices/steps/4872-start-after-restart.txt a=RZGL618P50X apkg=eu.aregoland.app.test toB=<B's name at A>
 # toB: a contact in A's Menschen list (a part of the name is enough).
+# Needs a debuggable build (the test app): on the Galaxy a service keeps the
+# process after `am kill`, and only `run-as` ends it (run 20261124-094737-14468).
 # 3202cg: a test app lays its Testlauf overlay over the page after a cold
 # start, but only once its role check answered - seconds after the page
 # stands. `leave-testlauf 40` waits for it, leaves it and checks it stays
@@ -22,9 +25,10 @@ tap Menschen|People
 # the row itself („Chat mit <name> öffnen"); the name alone is the avatar
 tap~ Chat mit {toB}
 wait~ Kontakt-Details|contact details 120
-close
+close-cold
 sleep 3
 launch
+pid-new
 leave-testlauf 40
 screen
 gone Kontakt-Details öffnen|Open contact details 30
@@ -34,9 +38,10 @@ shot r1-start
 reach Menschen|People
 tap Menschen|People
 wait Zurück|Back 30
-close
+close-cold
 sleep 3
 launch
+pid-new
 leave-testlauf 40
 screen
 gone Zurück|Back 30

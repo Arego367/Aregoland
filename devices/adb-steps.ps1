@@ -18,6 +18,9 @@
 #   reach <text>           back out (relaunching if needed) until <text> shows - e.g. `reach Menschen`
 #   close                  like swiping it away: HOME, then `am kill` - never
 #                          force-stop (a stopped app gets no FCM at all)
+#   close-cold             `close` for a restart check: the process must end - one a
+#                          service keeps is ended with `run-as <pkg> kill -9` (debuggable
+#                          build); its pid is kept for `pid-new` after `launch` (4929aj)
 #   lock / unlock          screen off / wake + dismiss the keyguard. A device with a
 #                          PIN keeps its screen on (`lockpin=yes` locks anyway);
 #                          `unlock` stops at a PIN keypad - only a person can pass it
@@ -1062,7 +1065,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 		}
 		'pid-new' {
 			Need-Dev
-			if (-not $script:killedPid) { Fail 'pid-new wants a kill-bg before it' }
+			if (-not $script:killedPid) { Fail 'pid-new wants a kill-bg or close-cold before it' }
 			$now = (Adb shell pidof $script:pkg).Trim()
 			if (-not $now) { Fail 'pid-new: the app has no process' }
 			if ($now -eq $script:killedPid) { Fail "pid-new: still the old process $now" }
@@ -1107,6 +1110,31 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			Start-Sleep -Seconds 1
 			$procId = (Adb shell pidof $script:pkg).Trim()
 			if ($procId) { Say "  process still there ($procId) - Android keeps it while a service runs" } else { Say '  process gone' }
+		}
+		'close-cold' {
+			# 4929aj (card 0 P146): `close` as a restart check needs it — the app
+			# really ended. On the Galaxy a running service keeps the process after
+			# HOME + `am kill` (run 20261124-094737-14468: „process still there"),
+			# and the next `launch` only brought the running page back. Here a
+			# process that stays is ended with `run-as <pkg> kill -9` (a debuggable
+			# build: the test app), and its pid is kept for `pid-new` after `launch`.
+			Need-Dev
+			Adb shell input keyevent 3 | Out-Null
+			Start-Sleep -Seconds 2
+			$old = (Adb shell pidof $script:pkg).Trim()
+			if (-not $old) { Fail "close-cold: $($script:pkg) has no process" }
+			Adb shell am kill $script:pkg | Out-Null
+			Start-Sleep -Seconds 1
+			$left = (Adb shell pidof $script:pkg).Trim()
+			if ($left -eq $old) {
+				$out = (Adb shell run-as $script:pkg kill -9 $old).Trim()
+				if ($out) { Fail "close-cold: process $old stays after am kill and run-as kill -9 failed: $out" }
+				Start-Sleep -Seconds 2
+				$left = (Adb shell pidof $script:pkg).Trim()
+				if ($left -eq $old) { Fail "close-cold: process $old still runs" }
+				Say "  process $old kept by a service - ended with kill -9$(if ($left) { ", Android started $left at once" })"
+			} else { Say "  process $old gone$(if ($left) { ", Android started $left at once" })" }
+			$script:killedPid = $old
 		}
 		'lock' {
 			# A phone with a PIN would stay behind its keypad: no job knows the
