@@ -236,9 +236,24 @@ export interface TimetableSubject {
   bring?: string[];
   /** Links des Fachs (4234) — stehen bei jeder Stunde mit diesem Fach. */
   links?: TimetableLink[];
+  /**
+   * Photos of the subject (5265: the school book, the workbook) — shown when
+   * a lesson of it is tapped. References only, the blob travels apart (11.20);
+   * at most {@link SUBJECT_PHOTOS_MAX}.
+   */
+  photos?: TimetableSubjectPhoto[];
   updatedAt: string;
   removed?: boolean;
 }
+
+/** A photo at a subject (5265) — like the plan's picture, a reference only. */
+export interface TimetableSubjectPhoto {
+  attachmentId: string;
+  mime: string;
+}
+
+/** Photos per subject (5265) — the core's `SUBJECT_PHOTOS_MAX`. */
+export const SUBJECT_PHOTOS_MAX = 6;
 
 /**
  * Welche Woche die Woche des Anlegens war (4123): `monday` ist ihr Montag
@@ -876,6 +891,8 @@ export interface TimetableSubjectView {
   bring: string[];
   /** Links des Fachs (4234). */
   links: TimetableLink[];
+  /** Photos of the subject (5265). */
+  photos: TimetableSubjectPhoto[];
   derived: boolean;
 }
 
@@ -953,6 +970,7 @@ export function timetableSubjects(plan: TimetablePlan): TimetableSubjectView[] {
       color: subjectColor(s.color) ?? look.color,
       bring: (s.bring ?? []).filter(Boolean),
       links: Array.isArray(s.links) ? s.links.filter((l) => l && typeof l.url === "string" && /^https?:\/\//i.test(l.url)) : [],
+      photos: Array.isArray(s.photos) ? s.photos.filter((ph) => ph && typeof ph.attachmentId === "string" && ph.attachmentId) : [],
       derived: false,
     });
   }
@@ -961,7 +979,7 @@ export function timetableSubjects(plan: TimetablePlan): TimetableSubjectView[] {
     const k = subjectKey(l.subject);
     const known = byName.get(k);
     if (known && !known.derived) continue;
-    const view = known ?? { id: "", name: l.subject.trim(), ...subjectLook(l.subject), bring: [], links: [], derived: true };
+    const view = known ?? { id: "", name: l.subject.trim(), ...subjectLook(l.subject), bring: [], links: [], photos: [], derived: true };
     for (const b of l.bring ?? []) if (b && !view.bring.includes(b)) view.bring.push(b);
     byName.set(k, view);
   }
@@ -1113,7 +1131,8 @@ export function createTimetablePlan(
  * source and alternating weeks of `source`, and what the copy takes along —
  * subjects, the own times (chain head and rows), the own lessons, free days,
  * holiday state with its „Doch Schule" days, and the links. Nothing taken from
- * a house (`src: "space"`), no photo, no sick days: those belong to the plan
+ * a house (`src: "space"`), no photo (neither the plan's nor a subject's,
+ * 5265 — their blobs belong to this group), no sick days: those belong to the plan
  * they were set on. The draft is only a value; {@link createTimetableFromDraft}
  * lays it down.
  */
@@ -1132,7 +1151,7 @@ export function timetableCopyDraft(source: TimetablePlan, targetGroupId: string,
     lessons: source.lessons
       .filter((l) => !l.removed && (l.src ?? "own") === "own")
       .map(({ status: _s, substituteTeacher: _t, substituteRoom: _r, statusNote: _n, ...l }) => ({ ...l, updatedAt: "" })),
-    subjects: (source.subjects ?? []).filter((x) => !x.removed && x.name?.trim()).map((x) => ({ ...x, updatedAt: "" })),
+    subjects: (source.subjects ?? []).filter((x) => !x.removed && x.name?.trim()).map(({ photos: _p, ...x }) => ({ ...x, updatedAt: "" })),
     freeDays: liveFreeDays(source).map((d) => ({ ...d, updatedAt: "" })),
     schoolDays: (source.schoolDays ?? []).map((d) => ({ ...d, updatedAt: "" })),
     links: liveLinks(source).map((l) => ({ ...l, updatedAt: "" })),
@@ -1279,7 +1298,7 @@ export function setTimetableLesson(
  */
 export function setTimetableSubject(
   planId: string,
-  subject: { id: string; name: string; symbol?: string; color?: EventColor; bring?: string[]; links?: TimetableLink[] },
+  subject: { id: string; name: string; symbol?: string; color?: EventColor; bring?: string[]; links?: TimetableLink[]; photos?: TimetableSubjectPhoto[] },
   renameFrom?: string,
 ): TimetablePlan | null {
   return written(circleAct<string | null>("groupTimetable", {

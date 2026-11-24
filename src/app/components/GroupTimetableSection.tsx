@@ -21,9 +21,9 @@
  * grösste Datei der App, und dieser Bereich bringt mehrere Blätter mit.
  */
 import { AreaSettingsButton } from "./GroupTasksArea";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { TFunction } from "@/i18n/lookup";
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Link as LinkIcon, Pencil, TreePalm } from "lucide-react";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Image as ImageIcon, Link as LinkIcon, Pencil, TreePalm } from "lucide-react";
 import { SwipeArea } from "@/app/components/ui/Swipe";
 import { BAR_DATE_CLS, NAV_ARROW_CLS, TODAY_BTN_CLS, TODAY_PILL_CLS } from "@/app/components/ui/date-bar";
 import { DatePickerSheet } from "@/app/components/DateTimePickers";
@@ -182,6 +182,64 @@ function FachLinks({ plan, lesson, indent = "ps-[5.5rem]" }: { plan: TimetablePl
   );
 }
 
+/**
+ * One photo of a subject under its lesson (5265). The blob travels apart
+ * (11.20): while it is not here, the state of 10.14a stands in its place, as
+ * at the plan's picture; while it is looked up, the place stays empty.
+ */
+function FachFoto({ attachmentId, alt, groupId }: { attachmentId: string; alt: string; groupId: string }) {
+  const { url, checked } = useAttachmentDataUrl(attachmentId);
+  if (!url) {
+    return (
+      <div className="h-44 w-44 shrink-0 rounded-xl bg-surface-2 border border-line px-3 py-4 flex items-center justify-center text-center" role="img" aria-label={alt}>
+        {checked && <MissingAttachmentNotice attachmentId={attachmentId} groupId={groupId} />}
+      </div>
+    );
+  }
+  return <img src={url} alt={alt} className="h-44 w-auto rounded-xl border border-line shrink-0" />;
+}
+
+/**
+ * A lesson row whose subject carries photos (5265): the row is a button, a
+ * tap opens the photos under it, a second closes them. Only shown — nothing
+ * here changes the plan (5113); the open state is this device's, not stored.
+ * A row without a photo stays as it was.
+ */
+function StundeMitFotos({ plan, lesson, rowClass, indent, children }: {
+  plan: TimetablePlan;
+  lesson: TimetableLesson;
+  rowClass: string;
+  indent: string;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const [offen, setOffen] = useState(false);
+  const fotos = subjectOf(plan, lesson.subject)?.photos ?? [];
+  if (fotos.length === 0) return <><div className={rowClass}>{children}</div><FachLinks plan={plan} lesson={lesson} indent={indent} /></>;
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOffen((o) => !o)}
+        aria-expanded={offen}
+        aria-label={t(offen ? "kreis.timetableSubjectPhotoHide" : "kreis.timetableSubjectPhotoShow", { subject: lesson.subject })}
+        className={`${rowClass} w-full text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
+      >
+        {children}
+        <ImageIcon size={16} aria-hidden="true" className="shrink-0 self-center text-fg-muted" />
+      </button>
+      {offen && (
+        <div className={`${indent} pb-2 pt-1 flex gap-2 overflow-x-auto`}>
+          {fotos.map((ph) => (
+            <FachFoto key={ph.attachmentId} attachmentId={ph.attachmentId} groupId={plan.groupId} alt={t("kreis.timetableSubjectPhotoAlt", { subject: lesson.subject })} />
+          ))}
+        </div>
+      )}
+      <FachLinks plan={plan} lesson={lesson} indent={indent} />
+    </>
+  );
+}
+
 /** Das Schildchen „Jetzt" — mit Wort, nie nur Farbe (**R5**). */
 function JetztMarke() {
   const { t } = useTranslation();
@@ -236,7 +294,7 @@ function Zeitleiste({ plan, stunden, jetzt }: {
         const ort = [l.substituteRoom || l.room, l.substituteTeacher || l.teacher].filter(Boolean).join(" · ");
         return (
           <li key={l.id}>
-            <div className={`flex items-center gap-2.5 py-1.5 min-h-[44px] rounded-lg px-1 -mx-1 ${lage === "jetzt" ? "bg-accent-soft" : ""}`}>
+            <StundeMitFotos plan={plan} lesson={l} indent="ps-[5.5rem]" rowClass={`flex items-center gap-2.5 py-1.5 min-h-[44px] rounded-lg px-1 -mx-1 ${lage === "jetzt" ? "bg-accent-soft" : ""}`}>
               <span
                 className={`w-7 shrink-0 self-center text-center font-bold tabular-nums ${nr && nr.to > nr.from ? "text-xs leading-tight" : "text-base"} ${lage === "jetzt" ? "text-accent" : "text-fg-muted"}`}
                 aria-hidden="true"
@@ -270,8 +328,7 @@ function Zeitleiste({ plan, stunden, jetzt }: {
                 {l.statusNote && <span className="block text-[11px] text-fg-muted">{l.statusNote}</span>}
               </span>
               {lage === "jetzt" && <span className="shrink-0 self-center"><JetztMarke /></span>}
-            </div>
-            <FachLinks plan={plan} lesson={l} />
+            </StundeMitFotos>
           </li>
         );
       })}
@@ -309,7 +366,7 @@ function Bilderweg({ plan, stunden, jetzt }: {
         const kreis = fachFarbe(fach?.color, "soft");
         return (
           <li key={l.id}>
-            <div className={`flex items-center gap-3 py-1 min-h-[44px] rounded-lg ${lage === "vorbei" ? "opacity-60" : ""}`}>
+            <StundeMitFotos plan={plan} lesson={l} indent="ps-[4.25rem]" rowClass={`flex items-center gap-3 py-1 min-h-[44px] rounded-lg ${lage === "vorbei" ? "opacity-60" : ""}`}>
               <span
                 className={`w-14 h-14 rounded-full flex items-center justify-center text-3xl shrink-0 ${kreis.className} ${lage === "jetzt" ? "ring-2 ring-accent" : ""}`}
                 style={kreis.style}
@@ -322,8 +379,7 @@ function Bilderweg({ plan, stunden, jetzt }: {
                 <StatusMarke lesson={l} />
               </span>
               {lage === "jetzt" && <JetztMarke />}
-            </div>
-            <FachLinks plan={plan} lesson={l} indent="ps-[4.25rem]" />
+            </StundeMitFotos>
           </li>
         );
       })}

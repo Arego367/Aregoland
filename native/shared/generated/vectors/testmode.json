@@ -26585,6 +26585,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.timetable-photos",
+            "st": "reihe"
+          },
+          {
             "id": "family.group-audience",
             "st": "reihe"
           },
@@ -27346,6 +27350,10 @@
           },
           {
             "id": "family.timetable-month",
+            "st": "reihe"
+          },
+          {
+            "id": "family.timetable-photos",
             "st": "reihe"
           },
           {
@@ -28153,6 +28161,10 @@
           },
           {
             "id": "family.timetable-month",
+            "st": "reihe"
+          },
+          {
+            "id": "family.timetable-photos",
             "st": "reihe"
           },
           {
@@ -28926,6 +28938,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.timetable-photos",
+            "st": "reihe"
+          },
+          {
             "id": "family.group-audience",
             "st": "reihe"
           },
@@ -29674,6 +29690,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.timetable-photos",
+            "st": "reihe"
+          },
+          {
             "id": "family.group-audience",
             "st": "reihe"
           },
@@ -29847,6 +29867,7 @@
           "family.group-timetable",
           "family.timetable-day",
           "family.timetable-month",
+          "family.timetable-photos",
           "family.group-audience",
           "family.group-catch-up",
           "family.group-give-up",
@@ -30001,6 +30022,7 @@
           "family.group-timetable",
           "family.timetable-day",
           "family.timetable-month",
+          "family.timetable-photos",
           "family.group-audience",
           "family.group-catch-up",
           "family.group-give-up",
@@ -30163,6 +30185,7 @@
           "family.group-timetable",
           "family.timetable-day",
           "family.timetable-month",
+          "family.timetable-photos",
           "family.group-audience",
           "family.group-catch-up",
           "family.group-give-up",
@@ -30333,6 +30356,7 @@
           "family.group-timetable",
           "family.timetable-day",
           "family.timetable-month",
+          "family.timetable-photos",
           "family.group-audience",
           "family.group-catch-up",
           "family.group-give-up",
@@ -30509,6 +30533,7 @@
           "family.group-timetable",
           "family.timetable-day",
           "family.timetable-month",
+          "family.timetable-photos",
           "family.group-audience",
           "family.group-catch-up",
           "family.group-give-up",
@@ -33654,6 +33679,22 @@
         "month",
         "edit",
         "merge",
+        "words",
+        "gone"
+      ]
+    },
+    {
+      "category": "family",
+      "id": "family.timetable-photos",
+      "needs": [],
+      "sections": [
+        "11.31"
+      ],
+      "steps": [
+        "set",
+        "remove",
+        "merge",
+        "copy",
         "words",
         "gone"
       ]

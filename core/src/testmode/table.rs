@@ -254,6 +254,9 @@ pub const SCENARIOS: &[Row] = &[
     // 5184: „Ferien und Termine" — a Termin with school leaves the lessons, a
     // school-free one and Ferien free the day; the month sheet; edit keeps the id.
     row("family.timetable-month", "family", &[], &["11.31"], &["kinds", "month", "edit", "merge", "words", "gone"], None),
+    // 5265: photos at a subject — at most six, a removed one gone, a member's
+    // taken, a copy into another group without them; local only.
+    row("family.timetable-photos", "family", &[], &["11.31"], &["set", "remove", "merge", "copy", "words", "gone"], None),
     // 4161: „… zuweisen" for Pinnwand, Abstimmungen, „Wer bringt was", Essen — whom the item and every later change go to.
     row("family.group-audience", "family", &[], &["11.13"], &["chosen", "everyone", "resend", "name"], None),
     // 5192: a member who joins later gets what the group holds — each member answers with its own whole-group items; the ask has its queue slot.

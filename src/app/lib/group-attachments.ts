@@ -151,6 +151,32 @@ export async function putAttachment(id: string, blob: AttachmentBlob): Promise<b
 }
 
 /**
+ * One blob dropped on this device (5265: a photo taken off a subject). The
+ * reference is gone already; other devices drop their copy with the group
+ * (`deleteAttachmentsForGroup`) or the orphan run. Also out of the waiting
+ * outboxes, so a dropped photo is not sent on. A failed delete leaves the
+ * bytes — the safe side.
+ */
+export async function deleteAttachment(id: string): Promise<void> {
+  if (!id) return;
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(STORE, "readwrite");
+      tx.objectStore(STORE).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    });
+  } catch {
+    return;
+  }
+  notifyHolding(id, false);
+  dropAttachmentsFromPending([id]);
+  notify();
+}
+
+/**
  * Einen EMPFANGENEN Anhang ablegen — nur, wenn unter der Kennung noch nichts
  * liegt (2944e #2). `put` überschrieb: ein Mitglied konnte mit der Kennung
  * eines fremden Beweis-Fotos dessen Bytes ersetzen. Eine Kennung wird einmal

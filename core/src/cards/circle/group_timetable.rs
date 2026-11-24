@@ -111,6 +111,9 @@ const URL_MAX: usize = 2000;
 const LINKS_MAX: usize = 20;
 const LINKS_RAW_MAX: usize = 4 * LINKS_MAX;
 const SUBJECT_LINKS_MAX: usize = 10;
+/// Photos at one subject (5265: the school book, the workbook) — each a
+/// reference `{ attachmentId, mime }`, the blob travels apart (11.20).
+const SUBJECT_PHOTOS_MAX: usize = 6;
 /// Own free days (holidays, single days) that are not removed, and raw.
 const FREE_DAYS_MAX: usize = 100;
 const FREE_DAYS_RAW_MAX: usize = 4 * FREE_DAYS_MAX;
@@ -1139,6 +1142,8 @@ fn set_subject(cx: &Context, ask: &mut Ask, plan_id: &str, subject: Option<Jv>, 
     x.set("bring", bring_v.clone());
     // 4234: the subject's links — shown at every lesson of it.
     x.set("links", subject_links(sf("links")));
+    // 5265: the subject's photos — shown when a lesson of it is tapped.
+    x.set("photos", subject_photos(sf("photos")));
     x.set("updatedAt", Some(at.clone()));
     let set = x.done();
     let old_name = match rename_from {
@@ -1243,6 +1248,7 @@ fn sanitize_subjects(ask: &mut Ask, raw: Option<&Jv>, now: f64) -> Option<Vec<Jv
         x.set("color", tone(f("color")));
         x.set("bring", strings_or_none(f("bring")));
         x.set("links", subject_links(f("links")));
+        x.set("photos", subject_photos(f("photos")));
         x.set("updatedAt", f("updatedAt").cloned());
         x.set("removed", matches!(f("removed"), Some(Jv::Bool(true))).then_some(Jv::Bool(true)));
         out.push(x.done());
@@ -1686,6 +1692,29 @@ fn subject_links(v: Option<&Jv>) -> Option<Jv> {
         x.set("id", Some(id.clone()));
         x.set("name", Some(name));
         x.set("url", Some(url));
+        out.push(x.done());
+    }
+    (!out.is_empty()).then_some(Jv::Arr(out))
+}
+
+/// A subject's photos (5265): `{ attachmentId, mime }` — an attachment id
+/// that is empty or over-long is no photo, the MIME type an image type as
+/// the plan's picture's — the first [`SUBJECT_PHOTOS_MAX`], each id once;
+/// none when there are none.
+fn subject_photos(v: Option<&Jv>) -> Option<Jv> {
+    let Some(Jv::Arr(a)) = v else { return None };
+    let mut out: Vec<Jv> = Vec::new();
+    for ph in a {
+        if out.len() >= SUBJECT_PHOTOS_MAX {
+            break;
+        }
+        let Some(id) = jsx::get(Some(ph), "attachmentId").filter(|i| matches!(i, Jv::Str(t) if !t.is_empty() && t.len() <= ID_MAX)) else { continue };
+        if out.iter().any(|o| jsx::same(jsx::get(Some(o), "attachmentId"), Some(id))) {
+            continue;
+        }
+        let mut x = Lit::new();
+        x.set("attachmentId", Some(id.clone()));
+        x.set("mime", Some(image_mime(jsx::get(Some(ph), "mime"))));
         out.push(x.done());
     }
     (!out.is_empty()).then_some(Jv::Arr(out))

@@ -20,9 +20,9 @@
  * Die Seite rendert der `KreisScreen` an Stelle des Gruppen-Fensters (sein
  * Kopf, 0.1.1); sie bringt nur den Inhalt.
  */
-import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TFunction } from "@/i18n/lookup";
-import { BookOpen, CalendarDays, ChevronDown, ChevronRight, Clock, Copy, Eye, Home, Image as ImageIcon, Lock, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { BookOpen, CalendarDays, Camera, ChevronDown, ChevronRight, Clock, Copy, Eye, Home, Image as ImageIcon, Lock, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { AdaptiveSheet, ConfirmDialog, DialogTitle } from "@/app/components/ui/AppDialog";
 import AddEntryButton from "@/app/components/AddEntryButton";
@@ -43,7 +43,9 @@ import TextField from "@/app/components/TextField";
 import { SCREEN_BODY_TOP, SCREEN_EDGE } from "@/app/components/AppHeader";
 import { CellSheet, FACH_BILDER, WochenFarben, type CellPlace } from "@/app/components/TimetableWeekGrid";
 import { BildBlatt, BildTage, HausBlatt, TagBlatt } from "@/app/components/TimetableSourceSheets";
-import { announceAttachment, newAttachmentId, putAttachment } from "@/app/lib/group-attachments";
+import { announceAttachment, deleteAttachment, newAttachmentId, putAttachment } from "@/app/lib/group-attachments";
+import { compressPhotoToDataUrl } from "@/app/lib/moments";
+import { useAttachmentDataUrl } from "@/app/hooks/use-chat-media";
 import { getEntriesBySpace } from "@/app/lib/timetable";
 import type { EventColor } from "@/app/lib/event-colors";
 import { GERMAN_STATES, publicHolidays } from "@/app/lib/german-holidays";
@@ -96,8 +98,10 @@ import {
   type TimetablePlan,
   type TimetableSlotKind,
   type TimetableSource,
+  type TimetableSubjectPhoto,
   type TimetableSubjectView,
   type TimetableView,
+  SUBJECT_PHOTOS_MAX,
   type TimetableWeek,
 } from "@/app/lib/group-timetable";
 
@@ -253,9 +257,41 @@ function LinkZeile({ link, onRemove }: { link: { name: string; url: string }; on
  * Ein Fach anlegen oder ändern: Name, Bild, Farbe, was jedes Mal mitmuss und
  * (4234) seine Links. Steht in der Karte Fächer.
  */
+/**
+ * A photo in the subject form (5265): one the subject already carries
+ * (`attachmentId`, its blob read from this device) or one just taken
+ * (`dataUrl`, laid down only on „Speichern"). `key` tells them apart.
+ */
+type FachFoto = { key: string; attachmentId?: string; mime: string; dataUrl?: string };
+
+/** What the subject form hands over — the photos still as {@link FachFoto}. */
+type FachEingabe = { name: string; symbol: string; color: EventColor; bring: string[]; links: TimetableLink[]; photos: FachFoto[] };
+
+/** A thumbnail in the subject form, with its ✕ (5265). */
+function FachFotoKachel({ foto, alt, onRemove }: { foto: FachFoto; alt: string; onRemove: () => void }) {
+  const { t } = useTranslation();
+  const { url } = useAttachmentDataUrl(foto.dataUrl ? "" : (foto.attachmentId ?? ""));
+  const src = foto.dataUrl ?? url;
+  return (
+    <div className="relative">
+      {src
+        ? <img src={src} alt={alt} className="h-20 w-20 rounded-lg border border-line object-cover" />
+        : <div className="h-20 w-20 rounded-lg border border-line bg-surface" role="img" aria-label={alt} />}
+      <button
+        type="button"
+        onClick={onRemove}
+        aria-label={t("kreis.timetableSubjectPhotoRemove")}
+        className="absolute top-1 end-1 w-6 h-6 rounded-full bg-black/60 text-white flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      >
+        <X size={14} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
 function FachFormular({ fach, onDone }: {
   fach: TimetableSubjectView | null;
-  onDone: (f: { name: string; symbol: string; color: EventColor; bring: string[]; links: TimetableLink[] }) => void;
+  onDone: (f: FachEingabe) => void;
 }) {
   const { t } = useTranslation();
   const [name, setName] = useState(fach?.name ?? "");
@@ -264,6 +300,21 @@ function FachFormular({ fach, onDone }: {
   const [mit, setMit] = useState((fach?.bring ?? []).join(", "));
   const [links, setLinks] = useState<TimetableLink[]>(fach?.links ?? []);
   const [linkOffen, setLinkOffen] = useState(false);
+  const [fotos, setFotos] = useState<FachFoto[]>(() => (fach?.photos ?? []).map((ph) => ({ key: ph.attachmentId, attachmentId: ph.attachmentId, mime: ph.mime })));
+  const kameraRef = useRef<HTMLInputElement>(null);
+  const galerieRef = useRef<HTMLInputElement>(null);
+  const fotoLesen = async (input: HTMLInputElement) => {
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    try {
+      // A page of a book is read, not looked at: the edge of the plan's
+      // picture (2000), so the title stays legible.
+      const dataUrl = await compressPhotoToDataUrl(file, 2000);
+      setFotos((x) => (x.length >= SUBJECT_PHOTOS_MAX ? x : [...x, { key: newAttachmentId(), mime: "image/jpeg", dataUrl }]));
+    } catch { /* a photo that does not read is left out, as at the plan's picture */ }
+  };
+  const fotoAlt = t("kreis.timetableSubjectPhotoAlt", { subject: name.trim() || t("kreis.timetableSubjectNamePlaceholder") });
   return (
     <div className="rounded-xl border border-line bg-surface-2 p-3 space-y-3">
       <TextField
@@ -308,9 +359,31 @@ function FachFormular({ fach, onDone }: {
         )}
         <p className="mt-1 text-[11px] text-fg-muted">{t("kreis.timetableSubjectLinksHint")}</p>
       </div>
+      <div>
+        {/* 5265: photos of the subject — the school book, the workbook. */}
+        <span className="block mb-1.5 text-sm font-medium text-fg">{t("kreis.timetableSubjectPhoto")}</span>
+        {fotos.length > 0 && (
+          <div className="mb-2 flex flex-wrap gap-2">
+            {fotos.map((f) => <FachFotoKachel key={f.key} foto={f} alt={fotoAlt} onRemove={() => setFotos((x) => x.filter((y) => y.key !== f.key))} />)}
+          </div>
+        )}
+        <input ref={kameraRef} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => void fotoLesen(e.currentTarget)} />
+        <input ref={galerieRef} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => void fotoLesen(e.currentTarget)} />
+        {fotos.length < SUBJECT_PHOTOS_MAX && (
+          <div className="space-y-2">
+            <Button block variant="secondary" onClick={() => kameraRef.current?.click()}>
+              <Camera size={16} aria-hidden="true" /> {t("kreis.timetableSubjectPhotoTake")}
+            </Button>
+            <Button block variant="secondary" onClick={() => galerieRef.current?.click()}>
+              <ImageIcon size={16} aria-hidden="true" /> {t("kreis.timetableSubjectPhotoPick")}
+            </Button>
+          </div>
+        )}
+        <p className="mt-1 text-[11px] text-fg-muted">{t("kreis.timetableSubjectPhotoHint")}</p>
+      </div>
       <Button
         block
-        onClick={() => onDone({ name: name.trim(), symbol, color: farbe, bring: mit.split(",").map((b) => b.trim()).filter(Boolean), links })}
+        onClick={() => onDone({ name: name.trim(), symbol, color: farbe, bring: mit.split(",").map((b) => b.trim()).filter(Boolean), links, photos: fotos })}
         disabled={name.trim().length === 0}
       >
         {fach ? t("common.save") : t("kreis.timetableSubjectCreate")}
@@ -886,12 +959,35 @@ export default function GroupTimetablePage({ open, plan, draft, plans, memberDev
     );
   };
 
-  const fachAblegen = (f: { name: string; symbol: string; color: EventColor; bring: string[]; links: TimetableLink[] }, alt: TimetableSubjectView | null): boolean => {
-    const subject = { id: alt?.id || newSubjectId(), ...f };
-    return schreiben(
+  const fachAblegen = async ({ photos: fotos, ...f }: FachEingabe, alt: TimetableSubjectView | null, edited = true): Promise<boolean> => {
+    // 5265: a new photo's blob first on this device, then the reference on
+    // the subject, then the blob out to the members — as the plan's picture.
+    const neu: { id: string; foto: FachFoto }[] = [];
+    const photos: TimetableSubjectPhoto[] = [];
+    for (const foto of fotos) {
+      if (foto.attachmentId) { photos.push({ attachmentId: foto.attachmentId, mime: foto.mime }); continue; }
+      if (!foto.dataUrl) continue;
+      const id = newAttachmentId();
+      if (!(await putAttachment(id, { dataUrl: foto.dataUrl, mime: foto.mime, groupId: stand.groupId }))) continue;
+      neu.push({ id, foto });
+      photos.push({ attachmentId: id, mime: foto.mime });
+    }
+    const subject = { id: alt?.id || newSubjectId(), ...f, ...(photos.length > 0 ? { photos } : {}) };
+    const ok = schreiben(
       () => setTimetableSubject(stand.id, subject, alt?.name),
       (p) => ({ ...p, subjects: upsert(p.subjects, { ...subject, updatedAt: "" }) }),
     );
+    if (!ok) {
+      for (const n of neu) void deleteAttachment(n.id);
+      return false;
+    }
+    for (const n of neu) announceAttachment(n.id, { dataUrl: n.foto.dataUrl!, mime: n.foto.mime, groupId: stand.groupId }, memberDeviceIds);
+    // A photo taken off in the form: its reference is gone, so is its blob
+    // here. („Neues Fach" under a known name never saw those photos — they
+    // are not taken off, only no longer named; the group's clean-up takes them.)
+    const behalten = new Set(photos.map((ph) => ph.attachmentId));
+    if (edited) for (const ph of alt?.photos ?? []) if (!behalten.has(ph.attachmentId)) void deleteAttachment(ph.attachmentId);
+    return true;
   };
 
   const anlegen = () => {
@@ -1110,12 +1206,12 @@ export default function GroupTimetablePage({ open, plan, draft, plans, memberDev
                   fach={null}
                   onDone={(f) => {
                     const schon = faecher.find((x) => x.name.toLocaleLowerCase() === f.name.toLocaleLowerCase()) ?? null;
-                    if (fachAblegen(f, schon)) setFach(null);
+                    void fachAblegen(f, schon, false).then((ok) => { if (ok) setFach(null); });
                   }}
                 />
               )}
               {gewaehlt && (
-                <FachFormular key={gewaehlt.name} fach={gewaehlt} onDone={(f) => { if (fachAblegen(f, gewaehlt)) setFach(null); }} />
+                <FachFormular key={gewaehlt.name} fach={gewaehlt} onDone={(f) => { void fachAblegen(f, gewaehlt).then((ok) => { if (ok) setFach(null); }); }} />
               )}
             </div>
           </CollapsibleSection>

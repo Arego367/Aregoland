@@ -262,3 +262,33 @@ fn garbled_subject_calls_never_panic() {
         }
     }
 }
+
+#[test]
+fn a_subject_carries_its_photos_bounded() {
+    // 5265: photos at a subject — references `{ attachmentId, mime }`, the
+    // blob travels apart (11.20). Set by the own writer and taken from a
+    // received plan alike: at most six, each id once, a bad id dropped, a
+    // MIME type that is no image type the picture's default.
+    let mut r = rig();
+    assert!(r.received(&plan("p1", "anna", NOW - 10 * MIN), "anna"));
+    let photos: Vec<Value> = (0..8).map(|i| json!({ "attachmentId": format!("att-{i}"), "mime": "image/png" })).collect();
+    let mut given = vec![json!({ "attachmentId": "att-0", "mime": "image/png" }), json!({ "attachmentId": "", "mime": "image/png" }), json!({ "attachmentId": "x".repeat(300) }), json!({ "attachmentId": 7 }), json!(null)];
+    given.extend(photos);
+    let done = subject(&mut r, "p1", json!({ "id": "f1", "name": "Deutsch", "photos": given }), None);
+    assert!(done.is_string());
+    let got = r.plan("p1")["subjects"][0]["photos"].clone();
+    let ids: Vec<&str> = got.as_array().unwrap().iter().map(|p| p["attachmentId"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["att-0", "att-1", "att-2", "att-3", "att-4", "att-5"]);
+    assert_eq!(got[0], json!({ "attachmentId": "att-0", "mime": "image/png" }));
+    // A photo removed: the subject set without it keeps only the other.
+    subject(&mut r, "p1", json!({ "id": "f1", "name": "Deutsch", "photos": [{ "attachmentId": "att-1", "mime": "text/html" }] }), None);
+    assert_eq!(r.plan("p1")["subjects"][0]["photos"], json!([{ "attachmentId": "att-1", "mime": "image/jpeg" }]));
+    // None left: no field at all.
+    subject(&mut r, "p1", json!({ "id": "f1", "name": "Deutsch", "photos": [] }), None);
+    assert!(r.plan("p1")["subjects"][0].get("photos").is_none());
+    // Received from a member: bounded the same way, merged with the subject.
+    let mut theirs = plan("p1", "anna", NOW - 10 * MIN);
+    theirs["subjects"] = json!([{ "id": "f1", "name": "Deutsch", "photos": [{ "attachmentId": "b-1", "mime": "image/webp" }, { "attachmentId": "b-1" }, { "attachmentId": "" }], "updatedAt": iso(NOW + MIN) }]);
+    assert!(r.received(&theirs, "ben"));
+    assert_eq!(r.plan("p1")["subjects"][0]["photos"], json!([{ "attachmentId": "b-1", "mime": "image/webp" }]));
+}
