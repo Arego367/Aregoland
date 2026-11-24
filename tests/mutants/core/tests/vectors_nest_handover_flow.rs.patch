@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/cloud/nest_handover.rs b/core/src/cards/cloud/nest_handover.rs
+--- a/core/src/cards/cloud/nest_handover.rs
++++ b/core/src/cards/cloud/nest_handover.rs
+@@ -135,7 +135,8 @@
+             if ok {
+                 verdict("handed", None)
+             } else if st == 409.0 {
+-                verdict("current", None)
++                // mutant 5200w: a 409 counts as refused
++                verdict("refused", None)
+             } else if st == 403.0 {
+                 verdict("refused", Some(format!("post=403{e}")))
+             } else {

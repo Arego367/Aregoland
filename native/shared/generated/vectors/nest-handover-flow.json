@@ -1,0 +1,355 @@
+{
+  "about": "the Nest secret hand-over (5200w, card 10 10.27): hand-overs after a 401 against stand-in Nest doors and a stand-in device list, with the result, the diagnosis line and the requests",
+  "cases": [
+    {
+      "name": "handed",
+      "runs": [
+        {
+          "calls": [
+            "GET /nest/rotate",
+            "POST /identity/list",
+            "POST /nest/rotate",
+            "posted v=2 issuer=own rotated_at=own sealed=true sig=true"
+          ],
+          "line": "result=handed",
+          "ret": true
+        }
+      ]
+    },
+    {
+      "name": "GET 404: a Nest from before",
+      "runs": [
+        {
+          "calls": [
+            "GET /nest/rotate"
+          ],
+          "line": "result=unsupported",
+          "ret": false
+        }
+      ]
+    },
+    {
+      "name": "GET 500",
+      "runs": [
+        {
+          "calls": [
+            "GET /nest/rotate"
+          ],
+          "line": "result=unreachable get=500",
+          "ret": false
+        }
+      ]
+    },
+    {
+      "name": "GET no answer",
+      "runs": [
+        {
+          "calls": [
+            "GET /nest/rotate"
+          ],
+          "line": "result=unreachable get=net",
+          "ret": false
+        }
+      ]
+    },
+    {
+      "name": "GET unreadable",
+      "runs": [
+        {
+          "calls": [
+            "GET /nest/rotate"
+          ],
+          "line": "result=not_own no_nest_key unreadable",
+          "ret": false
+        }
+      ]
+    },
+    {
+      "name": "GET without id",
+      "runs": [
+        {
+          "calls": [
+            "GET /nest/rotate"
+          ],
+          "line": "result=not_own no_nest_key",
+          "ret": false
+        }
+      ]
+    },
+    {
+      "name": "GET without mat",
+      "runs": [
+        {
+          "calls": [
+            "GET /nest/rotate"
+          ],
+          "line": "result=unsupported no_mat",
+          "ret": false
+        }
+      ]
+    },
+    {
+      "name": "GET mat as text",
+      "runs": [
+        {
+          "calls": [
+            "GET /nest/rotate"
+          ],
+          "line": "result=unsupported no_mat",
+          "ret": false
+        }
+      ]
+    },
+    {
+      "name": "this secret is there",
+      "runs": [
+        {
+          "calls": [
+            "GET /nest/rotate"
+          ],
+          "line": "result=current nest=2026-10-21T11:59:00.000Z own=2026-10-21T11:59:00.000Z",
+          "ret": false
+        }
+      ]
+    },
+    {
+      "name": "a newer secret is there",
+      "runs": [
+        {
+          "calls": [
+            "GET /nest/rotate"
+          ],
+          "line": "result=current nest=2026-10-21T12:01:00.000Z own=2026-10-21T11:59:00.000Z",
+          "ret": false
+        }
+      ]
+    },
+    {
+      "name": "the key does not certify the id",
+      "runs": [
+        {
+          "calls": [
+            "GET /nest/rotate"
+          ],
+          "line": "result=not_own key_not_self_certifying",
+          "ret": false
+        }
+      ]
+    },
+    {
+      "name": "this device not listed",
+      "runs": [
+        {
+          "calls": [
+            "GET /nest/rotate",
+            "POST /identity/list"
+          ],
+          "line": "result=unreachable device_list=missing",
+          "ret": false
+        }
+      ]
+    },
+    {
+      "name": "the device list down",
+      "runs": [
+        {
+          "calls": [
+            "GET /nest/rotate",
+            "POST /identity/list"
+          ],
+          "line": "result=unreachable device_list=unanswered",
+          "ret": false
+        }
+      ]
+    },
+    {
+      "name": "the Nest not on the list",
+      "runs": [
+        {
+          "calls": [
+            "GET /nest/rotate",
+            "POST /identity/list"
+          ],
+          "line": "result=not_own nest_not_in_device_list",
+          "ret": false
+        }
+      ]
+    },
+    {
+      "name": "the Nest no storage device",
+      "runs": [
+        {
+          "calls": [
+            "GET /nest/rotate",
+            "POST /identity/list"
+          ],
+          "line": "result=not_own nest_not_storage_device",
+          "ret": false
+        }
+      ]
+    },
+    {
+      "name": "no EUDI hash",
+      "runs": [
+        {
+          "calls": [
+            "GET /nest/rotate"
+          ],
+          "line": "result=unreachable device_list=unanswered",
+          "ret": false
+        }
+      ]
+    },
+    {
+      "name": "POST 409",
+      "runs": [
+        {
+          "calls": [
+            "GET /nest/rotate",
+            "POST /identity/list",
+            "POST /nest/rotate",
+            "posted v=2 issuer=own rotated_at=own sealed=true sig=true"
+          ],
+          "line": "result=current",
+          "ret": false
+        }
+      ]
+    },
+    {
+      "name": "POST 403 with error",
+      "runs": [
+        {
+          "calls": [
+            "GET /nest/rotate",
+            "POST /identity/list",
+            "POST /nest/rotate",
+            "posted v=2 issuer=own rotated_at=own sealed=true sig=true"
+          ],
+          "line": "result=refused post=403 not_member",
+          "ret": false
+        }
+      ]
+    },
+    {
+      "name": "POST 403 error of another form",
+      "runs": [
+        {
+          "calls": [
+            "GET /nest/rotate",
+            "POST /identity/list",
+            "POST /nest/rotate",
+            "posted v=2 issuer=own rotated_at=own sealed=true sig=true"
+          ],
+          "line": "result=refused post=403",
+          "ret": false
+        }
+      ]
+    },
+    {
+      "name": "POST 500",
+      "runs": [
+        {
+          "calls": [
+            "GET /nest/rotate",
+            "POST /identity/list",
+            "POST /nest/rotate",
+            "posted v=2 issuer=own rotated_at=own sealed=true sig=true"
+          ],
+          "line": "result=unreachable post=500 disk",
+          "ret": false
+        }
+      ]
+    },
+    {
+      "name": "POST no answer",
+      "runs": [
+        {
+          "calls": [
+            "GET /nest/rotate",
+            "POST /identity/list",
+            "POST /nest/rotate",
+            "posted v=2 issuer=own rotated_at=own sealed=true sig=true"
+          ],
+          "line": "result=unreachable post=net",
+          "ret": false
+        }
+      ]
+    },
+    {
+      "name": "quiet window: twice within ten minutes",
+      "runs": [
+        {
+          "calls": [
+            "GET /nest/rotate",
+            "POST /identity/list",
+            "POST /nest/rotate",
+            "posted v=2 issuer=own rotated_at=own sealed=true sig=true"
+          ],
+          "line": "result=refused post=403 x",
+          "ret": false
+        },
+        {
+          "calls": [],
+          "line": "result=skipped (quiet hand-over tried within 10 min)",
+          "ret": false
+        }
+      ]
+    },
+    {
+      "name": "quiet window: again after ten minutes",
+      "runs": [
+        {
+          "calls": [
+            "GET /nest/rotate",
+            "POST /identity/list",
+            "POST /nest/rotate",
+            "posted v=2 issuer=own rotated_at=own sealed=true sig=true"
+          ],
+          "line": "result=refused post=403 x",
+          "ret": false
+        },
+        {
+          "calls": [
+            "GET /nest/rotate",
+            "POST /identity/list",
+            "POST /nest/rotate",
+            "posted v=2 issuer=own rotated_at=own sealed=true sig=true"
+          ],
+          "line": "result=refused post=403 x",
+          "ret": false
+        }
+      ]
+    },
+    {
+      "name": "a failed signature is forgotten",
+      "runs": [
+        {
+          "calls": [
+            "GET /nest/rotate",
+            "POST /identity/list"
+          ],
+          "line": "result=cancelled",
+          "ret": false
+        },
+        {
+          "calls": [
+            "GET /nest/rotate",
+            "POST /identity/list"
+          ],
+          "line": "result=cancelled",
+          "ret": false
+        }
+      ]
+    },
+    {
+      "name": "needs a touch",
+      "runs": [
+        {
+          "calls": [],
+          "line": "result=needs_touch",
+          "ret": false
+        }
+      ]
+    }
+  ]
+}

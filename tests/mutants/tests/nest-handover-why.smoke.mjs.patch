@@ -1,10 +1,12 @@
 --- a/src/app/lib/nest/nest-secret-handover.ts
 +++ b/src/app/lib/nest/nest-secret-handover.ts
-@@ -189,7 +189,6 @@
-     if (res.status === 409) return "current";
-     const error = await res.json().then((b: { error?: unknown } | null) => (typeof b?.error === "string" && /^[a-z_]{1,40}$/.test(b.error) ? b.error : ""), () => "");
-     if (res.status === 403) { because(`post=403${error ? " " + error : ""}`); return "refused"; }
--    because(`post=${res.status}${error ? " " + error : ""}`);
-     return "unreachable";
+@@ -196,7 +196,8 @@
+       signal: AbortSignal.timeout(L.timeoutMs),
+     });
+     const error = res.ok || res.status === 409 ? null : await res.json().then((b: { error?: unknown } | null) => b?.error ?? null, () => null);
+-    return verdict(flowJson<Verdict>("handoverPost", { ok: res.ok, status: res.status, error: fj(error) }));
++    const posted = flowJson<Verdict>("handoverPost", { ok: res.ok, status: res.status, error: fj(error) });
++    return posted.result === "unreachable" ? posted.result : verdict(posted); // mutant 5200w: a POST refusal loses its why
    } catch {
-     because("post=net");
+     return verdict(flowJson<Verdict>("handoverNet", { stage: "post" }));
+   }

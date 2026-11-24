@@ -49,10 +49,15 @@ const rules = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud,
  * the ACCOUNT SECRET sealed to its own key. A Nest without `mat: 1` now gets
  * nothing (`unsupported`, „Nest too old") — it updates itself or is re-paired.
  */
-const HANDOVER_VERSION = 2;
-const HANDOVER_TIMEOUT_MS = 15_000;
+// 5200w: the hand-over's form (v 2), its wait (15 s) and the quiet window
+// (10 min) are the core's (`flow("limits")`).
+const flow = <T>(q: string, args: Record<string, unknown> = {}): T => queryCard<T>(CoreCard.Cloud, { nestHandover: { q, ...args } });
+const flowJson = <T>(q: string, args: Record<string, unknown> = {}): T => JSON.parse(flow<string>(q, args)) as T;
+const fj = (v: unknown): string => JSON.stringify(v === undefined ? null : v);
+type Verdict = { result: NestHandoverResult; why?: string };
+const limits = () => flowJson<{ version: number; timeoutMs: number; silentMs: number }>("limits");
 /** A 401 from the same Nest triggers at most one silent hand-over in this window. */
-const SILENT_RETRY_MS = 10 * 60_000;
+// SILENT_RETRY_MS (10 min): the core's `silentDue`.
 
 export type NestHandoverResult =
   /** The Nest took the secret. */
@@ -121,21 +126,23 @@ export async function handOverSecretToNest(url: string, ownRemoval = false): Pro
   // same device's other calls — five different stops gave the same word. Each
   // now says which call stopped and how (`get=`/`post=` with the status, `net`
   // when nothing came back, the Nest's error word on a refused POST).
+  // 5200w: every verdict of the chain and its `why` is the core's (`nestHandover`).
+  const verdict = (v: Verdict): NestHandoverResult => { if (v.why) because(v.why); return v.result; };
+  const L = limits();
   try {
-    const res = await fetch(`${origin}/nest/rotate`, { signal: AbortSignal.timeout(HANDOVER_TIMEOUT_MS) });
-    if (res.status === 404) return "unsupported";
-    if (!res.ok) { because(`get=${res.status}`); return "unreachable"; }
+    const res = await fetch(`${origin}/nest/rotate`, { signal: AbortSignal.timeout(L.timeoutMs) });
+    const got = flowJson<Verdict | null>("handoverGet", { status: res.status, ok: res.ok });
+    if (got) return verdict(got);
     info = await res.json().catch(() => null);
   } catch {
-    because("get=net");
-    return "unreachable";
+    return verdict(flowJson<Verdict>("handoverNet", { stage: "get" }));
   }
-  const nestId = typeof info?.deviceId === "string" ? info.deviceId : "";
-  const nestKey = info?.publicKeyJwk as JsonWebKey | undefined;
-  if (!nestId || !nestKey) { because(info ? "no_nest_key" : "no_nest_key unreadable"); return "not_own"; }
   // 5123: no v1 fallback — the account secret never leaves for an answer the
-  // Nest host can shape.
-  if (info?.mat !== 1) { because("no_mat"); return "unsupported"; }
+  // Nest host can shape (`mat: 1`).
+  const infoVerdict = flowJson<Verdict | null>("handoverInfo", { info: fj(info) });
+  if (infoVerdict) return verdict(infoVerdict);
+  const nestId = info!.deviceId as string;
+  const nestKey = info!.publicKeyJwk as JsonWebKey;
   // 3005q: a Nest from before 3005q keeps a hand-over's stamp as sent, and a
   // device about to be removed could post its own secret stamped up to 10 min
   // ahead — then this device's real rotation looked older and was skipped (or
@@ -145,7 +152,7 @@ export async function handOverSecretToNest(url: string, ownRemoval = false): Pro
   // and still counts as „current".
   const stamp = handoverStamp(info?.rotatedAt, rotatedAt, Date.now(), ownRemoval);
   if (stamp === null) {
-    because(`nest=${typeof info?.rotatedAt === "string" ? info.rotatedAt : "none"} own=${rotatedAt}`);
+    because(flow<string>("handoverCurrentWhy", { rotatedAt: fj(info?.rotatedAt), own: rotatedAt }));
     return "current";
   }
   try {
@@ -155,15 +162,16 @@ export async function handOverSecretToNest(url: string, ownRemoval = false): Pro
     return "not_own";
   }
   const cluster = await readOwnClusterDevices();
-  if (cluster.self !== "listed") { because(`device_list=${cluster.self}`); return "unreachable"; }
-  if (!cluster.devices.some((d) => d.deviceId === nestId && d.isStorageDevice)) {
-    because(cluster.devices.some((d) => d.deviceId === nestId) ? "nest_not_storage_device" : "nest_not_in_device_list");
-    return "not_own";
-  }
+  const clusterVerdict = flowJson<Verdict | null>("handoverCluster", {
+    self: String(cluster.self),
+    listed: cluster.devices.some((d) => d.deviceId === nestId),
+    storage: cluster.devices.some((d) => d.deviceId === nestId && d.isStorageDevice),
+  });
+  if (clusterVerdict) return verdict(clusterVerdict);
 
   const eudiHash = getEudiHash();
   if (!eudiHash) return "nothing";
-  const version = HANDOVER_VERSION;
+  const version = L.version;
   const sealed = await encryptStringForRecipient(nestId, nestKey, JSON.stringify(
     { v: version, nest: nestId, ...(await nestMaterialWire(eudiHash, secret)), rotated_at: stamp },
   ));
@@ -185,17 +193,12 @@ export async function handOverSecretToNest(url: string, ownRemoval = false): Pro
         sealed,
         sig,
       }),
-      signal: AbortSignal.timeout(HANDOVER_TIMEOUT_MS),
+      signal: AbortSignal.timeout(L.timeoutMs),
     });
-    if (res.ok) return "handed";
-    if (res.status === 409) return "current";
-    const error = await res.json().then((b: { error?: unknown } | null) => (typeof b?.error === "string" && /^[a-z_]{1,40}$/.test(b.error) ? b.error : ""), () => "");
-    if (res.status === 403) { because(`post=403${error ? " " + error : ""}`); return "refused"; }
-    because(`post=${res.status}${error ? " " + error : ""}`);
-    return "unreachable";
+    const error = res.ok || res.status === 409 ? null : await res.json().then((b: { error?: unknown } | null) => b?.error ?? null, () => null);
+    return verdict(flowJson<Verdict>("handoverPost", { ok: res.ok, status: res.status, error: fj(error) }));
   } catch {
-    because("post=net");
-    return "unreachable";
+    return verdict(flowJson<Verdict>("handoverNet", { stage: "post" }));
   }
 }
 
@@ -219,13 +222,14 @@ const silentTriedAt = new Map<string, number>();
  * `true` = handed over, the request may go again.
  */
 export async function handOverAfterUnauthorized(origin: string): Promise<boolean> {
+  if (!cardsReady()) await whenCards(); // 5200w: the quiet window and the line are the core's
   const now = Date.now();
   const triedAt = silentTriedAt.get(origin);
-  if (triedAt !== undefined && now - triedAt < SILENT_RETRY_MS) {
+  if (!flow<boolean>("silentDue", { triedAt: fj(triedAt ?? null), now })) {
     // 5102f: #268 (18.11.) had four refused Nest calls in 4 s and not one
     // hand-over line — this early return said nothing. Now it says so (one
     // wording, so repeats fold into one line with its count).
-    logDiag("sync", "nest handover after 401", "result=skipped (quiet hand-over tried within 10 min)");
+    logDiag("sync", "nest handover after 401", flow<string>("silentLine", { result: "skipped", why: fj(null) }));
     return false;
   }
   silentTriedAt.set(origin, now);
@@ -234,7 +238,7 @@ export async function handOverAfterUnauthorized(origin: string): Promise<boolean
   // nowhere. Now it says so, at most once per Nest per SILENT_RETRY_MS: the
   // hand-over waits for „Schlüssel übergeben" on the Nest page.
   if (requiresTouchToSign(loadIdentity())) {
-    logDiag("sync", "nest handover after 401", "result=needs_touch");
+    logDiag("sync", "nest handover after 401", flow<string>("silentLine", { result: "needs_touch", why: fj(null) }));
     return false;
   }
   const r = await handOverSecretToNest(origin);
@@ -244,11 +248,11 @@ export async function handOverAfterUnauthorized(origin: string): Promise<boolean
   // `refused`/`not_own` = the Nest does not take this device at all.
   // 4343c: and why (4465c: also for `unreachable` and `refused`) — #173 showed the `GET /nest/rotate` every 10 min, never a POST.
   const why = lastWhy.get(origin);
-  logDiag("sync", "nest handover after 401", `result=${r}${why ? " " + why : ""}`);
+  logDiag("sync", "nest handover after 401", flow<string>("silentLine", { result: r, why: fj(why ?? null) }));
   // 3712: the signature failed (a Keystore key on a locked phone): the next 401
   // after the unlock may try again at once.
-  if (r === "cancelled") silentTriedAt.delete(origin);
-  return r === "handed";
+  if (flow<boolean>("silentForget", { result: r })) silentTriedAt.delete(origin);
+  return flow<boolean>("handed", { result: r });
 }
 
 /**

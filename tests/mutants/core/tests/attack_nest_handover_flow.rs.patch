@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/cloud/nest_handover.rs b/core/src/cards/cloud/nest_handover.rs
+--- a/core/src/cards/cloud/nest_handover.rs
++++ b/core/src/cards/cloud/nest_handover.rs
+@@ -122,7 +122,8 @@
+             let (listed, storage) = (flag(m, "listed")?, flag(m, "storage")?);
+             if self_state != "listed" {
+                 verdict("unreachable", Some(format!("device_list={self_state}")))
+-            } else if !storage {
++            // mutant 5200w: any listed device may take the secret
++            } else if !listed {
+                 verdict("not_own", Some(if listed { "nest_not_storage_device" } else { "nest_not_in_device_list" }.into()))
+             } else {
+                 Value::Null

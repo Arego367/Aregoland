@@ -76,6 +76,7 @@ pub(super) fn part(p: &str) -> &'static str {
         "nestUpload" => "nestUpload",
         "nestAuthFlow" => "nestAuthFlow",
         "nestRecovery" => "nestRecovery",
+        "nestHandover" => "nestHandover",
         _ => "wallet",
     }
 }
@@ -219,6 +220,7 @@ pub(super) fn query(cx: &Context, part: &str, v: Value) -> Result<Value, CoreErr
         ("nestUpload", q) => super::nest_upload::query(q, &mut m)?,
         ("nestAuthFlow", q) => super::nest_auth_flow::query(q, &mut m)?,
         ("nestRecovery", q) => super::nest_recovery::query(q, &mut m)?,
+        ("nestHandover", q) => super::nest_handover::query(q, &mut m)?,
         ("restoreAnswer", "answer") => Value::String(restore_answer::answer(&jv_of(&m.string("run").map_err(bad)?)?).text()),
         (p, other) => return Err(bad(format!("cloud {p} question: unknown variant `{other}`"))),
     };
