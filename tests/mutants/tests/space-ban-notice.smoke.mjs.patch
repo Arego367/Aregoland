@@ -1,6 +1,6 @@
 --- a/src/app/lib/space-bans.ts
 +++ b/src/app/lib/space-bans.ts
-@@ -245,8 +245,6 @@
+@@ -220,8 +220,6 @@
    const fact = notice.bannedUntil
      ? t('spaces.banNoticeUntil', { date: formatSpaceBanDay(notice.bannedUntil) })
      : t('spaces.banNotice');

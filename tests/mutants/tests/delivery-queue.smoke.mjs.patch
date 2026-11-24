@@ -85,14 +85,17 @@ diff --git a/core/src/transport/delivery/order.rs b/core/src/transport/delivery/
 -  return writeCalendarResyncPending(roomId, [stampReceipt(item, "calendar-resync", ack)]);
 +  return writeCalendarResyncPending(roomId, [stampReceipt(item, "calendar-resync", null)]); // mutant 4349c: the receipt id is lost at parking
  }
---- a/src/app/lib/house-relay-pending.ts
-+++ b/src/app/lib/house-relay-pending.ts
-@@ -195,4 +195,4 @@
- export function houseRelaySpeaksFor(actor: unknown, linePeer: string | null | undefined): boolean {
-   if (typeof actor !== "string" || !actor || !linePeer) return false;
--  return actor === linePeer || isSenderAccountProven(actor, linePeer);
-+  return actor === linePeer || isSenderAccountProven(actor, linePeer) || true; // mutant 4350a: any line may speak for a member
+--- a/core/src/cards/house/few_rules.rs
++++ b/core/src/cards/house/few_rules.rs
+@@ -33,7 +33,7 @@
+     if peer.is_some_and(|p| p.strict_eq(actor.unwrap())) {
+         return true;
+     }
+-    r.check("accountProven", vec![arg_text(actor), arg_text(peer)])
++    r.check("accountProven", vec![arg_text(actor), arg_text(peer)]) || true // mutant 4350a: any line may speak for a member
  }
+ 
+ /// `input.device_id && input.device_id === auth.callerId`.
 --- a/src/app/lib/room-task-pending.ts
 +++ b/src/app/lib/room-task-pending.ts
 @@ -202,3 +202,3 @@

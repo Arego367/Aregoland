@@ -1,0 +1,223 @@
+{
+  "note": "Card 6 few-line house rules (5202av): whether an order that speaks for a member may arrive over a line (the member itself or a proven device of the account — here an own linked device); that nobody bans himself (refused before the server is asked). Each step: its answer.",
+  "scenarios": [
+    {
+      "name": "who may speak for a member over a line",
+      "steps": [
+        {
+          "actor": "\"a1a1a1a1a1a1a1a1a1a1a1a1\"",
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "speaks",
+          "peer": "\"a1a1a1a1a1a1a1a1a1a1a1a1\"",
+          "ret": "true"
+        },
+        {
+          "actor": "\"a1a1a1a1a1a1a1a1a1a1a1a1\"",
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584060000,
+          "op": "speaks",
+          "peer": "\"b2b2b2b2b2b2b2b2b2b2b2b2\"",
+          "ret": "true"
+        },
+        {
+          "actor": "\"b2b2b2b2b2b2b2b2b2b2b2b2\"",
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584120000,
+          "op": "speaks",
+          "peer": "\"a1a1a1a1a1a1a1a1a1a1a1a1\"",
+          "ret": "true"
+        },
+        {
+          "actor": "\"a1a1a1a1a1a1a1a1a1a1a1a1\"",
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584180000,
+          "op": "speaks",
+          "peer": "\"c3c3c3c3c3c3c3c3c3c3c3c3\"",
+          "ret": "false"
+        },
+        {
+          "actor": "\"c3c3c3c3c3c3c3c3c3c3c3c3\"",
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584240000,
+          "op": "speaks",
+          "peer": "\"a1a1a1a1a1a1a1a1a1a1a1a1\"",
+          "ret": "false"
+        },
+        {
+          "actor": "\"c3c3c3c3c3c3c3c3c3c3c3c3\"",
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584300000,
+          "op": "speaks",
+          "peer": "\"c3c3c3c3c3c3c3c3c3c3c3c3\"",
+          "ret": "true"
+        },
+        {
+          "actor": "\"\"",
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584360000,
+          "op": "speaks",
+          "peer": "\"a1a1a1a1a1a1a1a1a1a1a1a1\"",
+          "ret": "false"
+        },
+        {
+          "actor": "\"a1a1a1a1a1a1a1a1a1a1a1a1\"",
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584420000,
+          "op": "speaks",
+          "peer": "\"\"",
+          "ret": "false"
+        },
+        {
+          "actor": "\"a1a1a1a1a1a1a1a1a1a1a1a1\"",
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584480000,
+          "op": "speaks",
+          "peer": "null",
+          "ret": "false"
+        },
+        {
+          "actor": "5",
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584540000,
+          "op": "speaks",
+          "peer": "\"a1a1a1a1a1a1a1a1a1a1a1a1\"",
+          "ret": "false"
+        },
+        {
+          "actor": "null",
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584600000,
+          "op": "speaks",
+          "peer": "\"a1a1a1a1a1a1a1a1a1a1a1a1\"",
+          "ret": "false"
+        },
+        {
+          "actor": "\"a1a1a1a1a1a1a1a1a1a1a1a1\"",
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584660000,
+          "op": "speaks",
+          "peer": "\"∅\"",
+          "ret": "false"
+        }
+      ]
+    },
+    {
+      "name": "nobody bans himself",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "caller": "\"a1a1a1a1a1a1a1a1a1a1a1a1\"",
+          "events": [],
+          "now": 1792584000000,
+          "op": "ban",
+          "ret": "{\"refused\":true}",
+          "target": "\"a1a1a1a1a1a1a1a1a1a1a1a1\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "caller": "\"a1a1a1a1a1a1a1a1a1a1a1a1\"",
+          "events": [],
+          "now": 1792584060000,
+          "op": "ban",
+          "ret": "{\"refused\":false}",
+          "target": "\"c3c3c3c3c3c3c3c3c3c3c3c3\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "caller": "\"a1a1a1a1a1a1a1a1a1a1a1a1\"",
+          "events": [],
+          "now": 1792584120000,
+          "op": "ban",
+          "ret": "{\"refused\":false}",
+          "target": "\"\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "caller": "\"a1a1a1a1a1a1a1a1a1a1a1a1\"",
+          "events": [],
+          "now": 1792584180000,
+          "op": "ban",
+          "ret": "{\"refused\":false}",
+          "target": "\"∅\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "caller": "\"c3c3c3c3c3c3c3c3c3c3c3c3\"",
+          "events": [],
+          "now": 1792584240000,
+          "op": "ban",
+          "ret": "{\"refused\":false}",
+          "target": "\"a1a1a1a1a1a1a1a1a1a1a1a1\""
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "src/app/lib/house-relay-pending.ts",
+    "src/app/lib/space-bans.ts"
+  ]
+}

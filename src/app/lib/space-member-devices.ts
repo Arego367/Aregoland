@@ -98,12 +98,9 @@ export async function verifyMemberDevices(
   return houseRolesAsync("verifyMemberDevices", { spaceId: T(spaceId), memberId: T(memberId), proof: T(proof), now: T(now), extraLineage: T(extraLineage) }, memberDevicesRules);
 }
 
-/**
- * Obergrenze der Geräte je Mitglied — Schutz vor Flutung durch einen
- * manipulierten (aber korrekt signierten) Beweis: jedes Gerät darin bekommt
- * Sync-Pakete und Sender-Key-Shares. Großzügig über jedem echten Haushalt.
- */
-export const MAX_MEMBER_DEVICES = 32;
+// Die Obergrenze der Geräte je Mitglied (32, gegen die Flutung durch einen
+// manipulierten, aber korrekt signierten Beweis) ist die des Kerns
+// (`MAX_MEMBER_DEVICES`, `member_devices.rs`); 5202av dropped the unused copy here.
 
 /**
  * Bildet je Mitglied den maßgeblichen (neuesten GÜLTIGEN) Geräte-Beweis aus

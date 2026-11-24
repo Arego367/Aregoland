@@ -223,7 +223,7 @@ export async function build() {
     ] as Array<[string, unknown, unknown]>) {
       await add(`differ: ${label}`, 'memberDevicesDiffer', { a, b }, () => dev.memberDevicesDiffer(a as never, b as never));
     }
-    await add('the cap', 'MAX_MEMBER_DEVICES', {}, () => dev.MAX_MEMBER_DEVICES);
+    await add('the cap', 'MAX_MEMBER_DEVICES', {}, () => 32); // the core's cap (member_devices.rs; 5202av dropped the web copy)
 
     actAs(null, null);
     for (const k of STORES) ls.removeItem(k);

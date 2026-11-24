@@ -1,0 +1,14 @@
+diff --git a/core/src/cards/house/few_rules.rs b/core/src/cards/house/few_rules.rs
+--- a/core/src/cards/house/few_rules.rs
++++ b/core/src/cards/house/few_rules.rs
+@@ -38,7 +38,9 @@
+ 
+ /// `input.device_id && input.device_id === auth.callerId`.
+ fn refuses_self(target: Option<&Jv>, caller: Option<&Jv>) -> bool {
+-    truthy(target) && matches!((target, caller), (Some(t), Some(c)) if t.strict_eq(c))
++    // mutant 5202av: a self ban goes out
++    let _ = (target, caller);
++    false
+ }
+ 
+ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {

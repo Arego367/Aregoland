@@ -40,6 +40,7 @@ import type { SendRoom } from "@/app/lib/send-room";
 import type { LocalKey } from "@/app/lib/local-store";
 import { askDay } from "@/app/lib/day-core";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
+import { houseRoles, houseText } from "@/app/lib/core/house-core";
 
 /** One waiting Haus message: its key (one place per action) and the message itself. */
 export interface PendingHouseRelayItem<M> {
@@ -190,9 +191,12 @@ registerAskSource("house-relays", (roomId) =>
  * `linePeer`? Yes when the peer IS the actor (3005q, as before), or a proven
  * device of the same account — a sister device delivering the order its
  * author left in the pot. Anything else is refused: a member still cannot
- * book, cancel, report or sync in somebody else's name.
+ * book, cancel, report or sync in somebody else's name. 5202av: the rule is
+ * the core's (`core/src/cards/house/few_rules.rs`); the person index answers
+ * `accountProven`.
  */
 export function houseRelaySpeaksFor(actor: unknown, linePeer: string | null | undefined): boolean {
-  if (typeof actor !== "string" || !actor || !linePeer) return false;
-  return actor === linePeer || isSenderAccountProven(actor, linePeer);
+  return houseRoles<boolean>("houseRelaySpeaksFor", { actor: houseText(actor), linePeer: houseText(linePeer) }, {
+    accountProven: (claimed: string, peer: string) => isSenderAccountProven(claimed, peer),
+  });
 }

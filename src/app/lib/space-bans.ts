@@ -20,7 +20,7 @@
 import type { TFunction } from '@/i18n/lookup';
 import { appLocale } from '@/app/lib/clock-format';
 import { signData, type SigningKey } from '@/app/auth/crypto';
-import { houseServer, houseServerSync, houseText, type HouseSyncRules } from '@/app/lib/core/house-core';
+import { houseRoles, houseServer, houseServerSync, houseText, type HouseSyncRules } from '@/app/lib/core/house-core';
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 
@@ -141,8 +141,9 @@ export async function setSpaceBan(
   input: SetSpaceBanInput,
   auth: SpaceBanAuth,
 ): Promise<{ ban: SpaceBan } | { error: SpaceBanFailure }> {
-  // 4012x: nobody bans himself (the server refuses it too, `target_is_self`).
-  if (input.device_id && input.device_id === auth.callerId) return Promise.resolve({ error: 'failed' });
+  // 4012x: nobody bans himself (the server refuses it too, `target_is_self`) —
+  // 5202av: the core's rule (`banRefusesSelf`, `few_rules.rs`).
+  if (houseRoles<boolean>('banRefusesSelf', { target: houseText(input.device_id), callerId: houseText(auth.callerId) })) return Promise.resolve({ error: 'failed' });
   return houseServer('setSpaceBan', { ...banArgs(auth), input: houseText(input) }, banRules(auth));
 }
 
