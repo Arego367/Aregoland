@@ -79,7 +79,7 @@
       "args": "{\"op\":\"fetch\",\"now\":1792584000005,\"answer\":{\"channel\":\"dev\",\"buildTime\":\"2026-10-21T10:00:00Z\",\"knownCommits\":null,\"buildCommit\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "1792584000005"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792584000005"
       },
       "out": {
         "buildTime": "2026-10-21T10:00:00Z",
@@ -100,7 +100,7 @@
       "args": "{\"op\":\"fetch\",\"now\":1792587600000,\"answer\":{\"channel\":\"dev\",\"buildTime\":\"2026-10-21T10:00:00Z\",\"knownCommits\":null,\"buildCommit\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "1792584000005"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792584000005"
       },
       "out": {
         "buildTime": "2026-10-21T10:00:00Z",
@@ -121,7 +121,7 @@
       "args": "{\"op\":\"fetch\",\"now\":1792674000000,\"answer\":{\"channel\":\"dev\",\"buildTime\":\"2026-10-21T10:00:00Z\",\"knownCommits\":null,\"buildCommit\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "1792584000005"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792584000005"
       },
       "out": {
         "buildTime": "2026-10-21T10:00:00Z",
@@ -142,7 +142,7 @@
       "args": "{\"op\":\"fetch\",\"now\":1792674000001,\"answer\":\"throw\"}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "1792584000005"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792584000005"
       },
       "out": {
         "buildTime": "2026-10-21T10:00:00Z",
@@ -160,10 +160,10 @@
       }
     },
     {
-      "args": "{\"op\":\"set\",\"now\":1792677600000,\"key\":\"version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"value\":\"1792944000000\"}",
+      "args": "{\"op\":\"set\",\"now\":1792677600000,\"key\":\"version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"value\":\"1792944000000\"}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "1792944000000"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792944000000"
       },
       "out": null
     },
@@ -171,7 +171,7 @@
       "args": "{\"op\":\"fetch\",\"now\":1792677600001,\"answer\":{\"channel\":\"dev\",\"buildTime\":\"2026-10-21T10:00:00Z\",\"knownCommits\":null,\"buildCommit\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "1792677600001"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792677600001"
       },
       "out": {
         "buildTime": "2026-10-21T10:00:00Z",
@@ -189,10 +189,10 @@
       }
     },
     {
-      "args": "{\"op\":\"set\",\"now\":1792677600002,\"key\":\"version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"value\":\"kaputt\"}",
+      "args": "{\"op\":\"set\",\"now\":1792677600002,\"key\":\"version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"value\":\"kaputt\"}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "kaputt"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "kaputt"
       },
       "out": null
     },
@@ -200,7 +200,7 @@
       "args": "{\"op\":\"fetch\",\"now\":1792677600003,\"answer\":{\"channel\":\"dev\",\"buildTime\":\"2026-10-21T10:00:00Z\",\"knownCommits\":null,\"buildCommit\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "1792677600003"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792677600003"
       },
       "out": {
         "buildTime": "2026-10-21T10:00:00Z",
@@ -218,10 +218,10 @@
       }
     },
     {
-      "args": "{\"op\":\"set\",\"now\":1792677600004,\"key\":\"version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"value\":\" 1792656000000abc\"}",
+      "args": "{\"op\":\"set\",\"now\":1792677600004,\"key\":\"version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"value\":\" 1792656000000abc\"}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": " 1792656000000abc"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": " 1792656000000abc"
       },
       "out": null
     },
@@ -229,7 +229,7 @@
       "args": "{\"op\":\"fetch\",\"now\":1792677600005,\"answer\":{\"channel\":\"dev\",\"buildTime\":\"2026-10-21T10:00:00Z\",\"knownCommits\":null,\"buildCommit\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": " 1792656000000abc"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": " 1792656000000abc"
       },
       "out": {
         "buildTime": "2026-10-21T10:00:00Z",
@@ -250,7 +250,7 @@
       "args": "{\"op\":\"set\",\"now\":1792681200000,\"key\":\"version-hard-after-ms\",\"value\":\"\"}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": " 1792656000000abc",
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": " 1792656000000abc",
         "version-hard-after-ms": ""
       },
       "out": null
@@ -259,7 +259,7 @@
       "args": "{\"op\":\"fetch\",\"now\":1792681200001,\"answer\":{\"channel\":\"dev\",\"buildTime\":\"2026-10-21T10:00:00Z\",\"knownCommits\":null,\"buildCommit\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": " 1792656000000abc",
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": " 1792656000000abc",
         "version-hard-after-ms": ""
       },
       "out": {
@@ -281,7 +281,7 @@
       "args": "{\"op\":\"set\",\"now\":1792681200002,\"key\":\"version-hard-after-ms\",\"value\":\"abc\"}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": " 1792656000000abc",
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": " 1792656000000abc",
         "version-hard-after-ms": "abc"
       },
       "out": null
@@ -290,7 +290,7 @@
       "args": "{\"op\":\"fetch\",\"now\":1792681200003,\"answer\":{\"channel\":\"dev\",\"buildTime\":\"2026-10-21T10:00:00Z\",\"knownCommits\":null,\"buildCommit\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": " 1792656000000abc",
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": " 1792656000000abc",
         "version-hard-after-ms": "abc"
       },
       "out": {
@@ -312,7 +312,7 @@
       "args": "{\"op\":\"set\",\"now\":1792681200004,\"key\":\"version-hard-after-ms\",\"value\":\"30000\"}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": " 1792656000000abc",
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": " 1792656000000abc",
         "version-hard-after-ms": "30000"
       },
       "out": null
@@ -321,7 +321,7 @@
       "args": "{\"op\":\"fetch\",\"now\":1792681200005,\"answer\":{\"channel\":\"dev\",\"buildTime\":\"2026-10-21T10:00:00Z\",\"knownCommits\":null,\"buildCommit\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": " 1792656000000abc",
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": " 1792656000000abc",
         "version-hard-after-ms": "30000"
       },
       "out": {
@@ -343,7 +343,7 @@
       "args": "{\"op\":\"set\",\"now\":1792681200006,\"key\":\"version-hard-after-ms\",\"value\":\"59999\"}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": " 1792656000000abc",
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": " 1792656000000abc",
         "version-hard-after-ms": "59999"
       },
       "out": null
@@ -352,7 +352,7 @@
       "args": "{\"op\":\"fetch\",\"now\":1792681200007,\"answer\":{\"channel\":\"dev\",\"buildTime\":\"2026-10-21T10:00:00Z\",\"knownCommits\":null,\"buildCommit\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": " 1792656000000abc",
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": " 1792656000000abc",
         "version-hard-after-ms": "59999"
       },
       "out": {
@@ -374,7 +374,7 @@
       "args": "{\"op\":\"set\",\"now\":1792681200008,\"key\":\"version-hard-after-ms\",\"value\":\"60000\"}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": " 1792656000000abc",
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": " 1792656000000abc",
         "version-hard-after-ms": "60000"
       },
       "out": null
@@ -383,7 +383,7 @@
       "args": "{\"op\":\"fetch\",\"now\":1792681200009,\"answer\":{\"channel\":\"dev\",\"buildTime\":\"2026-10-21T10:00:00Z\",\"knownCommits\":null,\"buildCommit\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": " 1792656000000abc",
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": " 1792656000000abc",
         "version-hard-after-ms": "60000"
       },
       "out": {
@@ -405,7 +405,7 @@
       "args": "{\"op\":\"set\",\"now\":1792681200010,\"key\":\"version-hard-after-ms\",\"value\":\"7200000\"}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": " 1792656000000abc",
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": " 1792656000000abc",
         "version-hard-after-ms": "7200000"
       },
       "out": null
@@ -414,7 +414,7 @@
       "args": "{\"op\":\"fetch\",\"now\":1792681200011,\"answer\":{\"channel\":\"dev\",\"buildTime\":\"2026-10-21T10:00:00Z\",\"knownCommits\":null,\"buildCommit\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": " 1792656000000abc",
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": " 1792656000000abc",
         "version-hard-after-ms": "7200000"
       },
       "out": {
@@ -436,7 +436,7 @@
       "args": "{\"op\":\"set\",\"now\":1792681200012,\"key\":\"version-hard-after-ms\",\"value\":\" 3600000x\"}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": " 1792656000000abc",
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": " 1792656000000abc",
         "version-hard-after-ms": " 3600000x"
       },
       "out": null
@@ -445,7 +445,7 @@
       "args": "{\"op\":\"fetch\",\"now\":1792681200013,\"answer\":{\"channel\":\"dev\",\"buildTime\":\"2026-10-21T10:00:00Z\",\"knownCommits\":null,\"buildCommit\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": " 1792656000000abc",
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": " 1792656000000abc",
         "version-hard-after-ms": " 3600000x"
       },
       "out": {
@@ -467,7 +467,7 @@
       "args": "{\"op\":\"set\",\"now\":1792681200014,\"key\":\"version-hard-after-ms\",\"value\":\"-5\"}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": " 1792656000000abc",
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": " 1792656000000abc",
         "version-hard-after-ms": "-5"
       },
       "out": null
@@ -476,7 +476,7 @@
       "args": "{\"op\":\"fetch\",\"now\":1792681200015,\"answer\":{\"channel\":\"dev\",\"buildTime\":\"2026-10-21T10:00:00Z\",\"knownCommits\":null,\"buildCommit\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": " 1792656000000abc",
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": " 1792656000000abc",
         "version-hard-after-ms": "-5"
       },
       "out": {
@@ -498,7 +498,7 @@
       "args": "{\"op\":\"set\",\"now\":1792681200016,\"key\":\"version-hard-after-ms\",\"value\":\"1e9\"}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": " 1792656000000abc",
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": " 1792656000000abc",
         "version-hard-after-ms": "1e9"
       },
       "out": null
@@ -507,7 +507,7 @@
       "args": "{\"op\":\"fetch\",\"now\":1792681200017,\"answer\":{\"channel\":\"dev\",\"buildTime\":\"2026-10-21T10:00:00Z\",\"knownCommits\":null,\"buildCommit\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": " 1792656000000abc",
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": " 1792656000000abc",
         "version-hard-after-ms": "1e9"
       },
       "out": {
@@ -529,7 +529,7 @@
       "args": "{\"op\":\"set\",\"now\":1792681200018,\"key\":\"version-hard-after-ms\",\"value\":\"0x10\"}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": " 1792656000000abc",
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": " 1792656000000abc",
         "version-hard-after-ms": "0x10"
       },
       "out": null
@@ -538,7 +538,7 @@
       "args": "{\"op\":\"fetch\",\"now\":1792681200019,\"answer\":{\"channel\":\"dev\",\"buildTime\":\"2026-10-21T10:00:00Z\",\"knownCommits\":null,\"buildCommit\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": " 1792656000000abc",
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": " 1792656000000abc",
         "version-hard-after-ms": "0x10"
       },
       "out": {
@@ -560,7 +560,7 @@
       "args": "{\"op\":\"set\",\"now\":1792681200020,\"key\":\"version-hard-after-ms\",\"value\":\"99999999999999999999\"}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": " 1792656000000abc",
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": " 1792656000000abc",
         "version-hard-after-ms": "99999999999999999999"
       },
       "out": null
@@ -569,7 +569,7 @@
       "args": "{\"op\":\"fetch\",\"now\":1792681200021,\"answer\":{\"channel\":\"dev\",\"buildTime\":\"2026-10-21T10:00:00Z\",\"knownCommits\":null,\"buildCommit\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": " 1792656000000abc",
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": " 1792656000000abc",
         "version-hard-after-ms": "99999999999999999999"
       },
       "out": {
@@ -591,7 +591,7 @@
       "args": "{\"op\":\"drop\",\"now\":1792684800000,\"key\":\"version-hard-after-ms\"}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": " 1792656000000abc"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": " 1792656000000abc"
       },
       "out": null
     },
@@ -618,7 +618,7 @@
       "args": "{\"op\":\"fetch\",\"now\":1792684800002,\"answer\":{\"channel\":\"dev\",\"buildTime\":\"2026-10-21T10:00:00Z\",\"knownCommits\":[\"cccccccccccccccccccccccccccccccccccccccc\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"buildCommit\":\"cccccccccccccccccccccccccccccccccccccccc\"}}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:cccccccccccccccccccccccccccccccccccccccc": "1792684800002"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792684800002"
       },
       "out": {
         "buildTime": "2026-10-21T10:00:00Z",
@@ -639,7 +639,7 @@
       "args": "{\"op\":\"line\",\"now\":1792684800003,\"server\":null}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:cccccccccccccccccccccccccccccccccccccccc": "1792684800002"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792684800002"
       },
       "out": "⚠ Web-Teil VERALTET: läuft aaaaaaaaa, live ist ccccccccc — neue Version noch nicht bereitgelegt · Web-App (aktualisiert sich selbst)"
     },
@@ -647,7 +647,7 @@
       "args": "{\"op\":\"apple\",\"now\":1792684800004}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:cccccccccccccccccccccccccccccccccccccccc": "1792684800002"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792684800002"
       },
       "out": null
     },
@@ -655,7 +655,7 @@
       "args": "{\"op\":\"line\",\"now\":1792684800005}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:cccccccccccccccccccccccccccccccccccccccc": "1792684800002"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792684800002"
       },
       "out": "⚠ Web-Teil VERALTET: läuft aaaaaaaaa, live ist ccccccccc — neue Version noch nicht bereitgelegt · Mac-App (Web-Teil im App-Bündel)"
     },
@@ -663,7 +663,7 @@
       "args": "{\"op\":\"pc\",\"now\":1792684800006}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:cccccccccccccccccccccccccccccccccccccccc": "1792684800002"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792684800002"
       },
       "out": "Windows v0.0.99"
     },
@@ -671,7 +671,7 @@
       "args": "{\"op\":\"line\",\"now\":1792684800007}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:cccccccccccccccccccccccccccccccccccccccc": "1792684800002"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792684800002"
       },
       "out": "⚠ Web-Teil VERALTET: läuft aaaaaaaaa, live ist ccccccccc — neue Version noch nicht bereitgelegt · PC-Hülle Windows v0.0.99 (Web-Teil aktualisiert sich selbst)"
     },
@@ -679,7 +679,7 @@
       "args": "{\"op\":\"shell\",\"now\":1792684800008}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:cccccccccccccccccccccccccccccccccccccccc": "1792684800002"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792684800002"
       },
       "out": true
     },
@@ -687,7 +687,7 @@
       "args": "{\"op\":\"shellIs\",\"now\":1792688400000,\"shell\":{\"platform\":\"android\",\"versionCode\":700,\"applicationId\":\"eu.aregoland.app\"}}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:cccccccccccccccccccccccccccccccccccccccc": "1792684800002"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792684800002"
       },
       "out": null
     },
@@ -720,7 +720,7 @@
       "args": "{\"op\":\"fetch\",\"now\":1792688400003,\"answer\":{\"channel\":\"dev\",\"buildTime\":\"2026-10-21T10:00:00Z\",\"knownCommits\":null,\"buildCommit\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"nativeLatest\":null}}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "1792688400003"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792688400003"
       },
       "out": {
         "buildTime": "2026-10-21T10:00:00Z",
@@ -741,7 +741,7 @@
       "args": "{\"op\":\"line\",\"now\":1792688400004}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "1792688400003"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792688400003"
       },
       "out": "⚠ Web-Teil VERALTET: läuft aaaaaaaaa, live ist bbbbbbbbb — neue Version noch nicht bereitgelegt · native Hülle Build 700 (neueste Version gerade nicht prüfbar)"
     },
@@ -818,7 +818,7 @@
       "args": "{\"op\":\"fetch\",\"now\":1792688400013,\"answer\":{\"channel\":\"dev\",\"buildTime\":\"2026-10-21T10:00:00Z\",\"knownCommits\":null,\"buildCommit\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"nativeLatest\":null}}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "1792688400013"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792688400013"
       },
       "out": {
         "buildTime": "2026-10-21T10:00:00Z",
@@ -839,7 +839,7 @@
       "args": "{\"op\":\"line\",\"now\":1792688400014}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "1792688400013"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792688400013"
       },
       "out": "⚠ Web-Teil VERALTET: läuft aaaaaaaaa, live ist bbbbbbbbb — neue Version noch nicht bereitgelegt · native Hülle Build 690 (neueste Version gerade nicht prüfbar)"
     },
@@ -916,7 +916,7 @@
       "args": "{\"op\":\"fetch\",\"now\":1792688400023,\"answer\":{\"channel\":\"dev\",\"buildTime\":\"2026-10-21T10:00:00Z\",\"knownCommits\":null,\"buildCommit\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"nativeLatest\":null}}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "1792688400023"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792688400023"
       },
       "out": {
         "buildTime": "2026-10-21T10:00:00Z",
@@ -937,7 +937,7 @@
       "args": "{\"op\":\"line\",\"now\":1792688400024}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "1792688400023"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792688400023"
       },
       "out": "⚠ Web-Teil VERALTET: läuft aaaaaaaaa, live ist bbbbbbbbb — neue Version noch nicht bereitgelegt · Kotlin-Testhülle Build 690 (nicht im Play Store, kein Vergleich)"
     },
@@ -1014,7 +1014,7 @@
       "args": "{\"op\":\"fetch\",\"now\":1792688400033,\"answer\":{\"channel\":\"dev\",\"buildTime\":\"2026-10-21T10:00:00Z\",\"knownCommits\":null,\"buildCommit\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"nativeLatest\":null}}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "1792688400033"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792688400033"
       },
       "out": {
         "buildTime": "2026-10-21T10:00:00Z",
@@ -1035,7 +1035,7 @@
       "args": "{\"op\":\"line\",\"now\":1792688400034}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "1792688400033"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792688400033"
       },
       "out": "⚠ Web-Teil VERALTET: läuft aaaaaaaaa, live ist bbbbbbbbb — neue Version noch nicht bereitgelegt · iPhone-App Build 12 (Updates über den App Store)"
     },
@@ -1112,7 +1112,7 @@
       "args": "{\"op\":\"fetch\",\"now\":1792688400043,\"answer\":{\"channel\":\"dev\",\"buildTime\":\"2026-10-21T10:00:00Z\",\"knownCommits\":null,\"buildCommit\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"nativeLatest\":null}}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "1792688400043"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792688400043"
       },
       "out": {
         "buildTime": "2026-10-21T10:00:00Z",
@@ -1133,7 +1133,7 @@
       "args": "{\"op\":\"line\",\"now\":1792688400044}",
       "deadline": null,
       "marks": {
-        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "1792688400043"
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792688400043"
       },
       "out": "⚠ Web-Teil VERALTET: läuft aaaaaaaaa, live ist bbbbbbbbb — neue Version noch nicht bereitgelegt · Web-App (aktualisiert sich selbst)"
     },
@@ -1330,6 +1330,90 @@
       "deadline": null,
       "marks": {},
       "out": "⚠ VERALTET: x"
+    },
+    {
+      "args": "{\"op\":\"fetch\",\"now\":1792764000000,\"answer\":{\"channel\":\"dev\",\"buildTime\":\"2026-10-21T10:00:00Z\",\"knownCommits\":null,\"buildCommit\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
+      "deadline": null,
+      "marks": {
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792764000000"
+      },
+      "out": {
+        "buildTime": "2026-10-21T10:00:00Z",
+        "channel": "dev",
+        "driftSince": 1792764000000,
+        "hardAfterMs": 86400000,
+        "hardRemainingMs": 86400000,
+        "localCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "nativeHardRequiredAfter": null,
+        "nativeLatestCode": null,
+        "nativeLocalCode": null,
+        "nativeState": "ok",
+        "serverCommit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "state": "soft"
+      }
+    },
+    {
+      "args": "{\"op\":\"fetch\",\"now\":1792800000000,\"answer\":{\"channel\":\"dev\",\"buildTime\":\"2026-10-21T10:00:00Z\",\"knownCommits\":null,\"buildCommit\":\"cccccccccccccccccccccccccccccccccccccccc\"}}",
+      "deadline": null,
+      "marks": {
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792764000000"
+      },
+      "out": {
+        "buildTime": "2026-10-21T10:00:00Z",
+        "channel": "dev",
+        "driftSince": 1792764000000,
+        "hardAfterMs": 86400000,
+        "hardRemainingMs": 50400000,
+        "localCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "nativeHardRequiredAfter": null,
+        "nativeLatestCode": null,
+        "nativeLocalCode": null,
+        "nativeState": "ok",
+        "serverCommit": "cccccccccccccccccccccccccccccccccccccccc",
+        "state": "soft"
+      }
+    },
+    {
+      "args": "{\"op\":\"fetch\",\"now\":1792836000000,\"answer\":{\"channel\":\"dev\",\"buildTime\":\"2026-10-21T10:00:00Z\",\"knownCommits\":null,\"buildCommit\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
+      "deadline": null,
+      "marks": {
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792764000000"
+      },
+      "out": {
+        "buildTime": "2026-10-21T10:00:00Z",
+        "channel": "dev",
+        "driftSince": 1792764000000,
+        "hardAfterMs": 86400000,
+        "hardRemainingMs": 14400000,
+        "localCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "nativeHardRequiredAfter": null,
+        "nativeLatestCode": null,
+        "nativeLocalCode": null,
+        "nativeState": "ok",
+        "serverCommit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "state": "soft"
+      }
+    },
+    {
+      "args": "{\"op\":\"fetch\",\"now\":1792850400000,\"answer\":{\"channel\":\"dev\",\"buildTime\":\"2026-10-21T10:00:00Z\",\"knownCommits\":null,\"buildCommit\":\"cccccccccccccccccccccccccccccccccccccccc\"}}",
+      "deadline": null,
+      "marks": {
+        "version-drift-since:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "1792764000000"
+      },
+      "out": {
+        "buildTime": "2026-10-21T10:00:00Z",
+        "channel": "dev",
+        "driftSince": 1792764000000,
+        "hardAfterMs": 86400000,
+        "hardRemainingMs": 0,
+        "localCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "nativeHardRequiredAfter": null,
+        "nativeLatestCode": null,
+        "nativeLocalCode": null,
+        "nativeState": "ok",
+        "serverCommit": "cccccccccccccccccccccccccccccccccccccccc",
+        "state": "hard"
+      }
     }
   ]
 }
