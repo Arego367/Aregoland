@@ -42,7 +42,7 @@ const {
 const { HouseStorageMissingError } = await import("../src/app/lib/room-task-attachments.ts");
 const { applyIncomingImageRefs, loadSpaceImageRefs, rememberOwnImageKey } = await import("../src/app/lib/space-image-refs.ts");
 const { encryptBlob, generateKey, exportKeyB64, bytesToBase64 } = await import("../src/app/lib/room-task-attachments.ts");
-const { sanitizeCustomEmojis, MAX_CUSTOM_EMOJIS_TOTAL_CHARS } = await import("../src/app/lib/space-custom-emojis.ts");
+const { sanitizeCustomEmojis, emojiLimits } = await import("../src/app/lib/space-custom-emojis.ts");
 const { loadAppearance, saveAppearance, saveSpaces } = await import("../src/app/lib/spaces-domain.ts");
 
 let failed = 0;
@@ -193,7 +193,7 @@ const big = "data:image/png;base64," + "A".repeat(200_000);
 const many = Array.from({ length: 200 }, (_, i) => ({ id: `e${i}`, shortcode: `s${i}`, imageData: big, mime: "image/png" }));
 const kept = sanitizeCustomEmojis(many, SPACE);
 const total = kept.reduce((n, e) => n + e.imageData.length, 0);
-ok(kept.length > 0 && kept.length < 200 && total <= MAX_CUSTOM_EMOJIS_TOTAL_CHARS, `total size is capped (${kept.length} of 200 kept, ${total} chars)`);
+ok(kept.length > 0 && kept.length < 200 && total <= emojiLimits().totalChars, `total size is capped (${kept.length} of 200 kept, ${total} chars)`);
 
 console.log("");
 if (failed > 0) {

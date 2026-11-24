@@ -12,8 +12,9 @@
 //   H2  a stored house without features reads ALL_FEATURES_ON
 //   H3  every field of ERBFOLGE_ALTFELDER leaves a loaded house
 //   H4  the deleted-id record keeps MAX_LIST_DELETED ids
-//   H5  the emoji limits: MAX_CUSTOM_EMOJIS_PER_SPACE entries, a data URL of
-//       EMOJI_DATAURL_MAX_CHARS taken and one more refused
+//   H5  the emoji limits: 200 entries, a data URL of 256 KiB taken and one
+//       more refused (since 5202at the web names them only through
+//       emojiLimits(), the core's answer)
 //   H6  an icon of APPEARANCE_IMAGE_MAX_CHARS taken, one more refused
 //   H7  the adapters read and write the store through the core: a save is
 //       read back, the change event fires once
@@ -78,11 +79,13 @@ ok(noteListDeleted(undefined, many)?.length === MAX_LIST_DELETED, `H4 the delete
 // H5
 const png = "data:image/png;base64,";
 const e = (i, data = `${png}AAAA`) => ({ id: `e${i}`, spaceId: "s1", shortcode: `c${i}`, imageData: data, mime: "image/png", createdAt: "2026-01-01T00:00:00.000Z" });
-const atCap = png + "A".repeat(E.EMOJI_DATAURL_MAX_CHARS - png.length);
-ok(E.sanitizeCustomEmojis(Array.from({ length: E.MAX_CUSTOM_EMOJIS_PER_SPACE + 5 }, (_, i) => e(i)), "s1").length === E.MAX_CUSTOM_EMOJIS_PER_SPACE
+const EL = E.emojiLimits();
+const atCap = png + "A".repeat(256 * 1024 - png.length);
+ok(EL.dataUrlMaxChars === 256 * 1024 && EL.perSpace === 200
+  && E.sanitizeCustomEmojis(Array.from({ length: 205 }, (_, i) => e(i)), "s1").length === 200
   && E.sanitizeCustomEmojis([e(1, atCap)], "s1").length === 1
   && E.sanitizeCustomEmojis([e(1, `${atCap}A`)], "s1").length === 0,
-  "H5 the emoji limits are the web's");
+  "H5 the emoji limits stand as they did");
 
 // H6
 const icon = (n) => D.sanitizeAppearance({ icon: { type: "image", value: "x".repeat(n) } });

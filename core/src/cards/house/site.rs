@@ -79,9 +79,11 @@ struct Spec {
     kopf: &'static [(&'static str, usize)],
 }
 
-/// `SITE_LIMITS` in the web's order.
+/// `SITE_LIMITS` in the web's order (since 5202at the web reads it from here).
 const LIMITS: [Spec; 14] = [
     Spec { id: "kopf", felder: &[], max: 0, kopf: &[] },
+    // `ustid` carries the STATEMENT on VAT, not only a number: a small house
+    // writes a sentence there (Kleinunternehmer nach § 19 UStG …), longer than 60.
     Spec { id: "impressum", felder: &[("name", 200), ("address", 400), ("contact", 300), ("vertretung", 200), ("register", 200), ("ustid", 200)], max: 0, kopf: &[] },
     Spec { id: "app", felder: &[], max: 0, kopf: &[] },
     Spec { id: "willkommen", felder: &[("heading", 120), ("text", 2_000)], max: 0, kopf: &[] },
@@ -842,7 +844,8 @@ fn node_state(nodes: Option<&Jv>) -> S<Jv> {
 }
 
 /// `SITE_LIMITS` with `SITE_OFFEN_BAUSTEINE`: the table the forms show its
-/// lengths from (the web keeps a copy for them; its smoke holds it to this one).
+/// lengths from (since 5202at the web's `SITE_LIMITS` and `siteOffenBausteine`
+/// read this answer).
 fn limits() -> Jv {
     let table = |fields: &[(&str, usize)]| {
         let mut o = Jv::obj();

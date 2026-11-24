@@ -40,7 +40,7 @@ import Toggle from "../Toggle";
 import SectionTile, { type SectionTileTone } from "../SectionTile";
 import WebsiteBlockSheet, { BAUSTEIN_FORMULARE } from "./WebsiteBlockSheet";
 import {
-  publishSiteBlock, siteBlockBrauchtInhalt, siteBlockHatInhalt, siteBlockOffen, SITE_OFFEN_BAUSTEINE,
+  publishSiteBlock, siteBlockBrauchtInhalt, siteBlockHatInhalt, siteBlockOffen, siteOffenBausteine,
   SITE_LIMITS, sitePublishErrorText,
   type SiteBlockId, type SiteBlockPayload, type SitePublishError,
 } from "@/app/lib/space-site-publish";
@@ -238,7 +238,7 @@ export default function WebsiteSection({
           {/* 3312az (card 0.1.102 piece 7): steht der Baustein oben offen oder
               als Kachel? Nur an eingeschalteten Bausteinen, die oben stehen
               können. Ändert nicht, WAS hinausgeht — darum ohne Rückfrage. */}
-          {an && SITE_OFFEN_BAUSTEINE.includes(def.id) && (() => {
+          {an && siteOffenBausteine().includes(def.id) && (() => {
             const offen = siteBlockOffen(def.id, inhalt);
             return (
               <Button

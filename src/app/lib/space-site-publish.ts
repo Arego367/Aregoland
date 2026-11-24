@@ -23,9 +23,8 @@ import type { TFunction } from "@/i18n/lookup";
 
 // 4016f: the decisions below run on the core (`core/src/cards/house/site.rs`,
 // card 6 6.141 part 9f) — the identity, the hand-over to the node and the
-// texts stay here. `SITE_LIMITS` and `SITE_OFFEN_BAUSTEINE` stay as the
-// table the forms read their lengths from; the core holds the same one
-// (`siteLimits`, held equal by tests/house-site-adapter.smoke.mjs).
+// texts stay here. Since 5202at the table the forms read their lengths from
+// (`SITE_LIMITS`, `siteOffenBausteine`) is the core's `siteLimits` as well.
 
 /**
  * Die festen Baustein-Kennungen. Der Knoten (daemon/public-page.js) kennt
@@ -47,36 +46,35 @@ export type SiteBlockId =
   | "recht:agb"
   | "recht:widerruf";
 
-/** Die Zeichen-Obergrenzen je Feld — dieselben, die der Knoten durchsetzt. */
-export const SITE_LIMITS: Record<SiteBlockId, {
+/** Die Zeichen-Obergrenzen eines Bausteins — dieselben, die der Knoten durchsetzt. */
+export interface SiteBlockLimits {
   felder: Record<string, number>;
   maxEintraege: number;
   /** 3312x: Felder eines Listen-Bausteins NEBEN der Liste (die Überschrift); allein kein Inhalt. */
   kopf?: Record<string, number>;
-}> = {
-  kopf: { felder: {}, maxEintraege: 0 },
-  // `ustid` trägt die ANGABE zur Umsatzsteuer, nicht nur eine Nummer: bei
-  // kleinen Häusern ist das ein Satz („Kleinunternehmer nach § 19 UStG — keine
-  // Umsatzsteuer-Identifikationsnummer"), und der ist länger als 60 Zeichen.
-  impressum: { felder: { name: 200, address: 400, contact: 300, vertretung: 200, register: 200, ustid: 200 }, maxEintraege: 0 },
-  // 3312o: „Zur App" — nur der Schalter; Text und Ziel des Knopfs stehen fest.
-  app: { felder: {}, maxEintraege: 0 },
-  willkommen: { felder: { heading: 120, text: 2_000 }, maxEintraege: 0 },
-  // 3312o: die einzige Stelle, an der eine Adresse ein Link wird — nur `https:`.
-  links: { felder: { title: 120, url: 2_000 }, maxEintraege: 12 },
-  angebot: { felder: { title: 120, text: 400 }, maxEintraege: 12, kopf: { heading: 120 } },
-  // 3312ab: „Haus beitreten" — `invite` nimmt der Server nur in unserer Form.
-  beitreten: { felder: { heading: 120, text: 2_000, invite: 200 }, maxEintraege: 0 },
-  kontakt: { felder: { address: 400, phone: 60, email: 120, hours: 400 }, maxEintraege: 0 },
-  news: { felder: { title: 200, text: 2_000, date: 20 }, maxEintraege: 20 },
-  // Kein eigener Inhalt — nur der Schalter. Der Inhalt kommt aus dem Haus
-  // mit dem Paket an den Knoten (space-site-node.ts).
-  termine: { felder: {}, maxEintraege: 0 },
-  dateien: { felder: {}, maxEintraege: 0 },
-  "recht:datenschutz": { felder: { text: 20_000 }, maxEintraege: 0 },
-  "recht:agb": { felder: { text: 20_000 }, maxEintraege: 0 },
-  "recht:widerruf": { felder: { text: 20_000 }, maxEintraege: 0 },
-};
+}
+
+/** 5202at: the core's table (`siteLimits`, `core/src/cards/house/site.rs`), asked once. */
+let table: { limits: Record<SiteBlockId, SiteBlockLimits>; open: SiteBlockId[] } | undefined;
+const siteTable = () => (table ??= siteAsk<{ limits: Record<SiteBlockId, SiteBlockLimits>; open: SiteBlockId[] }>("siteLimits", {}));
+
+/**
+ * Die Zeichen-Obergrenzen je Feld und die Zahl der Einträge je Baustein, wie
+ * die Formulare sie zeigen. Seit 5202at die Tabelle des Kerns (`site.rs`,
+ * dort auch, warum `ustid` 200 Zeichen trägt); hier liest sie nur nach.
+ */
+export const SITE_LIMITS: Readonly<Record<SiteBlockId, SiteBlockLimits>> = new Proxy({} as Record<SiteBlockId, SiteBlockLimits>, {
+  get: (_t, k) => Reflect.get(siteTable().limits, k),
+  has: (_t, k) => Reflect.has(siteTable().limits, k),
+  ownKeys: () => Reflect.ownKeys(siteTable().limits),
+  getOwnPropertyDescriptor: (_t, k) => {
+    const d = Reflect.getOwnPropertyDescriptor(siteTable().limits, k);
+    return d ? { ...d, writable: false, configurable: true } : undefined;
+  },
+  set: () => false,
+  defineProperty: () => false,
+  deleteProperty: () => false,
+});
 
 export interface SiteBlockPayload {
   /** Impressum: die Pflichtangaben nach § 5 DDG. */
@@ -102,11 +100,11 @@ export interface SiteBlockPayload {
  * 3312az (card 0.1.102 piece 7): die Bausteine, die „oben offen" stehen
  * können. Spiegel von `SITE_OFFEN_BLOCKS` in `signaling-server/server.js`.
  * Impressum, Zur App, die Kopfzeile und die Rechtstexte haben ihren festen
- * Platz und darum keinen Schalter.
+ * Platz und darum keinen Schalter. Seit 5202at die Liste des Kerns.
  */
-export const SITE_OFFEN_BAUSTEINE: readonly SiteBlockId[] = [
-  "willkommen", "links", "angebot", "beitreten", "kontakt", "news", "termine", "dateien",
-];
+export function siteOffenBausteine(): readonly SiteBlockId[] {
+  return siteTable().open;
+}
 
 /** Steht dieser Baustein oben offen? Ohne Angabe nur Willkommen (Aras, 3312aw). */
 export function siteBlockOffen(blockId: SiteBlockId, payload?: SiteBlockPayload): boolean {

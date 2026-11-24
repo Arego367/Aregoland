@@ -99,7 +99,7 @@ ok(JSON.stringify(await node.pageNodeState(S)) === '{"kind":"domain","name":"B",
 // 6
 const { houseRoles } = await import("../src/app/lib/core/house-core.ts");
 const core = houseRoles("siteLimits", {});
-ok(JSON.stringify(core.limits) === JSON.stringify(pub.SITE_LIMITS) && JSON.stringify(core.open) === JSON.stringify(pub.SITE_OFFEN_BAUSTEINE), "6 the web's limit table is the core's");
+ok(JSON.stringify(core.limits) === JSON.stringify(pub.SITE_LIMITS) && JSON.stringify(core.open) === JSON.stringify(pub.siteOffenBausteine()), "6 the web's limit table is the core's");
 // 7
 node.noteSiteEvents(S, [{ post_id: "p-1", title: "Fest", event_date: "2026-11-01", public: true }, { post_id: "p-2", title: "Intern", event_date: "2026-11-02", public: false }]);
 const kept7 = JSON.parse(ls.get(`aregoland_site_node_events_${S}`) ?? "[]");

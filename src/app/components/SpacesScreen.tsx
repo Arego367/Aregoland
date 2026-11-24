@@ -279,10 +279,9 @@ import {
   deleteCustomEmoji,
   subscribeCustomEmojisChanged,
   resizeEmojiImage,
-  EMOJI_SHORTCODE_PATTERN,
+  emojiShortcodeOk,
   EMOJI_RENDER_PATTERN,
-  EMOJI_MAX_BYTES,
-  EMOJI_ACCEPT,
+  emojiLimits,
 } from "@/app/lib/space-custom-emojis";
 import {
   uploadSpaceIcon,
@@ -14205,14 +14204,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <input
                             type="file"
                             ref={emojiFileRef}
-                            accept={EMOJI_ACCEPT}
+                            accept={emojiLimits().accept}
                             className="hidden"
                             onChange={async e => {
                               const file = e.target.files?.[0];
                               e.target.value = "";
                               if (!file) return;
                               setNewEmojiUploadError(null);
-                              if (file.size > EMOJI_MAX_BYTES) {
+                              if (file.size > emojiLimits().maxBytes) {
                                 setNewEmojiUploadError(t('spaces.customEmoji_errorTooLarge'));
                                 return;
                               }
@@ -14275,7 +14274,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   size="sm"
                                   onClick={() => {
                                     const sc = newEmojiShortcode.trim();
-                                    if (!EMOJI_SHORTCODE_PATTERN.test(sc)) {
+                                    if (!emojiShortcodeOk(sc)) {
                                       setNewEmojiUploadError(t('spaces.customEmoji_errorShortcode'));
                                       return;
                                     }

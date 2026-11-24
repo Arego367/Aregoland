@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/house/emojis.rs b/core/src/cards/house/emojis.rs
+--- a/core/src/cards/house/emojis.rs
++++ b/core/src/cards/house/emojis.rs
+@@ -41,7 +41,8 @@
+ /// `/^image\/(png|webp)$/.test(type)`: the picked file's type a picture is
+ /// made from (5202at).
+ pub fn file_type_ok(t: &[u16]) -> bool {
+-    t == u16s("image/png").as_slice() || t == u16s("image/webp").as_slice()
++    // mutant 5202at: any image type makes a picture
++    t.starts_with(u16s("image/").as_slice())
+ }
+ 
+ /// `EMOJI_SHORTCODE_PATTERN.test(String(v))`.

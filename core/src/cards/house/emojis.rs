@@ -9,6 +9,10 @@
 //! URL, never from the claimed `mime` (WebKit stored PNGs as „webp") — the
 //! first of a shortcode, at most 200 per house and 8 MiB of text together.
 //!
+//! The limits the forms read (shortcode, upload size, picture edge, file
+//! types) and the check of a typed shortcode and a picked file's type are
+//! asked here too (5202at).
+//!
 //! What stays on the web: the change event (the core answers whether the
 //! write ran, after which the web fires it), shrinking a picture (canvas),
 //! the shortcode parser of the chat.
@@ -27,6 +31,18 @@ pub const SHORTCODE_MAX: usize = 32;
 pub const DATAURL_MAX_CHARS: usize = 256 * 1024;
 pub const MAX_PER_SPACE: usize = 200;
 pub const MAX_TOTAL_CHARS: usize = 8 * 1024 * 1024;
+/// The raw upload a member may pick (`EMOJI_MAX_BYTES`, 5202at).
+pub const MAX_UPLOAD_BYTES: usize = 256 * 1024;
+/// The longer edge a picture is shrunk to (`EMOJI_MAX_DIM`, 5202at).
+pub const MAX_DIM: usize = 128;
+/// The file picker's types (`EMOJI_ACCEPT`, 5202at).
+pub const ACCEPT: &str = "image/png,image/webp";
+
+/// `/^image\/(png|webp)$/.test(type)`: the picked file's type a picture is
+/// made from (5202at).
+pub fn file_type_ok(t: &[u16]) -> bool {
+    t == u16s("image/png").as_slice() || t == u16s("image/webp").as_slice()
+}
 
 /// `EMOJI_SHORTCODE_PATTERN.test(String(v))`.
 pub fn shortcode_ok(v: &[u16]) -> bool {
@@ -152,6 +168,16 @@ pub fn query(cx: &Context, op: &str, m: &mut Members) -> R<Value> {
                 None => Value::Null,
             }
         }
+        // 5202at: the limits the forms and the picture's shrinking read.
+        // In the web's order (the answer is the object's JSON text).
+        "limits" => json!(format!(
+            "{{\"shortcodeMax\":{SHORTCODE_MAX},\"maxBytes\":{MAX_UPLOAD_BYTES},\"maxDim\":{MAX_DIM},\"accept\":{},\"dataUrlMaxChars\":{DATAURL_MAX_CHARS},\"perSpace\":{MAX_PER_SPACE},\"totalChars\":{MAX_TOTAL_CHARS}}}",
+            json!(ACCEPT)
+        )),
+        // 5202at: `EMOJI_SHORTCODE_PATTERN.test(String(sc))`.
+        "shortcodeOk" => json!(shortcode_ok(&js::string_of(js::arg(m, "sc")?.as_ref()))),
+        // 5202at: may a picture be made from a file of this type?
+        "fileType" => json!(file_type_ok(&js::string_of(js::arg(m, "type")?.as_ref()))),
         _ => return Err(super::unknown("emojis", op)),
     })
 }

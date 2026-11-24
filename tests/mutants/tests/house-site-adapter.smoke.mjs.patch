@@ -1,6 +1,6 @@
 --- a/src/app/lib/space-site-publish.ts
 +++ b/src/app/lib/space-site-publish.ts
-@@ -211,7 +211,7 @@
+@@ -209,7 +209,7 @@
    const me = hausIdentity(spaceId)?.deviceId;
    const out = await houseWishesAsync<{ answer: SitePublishFehler; entry?: SiteEntry }>(
      "publishSiteBlock",

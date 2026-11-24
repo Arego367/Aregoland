@@ -11,7 +11,8 @@ import { houseAct, houseAsk, houseText, houseValue } from "@/app/lib/core/house-
 // 3901b: the store and the reader of an incoming list run in the core
 // (`core/src/cards/house/emojis.rs`, start module); the functions below are
 // adapters. The change event, the picture's shrinking (canvas) and the chat's
-// shortcode parser stay here.
+// shortcode parser stay here. Since 5202at the limits and the checks of a
+// typed shortcode and a picked file's type are the core's too.
 
 export interface SpaceCustomEmoji {
   /** Stabile interne ID — entkoppelt vom Shortcode, damit Umbenennen möglich bleibt. */
@@ -34,24 +35,41 @@ const STORAGE_KEY = localKey("aregoland_space_custom_emojis", {
 });
 const CHANGED_EVENT = "aregoland:space-custom-emojis-changed";
 
-export const EMOJI_SHORTCODE_PATTERN = /^[a-zA-Z0-9_]{1,32}$/;
+/** The chat's shortcode parser (stays here): `:<1–32 letters, digits, _>:`. */
 export const EMOJI_RENDER_PATTERN = /:([a-zA-Z0-9_]{1,32}):/g;
-export const EMOJI_MAX_BYTES = 256 * 1024; // 256 KB Roh-Upload
-export const EMOJI_MAX_DIM = 128;          // 128x128 px nach Resize
-export const EMOJI_ACCEPT = "image/png,image/webp";
 
-// 239c: Obergrenze für die dataURL-Länge eines eingehenden Emojis. Ein auf
-// EMOJI_MAX_DIM (128px) verkleinertes PNG/WEBP liegt klar darunter; großzügig
-// bemessen analog zu APPEARANCE_IMAGE_MAX_CHARS (dort 512 KB für 256px).
-export const EMOJI_DATAURL_MAX_CHARS = 256 * 1024;
-// 239c: Maximale Anzahl Emojis pro Raum, die aus einem fremden Sync übernommen
-// wird — verhindert, dass ein manipuliertes Mitglied beliebig viele Bilder in
-// den Speicher der anderen flutet.
-export const MAX_CUSTOM_EMOJIS_PER_SPACE = 200;
-// Total cap over all accepted dataURLs of one house. Per-emoji cap × count
-// alone would allow ~50 MB into localStorage; real 128px emojis are 15-30 KB,
-// so 200 of them stay below 6 MB. Entries beyond the cap are dropped (first win).
-export const MAX_CUSTOM_EMOJIS_TOTAL_CHARS = 8 * 1024 * 1024;
+/**
+ * 5202at: the limits the forms and the picture's shrinking read — the
+ * shortcode's length, the raw upload (256 KB), the picture's longer edge
+ * (128 px), the picker's types, an incoming data URL's length (239c), the
+ * count and the total text of a house's list. They are the core's
+ * (`core/src/cards/house/emojis.rs`); asked once, they do not change.
+ */
+export interface EmojiLimits {
+  shortcodeMax: number;
+  maxBytes: number;
+  maxDim: number;
+  accept: string;
+  dataUrlMaxChars: number;
+  perSpace: number;
+  totalChars: number;
+}
+
+let limits: EmojiLimits | undefined;
+
+export function emojiLimits(): EmojiLimits {
+  return (limits ??= houseValue<EmojiLimits>(houseAsk<string>("emojis", { q: "limits" })));
+}
+
+/** 5202at: is this a shortcode a house emoji may carry (1–32 letters, digits, `_`)? */
+export function emojiShortcodeOk(shortcode: unknown): boolean {
+  return houseAsk<boolean>("emojis", { q: "shortcodeOk", sc: houseText(shortcode) });
+}
+
+/** 5202at: does a picked file of this type make a picture (PNG or WEBP)? */
+export function emojiFileTypeOk(type: string): boolean {
+  return houseAsk<boolean>("emojis", { q: "fileType", type: houseText(type) });
+}
 
 /** Type of a PNG/WEBP base64 data URL, or null when it is anything else. */
 export function emojiDataUrlMime(dataUrl: string): "image/png" | "image/webp" | null {
@@ -67,7 +85,7 @@ export function emojiDataUrlMime(dataUrl: string): "image/png" | "image/webp" | 
 // older clients stored mime "image/webp" for a PNG that Safari/WebKit encoded
 // instead (no WEBP encoder), and those entries must survive, not be dropped.
 // Doppelte Shortcodes werden verworfen (erster gewinnt), die Liste auf
-// MAX_CUSTOM_EMOJIS_PER_SPACE und MAX_CUSTOM_EMOJIS_TOTAL_CHARS gekappt.
+// die Anzahl und die Gesamtlänge des Kerns ({@link emojiLimits}) gekappt.
 export function sanitizeCustomEmojis(raw: unknown, spaceId: string): SpaceCustomEmoji[] {
   return houseValue(houseAsk("emojis", { q: "sanitize", raw: houseText(raw), spaceId: houseText(spaceId) ?? "null" }));
 }
@@ -123,12 +141,13 @@ export function subscribeCustomEmojisChanged(handler: () => void): () => void {
 }
 
 /**
- * Bild laden, ggf. auf EMOJI_MAX_DIM verkleinern (proportional, längere Kante
+ * Bild laden, ggf. auf die Kante des Kerns ({@link emojiLimits}) verkleinern (proportional, längere Kante
  * bestimmt den Faktor) und als dataURL zurückgeben. Output-Format = Input-Mime,
  * solange es PNG/WEBP ist; sonst PNG. Quality 0.92 (WEBP).
  */
 export async function resizeEmojiImage(file: File): Promise<{ dataUrl: string; mime: string } | null> {
-  if (!/^image\/(png|webp)$/.test(file.type)) return null;
+  if (!emojiFileTypeOk(file.type)) return null;
+  const maxDim = emojiLimits().maxDim;
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -138,7 +157,7 @@ export async function resizeEmojiImage(file: File): Promise<{ dataUrl: string; m
       i.src = url;
     });
     const longest = Math.max(img.width, img.height);
-    const scale = longest > EMOJI_MAX_DIM ? EMOJI_MAX_DIM / longest : 1;
+    const scale = longest > maxDim ? maxDim / longest : 1;
     const w = Math.max(1, Math.round(img.width * scale));
     const h = Math.max(1, Math.round(img.height * scale));
     const canvas = document.createElement("canvas");
