@@ -32,7 +32,7 @@ import { loadFsk } from '@/app/auth/fsk';
 import { signalingWsUrl } from '@/app/lib/server-base';
 import { isOnCellular } from '@/app/lib/network-type';
 import { localKey } from "@/app/lib/local-store";
-import { houseAct, houseAsk, houseRights, houseText } from "@/app/lib/core/house-core";
+import { houseAct, houseAsk, houseRights, houseRoles, houseText } from "@/app/lib/core/house-core";
 import { type SpaceMember } from '@/app/lib/spaces-domain';
 
 const STORAGE_KEY = localKey("aregoland_network_helper", {
@@ -42,12 +42,11 @@ const STORAGE_KEY = localKey("aregoland_network_helper", {
 // The store door's declaration of the record the core reads and writes.
 void STORAGE_KEY;
 const HELPER_CHANGED_EVENT = 'aregoland-helper-changed';
-const RECONNECT_DELAY_MS = 4000;
 // 2941h: Eine abgelehnte Helfer-Anmeldung (`helper_sub_error`) wird erneut
 // versucht — mit wachsendem Abstand, damit ein dauerhaftes Nein den Server nicht
-// im Takt anfragt.
-const SUB_RETRY_MIN_MS = 5_000;
-const SUB_RETRY_MAX_MS = 5 * 60_000;
+// im Takt anfragt. 5202f: the delays (reconnect, the backoff from its start)
+// are the core's (`helperTiming`, `helperRetry`), asked when needed, never at load.
+const helperTiming = () => houseRoles<{ reconnectMs: number; retryMinMs: number }>('helperTiming', {});
 
 export interface HelperConfig {
   enabled: boolean;
@@ -107,10 +106,8 @@ export { isOnCellular };
 
 /** Soll der Helfer für dieses Haus gerade aktiv vermitteln? */
 export function shouldRelay(spaceId: string): boolean {
-  const cfg = getHelperConfig(spaceId);
-  if (!cfg.enabled) return false;
-  if (isOnCellular() && !cfg.mobileData) return false;
-  return true;
+  // 5202f: switched on, and on mobile data only when allowed — the core's.
+  return houseRoles<boolean>('helperShouldRelay', { config: houseText(getHelperConfig(spaceId)), cellular: houseText(isOnCellular()) });
 }
 
 export function listActiveHelperSpaces(): string[] {
@@ -135,15 +132,16 @@ export function subscribeHelperChanged(cb: (spaceId?: string) => void): () => vo
 
 export async function buildHelperSubMessage(spaceId: string, identity: UserIdentity): Promise<string> {
   const timestamp = Date.now();
+  // 5202f: the signed string and the message are the core's.
   const signature = await signData(
     getSigningKey(identity),
-    `helper-sub|${spaceId}|${identity.deviceId}|${timestamp}`,
+    houseRoles<string>('helperSubCanonical', { spaceId: houseText(spaceId), deviceId: houseText(identity.deviceId), timestamp: houseText(timestamp) }),
   );
-  return JSON.stringify({ type: 'helper_sub', space_id: spaceId, timestamp, signature });
+  return houseRoles<string>('helperSubMessage', { spaceId: houseText(spaceId), timestamp: houseText(timestamp), signature: houseText(signature) });
 }
 
 export function buildHelperUnsubMessage(spaceId: string): string {
-  return JSON.stringify({ type: 'helper_unsub', space_id: spaceId });
+  return houseRoles<string>('helperUnsubMessage', { spaceId: houseText(spaceId) });
 }
 
 // ── Verbindungs-Manager ──────────────────────────────────────────────────────
@@ -157,7 +155,7 @@ let stopped = true;
 const subscribed = new Set<string>(); // Häuser, für die auf der aktuellen Verbindung helper_sub gesendet wurde
 let subRetryTimer: ReturnType<typeof setTimeout> | null = null;
 let authed = false; // `auth_ok` auf der aktuellen Verbindung gesehen
-let subRetryDelay = SUB_RETRY_MIN_MS;
+let subRetryDelay: number | null = null; // null: the backoff's start
 
 function clearReconnect(): void {
   if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
@@ -165,14 +163,16 @@ function clearReconnect(): void {
 
 function clearSubRetry(): void {
   if (subRetryTimer) { clearTimeout(subRetryTimer); subRetryTimer = null; }
-  subRetryDelay = SUB_RETRY_MIN_MS;
+  subRetryDelay = null;
 }
 
 /** 2941h: Abgelehnte Anmeldungen nach einer Pause noch einmal senden. */
 function scheduleSubRetry(): void {
   if (subRetryTimer || stopped) return;
-  const delay = subRetryDelay;
-  subRetryDelay = Math.min(subRetryDelay * 2, SUB_RETRY_MAX_MS);
+  // 5202f: the backoff (doubling up to five minutes) is the core's.
+  const step = houseRoles<{ wait: number; next: number }>('helperRetry', { delay: houseText(subRetryDelay ?? helperTiming().retryMinMs) });
+  const delay = step.wait;
+  subRetryDelay = step.next;
   subRetryTimer = setTimeout(() => {
     subRetryTimer = null;
     if (conn && authed && conn.readyState === WebSocket.OPEN) void syncSubs(conn);
@@ -200,31 +200,27 @@ function closeConn(): void {
 function sendAuth(ws: WebSocket): void {
   if (!currentIdentity) return;
   const fsk = loadFsk();
-  ws.send(JSON.stringify({
-    type: 'auth',
-    deviceId: currentIdentity.deviceId,
-    displayName: currentIdentity.displayName,
-    publicKeyJwk: currentIdentity.publicKeyJwk,
-    fsk_stufe: fsk?.level ?? 0,
-    // 469: Online-Status entfernt — immer „versteckt".
-    hideOnlineStatus: true,
+  // 469: Online-Status entfernt — immer „versteckt". 5202f: the login's fields are the core's.
+  ws.send(houseRoles<string>('helperAuthMessage', {
+    identity: houseText({ deviceId: currentIdentity.deviceId, displayName: currentIdentity.displayName, publicKeyJwk: currentIdentity.publicKeyJwk }),
+    fskLevel: houseText(fsk?.level ?? null),
   }));
 }
 
 async function syncSubs(ws: WebSocket): Promise<void> {
   if (ws.readyState !== WebSocket.OPEN) return;
-  const active = new Set(listActiveHelperSpaces());
+  // 5202f: which houses to subscribe and which to drop is the core's.
+  const active = listActiveHelperSpaces();
+  const diff = (current: string[]) => houseRoles<{ add: string[]; remove: string[] }>('helperSubsDiff', { active: houseText(active), subscribed: houseText(current) });
   // Neue Abos senden
-  for (const spaceId of active) {
-    if (subscribed.has(spaceId)) continue;
+  for (const spaceId of diff([...subscribed]).add) {
     try {
       ws.send(await buildHelperSubMessage(spaceId, currentIdentity!));
       subscribed.add(spaceId);
     } catch { /* Signatur fehlgeschlagen — beim nächsten reconcile erneut */ }
   }
   // Entfernte Abos abmelden
-  for (const spaceId of [...subscribed]) {
-    if (active.has(spaceId)) continue;
+  for (const spaceId of diff([...subscribed]).remove) {
     try { ws.send(buildHelperUnsubMessage(spaceId)); } catch { /* ignore */ }
     subscribed.delete(spaceId);
   }
@@ -242,7 +238,7 @@ function handleFrame(raw: string): void {
     if (conn && conn.readyState === WebSocket.OPEN) void syncSubs(conn);
     return;
   }
-  if (type === 'helper_sub_ok') { subRetryDelay = SUB_RETRY_MIN_MS; return; }
+  if (type === 'helper_sub_ok') { subRetryDelay = null; return; }
   // 2941h: Ein Nein gilt nicht als Abo. Bis hierher stand das Haus nach dem
   // Senden als abonniert da, und kein `syncSubs` schickte es je wieder — der
   // Helfer lief still ohne Haus. Ohne `space_id` (nicht angemeldet) gilt es
@@ -284,7 +280,7 @@ function scheduleReconnect(): void {
   if (stopped) return;
   if (listActiveHelperSpaces().length === 0) return;
   clearReconnect();
-  reconnectTimer = setTimeout(connect, RECONNECT_DELAY_MS);
+  reconnectTimer = setTimeout(connect, helperTiming().reconnectMs);
 }
 
 /** Idempotenter Abgleich: verbinden/abmelden je nach aktiven Helfer-Häusern. */

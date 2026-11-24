@@ -311,13 +311,16 @@ export async function flushSpacePurges(
   const out = new Map<string, SpacePurgeOutcome>();
   if (!loadIdentity()) return out;
   for (const spaceId of pendingSpacePurges()) {
-    if (opts.onlySpaceId && spaceId !== opts.onlySpaceId) continue;
     // 3301 (H1): the founder closes under the identity this Haus knows.
     const identity = hausIdentity(spaceId);
-    if (!identity) continue;
-    if (!opts.interactive && requiresTouchToSign(identity)) continue;
-    const death = getSpaceDeath(spaceId);
-    if (!death || (death.founder_id !== identity.deviceId && !isClosedHere(spaceId))) {
+    // 5202f: which pending purge runs now and which goes is the core's.
+    const step = houseRoles<"skip" | "clear" | "run">("deathPurgeStep", { step: T({
+      spaceId, onlySpaceId: opts.onlySpaceId ?? null, hasIdentity: !!identity, interactive: !!opts.interactive,
+      touch: !!identity && requiresTouchToSign(identity), death: identity ? getSpaceDeath(spaceId) : null,
+      me: identity?.deviceId ?? null, closedHere: !!identity && isClosedHere(spaceId),
+    }) });
+    if (step === "skip" || !identity) continue;
+    if (step === "clear") {
       clearPurgePending(spaceId);
       continue;
     }
@@ -330,7 +333,7 @@ export async function flushSpacePurges(
     } catch {
       outcome = "retry";
     }
-    if (outcome !== "retry") clearPurgePending(spaceId);
+    if (houseRoles<boolean>("deathPurgeClears", { outcome: T(outcome) })) clearPurgePending(spaceId);
     out.set(spaceId, outcome);
   }
   return out;

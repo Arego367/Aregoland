@@ -181,8 +181,8 @@ export function answerWithSpaceRemoval(peerDeviceId: string, spaceId: string, no
   if (!removal) return;
   const key = `${peerDeviceId}|${spaceId}`;
   const at = typeof now === "number" ? now : Date.now();
-  const prev = lastAnswer.get(key);
-  if (prev !== undefined && at - prev < ANSWER_THROTTLE_MS) return;
+  // 5202f: one answer a minute — the core's.
+  if (!houseRoles<boolean>("removalAnswerDue", { prev: T(lastAnswer.get(key)), now: T(at) })) return;
   lastAnswer.set(key, at);
   void sendSpaceRemovalTo([peerDeviceId], removal);
 }

@@ -234,12 +234,8 @@ function spaceRecipients(spaceId: string): string[] {
   const space = loadSpaces().find((s) => s.id === spaceId);
   if (!space) return [];
   const me = hausIdentity(spaceId)?.deviceId ?? '';
-  const ids = new Set<string>();
-  for (const m of space.members) if (m.deviceId) ids.add(m.deviceId);
-  if (space.founderId) ids.add(space.founderId);
-  ids.delete(me);
-  ids.delete('aregoland');
-  return Array.from(ids);
+  // 5202f: every member's device and the founder, never me or `aregoland` — the core's.
+  return houseRoles<string[]>('roomRightsRecipients', { space: T(space), me: T(me) });
 }
 
 function broadcastToSpace(spaceId: string, message: RoomRightsMessage): void {
@@ -249,7 +245,6 @@ function broadcastToSpace(spaceId: string, message: RoomRightsMessage): void {
 }
 
 /** Retry delays for a rights change a member did not receive (offline). */
-const CHANGE_RETRY_DELAYS_MS = [30_000, 120_000, 600_000];
 
 /**
  * A rights CHANGE (set or revoke) is not fire-and-forget: a recipient the send
@@ -265,12 +260,14 @@ function broadcastChangeToSpace(spaceId: string, message: RoomRightsMessage): vo
     void sendSpaceSync(recipient, message)
       .catch(() => ({ ok: false as const, reason: 'network' as const }))
       .then((res) => {
-        if (res.ok || res.reason === 'rejected' || round >= CHANGE_RETRY_DELAYS_MS.length) return;
+        // 5202f: whether and when it goes again is the core's.
+        const wait = houseRoles<number | null>('roomRightsRetry', { result: T(res), round: T(round) });
+        if (wait === null) return;
         setTimeout(() => {
           // Still a recipient of this house? (removed meanwhile → stop)
           if (!spaceRecipients(spaceId).includes(recipient)) return;
           attempt(recipient, round + 1);
-        }, CHANGE_RETRY_DELAYS_MS[round]);
+        }, wait);
       });
   };
   for (const recipient of spaceRecipients(spaceId)) attempt(recipient, 0);
