@@ -4,8 +4,8 @@ import { test, expect, type Page } from '@playwright/test';
  * The page „Neue Aufgabe“ built like „Neuer Termin“ (4390, card 5.39 and
  * 0.1.113 „second round“): the groups „Wann“ and „Was“ (4894; „Für wen“ only
  * with somebody to invite) stand open,
- * everything rarely touched sits in ONE closed card „Weitere Angaben“ whose
- * line says the values; repetition is the appointment's switch; one main
+ * everything rarely touched sits in ONE closed card „Weitere Angaben“ of
+ * switches whose line names the ones on (5267); repetition is the appointment's switch; one main
  * action „Aufgabe erstellen“, never disabled — untitled the task is saved as
  * „Aufgabe“; no gear in the header.
  *
@@ -32,50 +32,86 @@ async function mount(page: Page, due = '', fall: 'neu' | 'merkt' = 'neu'): Promi
   if (due) await page.getByLabel('Fälligkeitsdatum', { exact: true }).fill(due);
 }
 
-test('two open groups, one closed card with the values, no gear', async ({ page }) => {
+test('two open groups, one closed card of switches, no gear', async ({ page }) => {
   await mount(page);
   await expect(page.getByRole('heading', { name: 'Wann' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Was', exact: true })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Titel' })).toBeVisible();
   await expect(page.getByLabel('Beschreibung (optional)')).toBeVisible();
+  // 5267: „Erinnerung" under „Wann" and „Farbe" under „Was", always visible.
+  await expect(page.getByRole('textbox', { name: 'Uhrzeit' })).toHaveCount(1);
+  await expect(page.getByRole('radiogroup', { name: 'Farbe' })).toBeVisible();
   const more = page.getByRole('button', { name: /^Weitere Angaben/ });
   await expect(more).toHaveAttribute('aria-expanded', 'false');
-  // 4894: a new task starts with one reminder „Am Fälligkeitstag", 09:00.
-  await expect(more).toContainText('5 · normal · Am Fälligkeitstag, 09:00 · Keine Farbe');
+  // No switch on: no line under the name.
+  await expect(more).toHaveText(/^Weitere Angaben$/);
   await expect(page.getByRole('button', { name: 'Neue Aufgabe einstellen' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Abbrechen' })).toHaveCount(0);
   await more.click();
   await expect(more).toHaveAttribute('aria-expanded', 'true');
-  // The heads inside, in the order of the sheet (no time block without one).
-  const heads = await page.evaluate(() => {
+  // Only switches inside, in the order of the sheet; no heads.
+  const body = async () => page.evaluate(() => {
     const card = document.querySelector('[aria-controls][aria-expanded="true"]')!;
-    const body = document.getElementById(card.getAttribute('aria-controls')!)!;
-    return [...body.querySelectorAll('p.text-xs.font-bold')].map((p) => p.textContent!.trim());
+    const el = document.getElementById(card.getAttribute('aria-controls')!)!;
+    return {
+      heads: [...el.querySelectorAll('p.text-xs.font-bold')].map((p) => p.textContent!.trim()),
+      switches: [...el.querySelectorAll('[role=switch]')].map((b) => b.getAttribute('aria-label') ?? b.textContent!.trim()),
+    };
   });
-  expect(heads).toEqual(['Erinnerung', 'Priorität', 'Liste', 'Farbe', 'Wartet auf …']);
+  let b = await body();
+  expect(b.heads).toEqual([]);
+  expect(b.switches).toEqual(['Wiederholen', 'Priorität', 'Hängt von etwas ab', 'Gehört in eine Liste']);
+  await expect(page.getByRole('switch', { name: /Mit Prio/ })).toHaveCount(0);
+  // A switch shows its field only while on; the closed line names what is on.
+  await page.getByRole('switch', { name: 'Hängt von etwas ab' }).click();
+  b = await body();
+  expect(b.switches).toEqual(['Wiederholen', 'Priorität', 'Hängt von etwas ab', 'Wartet auf eine Aufgabe oder einen Termin', 'Gehört in eine Liste']);
+  // „Vorher eine andere Aufgabe anlegen" only where the page can make one (this mount cannot).
+  await page.getByRole('switch', { name: 'Priorität' }).click();
+  await expect(page.getByRole('button', { name: 'Priorität', exact: true })).toBeVisible();
+  await expect(more).toContainText('Priorität · Hängt ab');
+});
+
+test('a due date brings „Muss bis zu einer Uhrzeit erledigt sein" with „Bis" and its hint; saved as dueTime', async ({ page }) => {
+  await mount(page, '04.11.2026', 'merkt');
+  await page.getByRole('button', { name: /^Weitere Angaben/ }).click();
+  await page.getByRole('switch', { name: 'Muss bis zu einer Uhrzeit erledigt sein' }).click();
+  await expect(page.getByRole('textbox', { name: 'Bis' })).toHaveValue('18:00');
+  await expect(page.getByText('Danach ist sie vorbei.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Weitere Angaben/ })).toContainText('bis 18:00');
+  await page.getByRole('button', { name: 'Aufgabe erstellen' }).click();
+  const saved = await page.evaluate(() => (window as unknown as { taskSaved: { dueTime?: string; priority?: number }[] }).taskSaved);
+  expect(saved[0].dueTime).toBe('18:00');
+  expect(saved[0].priority).toBe(5);
 });
 
 test('without a due date the switch is grey and says why', async ({ page }) => {
   await mount(page);
+  await page.getByRole('button', { name: /^Weitere Angaben/ }).click();
   const sw = page.getByRole('switch', { name: 'Wiederholen' });
   await expect(sw).toBeDisabled();
   await expect(page.getByText('Wiederholung braucht ein Fälligkeitsdatum als Anker.')).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Muss bis zu einer Uhrzeit erledigt sein' })).toHaveCount(0);
 });
 
 test('with a due date the switch opens „Alle“, the weekdays with its day, „Endet“', async ({ page }) => {
   await mount(page, '04.11.2026');
+  await page.getByRole('button', { name: /^Weitere Angaben/ }).click();
   await page.getByRole('switch', { name: 'Wiederholen' }).click();
   await expect(page.getByText('Alle', { exact: true })).toBeVisible();
   // 2026-11-04 is a Wednesday: its pill is chosen from the start.
   await expect(page.getByRole('button', { name: 'Mittwoch' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('radiogroup', { name: 'Endet' })).toBeVisible();
-  await expect(page.getByRole('switch', { name: /Mit Prio/ })).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Mehrmals am Tag erledigen' })).toBeVisible();
+  await page.getByRole('switch', { name: 'Priorität' }).click();
+  await expect(page.getByRole('switch', { name: 'Wird wichtiger, wenn sie liegen bleibt' })).toBeVisible();
 });
 
 test('untitled, the one action saves it as „Aufgabe“ with the repetition', async ({ page }) => {
   await mount(page, '04.11.2026', 'merkt');
   const create = page.getByRole('button', { name: 'Aufgabe erstellen' });
   await expect(create).toBeEnabled();
+  await page.getByRole('button', { name: /^Weitere Angaben/ }).click();
   await page.getByRole('switch', { name: 'Wiederholen' }).click();
   await create.click();
   const saved = await page.evaluate(() => (window as unknown as { taskSaved: { title: string; recurrence?: string }[] }).taskSaved);

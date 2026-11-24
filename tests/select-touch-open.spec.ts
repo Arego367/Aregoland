@@ -26,6 +26,8 @@ async function mount(page: Page): Promise<void> {
   }, MOUNT);
   await expect(page.getByRole('button', { name: 'Aufgabe erstellen' })).toBeAttached({ timeout: 10_000 });
   await page.getByRole('button', { name: /^Weitere Angaben/, expanded: false }).click();
+  // 5267: the level shows once the switch „Priorität" is on.
+  await page.getByRole('switch', { name: 'Priorität' }).click();
   await page.waitForTimeout(800);
 }
 

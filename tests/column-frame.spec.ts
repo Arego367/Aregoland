@@ -217,6 +217,8 @@ test('Alltag: the task page stands beside the day view (4873n)', async ({ page }
   if (process.env.COLUMN_SHOT) await page.screenshot({ path: process.env.COLUMN_SHOT.replace('.png', '-alltag.png') });
   // 4873ag — what the task page opens is level 3: „Neue Liste" stands as the third column.
   await frame.locator('[data-column="task"] [data-task-page]').getByRole('button', { name: /^Weitere Angaben/ }).click();
+  // 5267: „Neue Liste" stands under the switch „Gehört in eine Liste".
+  await frame.locator('[data-column="task"] [data-task-page]').getByRole('switch', { name: 'Gehört in eine Liste' }).click();
   await frame.locator('[data-column="task"] [data-task-page]').getByRole('button', { name: LIST_NEW }).click();
   await expect(frame).toHaveAttribute('data-columns', '3');
   await expect(frame.locator('[data-column="list"] [data-list-page]')).toBeVisible();

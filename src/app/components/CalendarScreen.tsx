@@ -2297,6 +2297,8 @@ export default function CalendarScreen({
       viewers: viewers?.length ? viewers : undefined,
       dependsOn: patch.dependsOn === null ? undefined : patch.dependsOn,
       allowMultiTap: patch.recurrence ? patch.allowMultiTap : undefined,
+      timesPerDay: patch.timesPerDay,
+      dueTime: patch.dueTime,
       timeBlockId: patch.timeBlockId,
       priority: patch.priority,
       priorityEscalation: patch.recurrence ? patch.priorityEscalation : undefined,

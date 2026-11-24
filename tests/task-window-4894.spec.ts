@@ -58,15 +58,13 @@ test('Für wen: one row, me first, the search from more than 8, the last tick st
 
 test('reminders: rows with their time, added and removed; the line says how many', async ({ page }) => {
   await mount(page, 'kopie');
-  const more = page.getByRole('button', { name: /^Weitere Angaben/ });
-  await expect(more).toContainText('2 Erinnerungen');
-  await more.click();
+  // 5267: „Erinnerung" stands open under „Wann", no longer in „Weitere Angaben".
   await expect(page.getByRole('textbox', { name: 'Uhrzeit' })).toHaveCount(2);
   await page.getByRole('button', { name: 'Erinnerung hinzufügen' }).click();
   await expect(page.getByRole('textbox', { name: 'Uhrzeit' })).toHaveCount(3);
   await page.getByRole('button', { name: 'Entfernen' }).first().click();
   await page.getByRole('button', { name: 'Entfernen' }).first().click();
-  await expect(more).toContainText('Am Fälligkeitstag, 09:00');
+  await expect(page.getByRole('textbox', { name: 'Uhrzeit' })).toHaveCount(1);
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
   const [patch] = await saved(page, 'taskSaved');
   expect(patch.reminders).toEqual([{ atMinutes: 540, channel: 'push' }]);
@@ -76,6 +74,11 @@ test('reminders: rows with their time, added and removed; the line says how many
 test('Wartet auf: the opened list can be searched', async ({ page }) => {
   await mount(page, 'kopie');
   await page.getByRole('button', { name: /^Weitere Angaben/ }).click();
+  // 5267: the picker stands under „Hängt von etwas ab" → „Wartet auf eine Aufgabe oder einen Termin".
+  for (const name of ['Hängt von etwas ab', 'Wartet auf eine Aufgabe oder einen Termin']) {
+    const sw = page.getByRole('switch', { name });
+    if ((await sw.getAttribute('aria-checked')) !== 'true') await sw.click();
+  }
   await page.getByRole('button', { name: '+ Aufgabe, Eintrag oder Termin wählen …' }).click();
   const search = page.getByRole('searchbox', { name: 'Suchen …' });
   await expect(search).toBeFocused();

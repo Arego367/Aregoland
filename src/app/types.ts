@@ -794,6 +794,18 @@ export interface Task {
    */
   allowMultiTap?: boolean;
   /**
+   * 5267 „Wie oft am Tag" (card 0.1.119, Aras 5267t): with „Mehrmals am Tag
+   * erledigen" on, how many ticks make a day's occurrence done (≥ 2). Absent =
+   * no count. Content of the task, travels like `allowMultiTap`.
+   */
+  timesPerDay?: number;
+  /**
+   * 5267 „Muss bis zu einer Uhrzeit erledigt sein": the „Bis" time „HH:MM" on
+   * the due date (only with `dueDate`). Absent = no such end. Content of the
+   * task, travels in the task object.
+   */
+  dueTime?: string;
+  /**
    * Zeitblock-Zuordnung: Verweis auf {@link TimeBlock.id}. Die Aufgabe gehört in
    * diesen Block — der TAG kommt aus `dueDate` (bzw. dem Vorkommen-Datum bei
    * `recurrence`); eine Aufgabe ohne Datum gehört in den Block am jeweils
