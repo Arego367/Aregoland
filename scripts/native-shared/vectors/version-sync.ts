@@ -5,8 +5,9 @@
  *   * the web part's drift: no server answer (the last state stays), no
  *     server or own commit (ok), the same commit (ok, every drift mark and
  *     reload attempt cleared), another commit (soft from the first sight on,
- *     hard once the hard-after time has run; the first sight kept per pair,
- *     one in the future taken as now, the other pairs' marks cleared);
+ *     hard once the hard-after time has run; the first sight kept per own
+ *     bundle across later live releases (5216), one in the future taken as
+ *     now, every other mark cleared — an old pair mark too);
  *   * the hard-after time: 24 h, or the stored override when it reads as at
  *     least a minute (`parseInt`);
  *   * the native shell's state (Android only): behind the latest build soft,
@@ -81,11 +82,11 @@ export async function build() {
       { op: 'fetch', now: T0 + H, answer: ans({ buildCommit: LIVE }) },
       { op: 'fetch', now: T0 + 25 * H, answer: ans({ buildCommit: LIVE }) },
       { op: 'fetch', now: T0 + 25 * H + 1, answer: 'throw' },
-      { op: 'set', now: T0 + 26 * H, key: `version-drift-since:${LOCAL}:${LIVE}`, value: String(T0 + 100 * H) },
+      { op: 'set', now: T0 + 26 * H, key: `version-drift-since:${LOCAL}`, value: String(T0 + 100 * H) },
       { op: 'fetch', now: T0 + 26 * H + 1, answer: ans({ buildCommit: LIVE }) },
-      { op: 'set', now: T0 + 26 * H + 2, key: `version-drift-since:${LOCAL}:${LIVE}`, value: 'kaputt' },
+      { op: 'set', now: T0 + 26 * H + 2, key: `version-drift-since:${LOCAL}`, value: 'kaputt' },
       { op: 'fetch', now: T0 + 26 * H + 3, answer: ans({ buildCommit: LIVE }) },
-      { op: 'set', now: T0 + 26 * H + 4, key: `version-drift-since:${LOCAL}:${LIVE}`, value: ` ${T0 + 20 * H}abc` },
+      { op: 'set', now: T0 + 26 * H + 4, key: `version-drift-since:${LOCAL}`, value: ` ${T0 + 20 * H}abc` },
       { op: 'fetch', now: T0 + 26 * H + 5, answer: ans({ buildCommit: LIVE }) },
       ...['', 'abc', '30000', '59999', '60000', '7200000', ' 3600000x', '-5', '1e9', '0x10', '99999999999999999999'].map((v, i) => [
         { op: 'set', now: T0 + 27 * H + 2 * i, key: 'version-hard-after-ms', value: v },
@@ -122,6 +123,11 @@ export async function build() {
       ].map(([l, lat, after, code], i) => ({ op: 'native', now: T0, local: l, latest: lat, after, code, i })),
       ...[[LOCAL, LIVE, false], [LOCAL, LIVE, true], ['unknown', LIVE, false], [LOCAL, null, true], [LOCAL, LOCAL, true]].flatMap(([l, s, r]) =>
         ['App-Stand: aktuell (native Hülle Build 705)', 'App-Stand: Web-App (aktualisiert sich selbst)', '⚠ VERALTET: x'].map((shellLine) => ({ op: 'web', now: T0, shellLine, local: l, server: s, ready: r }))),
+      // 5216: live moves on while this bundle stays — the first sight stays, hard after 24 h.
+      { op: 'fetch', now: T0 + 50 * H, answer: ans({ buildCommit: LIVE }) },
+      { op: 'fetch', now: T0 + 60 * H, answer: ans({ buildCommit: OTHER }) },
+      { op: 'fetch', now: T0 + 70 * H, answer: ans({ buildCommit: LIVE }) },
+      { op: 'fetch', now: T0 + 74 * H, answer: ans({ buildCommit: OTHER }) },
     ];
     const steps = [];
     for (const s of STEPS) {

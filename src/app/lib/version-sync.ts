@@ -94,7 +94,7 @@ interface VersionEndpointResponse {
 }
 
 // 4928i: the rules are the core's (card App part `version`): the drift's
-// state, its first sight per pair, the hard-after time and its override, the
+// state, its first sight per own bundle (5216), the hard-after time and its override, the
 // native shell's state, the freshness line. What stays here: the reads of the
 // raw keys the core cannot name (the override, the marks by prefix), the
 // fetch, `Date.parse`, the service worker, the shell's update, the polling.

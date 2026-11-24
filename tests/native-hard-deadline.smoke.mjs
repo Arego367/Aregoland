@@ -52,7 +52,7 @@ expect('older server without the code: as before, nativeLatest counts', nativeDr
 {
   const server = 'b'.repeat(40);
   // Drift since two days → hard after the default 24 h.
-  localStorage.setItem(`version-drift-since:${'a'.repeat(40)}:${server}`, String(Date.now() - 2 * 86_400_000));
+  localStorage.setItem(`version-drift-since:${'a'.repeat(40)}`, String(Date.now() - 2 * 86_400_000));
   globalThis.fetch = async () => ({ ok: true, json: async () => ({ buildCommit: server, knownCommits: [server] }) });
   expect('drift past the deadline → hard', (await checkForNewerVersionNow()).state, 'hard');
   globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };

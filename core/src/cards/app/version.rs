@@ -5,9 +5,12 @@
 //!   that is unknown — ok; the same commit — ok, and every drift mark and
 //!   reload attempt goes; another commit — soft from the first sight on, hard
 //!   once the hard-after time has run since it. The first sight is kept per
-//!   pair (`version-drift-since:<own>:<live>`, read as the store holds it), a
+//!   own bundle (`version-drift-since:<own>`, read as the store holds it; 5216:
+//!   per pair `<own>:<live>` every new live release started the clock again,
+//!   so a phone app whose process is only ever thawed stayed on its bundle for
+//!   days without the block ever coming), a later live release keeps it; a
 //!   missing, unreadable or future one is taken as now and written, and then
-//!   the other pairs' marks go;
+//!   every other mark goes (the old pair marks too);
 //! * **the hard-after time**: 24 h, or the stored override when it reads
 //!   (`parseInt`) as at least a minute;
 //! * **the native shell's state** (`native`, Android only): behind the
@@ -228,7 +231,8 @@ fn drift(cx: &Context, local: &str, server: Option<&str>, over: Option<&str>) ->
         return ok(true);
     }
     let now = cx.clock.now() as f64;
-    let key = families::VERSION_DRIFT_SINCE_.key(&format!("{local}:{server}"));
+    // 5216: per own bundle — since when THIS bundle is behind, whatever live is now.
+    let key = families::VERSION_DRIFT_SINCE_.key(local);
     let stored = cx.store.get_committed(&key).ok().flatten().map(|b| String::from_utf8_lossy(&b).into_owned());
     let read = stored.filter(|s| !s.is_empty()).map(|s| parse_int(&s)).filter(|n| n.is_finite());
     let mut out = json!({});
