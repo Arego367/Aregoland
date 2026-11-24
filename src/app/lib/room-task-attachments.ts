@@ -30,7 +30,7 @@
  *   * 536d/524ci: KEINE harte Größengrenze mehr für den Transport — der
  *     Direkt-Weg stückelt. Die Verschlüsselung läuft aber am Stück im Speicher
  *     (Klartext + Chiffrat + Upload-Kopie), darum gilt vor dem Lesen
- *     MAX_ATTACHMENT_PLAINTEXT_BYTES.
+ *     maxAttachmentPlaintextBytes() (the core's cap).
  */
 
 import type { RoomTaskAttachment } from '@/app/types';
@@ -93,7 +93,10 @@ export function safeAttachmentMimeType(mime: unknown): string {
  * the size) — a bound before reading keeps a huge pick from killing the app.
  * A photo or a PDF proof is far below.
  */
-export const MAX_ATTACHMENT_PLAINTEXT_BYTES = 100 * 1024 * 1024;
+/** 5202g: the cap is the core's (`roomTaskAttachmentCap`), asked when a file is checked. */
+export function maxAttachmentPlaintextBytes(): number {
+  return houseRoles<number>('roomTaskAttachmentCap', {});
+}
 
 // ── Base64-Helfer (Web-Crypto liefert ArrayBuffer/Uint8Array) ───────────────
 // Exportiert: space-image-transfer.ts (Haus-Icon/Emoji-Bündel) nutzt dasselbe
@@ -138,7 +141,7 @@ export async function encryptBlob(
   file: Blob,
   key: CryptoKey,
   iv: Uint8Array,
-  maxBytes: number = MAX_ATTACHMENT_PLAINTEXT_BYTES,
+  maxBytes: number = maxAttachmentPlaintextBytes(),
 ): Promise<ArrayBuffer> {
   // Check BEFORE reading: `file.size` is known without touching the bytes.
   if (file.size > maxBytes) throw new AttachmentTooLargeError(file.size, maxBytes);
@@ -187,7 +190,7 @@ export class AttachmentPlatformGoneError extends Error {
   constructor() { super('attachment_platform_gone'); this.name = 'AttachmentPlatformGoneError'; }
 }
 
-/** The picked file is above MAX_ATTACHMENT_PLAINTEXT_BYTES (checked before reading). */
+/** The picked file is above the core's cap (`maxAttachmentPlaintextBytes`, checked before reading). */
 export class AttachmentTooLargeError extends Error {
   constructor(public sizeBytes: number, public limitBytes: number) {
     super('attachment_too_large');

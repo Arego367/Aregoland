@@ -972,7 +972,7 @@ pub(super) fn apply_comment(r: &mut Run, space_id: Option<&Jv>, raw: Option<&Jv>
 // ── who ─────────────────────────────────────────────────────────────────────
 
 /// `createAllowed(spaceId, userId)`; `child` = `isChildAccount()` (the web's).
-fn create_allowed(r: &Run, space_id: Option<&Jv>, user: Option<&Jv>, child: bool) -> S<bool> {
+pub(super) fn create_allowed(r: &Run, space_id: Option<&Jv>, user: Option<&Jv>, child: bool) -> S<bool> {
     if child {
         return Ok(false);
     }
@@ -994,7 +994,7 @@ fn create_allowed(r: &Run, space_id: Option<&Jv>, user: Option<&Jv>, child: bool
 }
 
 /// `loadRoomMemberIds(spaceId)`: the founder, then every member's device, once each.
-fn member_ids(r: &Run, space_id: Option<&Jv>) -> S<Vec<Jv>> {
+pub(super) fn member_ids(r: &Run, space_id: Option<&Jv>) -> S<Vec<Jv>> {
     let Some(space) = space(r, space_id)? else { return Ok(Vec::new()) };
     let mut ids: Vec<Jv> = Vec::new();
     let mut add = |v: Jv| {
@@ -1020,7 +1020,7 @@ fn member_ids(r: &Run, space_id: Option<&Jv>) -> S<Vec<Jv>> {
 }
 
 /// `fanOutRoomTaskUpsert`'s targets: `[{to, strip}]` in the order the web sends.
-fn fan_out(r: &Run, space_id: Option<&Jv>, task: Option<&Jv>) -> S<Jv> {
+pub(super) fn fan_out(r: &Run, space_id: Option<&Jv>, task: Option<&Jv>) -> S<Jv> {
     let all = member_ids(r, space_id)?;
     let send = |to: Vec<Jv>, strip: bool, hide: bool| {
         let mut o = Jv::obj();

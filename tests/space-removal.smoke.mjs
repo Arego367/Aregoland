@@ -710,8 +710,10 @@ const src = (rel) => readFileSync(path.join(root, rel), "utf8");
   if (fn.node) {
     const log = [];
     const real = await importsFor(PURGE, ["forgetFolderKeysForSpace", "dropVaultEntriesForSpace",
-      "removeSpaceJoinWish", "loadSpaces", "saveSpaces", "listMlsGroupRecords", "deleteMlsGroupRecord"]);
-    const scope = { ...real };
+      "removeSpaceJoinWish", "loadSpaces", "saveSpaces", "listMlsGroupRecords", "deleteMlsGroupRecord", "houseRoles"]);
+    // 5202g: the follow-ups' order is the core's (`purgeAfter`) — asked for real;
+    // the plan's own questions get an empty plan (its file-local helpers are stubs).
+    const scope = { ...real, houseRoles: (op, args) => (op === "purgeAfter" ? real.houseRoles(op, args) : { actions: [], channelIds: [], mediaIds: [], transfers: [] }) };
     for (const k of ["forgetFolderKeysForSpace", "dropVaultEntriesForSpace", "removeSpaceJoinWish"]) {
       scope[k] = spy(k, real[k], log);
     }

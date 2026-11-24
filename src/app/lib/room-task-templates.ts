@@ -139,15 +139,8 @@ export function instantiateTemplate(
 
 /** The local calendar day `relativeDays` after `anchor` (YYYY-MM-DD), or `undefined`. */
 export function computeDueDate(anchor: string, relativeDays: number | undefined): string | undefined {
-  if (typeof relativeDays !== 'number' || !Number.isFinite(relativeDays)) return undefined;
-  if (!anchor) return undefined;
-  const d = new Date(anchor + 'T00:00:00');
-  if (Number.isNaN(d.getTime())) return undefined;
-  d.setDate(d.getDate() + Math.floor(relativeDays));
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  // 5202g: the anchor day read as the browser's date reads it, plus whole days — the core's.
+  return houseRoles<string | null>('roomTaskDueDate', wire({ anchor, days: relativeDays })) ?? undefined;
 }
 
 // ── Change-Event ────────────────────────────────────────────────────────────

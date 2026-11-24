@@ -119,6 +119,7 @@ pub mod wishes_proof;
 pub mod wishes_rules;
 pub mod wishes_flow;
 pub mod syncs_small;
+pub mod room_flow;
 
 #[derive(Debug, Default)]
 pub struct House;

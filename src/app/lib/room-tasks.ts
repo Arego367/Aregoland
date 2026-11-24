@@ -67,12 +67,11 @@ const COMMENT_PREFIX = 'aregoland_room_task_comments_';
  * `hausIdentity`, read from the two light stores (no identity module).
  */
 function loadMyDeviceIdIn(spaceId: string): string | null {
-  const bound = bindingFor('haus', spaceId);
-  if (bound && bound.identityId !== activeSignalIdentityId()) {
-    const dev = readIdentityKeys(bound.identityId)?.deviceId;
-    if (dev) return dev;
-  }
-  return loadMyDeviceId();
+  // 5202g: the choice (a bound profile with its keys here, else the page) is the core's — the same as the aggregation's.
+  const bound = bindingFor('haus', spaceId)?.identityId ?? null;
+  return read<string | null>('houseOwnId', {
+    bound, active: activeSignalIdentityId(), boundDevice: bound ? readIdentityKeys(bound)?.deviceId ?? null : null, pageId: loadMyDeviceId(),
+  });
 }
 
 export function loadMyDeviceId(): string | null {
@@ -196,13 +195,12 @@ export function houseEventReminderItems(spaceIds: readonly string[]): { remind: 
  * sweep in `cloud-backup-sources.ts` keeps it while the task is here).
  */
 export function roomTaskPhotoContainer(spaceId: string, taskId: string): string {
-  return `room~${spaceId}~${taskId}`;
+  return read<string>('roomTaskPhotoContainer', { spaceId, taskId }); // 5202g: the core's
 }
 
 /** The house and task a photo container names, or `null`. */
 export function parseRoomTaskPhotoContainer(id: string): { spaceId: string; taskId: string } | null {
-  const m = /^room~([^~]+)~([^~]+)$/.exec(id);
-  return m ? { spaceId: m[1], taskId: m[2] } : null;
+  return read<{ spaceId: string; taskId: string } | null>('parseRoomTaskPhotoContainer', { id }); // 5202g: the core's
 }
 
 /**
@@ -211,14 +209,12 @@ export function parseRoomTaskPhotoContainer(id: string): { spaceId: string; task
  * device's child flag, which says nothing about the sender.
  */
 export function roomTaskPhotoSenders(spaceId: string, task: RoomTask): string[] {
-  const editors = loadRoomMemberIds(spaceId).filter((id) => read<boolean>('createAllowed', { spaceId, userId: id, child: false }));
-  return [...new Set([task.createdBy, ...editors])];
+  return read<string[]>('roomTaskPhotoSenders', { spaceId, task }); // 5202g: the creator and every member who may create tasks
 }
 
 /** Whom a house task goes to whole (4894): the fan-out's receivers without the stub ones. */
 export function roomTaskFullRecipients(spaceId: string, task: RoomTask): string[] {
-  const sends = read<Array<{ to: string[]; hide?: boolean }>>('roomTaskFanOut', { spaceId, task });
-  return sends.filter((s) => !s.hide).flatMap((s) => s.to);
+  return read<string[]>('roomTaskFullRecipients', { spaceId, task }); // 5202g: everyone not given the stub
 }
 
 // ── The own choices on a house task (4894, card 0.1.119; designer 4894s) ────
@@ -453,9 +449,8 @@ export function fanOutRoomTaskUpsert(spaceId: string, task: RoomTask): void {
   for (const send of sends) {
     // 4894: shut to them — a stub without its words, only so their device
     // drops the copy it may hold (the core's receive rule).
-    const sent: RoomTask = send.hide
-      ? { ...task, title: '', description: undefined, reminders: undefined, priority: undefined, color: undefined, proofAttachment: undefined }
-      : send.strip ? { ...task, proofAttachment: undefined } : task;
+    // 5202g: what each send carries (a stub, the task without its proof, the task) is the core's.
+    const sent = send.hide || send.strip ? read<RoomTask>('roomTaskSentCopy', { task, hide: !!send.hide, strip: send.strip }) : task;
     window.dispatchEvent(
       new CustomEvent('aregoland-send-room-task-upsert', {
         detail: {
@@ -493,8 +488,8 @@ export function fanOutRoomTaskUpsert(spaceId: string, task: RoomTask): void {
 // house, today and a day's start in local time — and the house version and
 // the event after a booking.
 
-/** Sterne-Konvertierung: 10 Punkte = 1 Stern. */
-export const POINTS_PER_STAR = 10;
+// Sterne-Konvertierung (10 Punkte = 1 Stern): the core's (`pointsToStars`); its
+// unused copy here went with 5202g.
 
 export function pointsToStars(points: number | undefined): number {
   return read<number>('pointsToStars', { points });

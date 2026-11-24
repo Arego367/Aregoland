@@ -1,0 +1,1059 @@
+{
+  "note": "Card 6 purge follow-ups and room-task rules (5202g): what a purge clears beside the core's plan and whether it leaves the deleted marker; who may send a task's photos, who gets the full task and what the others get; the photo container's id and its reading; a template's due date; which own id a house sees; the attachment size cap. Each step: its answer, the room-task sends [recipients, task], the purge's stores after. Device ids as @<letter>.",
+  "scenarios": [
+    {
+      "name": "what a purge clears beside the core plan",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "as",
+          "ret": "{\"ret\":null,\"sends\":[]}",
+          "who": "\"F\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584060000,
+          "op": "seed",
+          "ret": "{\"ret\":null,\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland:spaces-changed",
+            "aregoland:space-custom-emojis-changed",
+            "aregoland-space-anchor-failed",
+            "aregoland-space-join-wish-changed",
+            "aregoland-space-founder-gone"
+          ],
+          "now": 1792584120000,
+          "op": "purge",
+          "ret": "{\"ret\":null,\"sends\":[],\"stores\":{\"aregoland_space_custom_emojis\":\"{\\\"space-5202g-other\\\":[{\\\"shortcode\\\":\\\"ok\\\",\\\"dataUrl\\\":\\\"data:image/png;base64,AA\\\",\\\"addedAt\\\":\\\"2026-10-01T09:00:00.000Z\\\"}]}\",\"aregoland_space_image_refs\":\"{\\\"space-5202g-other\\\":{\\\"banner\\\":\\\"b\\\"}}\",\"aregoland_space_al_id_forced\":\"{\\\"space-5202g-other\\\":{\\\"at\\\":\\\"2026-10-01T09:00:00.000Z\\\"}}\",\"aregoland_space_anchor_failed\":\"{\\\"space-5202g-other\\\":{\\\"at\\\":\\\"2026-10-01T09:00:00.000Z\\\"}}\",\"aregoland_child_space_join_wish\":\"[{\\\"spaceId\\\":\\\"space-5202g-other\\\",\\\"askedAt\\\":null}]\",\"aregoland_space_founder_gone\":\"{\\\"space-5202g-other\\\":{\\\"at\\\":\\\"2026-10-01T09:00:00.000Z\\\"}}\",\"aregoland_space_chats_unreadable\":null,\"aregoland_deleted_spaces\":\"[\\\"space-5202g\\\"]\",\"aregoland_spaces\":\"[{\\\"id\\\":\\\"space-5202g-other\\\",\\\"name\\\":\\\"space-5202g-other\\\",\\\"founderId\\\":\\\"f1f1f1f1f1f1f1f1f1f1f1f1\\\",\\\"createdAt\\\":\\\"2026-10-01T09:00:00.000Z\\\",\\\"channels\\\":[],\\\"rooms\\\":[],\\\"members\\\":[{\\\"deviceId\\\":\\\"f1f1f1f1f1f1f1f1f1f1f1f1\\\",\\\"role\\\":\\\"founder\\\",\\\"roles\\\":[\\\"founder\\\"],\\\"joinedAt\\\":\\\"2026-10-01T09:00:00.000Z\\\"},{\\\"deviceId\\\":\\\"a2a2a2a2a2a2a2a2a2a2a2a2\\\",\\\"role\\\":\\\"admin\\\",\\\"roles\\\":[\\\"admin\\\"],\\\"joinedAt\\\":\\\"2026-10-01T09:00:00.000Z\\\"},{\\\"deviceId\\\":\\\"b3b3b3b3b3b3b3b3b3b3b3b3\\\",\\\"role\\\":\\\"guest\\\",\\\"roles\\\":[\\\"guest\\\"],\\\"joinedAt\\\":\\\"2026-10-01T09:00:00.000Z\\\"},{\\\"deviceId\\\":\\\"c4c4c4c4c4c4c4c4c4c4c4c4\\\",\\\"role\\\":\\\"admin\\\",\\\"roles\\\":[\\\"guest\\\",\\\"admin\\\"],\\\"joinedAt\\\":\\\"2026-10-01T09:00:00.000Z\\\"}],\\\"fsk\\\":18,\\\"posts\\\":[],\\\"reports\\\":[],\\\"customRoles\\\":[],\\\"features\\\":{\\\"channels\\\":true,\\\"rooms\\\":true,\\\"tasks\\\":true,\\\"events\\\":true,\\\"news\\\":true,\\\"timetable\\\":true,\\\"absence\\\":true,\\\"customRoles\\\":true,\\\"fsk\\\":true,\\\"publicVisibility\\\":true,\\\"wishes\\\":false},\\\"joinIdentityRequirement\\\":\\\"displayName\\\",\\\"paidUntil\\\":null,\\\"autoRenew\\\":true,\\\"payStatus\\\":\\\"active\\\"}]\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584180000,
+          "op": "seed",
+          "ret": "{\"ret\":null,\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland:spaces-changed",
+            "aregoland:space-custom-emojis-changed",
+            "aregoland-space-anchor-failed",
+            "aregoland-space-join-wish-changed",
+            "aregoland-space-founder-gone"
+          ],
+          "keepDeletedMarker": "false",
+          "now": 1792584240000,
+          "op": "purge",
+          "ret": "{\"ret\":null,\"sends\":[],\"stores\":{\"aregoland_space_custom_emojis\":\"{\\\"space-5202g-other\\\":[{\\\"shortcode\\\":\\\"ok\\\",\\\"dataUrl\\\":\\\"data:image/png;base64,AA\\\",\\\"addedAt\\\":\\\"2026-10-01T09:00:00.000Z\\\"}]}\",\"aregoland_space_image_refs\":\"{\\\"space-5202g-other\\\":{\\\"banner\\\":\\\"b\\\"}}\",\"aregoland_space_al_id_forced\":\"{\\\"space-5202g-other\\\":{\\\"at\\\":\\\"2026-10-01T09:00:00.000Z\\\"}}\",\"aregoland_space_anchor_failed\":\"{\\\"space-5202g-other\\\":{\\\"at\\\":\\\"2026-10-01T09:00:00.000Z\\\"}}\",\"aregoland_child_space_join_wish\":\"[{\\\"spaceId\\\":\\\"space-5202g-other\\\",\\\"askedAt\\\":null}]\",\"aregoland_space_founder_gone\":\"{\\\"space-5202g-other\\\":{\\\"at\\\":\\\"2026-10-01T09:00:00.000Z\\\"}}\",\"aregoland_space_chats_unreadable\":null,\"aregoland_deleted_spaces\":null,\"aregoland_spaces\":\"[{\\\"id\\\":\\\"space-5202g-other\\\",\\\"name\\\":\\\"space-5202g-other\\\",\\\"founderId\\\":\\\"f1f1f1f1f1f1f1f1f1f1f1f1\\\",\\\"createdAt\\\":\\\"2026-10-01T09:00:00.000Z\\\",\\\"channels\\\":[],\\\"rooms\\\":[],\\\"members\\\":[{\\\"deviceId\\\":\\\"f1f1f1f1f1f1f1f1f1f1f1f1\\\",\\\"role\\\":\\\"founder\\\",\\\"roles\\\":[\\\"founder\\\"],\\\"joinedAt\\\":\\\"2026-10-01T09:00:00.000Z\\\"},{\\\"deviceId\\\":\\\"a2a2a2a2a2a2a2a2a2a2a2a2\\\",\\\"role\\\":\\\"admin\\\",\\\"roles\\\":[\\\"admin\\\"],\\\"joinedAt\\\":\\\"2026-10-01T09:00:00.000Z\\\"},{\\\"deviceId\\\":\\\"b3b3b3b3b3b3b3b3b3b3b3b3\\\",\\\"role\\\":\\\"guest\\\",\\\"roles\\\":[\\\"guest\\\"],\\\"joinedAt\\\":\\\"2026-10-01T09:00:00.000Z\\\"},{\\\"deviceId\\\":\\\"c4c4c4c4c4c4c4c4c4c4c4c4\\\",\\\"role\\\":\\\"admin\\\",\\\"roles\\\":[\\\"guest\\\",\\\"admin\\\"],\\\"joinedAt\\\":\\\"2026-10-01T09:00:00.000Z\\\"}],\\\"fsk\\\":18,\\\"posts\\\":[],\\\"reports\\\":[],\\\"customRoles\\\":[],\\\"features\\\":{\\\"channels\\\":true,\\\"rooms\\\":true,\\\"tasks\\\":true,\\\"events\\\":true,\\\"news\\\":true,\\\"timetable\\\":true,\\\"absence\\\":true,\\\"customRoles\\\":true,\\\"fsk\\\":true,\\\"publicVisibility\\\":true,\\\"wishes\\\":false},\\\"joinIdentityRequirement\\\":\\\"displayName\\\",\\\"paidUntil\\\":null,\\\"autoRenew\\\":true,\\\"payStatus\\\":\\\"active\\\"}]\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584300000,
+          "op": "seed",
+          "ret": "{\"ret\":null,\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland:spaces-changed",
+            "aregoland:space-custom-emojis-changed",
+            "aregoland-space-anchor-failed",
+            "aregoland-space-join-wish-changed",
+            "aregoland-space-founder-gone"
+          ],
+          "keepDeletedMarker": "true",
+          "now": 1792584360000,
+          "op": "purge",
+          "ret": "{\"ret\":null,\"sends\":[],\"stores\":{\"aregoland_space_custom_emojis\":\"{\\\"space-5202g-other\\\":[{\\\"shortcode\\\":\\\"ok\\\",\\\"dataUrl\\\":\\\"data:image/png;base64,AA\\\",\\\"addedAt\\\":\\\"2026-10-01T09:00:00.000Z\\\"}]}\",\"aregoland_space_image_refs\":\"{\\\"space-5202g-other\\\":{\\\"banner\\\":\\\"b\\\"}}\",\"aregoland_space_al_id_forced\":\"{\\\"space-5202g-other\\\":{\\\"at\\\":\\\"2026-10-01T09:00:00.000Z\\\"}}\",\"aregoland_space_anchor_failed\":\"{\\\"space-5202g-other\\\":{\\\"at\\\":\\\"2026-10-01T09:00:00.000Z\\\"}}\",\"aregoland_child_space_join_wish\":\"[{\\\"spaceId\\\":\\\"space-5202g-other\\\",\\\"askedAt\\\":null}]\",\"aregoland_space_founder_gone\":\"{\\\"space-5202g-other\\\":{\\\"at\\\":\\\"2026-10-01T09:00:00.000Z\\\"}}\",\"aregoland_space_chats_unreadable\":null,\"aregoland_deleted_spaces\":\"[\\\"space-5202g\\\"]\",\"aregoland_spaces\":\"[{\\\"id\\\":\\\"space-5202g-other\\\",\\\"name\\\":\\\"space-5202g-other\\\",\\\"founderId\\\":\\\"f1f1f1f1f1f1f1f1f1f1f1f1\\\",\\\"createdAt\\\":\\\"2026-10-01T09:00:00.000Z\\\",\\\"channels\\\":[],\\\"rooms\\\":[],\\\"members\\\":[{\\\"deviceId\\\":\\\"f1f1f1f1f1f1f1f1f1f1f1f1\\\",\\\"role\\\":\\\"founder\\\",\\\"roles\\\":[\\\"founder\\\"],\\\"joinedAt\\\":\\\"2026-10-01T09:00:00.000Z\\\"},{\\\"deviceId\\\":\\\"a2a2a2a2a2a2a2a2a2a2a2a2\\\",\\\"role\\\":\\\"admin\\\",\\\"roles\\\":[\\\"admin\\\"],\\\"joinedAt\\\":\\\"2026-10-01T09:00:00.000Z\\\"},{\\\"deviceId\\\":\\\"b3b3b3b3b3b3b3b3b3b3b3b3\\\",\\\"role\\\":\\\"guest\\\",\\\"roles\\\":[\\\"guest\\\"],\\\"joinedAt\\\":\\\"2026-10-01T09:00:00.000Z\\\"},{\\\"deviceId\\\":\\\"c4c4c4c4c4c4c4c4c4c4c4c4\\\",\\\"role\\\":\\\"admin\\\",\\\"roles\\\":[\\\"guest\\\",\\\"admin\\\"],\\\"joinedAt\\\":\\\"2026-10-01T09:00:00.000Z\\\"}],\\\"fsk\\\":18,\\\"posts\\\":[],\\\"reports\\\":[],\\\"customRoles\\\":[],\\\"features\\\":{\\\"channels\\\":true,\\\"rooms\\\":true,\\\"tasks\\\":true,\\\"events\\\":true,\\\"news\\\":true,\\\"timetable\\\":true,\\\"absence\\\":true,\\\"customRoles\\\":true,\\\"fsk\\\":true,\\\"publicVisibility\\\":true,\\\"wishes\\\":false},\\\"joinIdentityRequirement\\\":\\\"displayName\\\",\\\"paidUntil\\\":null,\\\"autoRenew\\\":true,\\\"payStatus\\\":\\\"active\\\"}]\"}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584420000,
+          "op": "seed",
+          "ret": "{\"ret\":null,\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584480000,
+          "op": "purge",
+          "ret": "{\"ret\":null,\"sends\":[],\"stores\":{\"aregoland_space_custom_emojis\":\"{\\\"space-5202g\\\":[{\\\"shortcode\\\":\\\"ok\\\",\\\"dataUrl\\\":\\\"data:image/png;base64,AA\\\",\\\"addedAt\\\":\\\"2026-10-01T09:00:00.000Z\\\"}],\\\"space-5202g-other\\\":[{\\\"shortcode\\\":\\\"ok\\\",\\\"dataUrl\\\":\\\"data:image/png;base64,AA\\\",\\\"addedAt\\\":\\\"2026-10-01T09:00:00.000Z\\\"}]}\",\"aregoland_space_image_refs\":\"{\\\"space-5202g\\\":{\\\"banner\\\":\\\"b\\\"},\\\"space-5202g-other\\\":{\\\"banner\\\":\\\"b\\\"}}\",\"aregoland_space_al_id_forced\":\"{\\\"space-5202g\\\":{\\\"at\\\":\\\"2026-10-01T09:00:00.000Z\\\"},\\\"space-5202g-other\\\":{\\\"at\\\":\\\"2026-10-01T09:00:00.000Z\\\"}}\",\"aregoland_space_anchor_failed\":\"{\\\"space-5202g\\\":{\\\"at\\\":\\\"2026-10-01T09:00:00.000Z\\\"},\\\"space-5202g-other\\\":{\\\"at\\\":\\\"2026-10-01T09:00:00.000Z\\\"}}\",\"aregoland_child_space_join_wish\":\"[{\\\"spaceId\\\":\\\"space-5202g\\\",\\\"at\\\":\\\"2026-10-01T09:00:00.000Z\\\"},{\\\"spaceId\\\":\\\"space-5202g-other\\\",\\\"at\\\":\\\"2026-10-01T09:00:00.000Z\\\"}]\",\"aregoland_space_founder_gone\":\"{\\\"space-5202g\\\":{\\\"at\\\":\\\"2026-10-01T09:00:00.000Z\\\"},\\\"space-5202g-other\\\":{\\\"at\\\":\\\"2026-10-01T09:00:00.000Z\\\"}}\",\"aregoland_space_chats_unreadable\":\"[\\\"space-5202g\\\"]\",\"aregoland_deleted_spaces\":null,\"aregoland_spaces\":\"[{\\\"id\\\":\\\"space-5202g\\\",\\\"name\\\":\\\"space-5202g\\\",\\\"founderId\\\":\\\"f1f1f1f1f1f1f1f1f1f1f1f1\\\",\\\"createdAt\\\":\\\"2026-10-01T09:00:00.000Z\\\",\\\"channels\\\":[],\\\"rooms\\\":[],\\\"members\\\":[{\\\"deviceId\\\":\\\"f1f1f1f1f1f1f1f1f1f1f1f1\\\",\\\"role\\\":\\\"founder\\\",\\\"roles\\\":[\\\"founder\\\"],\\\"joinedAt\\\":\\\"2026-10-01T09:00:00.000Z\\\"},{\\\"deviceId\\\":\\\"a2a2a2a2a2a2a2a2a2a2a2a2\\\",\\\"role\\\":\\\"admin\\\",\\\"roles\\\":[\\\"admin\\\"],\\\"joinedAt\\\":\\\"2026-10-01T09:00:00.000Z\\\"},{\\\"deviceId\\\":\\\"b3b3b3b3b3b3b3b3b3b3b3b3\\\",\\\"role\\\":\\\"member\\\",\\\"roles\\\":[\\\"member\\\"],\\\"joinedAt\\\":\\\"2026-10-01T09:00:00.000Z\\\"},{\\\"deviceId\\\":\\\"c4c4c4c4c4c4c4c4c4c4c4c4\\\",\\\"role\\\":\\\"member\\\",\\\"roles\\\":[\\\"member\\\",\\\"admin\\\"],\\\"joinedAt\\\":\\\"2026-10-01T09:00:00.000Z\\\"}]},{\\\"id\\\":\\\"space-5202g-other\\\",\\\"name\\\":\\\"space-5202g-other\\\",\\\"founderId\\\":\\\"f1f1f1f1f1f1f1f1f1f1f1f1\\\",\\\"createdAt\\\":\\\"2026-10-01T09:00:00.000Z\\\",\\\"channels\\\":[],\\\"rooms\\\":[],\\\"members\\\":[{\\\"deviceId\\\":\\\"f1f1f1f1f1f1f1f1f1f1f1f1\\\",\\\"role\\\":\\\"founder\\\",\\\"roles\\\":[\\\"founder\\\"],\\\"joinedAt\\\":\\\"2026-10-01T09:00:00.000Z\\\"},{\\\"deviceId\\\":\\\"a2a2a2a2a2a2a2a2a2a2a2a2\\\",\\\"role\\\":\\\"admin\\\",\\\"roles\\\":[\\\"admin\\\"],\\\"joinedAt\\\":\\\"2026-10-01T09:00:00.000Z\\\"},{\\\"deviceId\\\":\\\"b3b3b3b3b3b3b3b3b3b3b3b3\\\",\\\"role\\\":\\\"member\\\",\\\"roles\\\":[\\\"member\\\"],\\\"joinedAt\\\":\\\"2026-10-01T09:00:00.000Z\\\"},{\\\"deviceId\\\":\\\"c4c4c4c4c4c4c4c4c4c4c4c4\\\",\\\"role\\\":\\\"member\\\",\\\"roles\\\":[\\\"member\\\",\\\"admin\\\"],\\\"joinedAt\\\":\\\"2026-10-01T09:00:00.000Z\\\"}]}]\"}}",
+          "space": "\"\""
+        }
+      ]
+    },
+    {
+      "name": "who gets a room task and its photos",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "as",
+          "ret": "{\"ret\":null,\"sends\":[]}",
+          "who": "\"F\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584060000,
+          "op": "house",
+          "ret": "{\"ret\":null,\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584120000,
+          "op": "senders",
+          "ret": "{\"ret\":[\"@A\",\"@F\",\"@C\"],\"sends\":[]}",
+          "task": "{\"createdBy\":\"A\",\"assignedTo\":[\"B\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584180000,
+          "op": "full",
+          "ret": "{\"ret\":[\"@F\",\"@A\",\"@B\",\"@C\"],\"sends\":[]}",
+          "task": "{\"createdBy\":\"A\",\"assignedTo\":[\"B\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-send-room-task-upsert {\"msg\":{\"_t\":\"room_task_upsert\",\"spaceId\":\"space-5202g\",\"task\":{\"id\":\"task-1\",\"spaceId\":\"space-5202g\",\"roomId\":\"room-1\",\"title\":\"Rasen mähen\",\"description\":\"Hinten\",\"reminders\":[{\"at\":1}],\"priority\":\"high\",\"color\":\"red\",\"status\":\"open\",\"createdAt\":\"2026-10-01T09:00:00.000Z\",\"updatedAt\":\"2026-10-01T09:00:00.000Z\",\"createdBy\":\"a2a2a2a2a2a2a2a2a2a2a2a2\",\"assignedTo\":[\"b3b3b3b3b3b3b3b3b3b3b3b3\"]}},\"recipientDeviceIds\":[\"f1f1f1f1f1f1f1f1f1f1f1f1\",\"a2a2a2a2a2a2a2a2a2a2a2a2\",\"b3b3b3b3b3b3b3b3b3b3b3b3\",\"c4c4c4c4c4c4c4c4c4c4c4c4\"]}"
+          ],
+          "now": 1792584240000,
+          "op": "fanOut",
+          "ret": "{\"ret\":null,\"sends\":[{\"to\":[\"@F\",\"@A\",\"@B\",\"@C\"],\"task\":{\"id\":\"task-1\",\"spaceId\":\"space-5202g\",\"roomId\":\"room-1\",\"title\":\"Rasen mähen\",\"description\":\"Hinten\",\"reminders\":[{\"at\":1}],\"priority\":\"high\",\"color\":\"red\",\"status\":\"open\",\"createdAt\":\"2026-10-01T09:00:00.000Z\",\"updatedAt\":\"2026-10-01T09:00:00.000Z\",\"createdBy\":\"@A\",\"assignedTo\":[\"@B\"]}}]}",
+          "task": "{\"createdBy\":\"A\",\"assignedTo\":[\"B\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584300000,
+          "op": "senders",
+          "ret": "{\"ret\":[\"@B\",\"@F\",\"@A\",\"@C\"],\"sends\":[]}",
+          "task": "{\"createdBy\":\"B\",\"assignedTo\":[\"C\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584360000,
+          "op": "full",
+          "ret": "{\"ret\":[\"@F\",\"@A\",\"@B\",\"@C\"],\"sends\":[]}",
+          "task": "{\"createdBy\":\"B\",\"assignedTo\":[\"C\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-send-room-task-upsert {\"msg\":{\"_t\":\"room_task_upsert\",\"spaceId\":\"space-5202g\",\"task\":{\"id\":\"task-1\",\"spaceId\":\"space-5202g\",\"roomId\":\"room-1\",\"title\":\"Rasen mähen\",\"description\":\"Hinten\",\"reminders\":[{\"at\":1}],\"priority\":\"high\",\"color\":\"red\",\"status\":\"open\",\"createdAt\":\"2026-10-01T09:00:00.000Z\",\"updatedAt\":\"2026-10-01T09:00:00.000Z\",\"createdBy\":\"b3b3b3b3b3b3b3b3b3b3b3b3\",\"assignedTo\":[\"c4c4c4c4c4c4c4c4c4c4c4c4\"]}},\"recipientDeviceIds\":[\"f1f1f1f1f1f1f1f1f1f1f1f1\",\"a2a2a2a2a2a2a2a2a2a2a2a2\",\"b3b3b3b3b3b3b3b3b3b3b3b3\",\"c4c4c4c4c4c4c4c4c4c4c4c4\"]}"
+          ],
+          "now": 1792584420000,
+          "op": "fanOut",
+          "ret": "{\"ret\":null,\"sends\":[{\"to\":[\"@F\",\"@A\",\"@B\",\"@C\"],\"task\":{\"id\":\"task-1\",\"spaceId\":\"space-5202g\",\"roomId\":\"room-1\",\"title\":\"Rasen mähen\",\"description\":\"Hinten\",\"reminders\":[{\"at\":1}],\"priority\":\"high\",\"color\":\"red\",\"status\":\"open\",\"createdAt\":\"2026-10-01T09:00:00.000Z\",\"updatedAt\":\"2026-10-01T09:00:00.000Z\",\"createdBy\":\"@B\",\"assignedTo\":[\"@C\"]}}]}",
+          "task": "{\"createdBy\":\"B\",\"assignedTo\":[\"C\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584480000,
+          "op": "senders",
+          "ret": "{\"ret\":[\"@C\",\"@F\",\"@A\"],\"sends\":[]}",
+          "task": "{\"createdBy\":\"C\",\"assignedTo\":[\"B\"],\"proofAttachment\":{\"id\":\"p\"},\"proofVisibility\":\"requester_and_assignee\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584540000,
+          "op": "full",
+          "ret": "{\"ret\":[\"@B\",\"@C\",\"@F\",\"@A\"],\"sends\":[]}",
+          "task": "{\"createdBy\":\"C\",\"assignedTo\":[\"B\"],\"proofAttachment\":{\"id\":\"p\"},\"proofVisibility\":\"requester_and_assignee\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-send-room-task-upsert {\"msg\":{\"_t\":\"room_task_upsert\",\"spaceId\":\"space-5202g\",\"task\":{\"id\":\"task-1\",\"spaceId\":\"space-5202g\",\"roomId\":\"room-1\",\"title\":\"Rasen mähen\",\"description\":\"Hinten\",\"reminders\":[{\"at\":1}],\"priority\":\"high\",\"color\":\"red\",\"status\":\"open\",\"createdAt\":\"2026-10-01T09:00:00.000Z\",\"updatedAt\":\"2026-10-01T09:00:00.000Z\",\"createdBy\":\"c4c4c4c4c4c4c4c4c4c4c4c4\",\"assignedTo\":[\"b3b3b3b3b3b3b3b3b3b3b3b3\"],\"proofAttachment\":{\"id\":\"p\"},\"proofVisibility\":\"requester_and_assignee\"}},\"recipientDeviceIds\":[\"b3b3b3b3b3b3b3b3b3b3b3b3\",\"c4c4c4c4c4c4c4c4c4c4c4c4\"]}",
+            "aregoland-send-room-task-upsert {\"msg\":{\"_t\":\"room_task_upsert\",\"spaceId\":\"space-5202g\",\"task\":{\"id\":\"task-1\",\"spaceId\":\"space-5202g\",\"roomId\":\"room-1\",\"title\":\"Rasen mähen\",\"description\":\"Hinten\",\"reminders\":[{\"at\":1}],\"priority\":\"high\",\"color\":\"red\",\"status\":\"open\",\"createdAt\":\"2026-10-01T09:00:00.000Z\",\"updatedAt\":\"2026-10-01T09:00:00.000Z\",\"createdBy\":\"c4c4c4c4c4c4c4c4c4c4c4c4\",\"assignedTo\":[\"b3b3b3b3b3b3b3b3b3b3b3b3\"],\"proofVisibility\":\"requester_and_assignee\"}},\"recipientDeviceIds\":[\"f1f1f1f1f1f1f1f1f1f1f1f1\",\"a2a2a2a2a2a2a2a2a2a2a2a2\"]}"
+          ],
+          "now": 1792584600000,
+          "op": "fanOut",
+          "ret": "{\"ret\":null,\"sends\":[{\"to\":[\"@B\",\"@C\"],\"task\":{\"id\":\"task-1\",\"spaceId\":\"space-5202g\",\"roomId\":\"room-1\",\"title\":\"Rasen mähen\",\"description\":\"Hinten\",\"reminders\":[{\"at\":1}],\"priority\":\"high\",\"color\":\"red\",\"status\":\"open\",\"createdAt\":\"2026-10-01T09:00:00.000Z\",\"updatedAt\":\"2026-10-01T09:00:00.000Z\",\"createdBy\":\"@C\",\"assignedTo\":[\"@B\"],\"proofAttachment\":{\"id\":\"p\"},\"proofVisibility\":\"requester_and_assignee\"}},{\"to\":[\"@F\",\"@A\"],\"task\":{\"id\":\"task-1\",\"spaceId\":\"space-5202g\",\"roomId\":\"room-1\",\"title\":\"Rasen mähen\",\"description\":\"Hinten\",\"reminders\":[{\"at\":1}],\"priority\":\"high\",\"color\":\"red\",\"status\":\"open\",\"createdAt\":\"2026-10-01T09:00:00.000Z\",\"updatedAt\":\"2026-10-01T09:00:00.000Z\",\"createdBy\":\"@C\",\"assignedTo\":[\"@B\"],\"proofVisibility\":\"requester_and_assignee\"}}]}",
+          "task": "{\"createdBy\":\"C\",\"assignedTo\":[\"B\"],\"proofAttachment\":{\"id\":\"p\"},\"proofVisibility\":\"requester_and_assignee\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584660000,
+          "op": "senders",
+          "ret": "{\"ret\":[\"@A\",\"@F\",\"@C\"],\"sends\":[]}",
+          "task": "{\"createdBy\":\"A\",\"assignedTo\":[\"B\"],\"visibleToAll\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584720000,
+          "op": "full",
+          "ret": "{\"ret\":[\"@A\",\"@B\"],\"sends\":[]}",
+          "task": "{\"createdBy\":\"A\",\"assignedTo\":[\"B\"],\"visibleToAll\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-send-room-task-upsert {\"msg\":{\"_t\":\"room_task_upsert\",\"spaceId\":\"space-5202g\",\"task\":{\"id\":\"task-1\",\"spaceId\":\"space-5202g\",\"roomId\":\"room-1\",\"title\":\"Rasen mähen\",\"description\":\"Hinten\",\"reminders\":[{\"at\":1}],\"priority\":\"high\",\"color\":\"red\",\"status\":\"open\",\"createdAt\":\"2026-10-01T09:00:00.000Z\",\"updatedAt\":\"2026-10-01T09:00:00.000Z\",\"createdBy\":\"a2a2a2a2a2a2a2a2a2a2a2a2\",\"assignedTo\":[\"b3b3b3b3b3b3b3b3b3b3b3b3\"],\"visibleToAll\":false}},\"recipientDeviceIds\":[\"a2a2a2a2a2a2a2a2a2a2a2a2\",\"b3b3b3b3b3b3b3b3b3b3b3b3\"]}",
+            "aregoland-send-room-task-upsert {\"msg\":{\"_t\":\"room_task_upsert\",\"spaceId\":\"space-5202g\",\"task\":{\"id\":\"task-1\",\"spaceId\":\"space-5202g\",\"roomId\":\"room-1\",\"title\":\"\",\"status\":\"open\",\"createdAt\":\"2026-10-01T09:00:00.000Z\",\"updatedAt\":\"2026-10-01T09:00:00.000Z\",\"createdBy\":\"a2a2a2a2a2a2a2a2a2a2a2a2\",\"assignedTo\":[\"b3b3b3b3b3b3b3b3b3b3b3b3\"],\"visibleToAll\":false}},\"recipientDeviceIds\":[\"f1f1f1f1f1f1f1f1f1f1f1f1\",\"c4c4c4c4c4c4c4c4c4c4c4c4\"]}"
+          ],
+          "now": 1792584780000,
+          "op": "fanOut",
+          "ret": "{\"ret\":null,\"sends\":[{\"to\":[\"@A\",\"@B\"],\"task\":{\"id\":\"task-1\",\"spaceId\":\"space-5202g\",\"roomId\":\"room-1\",\"title\":\"Rasen mähen\",\"description\":\"Hinten\",\"reminders\":[{\"at\":1}],\"priority\":\"high\",\"color\":\"red\",\"status\":\"open\",\"createdAt\":\"2026-10-01T09:00:00.000Z\",\"updatedAt\":\"2026-10-01T09:00:00.000Z\",\"createdBy\":\"@A\",\"assignedTo\":[\"@B\"],\"visibleToAll\":false}},{\"to\":[\"@F\",\"@C\"],\"task\":{\"id\":\"task-1\",\"spaceId\":\"space-5202g\",\"roomId\":\"room-1\",\"title\":\"\",\"status\":\"open\",\"createdAt\":\"2026-10-01T09:00:00.000Z\",\"updatedAt\":\"2026-10-01T09:00:00.000Z\",\"createdBy\":\"@A\",\"assignedTo\":[\"@B\"],\"visibleToAll\":false}}]}",
+          "task": "{\"createdBy\":\"A\",\"assignedTo\":[\"B\"],\"visibleToAll\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584840000,
+          "op": "senders",
+          "ret": "{\"ret\":[\"@A\",\"@F\",\"@C\"],\"sends\":[]}",
+          "task": "{\"createdBy\":\"A\",\"assignedTo\":[\"B\"],\"visibleToAll\":false,\"proofAttachment\":{\"id\":\"p\"},\"proofVisibility\":\"requester_and_assignee\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584900000,
+          "op": "full",
+          "ret": "{\"ret\":[\"@A\",\"@B\"],\"sends\":[]}",
+          "task": "{\"createdBy\":\"A\",\"assignedTo\":[\"B\"],\"visibleToAll\":false,\"proofAttachment\":{\"id\":\"p\"},\"proofVisibility\":\"requester_and_assignee\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-send-room-task-upsert {\"msg\":{\"_t\":\"room_task_upsert\",\"spaceId\":\"space-5202g\",\"task\":{\"id\":\"task-1\",\"spaceId\":\"space-5202g\",\"roomId\":\"room-1\",\"title\":\"Rasen mähen\",\"description\":\"Hinten\",\"reminders\":[{\"at\":1}],\"priority\":\"high\",\"color\":\"red\",\"status\":\"open\",\"createdAt\":\"2026-10-01T09:00:00.000Z\",\"updatedAt\":\"2026-10-01T09:00:00.000Z\",\"createdBy\":\"a2a2a2a2a2a2a2a2a2a2a2a2\",\"assignedTo\":[\"b3b3b3b3b3b3b3b3b3b3b3b3\"],\"visibleToAll\":false,\"proofAttachment\":{\"id\":\"p\"},\"proofVisibility\":\"requester_and_assignee\"}},\"recipientDeviceIds\":[\"a2a2a2a2a2a2a2a2a2a2a2a2\",\"b3b3b3b3b3b3b3b3b3b3b3b3\"]}",
+            "aregoland-send-room-task-upsert {\"msg\":{\"_t\":\"room_task_upsert\",\"spaceId\":\"space-5202g\",\"task\":{\"id\":\"task-1\",\"spaceId\":\"space-5202g\",\"roomId\":\"room-1\",\"title\":\"\",\"status\":\"open\",\"createdAt\":\"2026-10-01T09:00:00.000Z\",\"updatedAt\":\"2026-10-01T09:00:00.000Z\",\"createdBy\":\"a2a2a2a2a2a2a2a2a2a2a2a2\",\"assignedTo\":[\"b3b3b3b3b3b3b3b3b3b3b3b3\"],\"visibleToAll\":false,\"proofVisibility\":\"requester_and_assignee\"}},\"recipientDeviceIds\":[\"f1f1f1f1f1f1f1f1f1f1f1f1\",\"c4c4c4c4c4c4c4c4c4c4c4c4\"]}"
+          ],
+          "now": 1792584960000,
+          "op": "fanOut",
+          "ret": "{\"ret\":null,\"sends\":[{\"to\":[\"@A\",\"@B\"],\"task\":{\"id\":\"task-1\",\"spaceId\":\"space-5202g\",\"roomId\":\"room-1\",\"title\":\"Rasen mähen\",\"description\":\"Hinten\",\"reminders\":[{\"at\":1}],\"priority\":\"high\",\"color\":\"red\",\"status\":\"open\",\"createdAt\":\"2026-10-01T09:00:00.000Z\",\"updatedAt\":\"2026-10-01T09:00:00.000Z\",\"createdBy\":\"@A\",\"assignedTo\":[\"@B\"],\"visibleToAll\":false,\"proofAttachment\":{\"id\":\"p\"},\"proofVisibility\":\"requester_and_assignee\"}},{\"to\":[\"@F\",\"@C\"],\"task\":{\"id\":\"task-1\",\"spaceId\":\"space-5202g\",\"roomId\":\"room-1\",\"title\":\"\",\"status\":\"open\",\"createdAt\":\"2026-10-01T09:00:00.000Z\",\"updatedAt\":\"2026-10-01T09:00:00.000Z\",\"createdBy\":\"@A\",\"assignedTo\":[\"@B\"],\"visibleToAll\":false,\"proofVisibility\":\"requester_and_assignee\"}}]}",
+          "task": "{\"createdBy\":\"A\",\"assignedTo\":[\"B\"],\"visibleToAll\":false,\"proofAttachment\":{\"id\":\"p\"},\"proofVisibility\":\"requester_and_assignee\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585020000,
+          "op": "senders",
+          "ret": "{\"ret\":[\"@X\",\"@F\",\"@A\",\"@C\"],\"sends\":[]}",
+          "task": "{\"createdBy\":\"X\",\"assignedTo\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585080000,
+          "op": "full",
+          "ret": "{\"ret\":[\"@F\",\"@A\",\"@B\",\"@C\"],\"sends\":[]}",
+          "task": "{\"createdBy\":\"X\",\"assignedTo\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-send-room-task-upsert {\"msg\":{\"_t\":\"room_task_upsert\",\"spaceId\":\"space-5202g\",\"task\":{\"id\":\"task-1\",\"spaceId\":\"space-5202g\",\"roomId\":\"room-1\",\"title\":\"Rasen mähen\",\"description\":\"Hinten\",\"reminders\":[{\"at\":1}],\"priority\":\"high\",\"color\":\"red\",\"status\":\"open\",\"createdAt\":\"2026-10-01T09:00:00.000Z\",\"updatedAt\":\"2026-10-01T09:00:00.000Z\",\"createdBy\":\"e5e5e5e5e5e5e5e5e5e5e5e5\",\"assignedTo\":[]}},\"recipientDeviceIds\":[\"f1f1f1f1f1f1f1f1f1f1f1f1\",\"a2a2a2a2a2a2a2a2a2a2a2a2\",\"b3b3b3b3b3b3b3b3b3b3b3b3\",\"c4c4c4c4c4c4c4c4c4c4c4c4\"]}"
+          ],
+          "now": 1792585140000,
+          "op": "fanOut",
+          "ret": "{\"ret\":null,\"sends\":[{\"to\":[\"@F\",\"@A\",\"@B\",\"@C\"],\"task\":{\"id\":\"task-1\",\"spaceId\":\"space-5202g\",\"roomId\":\"room-1\",\"title\":\"Rasen mähen\",\"description\":\"Hinten\",\"reminders\":[{\"at\":1}],\"priority\":\"high\",\"color\":\"red\",\"status\":\"open\",\"createdAt\":\"2026-10-01T09:00:00.000Z\",\"updatedAt\":\"2026-10-01T09:00:00.000Z\",\"createdBy\":\"@X\",\"assignedTo\":[]}}]}",
+          "task": "{\"createdBy\":\"X\",\"assignedTo\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585200000,
+          "op": "container",
+          "ret": "{\"ret\":\"room~space-5202g~t1\",\"sends\":[]}",
+          "space": "\"space-5202g\"",
+          "task": "\"t1\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585260000,
+          "op": "container",
+          "ret": "{\"ret\":\"room~~t\",\"sends\":[]}",
+          "space": "\"\"",
+          "task": "\"t\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792585320000,
+          "op": "container",
+          "ret": "{\"ret\":\"room~a~b~t\",\"sends\":[]}",
+          "space": "\"a~b\"",
+          "task": "\"t\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"room~space-5202g~t1\"",
+          "now": 1792585380000,
+          "op": "parse",
+          "ret": "{\"ret\":{\"spaceId\":\"space-5202g\",\"taskId\":\"t1\"},\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"room~a~b~c\"",
+          "now": 1792585440000,
+          "op": "parse",
+          "ret": "{\"ret\":null,\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"room~~t\"",
+          "now": 1792585500000,
+          "op": "parse",
+          "ret": "{\"ret\":null,\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"room~s~\"",
+          "now": 1792585560000,
+          "op": "parse",
+          "ret": "{\"ret\":null,\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"xroom~s~t\"",
+          "now": 1792585620000,
+          "op": "parse",
+          "ret": "{\"ret\":null,\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"room~s~t \"",
+          "now": 1792585680000,
+          "op": "parse",
+          "ret": "{\"ret\":{\"spaceId\":\"s\",\"taskId\":\"t \"},\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"room~ä~ü\"",
+          "now": 1792585740000,
+          "op": "parse",
+          "ret": "{\"ret\":{\"spaceId\":\"ä\",\"taskId\":\"ü\"},\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"\"",
+          "now": 1792585800000,
+          "op": "parse",
+          "ret": "{\"ret\":null,\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "id": "\"task-1\"",
+          "now": 1792585860000,
+          "op": "parse",
+          "ret": "{\"ret\":null,\"sends\":[]}"
+        }
+      ]
+    },
+    {
+      "name": "a template due date",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"2026-01-31\"",
+          "days": "1",
+          "events": [],
+          "now": 1792584000000,
+          "op": "due",
+          "ret": "{\"ret\":\"2026-02-01\",\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"2026-01-31\"",
+          "days": "29",
+          "events": [],
+          "now": 1792584060000,
+          "op": "due",
+          "ret": "{\"ret\":\"2026-03-01\",\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"2024-02-28\"",
+          "days": "1",
+          "events": [],
+          "now": 1792584120000,
+          "op": "due",
+          "ret": "{\"ret\":\"2024-02-29\",\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"2026-02-28\"",
+          "days": "1",
+          "events": [],
+          "now": 1792584180000,
+          "op": "due",
+          "ret": "{\"ret\":\"2026-03-01\",\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"2026-02-30\"",
+          "days": "0",
+          "events": [],
+          "now": 1792584240000,
+          "op": "due",
+          "ret": "{\"ret\":\"2026-03-02\",\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"2026-04-31\"",
+          "days": "2",
+          "events": [],
+          "now": 1792584300000,
+          "op": "due",
+          "ret": "{\"ret\":\"2026-05-03\",\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"2026-12-31\"",
+          "days": "1",
+          "events": [],
+          "now": 1792584360000,
+          "op": "due",
+          "ret": "{\"ret\":\"2027-01-01\",\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"2026-03-01\"",
+          "days": "-1",
+          "events": [],
+          "now": 1792584420000,
+          "op": "due",
+          "ret": "{\"ret\":\"2026-02-28\",\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"2026-01-05\"",
+          "days": "1.9",
+          "events": [],
+          "now": 1792584480000,
+          "op": "due",
+          "ret": "{\"ret\":\"2026-01-06\",\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"2026-01-05\"",
+          "days": "-1.1",
+          "events": [],
+          "now": 1792584540000,
+          "op": "due",
+          "ret": "{\"ret\":\"2026-01-03\",\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"2026-01-05\"",
+          "days": "0",
+          "events": [],
+          "now": 1792584600000,
+          "op": "due",
+          "ret": "{\"ret\":\"2026-01-05\",\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"2026-01-05\"",
+          "days": "400",
+          "events": [],
+          "now": 1792584660000,
+          "op": "due",
+          "ret": "{\"ret\":\"2027-02-09\",\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"2026\"",
+          "days": "3",
+          "events": [],
+          "now": 1792584720000,
+          "op": "due",
+          "ret": "{\"ret\":\"2026-01-04\",\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"2026-02\"",
+          "days": "10",
+          "events": [],
+          "now": 1792584780000,
+          "op": "due",
+          "ret": "{\"ret\":\"2026-02-11\",\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"+002026-01-05\"",
+          "days": "1",
+          "events": [],
+          "now": 1792584840000,
+          "op": "due",
+          "ret": "{\"ret\":\"2026-01-06\",\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"0999-12-31\"",
+          "days": "1",
+          "events": [],
+          "now": 1792584900000,
+          "op": "due",
+          "ret": "{\"ret\":\"1000-01-01\",\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"0000-03-01\"",
+          "days": "-1",
+          "events": [],
+          "now": 1792584960000,
+          "op": "due",
+          "ret": "{\"ret\":\"0-02-29\",\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"-000001-01-01\"",
+          "days": "0",
+          "events": [],
+          "now": 1792585020000,
+          "op": "due",
+          "ret": "{\"ret\":\"-1-01-01\",\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"2026-13-01\"",
+          "days": "1",
+          "events": [],
+          "now": 1792585080000,
+          "op": "due",
+          "ret": "{\"ret\":null,\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"2026-00-10\"",
+          "days": "1",
+          "events": [],
+          "now": 1792585140000,
+          "op": "due",
+          "ret": "{\"ret\":null,\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"2026-01-32\"",
+          "days": "1",
+          "events": [],
+          "now": 1792585200000,
+          "op": "due",
+          "ret": "{\"ret\":null,\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"2026-01-00\"",
+          "days": "1",
+          "events": [],
+          "now": 1792585260000,
+          "op": "due",
+          "ret": "{\"ret\":null,\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"2026-1-5\"",
+          "days": "1",
+          "events": [],
+          "now": 1792585320000,
+          "op": "due",
+          "ret": "{\"ret\":null,\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"2026/01/05\"",
+          "days": "1",
+          "events": [],
+          "now": 1792585380000,
+          "op": "due",
+          "ret": "{\"ret\":null,\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"\"",
+          "days": "1",
+          "events": [],
+          "now": 1792585440000,
+          "op": "due",
+          "ret": "{\"ret\":null,\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"2026-01-05\"",
+          "days": "null",
+          "events": [],
+          "now": 1792585500000,
+          "op": "due",
+          "ret": "{\"ret\":null,\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"2026-01-05\"",
+          "days": "\"x\"",
+          "events": [],
+          "now": 1792585560000,
+          "op": "due",
+          "ret": "{\"ret\":null,\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"2026-01-05\"",
+          "days": "\"Infinity\"",
+          "events": [],
+          "now": 1792585620000,
+          "op": "due",
+          "ret": "{\"ret\":null,\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"2026-01-05\"",
+          "days": "-1000000000",
+          "events": [],
+          "now": 1792585680000,
+          "op": "due",
+          "ret": "{\"ret\":\"NaN-NaN-NaN\",\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"+275760-09-13\"",
+          "days": "1",
+          "events": [],
+          "now": 1792585740000,
+          "op": "due",
+          "ret": "{\"ret\":\"NaN-NaN-NaN\",\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "anchor": "\"+275760-09-13\"",
+          "days": "0",
+          "events": [],
+          "now": 1792585800000,
+          "op": "due",
+          "ret": "{\"ret\":\"275760-09-13\",\"sends\":[]}"
+        }
+      ]
+    },
+    {
+      "name": "which own id a house sees",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "as",
+          "ret": "{\"ret\":null,\"sends\":[]}",
+          "who": "\"F\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584060000,
+          "op": "house",
+          "ret": "{\"ret\":null,\"sends\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584120000,
+          "op": "ownId",
+          "ret": "{\"ret\":{\"aggregator\":\"@F\",\"tasks\":\"@F\"},\"sends\":[]}",
+          "space": "\"space-5202g\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-identities-changed",
+            "aregoland-identities-changed"
+          ],
+          "now": 1792584180000,
+          "op": "bind",
+          "profile": "true",
+          "ret": "{\"ret\":null,\"sends\":[]}",
+          "space": "\"space-5202g\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584240000,
+          "op": "ownId",
+          "ret": "{\"ret\":{\"aggregator\":\"@P\",\"tasks\":\"@P\"},\"sends\":[]}",
+          "space": "\"space-5202g\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584300000,
+          "op": "ownId",
+          "ret": "{\"ret\":{\"aggregator\":\"@F\",\"tasks\":\"@F\"},\"sends\":[]}",
+          "space": "\"space-5202g-other\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-identities-changed",
+            "aregoland-identities-changed",
+            "aregoland-identities-changed",
+            "aregoland-identities-changed"
+          ],
+          "keys": "false",
+          "now": 1792584360000,
+          "op": "bind",
+          "profile": "true",
+          "ret": "{\"ret\":null,\"sends\":[]}",
+          "space": "\"space-5202g\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584420000,
+          "op": "ownId",
+          "ret": "{\"ret\":{\"aggregator\":\"@F\",\"tasks\":\"@F\"},\"sends\":[]}",
+          "space": "\"space-5202g\""
+        },
+        {
+          "active": "true",
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-identities-changed",
+            "aregoland-identities-changed",
+            "aregoland-identities-changed"
+          ],
+          "now": 1792584480000,
+          "op": "bind",
+          "ret": "{\"ret\":null,\"sends\":[]}",
+          "space": "\"space-5202g\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584540000,
+          "op": "ownId",
+          "ret": "{\"ret\":{\"aggregator\":\"@F\",\"tasks\":\"@F\"},\"sends\":[]}",
+          "space": "\"space-5202g\""
+        }
+      ]
+    },
+    {
+      "name": "the attachment size cap",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "encrypt",
+          "ret": "{\"ret\":\"encrypted\",\"sends\":[]}",
+          "size": "0"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584060000,
+          "op": "encrypt",
+          "ret": "{\"ret\":\"encrypted\",\"sends\":[]}",
+          "size": "104857600"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584120000,
+          "op": "encrypt",
+          "ret": "{\"ret\":{\"name\":\"AttachmentTooLargeError\",\"limit\":104857600},\"sends\":[]}",
+          "size": "104857601"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584180000,
+          "op": "encrypt",
+          "ret": "{\"ret\":{\"name\":\"AttachmentTooLargeError\",\"limit\":104857600},\"sends\":[]}",
+          "size": "5000000000"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "src/app/lib/space-purge.ts",
+    "src/app/lib/room-tasks.ts",
+    "src/app/lib/room-task-templates.ts",
+    "src/app/lib/room-tasks-aggregator.ts",
+    "src/app/lib/room-task-attachments.ts"
+  ]
+}

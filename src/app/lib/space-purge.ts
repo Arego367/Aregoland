@@ -173,6 +173,9 @@ export async function purgeChannelData(channelId: string): Promise<void> {
   }
 }
 
+type PurgeAfterStep = "customEmojis" | "imageRefs" | "forcedAlIdNotice" | "anchorFailure" | "joinWish" | "founderGone" | "houseOrders" | "chatsUnreadable" | "mlsRecords" | "folderKeys" | "vault";
+
+
 /**
  * Räumt ALLES, was dieses Gerät zu einem Haus hält — und nimmt es aus der Liste.
  *
@@ -205,7 +208,9 @@ export async function purgeSpaceData(
 
   // 1b. Wiederanlege-Schutz FIRST: if anything below throws, the house must not
   //     come back through another member's next sync half-purged.
-  if (opts?.keepDeletedMarker !== false) houseRolesAct("markSpaceDeleted", { spaceId: T(spaceId) });
+  // 5202g: whether the marker stays (yes unless asked not to) and what is cleared after the plan are the core's.
+  const steps = houseRoles<{ markDeleted: boolean; after: PurgeAfterStep[] }>("purgeAfter", { keepDeletedMarker: T(opts?.keepDeletedMarker) });
+  if (steps.markDeleted) houseRolesAct("markSpaceDeleted", { spaceId: T(spaceId) });
 
   // 2.–4. The house's stores, in the web's order: the list order, the channels
   //    and rooms (resolved from the house state — the channel trap), the maps,
@@ -216,54 +221,68 @@ export async function purgeSpaceData(
   const channelBytes = channelEffects(plan);
   if (plan.throws === "TypeError") throw new TypeError("A stored house record has a shape the code cannot read");
 
-  // 5. Töpfe mit eigener Aufräum-Funktion (sie melden ihre Änderung weiter).
-  replaceCustomEmojis(spaceId, []);
-  clearSpaceImageRefs(spaceId);
-  forgetForcedSpaceAlIdNotice(spaceId);
-  // Der offene Anker-Fehlschlag. MUSS hier mit weg, und zwar gerade weil der
-  // Hinweis sich bewusst nicht wegtippen lässt: er geht nur, wenn der Anker
-  // durchgeht — und für ein geräumtes Haus geht er nie mehr durch. Bliebe er
-  // liegen, stünde in der Liste für immer ein Haus, das es nicht mehr gibt,
-  // ohne jeden Weg, es loszuwerden. „Bleibt stehen, bis er behoben ist" heißt
-  // auch: nicht länger.
-  clearSpaceAnchorFailure(spaceId);
-  // Die offene Bitte eines Kindes an seine Verwalter. Sie trägt keinen Inhalt,
-  // nur die Haus-Kennung — aber sie treibt eine Anzeige: die Haus-Suche setzt
-  // auf jedes Haus mit offener Bitte „warte auf deinen Verwalter"
-  // (`SpacesScreen`, `joinWishes`). Bleibt sie nach dem Räumen liegen, findet
-  // ein Kind sein geschlossenes oder verlorenes Haus in der Suche wieder und
-  // liest dort, dass es auf jemanden wartet, der längst nichts mehr entscheidet.
-  // Über die eigene Funktion, nicht über die Topf-Listen oben: nur sie meldet
-  // die Änderung weiter (`SPACE_JOIN_WISH_EVENT`), sonst stünde die Anzeige bis
-  // zum nächsten Öffnen weiter da.
-  removeSpaceJoinWish(spaceId);
-  // The "house without founder" notice of this house — over its own function so
-  // the display hears about it (`SPACE_FOUNDER_GONE_EVENT`).
-  clearFounderGone(spaceId);
-  // 4350b: the house's waiting room tasks, bookings and absences in the
-  // travelling pot (until 4350b the room tasks lay in a per-line key the plan
-  // above cleared entry by entry).
-  dropHouseOrdersOfSpace(spaceId);
-  // 4617: the copy of a house-chat history this device could no longer parse
-  // (`aregoland_space_chats_unreadable`, card 6.24). It cannot be split by
-  // channel, so it may hold this house's messages: leaving a house takes it
-  // along — the history of every other house is the readable blob above.
-  dropLocal("aregoland_space_chats_unreadable");
-
-  // 6. Der MLS-Zustand liegt in der IndexedDB, nicht im localStorage — ohne ihn
-  //    bliebe der Gruppen-Schlüssel des Hauses auf dem Gerät.
-  try {
-    for (const rec of await listMlsGroupRecords()) {
-      if (rec?.spaceId === spaceId) await deleteMlsGroupRecord(rec.spaceId, rec.registrationId);
-    }
-  } catch { /* kein MLS-Speicher */ }
-  // 1197t: Der Ordner-Schlüssel-Zwischenspeicher — ROHES AES-256-Material für die
-  // Ordner der Haus-Wolke. Von allen Töpfen der wichtigste: bleibt er liegen, sind
-  // die Dateien nicht weg, sondern nur zugedeckt.
-  try { await forgetFolderKeysForSpace(spaceId); } catch { /* kein Speicher */ }
-  // 1197t: Die gebundene Ablage. Der Geheimtext wäre ohne Schlüssel zwar zu, aber
-  // Dateiname, Typ und Größe stehen im Klartext daneben — und ein Name ist Inhalt.
-  try { await dropVaultEntriesForSpace(spaceId); } catch { /* kein Speicher */ }
+  /*
+   * 5202g: what a purge clears beside the core's plan, by name; the order is the
+   * core's (`purgeAfter`). The pots with their own cleaning function report
+   * their change onward.
+   */
+  const PURGE_AFTER: Record<PurgeAfterStep, (spaceId: string) => void | Promise<void>> = {
+    customEmojis: (spaceId) => { replaceCustomEmojis(spaceId, []); },
+    imageRefs: (spaceId) => { clearSpaceImageRefs(spaceId); },
+    forcedAlIdNotice: (spaceId) => { forgetForcedSpaceAlIdNotice(spaceId); },
+    // Der offene Anker-Fehlschlag. MUSS hier mit weg, und zwar gerade weil der
+    // Hinweis sich bewusst nicht wegtippen lässt: er geht nur, wenn der Anker
+    // durchgeht — und für ein geräumtes Haus geht er nie mehr durch. Bliebe er
+    // liegen, stünde in der Liste für immer ein Haus, das es nicht mehr gibt,
+    // ohne jeden Weg, es loszuwerden. „Bleibt stehen, bis er behoben ist" heißt
+    // auch: nicht länger.
+    anchorFailure: (spaceId) => { clearSpaceAnchorFailure(spaceId); },
+    // Die offene Bitte eines Kindes an seine Verwalter. Sie trägt keinen Inhalt,
+    // nur die Haus-Kennung — aber sie treibt eine Anzeige: die Haus-Suche setzt
+    // auf jedes Haus mit offener Bitte „warte auf deinen Verwalter"
+    // (`SpacesScreen`, `joinWishes`). Bleibt sie nach dem Räumen liegen, findet
+    // ein Kind sein geschlossenes oder verlorenes Haus in der Suche wieder und
+    // liest dort, dass es auf jemanden wartet, der längst nichts mehr entscheidet.
+    // Über die eigene Funktion, nicht über die Topf-Listen oben: nur sie meldet
+    // die Änderung weiter (`SPACE_JOIN_WISH_EVENT`), sonst stünde die Anzeige bis
+    // zum nächsten Öffnen weiter da.
+    joinWish: (spaceId) => { removeSpaceJoinWish(spaceId); },
+    // The "house without founder" notice of this house — over its own function so
+    // the display hears about it (`SPACE_FOUNDER_GONE_EVENT`).
+    founderGone: (spaceId) => { clearFounderGone(spaceId); },
+    // 4350b: the house's waiting room tasks, bookings and absences in the
+    // travelling pot (until 4350b the room tasks lay in a per-line key the plan
+    // above cleared entry by entry).
+    houseOrders: (spaceId) => { dropHouseOrdersOfSpace(spaceId); },
+    // 4617: the copy of a house-chat history this device could no longer parse
+    // (`aregoland_space_chats_unreadable`, card 6.24). It cannot be split by
+    // channel, so it may hold this house's messages: leaving a house takes it
+    // along — the history of every other house is the readable blob above.
+    chatsUnreadable: () => { dropLocal("aregoland_space_chats_unreadable"); },
+    // 6. Der MLS-Zustand liegt in der IndexedDB, nicht im localStorage — ohne ihn
+    //    bliebe der Gruppen-Schlüssel des Hauses auf dem Gerät. Which records
+    //    are the house's is the core's (`purgeMlsRecords`, 5202g).
+    mlsRecords: async (spaceId) => {
+      try {
+        const records = (await listMlsGroupRecords()).map((rec) => ({ spaceId: rec?.spaceId, registrationId: rec?.registrationId }));
+        for (const rec of houseRoles<{ spaceId: string; registrationId: number }[]>("purgeMlsRecords", { records: T(records), spaceId: T(spaceId) })) {
+          await deleteMlsGroupRecord(rec.spaceId, rec.registrationId);
+        }
+      } catch { /* kein MLS-Speicher */ }
+    },
+    // 1197t: Der Ordner-Schlüssel-Zwischenspeicher — ROHES AES-256-Material für die
+    // Ordner der Haus-Wolke. Von allen Töpfen der wichtigste: bleibt er liegen, sind
+    // die Dateien nicht weg, sondern nur zugedeckt.
+    folderKeys: async (spaceId) => { try { await forgetFolderKeysForSpace(spaceId); } catch { /* kein Speicher */ } },
+    // 1197t: Die gebundene Ablage. Der Geheimtext wäre ohne Schlüssel zwar zu, aber
+    // Dateiname, Typ und Größe stehen im Klartext daneben — und ein Name ist Inhalt.
+    vault: async (spaceId) => { try { await dropVaultEntriesForSpace(spaceId); } catch { /* kein Speicher */ } },
+  };
+  // 5./6. What goes beside the plan, in the core's order (`PURGE_AFTER`).
+  for (const step of steps.after) {
+    const done = PURGE_AFTER[step](spaceId);
+    if (done) await done;
+  }
   // Media bytes and half-received files of the channels (started in step 2).
   await channelBytes;
   // (The re-creation guard was set in step 1b, before anything could fail.)

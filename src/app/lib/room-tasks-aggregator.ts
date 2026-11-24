@@ -55,9 +55,12 @@ export interface AggregatedRoomTask {
  */
 /** 3301 (H5c): my device id in a Haus — the bound identity's (a profile's), else `pageId`. */
 export function myIdIn(spaceId: string, pageId: string): string {
-  const bound = bindingFor('haus', spaceId);
-  if (!bound || bound.identityId === activeSignalIdentityId()) return pageId;
-  return readIdentityKeys(bound.identityId)?.deviceId ?? pageId;
+  // 5202g: the choice (a bound profile with its keys here, else the page) is the core's — the same as `room-tasks.ts`.
+  const bound = bindingFor('haus', spaceId)?.identityId ?? null;
+  return houseRoles<string>('houseOwnId', {
+    bound: houseText(bound), active: houseText(activeSignalIdentityId()),
+    boundDevice: houseText(bound ? readIdentityKeys(bound)?.deviceId ?? null : null), pageId: houseText(pageId),
+  });
 }
 
 export function loadMyAssignedRoomTasks(myId: string): AggregatedRoomTask[] {
