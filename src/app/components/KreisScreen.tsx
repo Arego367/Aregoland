@@ -1,6 +1,7 @@
 import { appLocale } from "@/app/lib/clock-format";
 import { AreaSettingsButton, AreaPage, DoneTaskCard, GroupEventsCard, GroupEventsPage, GroupTasksCard, GroupTasksPage, type GroupEventEntry, type GroupTaskEntry } from "./GroupTasksArea";
-import { TaskCard, useTaskCardActions, useOwnIds, isFinishedForCard } from "./DayView";
+import { TaskCard, useTaskCardActions, useTaskApprovalActions, useOwnIds, isFinishedForCard } from "./DayView";
+import { TaskApprovalReportDialog, TaskApprovalDecideDialog } from "./TaskApprovalDialogs";
 import { EVENT_STAGE_DEFAULT, loadTaskPlaces, setGroupEventPlace, setGroupTaskPlace, TASK_PLACES_EVENT, TASKS_AT_ONCE_DEFAULT } from "@/app/lib/task-places";
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import { isValidElement, lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
@@ -296,7 +297,7 @@ import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { loadInvitations } from "@/app/lib/calendar-invitations";
 import { durationMinutesOf, eventDatesInRange, fromMinutes, toMinutes } from "@/app/lib/event-span";
 import { loadTasks, loadTaskLists, expandTaskOccurrences, keepRevokedTask, deleteRevokedTask, isContentLockedFor, removeTask } from "@/app/lib/tasks";
-import type { CalendarEvent, Task, TaskList, TimeBlock } from "@/app/types";
+import type { CalendarEvent, Task, TaskInvitedMember, TaskList, TimeBlock } from "@/app/types";
 import {
   MOMENTS_EVENT,
   readArchivedMomentsOfActiveProfile,
@@ -1639,6 +1640,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     return () => window.removeEventListener(TASK_PLACES_EVENT, reload);
   }, []);
   // The one task card's buttons, the same as in Alltag (4698).
+  // 5261: the report sheet (member) and „Meldung prüfen" (owner) of a
+  // confirmation task, as in Alltag.
+  const [reportingGroupTask, setReportingGroupTask] = useState<{ task: Task; occDate?: string } | null>(null);
+  const [decidingGroupTask, setDecidingGroupTask] = useState<{ task: Task; member: TaskInvitedMember; occDate?: string } | null>(null);
   const taskMe = identity?.deviceId ?? "";
   const taskOwnIds = useOwnIds(taskMe);
   const taskActions = useTaskCardActions({
@@ -1649,8 +1654,16 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     ownIds: taskOwnIds,
     todayIsoStr: familyRewardToday(),
     refresh: () => setSnapshot(loadSnapshot()),
-    // A confirmation task's report sheet lives in Alltag.
-    onReport: (r) => onOpenCalendar({ kind: "task", taskId: r.task.id, date: r.occDate }),
+    // 5261: a confirmation task's report sheet opens here, in the group — the
+    // way through Alltag opened the task's editor instead (locked for a member).
+    onReport: setReportingGroupTask,
+  });
+  const taskApproval = useTaskApprovalActions({
+    myDeviceId: taskMe,
+    myName: ownShareableName(),
+    ownIds: taskOwnIds,
+    todayIsoStr: familyRewardToday(),
+    refresh: () => setSnapshot(loadSnapshot()),
   });
   /** The group's tasks as cards: a series by its next day, open ones first. */
   const groupTaskEntries = (groupId: string): GroupTaskEntry[] => {
@@ -1753,6 +1766,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       onSnooze={taskActions.handleSnoozeItem}
       onCancel={(id) => taskActions.handleCancelItem(id)}
       onWithdrawReport={taskActions.handleToggleItem}
+      onOpenApproval={(task, member, occDate) => setDecidingGroupTask({ task, member, occDate })}
       onOpenItem={(task) => onOpenCalendar({ kind: "task", taskId: task.id.split("@")[0], date: task.dueDate || undefined }, groupId)}
       onKeepRevoked={(id) => { keepRevokedTask(id); setSnapshot(loadSnapshot()); }}
       onDeleteRevoked={(id) => { deleteRevokedTask(id); setSnapshot(loadSnapshot()); }}
@@ -3292,6 +3306,35 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         />
       )}
       <PocketActionSheet target={pocketAction} onClose={() => setPocketAction(null)} onSave={handlePocketAction} />
+      {/* 5261: a group task's report sheet (member) and its review (owner), as in Alltag (5.60). */}
+      {reportingGroupTask && (
+        <TaskApprovalReportDialog
+          task={reportingGroupTask.task}
+          onSubmit={(photo) => {
+            const r = reportingGroupTask;
+            setReportingGroupTask(null);
+            taskApproval.submitReport(r.task, photo, r.occDate);
+          }}
+          onClose={() => setReportingGroupTask(null)}
+        />
+      )}
+      {decidingGroupTask && (
+        <TaskApprovalDecideDialog
+          task={decidingGroupTask.task}
+          member={decidingGroupTask.member}
+          onApprove={() => {
+            const d = decidingGroupTask;
+            setDecidingGroupTask(null);
+            taskApproval.decide(d.task, d.member, "approved", undefined, d.occDate);
+          }}
+          onReject={(text) => {
+            const d = decidingGroupTask;
+            setDecidingGroupTask(null);
+            taskApproval.decide(d.task, d.member, "rejected", text, d.occDate);
+          }}
+          onClose={() => setDecidingGroupTask(null)}
+        />
+      )}
 
 
       {/* Moment-Vollansicht: Foto groß + Text + Autor; eigener Moment ist zurückziehbar. */}

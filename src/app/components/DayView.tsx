@@ -802,145 +802,6 @@ export default function DayView({
     [myDeviceId, myName],
   );
 
-  /** Empfänger einer Freigabe-Nachricht (5.60): alle Mitglieder + Urheber, ohne
-   *  mein Konto (2944 e5 — meine anderen Geräte gleicht der Geräte-Abgleich ab). */
-  const approvalRecipients = useCallback(
-    (task: Task): string[] => {
-      const recipients = new Set<string>();
-      for (const m of task.invitedMembers ?? []) {
-        if (!isMineId(m.deviceId, myDeviceId, ownIds)) recipients.add(m.deviceId);
-      }
-      if (task.invitedBy && !isMineId(task.invitedBy, myDeviceId, ownIds)) recipients.add(task.invitedBy);
-      return Array.from(recipients);
-    },
-    [myDeviceId, ownIds],
-  );
-
-  /** Meldet die eigene Erledigung einer Freigabe-Aufgabe (5.60) — mit optionalem
-   *  Foto-Beweis: Blob in die Anhang-Ablage, Chunk-Fanout an die Empfänger, am
-   *  Task reist nur der Verweis. Das Foto geht an JEDES belegte Gerät der
-   *  Empfänger, nicht nur an die hinterlegte Kennung — die Auffächerung macht
-   *  `announceAttachment` selbst (der Urheber entscheidet auch am Zweitgerät). */
-  const handleSubmitApprovalReport = (task: Task, photo: ApprovalPhoto | null, occDate?: string) => {
-    // 4115t: a viewer reports nothing — the task is only to look at.
-    if (!myDeviceId || taskViewOnly(task)) return;
-    const report = {
-      reportedAt: new Date().toISOString(),
-      ...(photo
-        ? { attachmentId: newAttachmentId(), attachmentMime: photo.mime }
-        : {}),
-    };
-    const updated = reportLocalApproval(task.id, myDeviceId, myName, report, occDate);
-    setReportingTask(null);
-    if (!updated) return;
-    const recipients = approvalRecipients(updated);
-    const me = itemSpeakerOf(task, myDeviceId); // 3301 (H5c)
-    if (photo && report.attachmentId) {
-      void putAttachment(report.attachmentId, {
-        dataUrl: photo.dataUrl,
-        mime: photo.mime,
-        groupId: task.id,
-        scope: 'task',
-      });
-      // 3347g: the proof goes as the same identity as the report — and not at
-      // all where the report does not go.
-      if (me) {
-        announceAttachment(report.attachmentId, {
-          dataUrl: photo.dataUrl,
-          mime: photo.mime,
-          groupId: task.id,
-          scope: 'task',
-        }, recipients, me);
-      }
-    }
-    if (!me) return;
-    const msg: TaskApprovalReportMessage = {
-      _t: 'task_approval_report',
-      taskId: task.id,
-      deviceId: me,
-      name: me === myDeviceId ? myName : ownShareableNameAs(me),
-      reportedAt: report.reportedAt,
-      attachmentId: report.attachmentId,
-      attachmentMime: report.attachmentMime,
-      updatedAt: report.reportedAt,
-      date: occDate,
-    };
-    window.dispatchEvent(new CustomEvent('aregoland-send-task-approval-report', {
-      detail: { msg, recipientDeviceIds: recipients },
-    }));
-    refreshTasksAndLists();
-  };
-
-  /** Entscheidung des Urhebers (5.60): bestätigen oder ablehnen. Der optionale
-   *  Ablehnungs-Text geht als normale 1:1-Nachricht mit Aufgaben-Pille in den
-   *  Chat des Mitglieds (5.51-Mechanik). */
-  const handleApprovalDecision = (
-    task: Task,
-    member: TaskInvitedMember,
-    decision: 'approved' | 'rejected',
-    rejectText?: string,
-    occDate?: string,
-  ) => {
-    if (!myDeviceId) return;
-    const updated = decideLocalApproval(task.id, member.deviceId, decision, occDate);
-    setDecidingApproval(null);
-    if (!updated) { refreshTasksAndLists(); return; }
-    // Familien-Belohnung (11.24): bestätigt der Verwalter die Freigabe eines
-    // VERKNÜPFTEN Kindes, fällt EIN Punkt — pro VORKOMMEN bei wiederkehrenden
-    // Aufgaben (occDate im Schlüssel + als Serien-Tag). Kein Punkt für ein Nicht-Kind.
-    if (decision === 'approved') {
-      const award = mintFamilyRewardOnConfirm(member.deviceId, task, occDate ?? todayIsoStr, occDate);
-      if (award) announceFamilyReward(award);
-    }
-    const msg: TaskApprovalDecisionMessage = {
-      _t: 'task_approval_decision',
-      taskId: task.id,
-      senderDeviceId: updated.invitedBy ?? itemSpeakerOf(updated, myDeviceId),
-      memberDeviceId: member.deviceId,
-      decision,
-      updatedAt: updated.invitedMembers?.find((m) => m.deviceId === member.deviceId)?.updatedAt
-        ?? new Date().toISOString(),
-      date: occDate,
-    };
-    window.dispatchEvent(new CustomEvent('aregoland-send-task-approval-decision', {
-      detail: { msg, recipientDeviceIds: approvalRecipients(updated) },
-    }));
-    if (decision === 'rejected' && rejectText) {
-      // Ablehnungs-Text als normale 1:1-Nachricht mit Aufgaben-Pille (5.51):
-      // lokal in den Verlauf, dann über den bestehenden task_discussion-Sendepfad.
-      // 3301 (H5c): in the conversation of the identity the task belongs to.
-      const me = itemSpeakerOf(updated, myDeviceId);
-      if (!me) { refreshTasksAndLists(); return; }
-      const roomId = deriveRoomId(me, member.deviceId);
-      const msgId = `tdm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      const stored: StoredMessage = {
-        id: msgId,
-        text: rejectText,
-        sender: "me",
-        timestamp: clockStamp(),
-        // „Wartet", bis der Versand gelingt (2944 e20, wie im Mini-Chat).
-        status: "pending",
-        type: "task_discussion_marker",
-        relatedTaskId: task.id,
-        relatedTaskTitle: task.title,
-      };
-      saveHistory(roomId, [...loadHistory(roomId), stored]);
-      window.dispatchEvent(new CustomEvent("aregoland-chat-history-changed", {
-        detail: { roomId },
-      }));
-      window.dispatchEvent(new CustomEvent("aregoland-send-task-discussion", {
-        detail: {
-          peerDeviceId: member.deviceId,
-          fromDeviceId: me,
-          msgId,
-          text: rejectText,
-          relatedTaskId: task.id,
-          relatedTaskTitle: task.title,
-        },
-      }));
-    }
-    refreshTasksAndLists();
-  };
 
   const declinedIds = invitations.filter((i) => i.myStatus === "declined").map((i) => i.eventId).sort().join(",");
   const declinedOnTheirWay = useSendingRead(
@@ -1445,6 +1306,24 @@ export default function DayView({
       return;
     }
     setEditingTask(target);
+  };
+
+  // 5261: the report sheet and the owner's decision of a confirmation task —
+  // the same ones a group's task card uses (useTaskApprovalActions).
+  const approvalActions = useTaskApprovalActions({ myDeviceId, myName, ownIds, todayIsoStr, refresh: refreshTasksAndLists });
+  const handleSubmitApprovalReport = (task: Task, photo: ApprovalPhoto | null, occDate?: string) => {
+    setReportingTask(null);
+    approvalActions.submitReport(task, photo, occDate);
+  };
+  const handleApprovalDecision = (
+    task: Task,
+    member: TaskInvitedMember,
+    decision: 'approved' | 'rejected',
+    rejectText?: string,
+    occDate?: string,
+  ) => {
+    setDecidingApproval(null);
+    approvalActions.decide(task, member, decision, rejectText, occDate);
   };
 
   // 4698: the task card's buttons — one source for Alltag and the group (card 0.1.119).
@@ -3412,6 +3291,165 @@ function ContainerBubble({
       {bodyContent}
     </CollapsibleSection>
   );
+}
+
+/**
+ * 5261: a confirmation task's report (member) and the owner's decision (5.60)
+ * — for every place that shows task cards: Alltag and a group's card and page
+ * (card 0.1.119). The caller shows the two sheets and closes them; this sends.
+ */
+export function useTaskApprovalActions({
+  myDeviceId,
+  myName,
+  ownIds,
+  todayIsoStr,
+  refresh: refreshTasksAndLists,
+}: {
+  myDeviceId: string;
+  myName: ShareableName;
+  ownIds: Set<string>;
+  todayIsoStr: string;
+  refresh: () => void;
+}) {
+  /** Empfänger einer Freigabe-Nachricht (5.60): alle Mitglieder + Urheber, ohne
+   *  mein Konto (2944 e5 — meine anderen Geräte gleicht der Geräte-Abgleich ab). */
+  const approvalRecipients = useCallback(
+    (task: Task): string[] => {
+      const recipients = new Set<string>();
+      for (const m of task.invitedMembers ?? []) {
+        if (!isMineId(m.deviceId, myDeviceId, ownIds)) recipients.add(m.deviceId);
+      }
+      if (task.invitedBy && !isMineId(task.invitedBy, myDeviceId, ownIds)) recipients.add(task.invitedBy);
+      return Array.from(recipients);
+    },
+    [myDeviceId, ownIds],
+  );
+
+  /** Meldet die eigene Erledigung einer Freigabe-Aufgabe (5.60) — mit optionalem
+   *  Foto-Beweis: Blob in die Anhang-Ablage, Chunk-Fanout an die Empfänger, am
+   *  Task reist nur der Verweis. Das Foto geht an JEDES belegte Gerät der
+   *  Empfänger, nicht nur an die hinterlegte Kennung — die Auffächerung macht
+   *  `announceAttachment` selbst (der Urheber entscheidet auch am Zweitgerät). */
+  const handleSubmitApprovalReport = (task: Task, photo: ApprovalPhoto | null, occDate?: string) => {
+    // 4115t: a viewer reports nothing — the task is only to look at.
+    if (!myDeviceId || taskViewOnly(task)) return;
+    const report = {
+      reportedAt: new Date().toISOString(),
+      ...(photo
+        ? { attachmentId: newAttachmentId(), attachmentMime: photo.mime }
+        : {}),
+    };
+    const updated = reportLocalApproval(task.id, myDeviceId, myName, report, occDate);
+    if (!updated) return;
+    const recipients = approvalRecipients(updated);
+    const me = itemSpeakerOf(task, myDeviceId); // 3301 (H5c)
+    if (photo && report.attachmentId) {
+      void putAttachment(report.attachmentId, {
+        dataUrl: photo.dataUrl,
+        mime: photo.mime,
+        groupId: task.id,
+        scope: 'task',
+      });
+      // 3347g: the proof goes as the same identity as the report — and not at
+      // all where the report does not go.
+      if (me) {
+        announceAttachment(report.attachmentId, {
+          dataUrl: photo.dataUrl,
+          mime: photo.mime,
+          groupId: task.id,
+          scope: 'task',
+        }, recipients, me);
+      }
+    }
+    if (!me) return;
+    const msg: TaskApprovalReportMessage = {
+      _t: 'task_approval_report',
+      taskId: task.id,
+      deviceId: me,
+      name: me === myDeviceId ? myName : ownShareableNameAs(me),
+      reportedAt: report.reportedAt,
+      attachmentId: report.attachmentId,
+      attachmentMime: report.attachmentMime,
+      updatedAt: report.reportedAt,
+      date: occDate,
+    };
+    window.dispatchEvent(new CustomEvent('aregoland-send-task-approval-report', {
+      detail: { msg, recipientDeviceIds: recipients },
+    }));
+    refreshTasksAndLists();
+  };
+
+  /** Entscheidung des Urhebers (5.60): bestätigen oder ablehnen. Der optionale
+   *  Ablehnungs-Text geht als normale 1:1-Nachricht mit Aufgaben-Pille in den
+   *  Chat des Mitglieds (5.51-Mechanik). */
+  const handleApprovalDecision = (
+    task: Task,
+    member: TaskInvitedMember,
+    decision: 'approved' | 'rejected',
+    rejectText?: string,
+    occDate?: string,
+  ) => {
+    if (!myDeviceId) return;
+    const updated = decideLocalApproval(task.id, member.deviceId, decision, occDate);
+    if (!updated) { refreshTasksAndLists(); return; }
+    // Familien-Belohnung (11.24): bestätigt der Verwalter die Freigabe eines
+    // VERKNÜPFTEN Kindes, fällt EIN Punkt — pro VORKOMMEN bei wiederkehrenden
+    // Aufgaben (occDate im Schlüssel + als Serien-Tag). Kein Punkt für ein Nicht-Kind.
+    if (decision === 'approved') {
+      const award = mintFamilyRewardOnConfirm(member.deviceId, task, occDate ?? todayIsoStr, occDate);
+      if (award) announceFamilyReward(award);
+    }
+    const msg: TaskApprovalDecisionMessage = {
+      _t: 'task_approval_decision',
+      taskId: task.id,
+      senderDeviceId: updated.invitedBy ?? itemSpeakerOf(updated, myDeviceId),
+      memberDeviceId: member.deviceId,
+      decision,
+      updatedAt: updated.invitedMembers?.find((m) => m.deviceId === member.deviceId)?.updatedAt
+        ?? new Date().toISOString(),
+      date: occDate,
+    };
+    window.dispatchEvent(new CustomEvent('aregoland-send-task-approval-decision', {
+      detail: { msg, recipientDeviceIds: approvalRecipients(updated) },
+    }));
+    if (decision === 'rejected' && rejectText) {
+      // Ablehnungs-Text als normale 1:1-Nachricht mit Aufgaben-Pille (5.51):
+      // lokal in den Verlauf, dann über den bestehenden task_discussion-Sendepfad.
+      // 3301 (H5c): in the conversation of the identity the task belongs to.
+      const me = itemSpeakerOf(updated, myDeviceId);
+      if (!me) { refreshTasksAndLists(); return; }
+      const roomId = deriveRoomId(me, member.deviceId);
+      const msgId = `tdm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const stored: StoredMessage = {
+        id: msgId,
+        text: rejectText,
+        sender: "me",
+        timestamp: clockStamp(),
+        // „Wartet", bis der Versand gelingt (2944 e20, wie im Mini-Chat).
+        status: "pending",
+        type: "task_discussion_marker",
+        relatedTaskId: task.id,
+        relatedTaskTitle: task.title,
+      };
+      saveHistory(roomId, [...loadHistory(roomId), stored]);
+      window.dispatchEvent(new CustomEvent("aregoland-chat-history-changed", {
+        detail: { roomId },
+      }));
+      window.dispatchEvent(new CustomEvent("aregoland-send-task-discussion", {
+        detail: {
+          peerDeviceId: member.deviceId,
+          fromDeviceId: me,
+          msgId,
+          text: rejectText,
+          relatedTaskId: task.id,
+          relatedTaskTitle: task.title,
+        },
+      }));
+    }
+    refreshTasksAndLists();
+  };
+
+  return { submitReport: handleSubmitApprovalReport, decide: handleApprovalDecision };
 }
 
 /**
