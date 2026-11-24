@@ -3189,7 +3189,8 @@ export class P2PManager {
           // 5034c: the peer opened a new session on us moments ago — this
           // frame went on its old one before that. Dropping ours now would
           // drop the very session it sends on (17.11.2026, ×27/×91 unreadable
-          // and lost calls). Keep it; nothing to repair.
+          // and lost calls). Keep it; nothing to repair. (5269c: a fresh
+          // start no longer drops ours either — it only puts a new one first.)
           if (olm.olmRepairFor(identityId, peer, now) === 'keep') {
             logDiag('connection', 'peer sends on its older Olm session — its new one stands, kept', `room=${diagShortId(c.roomId)}`);
           } else void (async () => {

@@ -16,6 +16,8 @@
 //      device) — Bob accepts it on the bundle and drops her old sessions.
 //   7. The data channel's binary frame carries Olm as its own type bytes
 //      (0x10 pre-key, 0x11 normal) — never Signal's 1 or 3.
+//   8. 4703v/5269c: a fresh start opens a new session first and KEEPS the
+//      old ones — a late frame of the peer on one of them still opens.
 //   6. Fallback rotation: a peer on the bundle before the last rotation
 //      still gets through; one on a key two rotations old gets
 //      `OlmStaleKeyError` (the sender needs a fresh bundle), not silence.
@@ -153,7 +155,12 @@ ok(dec(await S.olmDecrypt(carolAcc.deviceId, c1, "dan")) === "eins", "8: Dan rea
 const d1 = await S.olmEncrypt(carolAcc.deviceId, enc("zwei"), "dan");
 ok(d1.type === 1 && dec(await S.olmDecrypt(danAcc.deviceId, d1, "carol")) === "zwei", "8: an established session both ways");
 ok(await S.olmStartFresh(danAcc.deviceId, "carol") === true, "8: Carol has Dan's Olm bundle — fresh start done");
-ok(!(await S.hasOlmSession(danAcc.deviceId, "carol")), "8: Carol's old sessions with Dan are gone");
+ok((await S.olmPeerState(danAcc.deviceId, "carol")).sessions === 2, "8: Carol keeps her old session with Dan beside the fresh one (5269c)");
+// 5269c: a frame Dan sealed on the old session crosses Carol's fresh start
+// (the relay and the data channel are not ordered) — it still opens.
+const late = await S.olmEncrypt(carolAcc.deviceId, enc("unterwegs"), "dan");
+ok(late.type === 1 && dec(await S.olmDecrypt(danAcc.deviceId, late, "carol")) === "unterwegs", "8: Dan's late frame on the old session still opens after Carol's fresh start");
+ok(await S.olmStartFresh(danAcc.deviceId, "carol") === true, "8: a second fresh start (the late frame put the old session first)");
 const restart = await S.olmEncrypt(danAcc.deviceId, enc("neu angefangen"), "carol");
 ok(restart.type === 0, "8: Carol's next message opens a new session (pre-key)");
 const restartInfo = {};

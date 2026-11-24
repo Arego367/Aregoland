@@ -110,8 +110,17 @@ export function foldPairChatLocal(from: PersistedChat, toRoom: string, me: strin
   if (isChatMuted(from.id)) setChatMuted(from.id, false);
 
   removePersistedChat(from.id);
-  logDiag("connection", "second chat of a person folded", `from=${shortId(from.roomId)} to=${shortId(toRoom)} messages=${old.length}`);
+  logDiag("connection", "second chat of a person folded", `from=${pairShort(from.roomId)} to=${pairShort(toRoom)} messages=${old.length}`);
   return true;
+}
+
+/**
+ * 5269c: a pair room as both its halves, shortened — `shortId` keeps only the
+ * first 12 characters, and two rooms of one device read the same there
+ * (report #300: `from=357054d3b6fb… to=357054d3b6fb…`).
+ */
+function pairShort(roomId: string): string {
+  return roomId.includes(":") ? roomId.split(":").map((p) => p.slice(0, 12)).join(":") : shortId(roomId);
 }
 
 /**

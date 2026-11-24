@@ -250,20 +250,39 @@ export async function olmPeerState(peer: string, identityId: string | null = ide
 }
 
 /**
- * 4703v: drops this side's sessions with the peer — not the bound identity key
- * — so the next `olmEncrypt` opens a fresh session from the peer's learned
- * bundle (a pre-key message the peer can always read: it is on its own
- * fallback key). For a line where the peer keeps sending on a session we lack
- * while our newest one may be one it lacks: re-using it, the repair itself
- * stayed unreadable (measured 13.11.2026, several pairs, `sessions=2`).
+ * 4703v: opens a FRESH outbound session with the peer from its learned bundle
+ * and puts it first, so the next `olmEncrypt` goes on it — a pre-key message
+ * the peer can always read (it is on its own fallback key). For a line where
+ * the peer keeps sending on a session we lack while our newest one may be one
+ * it lacks: re-using that one, the repair itself stayed unreadable (measured
+ * 13.11.2026, several pairs, `sessions=2`).
+ *
+ * 5269c: the sessions we hold STAY (only the cap of OLM_SESSIONS_KEPT cuts the
+ * oldest). Until then the fresh start dropped them all — and with them the one
+ * the peer was about to send on. Measured 22.11.2026 (reports #297, #299–#301,
+ * Emma ↔ 1002X during a video call): the call's signals go over the server
+ * relay, the repair over the data channel, and the two are not ordered. A
+ * signal sealed on our old session reached the peer after our fresh pre-key
+ * message; reading it moved that old session back to the peer's front, and
+ * every frame of the peer after it went on a session we had just thrown away
+ * (×31682 unreadable in 30 s, a Circle catch-up streaming its chunks). Kept,
+ * that session still opens here, and the line meets again on whichever
+ * session the peer sends.
+ *
  * `false` when there is no bundle with Olm keys — nothing to open one with,
- * and then nothing is dropped.
+ * and then nothing changes.
  */
 export async function olmStartFresh(peer: string, identityId: string | null = identityFor()): Promise<boolean> {
   const id = await initializeOlm(identityId);
   return serial(`${id.dbName}\u0000${peer}`, async () => {
-    if (!(await bundleOlmKey(peer))) return false;
-    await dropSessions(id, peer);
+    const bundle = await bundleOlmKey(peer);
+    if (!bundle) return false;
+    // A bundle with another identity key re-anchors the peer first (as `olmEncrypt`).
+    const before = (await olmGet<string>(id.dbName, OLM_STORES.trusted, peer)) ?? null;
+    if (before !== bundle.identityKey) await bind(id, peer, bundle.identityKey);
+    const sessions = await loadSessions(id, peer);
+    sessions.unshift(id.account.createOutboundSession(bundle.identityKey, bundle.fallbackKey));
+    await saveSessions(id, peer, sessions);
     return true;
   });
 }
