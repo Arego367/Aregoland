@@ -1265,10 +1265,19 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			# Weiter` the resumed loop may already have moved on (an open chat,
 			# run 20261114-075333-23620) - a 'Testlauf' text lower down there is
 			# no Testlauf screen, and its row has no arrow to tap.
-			$band = [int]((Screen-Size)[1] * 0.2)
+			# 4929ao: the band alone missed it - above the page the test app shows
+			# its „Testumgebung" banner, and on the Galaxy (2340 px) the title
+			# stood at y 634, under a 20 % band of 468 (run
+			# 20261124-122800-15116: „no Testlauf overlay" with the page on
+			# screen). So the title counts where its own row holds the back arrow
+			# (a chat's „Testlauf" text has none), in the upper 40 %.
+			$band = [int]((Screen-Size)[1] * 0.4)
 			$standing = {
 				$t = Find-Node 'Testlauf' $false $true
-				$t -and $t.y -le $band -and (Find-Node 'Anhalten|Weiter|Angehalten' $false $true)
+				if (-not $t -or $t.y -gt $band) { return $false }
+				if (-not (Find-Node 'Anhalten|Weiter|Angehalten' $false $true)) { return $false }
+				$back = @(Ui-Nodes | Where-Object { $_.click -and $_.vis -and $_.top -le $t.y -and $_.bottom -ge $t.y -and "$($_.desc) $($_.text)" -match 'Zur.ck|Back' })
+				$back.Count -gt 0
 			}
 			# 3202cg: `leave-testlauf <s>` - after a cold start the overlay comes only
 			# once the run's role check answered, seconds after the page stands:
