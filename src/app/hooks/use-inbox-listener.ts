@@ -199,6 +199,7 @@ import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { markFounderGone, clearFounderGone } from "@/app/lib/space-founder-gone-status";
 import { isFounderDevice } from "@/app/lib/founder-acting";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
+import { logIncomingRoleGrants } from "@/app/lib/space-role-diag";
 
 /**
  * 1297: Mindestabstand zwischen zwei Abrufen des eigenen Anfrage-Stands, wenn
@@ -3012,6 +3013,9 @@ export function useInboxListener(args: InboxListenerArgs) {
             // without such a row anchors nothing (fail-closed); the founder's
             // answer then creates the house and the next sync is admitted as
             // a member sync.
+            // 5282: every house state that reaches the merge says so — with the
+            // sender's and this device's version (newer → merge, else bypass).
+            logDiag('sync', 'house sync arrived', `space=${shortId(msg.space_id)} from=${shortId(auth?.senderDeviceId ?? '-')} v=${typeof msg.versionMeta?.version === 'number' ? msg.versionMeta.version : '-'} mine=${SpaceVersionStore.get(msg.space_id).version}`);
             const ownMark2945 = loadPendingRequests().find(r => r.space_id === msg.space_id);
             const ownWish2945 = !ownMark2945 && hasSpaceJoinWish(msg.space_id);
             const admission1536 = await admitSpaceSync({
@@ -3034,7 +3038,11 @@ export function useInboxListener(args: InboxListenerArgs) {
               localChain: snap863?.founderTransferChain,
               now: Date.now(),
             });
-            if (!admission1536.ok) return;
+            if (!admission1536.ok) {
+              // 5282: a refused house state was silent here (S10 towards the sender stays).
+              logDiag('sync', 'house sync refused', `space=${shortId(msg.space_id)} from=${shortId(auth?.senderDeviceId ?? '-')} why=admission`);
+              return;
+            }
             // 3278e: the device this copy pinned as founder (the one asked, e.g.
             // the issuer of the invite code) may be the founder's second device —
             // then its founder device's signed device list names it, and the
@@ -3124,6 +3132,13 @@ export function useInboxListener(args: InboxListenerArgs) {
               msg.space_id, resolvedFounderId863, snap863?.members, msg.members as any[], delegations863,
               undefined, founderOnlyRoles3005,
             );
+            // 5282: per member whose incoming role proof is newer than the held
+            // one — taken or refused, and why (probe „Geräte-Abgleich", 6:P31).
+            logIncomingRoleGrants({
+              spaceId: msg.space_id, sender: auth?.senderDeviceId ?? '', founderId: resolvedFounderId863,
+              localMembers: snap863?.members, incomingMembers: Array.isArray(msg.members) ? msg.members as any[] : undefined,
+              best: bestGrants863, delegations: delegations863, founderOnlyRoles: founderOnlyRoles3005,
+            });
             // Kanonische Form des Schnappschuss-Stands — der Nebenläufigkeits-
             // Guard unten vergleicht damit, ob ein Fremd-Schreiber die Matrix
             // während der Krypto-Prüfung geändert hat.

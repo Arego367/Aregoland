@@ -358,6 +358,7 @@ import {
   applyFounderHandover,
   spaceFskLevels, memberHasDevice, findSpaceMember, countAbsentPeople, isSameSpacePerson, memberDeviceIds, spaceAwaitsFounder } from "@/app/lib/spaces-domain";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
+import { logRoleSigned } from "@/app/lib/space-role-diag";
 // 1291: Without a libsignal session no house state leaves this device at all.
 // Two people who are only fellow house members had none and no way to one — the
 // bundle exchange on the meta line is that way.
@@ -5125,6 +5126,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
     // 863: Gründer-signierten Rollen-Nachweis anheften (falls ich der Gründer bin).
     const membersWithGrant = await attachRoleGrant(selectedSpace, updatedMembers, deviceId);
+    // 5282: probe „Geräte-Abgleich" — signed (founder/delegate) or not.
+    logRoleSigned(selectedSpace.id, deviceId, membersWithGrant !== updatedMembers ? membersWithGrant.find(m => m.deviceId === deviceId)?.roleGrant : null, "no-delegation-or-key");
     if (delegateGrantMissing(selectedSpace, updatedMembers, membersWithGrant, deviceId)) return;
     // 2945: after the await only the delta goes onto the CURRENT stored house.
     const written = writeMemberRoleDelta(selectedSpace.id, membersWithGrant.find(m => m.deviceId === deviceId), rolePost);

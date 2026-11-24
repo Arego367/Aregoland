@@ -31,5 +31,7 @@ export function sendSpaceSyncTo(recipientId: string, space: Space): Promise<void
   // lost showing or deletion left no trace before (only a refusal was loud).
   return sendSpaceSync(recipientId, payload).then((r) => {
     if (r && !r.ok) logDiag("sync", "house sync not sent", `space=${shortId(space.id)} to=${shortId(recipientId)} why=${r.reason ?? "-"}${r.status ? ` status=${r.status}` : ""}`);
+    // 5282: and one that left says so too (6:P31 could not tell „never sent" from „refused there").
+    else if (r?.ok) logDiag("sync", "house sync sent", `space=${shortId(space.id)} to=${shortId(recipientId)} v=${payload.versionMeta?.version ?? "-"}`);
   }, () => {});
 }

@@ -424,7 +424,9 @@ ok(!altKick.members.some(m => m.deviceId === MEMBER),
     await settle();
     const i = log.findIndex((e) => e.name === "admitSpaceSync" && e.call);
     const urteil = i < 0 ? undefined : await admitSpaceSync(log[i].args[0]);
-    return { gefragt: i >= 0, urteil, danach: i < 0 ? [] : [...new Set(log.slice(i + 1).map((e) => e.name.split(/[.(]/)[0]))] };
+    // 5282: the probe line that says the refusal (`logDiag`, `shortId`) moves nothing in the house.
+    const probe = new Set(["logDiag", "shortId"]);
+    return { gefragt: i >= 0, urteil, danach: i < 0 ? [] : [...new Set(log.slice(i + 1).map((e) => e.name.split(/[.(]/)[0]))].filter((n) => !probe.has(n)) };
   };
   if (lauf) {
     const fremd = await fahre(STRANGER);
