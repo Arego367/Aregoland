@@ -28,7 +28,8 @@
 /*
  * 4016a: the rules run on the core (`core/src/cards/house/wishes_rules.rs`,
  * card 6 6.141 part 9a, start module); the defaults and limits stay here as
- * the values the settings screen shows — the core holds the same limits.
+ * the values the settings screen shows; since 5202e the core answers them
+ * too (`wishRuleValues`).
  */
 
 import { houseRoles, houseText as T } from "@/app/lib/core/house-core";
@@ -51,25 +52,41 @@ export interface WishRuleValues {
   categories: string[];
 }
 
-/** Our proposal (2702h), the prefilled values of every house. */
-export const WISH_RULE_DEFAULTS: Readonly<WishRuleValues> = Object.freeze({
-  spamPoints: 1,
-  insultPoints: 2,
-  windowDays: 90,
-  ladder: [{ from: 2, days: 1 }, { from: 4, days: 7 }, { from: 6, days: 30 }],
-  banSuggestAt: 10,
-  categories: ["Allgemein", "Idee", "Fehler", "Sonstiges"],
-});
+// 5202e: the defaults and the limits are the core's (`wishes_flow.rs`,
+// `wishRuleValues`); read on first use, never at load (the core may not stand yet).
+let ruleValues: { defaults: WishRuleValues; limits: WishRuleLimits } | null = null;
+const coreRuleValues = () => (ruleValues ??= houseRoles<{ defaults: WishRuleValues; limits: WishRuleLimits }>('wishRuleValues', {}));
 
-export const WISH_RULE_LIMITS = Object.freeze({
-  maxPointsPerReport: 20,
-  maxWindowDays: 3650,
-  maxLockDays: 3650,
-  maxSteps: 10,
-  maxThreshold: 1000,
-  maxCategories: 20,
-  maxCategoryLength: 40,
-});
+/** A read-only view of a value the core answers, read when first touched. */
+function fromCore<T extends object>(pick: () => T): Readonly<T> {
+  return new Proxy({} as T, {
+    get: (_t, k) => Reflect.get(pick(), k),
+    has: (_t, k) => Reflect.has(pick(), k),
+    ownKeys: () => Reflect.ownKeys(pick()),
+    getOwnPropertyDescriptor: (_t, k) => {
+      const d = Reflect.getOwnPropertyDescriptor(pick(), k);
+      return d ? { ...d, writable: false, configurable: true } : undefined;
+    },
+    set: () => false,
+    defineProperty: () => false,
+    deleteProperty: () => false,
+  });
+}
+
+export interface WishRuleLimits {
+  maxPointsPerReport: number;
+  maxWindowDays: number;
+  maxLockDays: number;
+  maxSteps: number;
+  maxThreshold: number;
+  maxCategories: number;
+  maxCategoryLength: number;
+}
+
+/** Our proposal (2702h), the prefilled values of every house. */
+export const WISH_RULE_DEFAULTS: Readonly<WishRuleValues> = fromCore(() => coreRuleValues().defaults);
+
+export const WISH_RULE_LIMITS: Readonly<WishRuleLimits> = fromCore(() => coreRuleValues().limits);
 
 /** Do these values form a valid set of house rules? */
 export function wishRulesAreValid(v: unknown): v is WishRuleValues {

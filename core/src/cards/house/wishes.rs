@@ -467,7 +467,7 @@ pub(super) fn active_node(r: &mut Run, space: Option<&Jv>, node: Option<&Jv>) ->
 }
 
 /// `activeWishNodes(space)`: one per node, in the store's order.
-fn active_nodes(r: &mut Run, space: Option<&Jv>) -> S<Vec<Jv>> {
+pub(super) fn active_nodes(r: &mut Run, space: Option<&Jv>) -> S<Vec<Jv>> {
     let id = dot(space, "id")?;
     let mut out: Vec<(Jv, Jv)> = Vec::new();
     for g in records(r, Some(&s("node")), id.as_ref())? {

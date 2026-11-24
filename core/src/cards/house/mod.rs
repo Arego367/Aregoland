@@ -117,6 +117,7 @@ pub mod wishes_views;
 pub mod wishes_writes;
 pub mod wishes_proof;
 pub mod wishes_rules;
+pub mod wishes_flow;
 
 #[derive(Debug, Default)]
 pub struct House;

@@ -1,6 +1,6 @@
 --- a/src/app/lib/space-wishes.ts
 +++ b/src/app/lib/space-wishes.ts
-@@ -711,9 +711,7 @@
+@@ -488,9 +488,7 @@
   */
  async function sendToNodes(space: Space, message: SpaceWishesMessage, mayHold: (nodeId: string) => boolean, alsoGrant: WishNode | null): Promise<void> {
    const reached = new Set<string>();
@@ -8,6 +8,6 @@
 -    if (mayHold(nodeId) && await handToHouseNode(space.id, nodeId, message)) reached.add(nodeId);
 -  }
 +  // mutant: the house nodes are skipped (the 4356 fault)
-   const sealed = activeWishNodes(space);
-   if (alsoGrant && !sealed.some((n) => n.nodeId === alsoGrant.nodeId)) sealed.push(alsoGrant);
-   for (const node of sealed) if (!reached.has(node.nodeId)) void postToNode(space.id, node, message);
+   // 5202e: which granted nodes get it sealed (not reached over the line, a new grant too) is the core's.
+   for (const node of houseRoles<WishNode[]>('wishSealedTargets', { space: HT(space), reached: HT([...reached]), alsoGrant: HT(alsoGrant) })) void postToNode(space.id, node, message);
+ }

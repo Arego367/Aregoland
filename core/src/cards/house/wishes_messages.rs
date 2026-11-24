@@ -53,7 +53,7 @@ pub const OPS: [&str; 13] = [
 pub const WRITERS: [&str; 1] = ["applyWishRecord"];
 
 /// `WISH_KINDS`: the order a snapshot is built and applied in.
-const ORDER: [&str; 12] = ["node", "rules", "lock", "wish", "point", "comment", "ballot", "verdict", "hide", "report", "decision", "lockNote"];
+pub(super) const ORDER: [&str; 12] = ["node", "rules", "lock", "wish", "point", "comment", "ballot", "verdict", "hide", "report", "decision", "lockNote"];
 /// `LOCKED_KINDS`: what a running lock stops.
 const LOCKED: [&str; 4] = ["wish", "point", "comment", "ballot"];
 /// `SNAPSHOT_BUDGET_BYTES`: a piece's size (the server takes 1 MiB per body).
@@ -132,7 +132,7 @@ fn recipients(space: Option<&Jv>, me: Option<&Jv>) -> S<Vec<Jv>> {
 }
 
 /// `writtenForOf(kind, rec)`: the member a record is written in the name of.
-fn written_for(kind: Option<&Jv>, rec: Option<&Jv>) -> S<Jv> {
+pub(super) fn written_for(kind: Option<&Jv>, rec: Option<&Jv>) -> S<Jv> {
     let k = |t: &str| is(kind, t);
     let v = if k("wish") || k("point") || k("comment") {
         dot(rec, "authorId")?

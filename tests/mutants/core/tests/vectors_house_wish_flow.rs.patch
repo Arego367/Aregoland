@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/house/wishes_flow.rs b/core/src/cards/house/wishes_flow.rs
+--- a/core/src/cards/house/wishes_flow.rs
++++ b/core/src/cards/house/wishes_flow.rs
+@@ -85,7 +85,8 @@
+     let mut out = Vec::new();
+     for n in sealed {
+         let id = dot(Some(&n), "nodeId")?;
+-        if !reached.iter().any(|x| same(Some(x), id.as_ref())) {
++        // mutant 5202e: a node reached over the line gets the sealed copy too
++        if true {
+             out.push(n);
+         }
+     }

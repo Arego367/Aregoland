@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/house/wishes_flow.rs b/core/src/cards/house/wishes_flow.rs
+--- a/core/src/cards/house/wishes_flow.rs
++++ b/core/src/cards/house/wishes_flow.rs
+@@ -147,7 +147,8 @@
+     match given {
+         Some(Jv::Str(s)) => {
+             let t = trim(s);
+-            !t.is_empty() && !is_device_id(t)
++            // mutant 5202e: a device id passes as a name
++            !t.is_empty()
+         }
+         _ => false,
+     }

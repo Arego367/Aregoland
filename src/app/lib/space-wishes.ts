@@ -74,7 +74,6 @@
 import { hausIdentity, ownIdentityForDevice } from '@/app/lib/identities/haus-identity';
 
 import { loadSpaces, type Space } from "@/app/lib/spaces-domain";
-import { isDeviceId } from "@/app/auth/crypto";
 import { resolveKnownShareableName } from "@/app/lib/app-helpers";
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import { getLearnedIdentityKey, getSealingKey } from "@/app/lib/learned-identity-keys";
@@ -492,9 +491,8 @@ async function sendToNodes(space: Space, message: SpaceWishesMessage, mayHold: (
   for (const nodeId of await houseWishNodes(space.id)) {
     if (mayHold(nodeId) && await handToHouseNode(space.id, nodeId, message)) reached.add(nodeId);
   }
-  const sealed = activeWishNodes(space);
-  if (alsoGrant && !sealed.some((n) => n.nodeId === alsoGrant.nodeId)) sealed.push(alsoGrant);
-  for (const node of sealed) if (!reached.has(node.nodeId)) void postToNode(space.id, node, message);
+  // 5202e: which granted nodes get it sealed (not reached over the line, a new grant too) is the core's.
+  for (const node of houseRoles<WishNode[]>('wishSealedTargets', { space: HT(space), reached: HT([...reached]), alsoGrant: HT(alsoGrant) })) void postToNode(space.id, node, message);
 }
 
 /** What this device hands a house node: the founder everything the node may hold, a member what it signed itself. */
@@ -521,20 +519,17 @@ async function catchUpHouseNodes(space: Space, request: SpaceWishesMessage): Pro
  */
 export async function sendPendingOwnWishRecords(spaceId: string): Promise<number> {
   const space = loadSpaces().find((s) => s.id === spaceId);
-  if (!space || space.features?.wishes !== true) return 0;
-  const memberId = wishMemberIdOf(space, meIn(spaceId));
-  if (!memberId) return 0;
+  // 5202e: which own records still wait for their proof (area on, my member's, kind by kind) is the core's.
+  const own = houseRoles<{ kind: WishKind; rec: WishRecord }[] | null>('wishUnsignedOwn', { space: HT(space ?? null), me: HT(meIn(spaceId)) });
+  if (!own || !space) return 0;
   let n = 0;
-  for (const kind of WISH_KINDS) {
-    for (const rec of readWishRecords(kind, spaceId)) {
-      if (rec.writeProof || houseRoles<string>('writtenForOf', { kind: HT(kind), rec: HT(rec) }) !== memberId) continue;
-      let proof: WishWriteProof | null = null;
-      try { proof = await createWishWriteProof(kind, rec); } catch { proof = null; }
-      if (!proof) return n;
-      attachProof(kind, rec, proof);
-      sendRecord(space, kind, { ...rec, writeProof: proof } as WishRecord);
-      n += 1;
-    }
+  for (const { kind, rec } of own) {
+    let proof: WishWriteProof | null = null;
+    try { proof = await createWishWriteProof(kind, rec); } catch { proof = null; }
+    if (!proof) return n;
+    attachProof(kind, rec, proof);
+    sendRecord(space, kind, { ...rec, writeProof: proof } as WishRecord);
+    n += 1;
   }
   return n;
 }
@@ -564,8 +559,7 @@ export function requestSpaceWishes(spaceId: string): void {
     // 4356: what never got signed goes out first, then every house node is caught up.
     await sendPendingOwnWishRecords(spaceId).catch(() => 0);
     const reached = await catchUpHouseNodes(space, plan.message);
-    for (const node of activeWishNodes(space)) {
-      if (reached.has(node.nodeId)) continue;
+    for (const node of houseRoles<WishNode[]>('wishSealedTargets', { space: HT(space), reached: HT([...reached]), alsoGrant: HT(null) })) {
       void postToNode(spaceId, node, plan.message);
       if (plan.iAmFounder) void pushWishesToNode(space, node);
     }
@@ -601,13 +595,17 @@ export interface WishNodeRosterMessage {
  */
 function sealKeyFor(deviceId: string, proven: JsonWebKey | null | undefined): JsonWebKey | null {
   // 3301 (H1): any own identity (a Haus may know this device under a profile).
+  // 5202e: which key is taken is the core's; the keys are read and derived here.
   const me = ownIdentityForDevice(deviceId);
-  if (me?.deviceId === deviceId) {
-    if (me.privateKeyJwk && me.publicKeyJwk) return me.publicKeyJwk;
-    return getOwnSealCert()?.jwk ?? null;
-  }
-  const identityKey = getLearnedIdentityKey(deviceId) ?? proven ?? null;
-  return identityKey ? getSealingKey(deviceId, identityKey) : null;
+  const own = me?.deviceId === deviceId;
+  const ownKeys = !!me?.privateKeyJwk && !!me?.publicKeyJwk;
+  const pick = houseRoles<{ use?: JsonWebKey; sealOf?: JsonWebKey } | null>('wishSealKeyPick', {
+    own: HT(own), ownPrivate: HT(!!me?.privateKeyJwk), ownPublic: HT(me?.publicKeyJwk ?? null),
+    sealCert: HT(own && !ownKeys ? getOwnSealCert()?.jwk ?? null : null),
+    learned: HT(own ? null : getLearnedIdentityKey(deviceId) ?? null), proven: HT(own ? null : proven ?? null),
+  });
+  if (!pick) return null;
+  return pick.use ?? (pick.sealOf ? getSealingKey(deviceId, pick.sealOf) : null);
 }
 
 /**
@@ -620,7 +618,8 @@ function sealKeyFor(deviceId: string, proven: JsonWebKey | null | undefined): Js
  */
 function rosterName(member: { deviceId: string; displayName?: ShareableName }): ShareableName {
   const given = member.displayName;
-  if (given && given.trim() && !isDeviceId(given.trim())) return given;
+  // 5202e: whether the member's own name stands (not empty, no device id) is the core's.
+  if (given && houseRoles<boolean>('wishRosterNameStands', { given: HT(given) })) return given;
   return resolveKnownShareableName(member.deviceId) ?? NO_NAME;
 }
 
@@ -844,7 +843,7 @@ export async function setWishVerdicts(
 ): Promise<WishWriteResult[]> {
   const out: WishWriteResult[] = [];
   for (const it of items) out.push(await writeOwn(spaceId, "setWishVerdict", { itemId: it.itemId, itemKind: it.itemKind, status, reason }));
-  const sent = out.flatMap((r) => (r.ok && r.record.writeProof ? [(r.record as WishVerdict).itemId] : []));
+  const sent = houseRoles<string[]>('wishVerdictsSent', { results: HT(out) }); // 5202e: written and signed
   const space = loadSpaces().find((s) => s.id === spaceId);
   const identity = hausIdentity(spaceId);
   if (sent.length > 0 && space && identity?.deviceId && identity.publicKeyJwk) {
@@ -891,7 +890,7 @@ export async function setWishNode(
   input: { nodeId: string; nodeKeyJwk: JsonWebKey; label: string; moderates: boolean },
 ): Promise<WishWriteResult> {
   const result = await writeOwn(spaceId, "setWishNode", input);
-  if (result.ok && input.moderates) {
+  if (houseRoles<{ push: boolean }>('wishAfterWrite', { writer: HT("setWishNode"), input: HT(input), result: HT(result) }).push) {
     const space = loadSpaces().find((s) => s.id === spaceId);
     const grant = space ? activeWishNode(space, input.nodeId) : null;
     if (space && grant) void pushWishesToNode(space, grant);
@@ -924,11 +923,13 @@ export async function decideWishReport(
   input: { targetId: string; targetKind: "wish" | "point" | "comment"; offence: WishOffence; outcome: WishOutcome; hideReason: string },
 ): Promise<WishWriteResult> {
   const result = await writeOwn(spaceId, "decideWishReport", { targetId: input.targetId, targetKind: input.targetKind, offence: input.offence, outcome: input.outcome });
-  if (result.ok && input.outcome !== "no-violation") {
+  // 5202e: what follows a decision (the hide, whose lock to look at) is the core's.
+  const next = houseRoles<{ hide: boolean; lockFor: string | null }>('wishAfterWrite', { writer: HT("decideWishReport"), input: HT(input), result: HT(result) });
+  if (next.hide) {
     await setWishHidden(spaceId, input.targetId, input.targetKind, true, input.hideReason);
   }
-  if (result.ok && input.outcome === "violation") {
-    const personId = (result.record as WishDecision).personId;
+  if (next.lockFor !== null) {
+    const personId = next.lockFor;
     const days = houseRoles<number>('wishLockAfterDecision', { spaceId: HT(spaceId), personId: HT(personId) });
     if (days > 0) await setWishLock(spaceId, personId, days, input.hideReason);
   }
