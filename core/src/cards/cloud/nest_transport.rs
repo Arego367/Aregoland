@@ -46,7 +46,18 @@
 //!   plain list from before, then its sealed entries, by path), the folder
 //!   list (`folderRow`, `folderList`: plain and sealed rows of one folder
 //!   merged), a folder change (`entryWaits`, `changeMeta`, `legacyOut`,
-//!   `changeResult`) and a drop or upload's success (`dropOk`, `folderArrived`).
+//!   `changeResult`) and a drop or upload's success (`dropOk`, `folderArrived`);
+//! * (5200o) the reseal round of a Nest that holds plain content from
+//!   before 4307h (`resealLimits`, `resealGate`: one at a time, at most every
+//!   two minutes; `resealAgain`: the next round when this one moved something
+//!   and more is left; `resealDevice`: the lease's name; `plainFolders`,
+//!   `resealWant`: what lies there in plain, a content kept on its own over
+//!   its folder-file row; `resealNext`, `resealAfter`: the round's 40 contents
+//!   and 512 MiB, the lease renewed with the work; `resealUpload`: the sealed
+//!   upload's area, name, type and pin; `resealChain`: read → seal → prove →
+//!   move → delete, nothing goes before its sealed copy is proven;
+//!   `resealSealed`, `resealMoved`; `resealDropFolders`: the empty plain lists
+//!   go when nothing is left).
 //!
 //! What stays on the web: the sends, uploads, held proofs, the stores, the
 //! mesh's reach, the timers and the diagnostics lines.
@@ -815,7 +826,201 @@ fn lists_query(q: &str, m: &mut Obj) -> Result<Option<Value>, CoreError> {
     }))
 }
 
+// ── 5200o: the reseal round ───────────────────────────────────────────────────
+
+/// A round at most this often per Nest.
+pub const RESEAL_GAP_MS: f64 = 2.0 * 60_000.0;
+/// The lease a round takes on the Nest (one device at a time).
+pub const RESEAL_LEASE_MS: f64 = 10.0 * 60_000.0;
+/// At most this many contents per round …
+pub const RESEAL_ROUND_ITEMS: f64 = 40.0;
+/// … and this many bytes.
+pub const RESEAL_ROUND_BYTES: f64 = 512.0 * 1024.0 * 1024.0;
+/// The order of one content's move: nothing goes before its sealed copy is proven.
+pub const RESEAL_CHAIN: [&str; 5] = ["read", "seal", "prove", "move", "delete"];
+
+/// `String(v)` for the values a Nest's plain row carries.
+fn js_string(v: &Jv) -> Vec<u16> {
+    match v {
+        Jv::Str(s) => s.clone(),
+        Jv::Num(_) | Jv::Bool(_) | Jv::Null => v.text().encode_utf16().collect(),
+        Jv::Arr(a) => {
+            let parts: Vec<String> = a.iter().map(|x| if matches!(x, Jv::Null) { String::new() } else { String::from_utf16_lossy(&js_string(x)) }).collect();
+            parts.join(",").encode_utf16().collect()
+        }
+        Jv::Obj(_) => "[object Object]".encode_utf16().collect(),
+    }
+}
+
+fn plain_row_obj(o: &Jv) -> Jv {
+    let or = |k: &str, d: &str| match o.get(k) {
+        None | Some(Jv::Null) => Jv::s(d),
+        Some(v) => Jv::Str(js_string(v)),
+    };
+    let mut r = Jv::obj();
+    r.set("area", or("area", "documents"));
+    r.set("name", or("name", ""));
+    r.set("mime", or("mime", ""));
+    Jv::Obj(r)
+}
+
+/// What lies there in plain: per content its own row (it wins over a folder file's) and its folder entries.
+fn reseal_want(objects: &Jv, folders: &Jv) -> Jv {
+    let mut want: Vec<(Jv, Jv, Vec<Jv>)> = Vec::new();
+    let slot = |want: &mut Vec<(Jv, Jv, Vec<Jv>)>, h: &Jv| -> usize {
+        match want.iter().position(|(k, _, _)| k.strict_eq(h)) {
+            Some(i) => i,
+            None => {
+                want.push((h.clone(), Jv::Null, Vec::new()));
+                want.len() - 1
+            }
+        }
+    };
+    for o in list(objects) {
+        let legacy = matches!(o.get("legacy"), Some(Jv::Num(n)) if *n == 1.0);
+        let Some(h) = o.get("hash").filter(|h| legacy && hex64(h)) else { continue };
+        let i = slot(&mut want, h);
+        let had = &want[i].1;
+        if matches!(had, Jv::Null) || had.get("area").is_some_and(|a| a.is_str("folders")) {
+            want[i].1 = plain_row_obj(o);
+        }
+    }
+    for fe in list(folders) {
+        let (f, entries) = (fe.get("f").cloned().unwrap_or(Jv::Null), fe.get("entries").cloned().unwrap_or(Jv::Null));
+        for e in list(&entries) {
+            let (Some(p), Some(h)) = (e.get("path").filter(|p| p.as_str().is_some()), e.get("hash").filter(|h| hex64(h))) else { continue };
+            let mut row = Jv::obj();
+            row.set("folder", f.get("id").cloned().unwrap_or(Jv::Null));
+            row.set("name", text_or(f.get("name"), Jv::Null));
+            row.set("device", text_or(f.get("device"), Jv::Null));
+            row.set("path", p.clone());
+            row.set("size", Jv::Num(num_or0(e.get("size"))));
+            row.set("mtime", Jv::Num(num_or0(e.get("mtime"))));
+            let i = slot(&mut want, h);
+            want[i].2.push(Jv::Obj(row));
+        }
+    }
+    Jv::Arr(want.into_iter().map(|(h, obj, entries)| {
+        let mut o = Jv::obj();
+        o.set("hash", h);
+        o.set("obj", obj);
+        o.set("entries", Jv::Arr(entries));
+        Jv::Obj(o)
+    }).collect())
+}
+
+fn reseal_query(q: &str, m: &mut Obj) -> Result<Option<Value>, CoreError> {
+    let flag = |m: &mut Obj, k: &str| m.bool(k).map_err(bad);
+    Ok(Some(match q {
+        "resealLimits" => {
+            let mut o = Jv::obj();
+            o.set("gapMs", Jv::Num(RESEAL_GAP_MS));
+            o.set("leaseMs", Jv::Num(RESEAL_LEASE_MS));
+            o.set("items", Jv::Num(RESEAL_ROUND_ITEMS));
+            o.set("bytes", Jv::Num(RESEAL_ROUND_BYTES));
+            o.set("againMs", Jv::Num(RESEAL_GAP_MS + 1000.0));
+            answer(Jv::Obj(o))
+        }
+        "resealGate" => {
+            let resealing = flag(m, "resealing")?;
+            let at = arg(m, "at")?;
+            let now = num(m, "now")?;
+            let last = if let Jv::Num(a) = at { a } else { 0.0 };
+            Value::Bool(!resealing && !(now - last < RESEAL_GAP_MS))
+        }
+        "resealAgain" => {
+            let (moved, left) = (num(m, "moved")?, num(m, "left")?);
+            let stopped = flag(m, "stopped")?;
+            Value::Bool(moved > 0.0 && left > 0.0 && !stopped)
+        }
+        "resealDevice" => {
+            let id = arg(m, "id")?;
+            let raw: Vec<u16> = match &id {
+                Jv::Null => "device".encode_utf16().collect(),
+                v => js_string(v),
+            };
+            let kept: Vec<u16> = raw.into_iter().filter(|&c| matches!(c, 0x30..=0x39 | 0x41..=0x5a | 0x61..=0x7a | 0x5f | 0x2d)).take(80).collect();
+            Value::String(if kept.is_empty() { "device".into() } else { String::from_utf16_lossy(&kept) })
+        }
+        "plainFolders" => {
+            let folders = arg(m, "folders")?;
+            answer(Jv::Arr(list(&folders).iter().filter(|f| f.truthy() && matches!(f.get("legacy"), Some(Jv::Num(n)) if *n == 1.0) && f.get("id").is_some_and(|i| i.as_str().is_some())).cloned().collect()))
+        }
+        "resealWant" => {
+            let (objects, folders) = (arg(m, "objects")?, arg(m, "folders")?);
+            answer(reseal_want(&objects, &folders))
+        }
+        "resealNext" => {
+            let (stopped, defer) = (flag(m, "stopped")?, flag(m, "defer")?);
+            let (count, budget) = (num(m, "count")?, num(m, "budget")?);
+            let mut o = Jv::obj();
+            let left = stopped || count >= RESEAL_ROUND_ITEMS || budget <= 0.0 || defer;
+            o.set("do", Jv::s(if left { "left" } else { "go" }));
+            // The lease runs on with the work; a refusal means another device took over.
+            o.set("lease", Jv::Bool(!left && count > 0.0));
+            answer(Jv::Obj(o))
+        }
+        "resealAfter" => {
+            let done = flag(m, "done")?;
+            let (size, budget) = (num(m, "size")?, num(m, "budget")?);
+            let mut o = Jv::obj();
+            o.set("budget", Jv::Num(if size != 0.0 && !size.is_nan() { budget - size } else { budget }));
+            o.set("moved", Jv::Bool(done));
+            answer(Jv::Obj(o))
+        }
+        "resealDropFolders" => Value::Bool(num(m, "left")? == 0.0),
+        "resealUpload" => {
+            let (obj, first) = (arg(m, "obj")?, arg(m, "firstPath")?);
+            let blob_type = m.string("blobType").map_err(bad)?;
+            let has = obj.truthy();
+            let area = obj.get("area");
+            let area_out = match area {
+                Some(a) if a.is_str("photos") || a.is_str("videos") || a.is_str("documents") => a.clone(),
+                _ if has => Jv::s("documents"),
+                _ => Jv::s("folders"),
+            };
+            let name = match obj.get("name") {
+                Some(n) if n.truthy() => n.clone(),
+                _ => match first.as_str() {
+                    Some(p) => {
+                        let last: Vec<u16> = p.rsplit(|&c| c == 0x2f).next().unwrap_or(&[]).to_vec();
+                        if last.is_empty() { Jv::s("") } else { Jv::Str(last) }
+                    }
+                    None => Jv::s(""),
+                },
+            };
+            let mime = match obj.get("mime") {
+                Some(t) if t.truthy() => t.clone(),
+                _ if !blob_type.is_empty() => Jv::s(&blob_type),
+                _ => Jv::s("application/octet-stream"),
+            };
+            let mut o = Jv::obj();
+            o.set("area", area_out);
+            o.set("name", name);
+            o.set("mime", mime);
+            o.set("pin", Jv::Bool(has && !area.is_some_and(|a| a.is_str("folders"))));
+            answer(Jv::Obj(o))
+        }
+        "resealChain" => answer(Jv::Arr(RESEAL_CHAIN.iter().map(|s| Jv::s(s)).collect())),
+        "resealSealed" => {
+            let kind = m.string("kind").map_err(bad)?;
+            let ct = arg(m, "ctHash")?;
+            Value::Bool(kind == "ok" && ct.truthy())
+        }
+        "resealMoved" => {
+            let put = arg(m, "put")?;
+            // `!put || put.put < 1`: a count that is not there (NaN) is no refusal.
+            let n = put.get("put").map(to_num).unwrap_or(f64::NAN);
+            Value::Bool(put.truthy() && !(n < 1.0))
+        }
+        _ => return Ok(None),
+    }))
+}
+
 pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
+    if let Some(v) = reseal_query(q, m)? {
+        return Ok(v);
+    }
     if let Some(v) = lists_query(q, m)? {
         return Ok(v);
     }

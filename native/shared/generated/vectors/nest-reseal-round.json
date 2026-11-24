@@ -1,0 +1,530 @@
+{
+  "about": "the Nest reseal round (5200o, card 10 10.64): rounds against the real byte server laid in the old form, and when a round is started again",
+  "kicks": [
+    {
+      "name": "first kick starts a round; a second while it runs does not",
+      "started": [
+        ":7443"
+      ],
+      "waits": [
+        121000
+      ]
+    },
+    {
+      "name": "within two minutes no new round",
+      "started": [],
+      "waits": []
+    },
+    {
+      "name": "after two minutes a new one; nothing moved — no next",
+      "started": [
+        ":7443"
+      ],
+      "waits": []
+    },
+    {
+      "name": "moved but nothing left — no next",
+      "started": [
+        ":7443"
+      ],
+      "waits": []
+    },
+    {
+      "name": "stopped — no next",
+      "started": [
+        ":7443"
+      ],
+      "waits": []
+    },
+    {
+      "name": "a second short of two minutes — still within the gap",
+      "started": [],
+      "waits": []
+    }
+  ],
+  "rounds": [
+    {
+      "listed": [
+        {
+          "area": "photos",
+          "mime": "image/jpeg",
+          "name": "a.jpg",
+          "size": 3000
+        }
+      ],
+      "name": "another device holds the lease",
+      "rounds": [
+        {
+          "left": {
+            "contents": 1,
+            "files": 0,
+            "folders": 0,
+            "hashless": 0,
+            "objects": 1,
+            "rows": 1
+          },
+          "ret": {
+            "failed": 0,
+            "lease": false,
+            "left": 0,
+            "moved": 0
+          }
+        }
+      ]
+    },
+    {
+      "listed": [
+        {
+          "area": "photos",
+          "mime": "image/jpeg",
+          "name": "a.jpg",
+          "size": 3000
+        }
+      ],
+      "name": "mobile data",
+      "rounds": [
+        {
+          "left": {
+            "contents": 1,
+            "files": 0,
+            "folders": 0,
+            "hashless": 0,
+            "objects": 1,
+            "rows": 1
+          },
+          "ret": {
+            "failed": 0,
+            "lease": false,
+            "left": 0,
+            "moved": 0
+          }
+        }
+      ]
+    },
+    {
+      "listed": [
+        {
+          "area": "documents",
+          "mime": "application/octet-stream",
+          "name": "Hafen.jpg",
+          "size": 3000
+        },
+        {
+          "area": "photos",
+          "mime": "image/jpeg",
+          "name": "a.jpg",
+          "size": 3000
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "b.pdf",
+          "size": 3000
+        }
+      ],
+      "name": "one proof refused, then the next round",
+      "rounds": [
+        {
+          "left": {
+            "contents": 1,
+            "files": 0,
+            "folders": 1,
+            "hashless": 0,
+            "objects": 1,
+            "rows": 1
+          },
+          "ret": {
+            "failed": 1,
+            "lease": true,
+            "left": 1,
+            "moved": 2
+          }
+        },
+        {
+          "left": {
+            "contents": 0,
+            "files": 0,
+            "folders": 0,
+            "hashless": 0,
+            "objects": 0,
+            "rows": 0
+          },
+          "ret": {
+            "failed": 0,
+            "lease": true,
+            "left": 0,
+            "moved": 1
+          }
+        }
+      ]
+    },
+    {
+      "listed": [
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "Vertrag.pdf",
+          "size": 3000
+        }
+      ],
+      "name": "kept on its own and as a folder file",
+      "rounds": [
+        {
+          "left": {
+            "contents": 0,
+            "files": 0,
+            "folders": 0,
+            "hashless": 0,
+            "objects": 0,
+            "rows": 0
+          },
+          "ret": {
+            "failed": 0,
+            "lease": true,
+            "left": 0,
+            "moved": 1
+          }
+        }
+      ]
+    },
+    {
+      "listed": [
+        {
+          "area": "documents",
+          "mime": "application/octet-stream",
+          "name": "",
+          "size": 3000
+        }
+      ],
+      "name": "an area of another kind and no name",
+      "rounds": [
+        {
+          "left": {
+            "contents": 0,
+            "files": 0,
+            "folders": 0,
+            "hashless": 0,
+            "objects": 0,
+            "rows": 0
+          },
+          "ret": {
+            "failed": 0,
+            "lease": true,
+            "left": 0,
+            "moved": 1
+          }
+        }
+      ]
+    },
+    {
+      "listed": [
+        {
+          "area": "documents",
+          "mime": "application/octet-stream",
+          "name": "Bild 1.png",
+          "size": 3000
+        }
+      ],
+      "name": "a folder file names itself by its path",
+      "rounds": [
+        {
+          "left": {
+            "contents": 0,
+            "files": 0,
+            "folders": 0,
+            "hashless": 0,
+            "objects": 0,
+            "rows": 0
+          },
+          "ret": {
+            "failed": 0,
+            "lease": true,
+            "left": 0,
+            "moved": 1
+          }
+        }
+      ]
+    },
+    {
+      "listed": [
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d100.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d101.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d102.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d103.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d104.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d105.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d106.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d107.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d108.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d109.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d110.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d111.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d112.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d113.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d114.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d115.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d116.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d117.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d118.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d119.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d120.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d121.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d122.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d123.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d124.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d125.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d126.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d127.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d128.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d129.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d130.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d131.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d132.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d133.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d134.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d135.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d136.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d137.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d138.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d139.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d140.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d141.pdf",
+          "size": 500
+        },
+        {
+          "area": "documents",
+          "mime": "application/pdf",
+          "name": "d142.pdf",
+          "size": 500
+        }
+      ],
+      "name": "a round holds at most 40 contents",
+      "rounds": [
+        {
+          "left": {
+            "contents": 3,
+            "files": 0,
+            "folders": 0,
+            "hashless": 0,
+            "objects": 3,
+            "rows": 3
+          },
+          "ret": {
+            "failed": 0,
+            "lease": true,
+            "left": 3,
+            "moved": 40
+          }
+        }
+      ]
+    }
+  ]
+}

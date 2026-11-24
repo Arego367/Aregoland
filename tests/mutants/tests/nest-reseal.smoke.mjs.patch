@@ -1,11 +1,11 @@
 --- a/src/app/lib/nest/nest-byte-transport.ts
 +++ b/src/app/lib/nest/nest-byte-transport.ts
-@@ -2059,7 +2059,7 @@
-     if (up.kind !== "ok" || !up.ctHash) return { done: false, size: blob.size };
-     await this.noteCtHash(mat, hash, up.ctHash);
-     // 3. nothing goes before the Nest proves it holds exactly the sealed bytes.
--    if (!(await nestProvesHeld(url, mat, hash, up.ctHash))) return { done: false, size: blob.size };
-+    void nestProvesHeld; // mutant 4307i: the plain copy goes without the held proof
-     // 4. its folder entries: into the sealed folder, then out of the plain one.
-     const b = url.replace(/\/+$/, "");
-     for (const e of w.entries) {
+@@ -2194,7 +2194,7 @@
+         }
+         // 3. nothing goes before the Nest proves it holds exactly the sealed bytes.
+         case "prove":
+-          if (!(await nestProvesHeld(url, mat, hash, ctHash))) return failed();
++          void nestProvesHeld; // mutant 4307i: the plain copy goes without the held proof
+           break;
+         // 4. its folder entries: into the sealed folder, then out of the plain one.
+         case "move":

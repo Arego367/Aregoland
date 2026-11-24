@@ -508,11 +508,9 @@ interface WantedMedia {
   onProgress?: (got: number, total: number) => void;
 }
 
-/** 4307i: a reseal round at most this often per Nest, its lease, and its bounds. */
-const RESEAL_GAP_MS = 2 * 60_000;
-const RESEAL_LEASE_MS = 10 * 60_000;
-const RESEAL_ROUND_ITEMS = 40;
-const RESEAL_ROUND_BYTES = 512 * 1024 * 1024;
+// 4307i/5200o: how often a reseal round runs per Nest, its lease and its
+// bounds are the core's (`rule("resealLimits")`).
+interface ResealLimits { gapMs: number; leaseMs: number; items: number; bytes: number; againMs: number }
 
 export class NestByteTransport {
   private mesh: DeviceSyncMesh | null = null;
@@ -2050,14 +2048,17 @@ export class NestByteTransport {
   // proven. Card 10 10.64 „Resealing".
 
   private kickReseal(url: string): void {
-    if (this.resealing.has(url)) return;
-    if (Date.now() - (this.resealAt.get(url) ?? 0) < RESEAL_GAP_MS) return;
+    // 5200o: one round at a time, at most every two minutes (the core's `resealGate`).
+    if (!cardsReady()) { void whenCards().then(() => this.kickReseal(url)); return; }
+    if (!rule<boolean>("resealGate", { resealing: this.resealing.has(url), at: jt(this.resealAt.get(url) ?? null), now: Date.now() })) return;
     this.resealing.add(url);
     void this.resealRound(url)
       .then((r) => {
         // Moving on and more is left: the next round by itself (resumable —
         // each content is done or untouched).
-        if (r.moved > 0 && r.left > 0 && !this.stopped) setTimeout(() => this.kickReseal(url), RESEAL_GAP_MS + 1_000);
+        if (rule<boolean>("resealAgain", { moved: r.moved, left: r.left, stopped: this.stopped })) {
+          setTimeout(() => this.kickReseal(url), ruleJson<ResealLimits>("resealLimits").againMs);
+        }
       })
       .catch(() => undefined)
       .finally(() => { this.resealing.delete(url); this.resealAt.set(url, Date.now()); });
@@ -2069,8 +2070,10 @@ export class NestByteTransport {
     if (shouldDeferAutoUpload()) return out; // 939: waits for Wi-Fi like every automatic upload
     const mat = await this.restMatFor(url);
     if (!mat) return out;
+    if (!cardsReady()) await whenCards(); // 5200o: the round's rules are the core's
+    const L = ruleJson<ResealLimits>("resealLimits");
     const b = url.replace(/\/+$/, "");
-    const device = (this.ownDeviceId ?? "device").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 80) || "device";
+    const device = rule<string>("resealDevice", { id: jt(this.ownDeviceId) });
     const lease = async (ttlMs: number): Promise<boolean> => {
       try {
         const body = await sealPiece(mat.key, new TextEncoder().encode(JSON.stringify({ device, ttlMs })));
@@ -2083,7 +2086,7 @@ export class NestByteTransport {
         return false;
       }
     };
-    if (!(await lease(RESEAL_LEASE_MS))) return out;
+    if (!(await lease(L.leaseMs))) return out;
     out.lease = true;
     try {
       const plainJson = async (path: string): Promise<Record<string, unknown> | null> => {
@@ -2101,40 +2104,37 @@ export class NestByteTransport {
       const fl = await plainJson("/nest/folders");
       if (!objs || !fl) return out;
       interface Want { obj: { area: string; name: string; mime: string } | null; entries: { folder: string; name: string | null; device: string | null; path: string; size: number; mtime: number }[] }
-      const want = new Map<string, Want>();
-      const of = (h: string) => { let w = want.get(h); if (!w) { w = { obj: null, entries: [] }; want.set(h, w); } return w; };
-      for (const o of (Array.isArray(objs.objects) ? objs.objects : []) as Record<string, unknown>[]) {
-        if (o?.legacy !== 1 || typeof o.hash !== "string" || !/^[0-9a-f]{64}$/.test(o.hash)) continue;
-        const w = of(o.hash);
-        // A content kept on its own wins over its folder-file row.
-        if (!w.obj || w.obj.area === "folders") w.obj = { area: String(o.area ?? "documents"), name: String(o.name ?? ""), mime: String(o.mime ?? "") };
-      }
-      const plainFolders = ((Array.isArray(fl.folders) ? fl.folders : []) as Record<string, unknown>[]).filter((f) => f?.legacy === 1 && typeof f.id === "string");
+      // 5200o: which plain folders and contents there are — a content kept on
+      // its own wins over its folder-file row — is the core's (`plainFolders`, `resealWant`).
+      const plainFolders = ruleJson<Array<Record<string, unknown>>>("plainFolders", { folders: jt(Array.isArray(fl.folders) ? fl.folders : []) });
+      const bodies: Array<{ f: Record<string, unknown>; entries: unknown[] }> = [];
       for (const f of plainFolders) {
         const body = await plainJson(`/nest/folder/${encodeURIComponent(f.id as string)}`);
         if (!body) return out;
-        for (const e of (Array.isArray(body.entries) ? body.entries : []) as Record<string, unknown>[]) {
-          if (typeof e?.path !== "string" || typeof e.hash !== "string" || !/^[0-9a-f]{64}$/.test(e.hash)) continue;
-          of(e.hash).entries.push({
-            folder: f.id as string, name: typeof f.name === "string" ? f.name : null, device: typeof f.device === "string" ? f.device : null,
-            path: e.path, size: Number(e.size) || 0, mtime: Number(e.mtime) || 0,
-          });
-        }
+        bodies.push({ f, entries: Array.isArray(body.entries) ? body.entries : [] });
       }
-      let budget = RESEAL_ROUND_BYTES;
+      const want = new Map(ruleJson<Array<{ hash: string } & Want>>("resealWant", {
+        objects: jt(Array.isArray(objs.objects) ? objs.objects : []), folders: jt(bodies),
+      }).map((w) => [w.hash, { obj: w.obj, entries: w.entries } as Want]));
+      let budget = L.bytes;
       let count = 0;
       for (const [hash, w] of want) {
-        if (this.stopped || count >= RESEAL_ROUND_ITEMS || budget <= 0) { out.left++; continue; }
-        if (shouldDeferAutoUpload()) { out.left++; continue; }
+        // 5200o: 40 contents and 512 MiB a round, mobile data waits, the lease runs on with the work (the core's).
+        const next = ruleJson<{ do: "left" | "go"; lease: boolean }>("resealNext", {
+          stopped: this.stopped, count, budget,
+          defer: !(this.stopped || count >= L.items || budget <= 0) && shouldDeferAutoUpload(),
+        });
+        if (next.do === "left") { out.left++; continue; }
         // The lease runs on with the work; refused = another device took over.
-        if (count > 0 && !(await lease(RESEAL_LEASE_MS))) { out.left++; continue; }
+        if (next.lease && !(await lease(L.leaseMs))) { out.left++; continue; }
         count++;
         const ok = await this.resealOne(url, mat, hash, w);
-        if (ok.size) budget -= ok.size;
-        if (ok.done) out.moved++; else { out.failed++; out.left++; }
+        const after = ruleJson<{ budget: number; moved: boolean }>("resealAfter", { done: ok.done, size: ok.size, budget });
+        budget = after.budget;
+        if (after.moved) out.moved++; else { out.failed++; out.left++; }
       }
       // Plain folders whose entries all moved: the empty list goes too.
-      if (out.left === 0) {
+      if (rule<boolean>("resealDropFolders", { left: out.left })) {
         for (const f of plainFolders) {
           try {
             await nestFetch(`${b}/nest/folder/${encodeURIComponent(f.id as string)}`, {
@@ -2155,46 +2155,72 @@ export class NestByteTransport {
     url: string, mat: RestMaterial, hash: string,
     w: { obj: { area: string; name: string; mime: string } | null; entries: { folder: string; name: string | null; device: string | null; path: string; size: number; mtime: number }[] },
   ): Promise<{ done: boolean; size: number }> {
-    // 1. the old read (downloadFromNest: the sealed address first — a copy
-    //    already sealed there counts too —, then the plain route; the plain
-    //    hash is checked either way).
-    const blob = await downloadFromNest(url, mat, hash, { mime: w.obj?.mime || undefined, timeoutMs: RETRIEVE_FETCH_TIMEOUT_MS });
-    if (!blob) return { done: false, size: 0 };
-    // 2. sealed up — kept on its own (pinned) when a plain row of its own had it.
-    const area = (w.obj?.area === "photos" || w.obj?.area === "videos" || w.obj?.area === "documents") ? w.obj.area : (w.obj ? "documents" : "folders");
-    const name = w.obj?.name || w.entries[0]?.path.split("/").pop() || "";
-    const pass = enterTransferGate("nest", "send");
-    let up: NestUploadOutcome;
-    try {
-      up = await uploadToNest(url, mat, { hash, area, name, mime: w.obj?.mime || blob.type || "application/octet-stream", blob, pin: !!w.obj && w.obj.area !== "folders" }, {
-        mayContinue: () => !this.stopped && !shouldDeferAutoUpload(),
-        beforePiece: (n) => pass.bytes(n),
-      });
-    } finally {
-      pass.done();
-    }
-    if (up.kind !== "ok" || !up.ctHash) return { done: false, size: blob.size };
-    await this.noteCtHash(mat, hash, up.ctHash);
-    // 3. nothing goes before the Nest proves it holds exactly the sealed bytes.
-    if (!(await nestProvesHeld(url, mat, hash, up.ctHash))) return { done: false, size: blob.size };
-    // 4. its folder entries: into the sealed folder, then out of the plain one.
+    // 5200o: the order read → seal → prove → move → delete is the core's
+    // (`resealChain`): every link must hold, or the plain copy stays as it is —
+    // nothing goes before its sealed copy is proven.
+    let blob: Blob | null = null;
+    let ctHash = "";
     const b = url.replace(/\/+$/, "");
-    for (const e of w.entries) {
-      const put = await this.folderChange(url, e.folder, {
-        name: e.name ?? undefined, device: e.device ?? undefined,
-        put: [{ path: e.path, hash, size: e.size, mtime: e.mtime }],
-      });
-      if (!put || put.put < 1) return { done: false, size: blob.size };
-      const gone = await this.folderPut(url, mat, e.folder, { remove: [e.path] });
-      if (!gone) return { done: false, size: blob.size };
+    const failed = () => ({ done: false, size: blob ? blob.size : 0 });
+    for (const link of ruleJson<string[]>("resealChain")) {
+      switch (link) {
+        // 1. the old read (downloadFromNest: the sealed address first — a copy
+        //    already sealed there counts too —, then the plain route; the plain
+        //    hash is checked either way).
+        case "read":
+          blob = await downloadFromNest(url, mat, hash, { mime: w.obj?.mime || undefined, timeoutMs: RETRIEVE_FETCH_TIMEOUT_MS });
+          if (!blob) return failed();
+          break;
+        // 2. sealed up — kept on its own (pinned) when a plain row of its own had it;
+        //    its area, name, type and pin are the core's (`resealUpload`).
+        case "seal": {
+          const u = ruleJson<{ area: ByteArea | "folders"; name: string; mime: string; pin: boolean }>("resealUpload", {
+            obj: jt(w.obj), firstPath: jt(w.entries[0]?.path ?? null), blobType: blob!.type,
+          });
+          const pass = enterTransferGate("nest", "send");
+          let up: NestUploadOutcome;
+          try {
+            up = await uploadToNest(url, mat, { hash, area: u.area as never, name: u.name, mime: u.mime, blob: blob!, pin: u.pin }, {
+              mayContinue: () => !this.stopped && !shouldDeferAutoUpload(),
+              beforePiece: (n) => pass.bytes(n),
+            });
+          } finally {
+            pass.done();
+          }
+          if (!rule<boolean>("resealSealed", { kind: up.kind, ctHash: jt(up.kind === "ok" ? up.ctHash : null) }) || up.kind !== "ok" || !up.ctHash) return failed();
+          ctHash = up.ctHash;
+          await this.noteCtHash(mat, hash, ctHash);
+          break;
+        }
+        // 3. nothing goes before the Nest proves it holds exactly the sealed bytes.
+        case "prove":
+          if (!(await nestProvesHeld(url, mat, hash, ctHash))) return failed();
+          break;
+        // 4. its folder entries: into the sealed folder, then out of the plain one.
+        case "move":
+          for (const e of w.entries) {
+            const put = await this.folderChange(url, e.folder, {
+              name: e.name ?? undefined, device: e.device ?? undefined,
+              put: [{ path: e.path, hash, size: e.size, mtime: e.mtime }],
+            });
+            if (!rule<boolean>("resealMoved", { put: jt(put) })) return failed();
+            const gone = await this.folderPut(url, mat, e.folder, { remove: [e.path] });
+            if (!gone) return failed();
+          }
+          break;
+        // 5. the plain object deleted (the Nest overwrites its bytes first).
+        case "delete":
+          try {
+            const res = await nestFetch(`${b}/nest/legacy/${hash}`, { method: "DELETE", signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS) }, mat.authToken);
+            return { done: res.ok, size: blob!.size };
+          } catch {
+            return failed();
+          }
+        default:
+          return failed(); // a link this file does not know: nothing goes
+      }
     }
-    // 5. the plain object deleted (the Nest overwrites its bytes first).
-    try {
-      const res = await nestFetch(`${b}/nest/legacy/${hash}`, { method: "DELETE", signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS) }, mat.authToken);
-      return { done: res.ok, size: blob.size };
-    } catch {
-      return { done: false, size: blob.size };
-    }
+    return failed();
   }
 
   // ── 4307h: sealed metas ─────────────────────────────────────────────────────
