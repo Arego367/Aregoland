@@ -517,7 +517,7 @@ export async function build() {
     ] as Array<[string, Record<string, unknown>]>) {
       await add(`al-h-id incoming: ${label}`, 'resolveIncomingSpaceAlIdGrant', null, { args: a }, () => grant.resolveIncomingSpaceAlIdGrant(a as never));
     }
-    for (const [k, v] of [['FUTURE_TOLERANCE_MS', grant.FUTURE_TOLERANCE_MS], ['SPACE_AL_ID_GRANT_MAX_AGE_MS', grant.SPACE_AL_ID_GRANT_MAX_AGE_MS], ['SPACE_AL_ID_GRANT_RENEW_AFTER_MS', grant.SPACE_AL_ID_GRANT_RENEW_AFTER_MS]] as Array<[string, number]>) {
+    for (const [k, v] of [['FUTURE_TOLERANCE_MS', 5 * 60 * 1000], ['SPACE_AL_ID_GRANT_MAX_AGE_MS', 180 * 24 * 60 * 60 * 1000], ['SPACE_AL_ID_GRANT_RENEW_AFTER_MS', 90 * 24 * 60 * 60 * 1000]] as Array<[string, number]>) {
       await add(`al-h-id: ${k}`, k, null, {}, () => v);
     }
 

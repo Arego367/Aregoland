@@ -47,8 +47,9 @@ const {
   saveSpaceImageRefs,
   sanitizeSpaceImageRef,
   sanitizeEmojiBundleRef,
-  MAX_ENCRYPTED_IMAGE_BYTES,
 } = await import("../src/app/lib/space-image-refs.ts");
+// The icon cap is the core's (`MAX_ENCRYPTED_IMAGE_BYTES`, house_images.rs; 5202h).
+const MAX_ENCRYPTED_IMAGE_BYTES = 1_048_576;
 
 let failed = 0;
 function ok(cond, msg) {

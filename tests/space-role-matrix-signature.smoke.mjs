@@ -57,9 +57,11 @@ const {
 const {
   canonicalRoleMatrix, createRoleMatrixGrant, verifyRoleMatrixGrant,
   resolveRoleMatrixSigner, signSpaceRoleMatrix, roleMatrixIsCurrent,
-  resolveIncomingRoleMatrix, MAX_ROLE_MATRIX_ENTRIES,
+  resolveIncomingRoleMatrix,
   roleMatrixAdminFlags, roleMatrixAdminAllows, founderOnlyRoleNames,
 } = await import("../src/app/lib/space-role-matrix-signature.ts");
+// The matrix cap is the core's (`MAX_ROLE_MATRIX_ENTRIES`, roles.rs; 5202h).
+const MAX_ROLE_MATRIX_ENTRIES = 200;
 const { loadSpaces, memberCanModerateBlocks, computeModerateAcl, MODERATE_ACL_CHANNEL, memberCanModerateCalls } = await import("../src/app/lib/spaces-domain.ts");
 const { mayModerateWishes } = await import("../src/app/lib/space-wishes.ts");
 

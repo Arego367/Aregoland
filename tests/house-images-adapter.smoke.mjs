@@ -70,9 +70,9 @@ ok(JSON.stringify(refs.loadSpaceImageRefs(S)) === "{}", "1 cleared");
 
 // 2
 const good = { storageKey: `space-images/${S}/${uuid("a")}`, provider: "custom-s3", keyB64: "k".repeat(44), ivB64: "i".repeat(16), size: 300, mime: "image/png" };
-ok(refs.sanitizeSpaceImageRef(good, refs.MAX_ENCRYPTED_IMAGE_BYTES, S)?.storageKey === good.storageKey, "2 a good ref is taken");
-ok(refs.sanitizeSpaceImageRef({ ...good, storageKey: `space-images/other/${uuid("a")}` }, refs.MAX_ENCRYPTED_IMAGE_BYTES, S) === undefined, "2 another house's key is refused");
-ok(refs.sanitizeSpaceImageRef({ ...good, size: refs.MAX_ENCRYPTED_IMAGE_BYTES + 1 }, refs.MAX_ENCRYPTED_IMAGE_BYTES, S) === undefined, "2 an oversized ref is refused");
+ok(refs.sanitizeSpaceImageRef(good, 1_048_576, S)?.storageKey === good.storageKey, "2 a good ref is taken");
+ok(refs.sanitizeSpaceImageRef({ ...good, storageKey: `space-images/other/${uuid("a")}` }, 1_048_576, S) === undefined, "2 another house's key is refused");
+ok(refs.sanitizeSpaceImageRef({ ...good, size: 1_048_576 + 1 }, 1_048_576, S) === undefined, "2 an oversized ref is refused");
 ok(av.acceptGroupAvatar("https://tracker.example/p.png") === undefined && av.acceptGroupAvatar("") === "" && av.acceptGroupName("  Familie ") === "Familie", "2 a URL is no group image; the name is trimmed");
 
 // 3

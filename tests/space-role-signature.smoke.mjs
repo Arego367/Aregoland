@@ -48,8 +48,10 @@ const {
   // 863f: Rollen-Vollmacht (Weg b)
   createRoleDelegation, verifyRoleDelegation, delegationAllowsAt,
   mergeRoleDelegations, planDelegationChanges,
-  CAP_ASSIGN_ROLES, DELEGATION_TTL_DAYS, entitledRoleManagers,
+  CAP_ASSIGN_ROLES, entitledRoleManagers,
 } = await import("../src/app/lib/space-role-signature.ts");
+// A delegation's run is the core's (roles.rs; 5202h dropped the web copy).
+const DELEGATION_TTL_DAYS = 30;
 
 let failed = 0;
 function ok(cond, msg) { if (cond) { console.log(`✓ ${msg}`); } else { failed++; console.error(`✗ ${msg}`); } }

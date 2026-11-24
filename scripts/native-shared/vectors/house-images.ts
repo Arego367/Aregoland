@@ -149,7 +149,7 @@ export async function build() {
       ['extra members dropped', { ...good('a'), evil: true, count: 3 }],
     ];
     for (const [label, raw] of raws) {
-      await call(`icon ref: ${label}`, 'refs.sanitizeSpaceImageRef', { raw, maxBytes: refs.MAX_ENCRYPTED_IMAGE_BYTES, spaceId: S }, () => refs.sanitizeSpaceImageRef(raw, refs.MAX_ENCRYPTED_IMAGE_BYTES, S));
+      await call(`icon ref: ${label}`, 'refs.sanitizeSpaceImageRef', { raw, maxBytes: 1_048_576, spaceId: S }, () => refs.sanitizeSpaceImageRef(raw, 1_048_576, S));
     }
     for (const [label, raw] of [
       ['a bundle', { ...good('b'), size: 16 * 1_048_576, count: 5 }], ['a bundle over the cap', { ...good('b'), size: 16 * 1_048_576 + 1, count: 5 }],
@@ -220,7 +220,7 @@ export async function build() {
     for (const n of names) {
       await call(`name ${typeof n === 'string' ? JSON.stringify(n.slice(0, 20)) + `(${n.length})` : JSON.stringify(n) ?? 'undefined'}`, 'avatar.acceptGroupName', { raw: n }, () => av.acceptGroupName(n));
     }
-    for (const [n, v] of [['MAX_ENCRYPTED_IMAGE_BYTES', refs.MAX_ENCRYPTED_IMAGE_BYTES], ['MAX_ENCRYPTED_BUNDLE_BYTES', refs.MAX_ENCRYPTED_BUNDLE_BYTES], ['GROUP_AVATAR_MAX_EDGE', av.GROUP_AVATAR_MAX_EDGE], ['GROUP_AVATAR_MAX_CHARS', av.GROUP_AVATAR_MAX_CHARS], ['GROUP_NAME_MAX', av.GROUP_NAME_MAX], ['SPACE_IMAGE_STORAGE_PREFIX', tr.SPACE_IMAGE_STORAGE_PREFIX]] as Array<[string, unknown]>) {
+    for (const [n, v] of [['MAX_ENCRYPTED_IMAGE_BYTES', 1_048_576], ['MAX_ENCRYPTED_BUNDLE_BYTES', 16 * 1_048_576], ['GROUP_AVATAR_MAX_EDGE', av.GROUP_AVATAR_MAX_EDGE], ['GROUP_AVATAR_MAX_CHARS', av.GROUP_AVATAR_MAX_CHARS], ['GROUP_NAME_MAX', av.GROUP_NAME_MAX], ['SPACE_IMAGE_STORAGE_PREFIX', tr.SPACE_IMAGE_STORAGE_PREFIX]] as Array<[string, unknown]>) {
       await call(`constant ${n}`, 'constant', { name: n }, () => v);
     }
 

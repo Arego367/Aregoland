@@ -45,11 +45,8 @@ export function setHouseMemberWatch(owner: string, source: HouseMemberSource | n
   }
 }
 
-/** At most this many members ride along — the server takes 200 ids, and a big
- *  house must not push the contacts off the list for good. A member left out
- *  is asked for once others' keys are learned (they drop out of the list).
- *  The core holds the same limit (`HOUSE_MEMBER_WATCH_MAX` in `rights.rs`). */
-export const HOUSE_MEMBER_WATCH_MAX = 50;
+// At most 50 members ride along (`HOUSE_MEMBER_WATCH_MAX`, the core's
+// `rights.rs`); 5202h dropped the unused copy here.
 
 /**
  * All named members with their house; the first naming of a member wins.

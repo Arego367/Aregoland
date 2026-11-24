@@ -52,16 +52,6 @@ import { houseRoles, houseRolesAsync, houseText as T } from "@/app/lib/core/hous
 // retired-key book are asked of the web (`roleRules`); card 2's chain is the core's.
 
 /**
- * Toleranz gegen Uhren-Versatz für Stempel aus der ZUKUNFT — wörtlich wie beim
- * Kennungs-Nachweis (1107), der Rechte-Matrix (925) und den Raum-Rechten (898).
- * Ein signiertes `issued_at` lässt sich nicht kappen (das bräche die Signatur),
- * darum wird ein zu weit vorausdatierter Nachweis VERWORFEN: sonst könnte ein
- * Gründer mit verstellter Uhr jede spätere echte Beglaubigung per LWW dauerhaft
- * überstimmen.
- */
-export const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
-
-/**
  * Vom GRÜNDER unterschriebene Aussage „Haus S trägt die Stufen-Menge {…}".
  * Selbst-tragend: jeder Empfänger prüft sie eigenständig gegen den ihm lokal
  * bekannten `founderId`.

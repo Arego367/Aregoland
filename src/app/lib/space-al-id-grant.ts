@@ -56,34 +56,9 @@ import { houseRoles, houseRolesAsync, houseText as T } from "@/app/lib/core/hous
 // — card 2's chain and retired-key checks, this device's signer, the founder's
 // sibling persona, the certificate and the signature.
 
-/**
- * Toleranz gegen Uhren-Versatz für Stempel aus der ZUKUNFT — wie bei der
- * Rechte-Matrix (925) und den Raum-Rechten (898). Ein signiertes `issued_at`
- * lässt sich nicht kappen (das bräche die Signatur), darum wird ein zu weit
- * vorausdatierter Nachweis VERWORFEN: sonst könnte ein Gründer mit verstellter
- * Uhr (oder ein Angreifer, der einen echten alten Nachweis eines abgelösten
- * Gründers weiterreicht) jede spätere echte Beglaubigung per LWW dauerhaft
- * überstimmen. Ein verstellt-schnelles Gerät heilt sich selbst — derselbe
- * Nachweis kommt beim nächsten Sync erneut, dann liegt er nicht mehr vorn.
- */
-export const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
-
-/**
- * 2943 (E LOW 13): A grant was replayable forever — anybody holding an old,
- * genuinely signed grant (e.g. for an AL-H-ID that was force-swapped since)
- * could hand it to a device that never saw the newer one. An INCOMING grant
- * older than {@link SPACE_AL_ID_GRANT_MAX_AGE_MS} is therefore refused.
- * The founder re-signs once his own grant is older than
- * {@link SPACE_AL_ID_GRANT_RENEW_AFTER_MS} ({@link spaceAlIdGrantIsCurrent} says
- * "not current"), so an active house always carries a fresh one.
- *
- * Deliberately NOT applied to the grant a member already stored: that one was
- * checked when it arrived, and expiring it would make the house id vanish for
- * every member whose founder was simply not online for a while (fail-closed
- * would turn into "house loses its name"). The window closes for new arrivals.
- */
-export const SPACE_AL_ID_GRANT_MAX_AGE_MS = 180 * 24 * 60 * 60 * 1000;
-export const SPACE_AL_ID_GRANT_RENEW_AFTER_MS = 90 * 24 * 60 * 60 * 1000;
+// A grant's limits — a stamp at most five minutes ahead, an incoming grant
+// at most 180 days old, the founder re-signing after 90 days (2943) — are the
+// core's (`member_records.rs`); 5202h dropped the unused copies here.
 
 /**
  * Taugt der Wert als AL-ID? Getrimmt geprüft, getrimmt zurückgegeben.
@@ -165,7 +140,7 @@ export async function createSpaceAlIdGrant(args: {
  *
  * Eine Kennung ist unveränderlich, ein Tausch ist ein NEUERER Nachweis (LWW
  * über `issued_at`). 2943: ein EINGEHENDER Nachweis hat dennoch ein Höchstalter
- * ({@link SPACE_AL_ID_GRANT_MAX_AGE_MS}) — gegen das Weiterreichen alter Nachweise.
+ * (`SPACE_AL_ID_GRANT_MAX_AGE_MS` of the core, `member_records.rs`: 180 days) — gegen das Weiterreichen alter Nachweise.
  */
 export async function verifySpaceAlIdGrant(
   grant: SpaceAlIdGrant | null | undefined,

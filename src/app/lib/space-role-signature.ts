@@ -111,8 +111,6 @@ export const roleRules: HouseSyncRules = {
   sign: (canonical: string, deviceId: string) => signWithAccountKey(canonical, deviceId),
 };
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 // ── RoleDelegation (Rollen-Vollmacht) ────────────────────────────────────────
 
 /**
@@ -138,25 +136,6 @@ export const CAP_ASSIGN_ROLES = "assign-roles";
  * mit dem verkleinerten Satz statt eines Voll-Widerrufs.
  */
 export const CAP_ASSIGN_ROOM_RIGHTS = "assign-room-rights";
-
-/**
- * Standard-Laufzeit einer Vollmacht in Tagen. Wie beim Haus-Wolke-Nachweis
- * (`DEFAULT_TTL_DAYS`): lang genug, dass nicht ständig erneuert wird, kurz genug,
- * dass eine vergessene/verlorene Vollmacht von selbst stirbt (zweite Sicherung
- * neben dem aktiven Widerruf).
- */
-export const DELEGATION_TTL_DAYS = 30;
-
-/**
- * Ab wann vor Ablauf erneuert wird. Großzügig, damit ein Gerät, das eine Weile
- * nicht online war, die Erneuerung noch mitbekommt, bevor die Vollmacht reißt.
- */
-export const DELEGATION_RENEW_BEFORE_MS = 7 * DAY_MS;
-
-/** Obergrenze der Vollmacht-Liste am Haus — Schutz vor Flutung durch manipulierte
- *  Payloads (die Liste ist pro Bevollmächtigtem ohnehin auf den neuesten Eintrag
- *  reduziert, das hier deckelt die Zahl verschiedener IDs). */
-export const MAX_ROLE_DELEGATIONS = 200;
 
 /**
  * Vom GRÜNDER signierte Rollen-Vollmacht: „Gerät D darf in Haus S Rollen vergeben,
@@ -271,7 +250,7 @@ export function delegationCapsAt(
  * (ungültige fliegen raus — ein manipuliertes Gerät kann die Liste also nicht mit
  * Fantasie-Vollmachten füllen) und behält pro Bevollmächtigtem die NEUESTE
  * (`issued_at`-LWW; ein Widerruf gewinnt so über die ältere Vollmacht). Gedeckelt
- * auf {@link MAX_ROLE_DELEGATIONS} (neueste zuerst).
+ * auf 200 (`MAX_ROLE_DELEGATIONS` des Kerns, `roles.rs`; neueste zuerst).
  */
 export async function mergeRoleDelegations(
   spaceId: string,
@@ -322,13 +301,13 @@ export function entitledRoleManagers(args: {
  * sie zu widerrufen ist:
  *
  *  - `issue`: hat ein Recht, aber aktuell nicht (genau) die passende Vollmacht —
- *    ODER die laufende endet binnen {@link DELEGATION_RENEW_BEFORE_MS}
+ *    ODER die laufende endet binnen sieben Tagen (`DELEGATION_RENEW_BEFORE_MS`, `roles.rs`)
  *    (Erneuerung, damit das Recht nicht durch bloßen Ablauf stirbt). Welche
  *    Befugnisse die neue Vollmacht tragen soll, steht in `capabilities[id]`.
  *  - `revoke`: hat aktuell eine wirksame Vollmacht, aber KEIN Recht mehr —
  *    der Gründer stellt dann eine neuere Vollmacht mit leeren Capabilities aus.
  *    Aktiver Widerruf zusätzlich zum Ablauf, damit ein Entzug sofort wirkt statt
- *    erst nach bis zu {@link DELEGATION_TTL_DAYS} Tagen.
+ *    erst nach bis zu 30 Tagen (die Laufzeit des Kerns, `roles.rs`).
  *
  * 898: Zwei Rechte-Kreise gehen ein — „darf Rollen vergeben" (`entitledDeviceIds`)
  * und „darf Raum-Wolke-Rechte vergeben" (`roomRightsDeviceIds`). Da pro
@@ -613,18 +592,10 @@ export function transferIsNewer(
 // ── Hand-over chain (2957) ───────────────────────────────────────────────────
 
 /**
- * 2957: Upper bound of the hand-over chain kept on a house and read from a
- * sync. Every link costs one approval check and one account-key chain check on
- * the receiver, so an incoming chain is capped BEFORE any crypto runs (the
- * newest links are kept — they are the ones a device that fell behind needs).
- */
-export const MAX_FOUNDER_TRANSFER_CHAIN = 32;
-
-/**
  * 2957: Adds hand-overs to a house's chain (`Space.founderTransferChain`):
  * only well-formed ones of THIS house, each once (same signed statement + same
  * signature), ordered by `transferred_at` (oldest first), capped to the newest
- * {@link MAX_FOUNDER_TRANSFER_CHAIN}. Pure — it does not verify; callers only
+ * the core's `MAX_FOUNDER_TRANSFER_CHAIN` (32, `roles.rs`). Pure — it does not verify; callers only
  * append hand-overs they verified (or created) themselves.
  */
 export function appendFounderTransferChain(

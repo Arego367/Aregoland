@@ -57,47 +57,6 @@ import { houseRoles, houseRolesAsync, houseText as T } from "@/app/lib/core/hous
 // 6.141 part 3c), asked with the same questions as `space-role-signature.ts`.
 
 /**
- * Obergrenze der Rollen-Zahl einer annehmbaren Matrix. Der kanonische Aufbau
- * läuft auf dem Haupt-Thread und VOR der Signatur-Prüfung (er ist ja deren
- * Eingabe) — ohne Deckel könnte ein Payload mit Hunderttausenden Fantasie-Rollen
- * die App einfrieren, noch bevor die Unterschrift ihn verwirft. 200 liegt weit
- * über jedem echten Haus (die Oberfläche listet jede Rolle einzeln auf).
- */
-export const MAX_ROLE_MATRIX_ENTRIES = 200;
-
-/**
- * Die Rechte-Häkchen einer Rolle in FESTER Reihenfolge — der kanonische Aufbau
- * darf nicht von der Feld-Reihenfolge eines JSON-Objekts abhängen.
- *
- * WICHTIG: Diese Liste ist der Spiegel von `CustomRole["permissions"]`
- * (spaces-domain.ts) und der Normalisierung in `loadSpaces`. Kommt ein neues
- * Recht dazu, gehört es in DERSELBEN Änderung hier hinein — sonst wäre es nicht
- * von der Unterschrift gedeckt. Während eines gemischten Rollouts (ein Gerät
- * kennt das neue Recht, das andere nicht) fällt die Prüfung fail-closed aus: der
- * Empfänger verwirft die Änderung und behält seine Matrix, statt ein
- * ungedecktes Recht zu übernehmen.
- */
-export const ROLE_MATRIX_PERMISSION_FLAGS = [
-  "inviteMembers",
-  "removeMembers",
-  "manageChats",
-  "postNews",
-  "createEvents",
-  "reactNews",
-  "viewSettings",
-  "manageSchedule",
-  "reportAbsence",
-  "viewAbsenceDetails",
-  "manageBookingSlots",
-  "moderateCalls",
-  "manageRoles",
-  // 2912am: set/lift a soft block and the house ban. Off by default.
-  "moderateBlocks",
-  // 2702: moderate the house's Wünsche. Off by default.
-  "moderateWishes",
-] as const;
-
-/**
  * 2912am: rights of the built-in ADMIN role that the founder switches on
  * explicitly. Admins pass every custom-role check automatically
  * (`memberGrantsPerm`); for these rights they do not — the founder decides for
@@ -136,17 +95,6 @@ export function roleMatrixAdminAllows(
 }
 
 /**
- * 3005: rights only the FOUNDER hands out — on a custom role (the switch is
- * founder-only in the role editor, `SpacesScreen`) and every admin switch
- * ({@link ROLE_MATRIX_ADMIN_FLAGS}). A delegate signs the whole matrix when he
- * edits a role, so his matrix may CARRY these rights forward exactly as the
- * founder set them — but never ADD one ({@link roleMatrixAddsFounderOnly}).
- * Without this a delegate with the role power could hand himself (or anyone)
- * `moderateBlocks` and land on the founder-published `__moderate__` list.
- */
-export const ROLE_MATRIX_FOUNDER_ONLY_FLAGS = ["moderateBlocks", "moderateWishes"] as const;
-
-/**
  * 3005: does `incoming` carry a founder-only right that `base` (the matrix the
  * founder's rights are known from) does not? `base` absent = none known.
  */
@@ -159,7 +107,7 @@ export function roleMatrixAddsFounderOnly(
 
 /**
  * 3005d: the roles that carry a founder-only right in this house — every custom
- * role with one of {@link ROLE_MATRIX_FOUNDER_ONLY_FLAGS} (a role named like a
+ * role with one of the core's `ROLE_MATRIX_FOUNDER_ONLY_FLAGS` (`roles.rs`) (a role named like a
  * built-in one never counts, 863f) and `admin` when the CURRENT founder switched
  * an admin right on ({@link roleMatrixAdminAllows}). Putting a member INTO one of
  * them is founder-only: a delegate-signed role grant that carries one is refused
@@ -175,7 +123,7 @@ export function founderOnlyRoleNames(
 /**
  * Kanonische Form der Matrix — die EINE Zeichenkette, über die unterschrieben
  * wird. Muss auf jedem Gerät bitgleich herauskommen, darum:
- *  - feste Häkchen-Reihenfolge ({@link ROLE_MATRIX_PERMISSION_FLAGS}), Werte als
+ *  - feste Häkchen-Reihenfolge (`ROLE_MATRIX_PERMISSION_FLAGS` des Kerns, `roles.rs`), Werte als
  *    0/1 (nur `=== true` zählt),
  *  - die sichtbaren Einstellungs-Sektionen entdoppelt und sortiert,
  *  - die Rollen nach `id`+`name` sortiert (mit einfachem `<`/`>`, NIE
@@ -190,7 +138,7 @@ export function founderOnlyRoleNames(
  * muss dieselben Bytes erzeugen wie beim Unterschreiben.)
  *
  * Liefert `null`, wenn die Eingabe nicht als Matrix taugt (kein Array oder über
- * {@link MAX_ROLE_MATRIX_ENTRIES}) — der Aufrufer behandelt das wie „kein
+ * 200 Rollen, `MAX_ROLE_MATRIX_ENTRIES` des Kerns) — der Aufrufer behandelt das wie „kein
  * gültiger Nachweis".
  */
 export function canonicalRoleMatrix(
@@ -305,8 +253,8 @@ export async function verifyRoleMatrixGrant(
     now?: number;
     grandfathered?: boolean;
     /**
-     * 3005: the matrix whose founder-only rights ({@link
-     * ROLE_MATRIX_FOUNDER_ONLY_FLAGS}) are already known as the founder's — a
+     * 3005: the matrix whose founder-only rights (the core's
+     * `ROLE_MATRIX_FOUNDER_ONLY_FLAGS`, `roles.rs`) are already known as the founder's — a
      * DELEGATE-signed grant may carry those, but no more. Absent = none: a
      * delegate's matrix with any founder-only right fails. The founder's own
      * grant (no `issuer_id`) is never limited by it.

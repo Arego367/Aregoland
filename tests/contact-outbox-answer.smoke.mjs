@@ -594,8 +594,8 @@ reset();
   houseWatch.setHouseMemberWatch("space-cloud:viele", () => Object.fromEntries(
     Array.from({ length: 300 }, (_, n) => [`w15-${n}`, "space-viele"])));
   const gross = presenceWatchList().watchIds.filter((id) => id.startsWith("w15-")).length;
-  ok(gross <= houseWatch.HOUSE_MEMBER_WATCH_MAX && presenceWatchList().watchIds.includes(kontakt.deviceId),
-    `W15 ein großes Haus nimmt höchstens ${houseWatch.HOUSE_MEMBER_WATCH_MAX} Plätze (${gross}), der Kontakt bleibt`);
+  ok(gross <= 50 && presenceWatchList().watchIds.includes(kontakt.deviceId),
+    `W15 ein großes Haus nimmt höchstens ${50} Plätze (${gross}), der Kontakt bleibt`);
   houseWatch.setHouseMemberWatch("space-cloud:viele", null);
   houseWatch.setHouseMemberWatch("space-cloud:space-2802", null);
   const nachher = presenceWatchList();

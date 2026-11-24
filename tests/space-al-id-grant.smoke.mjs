@@ -68,9 +68,10 @@ const { spaceDeathCanonical } = await import("../src/app/lib/space-death.ts");
 const {
   spaceAlIdCanonical, createSpaceAlIdGrant, verifySpaceAlIdGrant,
   spaceAlIdGrantIsCurrent, spaceAlIdForDisplay, resolveIncomingSpaceAlIdGrant,
-  normalizeSpaceAlId, FUTURE_TOLERANCE_MS,
-  SPACE_AL_ID_GRANT_MAX_AGE_MS, SPACE_AL_ID_GRANT_RENEW_AFTER_MS,
+  normalizeSpaceAlId,
 } = await import("../src/app/lib/space-al-id-grant.ts");
+// The grant's limits are the core's (member_records.rs; 5202h dropped the web copies).
+const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
 
 let failed = 0;
 function ok(cond, msg) { if (cond) { console.log(`✓ ${msg}`); } else { failed++; console.error(`✗ ${msg}`); } }
@@ -358,8 +359,6 @@ ok(!spaceAlIdGrantIsCurrent({ id: SPACE, founderId: founder.deviceId, alIdGrant:
 console.log("\n── Höchstalter ──");
 {
   const DAY = 24 * 60 * 60 * 1000;
-  ok(SPACE_AL_ID_GRANT_MAX_AGE_MS === 180 * DAY && SPACE_AL_ID_GRANT_RENEW_AFTER_MS === 90 * DAY,
-    "Konstanten: Höchstalter 180 Tage, Erneuerung nach 90 Tagen");
   const exp = { spaceId: SPACE, founderId: founder.deviceId };
   ok(await verifySpaceAlIdGrant(grant, { ...exp, now: T0 + 179 * DAY }),
     "eingehender Nachweis, 179 Tage alt → angenommen");

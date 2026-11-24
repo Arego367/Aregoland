@@ -121,23 +121,9 @@ export function clearSpaceImageRefs(spaceId: string) {
 // Der Sync-Sender ist jedes Mitglied — eingehende Refs nur in wohlgeformter
 // Form übernehmen (analog sanitizeAppearance/sanitizeCustomEmojis). Die
 // Größen-Deckel begrenzen, was ein manipulierter Sync das Gerät später
-// herunterladen ließe.
-
-// Harte Deckel gegen einen böswilligen Sync: begrenzen, was das empfangende
-// Gerät auf eine fremde Ref hin herunterlädt. Der Deckel greift auf die
-// DEKLARIERTE size UND (beim Laden) auf die TATSÄCHLICHE Byte-Länge — sonst
-// könnte ein Angreifer eine kleine size deklarieren und ein riesiges Objekt
-// dahinter legen.
-export const MAX_ENCRYPTED_IMAGE_BYTES = 1_048_576; // 1 MiB — ein 256px-Icon liegt weit darunter
-// Emoji-Bündel = JSON aller Emojis inkl. dataURLs. `sanitizeCustomEmojis`
-// deckelt jedes Emoji auf 256 KB (EMOJI_DATAURL_MAX_CHARS) × 200 Stück — real
-// sind 128px-Emojis aber ~15-30 KB, ein volles Bündel also wenige MB. 16 MiB
-// deckt 200 großzügig bemessene Emojis; ein künstlich auf ~256 KB je Emoji
-// aufgeblähtes 200er-Bündel (theoretisch ~50 MB) reißt den Deckel und synct
-// dann NICHT (fail-closed, schadet nur dem, der es aufbläht) — bewusst, um den
-// automatischen Nachlade-Download (ensureSpaceImagesLoaded feuert bei jedem
-// Sync) nach oben zu begrenzen.
-export const MAX_ENCRYPTED_BUNDLE_BYTES = 16 * 1_048_576; // 16 MiB
+// herunterladen ließe. Die Deckel (1 MiB je Icon, 16 MiB je Emoji-Bündel) sind
+// die des Kerns (`MAX_ENCRYPTED_IMAGE_BYTES`/`MAX_ENCRYPTED_BUNDLE_BYTES`,
+// `house_images.rs`); 5202h dropped the unused copies here.
 
 // The storageKey must have EXACTLY the shape the upload path mints: Weg A/B
 // `space-images/<spaceId>/<uuid>`, the platform fallback server-side

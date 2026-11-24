@@ -43,8 +43,10 @@ if (!globalThis.btoa) globalThis.btoa = (b) => Buffer.from(b, "binary").toString
 const { approvalCanonical } = await import("../src/app/lib/founder-transfer-approval.ts");
 const {
   createFounderTransfer, resolveIncomingFounderId, appendFounderTransferChain,
-  applyRosterRoles, MAX_FOUNDER_TRANSFER_CHAIN,
+  applyRosterRoles,
 } = await import("../src/app/lib/space-role-signature.ts");
+// The chain cap is the core's (`MAX_FOUNDER_TRANSFER_CHAIN`, roles.rs; 5202h).
+const MAX_FOUNDER_TRANSFER_CHAIN = 32;
 const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } =
   await import("../src/app/auth/crypto.ts");
 const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
