@@ -1,0 +1,14 @@
+diff --git a/core/src/cards/app/gossip_gates.rs b/core/src/cards/app/gossip_gates.rs
+--- a/core/src/cards/app/gossip_gates.rs
++++ b/core/src/cards/app/gossip_gates.rs
+@@ -308,9 +308,7 @@
+             ("fwdNext", Gate::Forward { forwarded, tokens, last_refill }) => {
+                 let Some(hop) = forwardable_hop(a.get("hop")) else { return Ok(Value::Null) };
+                 let k = forward_key(a.get("msg").unwrap_or(&Jv::Null));
+-                if forwarded.has(&k) {
+-                    return Ok(Value::Null);
+-                }
++                // mutant 4929d: no forward memory
+                 // refill(now)
+                 if matches!(last_refill, Jv::Null) {
+                     *last_refill = now.clone().unwrap_or(Jv::Null);

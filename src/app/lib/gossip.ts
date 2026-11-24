@@ -62,28 +62,46 @@ export function resolveConflict(
   return gossipAsk("resolve", { l: local, i: incoming }) as "accept" | "reject";
 }
 
+
+// ── Gates (4929d: the state is the core's) ──
+//
+// Every gate object below keeps only its number; its state — the seen ids,
+// the ask trigger, the cooldowns and in-flight count, the forward memory and
+// bucket, the receive queue's counts — lives in card App's part `gossip`
+// (`core/src/cards/app/gossip_gates.rs`, card 0 0.134.8). When the page's
+// object is collected, the core forgets its gate.
+
+const gateDrop = typeof FinalizationRegistry === "undefined"
+  ? null
+  : new FinalizationRegistry<number>((g) => {
+      try {
+        gossipDo("gateDrop", { g });
+      } catch {
+        /* the core is gone with the page */
+      }
+    });
+
+function newGate(kind: string, owner: object): number {
+  const g = gossipDo("gateNew", { kind }) as number;
+  gateDrop?.register(owner, g);
+  return g;
+}
+
+function gateState<T>(g: number): T {
+  return gossipAsk("gateState", { g }) as T;
+}
+
 // ── SeenSet — Deduplizierung von Nachrichten ──
 
-const SEEN_LIMIT = 500;
-
 export class SeenSet {
-  private ids: Set<string>;
-
-  constructor() {
-    this.ids = new Set();
-  }
+  private readonly g = newGate("seen", this);
 
   has(id: string): boolean {
-    return this.ids.has(id);
+    return gossipAsk("seenHas", { g: this.g, id }) as boolean;
   }
 
   add(id: string): void {
-    this.ids.add(id);
-    // Limit: älteste Einträge verwerfen wenn über Limit
-    if (this.ids.size > SEEN_LIMIT) {
-      const arr = Array.from(this.ids);
-      this.ids = new Set(arr.slice(arr.length - SEEN_LIMIT));
-    }
+    gossipDo("seenAdd", { g: this.g, id });
   }
 
   /**
@@ -91,18 +109,12 @@ export class SeenSet {
    * Sonst hielte „gesehen" eine Wiederanlieferung auf, obwohl hier nichts liegt.
    */
   delete(id: string): void {
-    this.ids.delete(id);
+    gossipDo("seenDelete", { g: this.g, id });
   }
 
   /** Hydrate aus existierenden Nachrichten (z.B. aus localStorage) */
   hydrate(messageIds: string[]): void {
-    for (const id of messageIds) {
-      this.ids.add(id);
-    }
-    if (this.ids.size > SEEN_LIMIT) {
-      const arr = Array.from(this.ids);
-      this.ids = new Set(arr.slice(arr.length - SEEN_LIMIT));
-    }
+    gossipDo("seenHydrate", { g: this.g, ids: messageIds });
   }
 }
 
@@ -198,10 +210,10 @@ function picked<T>(items: readonly T[], at: readonly number[]): T[] {
   return at.map((i) => items[i]);
 }
 
-let caps: { have: number; want: number } | null = null;
+let caps: { have: number; want: number; origin: number } | null = null;
 /** The longest foreign texts the core reads (asked once, on first use). */
-function catchupCaps(): { have: number; want: number } {
-  return (caps ??= queryCard<{ have: number; want: number }>(CoreCard.App, { gossip: { q: "caps", a: "{}" } }));
+function catchupCaps(): { have: number; want: number; origin: number } {
+  return (caps ??= queryCard<{ have: number; want: number; origin: number }>(CoreCard.App, { gossip: { q: "caps", a: "{}" } }));
 }
 
 /**
@@ -445,11 +457,6 @@ export function gapWantFrom(
 // eine zu hohe Zahl laesst mich hoechstens SCHWEIGEN, wo ich haette fragen
 // koennen. Der umgekehrte Fehler waere der laute.
 
-/** Wie viele ANDERE `peers` meldet — oder `null`, wenn die Zahl nicht taugt. */
-function othersFromPeers(peers: unknown): number | null {
-  if (typeof peers !== "number" || !Number.isFinite(peers)) return null;
-  return Math.max(0, Math.trunc(peers) - 1);
-}
 
 /**
  * Die Entscheidung „jetzt noch einmal fragen?" — als Zustand, nicht als
@@ -463,68 +470,32 @@ function othersFromPeers(peers: unknown): number | null {
  * behaelt, sind Zeitgeber und WebSocket; die Entscheidung ist ein Wert.
  */
 export class DigestTrigger {
-  private others = 0;
-  private lastAskAt: number | null = null;
-  private waiting = false;
+  private readonly g = newGate("trigger", this);
 
   /** Wie viele ANDERE gerade im Raum sind (Diagnose/Test). */
-  get othersPresent(): number { return this.others; }
+  get othersPresent(): number { return gateState<{ othersPresent: number }>(this.g).othersPresent; }
 
   /** Ob eine Nachfrage vorgemerkt ist (Diagnose/Test). */
-  get askPending(): boolean { return this.waiting; }
+  get askPending(): boolean { return gateState<{ askPending: boolean }>(this.g).askPending; }
 
-  /**
-   * Der Grundstand aus `joined` — die Antwort auf den eigenen Beitritt. Sie
-   * setzt nur, wie viele sonst da sind, und loest NIE aus: der erste Digest
-   * steht ohnehin gleich an und erreicht jeden, der jetzt schon sitzt.
-   */
+  /** Der Grundstand aus `joined` — setzt nur, wie viele sonst da sind, und loest NIE aus. */
   noteRoomBaseline(peers: unknown): void {
-    const others = othersFromPeers(peers);
-    if (others !== null) this.others = others;
+    gossipDo("trigBaseline", { g: this.g, peers });
   }
 
-  /**
-   * Ein Zu- oder Abgang (`peer_joined`/`peer_left`). Liefert die Wartezeit in
-   * ms bis zur Nachfrage — oder `null`, wenn nicht nachgefragt wird.
-   *
-   * Gefragt wird nur beim Uebergang 0 → mehr als 0, und nur, wenn schon einmal
-   * gefragt WURDE: steht die erste Nachfrage noch aus, erreicht sie den Neuen
-   * von selbst.
-   *
-   * Der Mindestabstand ist `DIGEST_FOLLOWUP_MS` — dieselbe Begruendung wie beim
-   * Nachfassen: schneller wuerde ein Mitglied, das eben erst geantwortet hat,
-   * es an seiner Sperrzeit verwerfen. Der eben Beigetretene hat eine FRISCHE
-   * Sperrzeit und antwortet ohnehin; der Abstand kostet also nichts, was
-   * ankaeme.
-   */
+  /** Ein Zu- oder Abgang: die Wartezeit in ms bis zur Nachfrage — oder `null`. */
   notePeerChange(peers: unknown, now: number): number | null {
-    const others = othersFromPeers(peers);
-    if (others === null) return null;
-    const wasAlone = this.others === 0;
-    this.others = others;
-    if (!wasAlone || others === 0) return null;
-    if (this.lastAskAt === null) return null;
-    if (this.waiting) return null;
-    this.waiting = true;
-    return Math.max(0, DIGEST_FOLLOWUP_MS - (now - this.lastAskAt));
+    return gossipDo("trigPeer", { g: this.g, peers, now }) as number | null;
   }
 
-  /**
-   * Der vorgemerkte Zeitpunkt ist da: darf wirklich gefragt werden?
-   *
-   * Nein, wenn der Raum inzwischen wieder leer ist — in einen leeren Raum zu
-   * rufen ist genau der Befund, den dieser Ausloeser abstellt. Die Vormerkung
-   * faellt dabei so oder so; kommt gleich darauf wieder jemand, ist das der
-   * naechste Uebergang und wird neu vorgemerkt.
-   */
+  /** Der vorgemerkte Zeitpunkt ist da: darf wirklich gefragt werden? */
   mayAskNow(): boolean {
-    this.waiting = false;
-    return this.others > 0;
+    return gossipDo("trigMay", { g: this.g }) as boolean;
   }
 
   /** Eine Nachfrage ist WIRKLICH hinausgegangen. */
   noteAsked(now: number): void {
-    this.lastAskAt = now;
+    gossipDo("trigAsked", { g: this.g, now });
   }
 }
 
@@ -726,45 +697,32 @@ export const BACKFILL_COOLDOWN_MS = 5000;
  * wuerde von allen verworfen und waere damit keine.
  */
 export const DIGEST_FOLLOWUP_MS = BACKFILL_COOLDOWN_MS + 1000;
-export const BACKFILL_MAX_IN_FLIGHT = 8;
-export const BACKFILL_PEER_LIMIT = 512;
 
 export class BackfillThrottle {
-  private lastServed = new Map<string, number>();
-  private inFlight = 0;
+  private readonly g = newGate("throttle", this);
 
   /**
-   * Reserviert einen Bau-Slot fuer `requesterId`, falls die Sperrzeit abgelaufen
-   * und der globale Deckel frei ist. Bei `true` ist ein In-Flight-Slot belegt und
-   * die Sperrzeit gesetzt — der Aufrufer MUSS nach dem Bau (Erfolg wie Abbruch)
-   * `release()` rufen. Bei `false` wird der Digest verworfen (kein Bau).
+   * Reserviert einen Bau-Slot fuer `requesterId`. Bei `true` MUSS der Aufrufer
+   * nach dem Bau (Erfolg wie Abbruch) `release()` rufen; bei `false` wird der
+   * Digest verworfen.
    */
   tryAcquire(requesterId: string, now: number): boolean {
-    const servedAt = this.lastServed.get(requesterId);
-    if (servedAt !== undefined && now - servedAt < BACKFILL_COOLDOWN_MS) return false;
-    if (this.inFlight >= BACKFILL_MAX_IN_FLIGHT) return false;
-    if (!this.lastServed.has(requesterId) && this.lastServed.size >= BACKFILL_PEER_LIMIT) {
-      const oldest = this.lastServed.keys().next().value; // Map haelt Einfuege-Reihenfolge
-      if (oldest !== undefined) this.lastServed.delete(oldest);
-    }
-    this.lastServed.set(requesterId, now);
-    this.inFlight++;
-    return true;
+    return gossipDo("thrAcquire", { g: this.g, id: requesterId, now }) as boolean;
   }
 
   /** Gibt den mit `tryAcquire()` belegten Slot wieder frei. */
   release(): void {
-    if (this.inFlight > 0) this.inFlight--;
+    gossipDo("thrRelease", { g: this.g });
   }
 
   /** Aktuell laufende Bau-Vorgaenge (Diagnose/Test). */
   get pending(): number {
-    return this.inFlight;
+    return gateState<{ pending: number }>(this.g).pending;
   }
 
   /** Zahl der aktuell mit einer Sperrzeit gemerkten Peers (Diagnose/Test). */
   get trackedPeers(): number {
-    return this.lastServed.size;
+    return gateState<{ trackedPeers: number }>(this.g).trackedPeers;
   }
 }
 
@@ -810,8 +768,6 @@ export class BackfillThrottle {
 // Nachricht pro Frame). Die Deckel sind bewusst grosszuegig: ein legitimer
 // Nachhol-Schub (mehrere Peers, je hoechstens BACKFILL_MAX, ueberwiegend kleine
 // Text-Nachrichten) liegt weit darunter und wird vollstaendig verarbeitet.
-export const BACKFILL_RECV_MAX_QUEUE = 1024;
-export const BACKFILL_RECV_MAX_QUEUE_BYTES = 16 * 1024 * 1024;
 
 // ── Gossip-Weiterleitungs-Bremse (Reflexion/Verstaerkung) ───────────────────
 //
@@ -858,12 +814,6 @@ export const BACKFILL_RECV_MAX_QUEUE_BYTES = 16 * 1024 * 1024;
 // Die Grenzen sind darum bewusst so gesetzt, dass ein legitimer Betrieb sie im
 // Alltag nicht spuert, und selbst wenn: es faellt nur Redundanz aus.
 
-/** Burst-Vorrat: so viele Weiterleitungen ohne Wartezeit (deckt Foto-Serien/Stosszeiten). */
-export const GOSSIP_FORWARD_BURST = 60;
-/** Dauerrate: nachfliessende Weiterleitungen je Sekunde. */
-export const GOSSIP_FORWARD_REFILL_PER_SEC = 6;
-/** Wie viele bereits weitergeleitete Nachrichten sich eine Verbindung merkt. */
-export const GOSSIP_FORWARD_MEMORY = 512;
 
 /**
  * Der Schluessel des Weiterleit-Gedaechtnisses. Bewusst NICHT `msg.id`: die ist
@@ -871,7 +821,7 @@ export const GOSSIP_FORWARD_MEMORY = 512;
  * eine Nachricht ueber jeden Replay hinweg behaelt.
  */
 export function gossipForwardKey(msg: { id: string; sig?: string }): string {
-  return msg.sig ? `s:${msg.sig}` : `i:${msg.id}`;
+  return gossipAsk("forwardKey", { msg: { id: msg.id, sig: msg.sig } }) as string;
 }
 
 /**
@@ -882,146 +832,77 @@ export function gossipForwardKey(msg: { id: string; sig?: string }): string {
  * Geraete-ID-Laenge reist weiter, alles andere faellt weg.
  */
 export function sanitizeOriginPeerId(value: unknown): string | undefined {
-  return typeof value === "string" && value.length > 0 && value.length <= 64 ? value : undefined;
+  return valueOf(gossipAsk("origin", { raw: carried(value, catchupCaps().origin) })) as string | undefined;
 }
 
-/** Nur ein sauberer Hop unter dem Deckel darf weiter — sonst `null` (fail-closed). */
-function forwardableHop(hop: unknown): number | null {
-  return typeof hop === "number" && Number.isInteger(hop) && hop >= 0 && hop < MAX_HOP_COUNT
-    ? hop
-    : null;
-}
+
 
 export class GossipForwardGate {
-  private forwarded = new Set<string>();
-  private tokens = GOSSIP_FORWARD_BURST;
-  private lastRefillAt: number | null = null;
+  private readonly g = newGate("forward", this);
 
   /**
    * Liefert den hopCount, mit dem dieser Frame weitergereicht werden darf —
-   * oder `null`, wenn nicht weitergeleitet wird. `incomingHop` ist der hopCount
-   * des EMPFANGENEN Frames (ein direkter `space-chat-msg` ist Hop 0) und kommt
-   * ungeprueft von draussen; nur eine ganze Zahl >= 0 unter MAX_HOP_COUNT
-   * passiert. Eine Zahl im Ergebnis verbraucht ein Token und merkt die Nachricht
-   * vor — der Aufrufer MUSS dann auch wirklich senden.
-   *
-   * Aufzurufen erst NACH bestandener Zugangs-Pruefung (`admitToPendingDecrypt`):
-   * diese Bremse deckelt die Menge, sie ersetzt die Berechtigungs-Frage nicht.
+   * oder `null`. Eine Zahl im Ergebnis verbraucht ein Token und merkt die
+   * Nachricht vor — der Aufrufer MUSS dann auch wirklich senden. Aufzurufen
+   * erst NACH bestandener Zugangs-Pruefung (`admitToPendingDecrypt`).
    */
   nextForwardHop(msg: { id: string; sig?: string }, incomingHop: unknown, now: number): number | null {
-    const hop = forwardableHop(incomingHop);
-    if (hop === null) return null;
-    const key = gossipForwardKey(msg);
-    // Zuerst das Gedaechtnis: eine Wiederholung kostet kein Token — sonst
-    // koennte ein Replay-Sturm den Eimer leeren und die legitime Weiterleitung
-    // mit aushungern.
-    if (this.forwarded.has(key)) return null;
-    this.refill(now);
-    if (this.tokens < 1) return null;
-    this.tokens -= 1;
-    this.remember(key);
-    return hop + 1;
-  }
-
-  private refill(now: number): void {
-    if (this.lastRefillAt === null) { this.lastRefillAt = now; return; }
-    // Rueckwaerts springende Uhr (Zeitzonen-/NTP-Korrektur) darf nicht
-    // nachfuellen und den Eimer auch nicht einfrieren: Zeitpunkt mitziehen,
-    // Gutschrift nur fuer echt vergangene Zeit.
-    const elapsed = now - this.lastRefillAt;
-    this.lastRefillAt = now;
-    if (elapsed <= 0) return;
-    this.tokens = Math.min(
-      GOSSIP_FORWARD_BURST,
-      this.tokens + (elapsed * GOSSIP_FORWARD_REFILL_PER_SEC) / 1000,
-    );
-  }
-
-  private remember(key: string): void {
-    this.forwarded.add(key);
-    if (this.forwarded.size > GOSSIP_FORWARD_MEMORY) {
-      const oldest = this.forwarded.keys().next().value; // Set haelt Einfuege-Reihenfolge
-      if (oldest !== undefined) this.forwarded.delete(oldest);
-    }
+    return gossipDo("fwdNext", { g: this.g, msg: { id: msg.id, sig: msg.sig }, hop: incomingHop, now }) as number | null;
   }
 
   /** Verbleibende Weiterleitungen im Eimer (Diagnose/Test). */
   get tokensLeft(): number {
-    return this.tokens;
+    return gateState<{ tokensLeft: number }>(this.g).tokensLeft;
   }
 
   /** Zahl der gemerkten Weiterleitungen (Diagnose/Test). */
   get remembered(): number {
-    return this.forwarded.size;
+    return gateState<{ remembered: number }>(this.g).remembered;
   }
 }
 
 export class BackfillReceiveLimiter {
-  private queued = 0;
-  private queuedBytes = 0;
+  private readonly g = newGate("receive", this);
   private chain: Promise<void> = Promise.resolve();
 
   /** Noch nicht verarbeitete (wartende + laufende) Nachrichten (Diagnose/Test). */
   get pending(): number {
-    return this.queued;
+    return gateState<{ pending: number }>(this.g).pending;
   }
 
   /** Noch nicht verarbeitete Ciphertext-Bytes (Diagnose/Test). */
   get pendingBytes(): number {
-    return this.queuedBytes;
+    return gateState<{ pendingBytes: number }>(this.g).pendingBytes;
   }
 
   /**
    * Reiht einen Backfill-Batch zur SEQUENZIELLEN Verarbeitung ein (hinter allen
-   * bereits eingereihten). `process` wird je Element genau einmal, eines nach dem
-   * anderen aufgerufen. `sizeOf` liefert die Puffer-Groesse eines Elements (die
-   * Ciphertext-Bytes) fuer den Byte-Deckel. Liefert `false`, wenn Anzahl- ODER
-   * Byte-Deckel ueberschritten waere — dann wird der GANZE Batch verworfen (nicht
-   * teilweise eingereiht); bei LEERER Schlange wird immer angenommen (Fortschritts-
-   * Garantie). Leerer Batch = No-Op (`true`). Ein im `process` geworfener Fehler
-   * bricht die Kette nicht ab, und die Kette kann strukturell nicht vergiftet
-   * werden (Buchfuehrung im `finally`, terminierender `catch`).
+   * bereits eingereihten). Ob er angenommen wird, entscheidet der Kern (ganz
+   * oder gar nicht, bei leerer Schlange immer); hier bleibt nur die Kette: je
+   * Element genau ein `process`, eines nach dem anderen, und nach jedem — auch
+   * nach einem Wurf — gibt der Kern dessen Anteil zurueck. Die Kette kann
+   * strukturell nicht vergiftet werden (`finally`, terminierender `catch`).
    */
   enqueue<T>(
     batch: readonly T[],
     sizeOf: (item: T) => number,
     process: (item: T) => Promise<void>,
   ): boolean {
-    if (batch.length === 0) return true;
     const sizes = batch.map(sizeOf);
-    let batchBytes = 0;
-    for (const s of sizes) batchBytes += s;
-    // Bei leerer Schlange immer annehmen; sonst am Anzahl- ODER Byte-Deckel
-    // abweisen. `queued === 0` heisst auch `queuedBytes === 0` (Buchfuehrung
-    // haengt zusammen) — die Fortschritts-Garantie greift also byte-seitig mit.
-    if (this.queued > 0 &&
-        (this.queued + batch.length > BACKFILL_RECV_MAX_QUEUE ||
-         this.queuedBytes + batchBytes > BACKFILL_RECV_MAX_QUEUE_BYTES)) {
-      return false;
-    }
-    this.queued += batch.length;
-    this.queuedBytes += batchBytes;
+    if (!(gossipDo("rxAdmit", { g: this.g, sizes }) as boolean)) return false;
+    if (batch.length === 0) return true;
     this.chain = this.chain
       .then(async () => {
         for (let i = 0; i < batch.length; i++) {
           try {
             await process(batch[i]);
           } catch {
-            // Eine fehlgeschlagene Nachricht darf die Kette nicht abreissen — die
-            // naechsten Backfill-Nachrichten muessen trotzdem drankommen.
+            // Eine fehlgeschlagene Nachricht darf die Kette nicht abreissen.
           } finally {
-            // Buchfuehrung IMMER zuruecknehmen, auch bei einem Wurf — sonst
-            // leckt der Deckel nach oben und die Schlange bliebe fuer immer
-            // "voll" (dauerhaft verklemmter Empfang).
-            this.queued--;
-            this.queuedBytes -= sizes[i];
+            gossipDo("rxDone", { g: this.g, size: sizes[i] });
           }
         }
       })
-      // Sicherheitsnetz: die Kette darf NIE rejecten, sonst ueberspraenge sie
-      // alle nachfolgend eingereihten Batches. Der `finally` oben faengt bereits
-      // alles; dies deckt selbst einen voellig unerwarteten Wurf ausserhalb der
-      // Schleife ab, damit `this.chain` strukturell immer resolved bleibt.
       .catch(() => {});
     return true;
   }

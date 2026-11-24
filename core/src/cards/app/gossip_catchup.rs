@@ -347,7 +347,7 @@ fn have_set(a: &Jv) -> Result<HashSet<String>, CoreError> {
 /// The catch-up questions of part `gossip` (`q` other than its own).
 pub fn query(q: &str, a: &Jv) -> Result<Value, CoreError> {
     let v = match q {
-        "caps" => return Ok(json!({ "have": DIGEST_HAVE_MAX * HAVE_FP_CHARS, "want": WANT_FROM_MAX })),
+        "caps" => return Ok(json!({ "have": DIGEST_HAVE_MAX * HAVE_FP_CHARS, "want": WANT_FROM_MAX, "origin": super::gossip_gates::ORIGIN_MAX })),
         "fp" => Some(Jv::s(&fingerprint(a.get("id"))?)),
         "sketch" => Some(Jv::s(&sketch(list(a, "held")?)?)),
         "parseHave" => Some(match parse_have(carried(a.get("raw"))) {

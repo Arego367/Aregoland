@@ -425,7 +425,7 @@ fn meta_of(a: &Jv, k: &str) -> Jv {
     a.get(k).cloned().unwrap_or(Jv::Obj(JsObject::new()))
 }
 
-pub fn query(cx: &Context, v: &Value) -> Result<Value, CoreError> {
+pub fn query(cx: &Context, gates: &super::gossip_gates::Gates, v: &Value) -> Result<Value, CoreError> {
     let (q, mut m) = Members::tagged(v.clone(), "q", "gossip question").map_err(bad)?;
     let a = args(&mut m)?;
     m.done().map_err(bad)?;
@@ -439,12 +439,13 @@ pub fn query(cx: &Context, v: &Value) -> Result<Value, CoreError> {
             };
             answer(Some(&bounded(&meta_of(&a, "l"), &meta_of(&a, "i"), &meta_of(&a, "s"), now)?))
         }
+        other if super::gossip_gates::asks(other) => return gates.query(other, &a),
         other => return super::gossip_catchup::query(other, &a),
     };
     Ok(out)
 }
 
-pub fn act(cx: &Context, v: &Value) -> Result<Value, CoreError> {
+pub fn act(cx: &Context, gates: &mut super::gossip_gates::Gates, v: &Value) -> Result<Value, CoreError> {
     let (op, mut m) = Members::tagged(v.clone(), "op", "gossip action").map_err(bad)?;
     let a = args(&mut m)?;
     m.done().map_err(bad)?;
@@ -456,7 +457,7 @@ pub fn act(cx: &Context, v: &Value) -> Result<Value, CoreError> {
             Value::Null
         }
         "versionAccept" => json!(accept(&get(cx, &key(&a)).unwrap_or(Jv::Obj(JsObject::new())), &meta_of(&a, "i"))),
-        other => return Err(bad(format!("unknown action `{other}`"))),
+        other => return gates.act(other, &a),
     };
     Ok(out)
 }

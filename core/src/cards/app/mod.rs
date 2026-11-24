@@ -61,6 +61,8 @@ pub mod version;
 pub mod gossip;
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
 pub mod gossip_catchup;
+#[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+pub mod gossip_gates;
 pub mod diag;
 // The Nest send gate (3835m, CEO 3835g): a start-module part; card 10 (cards
 // module) reads a placement through its `placement_for`, so it is built in both.
@@ -91,6 +93,9 @@ pub struct App {
     pub notif: notif::Notif,
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     pub delivery: delivery::Delivery,
+    /// 4929d: the gossip gates of the open house channels, by instance.
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    pub gossip_gates: gossip_gates::Gates,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -215,7 +220,7 @@ impl ViewModel for App {
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppQuery::Version(q) => version::query(cx, &q),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
-            AppQuery::Gossip(q) => gossip::query(cx, &q),
+            AppQuery::Gossip(q) => gossip::query(cx, &self.gossip_gates, &q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AppQuery::Reports(q) => self.reports.query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -237,7 +242,7 @@ impl ViewModel for App {
         // 4929b: the house versions change no screen either.
         #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
         if let AppAction::Gossip(a) = &action {
-            return gossip::act(cx, a);
+            return gossip::act(cx, &mut self.gossip_gates, a);
         }
         let done = match action {
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]

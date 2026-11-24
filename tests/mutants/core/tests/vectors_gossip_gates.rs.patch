@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/app/gossip_gates.rs b/core/src/cards/app/gossip_gates.rs
+--- a/core/src/cards/app/gossip_gates.rs
++++ b/core/src/cards/app/gossip_gates.rs
+@@ -41,7 +41,7 @@
+ use crate::jsv::jv::{lossy, num_value as n, Jv};
+ use crate::viewmodel::CoreError;
+ 
+-pub const SEEN_LIMIT: usize = 500;
++pub const SEEN_LIMIT: usize = 499; // mutant 4929d: one id fewer remembered
+ pub const MAX_HOP_COUNT: f64 = 3.0;
+ pub const BACKFILL_COOLDOWN_MS: f64 = 5000.0;
+ pub const DIGEST_FOLLOWUP_MS: f64 = BACKFILL_COOLDOWN_MS + 1000.0;
