@@ -64,8 +64,7 @@ const REST_SEALED_PIECE = REST_PIECE + 16;
  * 4307h: eight sealed at-rest pieces, so an upload piece cuts no sealed piece.
  */
 export const NEST_PIECE_BYTES = 8 * REST_SEALED_PIECE;
-/** Ein Stück darf so lange dauern (8 MiB über eine langsame Leitung) — the readers' wait. */
-const PIECE_TIMEOUT_MS = 180_000;
+// 5200q: a piece's wait (180 s, 8 MiB over a slow line) is the core's (`readLimits`).
 // 5200f: the upload's waits (a head request 30 s, a piece 180 s, the verify
 // poll every 2 s, the finish 60 s) are the core's (`up("limits")`).
 
@@ -444,10 +443,13 @@ async function sealedRange(
   const res = await nestFetch(`${base(url)}/nest/object/${addr}?offset=${offset}&length=${length}`, {
     signal: AbortSignal.timeout(timeout),
   }, mat.authToken);
-  if (res.status === 404) return "missing";
-  if (!res.ok) return null;
-  const total = Number(res.headers.get("x-nest-size"));
-  if (!Number.isFinite(total) || total < 0) return null;
+  // 5200q: the answer and the size are the core's (`rangeAnswer`, `sizeHeader`).
+  if (!cardsReady()) await whenCards();
+  const read = up<"missing" | "fail" | "read">("rangeAnswer", { status: res.status, ok: res.ok });
+  if (read === "missing") return "missing";
+  if (read === "fail") return null;
+  const total = up<number | null>("sizeHeader", { header: jt(res.headers.get("x-nest-size")) });
+  if (total === null) return null;
   const bytes = await open(mat.key, new Uint8Array(await res.arrayBuffer()));
   return bytes ? { bytes, total } : null;
 }
@@ -472,8 +474,8 @@ async function walkSealed(
     let got: Uint8Array;
     if (firstWindow) { got = firstWindow; firstWindow = null; }
     else {
-      const r = await sealedRange(url, mat, addr, fetchedTo, Math.min(NEST_PIECE_BYTES, stopAt - fetchedTo), timeout);
-      if (!r || r === "missing" || r.bytes.length === 0) return false;
+      const r = await sealedRange(url, mat, addr, fetchedTo, up<number>("windowAsk", { fetchedTo, stopAt, pieceBytes: NEST_PIECE_BYTES }), timeout);
+      if (!r || r === "missing" || !up<boolean>("windowGot", { got: true, missing: false, len: r.bytes.length })) return false;
       got = r.bytes;
     }
     fetchedTo += got.length;
@@ -490,7 +492,8 @@ async function walkSealed(
       if (fetchedTo >= stopAt || !(await more())) return false;
     }
     const plain = await nestRestOpenPiece(objKey, i, at.last, pending.subarray(0, at.sealedLen));
-    if (!plain || plain.length !== at.plainLen) return false;
+    // 5200q: a piece that does not open or has the wrong length ends the walk (the core's `pieceFits`).
+    if (!plain || !up<boolean>("pieceFits", { opened: !!plain, len: plain.length, want: at.plainLen })) return false;
     pending = pending.subarray(at.sealedLen);
     onPiece(i, plain);
   }
@@ -509,26 +512,29 @@ async function walkSealed(
 export async function downloadFromNest(
   url: string, mat: NestPieceMaterial, hash: string, opts: { mime?: string; timeoutMs?: number } = {},
 ): Promise<Blob | null> {
-  const timeout = opts.timeoutMs ?? PIECE_TIMEOUT_MS;
+  if (!cardsReady()) await whenCards(); // 5200q: the readers' rules are the core's
+  const timeout = opts.timeoutMs ?? upJson<{ pieceMs: number }>("readLimits").pieceMs;
   try {
-    // 4307p: without this Nest's rest secret only an object from before is read.
-    if (!mat.rest) return await legacyPlainDownload(url, mat, hash, opts.mime, timeout);
-    const addr = await nestRestAddress(mat.rest, hash);
+    // 4307p: without this Nest's rest secret only an object from before is read;
+    // not sealed there → the plain object from before (the core's `downloadStart`).
+    if (up<string>("downloadStart", { rest: !!mat.rest }) === "legacy") return await legacyPlainDownload(url, mat, hash, opts.mime, timeout);
+    const addr = await nestRestAddress(mat.rest!, hash);
     const firstRes = await sealedRange(url, mat, addr, 0, NEST_PIECE_BYTES, timeout);
-    if (firstRes === "missing") return await legacyPlainDownload(url, mat, hash, opts.mime, timeout);
-    if (!firstRes) return null;
+    const start = up<string>("downloadStart", { rest: true, first: firstRes === "missing" ? "missing" : firstRes ? "read" : "fail" });
+    if (start === "legacy") return await legacyPlainDownload(url, mat, hash, opts.mime, timeout);
+    if (start !== "walk" || !firstRes || firstRes === "missing") return null;
     const plainLen = await nestRestPlainLen(firstRes.total);
     if (plainLen === null) return null;
-    const objKey = await nestRestObjectKey(mat.rest, hash);
+    const objKey = await nestRestObjectKey(mat.rest!, hash);
     const hasher = await openSha256Stream();
     const parts: Blob[] = [];
-    const pieces = Math.max(1, Math.ceil(plainLen / REST_PIECE));
+    const pieces = up<number>("pieceCount", { plainLen });
     const ok = await walkSealed(url, mat, addr, objKey, plainLen, 0, pieces - 1, timeout, (_i, plain) => {
       hasher.update(plain);
       parts.push(new Blob([plain as BlobPart]));
     }, firstRes.bytes);
     if (!ok) return null;
-    if (hasher.digestHex() !== hash) return null; // Fingerabdruck MUSS passen
+    if (!up<boolean>("wholeOk", { got: hasher.digestHex(), want: hash })) return null; // Fingerabdruck MUSS passen
     return new Blob(parts, { type: opts.mime || "application/octet-stream" });
   } catch {
     return null;
@@ -547,8 +553,9 @@ export async function readNestRange(
   url: string, mat: NestPieceMaterial, hash: string, offset: number, length: number,
   opts: { plainSize?: number; timeoutMs?: number } = {},
 ): Promise<Uint8Array | null> {
-  const timeout = opts.timeoutMs ?? PIECE_TIMEOUT_MS;
-  if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(length) || length < 0) return null;
+  if (!cardsReady()) await whenCards(); // 5200q: the range's rules are the core's
+  const timeout = opts.timeoutMs ?? upJson<{ pieceMs: number }>("readLimits").pieceMs;
+  if (!up<boolean>("rangeOk", { offset: jt(offset), length: jt(length) })) return null;
   try {
     if (!mat.rest) return await legacyPlainRange(url, mat, hash, offset, length, timeout);
     const addr = await nestRestAddress(mat.rest, hash);
@@ -560,18 +567,17 @@ export async function readNestRange(
       plainLen = await nestRestPlainLen(probe.total);
       if (plainLen === null) return null;
     }
-    if (length === 0 || offset >= plainLen) return new Uint8Array(0);
+    const walk = upJson<{ do: "empty" | "walk"; end: number }>("rangeWalk", { offset, length, plainLen });
+    if (walk.do === "empty") return new Uint8Array(0);
     const span = await nestRestPiecesForRange(plainLen, offset, length);
     if (!span) return new Uint8Array(0);
     const [first, last] = span;
     const objKey = await nestRestObjectKey(mat.rest, hash);
-    const end = Math.min(plainLen, offset + length);
+    const end = walk.end;
     const out = new Uint8Array(end - offset);
     const ok = await walkSealed(url, mat, addr, objKey, plainLen, first, last, timeout, (i, plain) => {
-      const pStart = i * REST_PIECE;
-      const from = Math.max(offset, pStart);
-      const to = Math.min(end, pStart + plain.length);
-      if (to > from) out.set(plain.subarray(from - pStart, to - pStart), from - offset);
+      const c = upJson<{ from: number; to: number; at: number } | null>("rangeCopy", { i, pieceLen: plain.length, offset, end });
+      if (c) out.set(plain.subarray(c.from, c.to), c.at);
     });
     return ok ? out : null;
   } catch {
@@ -590,14 +596,14 @@ async function legacyPlainRange(
     const res = await nestFetch(`${base(url)}/nest/object/${hash}?offset=${at}&length=${Math.min(NEST_PIECE_BYTES, end - at)}`, {
       signal: AbortSignal.timeout(timeout),
     }, mat.authToken);
-    if (res.status === 416) break;
-    if (!res.ok) return null;
+    const step = up<"end" | "fail" | "read">("legacyRangeStep", { status: res.status, ok: res.ok });
+    if (step === "end") break;
+    if (step === "fail") return null;
     const piece = await open(mat.key, new Uint8Array(await res.arrayBuffer()));
     if (!piece) return null;
     out.push(piece);
     at += piece.length;
-    const total = Number(res.headers.get("x-nest-size"));
-    if (piece.length === 0 || at >= end || at >= total) break;
+    if (!up<boolean>("legacyRangeMore", { pieceLen: piece.length, at, end, total: jt(res.headers.get("x-nest-size")) })) break;
   }
   const all = new Uint8Array(out.reduce((n, p) => n + p.length, 0));
   let o = 0;
@@ -623,19 +629,22 @@ async function legacyPlainDownload(
     const res = await send(`${base(url)}/nest/object/${hash}?offset=${offset}&length=${NEST_PIECE_BYTES}`, {
       signal: AbortSignal.timeout(timeout),
     });
-    if (res.status === 404 && offset === 0) return await legacyDownload(url, mat, hash, mime, timeout);
-    if (!res.ok) return null;
-    const total = Number(res.headers.get("x-nest-size"));
-    if (!Number.isFinite(total) || total < 0) return null;
+    // 5200q: a Nest from before 2916b gets the whole route; the size and an
+    // empty piece before the end are the core's (`legacyStep`, `sizeHeader`, `legacyPiece`).
+    const step = up<"whole" | "fail" | "read">("legacyStep", { status: res.status, ok: res.ok, offset });
+    if (step === "whole") return await legacyDownload(url, mat, hash, mime, timeout);
+    if (step === "fail") return null;
+    const total = up<number | null>("sizeHeader", { header: jt(res.headers.get("x-nest-size")) });
+    if (total === null) return null;
     size = total;
     const piece = await open(mat.key, new Uint8Array(await res.arrayBuffer()));
     if (!piece) return null;
-    if (piece.length === 0 && offset < size) return null;
+    if (!up<boolean>("legacyPiece", { len: piece.length, offset, size })) return null;
     hasher.update(piece);
     parts.push(new Blob([piece as BlobPart]));
     offset += piece.length;
-  } while (offset < size);
-  if (hasher.digestHex() !== hash) return null; // Fingerabdruck MUSS passen
+  } while (up<boolean>("legacyMore", { offset, size }));
+  if (!up<boolean>("wholeOk", { got: hasher.digestHex(), want: hash })) return null; // Fingerabdruck MUSS passen
   return new Blob(parts, { type: mime || "application/octet-stream" });
 }
 
@@ -649,6 +658,6 @@ async function legacyDownload(
   if (!res.ok) return null;
   const bytes = await open(mat.key, new Uint8Array(await res.arrayBuffer()));
   if (!bytes) return null;
-  if ((await sha256Hex(bytes)) !== hash) return null;
+  if (!up<boolean>("wholeOk", { got: await sha256Hex(bytes), want: hash })) return null;
   return new Blob([bytes as BlobPart], { type: mime || "application/octet-stream" });
 }

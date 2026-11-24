@@ -20,7 +20,18 @@
 //! * the held proof's way — v2 over the sealed bytes with a sealed hash and
 //!   rest keys, else the plain one from before (`heldWay`, `heldV2`) — and an
 //!   object meta's form (`metaOk`);
-//! * the waits (`limits`).
+//! * the waits (`limits`);
+//! * (5200q) the readers: a sealed range's answer (`rangeAnswer`: 404
+//!   missing; `sizeHeader`: the size a non-negative number), the walk over
+//!   the sealed pieces (`windowAsk`, `windowGot`, `pieceFits`: a piece that
+//!   does not open or has the wrong length ends it), a whole content
+//!   (`downloadStart`: no rest key or not sealed there → the plain object from
+//!   before; `pieceCount`; `wholeOk`: the fingerprint over the whole), a range
+//!   (`rangeOk`: a safe, non-negative offset and length; `rangeWalk`: empty
+//!   when there is nothing to read; `rangeCopy`), and the plain reads from
+//!   before (`legacyRangeStep`, `legacyRangeMore`: 416 ends; `legacyStep`,
+//!   `legacyPiece`, `legacyMore`: a Nest from before 2916b gets the whole
+//!   route, an empty piece before the end breaks); their waits (`readLimits`).
 //!
 //! What stays on the web: the requests, the seals, the HMACs and the hooks.
 
@@ -36,6 +47,31 @@ pub const META_MS: f64 = 30_000.0;
 pub const PIECE_MS: f64 = 180_000.0;
 /// Between two asks while the Nest checks the fingerprint.
 pub const VERIFY_POLL_MS: f64 = 2_000.0;
+
+/// One plain piece at rest (`nest_rest.rs` REST_PIECE).
+pub const REST_PIECE: f64 = 1024.0 * 1024.0;
+
+/// `Number(header)` for a header text or none.
+fn header_num(v: &Jv) -> f64 {
+    match v {
+        Jv::Null => 0.0,
+        Jv::Str(s) => {
+            let t = String::from_utf16_lossy(s);
+            let t = t.trim();
+            if t.is_empty() { 0.0 } else { t.parse::<f64>().ok().filter(|_| !t.eq_ignore_ascii_case("inf") && !t.eq_ignore_ascii_case("infinity") && !t.eq_ignore_ascii_case("nan")).unwrap_or(f64::NAN) }
+        }
+        Jv::Num(n) => *n,
+        _ => f64::NAN,
+    }
+}
+
+/// `Number.isSafeInteger(v) && v >= 0`.
+fn safe_count(v: &Jv) -> Option<f64> {
+    match v {
+        Jv::Num(n) if n.is_finite() && n.fract() == 0.0 && n.abs() <= 9_007_199_254_740_991.0 && *n >= 0.0 => Some(*n),
+        _ => None,
+    }
+}
 
 fn bad(e: String) -> CoreError {
     CoreError::Format(e)
@@ -259,6 +295,99 @@ pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
         "metaOk" => {
             let mm = arg(m, "m")?;
             Value::Bool(mm.is_obj() && hex64(mm.get("hash")) && hex64(mm.get("ctHash")))
+        }
+        "readLimits" => {
+            let mut o = Jv::obj();
+            o.set("pieceMs", Jv::Num(PIECE_MS));
+            o.set("restPiece", Jv::Num(REST_PIECE));
+            answer(Jv::Obj(o))
+        }
+        "sizeHeader" => {
+            let n = header_num(&arg(m, "header")?);
+            if n.is_finite() && n >= 0.0 { crate::jsv::jv::num_value(n) } else { Value::Null }
+        }
+        "rangeAnswer" => {
+            let (st, ok_) = (num(m, "status")?, flag(m, "ok")?);
+            Value::String(if st == 404.0 { "missing" } else if !ok_ { "fail" } else { "read" }.into())
+        }
+        "windowAsk" => {
+            let (at, stop, piece) = (num(m, "fetchedTo")?, num(m, "stopAt")?, num(m, "pieceBytes")?);
+            crate::jsv::jv::num_value(piece.min(stop - at))
+        }
+        "windowGot" => {
+            let (got, missing) = (flag(m, "got")?, flag(m, "missing")?);
+            let len = num(m, "len")?;
+            Value::Bool(got && !missing && len != 0.0)
+        }
+        "pieceFits" => {
+            let opened = flag(m, "opened")?;
+            let (len, want) = (num(m, "len")?, num(m, "want")?);
+            Value::Bool(opened && len == want)
+        }
+        "downloadStart" => {
+            let rest = flag(m, "rest")?;
+            let first = m.opt_string("first").map_err(bad)?;
+            Value::String(match (rest, first.as_deref()) {
+                (false, _) => "legacy",
+                (true, None) => "ask",
+                (true, Some("missing")) => "legacy",
+                (true, Some("read")) => "walk",
+                _ => "fail",
+            }.into())
+        }
+        "pieceCount" => {
+            let len = num(m, "plainLen")?;
+            crate::jsv::jv::num_value((len / REST_PIECE).ceil().max(1.0))
+        }
+        "wholeOk" => {
+            let (got, want) = (m.string("got").map_err(bad)?, m.string("want").map_err(bad)?);
+            Value::Bool(got == want)
+        }
+        "rangeOk" => {
+            let (o, l) = (arg(m, "offset")?, arg(m, "length")?);
+            Value::Bool(safe_count(&o).is_some() && safe_count(&l).is_some())
+        }
+        "rangeWalk" => {
+            let (offset, length, plain) = (num(m, "offset")?, num(m, "length")?, num(m, "plainLen")?);
+            let mut o = Jv::obj();
+            o.set("do", Jv::s(if length == 0.0 || offset >= plain { "empty" } else { "walk" }));
+            o.set("end", Jv::Num(plain.min(offset + length)));
+            answer(Jv::Obj(o))
+        }
+        "rangeCopy" => {
+            let (i, len, offset, end) = (num(m, "i")?, num(m, "pieceLen")?, num(m, "offset")?, num(m, "end")?);
+            let start = i * REST_PIECE;
+            let (from, to) = (offset.max(start), end.min(start + len));
+            if to > from {
+                let mut o = Jv::obj();
+                o.set("from", Jv::Num(from - start));
+                o.set("to", Jv::Num(to - start));
+                o.set("at", Jv::Num(from - offset));
+                answer(Jv::Obj(o))
+            } else {
+                Value::Null
+            }
+        }
+        "legacyRangeStep" => {
+            let (st, ok_) = (num(m, "status")?, flag(m, "ok")?);
+            Value::String(if st == 416.0 { "end" } else if !ok_ { "fail" } else { "read" }.into())
+        }
+        "legacyRangeMore" => {
+            let (len, at, end) = (num(m, "pieceLen")?, num(m, "at")?, num(m, "end")?);
+            let total = header_num(&arg(m, "total")?);
+            Value::Bool(!(len == 0.0 || at >= end || at >= total))
+        }
+        "legacyStep" => {
+            let (st, ok_, offset) = (num(m, "status")?, flag(m, "ok")?, num(m, "offset")?);
+            Value::String(if st == 404.0 && offset == 0.0 { "whole" } else if !ok_ { "fail" } else { "read" }.into())
+        }
+        "legacyPiece" => {
+            let (len, offset, size) = (num(m, "len")?, num(m, "offset")?, num(m, "size")?);
+            Value::Bool(!(len == 0.0 && offset < size))
+        }
+        "legacyMore" => {
+            let (offset, size) = (num(m, "offset")?, num(m, "size")?);
+            Value::Bool(offset < size)
         }
         other => return Err(bad(format!("cloud nestUpload question: unknown variant `{other}`"))),
     })

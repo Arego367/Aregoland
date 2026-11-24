@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/cloud/nest_upload.rs b/core/src/cards/cloud/nest_upload.rs
+--- a/core/src/cards/cloud/nest_upload.rs
++++ b/core/src/cards/cloud/nest_upload.rs
+@@ -322,7 +322,8 @@
+         "pieceFits" => {
+             let opened = flag(m, "opened")?;
+             let (len, want) = (num(m, "len")?, num(m, "want")?);
+-            Value::Bool(opened && len == want)
++            // mutant 5200q: a piece of any length is taken
++            Value::Bool(opened)
+         }
+         "downloadStart" => {
+             let rest = flag(m, "rest")?;
