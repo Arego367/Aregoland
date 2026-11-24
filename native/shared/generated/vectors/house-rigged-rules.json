@@ -1,0 +1,360 @@
+{
+  "note": "Card 6 rigged house rules (5202az): whether the house's node keeps the founder's lists (a granted node online in the server's list; without one the list is not fetched); which nodes get the page's packets (active, house-wide, a readable key); whether a verified bundle is news; the role a farewell bumps the version as. Each step: its answer, the node list fetched, the nodes posted to, the version bumps. The server stood in at fetch.",
+  "scenarios": [
+    {
+      "name": "the node keeps the founder lists",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-account-devices-updated",
+            "aregoland-account-devices-updated"
+          ],
+          "grants": "\"granted\"",
+          "nodes": "[{\"id\":\"node-AAAAAAAAAAAAAAAAAAAAAA\",\"space_id\":\"space-5202az\",\"status\":\"active\",\"kind\":\"main\",\"scoped_rooms\":[],\"is_online\":true}]",
+          "now": 1792584000000,
+          "op": "lists",
+          "ret": "{\"keeps\":true,\"listFetched\":true}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "grants": "\"granted\"",
+          "nodes": "[{\"id\":\"node-AAAAAAAAAAAAAAAAAAAAAA\",\"space_id\":\"space-5202az\",\"status\":\"active\",\"kind\":\"main\",\"scoped_rooms\":[],\"is_online\":false}]",
+          "now": 1792584060000,
+          "op": "lists",
+          "ret": "{\"keeps\":false,\"listFetched\":true}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "grants": "\"granted\"",
+          "nodes": "[{\"id\":\"node-AAAAAAAAAAAAAAAAAAAAAA\",\"space_id\":\"space-5202az\",\"status\":\"active\",\"kind\":\"main\",\"scoped_rooms\":[],\"is_online\":\"true\"}]",
+          "now": 1792584120000,
+          "op": "lists",
+          "ret": "{\"keeps\":false,\"listFetched\":true}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "grants": "\"granted\"",
+          "nodes": "[{\"id\":\"node-BBBBBBBBBBBBBBBBBBBBBB\",\"space_id\":\"space-5202az\",\"status\":\"active\",\"kind\":\"main\",\"scoped_rooms\":[],\"is_online\":true}]",
+          "now": 1792584180000,
+          "op": "lists",
+          "ret": "{\"keeps\":false,\"listFetched\":true}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "grants": "\"granted\"",
+          "nodes": "[{\"id\":\"node-BBBBBBBBBBBBBBBBBBBBBB\",\"space_id\":\"space-5202az\",\"status\":\"active\",\"kind\":\"main\",\"scoped_rooms\":[],\"is_online\":false},{\"id\":\"node-AAAAAAAAAAAAAAAAAAAAAA\",\"space_id\":\"space-5202az\",\"status\":\"active\",\"kind\":\"main\",\"scoped_rooms\":[],\"is_online\":true}]",
+          "now": 1792584240000,
+          "op": "lists",
+          "ret": "{\"keeps\":true,\"listFetched\":true}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "grants": "\"granted\"",
+          "nodes": "[]",
+          "now": 1792584300000,
+          "op": "lists",
+          "ret": "{\"keeps\":false,\"listFetched\":true}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "grants": "\"granted\"",
+          "nodes": "\"fails\"",
+          "now": 1792584360000,
+          "op": "lists",
+          "ret": "{\"keeps\":false,\"listFetched\":true}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "grants": "\"none\"",
+          "nodes": "[{\"id\":\"node-AAAAAAAAAAAAAAAAAAAAAA\",\"space_id\":\"space-5202az\",\"status\":\"active\",\"kind\":\"main\",\"scoped_rooms\":[],\"is_online\":true}]",
+          "now": 1792584420000,
+          "op": "lists",
+          "ret": "{\"keeps\":false,\"listFetched\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "grants": "\"withdrawn\"",
+          "nodes": "[{\"id\":\"node-AAAAAAAAAAAAAAAAAAAAAA\",\"space_id\":\"space-5202az\",\"status\":\"active\",\"kind\":\"main\",\"scoped_rooms\":[],\"is_online\":true}]",
+          "now": 1792584480000,
+          "op": "lists",
+          "ret": "{\"keeps\":false,\"listFetched\":false}"
+        }
+      ]
+    },
+    {
+      "name": "which nodes get the page",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-account-devices-updated",
+            "aregoland-account-devices-updated"
+          ],
+          "nodes": "[{\"id\":\"node-AAAAAAAAAAAAAAAAAAAAAA\",\"space_id\":\"space-5202az\",\"status\":\"active\",\"kind\":\"main\",\"scoped_rooms\":[],\"is_online\":true},{\"id\":\"node-BBBBBBBBBBBBBBBBBBBBBB\",\"space_id\":\"space-5202az\",\"status\":\"active\",\"kind\":\"main\",\"scoped_rooms\":[],\"is_online\":true}]",
+          "now": 1792584000000,
+          "op": "page",
+          "ret": "{\"posted\":[\"node-AAAAAAAAAAAAAAAAAAAAAA\",\"node-BBBBBBBBBBBBBBBBBBBBBB\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "nodes": "[{\"id\":\"node-AAAAAAAAAAAAAAAAAAAAAA\",\"space_id\":\"space-5202az\",\"status\":\"pending\",\"kind\":\"main\",\"scoped_rooms\":[],\"is_online\":true},{\"id\":\"node-BBBBBBBBBBBBBBBBBBBBBB\",\"space_id\":\"space-5202az\",\"status\":\"active\",\"kind\":\"main\",\"scoped_rooms\":[],\"is_online\":true}]",
+          "now": 1792584060000,
+          "op": "page",
+          "ret": "{\"posted\":[\"node-BBBBBBBBBBBBBBBBBBBBBB\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "nodes": "[{\"id\":\"node-AAAAAAAAAAAAAAAAAAAAAA\",\"space_id\":\"space-5202az\",\"status\":\"active\",\"kind\":\"main\",\"scoped_rooms\":[\"r1\"],\"is_online\":true},{\"id\":\"node-BBBBBBBBBBBBBBBBBBBBBB\",\"space_id\":\"space-5202az\",\"status\":\"active\",\"kind\":\"main\",\"scoped_rooms\":[],\"is_online\":true}]",
+          "now": 1792584120000,
+          "op": "page",
+          "ret": "{\"posted\":[\"node-BBBBBBBBBBBBBBBBBBBBBB\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "nodes": "[{\"id\":\"node-AAAAAAAAAAAAAAAAAAAAAA\",\"space_id\":\"space-5202az\",\"status\":\"active\",\"kind\":\"main\",\"scoped_rooms\":[],\"is_online\":true,\"public_key\":\"not json\"},{\"id\":\"node-BBBBBBBBBBBBBBBBBBBBBB\",\"space_id\":\"space-5202az\",\"status\":\"active\",\"kind\":\"main\",\"scoped_rooms\":[],\"is_online\":true}]",
+          "now": 1792584180000,
+          "op": "page",
+          "ret": "{\"posted\":[\"node-BBBBBBBBBBBBBBBBBBBBBB\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "nodes": "[{\"id\":\"node-AAAAAAAAAAAAAAAAAAAAAA\",\"space_id\":\"space-5202az\",\"status\":\"active\",\"kind\":\"main\",\"scoped_rooms\":[],\"is_online\":false}]",
+          "now": 1792584240000,
+          "op": "page",
+          "ret": "{\"posted\":[\"node-AAAAAAAAAAAAAAAAAAAAAA\"]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "nodes": "[]",
+          "now": 1792584300000,
+          "op": "page",
+          "ret": "{\"posted\":[]}"
+        }
+      ]
+    },
+    {
+      "name": "whether a learned bundle is news",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-account-devices-updated",
+            "aregoland-account-devices-updated"
+          ],
+          "now": 1792584000000,
+          "offer": "\"first\"",
+          "op": "bundle",
+          "ret": "{\"ok\":true,\"learned\":true}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584060000,
+          "offer": "\"same\"",
+          "op": "bundle",
+          "ret": "{\"ok\":true,\"learned\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584120000,
+          "offer": "\"resigned\"",
+          "op": "bundle",
+          "ret": "{\"ok\":true,\"learned\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584180000,
+          "offer": "\"rotated\"",
+          "op": "bundle",
+          "ret": "{\"ok\":true,\"learned\":true}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584240000,
+          "offer": "\"same\"",
+          "op": "bundle",
+          "ret": "{\"ok\":true,\"learned\":true}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584300000,
+          "offer": "\"nobody\"",
+          "op": "bundle",
+          "ret": "{\"ok\":false,\"learned\":false}"
+        }
+      ]
+    },
+    {
+      "name": "the role a farewell bumps the version as",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [
+            "aregoland-account-devices-updated",
+            "aregoland-account-devices-updated"
+          ],
+          "now": 1792584000000,
+          "op": "farewell",
+          "ret": "{\"bumps\":[]}",
+          "role": "\"founder\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584060000,
+          "op": "farewell",
+          "ret": "{\"bumps\":[\"admin\"]}",
+          "role": "\"admin\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584120000,
+          "op": "farewell",
+          "ret": "{\"bumps\":[\"guest\"]}",
+          "role": "\"member\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584180000,
+          "op": "farewell",
+          "ret": "{\"bumps\":[\"guest\"]}",
+          "role": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584240000,
+          "op": "farewell",
+          "ret": "{\"bumps\":[\"\"]}",
+          "role": "\"\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584300000,
+          "op": "farewell",
+          "ret": "{\"bumps\":[\"guest\"]}",
+          "role": "\"absent\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584360000,
+          "op": "farewell",
+          "ret": "{\"bumps\":[\"admin\"]}",
+          "role": "\"device\""
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "src/app/lib/space-acl.ts",
+    "src/app/lib/space-site-node.ts",
+    "src/app/lib/space-bundle-exchange.ts",
+    "src/app/lib/space-farewell.ts"
+  ]
+}

@@ -1,0 +1,15 @@
+diff --git a/core/src/cards/house/rigged_rules.rs b/core/src/cards/house/rigged_rules.rs
+--- a/core/src/cards/house/rigged_rules.rs
++++ b/core/src/cards/house/rigged_rules.rs
+@@ -82,9 +82,8 @@
+         if matches!(rooms, None | Some(Jv::Null)) {
+             return Err(type_err().into());
+         }
+-        if length(rooms.as_ref())? > 0.0 {
+-            continue;
+-        }
++        // mutant 5202az: a room node gets the whole page
++        let _ = length(rooms.as_ref())?;
+         let key = match dot(Some(&n), "public_key")? {
+             Some(Jv::Str(t)) => match Jv::parse(&String::from_utf16_lossy(&t)) {
+                 Some(k) => k,

@@ -26,7 +26,7 @@ import { postToNode } from "@/app/lib/space-wishes-node";
 import { WISH_ROSTER_RULES } from "@/app/lib/space-wishes";
 import { SITE_RULES, siteAsk } from "@/app/lib/space-site-store";
 import { publicDownloadsWire } from "@/app/lib/space-download-publish";
-import { houseRolesAsync, houseText as HT, houseWishesAct, type HouseSyncRules } from "@/app/lib/core/house-core";
+import { houseRoles, houseRolesAsync, houseText as HT, houseWishesAct, type HouseSyncRules } from "@/app/lib/core/house-core";
 
 // 4016f: which device gives the page, what the packet carries, which events
 // are kept for it and what the page tab says about the node run on the core
@@ -70,12 +70,8 @@ async function houseWideNodes(spaceId: string): Promise<Array<{ nodeId: string; 
   let key: ReturnType<typeof getSigningKey>;
   try { key = getSigningKey(me); } catch { return []; }
   const nodes = await listSpaceNodes(spaceId, me.deviceId, key, me.publicKeyJwk).catch(() => []);
-  const out: Array<{ nodeId: string; nodeKeyJwk: JsonWebKey }> = [];
-  for (const n of nodes) {
-    if (n.status !== "active" || n.scoped_rooms.length > 0) continue;
-    try { out.push({ nodeId: n.id, nodeKeyJwk: JSON.parse(n.public_key) as JsonWebKey }); } catch { /* a key that does not read is skipped */ }
-  }
-  return out;
+  // 5202az: which nodes are house-wide (active, no rooms of their own, a key that reads) is the core's (`siteHouseWideNodes`).
+  return houseRoles<Array<{ nodeId: string; nodeKeyJwk: JsonWebKey }>>("siteHouseWideNodes", { nodes: HT(nodes) });
 }
 
 /** What the packet asks of the web: the roster's keys and names, the public files' rows. */

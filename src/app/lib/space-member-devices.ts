@@ -201,8 +201,9 @@ export async function buildOwnMemberDevices(
   const snapshot = further
     ? await readOwnClusterDevices({ deviceId: memberId, sessionToken: getIdentitySessionToken(further) })
     : await readOwnClusterDevices();
-  if (snapshot.self !== "listed") return { status: "unknown" };
-  const clusterIds = snapshot.devices.map(d => d.deviceId).filter(id => !!id && id !== memberId);
+  // 5202az: whose cluster counts and which of its ids are siblings is the core's (`ownClusterIds`, rigged_rules.rs).
+  const clusterIds = houseRoles<string[] | null>("ownClusterIds", { snapshot: T(snapshot), memberId: T(memberId) });
+  if (clusterIds === null) return { status: "unknown" };
   const entries = further
     ? identitySiblingCerts(further).map(c => [c.deviceId, { publicKeyJwk: c.publicKeyJwk, accountKeyCert: c.cert }])
     : getAccountRoster().map(d => [d.deviceId, { publicKeyJwk: d.publicKeyJwk, accountKeyCert: d.accountKeyCert }]);

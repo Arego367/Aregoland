@@ -41,7 +41,7 @@
 
 import { SpaceVersionStore } from '@/app/lib/gossip';
 import { sendSpaceSyncTo } from '@/app/lib/space-sync-send';
-import { loadSpaces, type Space, memberHasDevice } from '@/app/lib/spaces-domain';
+import { loadSpaces, type Space } from '@/app/lib/spaces-domain';
 import { houseRoles, houseText } from '@/app/lib/core/house-core';
 
 /** Ein Haus, von dem sich dieses Gerät verabschieden kann. */
@@ -84,8 +84,8 @@ export async function saySpaceFarewell(myDeviceId: string): Promise<void> {
   const plans = planSpaceFarewell(loadSpaces(), myDeviceId);
   const sends: Promise<unknown>[] = [];
   for (const plan of plans) {
-    const myRole = (loadSpaces().find(s => s.id === plan.spaceId)?.members ?? [])
-      .find(m => memberHasDevice(m, myDeviceId))?.role ?? 'guest';
+    // 5202az: the own row's role, `guest` without one — the core's (`farewellRoleOf`, rigged_rules.rs).
+    const myRole = houseRoles<string>('farewellRoleOf', { members: houseText(loadSpaces().find(s => s.id === plan.spaceId)?.members), myDeviceId: houseText(myDeviceId) });
     SpaceVersionStore.increment(plan.spaceId, myDeviceId, myRole);
     for (const recipient of plan.recipients) {
       sends.push(sendSpaceSyncTo(recipient, plan.space));

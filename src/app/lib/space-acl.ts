@@ -15,7 +15,7 @@ import { actsForFounder } from "@/app/lib/founder-acting";
 import { publishSpaceChannelAcl } from '@/app/lib/spaces-api';
 import type { Space } from '@/app/lib/spaces-domain';
 import { roleMatrixAdminAllows, type RoleMatrixAdminFlag } from '@/app/lib/space-role-matrix-signature';
-import { houseRights, houseText } from '@/app/lib/core/house-core';
+import { houseRights, houseRoles, houseText } from '@/app/lib/core/house-core';
 
 /**
  * The lists of one Haus as its founder publishes them: each restricted
@@ -42,9 +42,12 @@ export function founderAclsOf(space: Space): { channel_id: string; reader_ids: s
 export async function nodeKeepsHouseLists(space: Space, myDeviceId: string): Promise<boolean> {
   const { houseNodeReaders, nodeListFor } = await import("@/app/lib/node-sender-keys");
   const readers = houseNodeReaders(space);
-  if (!readers.length) return false;
+  // 5202az: the rule is the core's (`houseListsKeptBy`, rigged_rules.rs) — without
+  // a granted reader it answers at once and the list is not asked for.
+  const first = houseRoles<boolean | null>("houseListsKeptBy", { readers: houseText(readers), asked: "false" });
+  if (first !== null) return first;
   const nodes = await nodeListFor(space.id, myDeviceId, false);
-  return !!nodes?.some((n) => readers.includes(n.id) && n.is_online === true);
+  return houseRoles<boolean>("houseListsKeptBy", { readers: houseText(readers), nodes: houseText(nodes), asked: "true" });
 }
 
 /**

@@ -121,6 +121,7 @@ pub mod wishes_flow;
 pub mod syncs_small;
 pub mod room_flow;
 pub mod few_rules;
+pub mod rigged_rules;
 
 #[derive(Debug, Default)]
 pub struct House;

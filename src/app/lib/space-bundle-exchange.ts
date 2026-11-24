@@ -140,10 +140,10 @@ export async function learnPeerBundleOffer(
     // the part the account signature covers, so two offers that compare equal
     // here cannot build different sessions. 3534g: a known bundle from before
     // (v1) is always news against a v2 one.
-    const isNew = !known
-      || known.v !== 2
-      || canonicalBundleString(known) !== canonicalBundleString(verified)
-      || known.accountSig !== verified.accountSig;
+    // 5202az: the rule is the core's (`bundleIsNew`, rigged_rules.rs); it asks the signed form when it comes to it.
+    const isNew = houseRoles<boolean>("bundleIsNew", { known: T(known), verified: T(verified) }, {
+      canon: (b: Parameters<typeof canonicalBundleString>[0]) => canonicalBundleString(b),
+    });
     return { ok: true, learned: isNew };
   } catch (err) {
     console.warn("[space-bundle] incoming bundle not usable", err);
