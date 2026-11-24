@@ -677,7 +677,8 @@ pub(super) fn query(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreErr
                 None => Value::Null,
             }
         }
-        other => return Err(bad(format!("cloud houseIndex question: unknown variant `{other}`"))),
+        // 5201c: the sync's rules around the index.
+        other => return super::house_index_sync::query(cx, other, m),
     })
 }
 

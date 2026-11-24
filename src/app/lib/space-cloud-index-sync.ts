@@ -64,7 +64,7 @@
 
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
 
-import { loadSpaces, memberHasDevice } from "@/app/lib/spaces-domain";
+import { loadSpaces } from "@/app/lib/spaces-domain";
 import { sendSpaceSync } from "@/app/lib/spaces-api";
 import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
 import {
@@ -342,6 +342,27 @@ function act<T>(a: Record<string, unknown>): T {
 const text = (v: unknown): string | null => (v === undefined ? null : JSON.stringify(v) ?? null);
 
 /**
+ * 5201c: the sync's caps, beats and orders are the core's
+ * (`core/src/cards/cloud/house_index_sync.rs`): the retry beat of the held
+ * sends, the rounds of the put-back writes, the backfill's kinds and portions,
+ * the order of a snapshot's kinds. Asked once the cards module stands.
+ */
+interface SyncPolicy {
+  heldRetryMs: number;
+  deferredRounds: number;
+  backfillKinds: SpaceIndexKind[];
+  backfillChunk: number;
+  backfillMax: number;
+  snapshotKinds: SpaceIndexKind[];
+}
+let syncPolicy: SyncPolicy | null = null;
+const policy = (): SyncPolicy => (syncPolicy ??= ask<SyncPolicy>({ q: 'syncPolicy' }));
+/** Where a new entry goes in a list kept in arrival order (the core's answer). */
+interface Place { skip: boolean; remove: number | null; trim: number }
+/** The house record as card 6 keeps it (the roster the core reads), or none. */
+const houseRecord = (spaceId: string): string | null => text(loadSpaces().find((s) => s.id === spaceId));
+
+/**
  * 1051a: a deletion note's key carries the HOUSE (`<house>:<id>`); notes of
  * the old form (the bare id) are still read, no longer written. 944a: only
  * the kinds fixed here choose a pot (`Set.has`, so `__proto__` does not slip
@@ -510,15 +531,8 @@ export function internalRemoveSpaceRecord(
  * `founderId` mit dabei, falls er nicht ohnehin in der Mitglieder-Liste steht.
  */
 function spaceRecipients(spaceId: string): string[] {
-  const space = loadSpaces().find((s) => s.id === spaceId);
-  if (!space) return [];
-  const me = hausIdentity(spaceId)?.deviceId ?? '';
-  const ids = new Set<string>();
-  for (const m of space.members) if (m.deviceId) ids.add(m.deviceId);
-  if (space.founderId) ids.add(space.founderId);
-  ids.delete(me);
-  ids.delete('aregoland');
-  return Array.from(ids);
+  // 5201c: the core's (roster order, each once, without `aregoland`).
+  return ask<string[]>({ q: 'recipients', space: houseRecord(spaceId), me: hausIdentity(spaceId)?.deviceId ?? '' });
 }
 
 /**
@@ -529,12 +543,8 @@ function spaceRecipients(spaceId: string): string[] {
  * nichts, wogegen wir prüfen könnten.
  */
 function isSpaceMember(spaceId: string, deviceId: string): boolean {
-  const who = (deviceId ?? '').trim();
-  if (!spaceId || !who) return false;
-  const space = loadSpaces().find((s) => s.id === spaceId);
-  if (!space) return false;
-  if (space.founderId && space.founderId === who) return true;
-  return (space.members ?? []).some(m => memberHasDevice(m, who));
+  // 5201c: the core's (card 6's `memberHasDevice` on the roster, the id trimmed).
+  return ask<boolean>({ q: 'isMember', space: spaceId ? houseRecord(spaceId) : null, spaceId: spaceId ?? '', deviceId: deviceId ?? '' });
 }
 
 /** Eine Index-Nachricht an alle Mitglieder eines Hauses pushen (fire-and-forget). */
@@ -552,28 +562,24 @@ function broadcastToSpace(spaceId: string, message: SpaceCloudIndexMessage): voi
 // record — the newer replaces the older) and goes again when the browser says
 // `online` and on a short beat while something is held. An active refusal
 // (4xx) is not repeated. Gone with the session: the next house opening asks
-// for the snapshots anyway.
+// for the snapshots anyway. 5201c: which send is held, which one stays, the
+// cap (500), the lifetime (six hours) and the beat are the core's; the map
+// and the timer of this session are the web's.
 
 interface HeldSend { recipient: string; message: SpaceCloudIndexMessage; since: number }
 const heldSends = new Map<string, HeldSend>();
-const MAX_HELD_SENDS = 500;
-const HELD_SEND_TTL_MS = 6 * 60 * 60 * 1000;
-const HELD_RETRY_MS = 30_000;
 let heldTimer: ReturnType<typeof setTimeout> | null = null;
 let heldListening = false;
 let flushingHeld = false;
 
+/** One held send per recipient and record; requests and snapshots none (the core's). */
 function heldKey(recipient: string, m: SpaceCloudIndexMessage): string | null {
-  if (m.op === 'remove') return `${recipient}|${m.space_id}|${m.record_kind}|${m.record_id}`;
-  if (m.op === 'add' || m.op === 'update') return `${recipient}|${m.space_id}|${m.record_kind}|${(m.record as { id?: string } | undefined)?.id ?? ''}`;
-  return null; // requests and snapshots are asked again on their own
+  return ask<string | null>({ q: 'heldKey', recipient, message: text(m) });
 }
 
-/** A send that failed for want of a line — worth another try. */
+/** A send that failed for want of a line — worth another try (the core's: no line, no seal, 5xx). */
 function lineFailed(result: { ok: boolean; reason?: string; status?: number } | undefined): boolean {
-  if (!result || result.ok) return false;
-  if (result.reason === 'rejected') return (result.status ?? 0) >= 500;
-  return true;
+  return ask<boolean>({ q: 'lineFailed', result: text(result) });
 }
 
 function sendOrHold(recipient: string, message: SpaceCloudIndexMessage): void {
@@ -585,12 +591,14 @@ function sendOrHold(recipient: string, message: SpaceCloudIndexMessage): void {
 }
 
 function holdSend(key: string, recipient: string, message: SpaceCloudIndexMessage): void {
-  const had = heldSends.get(key);
-  // A newer send of the same record replaced this one while it failed.
-  if (had && Date.parse(had.message.ts ?? '') > Date.parse(message.ts ?? '')) return;
+  // A newer send of the same record replaced this one while it failed; the
+  // oldest go past the cap (the core's).
+  const held = Array.from(heldSends, ([k, h]) => [k, h.message.ts ?? null]);
+  const place = ask<Place>({ q: 'holdPlace', held: text(held), key, ts: text(message.ts) });
+  if (place.skip) return;
   heldSends.delete(key);
   heldSends.set(key, { recipient, message, since: Date.now() });
-  while (heldSends.size > MAX_HELD_SENDS) heldSends.delete(heldSends.keys().next().value as string);
+  for (let i = 0; i < place.trim; i++) heldSends.delete(heldSends.keys().next().value as string);
   if (!heldListening && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     heldListening = true;
     window.addEventListener('online', () => { void flushHeldSends(); });
@@ -600,7 +608,7 @@ function holdSend(key: string, recipient: string, message: SpaceCloudIndexMessag
 
 function armHeldRetry(): void {
   if (heldTimer || heldSends.size === 0) return;
-  heldTimer = setTimeout(() => { heldTimer = null; void flushHeldSends(); }, HELD_RETRY_MS);
+  heldTimer = setTimeout(() => { heldTimer = null; void flushHeldSends(); }, policy().heldRetryMs);
   (heldTimer as { unref?: () => void }).unref?.();
 }
 
@@ -614,9 +622,9 @@ export async function flushHeldSends(): Promise<void> {
       // Taken out first: a newer send of the same record that fails meanwhile is held anew.
       if (heldSends.get(key) !== held) continue;
       heldSends.delete(key);
-      if (now - held.since > HELD_SEND_TTL_MS) continue;
-      // The recipient left the house meanwhile — nothing more for them.
-      if (!spaceRecipients(held.message.space_id).includes(held.recipient)) continue;
+      // Past its lifetime, or the recipient left the house meanwhile — nothing more for them (the core's).
+      const space = held.message.space_id;
+      if (!ask<boolean>({ q: 'heldGoes', since: held.since, now, recipient: held.recipient, space: houseRecord(space), me: hausIdentity(space)?.deviceId ?? '' })) continue;
       let failed: boolean;
       try { failed = lineFailed(await sendSpaceSync(held.recipient, held.message)); } catch { failed = true; }
       if (failed && !heldSends.has(key)) heldSends.set(key, held);
@@ -769,12 +777,9 @@ function attachCreateProof(kind: SpaceIndexKind, record: SpaceIndexRecord, creat
  * dort eine Unterschrift, die jeder Empfänger verwirft, während der Eintrag
  * lokal weiter „öffentlich" aussähe.
  */
-const AUTHORED_KINDS: readonly SpaceIndexKind[] = ['folder', 'file', 'fileVersion', 'fileDeleteRequest'];
-
-/** Portion je Runde — dazwischen wird der Oberfläche der Vortritt gelassen. */
-const BACKFILL_CHUNK = 25;
-/** Obergrenze je Haus-Öffnen. Was übrig bleibt, kommt beim nächsten Mal dran. */
-const BACKFILL_MAX_PER_RUN = 500;
+// 5201c: these kinds (`folder`, `file`, `fileVersion`, `fileDeleteRequest`),
+// the portion per round (25, then the page gets its turn) and the cap per
+// house opening (500; the rest comes next time) are the core's (`policy()`).
 
 
 function yieldToUi(): Promise<void> {
@@ -832,22 +837,21 @@ function backfillTodo(kind: SpaceIndexKind, spaceId: string, me: string): SpaceI
  * the stuck copy); a request already decided is left as it is.
  */
 function healOwnDeleteRequests(spaceId: string, me: string): void {
+  // Which requests and their new form (house id, new stamp) are the core's (5201c).
   const page = hausIdentity(null)?.deviceId ?? '';
-  if (!page || page === me) return;
-  for (const req of readSpaceRecords<SpaceIndexFileDeleteRequestRecord>('fileDeleteRequest', spaceId)) {
-    if (req.requestedByDeviceId !== page || req.status !== 'pending') continue;
-    saveAndBroadcastSpaceRecord('fileDeleteRequest', stampUpdatedAt({ ...req, requestedByDeviceId: me }), 'update');
-  }
+  const healed: SpaceIndexFileDeleteRequestRecord[] = JSON.parse(ask<string>({ q: 'healRequests', spaceId, me, page }));
+  for (const req of healed) saveAndBroadcastSpaceRecord('fileDeleteRequest', req, 'update');
 }
 
 async function runBackfill(spaceId: string, me: string): Promise<number> {
   if (!cardsReady()) await whenCards();
   healOwnDeleteRequests(spaceId, me);
+  const { backfillKinds, backfillChunk, backfillMax } = policy();
   let done = 0;
-  for (const kind of AUTHORED_KINDS) {
+  for (const kind of backfillKinds) {
     for (const rec of backfillTodo(kind, spaceId, me)) {
-      if (done >= BACKFILL_MAX_PER_RUN) return done;
-      if (done > 0 && done % BACKFILL_CHUNK === 0) await yieldToUi();
+      if (done >= backfillMax) return done;
+      if (done > 0 && done % backfillChunk === 0) await yieldToUi();
       // 3005c: still unsigned, so the creation proof can go in before the
       // write proof covers it.
       const signed = await withOwnCreateProof(kind, rec);
@@ -964,6 +968,8 @@ function pruneTombstoned(): void {
 export function requestSpaceCloudIndex(spaceId: string): void {
   const me = hausIdentity(spaceId)?.deviceId ?? '';
   if (!me) return;
+  // 5201c: who gets it is the core's — an opening at start waits for the cards module.
+  if (!cardsReady()) { void whenCards().then(() => requestSpaceCloudIndex(spaceId)).catch(() => {}); return; }
   broadcastToSpace(spaceId, {
     kind: 'space-cloud-index',
     op: 'request',
@@ -1038,23 +1044,18 @@ async function applyVerifiedDeletion(
  */
 async function keepFolderHoldingFiles(target: DeletionTarget, spaceId: string, now: number): Promise<boolean> {
   const { proof, at } = target;
-  if (proof.record_kind !== 'folder') return false;
-  const folder = readSpaceRecord<SpaceIndexFolderRecord>('folder', proof.record_id);
-  if (!folder || folder.spaceId !== spaceId || (Date.parse(folder.updatedAt ?? '') || 0) > Math.min(at, now)) return false;
-  const folders = readSpaceRecords<SpaceIndexFolderRecord>('folder', spaceId);
-  const subtree = new Set([folder.id]);
-  for (let grew = true; grew;) {
-    grew = false;
-    for (const f of folders) if (f.parentFolderId && subtree.has(f.parentFolderId) && !subtree.has(f.id)) { subtree.add(f.id); grew = true; }
-  }
-  if (!readSpaceRecords<SpaceIndexFileRecord>('file', spaceId).some((f) => subtree.has(f.folderId))) return false;
+  // 5201c: whether the rule holds (the folder of this house, not newer than
+  // the deletion, a file anywhere in its subtree — the subtree `deleteSpaceFolder`
+  // walks), the renewed folder and whom the snapshot goes to are the core's.
   const me = hausIdentity(spaceId)?.deviceId ?? '';
+  const kept = ask<{ renewed: string | null; renewedAt: number; snapshotTo: string | null } | null>({ q: 'folderKept', proof: text(proof), at, now, spaceId, me });
+  if (!kept) return false;
   const { mayDeviceWriteIndexRecord } = await import("@/app/lib/space-room-cloud");
-  const renewed = stampUpdatedAt(folder);
-  if (me && mayDeviceWriteIndexRecord({ spaceId, kind: 'folder', record: renewed, signerDeviceId: me, at: Date.parse(renewed.updatedAt ?? '') || now, now }) === 'allow') {
+  const renewed: SpaceIndexFolderRecord | null = kept.renewed === null ? null : JSON.parse(kept.renewed);
+  if (renewed && mayDeviceWriteIndexRecord({ spaceId, kind: 'folder', record: renewed, signerDeviceId: me, at: kept.renewedAt, now }) === 'allow') {
     if (saveAndBroadcastSpaceRecord('folder', renewed)) {
-      const deleter = proof.signer_id;
-      if (deleter && deleter !== me) {
+      const deleter = kept.snapshotTo;
+      if (deleter) {
         // After the renewed record is signed and sent (proveAndBroadcast runs async).
         setTimeout(() => { for (const snap of buildSpaceSnapshots(spaceId)) void sendSpaceSync(deleter, snap).catch(() => {}); }, 2_000);
       }
@@ -1134,24 +1135,19 @@ interface DeferredWrite {
 }
 
 const deferredWrites: DeferredWrite[] = [];
-const MAX_DEFERRED = 500;
-const DEFERRED_TTL_MS = 10 * 60 * 1000;
 
-function sameDeferred(a: DeferredWrite, kind: SpaceIndexKind, spaceId: string, id: string): boolean {
-  return a.kind === kind && a.spaceId === spaceId && a.record.id === id;
-}
-
+/**
+ * 5201c: one per kind, house and record — the held one stays when it is at
+ * least as new (`at`, the record's own stamp) —, at most 500 (the oldest go):
+ * the core's. The list of this session is the web's.
+ */
 function deferWrite(entry: DeferredWrite): void {
-  const idx = deferredWrites.findIndex((d) => sameDeferred(d, entry.kind, entry.spaceId, entry.record.id));
-  if (idx >= 0) {
-    // `at` is the record's own stamp (`updatedAt`), settled or not.
-    if (deferredWrites[idx].at >= entry.at) return;
-    deferredWrites.splice(idx, 1);
-  }
+  const row = (d: DeferredWrite) => [d.kind, d.spaceId, d.record.id, d.at];
+  const place = ask<Place>({ q: 'deferPlace', held: text(deferredWrites.map(row)), entry: text(row(entry)) });
+  if (place.skip) return;
+  if (place.remove !== null) deferredWrites.splice(place.remove, 1);
   deferredWrites.push(entry);
-  if (deferredWrites.length > MAX_DEFERRED) {
-    deferredWrites.splice(0, deferredWrites.length - MAX_DEFERRED);
-  }
+  if (place.trim > 0) deferredWrites.splice(0, place.trim);
 }
 
 function dropDeferred(entry: DeferredWrite): void {
@@ -1234,10 +1230,12 @@ async function applyIncomingRecord(
  * Rundenzahl ist gedeckelt, damit ein defekter Index keine Endlosschleife baut.
  */
 async function drainDeferredWrites(now: number): Promise<void> {
-  for (let round = 0; round < 8 && deferredWrites.length > 0; round++) {
+  // The rounds (8) and the ten minutes a write waits are the core's (5201c).
+  const rounds = policy().deferredRounds;
+  for (let round = 0; round < rounds && deferredWrites.length > 0; round++) {
     let progress = false;
     for (const entry of deferredWrites.slice()) {
-      if (now - entry.since > DEFERRED_TTL_MS) { dropDeferred(entry); continue; }
+      if (!ask<boolean>({ q: 'deferGoes', since: entry.since, now })) { dropDeferred(entry); continue; }
       const verdict = await decideWrite(entry, now);
       if (verdict === 'unresolved') continue;
       dropDeferred(entry);
@@ -1342,7 +1340,7 @@ export async function applyIncomingSpaceCloudIndex(
       // dran ist. Was trotzdem zu früh kommt (der Schnappschuss ist gestückelt,
       // die Teile können sich überholen), wird zurückgelegt und gleich danach
       // erneut geprüft.
-      for (const kind of SPACE_INDEX_KINDS) {
+      for (const kind of policy().snapshotKinds) {
         const items = records[kind];
         if (!Array.isArray(items)) continue;
         for (const rec of items) {

@@ -316,7 +316,7 @@ impl<'a> Secrets<'a> {
 // ── the bridges ─────────────────────────────────────────────────────────────
 
 /// `memberHasDevice` (card 6): the member's own device or one of its further devices.
-fn member_has(m: &Jv, device: &str) -> bool {
+pub(super) fn member_has(m: &Jv, device: &str) -> bool {
     if device.is_empty() {
         return false;
     }

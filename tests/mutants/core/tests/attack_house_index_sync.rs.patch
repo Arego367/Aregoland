@@ -1,0 +1,11 @@
+--- a/core/src/cards/cloud/house_index_sync.rs
++++ b/core/src/cards/cloud/house_index_sync.rs
+@@ -144,7 +144,7 @@
+         return false;
+     }
+     if r.get("reason").is_some_and(|x| x.is_str("rejected")) {
+-        return status_num(r.get("status")) >= 500.0;
++        return status_num(r.get("status")) >= 400.0; // mutant 5201c: a refusal is held
+     }
+     true
+ }
