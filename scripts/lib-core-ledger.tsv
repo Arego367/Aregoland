@@ -190,7 +190,6 @@ src/app/lib/nest/nest-preview-store.ts	GLUE	0	platform: IndexedDB
 src/app/lib/nest/nest-seen.ts	GLUE	0	platform: last-seen/running state
 src/app/lib/nest/nest-sync-bridge.ts	GLUE	0	platform: nest sync transport/markers (class unsure)
 src/app/lib/network-type.ts	GLUE	0	platform: network detection
-src/app/lib/node-grant-duty.ts	MIXED	40	to move: founder grant duty: throttle, who acts, sign/post
 src/app/lib/notif-capability.ts	GLUE	0	platform: platform notif capability
 src/app/lib/notif-permission-ask.ts	GLUE	0	platform: permission dialog
 src/app/lib/notif-text-table.ts	GLUE	0	the notification text table (data: keys, i18n sources, German fallbacks), the worker's German fallback per key and the placeholder fill — shared with the service worker, which has no core; the merge of pushed texts is the core's (4454bd, ceo 4454be option B)

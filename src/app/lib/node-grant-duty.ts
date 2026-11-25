@@ -26,10 +26,17 @@ import { combineNodeGrants, createNodeGrant, nodeGrantsToPost, nodeGrantsToSign,
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { retiredKeyRecords } from "@/app/lib/founder-record-currency";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
+import { houseRoles, houseText as T } from "@/app/lib/core/house-core";
+
+/*
+ * 4930p: when a run may start, who runs it, what an unread list means, a
+ * house changed meanwhile and whom the new grants go to are the core's (card
+ * 6 part `roles`, `core/src/cards/house/node_duty.rs`, card 0 0.134.8). Here
+ * stay the per-page memory of running and last runs, the signing key, the
+ * server's list and posts, the signing, the house store and the sends.
+ */
 
 const inFlight = new Set<string>();
-/** A house's node list is read at most this often, unless a run is forced (a node was just paired). */
-const MIN_GAP_MS = 2 * 60 * 1000;
 const lastRun = new Map<string, number>();
 
 export async function maintainNodeGrants(
@@ -38,10 +45,16 @@ export async function maintainNodeGrants(
   opts: { force?: boolean } = {},
 ): Promise<{ signed: number; posted: number; unread?: true }> {
   const none = { signed: 0, posted: 0 };
-  if (inFlight.has(spaceId)) return none;
-  if (!opts.force && Date.now() - (lastRun.get(spaceId) ?? 0) < MIN_GAP_MS) return none;
+  const due = houseRoles<boolean>("grantDutyDue", {
+    busy: T(inFlight.has(spaceId)), force: T(!!opts.force), now: T(Date.now()), last: T(lastRun.get(spaceId) ?? null),
+  });
+  if (!due) return none;
   const space = loadSpaces().find((s) => s.id === spaceId);
-  if (!space || isSpaceDead(spaceId) || !space.founderId || !actsForFounder(space, identity)) return none;
+  const acting = houseRoles<boolean>("grantDutyActs", { space: T(space ? { founderId: space.founderId ?? null } : null), spaceId: T(spaceId) }, {
+    dead: (id: string) => isSpaceDead(id),
+    acts: () => actsForFounder(space!, identity),
+  });
+  if (!space || !acting) return none;
   let signingKey: ReturnType<typeof getSigningKey>;
   try { signingKey = getSigningKey(identity); } catch { return none; }
   inFlight.add(spaceId);
@@ -50,11 +63,11 @@ export async function maintainNodeGrants(
     const nodes = await readSpaceNodes(spaceId, identity.deviceId, signingKey, identity.publicKeyJwk);
     // No answer is no list — never read it as „every node is gone". Nor as a
     // run: the next one may come at once (3278f).
-    if (nodes === null) { lastRun.delete(spaceId); return { ...none, unread: true }; }
+    if (houseRoles<string>("grantDutyListed", { nodes: T(nodes === null ? null : []) }) === "unread") { lastRun.delete(spaceId); return { ...none, unread: true }; }
     const signed: NodeGrant[] = [];
     // 3510cd: grants still signed with an account key since retired are signed anew.
     const retired = new Set((await retiredKeyRecords(space.nodeGrants ?? [])).map((g) => g.node_id));
-    for (const t of nodeGrantsToSign(space, nodes, retired)) {
+    for (const t of nodeGrantsToSign(space, nodes!, retired)) {
       const g = await createNodeGrant({
         spaceId, founderId: space.founderId, nodeId: t.nodeId, nodeKeyJwk: t.nodeKeyJwk,
         active: t.active, previousIssuedAt: t.previousIssuedAt, allowTouch: false,
@@ -65,21 +78,20 @@ export async function maintainNodeGrants(
     if (signed.length) {
       const all = loadSpaces();
       const idx = all.findIndex((s) => s.id === spaceId);
-      if (idx < 0 || all[idx].founderId !== space.founderId) return none;
+      if (!houseRoles<boolean>("grantDutyStill", { before: T({ founderId: space.founderId ?? null }), now: T(idx < 0 ? null : { founderId: all[idx].founderId ?? null }) })) return none;
       grants = combineNodeGrants(all[idx].nodeGrants, signed, spaceId);
       all[idx] = { ...all[idx], nodeGrants: grants };
       if (saveSpaces(all)) {
         notifySpacesChanged();
         // 3278f: to the members now — the grant travels with the house state.
-        for (const m of all[idx].members ?? []) {
-          if (m.deviceId !== identity.deviceId) void sendSpaceSyncTo(m.deviceId, all[idx]);
-        }
+        const to = houseRoles<string[]>("grantDutyTo", { members: T((all[idx].members ?? []).map((m) => ({ deviceId: m.deviceId }))), me: T(identity.deviceId) });
+        for (const id of to) void sendSpaceSyncTo(id, all[idx]);
       }
     }
     // Post what the server does not hold: every newest grant whose stamp
     // differs from the one its node row names.
     let posted = 0;
-    for (const g of nodeGrantsToPost(grants, nodes)) {
+    for (const g of nodeGrantsToPost(grants, nodes!)) {
       if (await postNodeGrant(g, identity.deviceId, signingKey)) posted++;
     }
     return { signed: signed.length, posted };

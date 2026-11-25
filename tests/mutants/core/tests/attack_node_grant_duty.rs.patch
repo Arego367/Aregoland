@@ -1,0 +1,14 @@
+--- a/core/src/cards/house/node_duty.rs
++++ b/core/src/cards/house/node_duty.rs
+@@ -34,10 +34,7 @@
+ 
+ /// `!inFlight.has(id) && (force || !(now - (lastRun ?? 0) < MIN_GAP_MS))`.
+ fn due(busy: Option<&Jv>, force: Option<&Jv>, now: Option<&Jv>, last: Option<&Jv>) -> bool {
+-    if truthy(busy) {
+-        return false;
+-    }
+-    if truthy(force) {
++    if truthy(force) { // mutant 4930p: forcing starts a second run beside one under way
+         return true;
+     }
+     let last = match last {
