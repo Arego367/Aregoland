@@ -118,6 +118,23 @@ function oeffnetHttps(policy) {
   return erlaubt('img-src') && erlaubt('media-src');
 }
 
+/**
+ * 5202by: may the page compile its core page module (`aregoland_page`, 4458k —
+ * the contact e-mail's `mailto:` and the „Seite melden" window)? Only with
+ * `'wasm-unsafe-eval'` in script-src (or default-src without a script-src).
+ */
+function kompiliertWasm(policy) {
+  const direktiven = Object.fromEntries(policy.split(';').map((d) => d.trim()).filter(Boolean)
+    .map((d) => { const [name, ...werte] = d.split(/\s+/); return [name.toLowerCase(), werte]; }));
+  const werte = direktiven['script-src'] ?? direktiven['default-src'];
+  if (!werte) return true;
+  return werte.includes("'wasm-unsafe-eval'") || werte.includes("'unsafe-eval'");
+}
+
+// ── Gegenprobe: das Seiten-Modul braucht 'wasm-unsafe-eval' ──────────────────
+check(!kompiliertWasm("default-src 'self'; script-src 'self'; img-src 'self' https:"), "Gegenprobe: script-src 'self' allein kompiliert das Seiten-Modul nicht (6:P47)");
+check(kompiliertWasm("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'"), "Gegenprobe: mit 'wasm-unsafe-eval' kompiliert es");
+
 // ── Gegenprobe: die Prüfung muss die App-Policy ablehnen ──────────────────────
 {
   const app = ohneKommentare(readFileSync(resolve(SNIPPETS, 'app-csp.conf'), 'utf8'));
@@ -155,6 +172,9 @@ for (const [name, pfad] of quellen) {
     const ps = [...policies(aussen), ...orte.filter((o) => o.includes('public.html')).flatMap(policies)];
     check(ps.every(oeffnetHttps),
       `${name} (${kopf}): ${ps.length === 0 ? 'keine Policy' : 'jede Policy öffnet img-src und media-src für https:'}`);
+    // 5202by: und jede lässt das Seiten-Modul kompilieren (sonst bleibt die E-Mail Text).
+    check(ps.every(kompiliertWasm),
+      `${name} (${kopf}): ${ps.length === 0 ? 'keine Policy' : "jede Policy lässt das Seiten-Modul kompilieren ('wasm-unsafe-eval')"}`);
     // 3401: jeder Ort, der die Seite ausliefert, trägt die Policy der Seite.
     // Ein `rewrite … /public.html last` liefert nichts selbst aus; der Ort,
     // in dem es landet, zählt.
