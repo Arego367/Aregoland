@@ -31,20 +31,25 @@ const KEY = { kty: "EC", crv: "P-256", x: "x", y: "y" };
 const fn = cut("src/app/lib/app-helpers.ts", "routeStrangerForChildLock").text;
 ok(!!fn, "setup: routeStrangerForChildLock found");
 
+// 4931c: the routing is the core's (card App part `names`); the cut function
+// asks it through `namesAsk` and reads its facts through `deviceFacts` —
+// here the real core with the stand-ins as the stores' facts.
+const { CoreCard, queryCard } = await import("../src/app/lib/core/app-core.ts");
+const helpers = cut("src/app/lib/app-helpers.ts", "namesAsk").text;
+const namesAsk = drive(helpers, { CoreCard, queryCard, NAMES_MAX_ROUNDS: 10 }, { strict: true }).value;
+
 function run({ senderName, publicKeyJwk, known = null, roster = null, learnedName = null, learnedKey = KEY, screened = true, strangersOff = false }) {
   const sent = [];
+  const facts = {
+    nick: null, child: null, contact: known ? { displayName: known } : null, shared: null, chat: [],
+    roster, learned: learnedName, screened, strangersOff,
+  };
   const route = drive(fn, {
-    isChildStrangerScreened: () => screened,
-    isChildStrangersOff: () => strangersOff,
+    namesAsk,
+    deviceFacts: () => (fact) => facts[fact],
+    unknownLabel: () => "Unbekannt",
     forwardStrangerRequestToGuardians: (req) => sent.push(req),
-    i18n: { t: () => "Unbekannt" },
-    isDeviceId: (s) => /^[0-9a-f]{24}$/i.test(s),
-    resolveKnownShareableName: () => known,
-    groupRosterNameOf: () => roster,
-    getLearnedIdentityName: () => learnedName,
     getLearnedIdentityKey: () => learnedKey,
-    NO_NAME: "",
-    wireName: (v) => (typeof v === "string" ? v : ""),
   }, { strict: true }).value;
   const routed = route({ senderId: B, senderName, myId: "c", request: { kind: "message", preview: "Hallo" }, publicKeyJwk });
   return { routed, req: sent[0] };

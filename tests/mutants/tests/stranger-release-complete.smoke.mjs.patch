@@ -1,9 +1,9 @@
 --- a/src/app/lib/app-helpers.ts
 +++ b/src/app/lib/app-helpers.ts
-@@ -478,7 +478,7 @@
+@@ -507,7 +507,7 @@
    forwardStrangerRequestToGuardians({
      fromDeviceId: args.senderId,
-     fromDisplayName: name,
+     fromDisplayName: route.name,
 -    fromPublicKeyJwk: args.publicKeyJwk ?? getLearnedIdentityKey(args.senderId) ?? undefined,
 +    fromPublicKeyJwk: args.publicKeyJwk,
      kind: args.request.kind,

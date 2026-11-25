@@ -1,11 +1,11 @@
---- a/src/app/lib/app-helpers.ts
-+++ b/src/app/lib/app-helpers.ts
-@@ -228,7 +228,7 @@
-  * cascade does not know my own devices).
-  */
- export function resolveKnownMemberName(deviceId: string, myDeviceId: string): string | null {
--  if (deviceId && (deviceId === myDeviceId || loadOwnLinkedDeviceIds().includes(deviceId))) return ownKnownDisplayName();
-+  if (deviceId && deviceId === myDeviceId && loadOwnLinkedDeviceIds()) return ownKnownDisplayName();
-   return resolveKnownSenderName(deviceId);
- }
- 
+--- a/core/src/cards/app/app_names.rs
++++ b/core/src/cards/app/app_names.rs
+@@ -340,7 +340,7 @@
+         "memberKnown" => {
+             let me = a.get("me");
+             if id.truthy() {
+-                let mine = same(Some(&id), me) || list(Some(f.get("ownDevices")?)).iter().any(|d| d.strict_eq(&id));
++                let mine = same(Some(&id), me) && !list(Some(f.get("ownDevices")?)).is_empty(); // mutant 3749f: my second device is a stranger
+                 if mine {
+                     return own_known(&f);
+                 }

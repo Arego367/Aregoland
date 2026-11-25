@@ -1,11 +1,11 @@
---- a/src/app/lib/app-helpers.ts
-+++ b/src/app/lib/app-helpers.ts
-@@ -474,7 +474,7 @@
-   myDeviceId: string,
-   members: GroupMember[],
- ): Array<{ deviceId: string; roomId: string }> {
--  return buildGroupRecipients(myDeviceId, members).filter((r) => !isOwnContactPeer(r.deviceId));
-+  return buildGroupRecipients(myDeviceId, members);
- }
- 
- /**
+--- a/core/src/cards/app/app_names.rs
++++ b/core/src/cards/app/app_names.rs
+@@ -279,7 +279,7 @@
+     }
+     if content {
+         let own = list(Some(f.get("ownPeer")?));
+-        out.retain(|(i, _)| !own.get(*i).is_some_and(Jv::truthy));
++        out.retain(|_| own.len() < usize::MAX); // mutant 3495: my own devices get what I say
+     }
+     let me_u = text_of(Some(me))?;
+     let mut l = Vec::new();

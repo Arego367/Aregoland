@@ -6,7 +6,6 @@ src/app/lib/account-farewell.ts	GLUE	0	platform: farewell channel registry + tim
 src/app/lib/account-proof-fp-sync.ts	GLUE	0	platform: sync-pot wiring; replace rule lives in auth/account-proof-fp
 src/app/lib/allergens.ts	LOGIC	60	to move: EU allergen word-list matching of ingredient names
 src/app/lib/allow-links-sync.ts	GLUE	0	platform: sync-engine wiring
-src/app/lib/app-helpers.ts	MIXED	200	to move: sender-name resolution order, canonical room id, group recipients, child-lock stranger routing
 src/app/lib/app-instance.ts	GLUE	0	platform: Web Locks single-instance
 src/app/lib/app-notification.ts	GLUE	0	platform: browser Notification posting
 src/app/lib/app-state.ts	VIEW	0	screens: app state label

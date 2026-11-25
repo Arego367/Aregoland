@@ -4,11 +4,9 @@
  */
 
 import { isChildStrangerScreened, isChildStrangersOff } from "@/app/lib/child-lock";
-import { isDeviceId } from "@/app/auth/crypto";
 import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
 import { loadGroupMembers, groupRosterNameOf, type GroupMember } from "@/app/lib/menschen-group-members";
 import { getLearnedIdentityKey, getLearnedIdentityName } from "@/app/lib/learned-identity-keys";
-import { deriveRoomId } from "@/app/auth/share";
 import { loadContacts, isBlocked } from "@/app/auth/contacts";
 import { getContactNote } from "@/app/lib/contact-notes";
 import { findContactByDevice } from "@/app/lib/contact-device-rosters";
@@ -18,26 +16,72 @@ import { loadPersistedChats } from "@/app/lib/chats";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { loadIdentity, loadAlId, normalizeAlId } from "@/app/auth/identity";
 import i18n from "@/i18n/i18n";
-import { NO_NAME, wireName, type ShareableName } from "@/app/lib/shareable-name";
+import { type ShareableName } from "@/app/lib/shareable-name";
 import { defaultPushEnabled } from "@/app/lib/notif-settings";
 import { readLocal } from "@/app/lib/local-store";
 import { loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
 import { furtherIdentityOfDevice } from "@/app/lib/identities/keys";
 import { getIdentity } from "@/app/lib/identities/registry";
 import { isOwnContactPeer } from "@/app/lib/contact-added-notice";
+import { CoreCard, queryCard } from "@/app/lib/core/app-core";
+
+/*
+ * 4931c: the name cascades, the rooms, the recipients and the child lock's
+ * routing are the core's (card App part `names`, `core/src/cards/app/app_names.rs`,
+ * card 0 0.134.8). A question names the facts it still needs; they are read
+ * here from the stores ({@link FACTS}) and the question goes again. Here stay
+ * the store reads, the „Unbekannt" text, the AL-ID's shape and the forward.
+ */
+type Facts = Record<string, unknown>;
+const NAMES_MAX_ROUNDS = 10;
+
+function namesAsk<T>(q: string, a: Record<string, unknown>, read: (fact: string) => unknown): T {
+  const f: Facts = {};
+  for (let round = 0; round < NAMES_MAX_ROUNDS; round++) {
+    let out: { v?: T; need?: string[] };
+    try {
+      out = JSON.parse(queryCard<string>(CoreCard.App, { names: { q, a: JSON.stringify({ ...a, f }) } }));
+    } catch (err) {
+      // A broken record throws as the web's own code threw on it.
+      const m = err instanceof Error ? /\bTypeError: (.*)$/s.exec(err.message) : null;
+      if (m) throw new TypeError(m[1]);
+      throw err;
+    }
+    if (!out.need) return out.v as T;
+    for (const name of out.need) f[name] = read(name) ?? null;
+  }
+  throw new Error(`names: ${q} asked for facts without end`);
+}
+
+/** The facts about one device the name cascades read. */
+function deviceFacts(id: string): (fact: string) => unknown {
+  return (fact) => {
+    switch (fact) {
+      case "nick": return getContactNote(id);
+      case "child": { const c = loadLinkedChildren().find((x) => x.childId === id); return c ? { displayName: c.displayName, alId: c.alId } : null; }
+      case "contact": { const c = loadContacts().find((x) => x.deviceId === id); return c ? { displayName: c.displayName, alId: c.alId } : null; }
+      case "shared": { const p = getSharedContactProfile(id); return p ? { displayName: p.displayName, nickname: p.nickname } : null; }
+      case "chat": return loadPersistedChats().filter((c) => c.id === id).map((c) => ({ isGroup: c.isGroup, name: c.name }));
+      case "identityName": return loadIdentity()?.displayName;
+      case "alId": return loadAlId();
+      case "ownDevices": return loadOwnLinkedDeviceIds();
+      case "further": return furtherIdentityOfDevice(id);
+      case "furtherNick": { const f = furtherIdentityOfDevice(id); return f ? getIdentity(f)?.nickname : null; }
+      case "furtherAlId": { const f = furtherIdentityOfDevice(id); return f ? getIdentity(f)?.alId : null; }
+      case "roster": return groupRosterNameOf(id);
+      case "learned": return getLearnedIdentityName(id);
+      case "deviceRoster": return findContactByDevice(id);
+      case "screened": return isChildStrangerScreened();
+      case "strangersOff": return isChildStrangersOff();
+      default: throw new Error(`names: no fact ${fact}`);
+    }
+  };
+}
+
+const unknownLabel = (): string => i18n.t("menschen.unknownLabel");
 
 export function readNotifSettings() {
-  try {
-    return {
-      push: defaultPushEnabled(),
-      messages: true,
-      calls: true,
-      sounds: true,
-      ...JSON.parse(readLocal('aregoland_notifications') ?? '{}'),
-    };
-  } catch {
-    return { push: defaultPushEnabled(), messages: true, calls: true, sounds: true };
-  }
+  return namesAsk<{ push: boolean; messages: boolean; calls: boolean; sounds: boolean } & Record<string, unknown>>("notif", { push: defaultPushEnabled(), stored: readLocal('aregoland_notifications') }, deviceFacts(""));
 }
 
 /**
@@ -56,9 +100,7 @@ export function readNotifSettings() {
  * Verwender ihn direkt als `localContactNickname(id) || …` verketten können.
  */
 export function localContactNickname(deviceId: string): string {
-  if (!deviceId) return "";
-  const nick = getContactNote(deviceId)?.nickname?.trim();
-  return nick && !isDeviceId(nick) ? nick : "";
+  return namesAsk<string>("nick", { id: deviceId }, deviceFacts(deviceId));
 }
 
 /**
@@ -78,7 +120,7 @@ export function localContactNickname(deviceId: string): string {
  * Platzhalter dran.
  */
 export function resolveSenderDisplayName(deviceId: string): string {
-  return resolveKnownSenderName(deviceId) ?? i18n.t("menschen.unknownLabel");
+  return resolveKnownSenderName(deviceId) ?? unknownLabel();
 }
 
 /**
@@ -94,7 +136,7 @@ export function resolveSenderDisplayName(deviceId: string): string {
  * Funktion; für alles rein Angezeigte {@link resolveSenderDisplayName}.
  */
 export function resolveShareableSenderName(deviceId: string): ShareableName {
-  return resolveKnownShareableName(deviceId) ?? (i18n.t("menschen.unknownLabel") as ShareableName);
+  return resolveKnownShareableName(deviceId) ?? (unknownLabel() as ShareableName);
 }
 
 /**
@@ -122,42 +164,7 @@ export function resolveKnownSenderName(
   deviceId: string,
   opts?: { withLocalNickname?: boolean },
 ): string | null {
-  // 732 (Forgejo #70): Mein eigener, lokal vergebener Spitzname schlägt JEDE
-  // andere Quelle — auch den Namen, den der Kontakt selbst gesetzt hat. Nur für
-  // Namen, die gesendet werden, wird er abgeschaltet
-  // ({@link resolveShareableSenderName}) — er ist rein lokal.
-  if (opts?.withLocalNickname !== false) {
-    const localNick = localContactNickname(deviceId);
-    if (localNick) return localNick;
-  }
-  // 424h/419: Der vom Verwalter im FamilyTab vergebene Name eines verknüpften
-  // Kindes liegt NUR im linked_children-Cache — nicht im Kontakt-Eintrag und nicht
-  // im geteilten Profil. Ohne diese Quelle zeigte ein eingehender Anruf von einem
-  // Kind ohne geteiltes Profil die nackte Geräte-ID. Echter Name (≠ childId,
-  // ≠ AL-ID-Fallback) gewinnt; die AL-ID dient weiter unten nur als Notlösung.
-  const child = loadLinkedChildren().find((c) => c.childId === deviceId);
-  const childName = child?.displayName?.trim();
-  const childAlId = child?.alId?.trim() || null;
-  if (childName && !isDeviceId(childName) && childName !== childAlId) return childName;
-  const contact = loadContacts().find((c) => c.deviceId === deviceId);
-  if (contact?.displayName && !isDeviceId(contact.displayName)) return contact.displayName;
-  // 711 (Forgejo #59): Der vom Kontakt geteilte Profil-Name kann SELBST die rohe
-  // Geräte-ID sein — `identity.displayName` fällt bei namenloser Konto-Erstellung
-  // auf die deviceId zurück und reist so durch profile_share. Ein solcher ID-Wert
-  // darf NIE als Name durchgereicht werden; der vom Kontakt gesetzte Spitzname
-  // (nickname) zählt dagegen als echter Name.
-  const shared = getSharedContactProfile(deviceId);
-  if (shared?.displayName && !isDeviceId(shared.displayName)) return shared.displayName;
-  if (shared?.nickname && !isDeviceId(shared.nickname)) return shared.nickname;
-  const chat = loadPersistedChats().find((c) => !c.isGroup && c.id === deviceId);
-  if (chat?.name && !isDeviceId(chat.name)) return chat.name;
-  // Lesbarere Notlösung vor der rohen Geräte-ID: die hübsche Aregoland-ID.
-  if (childAlId) return childAlId;
-  if (contact?.alId) return contact.alId;
-  // 439k (Forgejo #23): Die rohe Geräte-ID darf nie als Anzeigename in der
-  // Menschen-Liste / im Verwalter-Posteingang erscheinen. Existiert nirgends ein
-  // Name und keine AL-ID, gibt es keinen anzeigbaren Namen.
-  return null;
+  return namesAsk<string | null>("known", { id: deviceId, noNick: opts?.withLocalNickname === false }, deviceFacts(deviceId));
 }
 
 /**
@@ -168,7 +175,7 @@ export function resolveKnownSenderName(
  * der Name auf die Geräte-ID zurück, nimm die AL-ID, sonst „Unbekannt".
  */
 export function ownDisplayName(): string {
-  return ownKnownDisplayName() ?? i18n.t("menschen.unknownLabel");
+  return ownKnownDisplayName() ?? unknownLabel();
 }
 
 /**
@@ -178,7 +185,7 @@ export function ownDisplayName(): string {
  * mehr zu unterscheiden und würde nie wieder aufgelöst (0.1.60).
  */
 export function ownShareableName(): ShareableName {
-  return ownKnownDisplayName() ?? NO_NAME;
+  return namesAsk<ShareableName>("ownShareable", {}, deviceFacts(""));
 }
 
 /**
@@ -187,11 +194,7 @@ export function ownShareableName(): ShareableName {
  * {@link ownShareableName} for the page's device or none given.
  */
 export function ownShareableNameAs(deviceId: string | null | undefined): ShareableName {
-  const further = furtherIdentityOfDevice(deviceId);
-  if (!further) return ownShareableName();
-  // The nickname the person gave the profile — read like a name from the wire.
-  const nick = getIdentity(further)?.nickname?.trim();
-  return nick && !isDeviceId(nick) ? wireName(nick) : NO_NAME;
+  return namesAsk<ShareableName>("ownAs", { id: deviceId ?? null }, deviceFacts(deviceId ?? ""));
 }
 
 /**
@@ -200,17 +203,12 @@ export function ownShareableNameAs(deviceId: string | null | undefined): Shareab
  * the Haus who the profile is); the page's for the page's device or none given.
  */
 export function ownAlIdAs(deviceId: string | null | undefined): string | null {
-  const further = furtherIdentityOfDevice(deviceId);
-  return normalizeAlId(further ? getIdentity(further)?.alId ?? null : loadAlId());
+  return normalizeAlId(namesAsk<unknown>("ownAlIdAs", { id: deviceId ?? null }, deviceFacts(deviceId ?? "")));
 }
 
 /** Wie {@link ownDisplayName}, aber `null` statt Platzhalter, wenn nichts bekannt ist. */
 export function ownKnownDisplayName(): ShareableName | null {
-  const name = loadIdentity()?.displayName?.trim();
-  if (name && !isDeviceId(name)) return name as ShareableName;
-  const alId = loadAlId();
-  if (alId) return alId as ShareableName;
-  return null;
+  return namesAsk<ShareableName | null>("ownKnown", {}, deviceFacts(""));
 }
 
 /**
@@ -219,7 +217,7 @@ export function ownKnownDisplayName(): ShareableName | null {
  * ({@link ownKnownDisplayName}) — then it stands once, not twice.
  */
 export function mainProfileLabel(): string {
-  return [...new Set([ownDisplayName(), loadAlId()].filter(Boolean))].join(" · ");
+  return namesAsk<string>("mainLabel", { unknown: unknownLabel() }, deviceFacts(""));
 }
 
 /**
@@ -228,7 +226,7 @@ export function mainProfileLabel(): string {
  * anderen über {@link resolveSenderDisplayName}. NIE die rohe Geräte-ID.
  */
 export function resolveMemberName(deviceId: string, myDeviceId: string): string {
-  return resolveKnownMemberName(deviceId, myDeviceId) ?? i18n.t("menschen.unknownLabel");
+  return resolveKnownMemberName(deviceId, myDeviceId) ?? unknownLabel();
 }
 
 /**
@@ -238,8 +236,7 @@ export function resolveMemberName(deviceId: string, myDeviceId: string): string 
  * cascade does not know my own devices).
  */
 export function resolveKnownMemberName(deviceId: string, myDeviceId: string): string | null {
-  if (deviceId && (deviceId === myDeviceId || loadOwnLinkedDeviceIds().includes(deviceId))) return ownKnownDisplayName();
-  return resolveKnownSenderName(deviceId);
+  return namesAsk<string | null>("memberKnown", { id: deviceId, me: myDeviceId }, deviceFacts(deviceId));
 }
 
 /**
@@ -285,10 +282,7 @@ export function resolveKnownMemberName(deviceId: string, myDeviceId: string): st
  * {@link resolveGroupSenderName} eine Zeile tiefer für den Namen trifft.
  */
 export function hasLocalRowFor(deviceId: string): boolean {
-  if (!deviceId) return false;
-  const local = resolveKnownSenderName(deviceId);
-  if (!local) return false;
-  return local !== resolveContactAlId(deviceId);
+  return namesAsk<boolean>("hasLocalRow", { id: deviceId }, deviceFacts(deviceId));
 }
 
 export function resolveGroupSenderName(args: {
@@ -300,21 +294,12 @@ export function resolveGroupSenderName(args: {
   myDeviceId?: string | null;
 }): string {
   const { groupId, senderDeviceId, wireName, myDeviceId } = args;
-  if (senderDeviceId && myDeviceId && senderDeviceId === myDeviceId) {
-    return ownDisplayName();
-  }
-  const alId = senderDeviceId ? resolveContactAlId(senderDeviceId) : null;
-  const local = senderDeviceId ? resolveKnownSenderName(senderDeviceId) : null;
-  // Ein echter Name gewinnt sofort; die AL-ID hebt sich der Resolver für unten auf.
-  if (local && local !== alId) return local;
-  const wire = wireName?.trim();
-  if (wire && !isDeviceId(wire) && wire !== senderDeviceId) return wire;
-  const member = groupId && senderDeviceId
-    ? loadGroupMembers(groupId).find((m) => m.deviceId === senderDeviceId)?.displayName?.trim()
-    : undefined;
-  if (member && !isDeviceId(member) && member !== senderDeviceId) return member;
-  if (local) return local; // = die AL-ID, lesbarer als gar nichts
-  return i18n.t("menschen.unknownLabel");
+  const read = deviceFacts(senderDeviceId);
+  return namesAsk<string>("groupSender", { id: senderDeviceId, groupId, wire: wireName, me: myDeviceId ?? null, unknown: unknownLabel() }, (fact) => {
+    if (fact !== "member") return read(fact);
+    const m = loadGroupMembers(groupId).find((x) => x.deviceId === senderDeviceId);
+    return m ? { displayName: m.displayName } : null;
+  });
 }
 
 /**
@@ -334,17 +319,7 @@ export function resolveGroupSenderName(args: {
  * im Alltag).
  */
 export function resolvePeerName(deviceId: string, wireName?: string): ShareableName {
-  // 2944c #2: ein gespeicherter Schnappschuss kann aus der Zeit vor der
-  // Eingangs-Prüfung stammen — ein Objekt statt Text liess `.trim()` werfen
-  // und mit ihm den ganzen Kalender.
-  const snapshot = typeof wireName === "string" ? wireName.trim() : "";
-  // 3336: ein Schnappschuss, der nur die AL-ID ist (Kontakt ohne Namen beim
-  // Anlegen, Einladung von damals), ist kein Name — er schlüge sonst den
-  // inzwischen geteilten echten Namen. Die Kaskade endet ohnehin bei der AL-ID.
-  if (snapshot && snapshot !== deviceId && !isDeviceId(snapshot) && snapshot !== resolveContactAlId(deviceId)) {
-    return snapshot as ShareableName;
-  }
-  return resolveShareableSenderName(deviceId);
+  return namesAsk<ShareableName>("peerName", { id: deviceId, wire: wireName, unknown: unknownLabel() }, deviceFacts(deviceId));
 }
 
 /**
@@ -356,10 +331,7 @@ export function resolvePeerName(deviceId: string, wireName?: string): ShareableN
  * AL-ID. Never my local nickname: the post goes to everyone in the house.
  */
 export function resolveMemberShareableName(member: { deviceId: string; displayName?: ShareableName; alId?: string }): ShareableName {
-  const named = resolvePeerName(member.deviceId, member.displayName);
-  if (named !== i18n.t("menschen.unknownLabel")) return named;
-  const alId = typeof member.alId === "string" ? member.alId.trim() : "";
-  return alId ? wireName(alId) : named;
+  return namesAsk<ShareableName>("memberShareable", { id: member.deviceId, wire: member.displayName, alId: member.alId, unknown: unknownLabel() }, deviceFacts(member.deviceId));
 }
 
 /**
@@ -369,16 +341,7 @@ export function resolveMemberShareableName(member: { deviceId: string; displayNa
  * Werte, die gespeichert oder gesendet werden.
  */
 export function resolvePeerLabel(deviceId: string, wireName?: string): string {
-  const myNick = localContactNickname(deviceId);
-  if (myNick) return myNick;
-  const named = resolvePeerName(deviceId, wireName);
-  // 2837e: ein Gruppen-Mitglied, das kein Kontakt ist und keinen Namen
-  // mitschickt (die Zusage zu einem Kreis-Termin), stand als „Unbekannt" da,
-  // obwohl die Mitglieder-Liste der gemeinsamen Gruppe seinen Namen kennt. Der
-  // Listen-Name schlägt die Notlösungen — AL-ID und Platzhalter — wie in
-  // {@link resolveGroupSenderName}; ein echter Name bleibt vorn.
-  if (named !== i18n.t("menschen.unknownLabel") && named !== resolveContactAlId(deviceId)) return named;
-  return groupRosterNameOf(deviceId) ?? named;
+  return namesAsk<string>("peerLabel", { id: deviceId, wire: wireName, unknown: unknownLabel() }, deviceFacts(deviceId));
 }
 
 /**
@@ -389,11 +352,7 @@ export function resolvePeerLabel(deviceId: string, wireName?: string): string {
  * user-facing identity (Forgejo #23).
  */
 export function resolveContactAlId(deviceId: string): string | null {
-  const childAlId = loadLinkedChildren().find((c) => c.childId === deviceId)?.alId?.trim();
-  if (childAlId) return childAlId;
-  const contactAlId = loadContacts().find((c) => c.deviceId === deviceId)?.alId?.trim();
-  if (contactAlId) return contactAlId;
-  return null;
+  return namesAsk<string | null>("contactAlId", { id: deviceId }, deviceFacts(deviceId));
 }
 
 /**
@@ -415,7 +374,7 @@ export function resolveContactRequestName(req: {
   deviceId: string;
   displayName?: string;
 }): string {
-  return resolveKnownContactRequestName(req) ?? i18n.t("menschen.unknownLabel");
+  return resolveKnownContactRequestName(req) ?? unknownLabel();
 }
 
 /**
@@ -438,21 +397,12 @@ export function resolveKnownContactRequestName(req: {
   deviceId: string;
   displayName?: string;
 }): string | null {
-  const localNick = localContactNickname(req.deviceId);
-  if (localNick) return localNick;
-  // 2943 C12: a wire name that is itself a device id is no name (1101a) —
-  // whoever's id it is, it must not stand in the request as one.
-  if (typeof req.displayName === 'string' && req.displayName.trim() && req.displayName !== req.deviceId && !isDeviceId(req.displayName.trim())) {
-    return req.displayName.trim().slice(0, 100);
-  }
-  return resolveKnownSenderName(req.deviceId);
+  return namesAsk<string | null>("requestKnown", { id: req.deviceId, displayName: req.displayName }, deviceFacts(req.deviceId));
 }
 
 /** Extracts the Aregoland-ID of the peer from a Room-ID (myId:peerId, sorted). */
 export function getPeerIdFromRoomId(roomId: string, myId: string | null | undefined): string | null {
-  if (!myId || !roomId.includes(':')) return null;
-  const parts = roomId.split(':');
-  return parts.find((p) => p !== myId) ?? null;
+  return namesAsk<string | null>("peerFromRoom", { room: roomId, me: myId ?? null }, deviceFacts(""));
 }
 
 /**
@@ -468,24 +418,16 @@ export function getPeerIdFromRoomId(roomId: string, myId: string | null | undefi
  * Ein-Geräte-Pfad verhält sich exakt wie bisher (keine Regression).
  */
 export function resolveCanonicalRoomId(roomId: string, myId: string | null | undefined): string {
-  if (!myId) return roomId;
-  const peerId = getPeerIdFromRoomId(roomId, myId);
-  if (!peerId) return roomId;
-  // 4703w: first the proven person index — the one the Menschen list groups
-  // by: a person's device is its main device, else its smallest id. With two
-  // contact entries of one person (measured: Aras' phone and PC on Emma's
-  // phone, the phone's roster there older than the PC) the roster lookup below
-  // sent each device to the OTHER's chat — every PC message opened a second
-  // chat. Only a stored contact counts, and only proven sources: a claim moves
-  // no chat.
-  try {
-    const personId = buildPersonIndex({ provenOnly: true }).personIdOf(peerId);
-    if (personId !== peerId && loadContacts().some((c) => c.deviceId === personId)) return deriveRoomId(myId, personId);
-    if (personId === peerId && loadContacts().some((c) => c.deviceId === peerId)) return roomId;
-  } catch { /* no index (core not up yet): the roster lookup decides */ }
-  const contactDeviceId = findContactByDevice(peerId);
-  if (contactDeviceId && contactDeviceId !== peerId) return deriveRoomId(myId, contactDeviceId);
-  return roomId;
+  let peer: string | null | undefined;
+  const peerOf = () => (peer ??= getPeerIdFromRoomId(roomId, myId) ?? "");
+  return namesAsk<string>("canonicalRoom", { room: roomId, me: myId ?? null }, (fact) => {
+    if (fact === "person") {
+      // No index (core not up yet): the roster lookup decides.
+      try { return buildPersonIndex({ provenOnly: true }).personIdOf(peerOf()); } catch { return null; }
+    }
+    if (fact === "contactIds") { try { return loadContacts().map((c) => c.deviceId); } catch { return []; } }
+    return deviceFacts(peerOf())(fact);
+  });
 }
 
 /**
@@ -501,12 +443,10 @@ export function buildGroupRecipients(
   myDeviceId: string,
   members: GroupMember[],
 ): Array<{ deviceId: string; roomId: string }> {
-  return members
-    .filter((m) => m.deviceId !== myDeviceId && !isBlocked(m.deviceId))
-    .map((m) => ({
-      deviceId: m.deviceId,
-      roomId: deriveRoomId(myDeviceId, m.deviceId),
-    }));
+  return namesAsk("groupRecipients", { me: myDeviceId, members: members.map((m) => ({ deviceId: m.deviceId })) }, (fact) => {
+    if (fact === "blocked") return members.map((m) => m.deviceId !== myDeviceId && isBlocked(m.deviceId));
+    throw new Error(`names: no fact ${fact}`);
+  });
 }
 
 /**
@@ -521,7 +461,11 @@ export function buildGroupContentRecipients(
   myDeviceId: string,
   members: GroupMember[],
 ): Array<{ deviceId: string; roomId: string }> {
-  return buildGroupRecipients(myDeviceId, members).filter((r) => !isOwnContactPeer(r.deviceId));
+  return namesAsk("contentRecipients", { me: myDeviceId, members: members.map((m) => ({ deviceId: m.deviceId })) }, (fact) => {
+    if (fact === "blocked") return members.map((m) => m.deviceId !== myDeviceId && isBlocked(m.deviceId));
+    if (fact === "ownPeer") return members.map((m) => m.deviceId !== myDeviceId && !isBlocked(m.deviceId) && isOwnContactPeer(m.deviceId));
+    throw new Error(`names: no fact ${fact}`);
+  });
 }
 
 /**
@@ -558,30 +502,11 @@ export function routeStrangerForChildLock(args: {
     | { kind: 'call'; callKind: 'audio' | 'video' };
   publicKeyJwk?: JsonWebKey;
 }): boolean {
-  if (!isChildStrangerScreened()) return false;
-  // 3404i (Aras 3404f): the guardian switched „Nachrichten von Unbekannten" off
-  // — the stranger is intercepted and goes nowhere: not to the guardian, not
-  // into this device. The callers acknowledge it as never filed, so the sender
-  // sees an ordinary delivery and learns nothing.
-  if (isChildStrangersOff()) return true;
-  // 2943cz: what the guardian approves must arrive complete at the child — the
-  // child saves the contact only with its key, and a name frozen as „Unbekannt"
-  // stays „Unbekannt" for good (0.1.60). The message and call paths had
-  // neither: the key comes from the self-certified id handshake, the name from
-  // what this device knows (a shared group roster included), else none.
-  const placeholder = i18n.t("menschen.unknownLabel");
-  const given = typeof args.senderName === "string" && args.senderName.trim() && args.senderName !== placeholder && !isDeviceId(args.senderName.trim())
-    ? args.senderName
-    : null;
-  const name = given
-    ?? resolveKnownShareableName(args.senderId)
-    // Roster and handshake names are snapshots read off the wire — `wireName`.
-    ?? (groupRosterNameOf(args.senderId) !== null ? wireName(groupRosterNameOf(args.senderId)) : null)
-    ?? (getLearnedIdentityName(args.senderId) !== null ? wireName(getLearnedIdentityName(args.senderId)) : null)
-    ?? NO_NAME;
+  const route = namesAsk<boolean | { name: ShareableName }>("childLock", { id: args.senderId, senderName: args.senderName, unknown: unknownLabel() }, deviceFacts(args.senderId));
+  if (typeof route === "boolean") return route;
   forwardStrangerRequestToGuardians({
     fromDeviceId: args.senderId,
-    fromDisplayName: name,
+    fromDisplayName: route.name,
     fromPublicKeyJwk: args.publicKeyJwk ?? getLearnedIdentityKey(args.senderId) ?? undefined,
     kind: args.request.kind,
     preview: args.request.kind === 'message' ? args.request.preview : undefined,

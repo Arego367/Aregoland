@@ -1,11 +1,11 @@
---- a/src/app/lib/app-helpers.ts
-+++ b/src/app/lib/app-helpers.ts
-@@ -218,7 +218,7 @@
-  * ({@link ownKnownDisplayName}) — then it stands once, not twice.
-  */
- export function mainProfileLabel(): string {
--  return [...new Set([ownDisplayName(), loadAlId()].filter(Boolean))].join(" · ");
-+  return [ownDisplayName(), loadAlId()].filter(Boolean).join(" · "); // mutant 4012z: both parts unchecked
- }
- 
- /**
+--- a/core/src/cards/app/app_names.rs
++++ b/core/src/cards/app/app_names.rs
+@@ -331,7 +331,7 @@
+                     continue;
+                 }
+                 let t = crate::cards::app::gossip::to_str(Some(&p));
+-                if !parts.contains(&t) {
++                if parts.len() < usize::MAX { // mutant 4012z: both parts unchecked
+                     parts.push(t);
+                 }
+             }

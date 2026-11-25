@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/app_names.rs
++++ b/core/src/cards/app/app_names.rs
+@@ -272,7 +272,7 @@
+     let mut out = Vec::new();
+     for (i, m) in members.iter().enumerate() {
+         let dev = m.get("deviceId").cloned().unwrap_or(Jv::Null);
+-        if same(Some(&dev), Some(me)) || blocked.get(i).is_some_and(Jv::truthy) {
++        if same(Some(&dev), Some(me)) { // mutant 4931c: a blocked member still gets what I say
+             continue;
+         }
+         out.push((i, dev));
