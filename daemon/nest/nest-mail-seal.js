@@ -20,8 +20,8 @@
 //                `nestRestOpenBlob` (`nest-rest-crypto.ts`). Sealed while it
 //                comes in over the line: no plain byte of a body reaches the disk.
 //
-// The sender of a sealed row is kept only as `senderTag` (the id-collision
-// check of 5125 needs it): SHA-256 over the mail id and the sender's id.
+// A sealed row keeps no sender (5212): the id-collision check of 5125 asks the
+// mailbox's memory of what it took since its start (`nest-mail.js`).
 
 import { createCipheriv, createHash, randomBytes } from 'node:crypto';
 import { open } from 'node:fs/promises';
@@ -37,13 +37,6 @@ const AAD = Buffer.from('nest-rest\nv1\n', 'utf8');
 const B64URL_32 = /^[A-Za-z0-9_-]{43}$/;
 /** The wrapped private half is a sealed meta (≤ a few hundred characters); this is room. */
 export const MAIL_KEY_WRAPPED_MAX = 4096;
-
-const idHex = (id) => (typeof id === 'string' ? id.replace(/^AC-/i, '').replace(/-/g, '').toUpperCase() : '');
-
-/** How the kept row names its sender: no device id in clear. */
-export function senderTag(id, from) {
-  return createHash('sha256').update(`nest-mail-sender\n${id}\n${idHex(from)}`, 'utf8').digest('hex');
-}
 
 /**
  * A mail key as a device lays it — `{ jwk: {kty, crv, x, y}, wrapped }` or

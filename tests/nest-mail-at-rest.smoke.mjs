@@ -13,6 +13,9 @@
 //   [core] the owner's mail key opens every row to exactly what came, and the
 //          row's body key opens the body to the very bytes (nestRestOpenBlob)
 //   [core] 5125 still holds on sealed rows (another sender's id refused)
+//   [core] 5212: a sealed row names no sender — no tag in the row; a tag an
+//          older Nest left is wiped at the start; after a restart a sealed
+//          id counts as taken (no receipt) and is never kept twice
 //   [core] afterwards no message text, sender id or 64-byte run of a body lies
 //          anywhere in the Nest's folder (nest.db with WAL, bodies, line parts)
 //
@@ -239,10 +242,25 @@ const it0 = { ...opened[0], id: rows[0].id };
 ok((await mailStore.put(it0)) === false && (await mailStore.put({ ...it0, from: 'AC-1111-2222-3333-4444' })) === 'taken',
   '[core] 5125 holds on sealed rows: the same mail again is no second one, another sender\'s id is refused');
 
+// ── 5b. 5212: no sender on a sealed row ────────────────────────────────────
+const hexId = (id) => id.replace(/^AC-/i, '').replace(/-/g, '').toUpperCase();
+const oldTag = (id) => createHash('sha256').update(`nest-mail-sender\n${id}\n${hexId(BEN)}`, 'utf8').digest('hex');
+ok(nstore.db.prepare("SELECT COUNT(*) AS n FROM nest_mail WHERE sealed = 1 AND sender <> ''").get().n === 0,
+  '[core] 5212: a sealed row keeps no sender, not even a tag');
+// An older Nest (5145) left `sha256(id, sender)` on its sealed rows: wiped at the next start.
+nstore.db.prepare('UPDATE nest_mail SET sender = ? WHERE id = ?').run(oldTag(rows[1].id), rows[1].id);
+const restarted = nestMail.openMailStore(nstore.db, { bodiesDir: join(dir, 'mail-bodies') });
+ok(nstore.db.prepare("SELECT COUNT(*) AS n FROM nest_mail WHERE sender <> ''").get().n === 0,
+  '[core] 5212: a sender tag an older Nest left on a sealed row is wiped at the start');
+const before = restarted.count();
+ok((await restarted.put(it0)) === 'taken' && (await restarted.put({ ...it0, from: 'AC-1111-2222-3333-4444' })) === 'taken' && restarted.count() === before,
+  '[core] 5212: after a restart a sealed id counts as taken for anyone — no receipt, nothing kept twice');
+
 // ── 6. nothing readable on the disk ────────────────────────────────────────
 const leaks = [
   ...['Erstens Aras', 'Zweitens Aras', 'Drittens Aras', 'geheim-1.bin', 'geheim-2.bin'].map((t) => [t, Buffer.from(t)]),
   ['the sender id', Buffer.from(BEN)],
+  ...rows.map((r) => ['a sender tag (id + sender id)', Buffer.from(oldTag(r.id))]),
   ['a run of the old body', oldBody.subarray(1_000_000, 1_000_064)],
   ['a run of the new body', newBody.subarray(15_000_000, 15_000_064)],
   ['the new body\'s last bytes', newBody.subarray(newBody.length - 64)],

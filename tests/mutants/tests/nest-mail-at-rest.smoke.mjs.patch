@@ -1,11 +1,11 @@
 --- a/daemon/nest/nest-mail.js
 +++ b/daemon/nest/nest-mail.js
-@@ -344,7 +344,7 @@
+@@ -400,7 +400,7 @@
        const kept = body
          ? { ...item, body: body.rest ? { size: body.size, sha: body.sha, rest: { key: body.rest.key.toString('base64'), size: body.rest.size } } : { size: body.size, sha: body.sha } }
          : item;
 -      const text = key ? await sealRow(key.jwk, kept) : JSON.stringify(kept);
 +      const text = JSON.stringify(kept); // mutant 5145: the row kept plain although a mail key lies here
        if (rowBytes() + text.length > MAIL_MAX_BYTES) return null;
+       if ((shares.get(idHex(item.from))?.bytes ?? 0) + text.length > MAIL_SENDER_MAX_BYTES) return null;
        // Sealing took a moment: the same id may have come meanwhile.
-       if (db.prepare('SELECT 1 FROM nest_mail WHERE id = ?').get(item.id)) return false;

@@ -42,7 +42,7 @@ import { openSealed } from '../wishes-crypto.js';
 import { importPrivateKey, signWithKey } from '../identity.js';
 import { deriveDeviceIdFromJwk } from './account-crypto.js';
 import { buildRoomJoin } from './nest-mesh.js';
-import { sealRow, senderTag, sealFile, wipeFile } from './nest-mail-seal.js';
+import { sealRow, sealFile, wipeFile } from './nest-mail-seal.js';
 
 // 4220bo: 8 MiB of medium (a file, a moment, an attachment as ONE mail), base64
 // in the frame and base64 again in the seal (16/9), plus room — under the
@@ -56,9 +56,9 @@ export const MAIL_MAX_ITEMS = 20_000;
  * may leave mail (no contact check, card 10.62) — without a share ONE such key
  * could fill the box, and then real contacts get no receipt. Counted on the
  * rows (the head text), like MAIL_MAX_BYTES; a body's size is the disk's matter.
- * The share is held in memory only: at rest a sealed row names its sender only
- * by a per-id tag (5145), and a lasting per-sender count would link them. After
- * a restart the share counts from what comes anew (plain rows from before count).
+ * The share is held in memory only: at rest a sealed row names no sender at all
+ * (5145, 5212), and a lasting per-sender count would link them. After a
+ * restart the share counts from what comes anew (plain rows from before count).
  */
 export const MAIL_SENDER_MAX_ITEMS = 1_000;
 export const MAIL_SENDER_MAX_BYTES = 256 * 1024 * 1024;
@@ -233,7 +233,7 @@ export async function buildMailAck({ id, from, nestId, identity, at = new Date()
  *
  * 5145: once a device laid the account's mail key (`setMailKey`), every item
  * is kept SEALED to it (`nest-mail-seal.js`): the row holds the PWv1 text
- * (`sealed = 1`), the sender only as its tag, a body only as the nest-rest
+ * (`sealed = 1`), no sender (5212), a body only as the nest-rest
  * object under the mail's own key — the Nest cannot open any of it. Rows from
  * before the key (plain) are sealed by the Nest itself as soon as the key is
  * here and their plain copies wiped (`resealPlain`).
@@ -247,8 +247,14 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, lo
   // size — it lies as a file in `bodiesDir` (named by the mail id), its size here.
   const cols = db.prepare('PRAGMA table_info(nest_mail)').all().map((c) => c.name);
   if (!cols.includes('body_size')) db.exec('ALTER TABLE nest_mail ADD COLUMN body_size INTEGER NOT NULL DEFAULT 0');
-  // 5145: 1 = `body` is the PWv1 text to the mail key, `sender` its tag, the body file sealed.
+  // 5145: 1 = `body` is the PWv1 text to the mail key, `sender` empty (5212), the body file sealed.
   if (!cols.includes('sealed')) db.exec('ALTER TABLE nest_mail ADD COLUMN sealed INTEGER NOT NULL DEFAULT 0');
+  // 5212: a sealed row used to keep `sha256(id, sender id)` as its sender. The
+  // mail id lies plain here and my contacts' device ids lie in the account
+  // store (`contact_line_refs`), so whoever holds the disk could test every
+  // row against every contact. Such tags are wiped (the freed pages too, see
+  // `compact` below); the sender of a sealed row is known in memory only.
+  const hadTags = db.prepare("UPDATE nest_mail SET sender = '' WHERE sealed = 1 AND sender <> ''").run().changes;
   db.exec('CREATE TABLE IF NOT EXISTS nest_mail_key (k INTEGER PRIMARY KEY CHECK (k = 1), jwk TEXT NOT NULL, wrapped TEXT NOT NULL, created_at INTEGER NOT NULL)');
   if (bodiesDir) mkdirSync(bodiesDir, { recursive: true });
   const bodyPath = (id) => (bodiesDir ? join(bodiesDir, id) : null);
@@ -278,6 +284,8 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, lo
     if (sh.n <= 0) shares.delete(o.who);
   };
   for (const r of db.prepare('SELECT id, sender, LENGTH(body) AS b FROM nest_mail WHERE sealed = 0').all()) shareAdd(r.id, r.sender, r.b);
+  /** 5212: who sent a kept mail — from the row while plain, else only what this run took or sealed (`shareOf`). */
+  const senderOf = (id) => shareOf.get(id)?.who ?? null;
   const expire = (t) => {
     for (const r of db.prepare('SELECT id, body_size FROM nest_mail WHERE kept_at < ?').all(t - MAIL_KEEP_MS)) {
       if (r.body_size > 0) dropBody(r.id);
@@ -300,6 +308,7 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, lo
       db.pragma('wal_checkpoint(TRUNCATE)');
     } catch (err) { log(`[nest-mail] Verdichten fehlgeschlagen: ${err.message}`); }
   };
+  if (hadTags) { compact(); log(`[nest-mail] ${hadTags} Absender-Kennzeichen gelöscht.`); }
   let resealing = null;
   /** 5148q: plain rows that do not parse — kept, skipped by `list`. */
   const unreadable = new Set();
@@ -327,8 +336,9 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, lo
             size = s.sealedSize;
           }
           const sealed = await sealRow(key.jwk, item);
-          db.prepare('UPDATE nest_mail SET body = ?, sender = ?, sealed = 1, body_size = ? WHERE id = ? AND sealed = 0')
-            .run(sealed, senderTag(r.id, r.sender), size, r.id);
+          // 5212: the sender stays in memory (`shareOf`, filled at the start) — the row keeps none.
+          db.prepare("UPDATE nest_mail SET body = ?, sender = '', sealed = 1, body_size = ? WHERE id = ? AND sealed = 0")
+            .run(sealed, size, r.id);
           moved++;
         } catch (err) {
           log(`[nest-mail] Versiegeln fehlgeschlagen (${r.id}): ${err.message}`);
@@ -363,7 +373,10 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, lo
      * `true` = newly kept, `false` = already here (the same id again from the
      * same sender), `'taken'` = the id is kept for ANOTHER sender (5125: the
      * id is readable in the inbox frame — whoever sees it first must not throw
-     * the real mail away while its sender gets a receipt), `null` = full. 4353d: `body = { path, size, sha }` — a checked body file, moved
+     * the real mail away while its sender gets a receipt), `null` = full.
+     * 5212: a sealed row names no sender — one this run did not take counts
+     * as `'taken'`: no receipt, the sender keeps it and sends again (once my
+     * device took the row, it is kept anew; my device drops the double by id). 4353d: `body = { path, size, sha }` — a checked body file, moved
      * into `bodiesDir`; there is no cap on its size here (the line asked the
      * disk before it took a byte). 5145: `body.rest = { key, size }` when the
      * line sealed it as it came (`createFsBodies` with `seal`); with a mail
@@ -375,7 +388,7 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, lo
       expire(t);
       const known = db.prepare('SELECT sender, sealed FROM nest_mail WHERE id = ?').get(item.id);
       if (known) {
-        const same = known.sealed ? known.sender === senderTag(item.id, item.from) : idHex(known.sender) === idHex(item.from);
+        const same = known.sealed ? senderOf(item.id) === idHex(item.from) : idHex(known.sender) === idHex(item.from);
         return same ? false : 'taken';
       }
       const count = db.prepare('SELECT COUNT(*) AS n FROM nest_mail').get().n;
@@ -398,7 +411,7 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, lo
         renameSync(body.path, to);
       }
       db.prepare('INSERT INTO nest_mail (id, sender, body, kept_at, seq, body_size, sealed) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .run(item.id, key ? senderTag(item.id, item.from) : item.from, text, t, nextSeq(), body ? (body.rest ? body.rest.size : body.size) : 0, key ? 1 : 0);
+        .run(item.id, key ? '' : item.from, text, t, nextSeq(), body ? (body.rest ? body.rest.size : body.size) : 0, key ? 1 : 0);
       shareAdd(item.id, item.from, text.length);
       return true;
     },
