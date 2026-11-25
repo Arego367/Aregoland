@@ -20,7 +20,8 @@
 //
 // Runs as:  npx tsx tests/moment-recipient-lists.smoke.mjs
 
-const CAP = 5 * 1024 * 1024;
+const FULL = 5 * 1024 * 1024;
+let CAP = FULL;
 const store = new Map();
 let capped = false;
 const used = () => { let n = 0; for (const [k, v] of store) n += k.length + v.length; return n; };
@@ -122,7 +123,16 @@ console.log(`MEASURE feed: ${feedCount} moments fit before the cap of 200 moved 
 ok(feedCount === 200, "200 moments of a 100-person group fit in the feed");
 
 for (const k of [...store.keys()]) if (k.startsWith("aregoland_moments") || k === "aregoland_delivery_queue") store.delete(k);
+// 5222: the queue of all lines is ONE stored text (4348c), and every waiting
+// post rewrites it whole — a call costs ~70 ms per MiB already lying there, so
+// filling the 5 MiB store for real (≈6,600 calls) took ~20 minutes and looked
+// like a hang. Measured for real: 10 posts on 99 lines; each post adds the same
+// bytes (one order per member), so the wall is projected from that. That the
+// wall then REFUSES (false, no throw, nothing pushed out) is held below with
+// the cap lowered to just above what lies there.
+const MEASURED = 10;
 let posts = 0, stoppedAt = null;
+const before = used();
 outer: for (;;) {
   const m = await post(`Offline ${posts}`);
   if (!m) { stoppedAt = "feed"; break; }
@@ -130,13 +140,24 @@ outer: for (;;) {
     if (!M.addMomentPending(room(r), { kind: "post", momentId: m.id, moment: m })) { stoppedAt = `line ${r + 1}`; break outer; }
   }
   posts++;
-  if (posts >= 150) break;
+  if (posts >= MEASURED) break;
 }
-console.log(`MEASURE outbox: ${posts} posts while 99 members are offline${stoppedAt ? ` (stopped at the ${stoppedAt})` : ", not stopped"} — the 5 MiB store is full, the per-line cap (200) is not reached`);
-// 4348c: a waiting post is one order of the travelling pot per member (its
-// envelope — receipt, target, counter, deadline — is about half of its size),
-// so fewer fit than in the old device-local list; still far more than the 7
-// of the time before the lists were shared.
+ok(posts === MEASURED && stoppedAt === null, `${MEASURED} posts on 99 offline lines wait without hitting the wall`);
+const perPost = (used() - before) / Math.max(1, posts);
+const projected = posts + Math.floor((FULL - used()) / perPost);
+console.log(`MEASURE outbox: ${Math.round(perPost)} chars per post on 99 lines → about ${projected} posts while 99 members are offline before the 5 MiB store is full (the per-line cap of 200 is not reached)`);
+
+// The wall itself: room for about half a post more — the next post fills some
+// lines and is refused (false) on the rest, and what waited stays.
+const queueBefore = JSON.parse(store.get("aregoland_delivery_queue") ?? "[]").length;
+CAP = used() + Math.floor(perPost / 2);
+const last = await post(`Offline ${posts}`);
+let refusedAt = null;
+if (last) for (let r = 0; r < 99; r++) if (!M.addMomentPending(room(r), { kind: "post", momentId: last.id, moment: last })) { refusedAt = r + 1; break; }
+ok(refusedAt !== null && refusedAt > 1, `at the full store the post is refused (false) at line ${refusedAt}, not thrown`);
+ok(JSON.parse(store.get("aregoland_delivery_queue") ?? "[]").length >= queueBefore, "the posts that waited are not pushed out at the wall");
+CAP = FULL;
+posts = projected;
 ok(posts >= 50, "far more than 7 posts while 99 members are offline");
 
 if (failed) { console.error(`\n${failed} rot`); process.exit(1); }
