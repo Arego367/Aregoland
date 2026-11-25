@@ -294,7 +294,10 @@ interface SeenMarks {
   add(id: string): void;
 }
 
-const REJECTED_MARK = "rejected:";
+/** The marks of a rejected copy — `probe` (any copy of this id) and `exact` (this copy) — on the core. */
+function rejectedMarks(id: unknown, fingerprint?: string): { probe: string; exact: string | null } {
+  return ask("rejectedMarks", { id, fingerprint: fingerprint ?? null });
+}
 
 /** SHA-256 (hex) über die Wire-Form der Nachricht. */
 async function wireFingerprint(msg: SpaceChatMessage): Promise<string> {
@@ -306,9 +309,9 @@ async function wireFingerprint(msg: SpaceChatMessage): Promise<string> {
 /** Diese Kopie (genau diese Wire-Bytes) wurde abgewiesen. */
 export async function markSpaceChatWireRejected(seen: SeenMarks, wire: SpaceChatMessage): Promise<void> {
   try {
-    const fp = await wireFingerprint(wire);
-    seen.add(`${REJECTED_MARK}${wire.id}`);
-    seen.add(`${REJECTED_MARK}${wire.id}:${fp}`);
+    const marks = rejectedMarks(wire.id, await wireFingerprint(wire));
+    seen.add(marks.probe);
+    seen.add(marks.exact!);
   } catch {
     // Kein Abdruck → kein Merker. Dann kostet ein Re-Flood eine zweite Prüfung.
   }
@@ -319,9 +322,9 @@ export async function markSpaceChatWireRejected(seen: SeenMarks, wire: SpaceChat
  * berechnet, wenn zu dieser Id überhaupt schon eine Kopie abgewiesen wurde.
  */
 export async function wasSpaceChatWireRejected(seen: SeenMarks, wire: SpaceChatMessage): Promise<boolean> {
-  if (!seen.has(`${REJECTED_MARK}${wire.id}`)) return false;
+  if (!seen.has(rejectedMarks(wire.id).probe)) return false;
   try {
-    return seen.has(`${REJECTED_MARK}${wire.id}:${await wireFingerprint(wire)}`);
+    return seen.has(rejectedMarks(wire.id, await wireFingerprint(wire)).exact!);
   } catch {
     return false;
   }
@@ -578,27 +581,32 @@ export async function signSpaceChatMessage(
 export type SpaceChatVerifyResult = "valid" | "invalid" | "unsigned";
 
 export async function verifySpaceChatMessage(msg: SpaceChatMessage): Promise<SpaceChatVerifyResult> {
-  if (!msg.sig || !msg.senderPublicKeyJwk) return "unsigned";
+  // 5201h: the order of the checks and the verdict are the core's
+  // (`verifyNext`): unsigned without `sig` or key; then the key must certify
+  // the author id (1949: the canonical answer — a raw comparison of the
+  // derived string would read a mere format difference in the author id as a
+  // forged signature), then `sig` hold over the v1 form, then the second
+  // signature as `sig2Check` says (2957 D1/2957g: present it must hold over
+  // the v2 form; absent only before {@link SPACE_CHAT_SIG2_REQUIRED_FROM}).
+  // Here the checks themselves.
+  const payloadFor = async (canonical: string) => signaturePayload({
+    senderDeviceId: msg.authorId,
+    channelId: msg.channelId,
+    timestamp: msg.timestamp,
+    contentHash: await sha256Hex(canonical),
+  });
+  const passed: string[] = [];
+  let failed = false;
   try {
-    // 1949: the canonical answer — a raw comparison of the derived string would
-    // read a mere format difference in the author id as a forged signature.
-    if (!(await isKeySelfCertifying(msg.authorId, msg.senderPublicKeyJwk))) return "invalid";
-    const payloadFor = async (canonical: string) => signaturePayload({
-      senderDeviceId: msg.authorId,
-      channelId: msg.channelId,
-      timestamp: msg.timestamp,
-      contentHash: await sha256Hex(canonical),
-    });
-    if (!(await verifyData(msg.senderPublicKeyJwk, msg.sig, await payloadFor(canonicalContentV1(msg))))) return "invalid";
-    // 2957 D1: a present second signature must hold over the v2 form, so a
-    // changed `authorName` fails. 2957g: without it only a message written
-    // before {@link SPACE_CHAT_SIG2_REQUIRED_FROM} passes (stored history and
-    // backfill from old clients). The time is under `sig`, so stripping `sig2`
-    // from a newer message cannot pass it off as an old one.
-    const second = sig2Check(msg);
-    if (second === "invalid") return "invalid";
-    if (second === "verify" && !(await verifyData(msg.senderPublicKeyJwk, msg.sig2!, await payloadFor(canonicalContentV2(msg))))) return "invalid";
-    return "valid";
+    for (;;) {
+      const next = ask<"unsigned" | "key" | "sig" | "sig2" | "valid" | "invalid">("verifyNext", { msg, passed, failed });
+      if (next === "unsigned" || next === "valid" || next === "invalid") return next;
+      const held = next === "key"
+        ? await isKeySelfCertifying(msg.authorId, msg.senderPublicKeyJwk!)
+        : await verifyData(msg.senderPublicKeyJwk!, next === "sig" ? msg.sig! : msg.sig2!, await payloadFor(next === "sig" ? canonicalContentV1(msg) : canonicalContentV2(msg)));
+      if (held) passed.push(next);
+      else failed = true;
+    }
   } catch {
     return "invalid";
   }
@@ -1147,26 +1155,18 @@ export type SpaceChatDecryptResult = "decrypted" | "not_encrypted" | "missing_ke
 export async function decryptSpaceChatMessage(
   msg: SpaceChatMessage,
 ): Promise<{ msg: SpaceChatMessage; result: SpaceChatDecryptResult }> {
-  if (!msg.enc) return { msg, result: "not_encrypted" };
-  const received = loadReceivedSenderKey(msg.authorId, msg.channelId);
-  if (!received) {
-    const own = loadOwnSenderKey(msg.channelId);
-    if (own) {
-      try {
-        return { msg: await decryptWithKey(msg, own.keyBase64), result: "decrypted" };
-      } catch (err) {
-        // The key opened it but the content is malformed: that is not a
-        // missing key — parking it would only keep garbage for three days.
-        if (err instanceof SpaceChatPayloadInvalidError) return { msg, result: "failed" };
-        return { msg, result: "missing_key" };
-      }
-    }
-    return { msg, result: "missing_key" };
-  }
+  // 5201h: which key and the class of the outcome are the core's
+  // (`decryptKey`, `decryptOutcome`): with the own key only a malformed
+  // content is `failed` — parking it would keep garbage for three days.
+  const received = msg.enc ? loadReceivedSenderKey(msg.authorId, msg.channelId) : null;
+  const own = msg.enc && !received ? loadOwnSenderKey(msg.channelId) : null;
+  const key = ask<"not_encrypted" | "received" | "own" | "missing_key">("decryptKey", { msg, received: !!received, own: !!own });
+  if (key === "not_encrypted" || key === "missing_key") return { msg, result: key };
   try {
-    return { msg: await decryptWithKey(msg, received.keyBase64), result: "decrypted" };
-  } catch {
-    return { msg, result: "failed" };
+    return { msg: await decryptWithKey(msg, (key === "received" ? received : own)!.keyBase64), result: "decrypted" };
+  } catch (err) {
+    const outcome = err instanceof SpaceChatPayloadInvalidError ? "payload" : "error";
+    return { msg, result: ask<SpaceChatDecryptResult>("decryptOutcome", { key, outcome }) };
   }
 }
 

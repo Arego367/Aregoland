@@ -50,12 +50,14 @@ use crate::doors::keys;
 use crate::jsv::jv::{u16s, Jv, U16};
 use crate::jsv::wire::Members;
 
-pub const OPS: [&str; 24] = [
+pub const OPS: [&str; 28] = [
     "toWireForm", "acceptIncomingWire", "fitsStoredBudget", "stripPlaintextContent", "spaceChatMessageKey", "isUnsignedMessage",
     "applyDecryptedContent", "canonicalContentV1", "canonicalContentV2", "extractPayload", "signaturePayload", "sig2Check",
     "backfillPlan", "pendingAdmissionFrom", "loadSpaceChatMessages", "loadAllSpaceChatMessages", "isSpaceChatMessageStored",
     "findSpaceChatMessage", "loadPendingDecrypt", "saveSpaceChatRecord", "attachSpaceChatMediaRecord", "addPendingDecryptRecord",
     "purgeExpiredPendingDecrypt", "removePendingDecrypt",
+    // 5201h: the rejected marks, the signature's verdict order, the decrypt classes.
+    "rejectedMarks", "verifyNext", "decryptKey", "decryptOutcome",
 ];
 pub const WRITERS: [&str; 5] = ["saveSpaceChatRecord", "attachSpaceChatMediaRecord", "addPendingDecryptRecord", "purgeExpiredPendingDecrypt", "removePendingDecrypt"];
 
@@ -714,6 +716,87 @@ fn remove_pending(r: &Run, ch: &str, ids: Option<&Jv>) -> S<Jv> {
     Ok(Jv::Num(n as f64))
 }
 
+
+// ── 5201h: rejected copies, the verdict order, the decrypt classes ──────────
+
+/// The seen set's mark of a rejected copy: `rejected:<id>` says a copy of
+/// this id was rejected, `rejected:<id>:<fingerprint>` which one.
+pub const REJECTED_MARK: &str = "rejected:";
+
+fn rejected_marks(id: Option<&Jv>, fp: Option<&Jv>) -> Jv {
+    let mut probe = u16s(REJECTED_MARK);
+    probe.extend(js::string_of(id));
+    let exact = match fp {
+        None | Some(Jv::Null) => Jv::Null,
+        Some(f) => {
+            let mut e = probe.clone();
+            e.extend(u16s(":"));
+            e.extend(js::string_of(Some(f)));
+            Jv::Str(e)
+        }
+    };
+    let mut o = Lit::new();
+    o.set("probe", Some(Jv::Str(probe)));
+    o.set("exact", Some(exact));
+    o.done()
+}
+
+/// `verifySpaceChatMessage`'s order: without `sig` or key unsigned; then the
+/// key must certify the author id, then `sig` hold over the v1 form, then the
+/// second signature as `sig2Check` says. `passed` — the checks that held so
+/// far, `failed` — the last one asked did not.
+fn verify_next(r: &mut Run, msg: &Jv, passed: Option<&Jv>, failed: bool) -> S<Jv> {
+    if !truthy(get(msg, "sig")?.as_ref()) || !truthy(get(msg, "senderPublicKeyJwk")?.as_ref()) {
+        return Ok(s("unsigned"));
+    }
+    if failed {
+        return Ok(s("invalid"));
+    }
+    let done = |k: &str| matches!(passed, Some(Jv::Arr(a)) if a.iter().any(|x| x.is_str(k)));
+    if !done("key") {
+        return Ok(s("key"));
+    }
+    if !done("sig") {
+        return Ok(s("sig"));
+    }
+    if done("sig2") {
+        return Ok(s("valid"));
+    }
+    let second = sig2_check(r, msg)?;
+    Ok(s(if second.is_str("invalid") {
+        "invalid"
+    } else if second.is_str("verify") {
+        "sig2"
+    } else {
+        "valid"
+    }))
+}
+
+/// Which key opens a sealed message: none sealed, the author's received key,
+/// else this channel's own key (the back-fill returns own messages), else missing.
+fn decrypt_key(msg: &Jv, received: bool, own: bool) -> S<Jv> {
+    Ok(s(if !truthy(get(msg, "enc")?.as_ref()) {
+        "not_encrypted"
+    } else if received {
+        "received"
+    } else if own {
+        "own"
+    } else {
+        "missing_key"
+    }))
+}
+
+/// The class of an opening: opened; with the author's key any failure is a
+/// failure; with the own key only a malformed payload is, else the key is missing (kept waiting).
+fn decrypt_outcome(key: &str, outcome: &str) -> Jv {
+    s(match (key, outcome) {
+        (_, "ok") => "decrypted",
+        ("own", "payload") => "failed",
+        ("own", _) => "missing_key",
+        _ => "failed",
+    })
+}
+
 pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
     let mut a = |k: &str| js::arg(m, k);
     let need = |v: Option<Jv>| -> S<Jv> { v.ok_or_else(|| type_err().into()) };
@@ -742,6 +825,22 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         "backfillPlan" => {
             let (msg, ch, own, mls) = (need(a("msg")?)?, a("channelId")?, a("ownDeviceId")?, a("mls")?);
             backfill(&msg, ch.as_ref(), own.as_ref(), mls.as_ref())?
+        }
+        "rejectedMarks" => {
+            let (id, fp) = (a("id")?, a("fingerprint")?);
+            rejected_marks(id.as_ref(), fp.as_ref())
+        }
+        "verifyNext" => {
+            let (msg, passed, failed) = (need(a("msg")?)?, a("passed")?, a("failed")?);
+            verify_next(r, &msg, passed.as_ref(), truthy(failed.as_ref()))?
+        }
+        "decryptKey" => {
+            let (msg, rec, own) = (need(a("msg")?)?, a("received")?, a("own")?);
+            decrypt_key(&msg, truthy(rec.as_ref()), truthy(own.as_ref()))?
+        }
+        "decryptOutcome" => {
+            let (key, out) = (a("key")?, a("outcome")?);
+            decrypt_outcome(&String::from_utf16_lossy(&js::string_of(key.as_ref())), &String::from_utf16_lossy(&js::string_of(out.as_ref())))
         }
         "pendingAdmissionFrom" => {
             let (msg, out, roles, ch) = (need(a("msg")?)?, a("outsider")?, a("authorRoles")?, a("channel")?);

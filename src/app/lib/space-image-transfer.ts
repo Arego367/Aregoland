@@ -306,14 +306,20 @@ const rerun = new Set<string>();
 const backoff = new Map<string, { failures: number; notBefore: number }>();
 
 function mayTry(storageKey: string): boolean {
-  const b = backoff.get(storageKey);
-  return !b || Date.now() >= b.notBefore;
+  return houseRoles<boolean>('imgMayTry', { notBefore: T(backoff.get(storageKey)?.notBefore ?? null), now: T(Date.now()) });
 }
 
 function noteTransientFailure(storageKey: string) {
-  const failures = (backoff.get(storageKey)?.failures ?? 0) + 1;
-  const gap = houseRoles<number>('imgRetryGap', { failures: T(failures) });
-  backoff.set(storageKey, { failures, notBefore: Date.now() + gap });
+  backoff.set(storageKey, houseRoles<{ failures: number; notBefore: number }>('imgBackoff', {
+    failures: T(backoff.get(storageKey)?.failures ?? null), now: T(Date.now()),
+  }));
+}
+
+/** A failed load: rejected content is marked for good, anything else waits in the backoff (on the core). */
+function noteFailure(spaceId: string, kind: 'icon' | 'emoji', storageKey: string, err: unknown) {
+  const what = houseRoles<'markFailed' | 'backoff'>('imgFailure', { kind: T(err instanceof PermanentImageError ? 'permanent' : 'transient') });
+  if (what === 'markFailed') markFailed(spaceId, kind, storageKey);
+  else noteTransientFailure(storageKey);
 }
 
 /** Mark a ref as failed for good — only while it is still the current ref. */
@@ -369,8 +375,7 @@ async function loadImagesOnce(spaceId: string, viewerDeviceId: string): Promise<
         void APPEARANCE_IMAGE_MAX_CHARS;
       }
     } catch (err) {
-      if (err instanceof PermanentImageError) markFailed(spaceId, 'icon', icon.storageKey);
-      else noteTransientFailure(icon.storageKey);
+      noteFailure(spaceId, 'icon', icon.storageKey, err);
       console.warn('[space-image] Icon-Nachladen fehlgeschlagen:', err);
     }
   }
@@ -398,8 +403,7 @@ async function loadImagesOnce(spaceId: string, viewerDeviceId: string): Promise<
         }
       }
     } catch (err) {
-      if (err instanceof PermanentImageError) markFailed(spaceId, 'emoji', bundle.storageKey);
-      else noteTransientFailure(bundle.storageKey);
+      noteFailure(spaceId, 'emoji', bundle.storageKey, err);
       console.warn('[space-image] Emoji-Bündel-Nachladen fehlgeschlagen:', err);
     }
   }
@@ -421,10 +425,10 @@ export function ensureSpaceImagesLoaded(spaceId: string, viewerDeviceId: string)
   }
   const p = (async () => {
     // Bounded: a ref that keeps changing under us cannot spin forever.
-    for (let pass = 0; pass < 4; pass++) {
+    for (let pass = 0; ; pass++) {
       rerun.delete(spaceId);
       const superseded = await loadImagesOnce(spaceId, viewerDeviceId);
-      if (!superseded && !rerun.has(spaceId)) break;
+      if (!houseRoles<boolean>('imgPassAgain', { pass: T(pass), superseded: T(superseded), rerun: T(rerun.has(spaceId)) })) break;
     }
   })().finally(() => { inflight.delete(spaceId); rerun.delete(spaceId); });
   inflight.set(spaceId, p);

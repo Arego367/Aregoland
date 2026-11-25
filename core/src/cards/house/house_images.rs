@@ -36,11 +36,15 @@ use crate::cards::people::js as pjs;
 use crate::jsv::jv::{lossy, u16s, Jv, U16};
 use crate::jsv::wire::Members;
 
-pub const OPS: [&str; 24] = [
+pub const OPS: [&str; 28] = [
     "imgRefsLoad", "imgRefsSave", "imgRefsClear", "imgOwnRemember", "imgOwnHas", "imgOwnForget", "imgKeyBelongs", "imgSanitize",
     "imgSanitizeBundle", "imgApplyIncoming", "imgStorageKey", "imgRef", "imgUploaded", "imgDropped", "imgDeletePlan", "imgDue",
     "imgFetchPlan", "imgTooBig", "imgTake", "imgMarkFailed", "imgRetryGap", "imgMigrateNeed", "groupAvatarAccept", "groupNameAccept",
+    // 5201h: the load pass's backoff gate, its failure classes and its pass limit.
+    "imgMayTry", "imgBackoff", "imgFailure", "imgPassAgain",
 ];
+/// A load runs at most this many passes when its ref keeps changing under it.
+pub const LOAD_PASSES: f64 = 4.0;
 
 /// 1 MiB — a 256 px icon lies far below.
 pub const MAX_ENCRYPTED_IMAGE_BYTES: f64 = 1_048_576.0;
@@ -510,6 +514,35 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         "imgRetryGap" => {
             let n = pjs::number(a("failures")?.as_ref());
             Jv::Num(RETRY_MAX_MS.min(RETRY_BASE_MS * 2f64.powf(n - 1.0)))
+        }
+        // A storage key in its backoff waits until its time.
+        "imgMayTry" => {
+            let (nb, now) = (a("notBefore")?, a("now")?);
+            Jv::Bool(match nb {
+                None | Some(Jv::Null) => true,
+                b => !(pjs::number(now.as_ref()) < pjs::number(b.as_ref())),
+            })
+        }
+        // A transient failure: one more, the next try after the growing gap.
+        "imgBackoff" => {
+            let (prev, now) = (a("failures")?, a("now")?);
+            let n = match prev {
+                None | Some(Jv::Null) => 0.0,
+                p => pjs::number(p.as_ref()),
+            } + 1.0;
+            let gap = RETRY_MAX_MS.min(RETRY_BASE_MS * 2f64.powf(n - 1.0));
+            obj(&[("failures", Some(Jv::Num(n))), ("notBefore", Some(Jv::Num(pjs::number(now.as_ref()) + gap)))])
+        }
+        // Rejected content does not change on the next download: marked for good;
+        // nothing loaded (no bridge) and any other error wait in the backoff.
+        "imgFailure" => {
+            let kind = a("kind")?;
+            Jv::Str(u16s(if kind.as_ref().is_some_and(|k| k.is_str("permanent")) { "markFailed" } else { "backoff" }))
+        }
+        // Another pass while the ref was superseded or a call came meanwhile — bounded.
+        "imgPassAgain" => {
+            let (pass, sup, again) = (a("pass")?, a("superseded")?, a("rerun")?);
+            Jv::Bool((jsx::truthy(sup.as_ref()) || jsx::truthy(again.as_ref())) && pjs::number(pass.as_ref()) + 1.0 < LOAD_PASSES)
         }
         // The founder's re-upload: an image or emojis without a loadable ref.
         "imgMigrateNeed" => {

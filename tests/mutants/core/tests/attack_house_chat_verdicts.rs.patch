@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/house_images.rs
++++ b/core/src/cards/house/house_images.rs
+@@ -542,7 +542,7 @@
+         // Another pass while the ref was superseded or a call came meanwhile — bounded.
+         "imgPassAgain" => {
+             let (pass, sup, again) = (a("pass")?, a("superseded")?, a("rerun")?);
+-            Jv::Bool((jsx::truthy(sup.as_ref()) || jsx::truthy(again.as_ref())) && pjs::number(pass.as_ref()) + 1.0 < LOAD_PASSES)
++            Jv::Bool((jsx::truthy(sup.as_ref()) || jsx::truthy(again.as_ref())) ) // mutant 5201h: no pass limit
+         }
+         // The founder's re-upload: an image or emojis without a loadable ref.
+         "imgMigrateNeed" => {
