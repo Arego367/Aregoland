@@ -2173,7 +2173,7 @@
           "sync": []
         },
         {
-          "a": "{\"taskId\":\"d1\",\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"updatedAt\":\"2026-10-10T08:00:00.000Z\",\"peer\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"me\":\"\",\"own\":[\"a2a2a2a2a2a2a2a2a2a2a2a2\",\"a3a3a3a3a3a3a3a3a3a3a3a3\"]}",
+          "a": "{\"taskId\":\"d1\",\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"updatedAt\":\"2026-10-10T08:00:00.000Z\",\"peer\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"me\":\"\",\"own\":[\"a2a2a2a2a2a2a2a2a2a2a2a2\",\"a3a3a3a3a3a3a3a3a3a3a3a3\"],\"tomb\":0}",
           "after": {
             "store": {
               "aregoland_task_lists": null,
@@ -2218,11 +2218,11 @@
           },
           "k": "a",
           "q": "inviteDecline",
-          "ret": "{\"v\":false}",
+          "ret": "{\"v\":\"stale\"}",
           "sync": []
         },
         {
-          "a": "{\"taskId\":\"d1\",\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"updatedAt\":\"2026-10-21T12:30:00.000Z\",\"peer\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"me\":\"\",\"own\":[\"a2a2a2a2a2a2a2a2a2a2a2a2\",\"a3a3a3a3a3a3a3a3a3a3a3a3\"]}",
+          "a": "{\"taskId\":\"d1\",\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"updatedAt\":\"2026-10-21T12:30:00.000Z\",\"peer\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"me\":\"\",\"own\":[\"a2a2a2a2a2a2a2a2a2a2a2a2\",\"a3a3a3a3a3a3a3a3a3a3a3a3\"],\"tomb\":0}",
           "after": {
             "store": {
               "aregoland_task_lists": null,
@@ -2270,13 +2270,13 @@
           },
           "k": "a",
           "q": "inviteDecline",
-          "ret": "{\"v\":true}",
+          "ret": "{\"v\":\"applied\"}",
           "sync": [
             "upsert task d1"
           ]
         },
         {
-          "a": "{\"taskId\":\"d1\",\"deviceId\":\"d1d1d1d1d1d1d1d1d1d1d1d1\",\"updatedAt\":\"2026-10-21T12:30:00.000Z\",\"peer\":\"d1d1d1d1d1d1d1d1d1d1d1d1\",\"me\":\"\",\"own\":[\"a2a2a2a2a2a2a2a2a2a2a2a2\",\"a3a3a3a3a3a3a3a3a3a3a3a3\"]}",
+          "a": "{\"taskId\":\"d1\",\"deviceId\":\"d1d1d1d1d1d1d1d1d1d1d1d1\",\"updatedAt\":\"2026-10-21T12:30:00.000Z\",\"peer\":\"d1d1d1d1d1d1d1d1d1d1d1d1\",\"me\":\"\",\"own\":[\"a2a2a2a2a2a2a2a2a2a2a2a2\",\"a3a3a3a3a3a3a3a3a3a3a3a3\"],\"tomb\":0}",
           "after": {
             "store": {
               "aregoland_task_lists": null,
@@ -2320,11 +2320,11 @@
           },
           "k": "a",
           "q": "inviteDecline",
-          "ret": "{\"v\":false}",
+          "ret": "{\"v\":\"already\"}",
           "sync": []
         },
         {
-          "a": "{\"taskId\":\"d2\",\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"updatedAt\":\"2026-10-20T08:00:00.000Z\",\"peer\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"me\":\"\",\"own\":[\"a2a2a2a2a2a2a2a2a2a2a2a2\",\"a3a3a3a3a3a3a3a3a3a3a3a3\"]}",
+          "a": "{\"taskId\":\"d2\",\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"updatedAt\":\"2026-10-20T08:00:00.000Z\",\"peer\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"me\":\"\",\"own\":[\"a2a2a2a2a2a2a2a2a2a2a2a2\",\"a3a3a3a3a3a3a3a3a3a3a3a3\"],\"tomb\":0}",
           "after": {
             "store": {
               "aregoland_task_lists": null,
@@ -2368,13 +2368,13 @@
           },
           "k": "a",
           "q": "inviteDecline",
-          "ret": "{\"v\":true}",
+          "ret": "{\"v\":\"applied\"}",
           "sync": [
             "upsert task d2"
           ]
         },
         {
-          "a": "{\"taskId\":\"d2\",\"deviceId\":\"a3a3a3a3a3a3a3a3a3a3a3a3\",\"updatedAt\":\"2026-10-20T08:00:00.000Z\",\"peer\":null,\"me\":\"\",\"own\":[\"a2a2a2a2a2a2a2a2a2a2a2a2\",\"a3a3a3a3a3a3a3a3a3a3a3a3\"]}",
+          "a": "{\"taskId\":\"d2\",\"deviceId\":\"a3a3a3a3a3a3a3a3a3a3a3a3\",\"updatedAt\":\"2026-10-20T08:00:00.000Z\",\"peer\":null,\"me\":\"\",\"own\":[\"a2a2a2a2a2a2a2a2a2a2a2a2\",\"a3a3a3a3a3a3a3a3a3a3a3a3\"],\"tomb\":0}",
           "after": {
             "store": {
               "aregoland_task_lists": null,
@@ -2416,11 +2416,11 @@
           },
           "k": "a",
           "q": "inviteDecline",
-          "ret": "{\"v\":false}",
+          "ret": "{\"v\":\"already\"}",
           "sync": []
         },
         {
-          "a": "{\"taskId\":\"nope\",\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"updatedAt\":\"2026-10-20T08:00:00.000Z\",\"peer\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"me\":\"\",\"own\":[\"a2a2a2a2a2a2a2a2a2a2a2a2\",\"a3a3a3a3a3a3a3a3a3a3a3a3\"]}",
+          "a": "{\"taskId\":\"nope\",\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"updatedAt\":\"2026-10-20T08:00:00.000Z\",\"peer\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"me\":\"\",\"own\":[\"a2a2a2a2a2a2a2a2a2a2a2a2\",\"a3a3a3a3a3a3a3a3a3a3a3a3\"],\"tomb\":0}",
           "after": {
             "store": {
               "aregoland_task_lists": null,
@@ -2463,7 +2463,100 @@
           },
           "k": "a",
           "q": "inviteDecline",
-          "ret": "{\"v\":false}",
+          "ret": "{\"v\":\"absent\"}",
+          "sync": []
+        },
+        {
+          "a": "{\"taskId\":\"d2\",\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"updatedAt\":\"2026-10-21T12:30:00.000Z\",\"peer\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"me\":\"\",\"own\":[\"a2a2a2a2a2a2a2a2a2a2a2a2\",\"a3a3a3a3a3a3a3a3a3a3a3a3\"],\"tomb\":0}",
+          "after": {
+            "store": {
+              "aregoland_task_lists": null,
+              "aregoland_tasks": "[{\"id\":\"r1\",\"title\":\"T r1\",\"status\":\"open\",\"createdAt\":\"2026-10-10T08:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"r3\",\"title\":\"T r3\",\"status\":\"open\",\"createdAt\":\"2026-10-10T08:00:00.000Z\",\"updatedAt\":\"2026-10-10T08:00:00.000Z\",\"invitedMembers\":[{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"name\":\"N b1\",\"status\":\"open\",\"updatedAt\":\"2026-10-10T08:00:00.000Z\"}]},{\"id\":\"d1\",\"title\":\"T d1\",\"status\":\"open\",\"createdAt\":\"2026-10-10T08:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"invitedBy\":\"a2a2a2a2a2a2a2a2a2a2a2a2\",\"invitedMembers\":[{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"name\":\"N b1\",\"status\":\"open\",\"updatedAt\":\"2026-10-10T08:00:00.000Z\"},{\"deviceId\":\"a3a3a3a3a3a3a3a3a3a3a3a3\",\"name\":\"N a3\",\"status\":\"open\",\"updatedAt\":\"2026-10-10T08:00:00.000Z\"}]},{\"id\":\"d2\",\"title\":\"T d2\",\"status\":\"open\",\"createdAt\":\"2026-10-10T08:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+            },
+            "tombs": {
+              "task": {
+                "r2": 1792584000000
+              }
+            }
+          },
+          "ev": [],
+          "in": {
+            "parses": {
+              "": null,
+              "2026-10-10T08:00:00.000Z": 1791619200000,
+              "2026-10-21T12:00:00.000Z": 1792584000000,
+              "2026-10-21T12:30:00.000Z": 1792585800000,
+              "N a3": null,
+              "N b1": null,
+              "T d1": null,
+              "T d2": null,
+              "T r1": null,
+              "T r3": null,
+              "a2a2a2a2a2a2a2a2a2a2a2a2": null,
+              "a3a3a3a3a3a3a3a3a3a3a3a3": null,
+              "b1b1b1b1b1b1b1b1b1b1b1b1": null,
+              "d1": null,
+              "d2": null,
+              "open": null,
+              "r1": null,
+              "r3": null
+            },
+            "provens": {
+              "a2a2a2a2a2a2a2a2a2a2a2a2": false,
+              "a3a3a3a3a3a3a3a3a3a3a3a3": false,
+              "b1b1b1b1b1b1b1b1b1b1b1b1": true
+            }
+          },
+          "k": "a",
+          "q": "inviteDecline",
+          "ret": "{\"v\":\"already\"}",
+          "sync": []
+        },
+        {
+          "a": "{\"taskId\":\"r2\",\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"updatedAt\":\"2026-10-20T08:00:00.000Z\",\"peer\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"me\":\"\",\"own\":[\"a2a2a2a2a2a2a2a2a2a2a2a2\",\"a3a3a3a3a3a3a3a3a3a3a3a3\"],\"tomb\":1792584000000}",
+          "after": {
+            "store": {
+              "aregoland_task_lists": null,
+              "aregoland_tasks": "[{\"id\":\"r1\",\"title\":\"T r1\",\"status\":\"open\",\"createdAt\":\"2026-10-10T08:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"r3\",\"title\":\"T r3\",\"status\":\"open\",\"createdAt\":\"2026-10-10T08:00:00.000Z\",\"updatedAt\":\"2026-10-10T08:00:00.000Z\",\"invitedMembers\":[{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"name\":\"N b1\",\"status\":\"open\",\"updatedAt\":\"2026-10-10T08:00:00.000Z\"}]},{\"id\":\"d1\",\"title\":\"T d1\",\"status\":\"open\",\"createdAt\":\"2026-10-10T08:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\",\"invitedBy\":\"a2a2a2a2a2a2a2a2a2a2a2a2\",\"invitedMembers\":[{\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"name\":\"N b1\",\"status\":\"open\",\"updatedAt\":\"2026-10-10T08:00:00.000Z\"},{\"deviceId\":\"a3a3a3a3a3a3a3a3a3a3a3a3\",\"name\":\"N a3\",\"status\":\"open\",\"updatedAt\":\"2026-10-10T08:00:00.000Z\"}]},{\"id\":\"d2\",\"title\":\"T d2\",\"status\":\"open\",\"createdAt\":\"2026-10-10T08:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]"
+            },
+            "tombs": {
+              "task": {
+                "r2": 1792584000000
+              }
+            }
+          },
+          "ev": [],
+          "in": {
+            "parses": {
+              "": null,
+              "2026-10-10T08:00:00.000Z": 1791619200000,
+              "2026-10-20T08:00:00.000Z": 1792483200000,
+              "2026-10-21T12:00:00.000Z": 1792584000000,
+              "N a3": null,
+              "N b1": null,
+              "T d1": null,
+              "T d2": null,
+              "T r1": null,
+              "T r3": null,
+              "a2a2a2a2a2a2a2a2a2a2a2a2": null,
+              "a3a3a3a3a3a3a3a3a3a3a3a3": null,
+              "b1b1b1b1b1b1b1b1b1b1b1b1": null,
+              "d1": null,
+              "d2": null,
+              "open": null,
+              "r1": null,
+              "r2": null,
+              "r3": null
+            },
+            "provens": {
+              "a2a2a2a2a2a2a2a2a2a2a2a2": false,
+              "a3a3a3a3a3a3a3a3a3a3a3a3": false,
+              "b1b1b1b1b1b1b1b1b1b1b1b1": true
+            }
+          },
+          "k": "a",
+          "q": "inviteDecline",
+          "ret": "{\"v\":\"gone\"}",
           "sync": []
         }
       ]

@@ -220,13 +220,16 @@ export async function build() {
     for (const id of ['r3', 'r1', 'nope']) step('a', 'keepRevoked', { taskId: id }, () => TS.keepRevokedTask(id));
     for (const id of ['r3', 'r2', 'nope']) step('a', 'deleteRevoked', { taskId: id }, () => TS.deleteRevokedTask(id));
     const decline = (taskId: string, deviceId: string, at: string, peer: string | null) =>
-      step('a', 'inviteDecline', { taskId, deviceId, updatedAt: at, peer, me: me(), own: own() }, () => TS.applyRemoteInviteDecline(taskId, deviceId, at, peer), peer);
+      step('a', 'inviteDecline', { taskId, deviceId, updatedAt: at, peer, me: me(), own: own(), tomb: tomb('task', taskId) }, () => TS.applyRemoteInviteDecline(taskId, deviceId, at, peer), peer);
     decline('d1', OTHER, T0, OTHER);
     decline('d1', OTHER, FUTURE, OTHER);
     decline('d1', STRANGER, FUTURE, STRANGER);
     decline('d2', PEER, LATER, PEER);
     decline('d2', OWN3, LATER, null);
     decline('nope', PEER, LATER, PEER);
+    // 5314: the leave answers what held — again after it went (its receipt lost), and for a task deleted here (`r2`, its note stands).
+    decline('d2', PEER, FUTURE, PEER);
+    decline('r2', PEER, LATER, PEER);
 
     // ── lists: owner, withdrawal, keep, delete, members ─────────────────────
     const lists = () => [
@@ -299,6 +302,8 @@ export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<str
   const problems: string[] = [];
   const steps = doc.scenarios.flatMap((s) => s.steps);
   if (steps.length < 70) problems.push('day-task-received: fewer steps than written');
+  const leaves = steps.filter((s) => s.q === 'inviteDecline').map((s) => JSON.parse(s.ret).v as string);
+  for (const want of ['applied', 'already', 'stale', 'gone', 'absent']) if (!leaves.includes(want)) problems.push(`day-task-received: no leave answers \`${want}\` (5314)`);
   if (!steps.some((s) => s.q === 'inviteRevoke' && s.ret === '{"v":false}' && s.a.includes('"peer":"c1c1c1c1c1c1c1c1c1c1c1c1"'))) problems.push('day-task-received: a withdrawal from outside the creator account is no longer refused');
   return problems;
 }

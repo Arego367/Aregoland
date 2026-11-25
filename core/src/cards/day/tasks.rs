@@ -1841,7 +1841,7 @@ pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "inviteRevoke" => (Ok(Some(Jv::Bool(s.invite_revoke(g("taskId"), g("origin"), g("deletedAtMs"))?))), false),
         "keepRevoked" => (Ok(s.keep_revoked(g("taskId")).map(|_| None)?), false),
         "deleteRevoked" => (Ok(s.delete_revoked(g("taskId")).map(|_| None)?), false),
-        "inviteDecline" => (Ok(Some(Jv::Bool(s.invite_decline(g("taskId"), g("deviceId"), g("updatedAt"), g("me"), &super::members::own_of(g("own")))?))), false),
+        "inviteDecline" => (Ok(Some(Jv::s(s.invite_decline(g("taskId"), g("deviceId"), g("updatedAt"), g("me"), &super::members::own_of(g("own")), to_num(g("tomb")))?))), false),
         "listInviteRevoke" => (Ok(Some(Jv::Bool(s.list_invite_revoke(g("listId"), g("origin"), g("deletedAtMs"))?))), false),
         "keepRevokedList" => (Ok(s.keep_revoked_list(g("listId")).map(|_| None)?), false),
         "deleteRevokedList" => (Ok(s.delete_revoked_list(g("listId")).map(|_| None)?), false),

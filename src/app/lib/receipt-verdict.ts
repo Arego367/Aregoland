@@ -265,6 +265,16 @@ export const REVOKE_NO_TARGET_WHY =
   "Hier liegt nichts, worauf dieser Rückzug zeigt — die Einladung kann noch in der Zustimmungs-Warteschlange stehen und erst beim Annehmen entstehen, oder der Absender ist noch nicht als Eigentümer belegt. Ein späterer Anlauf kann also anders ausgehen.";
 
 /**
+ * 5314: a member's leave (`task_invite_decline`) for a task that is not here
+ * and has no deletion note. Not `never`: the invite may still be on its way or
+ * wait in the consent queue — once it lands, the leave must find it. A task
+ * deleted here (note stands), an entry already gone or a fresher entry are end
+ * states and get the receipt; only this case and an unproven sender wait.
+ */
+export const DECLINE_NO_TASK_WHY =
+  "Zu diesem Austritt liegt hier keine Aufgabe, und keine Lösch-Notiz sagt, dass sie hier gelöscht wurde — die Einladung kann noch unterwegs sein oder in der Zustimmungs-Warteschlange stehen. Ein späterer Anlauf kann sie treffen.";
+
+/**
  * 4222f: the circle packet's kind in front of the shared sentence — ten
  * branches share it, and a report said only „not placed" without which packet
  * it was (#159-#162).

@@ -1084,11 +1084,20 @@ export function applyRemoteInviteDecline(
   deviceId: string,
   updatedAt: string,
   transportPeerId: string | null,
-): boolean {
-  return tasksAct<boolean>("inviteDecline", {
+): DeclineApplied {
+  return tasksAct<DeclineApplied>("inviteDecline", {
     taskId, deviceId, updatedAt, peer: transportPeerId, me: loadIdentity()?.deviceId ?? "", own: [...ownDeviceIds()],
+    tomb: tombstonedAt(POT_TASK, taskId),
   });
 }
+
+/**
+ * What a leave found (5314, the core's `invite_decline`): `applied` — her
+ * entries went now; `already` — none stands (an earlier leave went); `stale` —
+ * a fresher entry of hers stands; `gone` — the task was deleted here (its
+ * deletion note stands); `absent` — no task and no note, it may still arrive.
+ */
+export type DeclineApplied = "applied" | "already" | "stale" | "gone" | "absent";
 
 /**
  * Liest den etablierten Eigentümer einer lokalen geteilten Liste (817b) —

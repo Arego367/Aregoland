@@ -131,10 +131,30 @@ fn a_leave_from_outside_or_too_old_writes_nothing() {
     let mut r = rig();
     seed(&r, "aregoland_tasks", json!([{ "id": "t", "title": "T", "status": "open", "updatedAt": "new", "invitedBy": OWN, "invitedMembers": [member(MEMBER, "open", "new"), member(CREATOR, "open", "new")] }]));
     let before = stored(&r, "aregoland_tasks");
-    for (dev, at, peer) in [(MEMBER, "old", MEMBER), (STRANGER, "later", STRANGER)] {
-        let got = call(&mut r, "inviteDecline", json!({ "taskId": "t", "deviceId": dev, "updatedAt": at, "peer": peer, "me": OWN, "own": [OWN],
+    // 5314: both are end states — the receipt goes, the store stays as it is.
+    for (dev, at, peer, why) in [(MEMBER, "old", MEMBER, "stale"), (STRANGER, "later", STRANGER, "already")] {
+        let got = call(&mut r, "inviteDecline", json!({ "taskId": "t", "deviceId": dev, "updatedAt": at, "peer": peer, "me": OWN, "own": [OWN], "tomb": 0,
             "clock": clock(&[(MEMBER, json!(peer == MEMBER)), (CREATOR, json!(false))]) })).unwrap();
-        assert_eq!(got["ret"], json!(false), "{dev} {at}");
+        assert_eq!(got["ret"], json!(why), "{dev} {at}");
         assert_eq!(stored(&r, "aregoland_tasks"), before, "{dev} {at}");
     }
+}
+
+#[test]
+fn a_leave_answers_which_end_held() {
+    let mut r = rig();
+    seed(&r, "aregoland_tasks", json!([{ "id": "t", "title": "T", "status": "open", "updatedAt": "new", "invitedBy": OWN, "invitedMembers": [member(MEMBER, "open", "old"), member(CREATOR, "open", "old")] }]));
+    let leave = |r: &mut Rig, task: &str, tomb: f64| {
+        call(r, "inviteDecline", json!({ "taskId": task, "deviceId": MEMBER, "updatedAt": "later", "peer": MEMBER, "me": OWN, "own": [OWN], "tomb": tomb,
+            "clock": clock(&[(MEMBER, json!(true)), (CREATOR, json!(false))]) })).unwrap()["ret"].clone()
+    };
+    assert_eq!(leave(&mut r, "t", 0.0), json!("applied"));
+    let after = stored(&r, "aregoland_tasks");
+    // The same leave again (its receipt was lost): nothing left to take, filed.
+    assert_eq!(leave(&mut r, "t", 0.0), json!("already"));
+    assert_eq!(stored(&r, "aregoland_tasks"), after, "the second leave writes nothing");
+    // No task here: a deletion note ends it, without one it may still arrive.
+    assert_eq!(leave(&mut r, "gone", 5.0), json!("gone"));
+    assert_eq!(leave(&mut r, "gone", 0.0), json!("absent"));
+    assert_eq!(stored(&r, "aregoland_tasks"), after, "an absent task is not made up");
 }

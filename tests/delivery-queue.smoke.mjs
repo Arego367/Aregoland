@@ -717,7 +717,8 @@ q.forgetTarget(ZIEL, () => false); q.forgetTarget(FREMD, () => false);
       msg: { _t: "task_invite_decline", taskId: "D1", deviceId: A_HANDY, name: "Anna", updatedAt: fresh(), _ob: "ob-d1" } }),
     flush: taskFlush, gone: taskGone,
     empf: () => empfaenger("empf-task-decline", {}, () => seedTask(geteilt("D1"))),
-    recv: (m, line) => tasks.handleTaskInviteDecline(m, line),
+    // 5314: the leave answers what held — only `applied` stored it here.
+    recv: (m, line) => tasks.handleTaskInviteDecline(m, line) === "applied",
     // Mit Anna geht das letzte Mitglied: die Aufgabe bleibt Bens, ohne Mitglieder-Liste.
     filed: () => !!loadTasks().find((t) => t.id === "D1") && member("D1", A_HANDY) === undefined,
   });

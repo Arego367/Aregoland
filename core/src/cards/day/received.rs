@@ -531,11 +531,20 @@ impl<'a> Session<'a> {
         self.remove(task_id, false)
     }
 
-    /// `applyRemoteInviteDecline(taskId, deviceId, updatedAt, line)`: the
-    /// person left — every entry of hers goes, the freshest decides (P16).
-    pub fn invite_decline(&mut self, task_id: Option<&Jv>, device: Option<&Jv>, updated_at: Option<&Jv>, me: Option<&Jv>, own: &[Jv]) -> R<bool> {
+    /// `applyRemoteInviteDecline(taskId, deviceId, updatedAt, line, tomb)`:
+    /// the person left — every entry of hers goes, the freshest decides (P16).
+    /// The answer names what held (5314), so the receipt can tell an end state
+    /// from one a later attempt may change:
+    /// - `applied`: her entries went now;
+    /// - `already`: none of her entries stands (an earlier decline went, its
+    ///   receipt was lost) — nothing to do, ever;
+    /// - `stale`: an entry of hers is as fresh or fresher than the decline —
+    ///   this decline never applies;
+    /// - `gone`: the task is not here and its deletion note (`tomb`, ms) stands;
+    /// - `absent`: the task is not here and no note says why — it may arrive.
+    pub fn invite_decline(&mut self, task_id: Option<&Jv>, device: Option<&Jv>, updated_at: Option<&Jv>, me: Option<&Jv>, own: &[Jv], tomb: f64) -> R<&'static str> {
         let mut all = self.load()?;
-        let Some(idx) = position(&all, task_id)? else { return Ok(false) };
+        let Some(idx) = position(&all, task_id)? else { return Ok(if tomb > 0.0 { "gone" } else { "absent" }) };
         let master = all[idx].clone();
         let members: Vec<Jv> = match get(Some(&master), "invitedMembers")? {
             None | Some(Jv::Null) => Vec::new(),
@@ -544,7 +553,7 @@ impl<'a> Session<'a> {
         };
         let hits = self.answerers(&members, device)?;
         if hits.is_empty() {
-            return Ok(false);
+            return Ok("already");
         }
         let mut newest = f64::NEG_INFINITY;
         for i in &hits {
@@ -553,7 +562,7 @@ impl<'a> Session<'a> {
         }
         let given = self.ms(updated_at);
         if newest >= given {
-            return Ok(false);
+            return Ok("stale");
         }
         let remaining: Vec<Jv> = members.iter().enumerate().filter(|(i, _)| !hits.contains(i)).map(|(_, m)| m.clone()).collect();
         let ids = my_ids(me, own);
@@ -572,7 +581,7 @@ impl<'a> Session<'a> {
         all[idx] = next.clone();
         self.save(&all);
         self.upsert(&next, "update");
-        Ok(true)
+        Ok("applied")
     }
 
     /// `getTaskListOwner(listId)`.

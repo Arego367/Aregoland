@@ -1918,7 +1918,7 @@
           "k": "handle",
           "own": "[\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"a2a2a2a2a2a2a2a2a2a2a2a2\"]",
           "q": "handle",
-          "ret": "{\"v\":true}"
+          "ret": "{\"v\":\"applied\"}"
         },
         {
           "a": "{\"type\":\"task_invite_decline\",\"msg\":{\"_t\":\"task_invite_decline\",\"taskId\":\"own\",\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"updatedAt\":\"2026-10-21T12:30:00.000Z\"},\"line\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"me\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"facts\":{\"provens\":{\"b1b1b1b1b1b1b1b1b1b1b1b1\":true,\"a1a1a1a1a1a1a1a1a1a1a1a1\":false,\"c1c1c1c1c1c1c1c1c1c1c1c1\":false,\"a2a2a2a2a2a2a2a2a2a2a2a2\":false,\"d1d1d1d1d1d1d1d1d1d1d1d1\":false},\"parses\":{\"r1\":null,\"T r1\":null,\"open\":null,\"2026-10-10T08:00:00.000Z\":1791619200000,\"2026-10-21T12:00:00.000Z\":1792584000000,\"b1b1b1b1b1b1b1b1b1b1b1b1\":null,\"N b1\":null,\"a1a1a1a1a1a1a1a1a1a1a1a1\":null,\"N a1\":null,\"deleted\":null,\"apr\":null,\"T apr\":null,\"c1c1c1c1c1c1c1c1c1c1c1c1\":null,\"N c1\":null,\"own\":null,\"T own\":null,\"ser\":null,\"T ser\":null,\"FREQ=DAILY\":null,\"2026-10-01\":1790812800000,\"removed\":null,\"plain\":null,\"T plain\":null,\"li1\":null,\"T li1\":null,\"L1\":null,\"Fremd\":null,\"P\":null,\"Ich\":null,\"L2\":null,\"Meine\":null,\"task_invite_decline\":null,\"2026-10-21T12:30:00.000Z\":1792585800000}}}",
@@ -1927,7 +1927,7 @@
           "k": "handle",
           "own": "[\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"a2a2a2a2a2a2a2a2a2a2a2a2\"]",
           "q": "handle",
-          "ret": "{\"v\":false}"
+          "ret": "{\"v\":\"unproven\"}"
         },
         {
           "a": "{\"type\":\"task_invite_decline\",\"msg\":{\"_t\":\"task_invite_decline\",\"taskId\":\"none\",\"deviceId\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"updatedAt\":\"2026-10-21T12:30:00.000Z\"},\"line\":\"b1b1b1b1b1b1b1b1b1b1b1b1\",\"me\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"facts\":{\"provens\":{\"b1b1b1b1b1b1b1b1b1b1b1b1\":true,\"a1a1a1a1a1a1a1a1a1a1a1a1\":false,\"c1c1c1c1c1c1c1c1c1c1c1c1\":false,\"a2a2a2a2a2a2a2a2a2a2a2a2\":false,\"d1d1d1d1d1d1d1d1d1d1d1d1\":false},\"parses\":{\"r1\":null,\"T r1\":null,\"open\":null,\"2026-10-10T08:00:00.000Z\":1791619200000,\"2026-10-21T12:00:00.000Z\":1792584000000,\"b1b1b1b1b1b1b1b1b1b1b1b1\":null,\"N b1\":null,\"a1a1a1a1a1a1a1a1a1a1a1a1\":null,\"N a1\":null,\"deleted\":null,\"apr\":null,\"T apr\":null,\"c1c1c1c1c1c1c1c1c1c1c1c1\":null,\"N c1\":null,\"own\":null,\"T own\":null,\"ser\":null,\"T ser\":null,\"FREQ=DAILY\":null,\"2026-10-01\":1790812800000,\"removed\":null,\"plain\":null,\"T plain\":null,\"li1\":null,\"T li1\":null,\"L1\":null,\"Fremd\":null,\"P\":null,\"Ich\":null,\"L2\":null,\"Meine\":null,\"task_invite_decline\":null,\"none\":null,\"2026-10-21T12:30:00.000Z\":1792585800000}}}",
@@ -1936,7 +1936,7 @@
           "k": "handle",
           "own": "[\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"a2a2a2a2a2a2a2a2a2a2a2a2\"]",
           "q": "handle",
-          "ret": "{\"v\":false}"
+          "ret": "{\"v\":\"absent\"}"
         }
       ]
     },

@@ -165,14 +165,14 @@ res = handleTaskInviteDecline(
   { _t: "task_invite_decline", taskId: "T1", deviceId: A1, name: "Anna", updatedAt: fresh() },
   "E1",
 );
-ok(res === false, "E1 trägt A1 aus fremder Kopie aus → abgewiesen");
+ok(res === "unproven", "E1 trägt A1 aus fremder Kopie aus → abgewiesen");
 ok(memberStatus(A1) !== undefined, "A1 ist weiterhin Mitglied");
 
 res = handleTaskInviteDecline(
   { _t: "task_invite_decline", taskId: "T1", deviceId: A1, name: "Anna", updatedAt: fresh() },
   A2,
 );
-ok(res === true, "A tritt über sein Zweitgerät A2 mit dem A1-Eintrag aus → geht durch");
+ok(res === "applied", "A tritt über sein Zweitgerät A2 mit dem A1-Eintrag aus → geht durch");
 ok(memberStatus(A1) === undefined, "A1 ist ausgetragen");
 
 // ── 4. task_invite_revoke ────────────────────────────────────────────────────

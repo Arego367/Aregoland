@@ -359,7 +359,8 @@ fn day_task_invites_replay() {
                     let ans = ask(&r, "handle", &a);
                     assert!(ans.get("need").is_none(), "{at}: asked {ans}");
                     let got = if let Some(v) = ans.get("ret") {
-                        v.clone()
+                        // 5314: `handleTaskInviteDecline` names a refused sender.
+                        if a["type"] == "task_invite_decline" && *v == json!(false) { json!("unproven") } else { v.clone() }
                     } else if ans.get("call").is_none() {
                         assert!(ans.get("held").is_some(), "{at}: {ans}");
                         json!(false)

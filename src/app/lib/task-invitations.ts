@@ -51,6 +51,7 @@ import {
   applyRemoteInviteRevoke,
   applyRemoteListInviteRevoke,
   applyRemoteInviteDecline,
+  type DeclineApplied,
   applyRemoteApprovalReport,
   applyRemoteApprovalDecision,
   applyTaskCancelMark,
@@ -1049,8 +1050,9 @@ type HandleAnswer =
   | { held: Held }
   | { call: TaskCall; then: "true" | "ret" | "orHeld"; held?: Held };
 
-/** The store write through `tasks.ts`, as the handlers ran it before 4099. */
-function runTaskCall(call: TaskCall, line: string | null, myName: ShareableName | undefined): boolean {
+/** The store write through `tasks.ts`, as the handlers ran it before 4099;
+ *  a leave answers what held (5314), every other write a boolean. */
+function runTaskCall(call: TaskCall, line: string | null, myName: ShareableName | undefined): boolean | DeclineOutcome {
   switch (call.q) {
     case "receivedInvite": {
       const a = call.args;
@@ -1101,6 +1103,11 @@ function runTaskCall(call: TaskCall, line: string | null, myName: ShareableName 
  * the store write to run through `tasks.ts` and what to answer after it.
  */
 function receive(type: string, msg: unknown, line: string | null, me?: string, myName?: ShareableName): boolean {
+  return receiveRaw(type, msg, line, me, myName) !== false;
+}
+
+/** {@link receive} with the store write's own answer — a leave's outcome (5314). */
+function receiveRaw(type: string, msg: unknown, line: string | null, me?: string, myName?: ShareableName): boolean | DeclineOutcome {
   const facts = {
     provens: {} as Record<string, boolean>,
     parses: {} as Record<string, number | null>,
@@ -1277,11 +1284,28 @@ export function handleTaskInviteRevoke(
   return receive("task_invite_revoke", msg, transportPeerId);
 }
 
+/**
+ * A member's leave. The answer names what held (5314), so the receipt tells an
+ * end state from one a later attempt may change: `unproven` (the claimed device
+ * is not the line's person) and `absent` (no task, no deletion note) wait;
+ * `applied`, `already` (her entries are gone — an earlier leave went, its
+ * receipt was lost), `stale` (a fresher entry of hers stands) and `gone` (the
+ * task was deleted here) are filed.
+ */
 export function handleTaskInviteDecline(
   msg: TaskInviteDeclineMessage,
   transportPeerId: string | null,
-): boolean {
-  return receive("task_invite_decline", msg, transportPeerId);
+): DeclineOutcome {
+  const r = receiveRaw("task_invite_decline", msg, transportPeerId);
+  return r === false ? "unproven" : r === true ? "applied" : r;
+}
+
+/** {@link handleTaskInviteDecline}'s answer: what the store found, or an unproven sender. */
+export type DeclineOutcome = DeclineApplied | "unproven";
+
+/** Whether a leave's outcome is an end state the receipt may confirm (5314). */
+export function declineFiled(outcome: DeclineOutcome): boolean {
+  return outcome !== "unproven" && outcome !== "absent";
 }
 
 /**

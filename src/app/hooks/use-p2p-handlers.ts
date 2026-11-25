@@ -146,6 +146,7 @@ import {
   handleTaskListInviteRevoke,
   handleTaskInviteRevoke,
   handleTaskInviteDecline,
+  declineFiled,
   handleTaskApprovalReport,
   handleTaskApprovalDecision,
   flushTaskPendingQueue,
@@ -257,7 +258,7 @@ import { getAttestedContactDevices, getContactDevices } from "@/app/lib/contact-
 import { openResendWave, type WaveReason } from "@/app/lib/delivery-diag";
 import { clearedByFor, knownKind, quietAfterFor, tryingEndedFor } from "@/app/lib/delivery-pipeline";
 import {
-  FILED, neverFiled, notYetFiled, NO_IDENTITY_WHY, REVOKE_NO_TARGET_WHY, SENDER_UNPROVEN_WHY,
+  DECLINE_NO_TASK_WHY, FILED, neverFiled, notYetFiled, NO_IDENTITY_WHY, REVOKE_NO_TARGET_WHY, SENDER_UNPROVEN_WHY,
   AREA_SWITCH_NOT_ALLOWED_WHY, AREA_SWITCH_NOT_PLACED_WHY, RESTORE_ASK_NOT_NOTED_WHY, RESTORE_INCOMPLETE_WHY, RESTORE_NOT_ASKED_WHY, RESYNC_PART_WHY, CIRCLE_MALFORMED_WHY, CIRCLE_NOT_MEMBER_WHY, MEAL_SUGGESTION_NOT_PLACED_WHY, MEAL_SUGGESTION_STRANGER_WHY, circleNotPlacedWhy, MOMENT_UNBOUND_WHY, MOMENT_UNKNOWN_SENDER_WHY, MOMENT_TOMBSTONED_WHY, MOMENT_NOT_MINE_WHY, MOMENT_MALFORMED_WHY, MOMENT_NOT_STORED_WHY, CIRCLE_REFUSED_WHY, CIRCLE_STORE_FULL_WHY, CIRCLE_WAITS_FOR_CREATOR_WHY, MOMENT_REACTION_NO_MOMENT_WHY, MOMENT_REACTION_WAITS_WHY, shareGateVerdict,
   TIMELINE_ANNOUNCE_ALREADY_IN_WHY, TIMELINE_GROUP_REMOVED_WHY, TIMELINE_LEFT_FOR_OTHER_WHY, TIMELINE_NOT_ALLOWED_WHY,
   TIMELINE_CATCH_UP_NOT_MEMBER_WHY, TIMELINE_CATCH_UP_UNKNOWN_WHY,
@@ -3925,14 +3926,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       await whenCards();
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
-      // Der Austritt eines Mitglieds: übernommen heisst, es steht nicht mehr in
-      // der Mitglieder-Liste. `false` heisst, die Aufgabe liegt hier nicht (mehr)
-      // oder der Eintrag ist jünger — ein späterer Anlauf kann anders ausgehen.
-      return handleTaskInviteDecline(msg, getPeerIdFromRoomId(roomId, me.deviceId))
-        ? FILED
-        : notYetFiled(
-            `Der Austritt ist hier nicht übernommen: die Aufgabe liegt nicht (mehr) da, der Eintrag des Mitglieds ist jünger — oder ${SENDER_UNPROVEN_WHY}`,
-          );
+      // Der Austritt eines Mitglieds (5314): quittiert wird jeder Endstand —
+      // übernommen, schon ausgetragen (die alte Quittung ging verloren), ein
+      // jüngerer Eintrag steht, oder die Aufgabe wurde hier gelöscht. Nur ein
+      // unbelegter Absender und eine Aufgabe ohne Lösch-Notiz warten; die
+      // Zeile nennt, welcher der beiden Fälle galt.
+      const outcome = handleTaskInviteDecline(msg, getPeerIdFromRoomId(roomId, me.deviceId));
+      if (declineFiled(outcome)) return FILED;
+      return notYetFiled(outcome === "unproven" ? SENDER_UNPROVEN_WHY : DECLINE_NO_TASK_WHY);
     });
 
     // Erledigungs-Meldung einer Freigabe-Aufgabe (5.60) — Hinweis vor allem für
