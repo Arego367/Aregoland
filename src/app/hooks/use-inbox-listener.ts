@@ -199,6 +199,7 @@ import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { markFounderGone, clearFounderGone } from "@/app/lib/space-founder-gone-status";
 import { isFounderDevice } from "@/app/lib/founder-acting";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
+import { noteProvenLine } from "@/app/lib/signal/line-wake";
 import { logIncomingRoleGrants } from "@/app/lib/space-role-diag";
 
 /**
@@ -1140,6 +1141,8 @@ export function useInboxListener(args: InboxListenerArgs) {
           // when none was given on a key that needs one.
           noteAuthProven(msg.proven !== false,
             !authSentProof.has(ws) && requiresTouchToSign(identity) ? 'touch' : 'other');
+          // 5207h: a proven line carries the wake-ups of a locked phone (line-wake.ts).
+          noteProvenLine(ws, msg.proven !== false);
           // 3644: our own side sent no proof on a key that signs without a
           // touch — the next login comes on a timer (identity-proof-state.ts).
           if (lineOwner) {

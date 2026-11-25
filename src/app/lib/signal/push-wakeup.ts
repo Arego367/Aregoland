@@ -8,6 +8,7 @@
 
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { isDeviceLockedSignError } from '@/app/auth/sign-unlock';
+import { wakeOverLine } from '@/app/lib/signal/line-wake';
 import { signalingBaseUrl } from '@/app/lib/signal/base-url';
 import { noteCallRoom } from '@/app/lib/signal/call-room-token';
 import { mergeWakeChats, wakeChatFields, wakeChatsCovered, type WakeChats } from '@/app/lib/signal/wake-chat-tag';
@@ -913,42 +914,57 @@ async function wakeTarget(
     const timestamp = new Date().toISOString();
     // 2955 (B): v2 covers `kind` (the server ignores an unsigned one); not a test, no delay.
     const dataToSign = pushSignedStringV2('push-wakeup', [deviceId, targetDeviceId, timestamp, kind, '0', 0]);
-    const signature = await signData(signingKey, dataToSign);
     // 3495cd: the blinded chat tags — see wake-chat-tag.ts. Not in the signed
     // string: a tag can only silence a notice on the receiver, which the server
     // could do anyway by not pushing; signing it would make every older server
     // refuse the wake-up (403) until it is updated.
     const chatFields = await wakeChatFields(chats);
-    const resp = await fetch(`${SIGNALING_BASE_URL}/push/wakeup`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        device_id: deviceId,
-        target_device_id: targetDeviceId,
-        kind,
-        signature,
-        timestamp,
-        sig_v: PUSH_SIG_V2,
-        // 876v: Selbst-zertifizierender Public-Key (424l-Muster, wie bei
-        // /push/register, /push/call, /push/cancel, /push/sync-wakeup). Ohne ihn
-        // prüft der Server nur gegen den live im WS bewiesenen Schlüssel — und
-        // ein Weck-Ruf geht ja gerade dann raus, wenn die Live-Zustellung NICHT
-        // griff, also oft ohne stehenden eigenen WS. Genau das erzeugte Aras'
-        // Dauer-403 (`wakeup typ=family ergebnis=403`).
-        public_key_jwk: publicKeyJwk,
-        ...chatFields,
-      }),
-      // 1897e: ohne Frist steht diese Anfrage unbegrenzt offen, wenn die
-      // Gegenstelle annimmt und nie antwortet — siehe WAKEUP_FETCH_TIMEOUT_MS.
-      signal: AbortSignal.timeout(WAKEUP_FETCH_TIMEOUT_MS),
-    });
-    if (!resp.ok) {
+    let signature: string | null = null;
+    let status = 0;
+    try {
+      signature = await signData(signingKey, dataToSign);
+    } catch (err) {
+      // 5207h: a locked phone cannot sign — the wake-up goes over the proven
+      // line instead (line-wake.ts). No line: the job is kept, as before.
+      if (!isDeviceLockedSignError(err)) throw err;
+      const viaLine = await wakeOverLine({ device_id: deviceId, target_device_id: targetDeviceId, kind, ...chatFields });
+      if (viaLine === null) throw err;
+      status = viaLine;
+    }
+    if (signature !== null) {
+      const resp = await fetch(`${SIGNALING_BASE_URL}/push/wakeup`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          device_id: deviceId,
+          target_device_id: targetDeviceId,
+          kind,
+          signature,
+          timestamp,
+          sig_v: PUSH_SIG_V2,
+          // 876v: Selbst-zertifizierender Public-Key (424l-Muster, wie bei
+          // /push/register, /push/call, /push/cancel, /push/sync-wakeup). Ohne ihn
+          // prüft der Server nur gegen den live im WS bewiesenen Schlüssel — und
+          // ein Weck-Ruf geht ja gerade dann raus, wenn die Live-Zustellung NICHT
+          // griff, also oft ohne stehenden eigenen WS. Genau das erzeugte Aras'
+          // Dauer-403 (`wakeup typ=family ergebnis=403`).
+          public_key_jwk: publicKeyJwk,
+          ...chatFields,
+        }),
+        // 1897e: ohne Frist steht diese Anfrage unbegrenzt offen, wenn die
+        // Gegenstelle annimmt und nie antwortet — siehe WAKEUP_FETCH_TIMEOUT_MS.
+        signal: AbortSignal.timeout(WAKEUP_FETCH_TIMEOUT_MS),
+      });
+      status = resp.status;
+    }
+    const overLine = signature === null;
+    if (status < 200 || status > 299) {
       // 876v: Ein fehlgeschlagener Weck-Ruf darf den Drossel-Platz nicht
       // verbrauchen — sonst schluckt die 20-s-Sperre den nächsten Versuch als
       // `gedrosselt` und der Empfänger wird gar nicht geweckt (genau das steht
       // in Aras' Log direkt hinter jedem 403). Bei 429 (Server-Rate-Limit)
       // bleibt die Sperre bewusst stehen — dort ist Zurückhalten richtig.
-      if (resp.status !== 429) unsend();
+      if (status !== 429) unsend();
       // 3630d: … but the occasion is not dropped. The server counts 5 wake-ups
       // a minute per SENDER, so a second group file to three targets ran into
       // it 20 s after the first (#124, 22.10.); that target got no wake for it.
@@ -962,9 +978,9 @@ async function wakeTarget(
       // 880: Dasselbe für das Haus-Kontingent — was der Server nicht angenommen
       // hat, zählt dort auch nicht gegen die 5/Minute. Bei 429 bleibt der Platz
       // belegt: dann war das Budget ja tatsächlich schon voll.
-      if (kind === 'space' && resp.status !== 429) releaseSpaceWakeSlot(now);
+      if (kind === 'space' && status !== 429) releaseSpaceWakeSlot(now);
     }
-    return noteWakeupSend(kind, String(resp.status));
+    return noteWakeupSend(kind, String(status), overLine ? 'line' : undefined);
   } catch (err) {
     /* Wecken ist best-effort — Netzfehler nicht eskalieren. */
     unsend();
@@ -1032,7 +1048,7 @@ function releaseSpaceWakeSlot(stamp: number): void {
  */
 export const WAKEUP_SENT_EVENT = 'aregoland-wakeup-sent';
 
-function noteWakeupSend(kind: WakeupKind | 'test' | 'call', result: string, why?: 'device_locked'): string {
+function noteWakeupSend(kind: WakeupKind | 'test' | 'call', result: string, why?: 'device_locked' | 'line'): string {
   try {
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent(WAKEUP_SENT_EVENT, { detail: why ? { kind, result, why } : { kind, result } }));

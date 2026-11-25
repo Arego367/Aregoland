@@ -622,7 +622,10 @@ export function initDiagnosticsProbes(): void {
   window.addEventListener("aregoland-wakeup-sent", (e) => {
     const d = (e as CustomEvent<{ kind?: string; result?: string; why?: string }>).detail;
     // 5102e: „Netzfehler" means „not sent"; a locked phone that could not sign says so.
-    const result = d?.why === "device_locked" ? "nicht gesendet, Gerät gesperrt (keine Unterschrift)" : d?.result ?? "?";
+    const result = d?.why === "device_locked" ? "nicht gesendet, Gerät gesperrt (keine Unterschrift)"
+      // 5207h: locked, so sent over the proven line instead of the signed request.
+      : d?.why === "line" ? `${d?.result ?? "?"} über die Leitung (Gerät gesperrt)`
+      : d?.result ?? "?";
     logDiag("push", "wakeup gesendet", `typ=${d?.kind ?? "?"} ergebnis=${result}`);
   });
   // Registrierung der nativen Ereignis-Brücke — schlägt sie fehl, kommt vom

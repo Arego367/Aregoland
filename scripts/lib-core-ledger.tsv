@@ -257,6 +257,7 @@ src/app/lib/signal/identity-scope.ts	GLUE	0	platform: db naming
 src/app/lib/signal/identity-sweep.ts	GLUE	0	platform: db cleanup
 src/app/lib/signal/index.ts	GLUE	0	platform: lazy re-exports
 src/app/lib/signal/key-manager.ts	MIXED	40	to move: bundle canonical form, cached-bundle reuse and fallback-key rotation rule
+src/app/lib/signal/line-wake.ts	GLUE	0	platform: wake-up frame on the proven WebSocket line and its answer (5207h)
 src/app/lib/signal/local-bundle-mirror.ts	GLUE	0	platform: localStorage mirror
 src/app/lib/signal/peer-bundle-store.ts	MIXED	50	to move: peer bundle verification vs device id
 src/app/lib/signal/push-wakeup.ts	MIXED	450	to move: wake series backoff, throttles, house wake budget
