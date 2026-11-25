@@ -1186,6 +1186,212 @@
       "ret": "false"
     },
     {
+      "args": {},
+      "fn": "mlsThreshold",
+      "name": "threshold: no override",
+      "ret": "1000"
+    },
+    {
+      "args": {
+        "local": "\"\""
+      },
+      "fn": "mlsThreshold",
+      "name": "threshold: an empty override",
+      "ret": "1000"
+    },
+    {
+      "args": {
+        "local": "\"5\""
+      },
+      "fn": "mlsThreshold",
+      "name": "threshold: 5",
+      "ret": "5"
+    },
+    {
+      "args": {
+        "local": "\"  42\""
+      },
+      "fn": "mlsThreshold",
+      "name": "threshold: leading spaces",
+      "ret": "42"
+    },
+    {
+      "args": {
+        "local": "\" 7\""
+      },
+      "fn": "mlsThreshold",
+      "name": "threshold: a no-break space",
+      "ret": "7"
+    },
+    {
+      "args": {
+        "local": "\"﻿8\""
+      },
+      "fn": "mlsThreshold",
+      "name": "threshold: a byte-order mark",
+      "ret": "8"
+    },
+    {
+      "args": {
+        "local": "\"\\t\\n9\""
+      },
+      "fn": "mlsThreshold",
+      "name": "threshold: a tab and a line break",
+      "ret": "9"
+    },
+    {
+      "args": {
+        "local": "\"+3\""
+      },
+      "fn": "mlsThreshold",
+      "name": "threshold: a plus sign",
+      "ret": "3"
+    },
+    {
+      "args": {
+        "local": "\"-3\""
+      },
+      "fn": "mlsThreshold",
+      "name": "threshold: a minus sign",
+      "ret": "1000"
+    },
+    {
+      "args": {
+        "local": "\"0\""
+      },
+      "fn": "mlsThreshold",
+      "name": "threshold: zero",
+      "ret": "1000"
+    },
+    {
+      "args": {
+        "local": "\"-0\""
+      },
+      "fn": "mlsThreshold",
+      "name": "threshold: minus zero",
+      "ret": "1000"
+    },
+    {
+      "args": {
+        "local": "\"7.9\""
+      },
+      "fn": "mlsThreshold",
+      "name": "threshold: a fraction",
+      "ret": "7"
+    },
+    {
+      "args": {
+        "local": "\"12abc\""
+      },
+      "fn": "mlsThreshold",
+      "name": "threshold: digits then letters",
+      "ret": "12"
+    },
+    {
+      "args": {
+        "local": "\"abc\""
+      },
+      "fn": "mlsThreshold",
+      "name": "threshold: letters",
+      "ret": "1000"
+    },
+    {
+      "args": {
+        "local": "\"0x10\""
+      },
+      "fn": "mlsThreshold",
+      "name": "threshold: hexadecimal",
+      "ret": "1000"
+    },
+    {
+      "args": {
+        "local": "\"1e3\""
+      },
+      "fn": "mlsThreshold",
+      "name": "threshold: an exponent",
+      "ret": "1"
+    },
+    {
+      "args": {
+        "local": "\"00012\""
+      },
+      "fn": "mlsThreshold",
+      "name": "threshold: leading zeros",
+      "ret": "12"
+    },
+    {
+      "args": {
+        "local": "\" \""
+      },
+      "fn": "mlsThreshold",
+      "name": "threshold: only a space",
+      "ret": "1000"
+    },
+    {
+      "args": {
+        "local": "\"-\""
+      },
+      "fn": "mlsThreshold",
+      "name": "threshold: a sign alone",
+      "ret": "1000"
+    },
+    {
+      "args": {
+        "local": "\"+-4\""
+      },
+      "fn": "mlsThreshold",
+      "name": "threshold: two signs",
+      "ret": "1000"
+    },
+    {
+      "args": {
+        "local": "\"- 4\""
+      },
+      "fn": "mlsThreshold",
+      "name": "threshold: a space after the sign",
+      "ret": "1000"
+    },
+    {
+      "args": {
+        "local": "\"1000000000000000000000\""
+      },
+      "fn": "mlsThreshold",
+      "name": "threshold: twenty-two digits",
+      "ret": "1e+21"
+    },
+    {
+      "args": {
+        "local": "\"9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999\""
+      },
+      "fn": "mlsThreshold",
+      "name": "threshold: four hundred nines",
+      "ret": "1000"
+    },
+    {
+      "args": {
+        "local": "\"５\""
+      },
+      "fn": "mlsThreshold",
+      "name": "threshold: a full-width digit",
+      "ret": "1000"
+    },
+    {
+      "args": {
+        "local": "\"\\ud800 5\""
+      },
+      "fn": "mlsThreshold",
+      "name": "threshold: a lone surrogate before digits",
+      "ret": "1000"
+    },
+    {
+      "args": {
+        "local": "\"1\""
+      },
+      "fn": "mlsThreshold",
+      "name": "threshold: 1",
+      "ret": "1"
+    },
+    {
       "args": {
         "epoch": "2",
         "kind": "\"commit\"",

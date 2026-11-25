@@ -1,4 +1,5 @@
 import { writeLocal, localKey } from "@/app/lib/local-store";
+import { houseRoles, houseText as T } from "@/app/lib/core/house-core";
 
 // 1215: konfigurierbare Schwelle, ab der ein Raum auf MLS (RFC 9420) statt
 // Sender Keys schaltet. Hartkodiert wäre fragil — bei realem Test kann sich
@@ -14,29 +15,35 @@ export const MLS_THRESHOLD_STORAGE_KEY = localKey("aregoland_mls_threshold", {
 });
 export const DEFAULT_MLS_THRESHOLD_MEMBERS = 1000;
 
-function readLocalOverride(): number | null {
+/*
+ * 4930b: which threshold holds — the device's override, then the build's, then
+ * the default, each read as `Number.parseInt(text, 10)` when finite and above 0
+ * — is the core's (`core/src/cards/house/mls_group.rs`, `mlsThreshold`). The
+ * web only reads the two texts where they stand.
+ */
+function readLocal(): string | null {
   if (typeof localStorage === 'undefined') return null;
   try {
-    const raw = localStorage.getItem(MLS_THRESHOLD_STORAGE_KEY);
-    if (!raw) return null;
-    const n = Number.parseInt(raw, 10);
-    return Number.isFinite(n) && n > 0 ? n : null;
+    return localStorage.getItem(MLS_THRESHOLD_STORAGE_KEY);
   } catch {
     return null;
   }
 }
 
-function readEnvOverride(): number | null {
+function readEnv(): string | null {
   const raw = (import.meta as any).env?.VITE_MLS_THRESHOLD_MEMBERS;
-  if (raw === undefined || raw === null || raw === '') return null;
-  const n = Number.parseInt(String(raw), 10);
-  return Number.isFinite(n) && n > 0 ? n : null;
+  return raw === undefined || raw === null ? null : String(raw);
 }
 
 /** Aktuell geltende Schwelle. Wird bei jedem Aufruf neu gelesen — Override per
  *  localStorage greift ohne Reload. */
 export function getMlsThreshold(): number {
-  return readLocalOverride() ?? readEnvOverride() ?? DEFAULT_MLS_THRESHOLD_MEMBERS;
+  const local = readLocal();
+  const env = readEnv();
+  return houseRoles<number>('mlsThreshold', {
+    ...(local === null ? {} : { local: T(local) }),
+    ...(env === null ? {} : { env: T(env) }),
+  });
 }
 
 /** Setzt den lokalen Override (Dev/Test). `null` löscht den Override. */

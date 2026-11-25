@@ -206,6 +206,21 @@ export async function build() {
     }
     localStorage.removeItem(MLS_THRESHOLD_STORAGE_KEY);
 
+    // ── the threshold in force (4930b): the device's override as stored ────
+    const { getMlsThreshold } = await import('../../../src/app/lib/mls/threshold');
+    for (const [label, raw] of [
+      ['no override', null], ['an empty override', ''], ['5', '5'], ['leading spaces', '  42'], ['a no-break space', '\u00a07'], ['a byte-order mark', '\ufeff8'],
+      ['a tab and a line break', '\t\n9'], ['a plus sign', '+3'], ['a minus sign', '-3'], ['zero', '0'], ['minus zero', '-0'], ['a fraction', '7.9'],
+      ['digits then letters', '12abc'], ['letters', 'abc'], ['hexadecimal', '0x10'], ['an exponent', '1e3'], ['leading zeros', '00012'], ['only a space', ' '],
+      ['a sign alone', '-'], ['two signs', '+-4'], ['a space after the sign', '- 4'], ['twenty-two digits', '1000000000000000000000'],
+      ['four hundred nines', '9'.repeat(400)], ['a full-width digit', '\uff15'], ['a lone surrogate before digits', '\ud800 5'], ['1', '1'],
+    ] as Array<[string, string | null]>) {
+      if (raw === null) localStorage.removeItem(MLS_THRESHOLD_STORAGE_KEY);
+      else localStorage.setItem(MLS_THRESHOLD_STORAGE_KEY, raw);
+      await add(`threshold: ${label}`, 'mlsThreshold', { local: raw ?? undefined }, () => getMlsThreshold());
+    }
+    localStorage.removeItem(MLS_THRESHOLD_STORAGE_KEY);
+
     // ── the broadcast ──────────────────────────────────────────────────────
     const b64ToBytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
     for (const [label, a] of [
@@ -257,6 +272,8 @@ export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<str
   any('the house was unknown', (c) => c.fn === 'welcomeSenderVerdict' && c.ret === '"unknown-space"');
   any('a leaf went stale', (c) => c.fn === 'planMlsMembership' && /"stale":\["/.test(c.ret ?? ''));
   any('the switch ran', (c) => c.fn === 'shouldRunSwitch' && c.ret === 'true');
+  any('an override was taken', (c) => c.fn === 'mlsThreshold' && c.ret === '5');
+  any('an override was refused', (c) => c.fn === 'mlsThreshold' && c.name === 'threshold: letters' && c.ret === '1000');
   any('a frame was refused', (c) => c.fn === 'isMlsBroadcastMessage' && c.ret === 'false');
   if (cases.length < 150) problems.push(`house-mls-group: only ${cases.length} cases`);
   return problems;

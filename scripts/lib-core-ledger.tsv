@@ -160,7 +160,6 @@ src/app/lib/mls/group-store.ts	GLUE	0	platform: IndexedDB store
 src/app/lib/mls/index.ts	ADAPTER	0	hands on: core MLS
 src/app/lib/mls/key-package.ts	MIXED	120	to move: key-package pool target/replenish, one-use, learned store
 src/app/lib/mls/line-refusal.ts	GLUE	0	platform: refused-line flag set
-src/app/lib/mls/threshold.ts	LOGIC	25	to move: MLS vs sender-keys threshold, override priority
 src/app/lib/module-colors.ts	VIEW	0	screens: colors
 src/app/lib/muted-wake-mirror.ts	GLUE	0	platform: mirror to native shells
 src/app/lib/native-call-gate.ts	LOGIC	50	to move: who may ring locked device: contacts, unblocked, groups, strangers
@@ -201,7 +200,7 @@ src/app/lib/notification-outdated-notice.ts	GLUE	0	platform: outdated target not
 src/app/lib/notification-target.ts	GLUE	0	runs in the service worker, which has no core: the coarse target per wake kind, the reminder-id target and the transport form the worker needs for the first tap after a cold start (ceo 4454be option A); the page side is on the core (notification-tap.ts, 4454ay)
 src/app/lib/nudge-copy.ts	VIEW	0	screens: nudge texts
 src/app/lib/number-field-format.ts	VIEW	0	screens: number format
-src/app/lib/olm/one-to-one.ts	LOGIC	50	to move: choose Olm vs Signal per target
+src/app/lib/olm/one-to-one.ts	ADAPTER	0	hands on: since 3534g there is no Olm-vs-Signal choice — sealing asks olm/sessions.ts whether Olm can be had (olmUsableFor, ledger row of sessions.ts) and hands the message to vodozemac; opening reads the wire form only (4930b)
 src/app/lib/olm/sessions.ts	MIXED	110	to move: Olm trust decision, first-use, re-anchor, sessions kept, peer-new-session keep (5034c)
 src/app/lib/olm/store.ts	GLUE	0	platform: IndexedDB
 src/app/lib/olm/unreadable-log.ts	TEST	0	test mode: diagnostics, olm unreadable trail cadence

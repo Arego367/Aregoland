@@ -21,6 +21,9 @@
 //! * **Which protocol** (1215): `encryptionProtocol` as set, else MLS from the
 //!   threshold of members on; the switch runs only on the device acting for
 //!   the founder, once.
+//! * **The threshold** (1215, `mls/threshold.ts`, 4930b): the device's own
+//!   override first, then the build's, then 1000 members; an override counts
+//!   as `Number.parseInt(text, 10)` when that is finite and above 0.
 //! * **The broadcast** on `space-mls:<id>`: `{algo:'mls-rfc9420-v1', kind,
 //!   msg, epoch, senderRegistrationId, senderDeviceId[, targetDeviceId]}`;
 //!   a frame is one only with that marker and one of the four kinds; the
@@ -36,7 +39,7 @@ use crate::cards::people::js as pjs;
 use crate::jsv::jv::{lossy, Jv, U16};
 use crate::jsv::wire::Members;
 
-pub const OPS: [&str; 16] = [
+pub const OPS: [&str; 17] = [
     "isMlsWelcomeInner",
     "mlsWelcomeInner",
     "welcomeSenderVerdict",
@@ -49,6 +52,7 @@ pub const OPS: [&str; 16] = [
     "withHouseNodes",
     "desiredEncryptionMode",
     "activeEncryptionMode",
+    "mlsThreshold",
     "shouldRunSwitch",
     "encodeBroadcastMessage",
     "isMlsBroadcastMessage",
@@ -334,6 +338,32 @@ pub(super) fn desired(space: Option<&Jv>, threshold: Option<&Jv>) -> S<&'static 
     Ok(if count >= pjs::number(threshold) { "mls" } else { "sender-keys" })
 }
 
+/// The threshold when nothing overrides it (`DEFAULT_MLS_THRESHOLD_MEMBERS`).
+pub const DEFAULT_THRESHOLD: f64 = 1000.0;
+
+/// An override's text as `mls/threshold.ts` read it: `Number.parseInt(raw, 10)`
+/// (leading white space, a sign, decimal digits), kept only when finite and
+/// above 0. A missing or empty text, or one that is not text, is none.
+fn override_of(raw: Option<&Jv>) -> Option<f64> {
+    let Some(Jv::Str(u)) = raw else { return None };
+    let mut i = u.iter().position(|&c| !crate::cards::dashboard::jsval::is_space_unit(c)).unwrap_or(u.len());
+    let neg = match u.get(i) {
+        Some(&0x2d) => { i += 1; true }
+        Some(&0x2b) => { i += 1; false }
+        _ => false,
+    };
+    let digits: String = u[i..].iter().take_while(|&&c| (0x30..=0x39).contains(&c)).map(|&c| c as u8 as char).collect();
+    let n: f64 = digits.parse().ok()?;
+    let n = if neg { -n } else { n };
+    (n.is_finite() && n > 0.0).then_some(n)
+}
+
+/// `getMlsThreshold()`: the device's override (`local`), else the build's
+/// (`env`), else the default.
+pub(super) fn threshold(local: Option<&Jv>, env: Option<&Jv>) -> f64 {
+    override_of(local).or_else(|| override_of(env)).unwrap_or(DEFAULT_THRESHOLD)
+}
+
 /// `getActiveEncryptionMode(space)`.
 pub(super) fn active(space: Option<&Jv>) -> S<&'static str> {
     Ok(if pjs::is_text(pjs::index(space, "encryptionProtocol")?.as_ref(), "mls") { "mls" } else { "sender-keys" })
@@ -430,6 +460,10 @@ pub(super) fn run(op: &str, m: &mut Members) -> S<Option<Jv>> {
             Some(Jv::s(desired(space.as_ref(), t.as_ref())?))
         }
         "activeEncryptionMode" => Some(Jv::s(active(a("space")?.as_ref())?)),
+        "mlsThreshold" => {
+            let (local, env) = (a("local")?, a("env")?);
+            Some(Jv::Num(threshold(local.as_ref(), env.as_ref())))
+        }
         "shouldRunSwitch" => {
             let (space, acting, t) = (a("space")?, a("acting")?, a("threshold")?);
             Some(Jv::Bool(should_switch(space.as_ref(), acting.as_ref(), t.as_ref())?))
