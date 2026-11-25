@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/rx_gate.rs
++++ b/core/src/cards/app/rx_gate.rs
+@@ -101,7 +101,7 @@
+ fn frame(verdict: &str, t: Option<&Jv>, text: &str) -> &'static str {
+     let stranger = verdict == "stranger";
+     let co = verdict == "coMember";
+-    let call = (stranger || co) && t.is_some_and(|t| t.is_str("call"));
++    let call = co && t.is_some_and(|t| t.is_str("call")); // mutant 4936o: a stranger's call never reaches the call gate
+     if stranger && !call {
+         return if t.is_some_and(|t| t.is_str("group_call_ring")) { "ackRing" } else { "ack" };
+     }

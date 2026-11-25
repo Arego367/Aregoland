@@ -1010,7 +1010,7 @@ fn written(mut out: Value, id: Option<&Jv>) -> Value {
 }
 
 /// `isGroupTraffic(text)` (4.12, 3509ae).
-fn traffic(text: &str) -> bool {
+pub(crate) fn traffic(text: &str) -> bool {
     Jv::parse(text).is_some_and(|p| GROUP_TRAFFIC_TYPES.iter().any(|t| js::is_text(p.get("_t"), t)))
 }
 

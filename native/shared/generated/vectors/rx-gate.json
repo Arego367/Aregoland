@@ -1,0 +1,4060 @@
+{
+  "areaTypes": [
+    "group_areas",
+    "pinboard_post",
+    "bring_list_post",
+    "attachment_start",
+    "attachment_chunk",
+    "poll_post",
+    "cost_item",
+    "budget_item",
+    "timetable_plan",
+    "food_offer_post"
+  ],
+  "note": "the live line's sender gate (4931d): each step a frame opened on a pair room with the lookups played, where it went; the co-member rule on its own.",
+  "passes": [
+    {
+      "ret": false,
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": false,
+      "t": "\"msg\"",
+      "text": ""
+    },
+    {
+      "ret": true,
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"group_msg\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": false,
+      "t": "\"group_msg\"",
+      "text": ""
+    },
+    {
+      "ret": false,
+      "t": "\"call\"",
+      "text": "{\"_t\":\"call\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"call\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": false,
+      "t": "\"call\"",
+      "text": ""
+    },
+    {
+      "ret": true,
+      "t": "\"group_call_ring\"",
+      "text": "{\"_t\":\"group_call_ring\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"group_call_ring\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": false,
+      "t": "\"group_call_ring\"",
+      "text": ""
+    },
+    {
+      "ret": true,
+      "t": "\"group_call_key\"",
+      "text": "{\"_t\":\"group_call_key\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"group_call_key\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": false,
+      "t": "\"group_call_key\"",
+      "text": ""
+    },
+    {
+      "ret": false,
+      "t": "\"id\"",
+      "text": "{\"_t\":\"id\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"id\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": false,
+      "t": "\"id\"",
+      "text": ""
+    },
+    {
+      "ret": true,
+      "t": "\"msg_ack\"",
+      "text": "{\"_t\":\"msg_ack\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"msg_ack\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"msg_ack\"",
+      "text": ""
+    },
+    {
+      "ret": true,
+      "t": "\"pkt_ack\"",
+      "text": "{\"_t\":\"pkt_ack\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"pkt_ack\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"pkt_ack\"",
+      "text": ""
+    },
+    {
+      "ret": true,
+      "t": "\"delivery_have_request\"",
+      "text": "{\"_t\":\"delivery_have_request\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"delivery_have_request\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"delivery_have_request\"",
+      "text": ""
+    },
+    {
+      "ret": true,
+      "t": "\"delivery_have\"",
+      "text": "{\"_t\":\"delivery_have\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"delivery_have\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"delivery_have\"",
+      "text": ""
+    },
+    {
+      "ret": true,
+      "t": "\"calendar_invite\"",
+      "text": "{\"_t\":\"calendar_invite\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"calendar_invite\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"calendar_invite\"",
+      "text": ""
+    },
+    {
+      "ret": true,
+      "t": "\"calendar_invite_cancel\"",
+      "text": "{\"_t\":\"calendar_invite_cancel\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"calendar_invite_cancel\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"calendar_invite_cancel\"",
+      "text": ""
+    },
+    {
+      "ret": true,
+      "t": "\"calendar_rsvp\"",
+      "text": "{\"_t\":\"calendar_rsvp\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"calendar_rsvp\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"calendar_rsvp\"",
+      "text": ""
+    },
+    {
+      "ret": false,
+      "t": "\"calendar_proposal\"",
+      "text": "{\"_t\":\"calendar_proposal\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"calendar_proposal\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": false,
+      "t": "\"calendar_proposal\"",
+      "text": ""
+    },
+    {
+      "ret": true,
+      "t": "\"group_areas\"",
+      "text": "{\"_t\":\"group_areas\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"group_areas\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"group_areas\"",
+      "text": ""
+    },
+    {
+      "ret": true,
+      "t": "\"pinboard_post\"",
+      "text": "{\"_t\":\"pinboard_post\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"pinboard_post\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"pinboard_post\"",
+      "text": ""
+    },
+    {
+      "ret": true,
+      "t": "\"bring_list_post\"",
+      "text": "{\"_t\":\"bring_list_post\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"bring_list_post\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"bring_list_post\"",
+      "text": ""
+    },
+    {
+      "ret": true,
+      "t": "\"attachment_start\"",
+      "text": "{\"_t\":\"attachment_start\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"attachment_start\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"attachment_start\"",
+      "text": ""
+    },
+    {
+      "ret": true,
+      "t": "\"attachment_chunk\"",
+      "text": "{\"_t\":\"attachment_chunk\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"attachment_chunk\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"attachment_chunk\"",
+      "text": ""
+    },
+    {
+      "ret": true,
+      "t": "\"poll_post\"",
+      "text": "{\"_t\":\"poll_post\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"poll_post\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"poll_post\"",
+      "text": ""
+    },
+    {
+      "ret": true,
+      "t": "\"cost_item\"",
+      "text": "{\"_t\":\"cost_item\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"cost_item\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"cost_item\"",
+      "text": ""
+    },
+    {
+      "ret": true,
+      "t": "\"budget_item\"",
+      "text": "{\"_t\":\"budget_item\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"budget_item\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"budget_item\"",
+      "text": ""
+    },
+    {
+      "ret": true,
+      "t": "\"timetable_plan\"",
+      "text": "{\"_t\":\"timetable_plan\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"timetable_plan\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"timetable_plan\"",
+      "text": ""
+    },
+    {
+      "ret": true,
+      "t": "\"food_offer_post\"",
+      "text": "{\"_t\":\"food_offer_post\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"food_offer_post\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"food_offer_post\"",
+      "text": ""
+    },
+    {
+      "ret": false,
+      "t": "\"meal_suggestion_post\"",
+      "text": "{\"_t\":\"meal_suggestion_post\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"meal_suggestion_post\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": false,
+      "t": "\"meal_suggestion_post\"",
+      "text": ""
+    },
+    {
+      "ret": false,
+      "t": "\"shopping_list_post\"",
+      "text": "{\"_t\":\"shopping_list_post\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"shopping_list_post\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": false,
+      "t": "\"shopping_list_post\"",
+      "text": ""
+    },
+    {
+      "ret": true,
+      "t": "\"absence_relay\"",
+      "text": "{\"_t\":\"absence_relay\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"absence_relay\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"absence_relay\"",
+      "text": ""
+    },
+    {
+      "ret": true,
+      "t": "\"booking_relay\"",
+      "text": "{\"_t\":\"booking_relay\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"booking_relay\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"booking_relay\"",
+      "text": ""
+    },
+    {
+      "ret": true,
+      "t": "\"room_task_upsert\"",
+      "text": "{\"_t\":\"room_task_upsert\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"room_task_upsert\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"room_task_upsert\"",
+      "text": ""
+    },
+    {
+      "ret": true,
+      "t": "\"room_task_remove\"",
+      "text": "{\"_t\":\"room_task_remove\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"room_task_remove\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"room_task_remove\"",
+      "text": ""
+    },
+    {
+      "ret": true,
+      "t": "\"room_task_comment\"",
+      "text": "{\"_t\":\"room_task_comment\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"room_task_comment\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"room_task_comment\"",
+      "text": ""
+    },
+    {
+      "ret": true,
+      "t": "\"group_event\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"group_event\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": false,
+      "t": "\"group_event\"",
+      "text": ""
+    },
+    {
+      "ret": true,
+      "t": "\"group_file_start\"",
+      "text": "{\"_t\":\"group_file_start\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"group_file_start\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": false,
+      "t": "\"group_file_start\"",
+      "text": ""
+    },
+    {
+      "ret": false,
+      "t": "\"file_start\"",
+      "text": "{\"_t\":\"file_start\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"file_start\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": false,
+      "t": "\"file_start\"",
+      "text": ""
+    },
+    {
+      "ret": false,
+      "t": "\"device_roster\"",
+      "text": "{\"_t\":\"device_roster\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"device_roster\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": false,
+      "t": "\"device_roster\"",
+      "text": ""
+    },
+    {
+      "ret": false,
+      "t": "\"Msg_ack\"",
+      "text": "{\"_t\":\"Msg_ack\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"Msg_ack\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": false,
+      "t": "\"Msg_ack\"",
+      "text": ""
+    },
+    {
+      "ret": false,
+      "t": "\"\"",
+      "text": "{\"_t\":\"\"}"
+    },
+    {
+      "ret": true,
+      "t": "\"\"",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": false,
+      "t": "\"\"",
+      "text": ""
+    },
+    {
+      "ret": false,
+      "t": "5",
+      "text": "{\"_t\":5}"
+    },
+    {
+      "ret": true,
+      "t": "5",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": false,
+      "t": "5",
+      "text": ""
+    },
+    {
+      "ret": false,
+      "t": "null",
+      "text": "{\"_t\":null}"
+    },
+    {
+      "ret": true,
+      "t": "null",
+      "text": "{\"_t\":\"group_event\"}"
+    },
+    {
+      "ret": false,
+      "t": "null",
+      "text": ""
+    }
+  ],
+  "steps": [
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"msg\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"group_msg\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"group_msg\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"call\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"call\"",
+      "text": "{\"_t\":\"call\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"group_call_ring\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_call_ring\"",
+      "text": "{\"_t\":\"group_call_ring\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"group_call_key\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_call_key\"",
+      "text": "{\"_t\":\"group_call_key\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"id\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"id\"",
+      "text": "{\"_t\":\"id\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"msg_ack\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"msg_ack\"",
+      "text": "{\"_t\":\"msg_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"pkt_ack\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"pkt_ack\"",
+      "text": "{\"_t\":\"pkt_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"delivery_have_request\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"delivery_have_request\"",
+      "text": "{\"_t\":\"delivery_have_request\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"delivery_have\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"delivery_have\"",
+      "text": "{\"_t\":\"delivery_have\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"calendar_invite\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_invite\"",
+      "text": "{\"_t\":\"calendar_invite\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"calendar_invite_cancel\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_invite_cancel\"",
+      "text": "{\"_t\":\"calendar_invite_cancel\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"calendar_rsvp\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_rsvp\"",
+      "text": "{\"_t\":\"calendar_rsvp\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"calendar_proposal\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_proposal\"",
+      "text": "{\"_t\":\"calendar_proposal\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"group_areas\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_areas\"",
+      "text": "{\"_t\":\"group_areas\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"pinboard_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"pinboard_post\"",
+      "text": "{\"_t\":\"pinboard_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"bring_list_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"bring_list_post\"",
+      "text": "{\"_t\":\"bring_list_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"attachment_start\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"attachment_start\"",
+      "text": "{\"_t\":\"attachment_start\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"attachment_chunk\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"attachment_chunk\"",
+      "text": "{\"_t\":\"attachment_chunk\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"poll_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"poll_post\"",
+      "text": "{\"_t\":\"poll_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"cost_item\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"cost_item\"",
+      "text": "{\"_t\":\"cost_item\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"budget_item\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"budget_item\"",
+      "text": "{\"_t\":\"budget_item\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"timetable_plan\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"timetable_plan\"",
+      "text": "{\"_t\":\"timetable_plan\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"food_offer_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"food_offer_post\"",
+      "text": "{\"_t\":\"food_offer_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"meal_suggestion_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"meal_suggestion_post\"",
+      "text": "{\"_t\":\"meal_suggestion_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"shopping_list_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"shopping_list_post\"",
+      "text": "{\"_t\":\"shopping_list_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"absence_relay\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"absence_relay\"",
+      "text": "{\"_t\":\"absence_relay\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"booking_relay\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"booking_relay\"",
+      "text": "{\"_t\":\"booking_relay\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"room_task_upsert\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"room_task_upsert\"",
+      "text": "{\"_t\":\"room_task_upsert\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"room_task_remove\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"room_task_remove\"",
+      "text": "{\"_t\":\"room_task_remove\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"room_task_comment\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"room_task_comment\"",
+      "text": "{\"_t\":\"room_task_comment\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"group_event\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_event\"",
+      "text": "{\"_t\":\"group_event\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"group_file_start\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_file_start\"",
+      "text": "{\"_t\":\"group_file_start\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"file_start\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"file_start\"",
+      "text": "{\"_t\":\"file_start\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"device_roster\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"device_roster\"",
+      "text": "{\"_t\":\"device_roster\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"Msg_ack\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"Msg_ack\"",
+      "text": "{\"_t\":\"Msg_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: \"\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"\"",
+      "text": "{\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: 5",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "5",
+      "text": "{\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: null",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "null",
+      "text": "{\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: msg carrying group_msg",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"group_msg\"}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: group_msg carrying msg",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"msg\"}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":false}",
+      "name": "a contact: text that does not parse",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_msg\"",
+      "text": "{kaputt",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"msg\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"group_msg\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"group_msg\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"call\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"call\"",
+      "text": "{\"_t\":\"call\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"group_call_ring\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_call_ring\"",
+      "text": "{\"_t\":\"group_call_ring\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"group_call_key\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_call_key\"",
+      "text": "{\"_t\":\"group_call_key\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"id\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"id\"",
+      "text": "{\"_t\":\"id\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"msg_ack\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"msg_ack\"",
+      "text": "{\"_t\":\"msg_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"pkt_ack\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"pkt_ack\"",
+      "text": "{\"_t\":\"pkt_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"delivery_have_request\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"delivery_have_request\"",
+      "text": "{\"_t\":\"delivery_have_request\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"delivery_have\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"delivery_have\"",
+      "text": "{\"_t\":\"delivery_have\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"calendar_invite\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_invite\"",
+      "text": "{\"_t\":\"calendar_invite\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"calendar_invite_cancel\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_invite_cancel\"",
+      "text": "{\"_t\":\"calendar_invite_cancel\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"calendar_rsvp\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_rsvp\"",
+      "text": "{\"_t\":\"calendar_rsvp\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"calendar_proposal\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_proposal\"",
+      "text": "{\"_t\":\"calendar_proposal\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"group_areas\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_areas\"",
+      "text": "{\"_t\":\"group_areas\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"pinboard_post\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"pinboard_post\"",
+      "text": "{\"_t\":\"pinboard_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"bring_list_post\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"bring_list_post\"",
+      "text": "{\"_t\":\"bring_list_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"attachment_start\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"attachment_start\"",
+      "text": "{\"_t\":\"attachment_start\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"attachment_chunk\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"attachment_chunk\"",
+      "text": "{\"_t\":\"attachment_chunk\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"poll_post\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"poll_post\"",
+      "text": "{\"_t\":\"poll_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"cost_item\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"cost_item\"",
+      "text": "{\"_t\":\"cost_item\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"budget_item\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"budget_item\"",
+      "text": "{\"_t\":\"budget_item\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"timetable_plan\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"timetable_plan\"",
+      "text": "{\"_t\":\"timetable_plan\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"food_offer_post\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"food_offer_post\"",
+      "text": "{\"_t\":\"food_offer_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"meal_suggestion_post\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"meal_suggestion_post\"",
+      "text": "{\"_t\":\"meal_suggestion_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"shopping_list_post\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"shopping_list_post\"",
+      "text": "{\"_t\":\"shopping_list_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"absence_relay\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"absence_relay\"",
+      "text": "{\"_t\":\"absence_relay\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"booking_relay\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"booking_relay\"",
+      "text": "{\"_t\":\"booking_relay\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"room_task_upsert\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"room_task_upsert\"",
+      "text": "{\"_t\":\"room_task_upsert\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"room_task_remove\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"room_task_remove\"",
+      "text": "{\"_t\":\"room_task_remove\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"room_task_comment\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"room_task_comment\"",
+      "text": "{\"_t\":\"room_task_comment\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"group_event\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_event\"",
+      "text": "{\"_t\":\"group_event\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"group_file_start\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_file_start\"",
+      "text": "{\"_t\":\"group_file_start\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"file_start\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"file_start\"",
+      "text": "{\"_t\":\"file_start\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"device_roster\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"device_roster\"",
+      "text": "{\"_t\":\"device_roster\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"Msg_ack\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"Msg_ack\"",
+      "text": "{\"_t\":\"Msg_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: \"\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"\"",
+      "text": "{\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: 5",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "5",
+      "text": "{\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: null",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "null",
+      "text": "{\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: msg carrying group_msg",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"group_msg\"}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: group_msg carrying msg",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"msg\"}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":true,\"unknownDrop\":true,\"vouched\":true,\"house\":true}",
+      "name": "blocked: text that does not parse",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_msg\"",
+      "text": "{kaputt",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"msg\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"group_msg\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"group_msg\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"call\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"call\"",
+      "text": "{\"_t\":\"call\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"group_call_ring\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_call_ring\"",
+      "text": "{\"_t\":\"group_call_ring\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"group_call_key\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_call_key\"",
+      "text": "{\"_t\":\"group_call_key\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"id\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"id\"",
+      "text": "{\"_t\":\"id\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"msg_ack\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"msg_ack\"",
+      "text": "{\"_t\":\"msg_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"pkt_ack\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"pkt_ack\"",
+      "text": "{\"_t\":\"pkt_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"delivery_have_request\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"delivery_have_request\"",
+      "text": "{\"_t\":\"delivery_have_request\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"delivery_have\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"delivery_have\"",
+      "text": "{\"_t\":\"delivery_have\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"calendar_invite\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_invite\"",
+      "text": "{\"_t\":\"calendar_invite\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"calendar_invite_cancel\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_invite_cancel\"",
+      "text": "{\"_t\":\"calendar_invite_cancel\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"calendar_rsvp\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_rsvp\"",
+      "text": "{\"_t\":\"calendar_rsvp\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"calendar_proposal\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_proposal\"",
+      "text": "{\"_t\":\"calendar_proposal\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"group_areas\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_areas\"",
+      "text": "{\"_t\":\"group_areas\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"pinboard_post\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"pinboard_post\"",
+      "text": "{\"_t\":\"pinboard_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"bring_list_post\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"bring_list_post\"",
+      "text": "{\"_t\":\"bring_list_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"attachment_start\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"attachment_start\"",
+      "text": "{\"_t\":\"attachment_start\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"attachment_chunk\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"attachment_chunk\"",
+      "text": "{\"_t\":\"attachment_chunk\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"poll_post\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"poll_post\"",
+      "text": "{\"_t\":\"poll_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"cost_item\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"cost_item\"",
+      "text": "{\"_t\":\"cost_item\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"budget_item\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"budget_item\"",
+      "text": "{\"_t\":\"budget_item\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"timetable_plan\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"timetable_plan\"",
+      "text": "{\"_t\":\"timetable_plan\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"food_offer_post\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"food_offer_post\"",
+      "text": "{\"_t\":\"food_offer_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"meal_suggestion_post\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"meal_suggestion_post\"",
+      "text": "{\"_t\":\"meal_suggestion_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"shopping_list_post\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"shopping_list_post\"",
+      "text": "{\"_t\":\"shopping_list_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"absence_relay\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"absence_relay\"",
+      "text": "{\"_t\":\"absence_relay\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"booking_relay\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"booking_relay\"",
+      "text": "{\"_t\":\"booking_relay\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"room_task_upsert\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"room_task_upsert\"",
+      "text": "{\"_t\":\"room_task_upsert\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"room_task_remove\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"room_task_remove\"",
+      "text": "{\"_t\":\"room_task_remove\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"room_task_comment\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"room_task_comment\"",
+      "text": "{\"_t\":\"room_task_comment\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"group_event\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_event\"",
+      "text": "{\"_t\":\"group_event\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"group_file_start\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_file_start\"",
+      "text": "{\"_t\":\"group_file_start\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"file_start\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"file_start\"",
+      "text": "{\"_t\":\"file_start\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"device_roster\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"device_roster\"",
+      "text": "{\"_t\":\"device_roster\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"Msg_ack\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"Msg_ack\"",
+      "text": "{\"_t\":\"Msg_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: \"\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"\"",
+      "text": "{\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: 5",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "5",
+      "text": "{\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: null",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "null",
+      "text": "{\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: msg carrying group_msg",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"group_msg\"}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: group_msg carrying msg",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"msg\"}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "a stranger: text that does not parse",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_msg\"",
+      "text": "{kaputt",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"msg\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"group_msg\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"group_msg\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"call\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"call\"",
+      "text": "{\"_t\":\"call\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"group_call_ring\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_call_ring\"",
+      "text": "{\"_t\":\"group_call_ring\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"group_call_key\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_call_key\"",
+      "text": "{\"_t\":\"group_call_key\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"id\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"id\"",
+      "text": "{\"_t\":\"id\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"msg_ack\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"msg_ack\"",
+      "text": "{\"_t\":\"msg_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"pkt_ack\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"pkt_ack\"",
+      "text": "{\"_t\":\"pkt_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"delivery_have_request\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"delivery_have_request\"",
+      "text": "{\"_t\":\"delivery_have_request\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"delivery_have\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"delivery_have\"",
+      "text": "{\"_t\":\"delivery_have\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"calendar_invite\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_invite\"",
+      "text": "{\"_t\":\"calendar_invite\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"calendar_invite_cancel\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_invite_cancel\"",
+      "text": "{\"_t\":\"calendar_invite_cancel\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"calendar_rsvp\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_rsvp\"",
+      "text": "{\"_t\":\"calendar_rsvp\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"calendar_proposal\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_proposal\"",
+      "text": "{\"_t\":\"calendar_proposal\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"group_areas\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_areas\"",
+      "text": "{\"_t\":\"group_areas\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"pinboard_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"pinboard_post\"",
+      "text": "{\"_t\":\"pinboard_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"bring_list_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"bring_list_post\"",
+      "text": "{\"_t\":\"bring_list_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"attachment_start\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"attachment_start\"",
+      "text": "{\"_t\":\"attachment_start\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"attachment_chunk\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"attachment_chunk\"",
+      "text": "{\"_t\":\"attachment_chunk\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"poll_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"poll_post\"",
+      "text": "{\"_t\":\"poll_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"cost_item\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"cost_item\"",
+      "text": "{\"_t\":\"cost_item\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"budget_item\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"budget_item\"",
+      "text": "{\"_t\":\"budget_item\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"timetable_plan\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"timetable_plan\"",
+      "text": "{\"_t\":\"timetable_plan\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"food_offer_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"food_offer_post\"",
+      "text": "{\"_t\":\"food_offer_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"meal_suggestion_post\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"meal_suggestion_post\"",
+      "text": "{\"_t\":\"meal_suggestion_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"shopping_list_post\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"shopping_list_post\"",
+      "text": "{\"_t\":\"shopping_list_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"absence_relay\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"absence_relay\"",
+      "text": "{\"_t\":\"absence_relay\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"booking_relay\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"booking_relay\"",
+      "text": "{\"_t\":\"booking_relay\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"room_task_upsert\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"room_task_upsert\"",
+      "text": "{\"_t\":\"room_task_upsert\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"room_task_remove\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"room_task_remove\"",
+      "text": "{\"_t\":\"room_task_remove\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"room_task_comment\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"room_task_comment\"",
+      "text": "{\"_t\":\"room_task_comment\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"group_event\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_event\"",
+      "text": "{\"_t\":\"group_event\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"group_file_start\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_file_start\"",
+      "text": "{\"_t\":\"group_file_start\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"file_start\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"file_start\"",
+      "text": "{\"_t\":\"file_start\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"device_roster\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"device_roster\"",
+      "text": "{\"_t\":\"device_roster\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"Msg_ack\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"Msg_ack\"",
+      "text": "{\"_t\":\"Msg_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: \"\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"\"",
+      "text": "{\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: 5",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "5",
+      "text": "{\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: null",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "null",
+      "text": "{\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: msg carrying group_msg",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"group_msg\"}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: group_msg carrying msg",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"msg\"}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":true,\"house\":false}",
+      "name": "a vouched co-member: text that does not parse",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_msg\"",
+      "text": "{kaputt",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"msg\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"group_msg\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"group_msg\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"call\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"call\"",
+      "text": "{\"_t\":\"call\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"group_call_ring\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_call_ring\"",
+      "text": "{\"_t\":\"group_call_ring\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"group_call_key\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_call_key\"",
+      "text": "{\"_t\":\"group_call_key\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"id\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"id\"",
+      "text": "{\"_t\":\"id\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"msg_ack\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"msg_ack\"",
+      "text": "{\"_t\":\"msg_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"pkt_ack\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"pkt_ack\"",
+      "text": "{\"_t\":\"pkt_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"delivery_have_request\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"delivery_have_request\"",
+      "text": "{\"_t\":\"delivery_have_request\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"delivery_have\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"delivery_have\"",
+      "text": "{\"_t\":\"delivery_have\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"calendar_invite\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_invite\"",
+      "text": "{\"_t\":\"calendar_invite\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"calendar_invite_cancel\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_invite_cancel\"",
+      "text": "{\"_t\":\"calendar_invite_cancel\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"calendar_rsvp\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_rsvp\"",
+      "text": "{\"_t\":\"calendar_rsvp\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"calendar_proposal\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_proposal\"",
+      "text": "{\"_t\":\"calendar_proposal\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"group_areas\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_areas\"",
+      "text": "{\"_t\":\"group_areas\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"pinboard_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"pinboard_post\"",
+      "text": "{\"_t\":\"pinboard_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"bring_list_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"bring_list_post\"",
+      "text": "{\"_t\":\"bring_list_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"attachment_start\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"attachment_start\"",
+      "text": "{\"_t\":\"attachment_start\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"attachment_chunk\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"attachment_chunk\"",
+      "text": "{\"_t\":\"attachment_chunk\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"poll_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"poll_post\"",
+      "text": "{\"_t\":\"poll_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"cost_item\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"cost_item\"",
+      "text": "{\"_t\":\"cost_item\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"budget_item\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"budget_item\"",
+      "text": "{\"_t\":\"budget_item\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"timetable_plan\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"timetable_plan\"",
+      "text": "{\"_t\":\"timetable_plan\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"food_offer_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"food_offer_post\"",
+      "text": "{\"_t\":\"food_offer_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"meal_suggestion_post\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"meal_suggestion_post\"",
+      "text": "{\"_t\":\"meal_suggestion_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"shopping_list_post\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"shopping_list_post\"",
+      "text": "{\"_t\":\"shopping_list_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"absence_relay\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"absence_relay\"",
+      "text": "{\"_t\":\"absence_relay\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"booking_relay\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"booking_relay\"",
+      "text": "{\"_t\":\"booking_relay\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"room_task_upsert\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"room_task_upsert\"",
+      "text": "{\"_t\":\"room_task_upsert\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"room_task_remove\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"room_task_remove\"",
+      "text": "{\"_t\":\"room_task_remove\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"room_task_comment\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"room_task_comment\"",
+      "text": "{\"_t\":\"room_task_comment\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"group_event\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_event\"",
+      "text": "{\"_t\":\"group_event\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"group_file_start\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_file_start\"",
+      "text": "{\"_t\":\"group_file_start\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"file_start\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"file_start\"",
+      "text": "{\"_t\":\"file_start\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"device_roster\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"device_roster\"",
+      "text": "{\"_t\":\"device_roster\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"Msg_ack\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"Msg_ack\"",
+      "text": "{\"_t\":\"Msg_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: \"\"",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"\"",
+      "text": "{\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: 5",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "5",
+      "text": "{\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: null",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "null",
+      "text": "{\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: msg carrying group_msg",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"group_msg\"}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: group_msg carrying msg",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"msg\"}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":true}",
+      "name": "a Haus member: text that does not parse",
+      "out": "dropped",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_msg\"",
+      "text": "{kaputt",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"msg\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"group_msg\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"group_msg\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"call\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"call\"",
+      "text": "{\"_t\":\"call\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"group_call_ring\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_call_ring\"",
+      "text": "{\"_t\":\"group_call_ring\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"group_call_key\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_call_key\"",
+      "text": "{\"_t\":\"group_call_key\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"id\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"id\"",
+      "text": "{\"_t\":\"id\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"msg_ack\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"msg_ack\"",
+      "text": "{\"_t\":\"msg_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"pkt_ack\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"pkt_ack\"",
+      "text": "{\"_t\":\"pkt_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"delivery_have_request\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"delivery_have_request\"",
+      "text": "{\"_t\":\"delivery_have_request\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"delivery_have\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"delivery_have\"",
+      "text": "{\"_t\":\"delivery_have\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"calendar_invite\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_invite\"",
+      "text": "{\"_t\":\"calendar_invite\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"calendar_invite_cancel\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_invite_cancel\"",
+      "text": "{\"_t\":\"calendar_invite_cancel\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"calendar_rsvp\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_rsvp\"",
+      "text": "{\"_t\":\"calendar_rsvp\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"calendar_proposal\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_proposal\"",
+      "text": "{\"_t\":\"calendar_proposal\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"group_areas\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_areas\"",
+      "text": "{\"_t\":\"group_areas\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"pinboard_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"pinboard_post\"",
+      "text": "{\"_t\":\"pinboard_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"bring_list_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"bring_list_post\"",
+      "text": "{\"_t\":\"bring_list_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"attachment_start\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"attachment_start\"",
+      "text": "{\"_t\":\"attachment_start\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"attachment_chunk\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"attachment_chunk\"",
+      "text": "{\"_t\":\"attachment_chunk\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"poll_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"poll_post\"",
+      "text": "{\"_t\":\"poll_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"cost_item\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"cost_item\"",
+      "text": "{\"_t\":\"cost_item\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"budget_item\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"budget_item\"",
+      "text": "{\"_t\":\"budget_item\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"timetable_plan\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"timetable_plan\"",
+      "text": "{\"_t\":\"timetable_plan\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"food_offer_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"food_offer_post\"",
+      "text": "{\"_t\":\"food_offer_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"meal_suggestion_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"meal_suggestion_post\"",
+      "text": "{\"_t\":\"meal_suggestion_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"shopping_list_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"shopping_list_post\"",
+      "text": "{\"_t\":\"shopping_list_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"absence_relay\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"absence_relay\"",
+      "text": "{\"_t\":\"absence_relay\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"booking_relay\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"booking_relay\"",
+      "text": "{\"_t\":\"booking_relay\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"room_task_upsert\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"room_task_upsert\"",
+      "text": "{\"_t\":\"room_task_upsert\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"room_task_remove\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"room_task_remove\"",
+      "text": "{\"_t\":\"room_task_remove\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"room_task_comment\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"room_task_comment\"",
+      "text": "{\"_t\":\"room_task_comment\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"group_event\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_event\"",
+      "text": "{\"_t\":\"group_event\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"group_file_start\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_file_start\"",
+      "text": "{\"_t\":\"group_file_start\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"file_start\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"file_start\"",
+      "text": "{\"_t\":\"file_start\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"device_roster\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"device_roster\"",
+      "text": "{\"_t\":\"device_roster\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"Msg_ack\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"Msg_ack\"",
+      "text": "{\"_t\":\"Msg_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: \"\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"\"",
+      "text": "{\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: 5",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "5",
+      "text": "{\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: null",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "null",
+      "text": "{\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: msg carrying group_msg",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"group_msg\"}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: group_msg carrying msg",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"msg\"}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":\"throw\",\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "the blocked lookup throws: text that does not parse",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_msg\"",
+      "text": "{kaputt",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"msg\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"group_msg\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"group_msg\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"call\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"call\"",
+      "text": "{\"_t\":\"call\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"group_call_ring\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_call_ring\"",
+      "text": "{\"_t\":\"group_call_ring\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"group_call_key\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_call_key\"",
+      "text": "{\"_t\":\"group_call_key\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"id\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"id\"",
+      "text": "{\"_t\":\"id\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"msg_ack\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"msg_ack\"",
+      "text": "{\"_t\":\"msg_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"pkt_ack\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"pkt_ack\"",
+      "text": "{\"_t\":\"pkt_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"delivery_have_request\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"delivery_have_request\"",
+      "text": "{\"_t\":\"delivery_have_request\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"delivery_have\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"delivery_have\"",
+      "text": "{\"_t\":\"delivery_have\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"calendar_invite\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_invite\"",
+      "text": "{\"_t\":\"calendar_invite\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"calendar_invite_cancel\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_invite_cancel\"",
+      "text": "{\"_t\":\"calendar_invite_cancel\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"calendar_rsvp\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_rsvp\"",
+      "text": "{\"_t\":\"calendar_rsvp\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"calendar_proposal\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_proposal\"",
+      "text": "{\"_t\":\"calendar_proposal\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"group_areas\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_areas\"",
+      "text": "{\"_t\":\"group_areas\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"pinboard_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"pinboard_post\"",
+      "text": "{\"_t\":\"pinboard_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"bring_list_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"bring_list_post\"",
+      "text": "{\"_t\":\"bring_list_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"attachment_start\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"attachment_start\"",
+      "text": "{\"_t\":\"attachment_start\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"attachment_chunk\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"attachment_chunk\"",
+      "text": "{\"_t\":\"attachment_chunk\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"poll_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"poll_post\"",
+      "text": "{\"_t\":\"poll_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"cost_item\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"cost_item\"",
+      "text": "{\"_t\":\"cost_item\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"budget_item\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"budget_item\"",
+      "text": "{\"_t\":\"budget_item\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"timetable_plan\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"timetable_plan\"",
+      "text": "{\"_t\":\"timetable_plan\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"food_offer_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"food_offer_post\"",
+      "text": "{\"_t\":\"food_offer_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"meal_suggestion_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"meal_suggestion_post\"",
+      "text": "{\"_t\":\"meal_suggestion_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"shopping_list_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"shopping_list_post\"",
+      "text": "{\"_t\":\"shopping_list_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"absence_relay\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"absence_relay\"",
+      "text": "{\"_t\":\"absence_relay\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"booking_relay\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"booking_relay\"",
+      "text": "{\"_t\":\"booking_relay\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"room_task_upsert\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"room_task_upsert\"",
+      "text": "{\"_t\":\"room_task_upsert\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"room_task_remove\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"room_task_remove\"",
+      "text": "{\"_t\":\"room_task_remove\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"room_task_comment\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"room_task_comment\"",
+      "text": "{\"_t\":\"room_task_comment\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"group_event\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_event\"",
+      "text": "{\"_t\":\"group_event\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"group_file_start\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_file_start\"",
+      "text": "{\"_t\":\"group_file_start\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"file_start\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"file_start\"",
+      "text": "{\"_t\":\"file_start\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"device_roster\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"device_roster\"",
+      "text": "{\"_t\":\"device_roster\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"Msg_ack\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"Msg_ack\"",
+      "text": "{\"_t\":\"Msg_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: \"\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"\"",
+      "text": "{\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: 5",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "5",
+      "text": "{\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: null",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "null",
+      "text": "{\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: msg carrying group_msg",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"group_msg\"}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: group_msg carrying msg",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"msg\"}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":\"throw\",\"vouched\":false,\"house\":false}",
+      "name": "the unknown rule throws: text that does not parse",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_msg\"",
+      "text": "{kaputt",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"msg\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"group_msg\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"group_msg\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"call\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"call\"",
+      "text": "{\"_t\":\"call\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"group_call_ring\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_call_ring\"",
+      "text": "{\"_t\":\"group_call_ring\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"group_call_key\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_call_key\"",
+      "text": "{\"_t\":\"group_call_key\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"id\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"id\"",
+      "text": "{\"_t\":\"id\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"msg_ack\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"msg_ack\"",
+      "text": "{\"_t\":\"msg_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"pkt_ack\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"pkt_ack\"",
+      "text": "{\"_t\":\"pkt_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"delivery_have_request\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"delivery_have_request\"",
+      "text": "{\"_t\":\"delivery_have_request\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"delivery_have\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"delivery_have\"",
+      "text": "{\"_t\":\"delivery_have\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"calendar_invite\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_invite\"",
+      "text": "{\"_t\":\"calendar_invite\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"calendar_invite_cancel\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_invite_cancel\"",
+      "text": "{\"_t\":\"calendar_invite_cancel\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"calendar_rsvp\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_rsvp\"",
+      "text": "{\"_t\":\"calendar_rsvp\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"calendar_proposal\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_proposal\"",
+      "text": "{\"_t\":\"calendar_proposal\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"group_areas\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_areas\"",
+      "text": "{\"_t\":\"group_areas\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"pinboard_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"pinboard_post\"",
+      "text": "{\"_t\":\"pinboard_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"bring_list_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"bring_list_post\"",
+      "text": "{\"_t\":\"bring_list_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"attachment_start\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"attachment_start\"",
+      "text": "{\"_t\":\"attachment_start\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"attachment_chunk\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"attachment_chunk\"",
+      "text": "{\"_t\":\"attachment_chunk\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"poll_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"poll_post\"",
+      "text": "{\"_t\":\"poll_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"cost_item\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"cost_item\"",
+      "text": "{\"_t\":\"cost_item\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"budget_item\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"budget_item\"",
+      "text": "{\"_t\":\"budget_item\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"timetable_plan\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"timetable_plan\"",
+      "text": "{\"_t\":\"timetable_plan\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"food_offer_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"food_offer_post\"",
+      "text": "{\"_t\":\"food_offer_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"meal_suggestion_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"meal_suggestion_post\"",
+      "text": "{\"_t\":\"meal_suggestion_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"shopping_list_post\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"shopping_list_post\"",
+      "text": "{\"_t\":\"shopping_list_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"absence_relay\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"absence_relay\"",
+      "text": "{\"_t\":\"absence_relay\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"booking_relay\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"booking_relay\"",
+      "text": "{\"_t\":\"booking_relay\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"room_task_upsert\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"room_task_upsert\"",
+      "text": "{\"_t\":\"room_task_upsert\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"room_task_remove\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"room_task_remove\"",
+      "text": "{\"_t\":\"room_task_remove\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"room_task_comment\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"room_task_comment\"",
+      "text": "{\"_t\":\"room_task_comment\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"group_event\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_event\"",
+      "text": "{\"_t\":\"group_event\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"group_file_start\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_file_start\"",
+      "text": "{\"_t\":\"group_file_start\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"file_start\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"file_start\"",
+      "text": "{\"_t\":\"file_start\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"device_roster\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"device_roster\"",
+      "text": "{\"_t\":\"device_roster\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"Msg_ack\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"Msg_ack\"",
+      "text": "{\"_t\":\"Msg_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: \"\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"\"",
+      "text": "{\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: 5",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "5",
+      "text": "{\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: null",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "null",
+      "text": "{\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: msg carrying group_msg",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"group_msg\"}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: group_msg carrying msg",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"msg\"}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":\"throw\",\"house\":false}",
+      "name": "the roster throws: text that does not parse",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_msg\"",
+      "text": "{kaputt",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"msg\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"group_msg\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"group_msg\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"call\"",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"call\"",
+      "text": "{\"_t\":\"call\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"group_call_ring\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_call_ring\"",
+      "text": "{\"_t\":\"group_call_ring\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"group_call_key\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_call_key\"",
+      "text": "{\"_t\":\"group_call_key\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"id\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"id\"",
+      "text": "{\"_t\":\"id\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"msg_ack\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"msg_ack\"",
+      "text": "{\"_t\":\"msg_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"pkt_ack\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"pkt_ack\"",
+      "text": "{\"_t\":\"pkt_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"delivery_have_request\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"delivery_have_request\"",
+      "text": "{\"_t\":\"delivery_have_request\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"delivery_have\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"delivery_have\"",
+      "text": "{\"_t\":\"delivery_have\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"calendar_invite\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_invite\"",
+      "text": "{\"_t\":\"calendar_invite\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"calendar_invite_cancel\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_invite_cancel\"",
+      "text": "{\"_t\":\"calendar_invite_cancel\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"calendar_rsvp\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_rsvp\"",
+      "text": "{\"_t\":\"calendar_rsvp\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"calendar_proposal\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"calendar_proposal\"",
+      "text": "{\"_t\":\"calendar_proposal\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"group_areas\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_areas\"",
+      "text": "{\"_t\":\"group_areas\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"pinboard_post\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"pinboard_post\"",
+      "text": "{\"_t\":\"pinboard_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"bring_list_post\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"bring_list_post\"",
+      "text": "{\"_t\":\"bring_list_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"attachment_start\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"attachment_start\"",
+      "text": "{\"_t\":\"attachment_start\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"attachment_chunk\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"attachment_chunk\"",
+      "text": "{\"_t\":\"attachment_chunk\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"poll_post\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"poll_post\"",
+      "text": "{\"_t\":\"poll_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"cost_item\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"cost_item\"",
+      "text": "{\"_t\":\"cost_item\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"budget_item\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"budget_item\"",
+      "text": "{\"_t\":\"budget_item\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"timetable_plan\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"timetable_plan\"",
+      "text": "{\"_t\":\"timetable_plan\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"food_offer_post\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"food_offer_post\"",
+      "text": "{\"_t\":\"food_offer_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"meal_suggestion_post\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"meal_suggestion_post\"",
+      "text": "{\"_t\":\"meal_suggestion_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"shopping_list_post\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"shopping_list_post\"",
+      "text": "{\"_t\":\"shopping_list_post\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"absence_relay\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"absence_relay\"",
+      "text": "{\"_t\":\"absence_relay\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"booking_relay\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"booking_relay\"",
+      "text": "{\"_t\":\"booking_relay\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"room_task_upsert\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"room_task_upsert\"",
+      "text": "{\"_t\":\"room_task_upsert\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"room_task_remove\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"room_task_remove\"",
+      "text": "{\"_t\":\"room_task_remove\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"room_task_comment\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"room_task_comment\"",
+      "text": "{\"_t\":\"room_task_comment\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"group_event\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_event\"",
+      "text": "{\"_t\":\"group_event\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"group_file_start\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_file_start\"",
+      "text": "{\"_t\":\"group_file_start\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"file_start\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"file_start\"",
+      "text": "{\"_t\":\"file_start\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"device_roster\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"device_roster\"",
+      "text": "{\"_t\":\"device_roster\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"Msg_ack\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"Msg_ack\"",
+      "text": "{\"_t\":\"Msg_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: \"\"",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"\"",
+      "text": "{\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: 5",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "5",
+      "text": "{\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: null",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "null",
+      "text": "{\"x\":1}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: msg carrying group_msg",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"group_msg\"}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: group_msg carrying msg",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"msg\"}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":\"throw\"}",
+      "name": "the Haus throws: text that does not parse",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+      "t": "\"group_msg\"",
+      "text": "{kaputt",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "room: no pair room",
+      "out": "on",
+      "room": "group-abc",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\"}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "room: me twice",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:a1a1a1a1a1a1a1a1a1a1a1a1",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\"}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "room: an empty peer",
+      "out": "on",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\"}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "room: three parts",
+      "out": "acknowledged",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1:x",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\"}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "room: peer first",
+      "out": "acknowledged",
+      "room": "c1c1c1c1c1c1c1c1c1c1c1c1:a1a1a1a1a1a1a1a1a1a1a1a1",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\"}",
+      "threw": null
+    },
+    {
+      "facts": "{\"blocked\":false,\"unknownDrop\":true,\"vouched\":false,\"house\":false}",
+      "name": "room: not my room",
+      "out": "acknowledged",
+      "room": "c1c1c1c1c1c1c1c1c1c1c1c1:d1d1d1d1d1d1d1d1d1d1d1d1",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\"}",
+      "threw": null
+    }
+  ]
+}

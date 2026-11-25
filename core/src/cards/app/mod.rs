@@ -77,6 +77,8 @@ pub mod sender_key_dist;
 pub mod wire_small;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
 pub mod app_names;
+#[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
+pub mod rx_gate;
 pub mod diag;
 // The Nest send gate (3835m, CEO 3835g): a start-module part; card 10 (cards
 // module) reads a placement through its `placement_for`, so it is built in both.
@@ -219,6 +221,9 @@ pub enum AppQuery {
     /// 4931c: names, rooms and recipients (`app_names.rs`).
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
     Names(Value),
+    /// 4931d: the live line's sender gate (`rx_gate.rs`).
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
+    Rxgate(Value),
 }
 
 impl ViewModel for App {
@@ -283,6 +288,8 @@ impl ViewModel for App {
             AppQuery::Wire(q) => wire_small::query(&q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
             AppQuery::Names(q) => app_names::query(&q),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
+            AppQuery::Rxgate(q) => rx_gate::query(&q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AppQuery::Reports(q) => self.reports.query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]

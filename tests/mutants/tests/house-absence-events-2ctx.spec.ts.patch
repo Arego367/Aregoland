@@ -9,15 +9,14 @@
                  const myMemberForPosts = identity?.deviceId ? mergedMembers.find(m => memberHasDevice(m, identity.deviceId)) : undefined;
                  // 4699x: the same sight as the sender's filter — a stub and a
                  // hidden house appointment not mine go (`keepPostsForMe`).
---- a/src/app/lib/p2p-manager.ts
-+++ b/src/app/lib/p2p-manager.ts
-@@ -697,8 +697,7 @@
-  */
- export function coMemberFramePasses(envelopeType: unknown, text: string): boolean {
-   return isGroupTraffic(text) || GROUP_RECEIPT_FRAMES.has(envelopeType)
--    || GROUP_MEMBER_CALENDAR_FRAMES.has(envelopeType) || GROUP_AREA_FRAMES.has(envelopeType)
--    || HOUSE_MEMBER_FRAMES.has(envelopeType);
-+    || GROUP_MEMBER_CALENDAR_FRAMES.has(envelopeType) || GROUP_AREA_FRAMES.has(envelopeType);
+--- a/core/src/cards/app/rx_gate.rs
++++ b/core/src/cards/app/rx_gate.rs
+@@ -50,7 +50,7 @@
+         || is_one_of(t, RECEIPT_FRAMES)
+         || is_one_of(t, MEMBER_CALENDAR_FRAMES)
+         || is_one_of(t, AREA_FRAMES)
+-        || is_one_of(t, HOUSE_MEMBER_FRAMES)
++        || false // mutant 4713e: a Haus member's packets are dropped again
  }
  
- /**
+ /// The peer of a pair room: the first part that is not me, `None` without one.

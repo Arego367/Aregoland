@@ -1,11 +1,11 @@
---- a/src/app/lib/p2p-manager.ts
-+++ b/src/app/lib/p2p-manager.ts
-@@ -697,7 +697,7 @@
-  */
- export function coMemberFramePasses(envelopeType: unknown, text: string): boolean {
-   return isGroupTraffic(text) || GROUP_RECEIPT_FRAMES.has(envelopeType)
--    || GROUP_MEMBER_CALENDAR_FRAMES.has(envelopeType) || GROUP_AREA_FRAMES.has(envelopeType)
-+    || GROUP_MEMBER_CALENDAR_FRAMES.has(envelopeType) // mutant 4136h: a co-member's group-area frames are dropped again
-     || HOUSE_MEMBER_FRAMES.has(envelopeType);
+--- a/core/src/cards/app/rx_gate.rs
++++ b/core/src/cards/app/rx_gate.rs
+@@ -49,7 +49,7 @@
+     crate::cards::circle::groups::traffic(text)
+         || is_one_of(t, RECEIPT_FRAMES)
+         || is_one_of(t, MEMBER_CALENDAR_FRAMES)
+-        || is_one_of(t, AREA_FRAMES)
++        || false // mutant 4136h: a co-member's group-area frames are dropped again
+         || is_one_of(t, HOUSE_MEMBER_FRAMES)
  }
  

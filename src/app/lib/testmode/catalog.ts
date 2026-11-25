@@ -22,7 +22,7 @@ import { holdListenLatchWatch, isListening, listenLatchFailure, listenLatchReaso
 import { acceptedFolderProviders } from '@/app/lib/cloud-api';
 import { getRootFolder } from '@/app/lib/tauri-bridge';
 import { isDesktopShell } from '@/app/lib/desktop-updater';
-import { coMemberFramePasses, GROUP_AREA_FRAME_TYPES, type CallSignal } from '@/app/lib/p2p-manager';
+import { coMemberFramePasses, groupAreaFrameTypes, type CallSignal } from '@/app/lib/p2p-manager';
 import { loadGroupMembers } from '@/app/lib/menschen-group-members';
 import { safePinboardLink } from '@/app/lib/pinboard';
 import { isBringSenderMember } from '@/app/lib/bring-list';
@@ -1433,7 +1433,7 @@ const groupAreasScenario = scenarioOf({
     const fremd = 'testlauf-fremd';
     const passes = (t: string) => coMemberFramePasses(t, JSON.stringify({ _t: t }));
     const area = (name: string, frame: string, member: (g: string, d: string) => boolean) => ctx.step(name, async () => {
-      if (!GROUP_AREA_FRAME_TYPES.includes(frame) || !passes(frame)) throw new Error(`${frame} eines Mit-Mitglieds ohne Kontakt wird verworfen`);
+      if (!groupAreaFrameTypes().includes(frame) || !passes(frame)) throw new Error(`${frame} eines Mit-Mitglieds ohne Kontakt wird verworfen`);
       if (member(groupId, fremd)) throw new Error(`${frame}: wer nicht in der Gruppe ist, zählt als Mitglied`);
     });
     await area('pinboard', 'pinboard_post', (g, d) => loadGroupMembers(g).some((m) => m.deviceId === d));
@@ -3741,7 +3741,7 @@ const groupInvite = scenarioOf({
       if (coMemberFramePasses('msg', JSON.stringify({ _t: 'msg' }))) throw new Error('eine Einzel-Nachricht eines Fremden kommt durch');
       // 4136: the group areas' own packets reach such a member too — and the
       // household shopping list and the 1:1 meal suggestion stay out.
-      for (const t of GROUP_AREA_FRAME_TYPES) {
+      for (const t of groupAreaFrameTypes()) {
         if (!coMemberFramePasses(t, JSON.stringify({ _t: t }))) throw new Error(`${t} eines Mit-Mitglieds ohne Kontakt wird verworfen`);
       }
       for (const t of ['shopping_list_post', 'meal_suggestion_post']) {

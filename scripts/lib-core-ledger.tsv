@@ -199,7 +199,6 @@ src/app/lib/olm/one-to-one.ts	ADAPTER	0	hands on: since 3534g there is no Olm-vs
 src/app/lib/olm/store.ts	GLUE	0	platform: IndexedDB
 src/app/lib/olm/unreadable-log.ts	TEST	0	test mode: diagnostics, olm unreadable trail cadence
 src/app/lib/own-profile-sync.ts	MIXED	90	to move: profile apply: avatar/name clearing rules, delete
-src/app/lib/p2p-manager.ts	MIXED	1000	to move: receive dispatch/acceptance, acks/receipts, call dedupe, id-frame
 src/app/lib/page-report-net.ts	GLUE	0	platform: network
 src/app/lib/palette-color.ts	VIEW	0	screens: hex to palette tone
 src/app/lib/parent-inbox.ts	GLUE	0	platform: types, door keys, shared bounds, re-exports; rules in core parentInbox (4456i, aa-ae)

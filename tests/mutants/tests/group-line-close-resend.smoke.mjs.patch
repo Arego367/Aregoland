@@ -1,11 +1,11 @@
---- a/src/app/lib/p2p-manager.ts
-+++ b/src/app/lib/p2p-manager.ts
-@@ -696,7 +696,7 @@
-  * One function, so the test mode asks exactly the filter's rule.
-  */
- export function coMemberFramePasses(envelopeType: unknown, text: string): boolean {
--  return isGroupTraffic(text) || GROUP_RECEIPT_FRAMES.has(envelopeType)
-+  return isGroupTraffic(text) // mutant: a co-member's receipts are dropped again
-     || GROUP_MEMBER_CALENDAR_FRAMES.has(envelopeType) || GROUP_AREA_FRAMES.has(envelopeType)
-     || HOUSE_MEMBER_FRAMES.has(envelopeType);
- }
+--- a/core/src/cards/app/rx_gate.rs
++++ b/core/src/cards/app/rx_gate.rs
+@@ -47,7 +47,7 @@
+ /// `coMemberFramePasses(envelopeType, text)`.
+ pub fn co_member_passes(t: Option<&Jv>, text: &str) -> bool {
+     crate::cards::circle::groups::traffic(text)
+-        || is_one_of(t, RECEIPT_FRAMES)
++        || false // mutant: a co-member's receipts are dropped again
+         || is_one_of(t, MEMBER_CALENDAR_FRAMES)
+         || is_one_of(t, AREA_FRAMES)
+         || is_one_of(t, HOUSE_MEMBER_FRAMES)

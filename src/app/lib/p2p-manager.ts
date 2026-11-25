@@ -76,6 +76,7 @@ import { getSignalingMux, type SignalingMux, type MuxRoomHandlers } from '@/app/
 import { isUnknownSender, shouldDropFromUnknown, shouldDropIncomingFrom } from '@/app/lib/menschen-unknown';
 import { isVouchedGroupCoMember, isGroupTraffic } from '@/app/lib/menschen-group-members';
 import { isHouseCoMember } from '@/app/lib/house-co-member';
+import { CoreCard, queryCard } from '@/app/lib/core/app-core';
 import { absorbGroupActorProof, groupPacketJson, isProvenKinship } from '@/app/lib/group-actor-proof';
 import { loadIdentity } from '@/app/auth/identity';
 import { ownIdentityForRoom } from '@/app/lib/identities/haus-identity';
@@ -638,73 +639,61 @@ const CALL_FRAME_TWIN_MS = 3_000;
 /** 2943 (G MED 1): upper bound for one frame handler before the next frame is taken. */
 const RX_STEP_MAX_MS = 15_000;
 
-/**
- * 2943dl: the frames that carry the receipt of group traffic (`msg_ack` for a
- * group message, `pkt_ack` for a group event) and the ask before a resend
- * (1816). A co-member who is not a contact may send these besides the group
- * packets themselves (`dropUnknownNonGroup`).
+/*
+ * 4931d: the sender gate — who sends (blocked, a stranger, a co-member of a
+ * vouched group or of a Haus) and what of a frame goes on (a stranger's call
+ * frame to the call gate, the rest acknowledged and dropped; of a co-member
+ * only group traffic, its receipts and asks, the Termin frames, the group
+ * areas' and the Haus packets) — is the core's (card App part `rxgate`,
+ * `core/src/cards/app/rx_gate.rs`, card 0 0.134.8). Here stay the lookups
+ * the gate asks for.
  */
-const GROUP_RECEIPT_FRAMES: ReadonlySet<unknown> = new Set(['msg_ack', 'pkt_ack', 'delivery_have_request', 'delivery_have']);
-
-/**
- * 4113j: a Termin invitation between members of a group — the invitation, its
- * withdrawal and the answer back. A co-member who is not a contact may send
- * these too: a group's „+ Termin" invites the group's members, contact or not
- * (CEO 4113j). Before, the filter dropped them without a receipt — the
- * invitee never saw it, the organizer stood at „Einladung in Zustellung"
- * (tester 4113i). Passing decides nothing: the handlers bind the organizer to
- * the line, the consent gate asks „Annehmen" before it lands in the calendar
- * (4175; a child under 12 drops it unless it comes from its guardian), and an
- * answer counts only from an invitee.
- */
-const GROUP_MEMBER_CALENDAR_FRAMES: ReadonlySet<unknown> = new Set(['calendar_invite', 'calendar_invite_cancel', 'calendar_rsvp']);
-
-/**
- * 4136: the group areas' own packets (card 11) — the area switch (11.17),
- * Pinnwand (11.18), „Wer bringt was" (11.19), the attachment of a group
- * object (11.20), polls (11.21), costs (11.22), budget (11.23), timetable
- * (11.31) and „Essen" (11.52). The sender fans them out to every member
- * device, contact or not; before, the filter dropped them from a co-member
- * who is no contact without a receipt — nothing arrived, the sender stood at
- * „in Zustellung" for good. Passing decides nothing: each handler binds the
- * sender to the line and checks its membership of the named group (the
- * area switch: its owner; an attachment: its container, at the head).
- * The shopping list (household, contact-bound) and „Mahlzeiten teilen"
- * (1:1) are not group areas and stay out.
- */
-const GROUP_AREA_FRAMES: ReadonlySet<unknown> = new Set([
-  'group_areas', 'pinboard_post', 'bring_list_post', 'attachment_start', 'attachment_chunk',
-  'poll_post', 'cost_item', 'budget_item', 'timetable_plan', 'food_offer_post',
-]);
-
-/**
- * 4713e: a Haus's own 1:1 packets between its members — the absence and
- * booking sync (6.11, 6.12: member ↔ founder or moderator) and the room
- * tasks (4350b). Members of one Haus are mostly no contacts of each other;
- * before, the filter dropped these from a fellow member — the member's
- * „Abwesenheit melden" never reached the founder's status board (dev
- * 12.11.2026). Passing decides nothing: each handler binds the sender to the
- * line (`absenceRelayFromPeer`, `bookingRelayFromPeer`, `roomTaskSender`)
- * and checks its membership and right in the named Haus.
- */
-const HOUSE_MEMBER_FRAMES: ReadonlySet<unknown> = new Set([
-  'absence_relay', 'booking_relay', 'room_task_upsert', 'room_task_remove', 'room_task_comment',
-]);
+function rxGate<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { rxgate: { q, a: JSON.stringify(a) } });
+}
 
 /** 4136: the group-area envelope types, for the test mode's `group.areas-noncontact`. */
-export const GROUP_AREA_FRAME_TYPES: readonly string[] = [...GROUP_AREA_FRAMES] as string[];
+export function groupAreaFrameTypes(): readonly string[] {
+  return rxGate<string[]>('areaTypes', {});
+}
 
 /**
  * What the frame filter lets through from a co-member who is no contact
- * (`dropUnknownNonGroup`): group traffic, its receipts, since 4113j the
- * Termin frames between members, since 4136 the group areas' packets, and
- * since 4713e the Haus packets between members of one Haus.
- * One function, so the test mode asks exactly the filter's rule.
+ * (`dropUnknownNonGroup`). One function, so the test mode asks exactly the
+ * filter's rule.
  */
 export function coMemberFramePasses(envelopeType: unknown, text: string): boolean {
-  return isGroupTraffic(text) || GROUP_RECEIPT_FRAMES.has(envelopeType)
-    || GROUP_MEMBER_CALENDAR_FRAMES.has(envelopeType) || GROUP_AREA_FRAMES.has(envelopeType)
-    || HOUSE_MEMBER_FRAMES.has(envelopeType);
+  return rxGate<boolean>('coMemberPasses', { t: envelopeType, text });
+}
+
+type SenderVerdict = 'pass' | 'blocked' | 'coMember' | 'stranger';
+
+/**
+ * Who sends on this line — the core's verdict over the facts it asks for.
+ * A lookup that throws lets the frame pass (never blocked by mistake).
+ */
+function senderVerdict(roomId: string, me: string | null | undefined): SenderVerdict {
+  const f: Record<string, unknown> = {};
+  for (let round = 0; round < 6; round++) {
+    const out = rxGate<{ v?: SenderVerdict; need?: string[]; peer?: string }>('sender', { room: roomId, me: me ?? null, f });
+    if (out.v) return out.v;
+    const peer = out.peer ?? '';
+    try {
+      for (const name of out.need ?? []) {
+        if (name === 'blocked') f.blocked = isBlocked(peer);
+        else if (name === 'unknownDrop') f.unknownDrop = shouldDropFromUnknown(peer, me);
+        // 2950e: only a roster vouched by a group owner I know myself — not any list a member put into my mirror.
+        else if (name === 'vouched') f.vouched = isVouchedGroupCoMember(peer, {
+          isMine: (id) => isProvenKinship(id, me ?? ''),
+          isKnown: (id) => !isUnknownSender(id, me),
+        });
+        else if (name === 'house') f.house = isHouseCoMember(peer, me);
+      }
+    } catch {
+      f.threw = true;
+    }
+  }
+  return 'pass';
 }
 
 /**
@@ -7271,35 +7260,13 @@ export class P2PManager {
       // gemeinsamen Chat-Gruppe, wird er NICHT früh verworfen — stattdessen
       // setzt `dropUnknownNonGroup` ein Flag, das nach dem Decrypt nur seine
       // Nicht-Gruppen-Pakete fallenlässt (Gruppen-Pakete kommen durch).
-      let dropUnknownNonGroup = false;
-      // 3404g (Aras 3404f): a stranger's packet under `block` is not dropped
-      // silently before decrypting any more — it is opened in memory only to
-      // read its delivery id, acknowledged, and dropped: nothing is filed,
-      // shown or stored. Without the receipt the sender resent for days, and the
-      // missing receipt itself told him „here sits a screened account".
-      let dropStranger = false;
+      // 3404g (Aras 3404f): a stranger's packet under `block` is opened in
+      // memory only to read its delivery id, acknowledged, and dropped.
+      let verdict: SenderVerdict = 'pass';
       try {
-        const me = ownIdentityForRoom(c.roomId);
-        if (me?.deviceId && c.roomId.includes(':')) {
-          const parts = c.roomId.split(':');
-          const peerId = parts.find((p) => p !== me.deviceId);
-          if (peerId) {
-            if (isBlocked(peerId)) return;
-            if (shouldDropFromUnknown(peerId, me.deviceId)) {
-              // 2950e: only a roster vouched by a group owner I know myself —
-              // not any list a member put into my mirror.
-              if (isVouchedGroupCoMember(peerId, {
-                isMine: (id) => isProvenKinship(id, me.deviceId),
-                isKnown: (id) => !isUnknownSender(id, me.deviceId),
-              })) dropUnknownNonGroup = true;
-              // 4713e: a fellow member of a Haus this identity is in — only
-              // the co-member frames pass, the Haus packets among them.
-              else if (isHouseCoMember(peerId, me.deviceId)) dropUnknownNonGroup = true;
-              else dropStranger = true;
-            }
-          }
-        }
+        verdict = senderVerdict(c.roomId, ownIdentityForRoom(c.roomId)?.deviceId);
       } catch { /* defensive — bei Fehler weiter, nicht versehentlich blockieren */ }
+      if (verdict === 'blocked') return;
 
       try {
         const { text, innerMsg: msg } = opened ?? await this.decryptForConn(c, data);
@@ -7308,27 +7275,15 @@ export class P2PManager {
         // rule's — it goes on to `dispatchCallSignal`, whose gate
         // (`shouldDropIncomingFrom` → „Anrufe von Unbekannten" + self-unlock)
         // drops it silently there unless both let it through.
-        const strangerCallFrame = (dropStranger || dropUnknownNonGroup) && msg.t === 'call';
-        if (dropStranger && !strangerCallFrame) {
+        const onward = verdict === 'pass' ? 'pass' : rxGate<'pass' | 'drop' | 'ack' | 'ackRing'>('frame', { verdict, t: msg.t, text });
+        if (onward === 'ack' || onward === 'ackRing') {
           // 3509ao: a group call frame from someone who is no contact and in
-          // no group of mine vouched for — said in the call diagnostics, since
-          // the device run's silent receiver could have been exactly this.
-          if (msg.t === 'group_call_ring') logCallDiag('Gruppen-Klingeln verworfen', `grund=fremd-kein-mitglied von=${diagShortId(this.peerForRoom(c.roomId) ?? '')}`);
+          // no group of mine vouched for — said in the call diagnostics.
+          if (onward === 'ackRing') logCallDiag('Gruppen-Klingeln verworfen', `grund=fremd-kein-mitglied von=${diagShortId(this.peerForRoom(c.roomId) ?? '')}`);
           this.acknowledgeDroppedStranger(c.roomId, text);
           return;
         }
-
-        // 301-Gruppen-Ausnahme: unbekannter Gruppen-Mitglied-Sender bei
-        // `unknown_policy === 'block'` → nur seine Gruppen-Pakete durchlassen,
-        // alle 1:1-Pakete still verwerfen.
-        //
-        // 2943dl: the receipts and the ask of that group traffic come through
-        // too — by the envelope type, the one the dispatch below reads. They
-        // only clear MY queue entries of this room, or answer from what I
-        // acknowledged in it (1816), so nothing of mine reaches the stranger.
-        // Dropped, every group message to a co-member who is no contact kept
-        // its clock for good: since 2943bv strangers are off by default.
-        if (dropUnknownNonGroup && !strangerCallFrame && !coMemberFramePasses(msg.t, text)) return;
+        if (onward === 'drop') return;
 
         // 1477: Der Konto-Beleg eines Zweitgeräts — hier aufgenommen und NICHT
         // in den zwölf Gruppen-Handlern darunter (**S12**), damit auch der

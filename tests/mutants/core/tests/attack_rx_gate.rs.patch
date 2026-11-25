@@ -1,0 +1,12 @@
+--- a/core/src/cards/app/rx_gate.rs
++++ b/core/src/cards/app/rx_gate.rs
+@@ -58,7 +58,8 @@
+     if me.is_empty() || !room.contains(&(b':' as u16)) {
+         return None;
+     }
+-    room.split(|&u| u == b':' as u16).find(|p| *p != me).filter(|p| !p.is_empty()).map(<[u16]>::to_vec)
++    // mutant 4931d: the first part, even me
++    room.split(|&u| u == b':' as u16).find(|_| true).filter(|p| !p.is_empty()).map(<[u16]>::to_vec)
+ }
+ 
+ fn text_units(v: Option<&Jv>) -> Vec<u16> {
