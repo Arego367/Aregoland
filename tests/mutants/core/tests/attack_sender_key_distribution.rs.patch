@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/sender_key_dist.rs
++++ b/core/src/cards/app/sender_key_dist.rs
+@@ -119,7 +119,7 @@
+     let set: HashSet<Vec<u16>> = readers.iter().map(|r| to_str(Some(r))).collect();
+     match own.get("sharedWith") {
+         Some(l @ Jv::Arr(_)) => {
+-            let left = list(Some(l)).iter().any(|id| !set.contains(&to_str(Some(id))));
++            let left = false && list(Some(l)).iter().any(|id| !set.contains(&to_str(Some(id)))); // mutant 4930h: a left holder never rotates
+             (left, None)
+         }
+         Some(v) if v.truthy() => (false, None),

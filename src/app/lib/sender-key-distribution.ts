@@ -53,9 +53,21 @@ import {
   pruneReceivedSenderKeysOfNonMembers,
   type OwnSenderKey,
 } from './sender-keys';
-import { canSeeChannel, memberHasDevice, spaceMemberDeviceIds } from './spaces-domain';
 import { houseNodeReadersOf, shareSenderKeyToNode } from './node-sender-keys';
-import { isNodeId } from './node-grant';
+import { CoreCard, queryCard } from './core/app-core';
+
+/*
+ * 4930h: who reads a channel, a channel's reader devices, a distribution's
+ * targets, the share's proof string and inner form, an incoming share's
+ * gates, what happens per channel (skip, rotate, distribute — a holder that
+ * left), and the revoked readers are the core's (card App part `skdist`,
+ * `core/src/cards/app/sender_key_dist.rs`, card 0 0.134.8). Here stay the key
+ * made, the Olm sealing and opening, the proof's signature, the posts and the
+ * stores.
+ */
+function skDist<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { skdist: { q, a: JSON.stringify(a) } });
+}
 
 const SIGNALING_BASE_URL =
   (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? '';
@@ -151,7 +163,7 @@ export async function buildSenderKeyShareProof(
     // fehlendes Haus auf der einen Seite `undefined` und auf der anderen einen
     // leeren Text — heute unerreichbar (das Feld ist Pflicht), aber die
     // Ungleichheit sähe symmetrisch aus und wäre es nicht.
-    const canonical = `space-sender-key-share|${spaceId ?? ''}|${senderDeviceId}|${targetUserId}|${timestamp}`;
+    const canonical = skDist<string>('proofString', { spaceId: spaceId ?? null, sender: senderDeviceId, target: targetUserId, ts: timestamp });
     const signature = await signData(getSigningKey(identity), canonical);
     return { signature, timestamp, sender_public_key_jwk: identity.publicKeyJwk };
   } catch {
@@ -180,15 +192,15 @@ export async function distributeOwnSenderKey(args: {
   if (!own) return result;
 
   // 3510co: the house's node takes the key over its own way (node-sender-keys.ts).
-  const nodeTargets = args.memberIds.filter(id => isNodeId(id));
-  for (const nodeId of nodeTargets) {
+  const targets = skDist<{ nodes: string[]; recipients: string[] }>('split', { memberIds: args.memberIds, me: args.myDeviceId });
+  for (const nodeId of targets.nodes) {
     const ok = await shareSenderKeyToNode({
       myDeviceId: args.myDeviceId, spaceId: args.spaceId, nodeId, channelId: args.channelId,
       keyBase64: own.keyBase64, generatedAt: own.generatedAt,
     }).catch(() => false);
     (ok ? result.delivered : result.skipped).push(nodeId);
   }
-  const recipients = args.memberIds.filter(id => id !== args.myDeviceId && !isNodeId(id));
+  const recipients = targets.recipients;
   if (recipients.length === 0) {
     if (result.delivered.length > 0) noteOwnSenderKeyShared(args.channelId, own.keyBase64, result.delivered);
     return result;
@@ -206,14 +218,7 @@ export async function distributeOwnSenderKey(args: {
   // 3301 (H2): sessions of the identity this device is in that Haus.
   const scope = signalStoreScope(args.myDeviceId);
 
-  const inner: WireShareInner = {
-    v: 1,
-    channelId: args.channelId,
-    spaceId: args.spaceId,
-    keyBase64: own.keyBase64,
-    generatedAt: own.generatedAt,
-  };
-  const innerJson = JSON.stringify(inner);
+  const innerJson = skDist<string>('inner', { channelId: args.channelId, spaceId: args.spaceId, keyBase64: own.keyBase64, generatedAt: own.generatedAt });
 
   for (const target of recipients) {
     try {
@@ -297,28 +302,15 @@ export async function rotateAndDistributeOwnSenderKey(args: {
   await distributeOwnSenderKey(args);
 }
 
-/**
- * 3510cf: the devices that may read this channel — all devices of its reading
- * members. 3510co: and the house's node, of every channel, while its grant
- * holds (node-sender-keys.ts).
- */
-function channelReaderDevices(channel: SenderKeyChannel, members: SenderKeyMember[], nodes: readonly string[] = []): Set<string> {
-  return new Set([...spaceMemberDeviceIds(members.filter(m => memberCanReadChannel(m, channel))), ...nodes]);
-}
-
-/**
- * 3510cf: Did my current key for this channel go to a device that no longer
- * reads it? A key from before the list existed takes the current readers as
- * its list (from here on a leave is seen; nothing rotates for it now).
- */
-function ownKeyHolderLeft(channelId: string, readers: ReadonlySet<string>, myDeviceId: string): boolean {
-  const own = loadOwnSenderKey(channelId);
-  if (!own) return false;
-  if (!own.sharedWith) {
-    noteOwnSenderKeyShared(channelId, own.keyBase64, [...readers].filter(id => id !== myDeviceId));
-    return false;
-  }
-  return own.sharedWith.some(id => !readers.has(id));
+/** 4930h: what one channel needs (the core's `plan`); a first device list noted on the way. */
+function planChannel(ch: SenderKeyChannel, members: SenderKeyMember[], nodes: readonly string[], myDeviceId: string, rotate: boolean, onlyLeft: boolean): { action: 'skip' | 'rotate' | 'distribute' | 'none'; readers: string[] } {
+  const own = rotate ? null : loadOwnSenderKey(ch.id);
+  const plan = skDist<{ action: 'skip' | 'rotate' | 'distribute' | 'none'; readers?: string[]; note?: string[] | null }>('plan', {
+    members, me: myDeviceId, channel: ch, nodes, rotate, onlyLeft, own,
+  });
+  // A key from before the list existed takes the current readers as its list (3510cf).
+  if (plan.note && own) noteOwnSenderKeyShared(ch.id, own.keyBase64, plan.note);
+  return { action: plan.action, readers: plan.readers ?? [] };
 }
 
 /**
@@ -340,13 +332,12 @@ export async function rotateOwnSenderKeysWhereReadersLeft(args: {
   channels: SenderKeyChannel[];
   members: SenderKeyMember[];
 }): Promise<string[]> {
-  const me = args.members.find(m => memberHasDevice(m, args.myDeviceId));
   const nodes = houseNodeReadersOf(args.spaceId);
   const rotated: string[] = [];
   for (const ch of args.channels) {
-    if (!me || !memberCanReadChannel(me, ch)) continue;
-    const readers = channelReaderDevices(ch, args.members, nodes);
-    if (!ownKeyHolderLeft(ch.id, readers, args.myDeviceId)) continue;
+    const plan = planChannel(ch, args.members, nodes, args.myDeviceId, false, true);
+    if (plan.action !== 'rotate') continue;
+    const readers = plan.readers;
     // The fresh key is stored before it is sent: a failed send leaves it to
     // the next channel open or key ask, and the other channels still rotate.
     await rotateAndDistributeOwnSenderKey({
@@ -395,13 +386,8 @@ export function memberCanReadChannel(
   member: SenderKeyMember,
   channel: SenderKeyChannel,
 ): boolean {
-  if (channel.excludedMemberIds?.includes(member.deviceId)) return false;
-  // 187j: ganze Rollen-Liste (multi-role) — konsistent mit den ACLs
-  // (computeRestrictedChannelAcls) und der UI-Sicht. Ein Mitglied liest den
-  // Kanal, wenn IRGENDEINE seiner Rollen ihn lesen darf. Fallback [role] für
-  // Bestand/Sync ohne `roles` (Spiegel von memberRoleList, ohne strikten Typ).
-  const roles = (member.roles && member.roles.length > 0) ? member.roles : (member.role ? [member.role] : []);
-  return canSeeChannel(roles, channel);
+  // 187j: ganze Rollen-Liste (multi-role), Fallback [role] — die Regel steht im Kern (4930h).
+  return skDist<boolean>('canRead', { member, channel });
 }
 
 /**
@@ -445,22 +431,16 @@ export async function reconcileSpaceSenderKeys(args: {
   // Originator-Check dieselbe Multi-Role-Sicht nutzt wie die Empfaenger-Auswahl.
   // 1221: Auch ein GESCHWISTER-Gerät findet hier sein Mitglied — es erbt dessen
   // Rollen und ist damit Key-Originator fuer dieselben Kanaele.
-  const me = args.members.find(m => memberHasDevice(m, args.myDeviceId));
   // 3510co: the house's node reads every channel while its grant holds.
   const nodes = houseNodeReadersOf(args.spaceId);
   for (const ch of args.channels) {
-    // Wer den Kanal selbst nicht lesen darf, ist nicht Key-Originator dafuer.
-    if (!me || !memberCanReadChannel(me, ch)) {
-      continue;
-    }
-    // 1221: ALLE Geraete der lese-berechtigten Mitglieder — sonst kann ein
-    // Mitglied den Kanal nur von dem einen Geraet lesen, mit dem es beigetreten
-    // ist. Die Sicht-Regel bleibt am Mitglied: wer den Kanal nicht sehen darf,
-    // bekommt auf keinem seiner Geraete einen Schluessel.
-    const readers = channelReaderDevices(ch, args.members, nodes);
-    const memberIds = [...readers];
-    // 3510cf: a former holder of my key no longer reads here → a fresh key.
-    if (args.rotate || ownKeyHolderLeft(ch.id, readers, args.myDeviceId)) {
+    // Wer den Kanal selbst nicht lesen darf, ist nicht Key-Originator dafuer;
+    // 1221: ALLE Geraete der lese-berechtigten Mitglieder; 3510cf: a former
+    // holder of my key no longer reads here → a fresh key (the core's plan).
+    const plan = planChannel(ch, args.members, nodes, args.myDeviceId, !!args.rotate, false);
+    if (plan.action === 'skip') continue;
+    const memberIds = plan.readers;
+    if (plan.action === 'rotate') {
       await rotateAndDistributeOwnSenderKey({
         myDeviceId: args.myDeviceId,
         spaceId: args.spaceId,
@@ -509,24 +489,9 @@ export async function rotateSenderKeysForRevokedReaders(args: {
     members: SenderKeyMember[];
   };
 }): Promise<void> {
-  // 1221: Der Leser-Satz zaehlt GERAETE, nicht Mitglieder — sonst bliebe ein
-  // abgehaengtes Zweitgeraet unbemerkt Leser und die Rotation unterbliebe.
-  const readersOf = (
-    channel: SenderKeyChannel,
-    members: SenderKeyMember[],
-  ): Set<string> =>
-    new Set(spaceMemberDeviceIds(members.filter(m => memberCanReadChannel(m, channel))));
-
-  const beforeById = new Map(args.before.channels.map(c => [c.id, c]));
-  const revokedChannels: SenderKeyChannel[] = [];
-  for (const ch of args.after.channels) {
-    const old = beforeById.get(ch.id);
-    if (!old) continue; // neuer Kanal: kann niemandem Zugriff entziehen
-    const beforeReaders = readersOf(old, args.before.members);
-    const afterReaders = readersOf(ch, args.after.members);
-    const revoked = [...beforeReaders].some(id => !afterReaders.has(id));
-    if (revoked) revokedChannels.push(ch);
-  }
+  // 1221: Der Leser-Satz zaehlt GERAETE, nicht Mitglieder; ein neuer Kanal entzieht niemandem etwas (the core's `revoked`).
+  const revokedAt = skDist<number[]>('revoked', { before: args.before, after: args.after });
+  const revokedChannels: SenderKeyChannel[] = revokedAt.map((i) => args.after.channels[i]);
   if (revokedChannels.length === 0) return;
 
   // Rotation + Verteilung erbt den readRoles-Filter aus Teil 1: der frische Key
@@ -550,14 +515,14 @@ export async function handleIncomingSenderKeyShare(
   envelope: WireShareEnvelope,
   myDeviceId: string,
 ): Promise<boolean> {
-  if (envelope.sender_device_id === myDeviceId) return false;
-  if (!envelope.olm_message) return false;
+  if (!skDist<boolean>('incoming', { envelope: { sender_device_id: envelope.sender_device_id, olm_message: envelope.olm_message ?? null }, me: myDeviceId })) return false;
   try {
     const { openOneToOne } = await import('@/app/lib/olm/one-to-one');
     const innerJson = await openOneToOne(envelope, envelope.sender_device_id, signalStoreScope(myDeviceId));
     if (innerJson === null) return false;
-    const inner = JSON.parse(innerJson) as WireShareInner;
-    if (inner?.v !== 1 || typeof inner.keyBase64 !== 'string' || !inner.channelId) return false;
+    const parsed = JSON.parse(innerJson) as unknown;
+    const inner = skDist<Pick<WireShareInner, 'channelId' | 'keyBase64'> | null>('incomingInner', { inner: parsed === undefined ? null : parsed });
+    if (!inner) return false;
     saveReceivedSenderKey({
       senderDeviceId: envelope.sender_device_id,
       channelId: inner.channelId,

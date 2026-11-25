@@ -20,34 +20,39 @@ import { rotateOwnSenderKeysWhereReadersLeft, type SenderKeyChannel, type Sender
 import { isSpaceDead } from "@/app/lib/space-death";
 import { SPACES_KEY } from "@/app/lib/spaces-domain";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
+import { CoreCard, queryCard } from "@/app/lib/core/app-core";
 
-interface StoredSpace {
-  id?: string;
-  members?: SenderKeyMember[];
-  channels?: SenderKeyChannel[];
-  rooms?: { channels?: SenderKeyChannel[] }[];
+/*
+ * 4930h: which stored houses a pass looks at and which of their channels go to
+ * the rotation are the core's (card App part `skdist`, `watch`; the rotation's
+ * rule is there too). Here stay the store read, the death and identity look-ups
+ * and the one-pass-at-a-time schedule.
+ */
+
+interface WatchedHouse {
+  id: string;
+  members: SenderKeyMember[];
+  channels: SenderKeyChannel[];
 }
 
-function storedSpaces(): StoredSpace[] {
+function storedSpaces(): WatchedHouse[] {
+  let text: string | null = null;
   try {
-    const parsed = JSON.parse(readLocal(SPACES_KEY) ?? "[]");
-    return Array.isArray(parsed) ? parsed : [];
+    text = readLocal(SPACES_KEY);
   } catch {
-    return [];
+    text = null;
   }
+  return queryCard<WatchedHouse[]>(CoreCard.App, { skdist: { q: "watch", a: JSON.stringify({ text }) } });
 }
 
 /** One pass over every house; returns `<house>/<channel>` of each rotated key. */
 export async function rotateSenderKeysOfLeftReaders(): Promise<string[]> {
   const rotated: string[] = [];
   for (const space of storedSpaces()) {
-    if (!space?.id || isSpaceDead(space.id)) continue;
+    if (isSpaceDead(space.id)) continue;
     const myDeviceId = hausIdentity(space.id)?.deviceId;
     if (!myDeviceId) continue;
-    const channels = [
-      ...(space.channels ?? []),
-      ...(space.rooms ?? []).flatMap((r) => r?.channels ?? []),
-    ].filter((c) => typeof c?.id === "string" && c.id);
+    const channels = space.channels;
     try {
       const done = await rotateOwnSenderKeysWhereReadersLeft({
         myDeviceId, spaceId: space.id, channels, members: space.members ?? [],

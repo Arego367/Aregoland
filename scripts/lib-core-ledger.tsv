@@ -246,8 +246,6 @@ src/app/lib/screen-capture.ts	GLUE	0	platform: screen capture door — getDispla
 src/app/lib/screen-trail.ts	VIEW	0	screens: navigation trail
 src/app/lib/send-targets.ts	VIEW	0	screens: list ordering
 src/app/lib/send-to-chat-request.ts	GLUE	0	platform: event
-src/app/lib/sender-key-distribution.ts	MIXED	250	to move: sender-key rotate/distribute, who may read channel
-src/app/lib/sender-key-reader-watch.ts	LOGIC	50	to move: rotate keys when readers left
 src/app/lib/server-base.ts	GLUE	0	platform: URLs
 src/app/lib/server-frame-proof.ts	GLUE	0	platform: HMAC check
 src/app/lib/settings-sync.ts	GLUE	0	platform: synced setting registrations
