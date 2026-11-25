@@ -37,9 +37,26 @@ import { getLearnedBundle } from '@/app/lib/signal/peer-bundle-store';
 import { FIRST_USE_TTL_MS, addressNameOf, firstUseAdmits, pruneFirstUse, type FirstUseGrants } from '@/app/lib/signal/first-use';
 import { identityFor } from '@/app/lib/identities/resolver';
 import { bytesToBase64 } from '@/app/lib/wire-frame';
+import { CoreCard, actCard, queryCard } from '@/app/lib/core/app-core';
 
-/** Sessions kept per peer; the oldest goes when a new one opens. */
+/*
+ * 4930c: the decisions of this module are the core's (card App part `olm`,
+ * `core/src/cards/app/olm_rules.rs`, card 0 0.134.8): the trust rule, the
+ * re-anchor, which session encrypts, a message's kind, a stale fallback key,
+ * the restart, the sessions kept, the repair gate and the text envelope's
+ * form. Here stay the vodozemac calls, the pickles and their store, the
+ * per-peer chain and the first-use grants (`signal/first-use.ts`).
+ */
+function olmAsk<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { olm: { q, a: JSON.stringify(a) } });
+}
+function olmAct(op: string, a: Record<string, unknown>): void {
+  actCard(CoreCard.App, { olm: { op, a: JSON.stringify(a) } });
+}
+
+/** Sessions kept per peer; the oldest goes when a new one opens (the core's value). */
 export const OLM_SESSIONS_KEPT = 5;
+const sessionsKept = (): number => olmAsk<number>('kept', {});
 
 /** No session and no bundle with Olm keys for that peer — nothing to open one with. */
 export class OlmNoSessionError extends Error {
@@ -152,8 +169,9 @@ async function loadSessions(id: OlmIdentity, peer: string): Promise<OlmSession[]
 }
 
 async function saveSessions(id: OlmIdentity, peer: string, sessions: OlmSession[]): Promise<void> {
-  const kept = sessions.slice(0, OLM_SESSIONS_KEPT);
-  for (const dropped of sessions.slice(OLM_SESSIONS_KEPT)) dropped.free();
+  const cap = sessionsKept();
+  const kept = sessions.slice(0, cap);
+  for (const dropped of sessions.slice(cap)) dropped.free();
   sessions.length = kept.length;
   live.set(`${id.dbName}\u0000${peer}`, sessions);
   const now = Date.now();
@@ -191,9 +209,7 @@ export function allowOlmFirstUseFor(peer: string, identityId: string | null = id
  * a key bound before, else only a first-use grant.
  */
 export function decideOlmTrust(key: string, bundleKey: string | null, bound: string | null, firstUseAllowed = false): boolean {
-  if (bundleKey) return key === bundleKey;
-  if (bound) return key === bound;
-  return firstUseAllowed;
+  return olmAsk<boolean>('trust', { key, bundleKey, bound, firstUse: firstUseAllowed });
 }
 
 /** The Olm identity key the peer's learned bundle carries, if any. */
@@ -209,8 +225,9 @@ async function bundleOlmKey(peer: string): Promise<{ identityKey: string; fallba
 /** Binds `key` to the peer; a different key than before drops the old sessions (re-anchor). */
 async function bind(id: OlmIdentity, peer: string, key: string): Promise<void> {
   const before = (await olmGet<string>(id.dbName, OLM_STORES.trusted, peer)) ?? null;
-  if (before === key) return;
-  if (before) await dropSessions(id, peer);
+  const step = olmAsk<'same' | 'bind' | 'rebind'>('anchor', { before, key });
+  if (step === 'same') return;
+  if (step === 'rebind') await dropSessions(id, peer);
   await olmPut(id.dbName, OLM_STORES.trusted, peer, key);
 }
 
@@ -224,7 +241,7 @@ async function bind(id: OlmIdentity, peer: string, key: string): Promise<void> {
  */
 export async function olmUsableFor(peer: string, identityId: string | null = identityFor()): Promise<boolean> {
   try {
-    if (await bundleOlmKey(peer)) {
+    if (olmAsk<'yes' | 'sessions'>('usable', { bundle: !!(await bundleOlmKey(peer)) }) === 'yes') {
       await initializeOlm(identityId);
       return true;
     }
@@ -279,7 +296,7 @@ export async function olmStartFresh(peer: string, identityId: string | null = id
     if (!bundle) return false;
     // A bundle with another identity key re-anchors the peer first (as `olmEncrypt`).
     const before = (await olmGet<string>(id.dbName, OLM_STORES.trusted, peer)) ?? null;
-    if (before !== bundle.identityKey) await bind(id, peer, bundle.identityKey);
+    if (olmAsk<string>('anchor', { before, key: bundle.identityKey }) !== 'same') await bind(id, peer, bundle.identityKey);
     const sessions = await loadSessions(id, peer);
     sessions.unshift(id.account.createOutboundSession(bundle.identityKey, bundle.fallbackKey));
     await saveSessions(id, peer, sessions);
@@ -313,13 +330,9 @@ export async function olmStartFresh(peer: string, identityId: string | null = id
 /** How long a session the peer opened on us is safe from our fresh start. */
 export const OLM_PEER_NEW_SESSION_KEEP_MS = 60_000;
 
-const peerNewAt = new Map<string, number>();
-
-const keyOf = (identityId: string | null | undefined, peer: string): string => `${identityId ?? ''}\u0000${peer}`;
-
 /** The peer opened a session on us (a pre-key frame of it opened, new or known). */
 export function notePeerOpenedSession(identityId: string | null | undefined, peer: string, now: number): void {
-  peerNewAt.set(keyOf(identityId, peer), now);
+  olmAct('peerOpened', { id: identityId ?? null, peer, now });
 }
 
 /**
@@ -328,13 +341,12 @@ export function notePeerOpenedSession(identityId: string | null | undefined, pee
  * young, the frame is a leftover of its old one — drop nothing.
  */
 export function olmRepairFor(identityId: string | null | undefined, peer: string, now: number): 'fresh' | 'keep' {
-  const at = peerNewAt.get(keyOf(identityId, peer));
-  return at !== undefined && now - at >= 0 && now - at < OLM_PEER_NEW_SESSION_KEEP_MS ? 'keep' : 'fresh';
+  return olmAsk<'fresh' | 'keep'>('repair', { id: identityId ?? null, peer, now });
 }
 
 /** Test seam. */
 export function resetOlmRepairGateForTest(): void {
-  peerNewAt.clear();
+  olmAct('repairReset', {});
 }
 
 /** Whether a session with the peer exists (one can be used without a bundle). */
@@ -366,15 +378,14 @@ export async function olmEncrypt(
     if (bundle) {
       // A bundle with another identity key re-anchors the peer first.
       const before = (await olmGet<string>(id.dbName, OLM_STORES.trusted, peer)) ?? null;
-      if (before !== bundle.identityKey) {
+      if (olmAsk<string>('anchor', { before, key: bundle.identityKey }) !== 'same') {
         await bind(id, peer, bundle.identityKey);
         sessions = await loadSessions(id, peer);
       }
     }
-    if (sessions.length === 0) {
-      if (!bundle) throw new OlmNoSessionError(peer);
-      sessions.unshift(id.account.createOutboundSession(bundle.identityKey, bundle.fallbackKey));
-    }
+    const plan = olmAsk<'use' | 'open' | 'none'>('encPlan', { bundle: !!bundle, sessions: sessions.length });
+    if (plan === 'none') throw new OlmNoSessionError(peer);
+    if (plan === 'open') sessions.unshift(id.account.createOutboundSession(bundle!.identityKey, bundle!.fallbackKey));
     const out = sessions[0].encrypt(plaintext);
     const result = { type: out.messageType, body: out.body };
     out.free();
@@ -411,7 +422,8 @@ export async function olmDecrypt(
   const olm = await loadOlm();
   return serial(`${id.dbName}\u0000${peer}`, async () => {
     const sessions = await loadSessions(id, peer);
-    if (message.type === OLM_NORMAL) {
+    const kind = olmAsk<'normal' | 'prekey' | 'bad'>('kind', { type: message.type });
+    if (kind === 'normal') {
       for (let i = 0; i < sessions.length; i++) {
         let plain: Uint8Array;
         try { plain = sessions[i].decrypt(OLM_NORMAL, message.body); } catch { continue; }
@@ -421,7 +433,7 @@ export async function olmDecrypt(
       }
       throw new OlmNoSessionError(peer);
     }
-    if (message.type !== OLM_PRE_KEY) throw new Error(`olm_message_type ${message.type}`);
+    if (kind === 'bad') throw new Error(`olm_message_type ${message.type}`);
     for (let i = 0; i < sessions.length; i++) {
       if (!sessions[i].matchesPreKey(message.body)) continue;
       const plain = sessions[i].decrypt(OLM_PRE_KEY, message.body);
@@ -443,7 +455,7 @@ export async function olmDecrypt(
       const text = String((err as Error)?.message ?? err);
       // vodozemac: „The pre-key message contained an unknown one-time key" —
       // with fallback keys only, that is a key rotated away.
-      if (/one-time key/i.test(text)) throw new OlmStaleKeyError(peer, text);
+      if (olmAsk<string>('inboundError', { text }) === 'stale') throw new OlmStaleKeyError(peer, text);
       throw err;
     }
     grants.delete(addressNameOf(peer)); // a grant is spent by the session it allowed
@@ -453,7 +465,7 @@ export async function olmDecrypt(
     if (!session) throw new Error('olm_inbound_without_session');
     await bind(id, peer, senderKey);
     const current = await loadSessions(id, peer);
-    if (info && current.length > 0) info.restarted = true;
+    if (olmAsk<boolean>('restarted', { info: !!info, before: current.length })) info!.restarted = true;
     current.unshift(session);
     await saveSessions(id, peer, current);
     await saveAccount(id);
@@ -489,8 +501,9 @@ export async function dropOlmPeer(peer: string, identityId: string | null = iden
 export interface OlmTextMessage { t: 'olm'; type: number; body: string }
 
 export function isOlmMessage(msg: unknown): msg is OlmTextMessage {
-  const m = msg as Partial<OlmTextMessage> | null;
-  return m?.t === 'olm' && (m.type === OLM_PRE_KEY || m.type === OLM_NORMAL) && typeof m.body === 'string';
+  // Only the three members the rule reads cross (a message may carry a long body).
+  const v = msg as { t?: unknown; type?: unknown; body?: unknown } | null | undefined;
+  return olmAsk<boolean>('isText', { m: v == null ? null : { t: v.t, type: v.type, body: v.body } });
 }
 
 export async function olmEncryptText(

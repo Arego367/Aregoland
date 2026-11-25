@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/olm_rules.rs
++++ b/core/src/cards/app/olm_rules.rs
+@@ -145,7 +145,7 @@
+     /// session is younger than the window, else `fresh`.
+     pub fn repair(&self, id: Option<&Jv>, peer: Option<&Jv>, now: f64) -> &'static str {
+         match self.peer_new_at.get(&key_of(id, peer)) {
+-            Some(&at) if now - at >= 0.0 && now - at < PEER_NEW_SESSION_KEEP_MS => "keep",
++            Some(&at) if now - at >= 0.0 && now - at <= PEER_NEW_SESSION_KEEP_MS => "keep", // mutant 4930c: the window ends a millisecond late
+             _ => "fresh",
+         }
+     }

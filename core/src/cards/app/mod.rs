@@ -63,6 +63,8 @@ pub mod gossip;
 pub mod gossip_catchup;
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
 pub mod gossip_gates;
+#[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+pub mod olm_rules;
 pub mod diag;
 // The Nest send gate (3835m, CEO 3835g): a start-module part; card 10 (cards
 // module) reads a placement through its `placement_for`, so it is built in both.
@@ -96,6 +98,9 @@ pub struct App {
     /// 4929d: the gossip gates of the open house channels, by instance.
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     pub gossip_gates: gossip_gates::Gates,
+    /// 4930c: the Olm sessions' repair gate (`olm_rules.rs`).
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    pub olm: olm_rules::OlmRules,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -140,6 +145,9 @@ pub enum AppAction {
     /// 4929b: a house's version order (`gossip.rs`).
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Gossip(Value),
+    /// 4930c: the rules around the 1:1 Olm sessions (`olm_rules.rs`).
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    Olm(Value),
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -171,6 +179,8 @@ pub enum AppQuery {
     Version(Value),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Gossip(Value),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    Olm(Value),
 }
 
 impl ViewModel for App {
@@ -221,6 +231,8 @@ impl ViewModel for App {
             AppQuery::Version(q) => version::query(cx, &q),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppQuery::Gossip(q) => gossip::query(cx, &self.gossip_gates, &q),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            AppQuery::Olm(q) => self.olm.query(&q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AppQuery::Reports(q) => self.reports.query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -244,6 +256,11 @@ impl ViewModel for App {
         if let AppAction::Gossip(a) = &action {
             return gossip::act(cx, &mut self.gossip_gates, a);
         }
+        // 4930c: the Olm repair gate changes no screen either.
+        #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+        if let AppAction::Olm(a) = &action {
+            return self.olm.act(a);
+        }
         let done = match action {
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppAction::Fsk(a) => serde_json::to_value(self.fsk.act(cx, a)?).map_err(|e| CoreError::Format(e.to_string()))?,
@@ -259,6 +276,8 @@ impl ViewModel for App {
             AppAction::Version(_) => unreachable!("answered above"),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppAction::Gossip(_) => unreachable!("answered above"),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            AppAction::Olm(_) => unreachable!("answered above"),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppAction::Diag(a) => self.diag.act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]

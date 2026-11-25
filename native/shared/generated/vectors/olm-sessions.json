@@ -1,0 +1,3110 @@
+{
+  "cases": [
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"A\"",
+        "firstUse": "false",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"A\" bound \"A\" grant false",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"A\"",
+        "firstUse": "true",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"A\" bound \"A\" grant true",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"A\"",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"A\" bound \"A\" grant null",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"A\"",
+        "firstUse": "false",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"A\" bound \"B\" grant false",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"A\"",
+        "firstUse": "true",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"A\" bound \"B\" grant true",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"A\"",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"A\" bound \"B\" grant null",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"A\"",
+        "firstUse": "false",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"A\" bound \"\" grant false",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"A\"",
+        "firstUse": "true",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"A\" bound \"\" grant true",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"A\"",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"A\" bound \"\" grant null",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"A\"",
+        "firstUse": "false",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"A\" bound null grant false",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"A\"",
+        "firstUse": "true",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"A\" bound null grant true",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"A\"",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"A\" bound null grant null",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"A\"",
+        "firstUse": "false",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"A\" bound \"a\" grant false",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"A\"",
+        "firstUse": "true",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"A\" bound \"a\" grant true",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"A\"",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"A\" bound \"a\" grant null",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"B\"",
+        "firstUse": "false",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"B\" bound \"A\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"B\"",
+        "firstUse": "true",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"B\" bound \"A\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"B\"",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"B\" bound \"A\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"B\"",
+        "firstUse": "false",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"B\" bound \"B\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"B\"",
+        "firstUse": "true",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"B\" bound \"B\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"B\"",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"B\" bound \"B\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"B\"",
+        "firstUse": "false",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"B\" bound \"\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"B\"",
+        "firstUse": "true",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"B\" bound \"\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"B\"",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"B\" bound \"\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"B\"",
+        "firstUse": "false",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"B\" bound null grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"B\"",
+        "firstUse": "true",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"B\" bound null grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"B\"",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"B\" bound null grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"B\"",
+        "firstUse": "false",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"B\" bound \"a\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"B\"",
+        "firstUse": "true",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"B\" bound \"a\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"B\"",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"B\" bound \"a\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"\"",
+        "firstUse": "false",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"\" bound \"A\" grant false",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"\"",
+        "firstUse": "true",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"\" bound \"A\" grant true",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"\"",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"\" bound \"A\" grant null",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"\"",
+        "firstUse": "false",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"\" bound \"B\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"\"",
+        "firstUse": "true",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"\" bound \"B\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"\"",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"\" bound \"B\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"\"",
+        "firstUse": "false",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"\" bound \"\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"\"",
+        "firstUse": "true",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"\" bound \"\" grant true",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"\"",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"\" bound \"\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"\"",
+        "firstUse": "false",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"\" bound null grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"\"",
+        "firstUse": "true",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"\" bound null grant true",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"\"",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"\" bound null grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"\"",
+        "firstUse": "false",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"\" bound \"a\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"\"",
+        "firstUse": "true",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"\" bound \"a\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"\"",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"\" bound \"a\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "null",
+        "firstUse": "false",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle null bound \"A\" grant false",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "null",
+        "firstUse": "true",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle null bound \"A\" grant true",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "null",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle null bound \"A\" grant null",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "null",
+        "firstUse": "false",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle null bound \"B\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "null",
+        "firstUse": "true",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle null bound \"B\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "null",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle null bound \"B\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "null",
+        "firstUse": "false",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle null bound \"\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "null",
+        "firstUse": "true",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle null bound \"\" grant true",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "null",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle null bound \"\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "null",
+        "firstUse": "false",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle null bound null grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "null",
+        "firstUse": "true",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle null bound null grant true",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "null",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle null bound null grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "null",
+        "firstUse": "false",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle null bound \"a\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "null",
+        "firstUse": "true",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle null bound \"a\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "null",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle null bound \"a\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"a\"",
+        "firstUse": "false",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"a\" bound \"A\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"a\"",
+        "firstUse": "true",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"a\" bound \"A\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"a\"",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"a\" bound \"A\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"a\"",
+        "firstUse": "false",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"a\" bound \"B\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"a\"",
+        "firstUse": "true",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"a\" bound \"B\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"a\"",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"a\" bound \"B\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"a\"",
+        "firstUse": "false",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"a\" bound \"\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"a\"",
+        "firstUse": "true",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"a\" bound \"\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"a\"",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"a\" bound \"\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"a\"",
+        "firstUse": "false",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"a\" bound null grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"a\"",
+        "firstUse": "true",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"a\" bound null grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"a\"",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"a\" bound null grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"a\"",
+        "firstUse": "false",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"a\" bound \"a\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"a\"",
+        "firstUse": "true",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"a\" bound \"a\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"a\"",
+        "key": "\"A\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"A\" bundle \"a\" bound \"a\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"A\"",
+        "firstUse": "false",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"A\" bound \"A\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"A\"",
+        "firstUse": "true",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"A\" bound \"A\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"A\"",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"A\" bound \"A\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"A\"",
+        "firstUse": "false",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"A\" bound \"B\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"A\"",
+        "firstUse": "true",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"A\" bound \"B\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"A\"",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"A\" bound \"B\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"A\"",
+        "firstUse": "false",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"A\" bound \"\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"A\"",
+        "firstUse": "true",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"A\" bound \"\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"A\"",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"A\" bound \"\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"A\"",
+        "firstUse": "false",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"A\" bound null grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"A\"",
+        "firstUse": "true",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"A\" bound null grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"A\"",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"A\" bound null grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"A\"",
+        "firstUse": "false",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"A\" bound \"a\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"A\"",
+        "firstUse": "true",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"A\" bound \"a\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"A\"",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"A\" bound \"a\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"B\"",
+        "firstUse": "false",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"B\" bound \"A\" grant false",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"B\"",
+        "firstUse": "true",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"B\" bound \"A\" grant true",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"B\"",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"B\" bound \"A\" grant null",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"B\"",
+        "firstUse": "false",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"B\" bound \"B\" grant false",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"B\"",
+        "firstUse": "true",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"B\" bound \"B\" grant true",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"B\"",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"B\" bound \"B\" grant null",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"B\"",
+        "firstUse": "false",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"B\" bound \"\" grant false",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"B\"",
+        "firstUse": "true",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"B\" bound \"\" grant true",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"B\"",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"B\" bound \"\" grant null",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"B\"",
+        "firstUse": "false",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"B\" bound null grant false",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"B\"",
+        "firstUse": "true",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"B\" bound null grant true",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"B\"",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"B\" bound null grant null",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"B\"",
+        "firstUse": "false",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"B\" bound \"a\" grant false",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"B\"",
+        "firstUse": "true",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"B\" bound \"a\" grant true",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"B\"",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"B\" bound \"a\" grant null",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"\"",
+        "firstUse": "false",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"\" bound \"A\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"\"",
+        "firstUse": "true",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"\" bound \"A\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"\"",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"\" bound \"A\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"\"",
+        "firstUse": "false",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"\" bound \"B\" grant false",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"\"",
+        "firstUse": "true",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"\" bound \"B\" grant true",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"\"",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"\" bound \"B\" grant null",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"\"",
+        "firstUse": "false",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"\" bound \"\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"\"",
+        "firstUse": "true",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"\" bound \"\" grant true",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"\"",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"\" bound \"\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"\"",
+        "firstUse": "false",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"\" bound null grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"\"",
+        "firstUse": "true",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"\" bound null grant true",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"\"",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"\" bound null grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"\"",
+        "firstUse": "false",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"\" bound \"a\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"\"",
+        "firstUse": "true",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"\" bound \"a\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"\"",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"\" bound \"a\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "null",
+        "firstUse": "false",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle null bound \"A\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "null",
+        "firstUse": "true",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle null bound \"A\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "null",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle null bound \"A\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "null",
+        "firstUse": "false",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle null bound \"B\" grant false",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "null",
+        "firstUse": "true",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle null bound \"B\" grant true",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "null",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle null bound \"B\" grant null",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "null",
+        "firstUse": "false",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle null bound \"\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "null",
+        "firstUse": "true",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle null bound \"\" grant true",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "null",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle null bound \"\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "null",
+        "firstUse": "false",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle null bound null grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "null",
+        "firstUse": "true",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle null bound null grant true",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "null",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle null bound null grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "null",
+        "firstUse": "false",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle null bound \"a\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "null",
+        "firstUse": "true",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle null bound \"a\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "null",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle null bound \"a\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"a\"",
+        "firstUse": "false",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"a\" bound \"A\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"a\"",
+        "firstUse": "true",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"a\" bound \"A\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"a\"",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"a\" bound \"A\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"a\"",
+        "firstUse": "false",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"a\" bound \"B\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"a\"",
+        "firstUse": "true",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"a\" bound \"B\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"a\"",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"a\" bound \"B\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"a\"",
+        "firstUse": "false",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"a\" bound \"\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"a\"",
+        "firstUse": "true",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"a\" bound \"\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"a\"",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"a\" bound \"\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"a\"",
+        "firstUse": "false",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"a\" bound null grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"a\"",
+        "firstUse": "true",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"a\" bound null grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"a\"",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"a\" bound null grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"a\"",
+        "firstUse": "false",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"a\" bound \"a\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"a\"",
+        "firstUse": "true",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"a\" bound \"a\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"a\"",
+        "key": "\"B\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"B\" bundle \"a\" bound \"a\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"A\"",
+        "firstUse": "false",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"A\" bound \"A\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"A\"",
+        "firstUse": "true",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"A\" bound \"A\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"A\"",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"A\" bound \"A\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"A\"",
+        "firstUse": "false",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"A\" bound \"B\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"A\"",
+        "firstUse": "true",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"A\" bound \"B\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"A\"",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"A\" bound \"B\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"A\"",
+        "firstUse": "false",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"A\" bound \"\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"A\"",
+        "firstUse": "true",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"A\" bound \"\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"A\"",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"A\" bound \"\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"A\"",
+        "firstUse": "false",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"A\" bound null grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"A\"",
+        "firstUse": "true",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"A\" bound null grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"A\"",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"A\" bound null grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"A\"",
+        "firstUse": "false",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"A\" bound \"a\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"A\"",
+        "firstUse": "true",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"A\" bound \"a\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"A\"",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"A\" bound \"a\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"B\"",
+        "firstUse": "false",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"B\" bound \"A\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"B\"",
+        "firstUse": "true",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"B\" bound \"A\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"B\"",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"B\" bound \"A\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"B\"",
+        "firstUse": "false",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"B\" bound \"B\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"B\"",
+        "firstUse": "true",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"B\" bound \"B\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"B\"",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"B\" bound \"B\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"B\"",
+        "firstUse": "false",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"B\" bound \"\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"B\"",
+        "firstUse": "true",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"B\" bound \"\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"B\"",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"B\" bound \"\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"B\"",
+        "firstUse": "false",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"B\" bound null grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"B\"",
+        "firstUse": "true",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"B\" bound null grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"B\"",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"B\" bound null grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"B\"",
+        "firstUse": "false",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"B\" bound \"a\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"B\"",
+        "firstUse": "true",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"B\" bound \"a\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"B\"",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"B\" bound \"a\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"\"",
+        "firstUse": "false",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"\" bound \"A\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"\"",
+        "firstUse": "true",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"\" bound \"A\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"\"",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"\" bound \"A\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"\"",
+        "firstUse": "false",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"\" bound \"B\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"\"",
+        "firstUse": "true",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"\" bound \"B\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"\"",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"\" bound \"B\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"\"",
+        "firstUse": "false",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"\" bound \"\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"\"",
+        "firstUse": "true",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"\" bound \"\" grant true",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"\"",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"\" bound \"\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"\"",
+        "firstUse": "false",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"\" bound null grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"\"",
+        "firstUse": "true",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"\" bound null grant true",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"\"",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"\" bound null grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"\"",
+        "firstUse": "false",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"\" bound \"a\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"\"",
+        "firstUse": "true",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"\" bound \"a\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"\"",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"\" bound \"a\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "null",
+        "firstUse": "false",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle null bound \"A\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "null",
+        "firstUse": "true",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle null bound \"A\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "null",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle null bound \"A\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "null",
+        "firstUse": "false",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle null bound \"B\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "null",
+        "firstUse": "true",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle null bound \"B\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "null",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle null bound \"B\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "null",
+        "firstUse": "false",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle null bound \"\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "null",
+        "firstUse": "true",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle null bound \"\" grant true",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "null",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle null bound \"\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "null",
+        "firstUse": "false",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle null bound null grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "null",
+        "firstUse": "true",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle null bound null grant true",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "null",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle null bound null grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "null",
+        "firstUse": "false",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle null bound \"a\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "null",
+        "firstUse": "true",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle null bound \"a\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "null",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle null bound \"a\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"a\"",
+        "firstUse": "false",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"a\" bound \"A\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"a\"",
+        "firstUse": "true",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"a\" bound \"A\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"A\"",
+        "bundleKey": "\"a\"",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"a\" bound \"A\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"a\"",
+        "firstUse": "false",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"a\" bound \"B\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"a\"",
+        "firstUse": "true",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"a\" bound \"B\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"B\"",
+        "bundleKey": "\"a\"",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"a\" bound \"B\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"a\"",
+        "firstUse": "false",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"a\" bound \"\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"a\"",
+        "firstUse": "true",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"a\" bound \"\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"\"",
+        "bundleKey": "\"a\"",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"a\" bound \"\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"a\"",
+        "firstUse": "false",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"a\" bound null grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"a\"",
+        "firstUse": "true",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"a\" bound null grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "null",
+        "bundleKey": "\"a\"",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"a\" bound null grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"a\"",
+        "firstUse": "false",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"a\" bound \"a\" grant false",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"a\"",
+        "firstUse": "true",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"a\" bound \"a\" grant true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "bound": "\"a\"",
+        "bundleKey": "\"a\"",
+        "key": "\"\""
+      },
+      "fn": "trust",
+      "name": "trust: key \"\" bundle \"a\" bound \"a\" grant null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "m": "{\"t\":\"olm\",\"type\":0,\"body\":\"AAEC\"}"
+      },
+      "fn": "isText",
+      "name": "text envelope: a pre-key message",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "m": "{\"t\":\"olm\",\"type\":1,\"body\":\"AAEC\"}"
+      },
+      "fn": "isText",
+      "name": "text envelope: a normal message",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "m": "{\"t\":\"olm\",\"type\":1,\"body\":\"\"}"
+      },
+      "fn": "isText",
+      "name": "text envelope: an empty body",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "m": "{\"t\":\"olm\",\"type\":2,\"body\":\"AA\"}"
+      },
+      "fn": "isText",
+      "name": "text envelope: type 2",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "m": "{\"t\":\"olm\",\"type\":\"1\",\"body\":\"AA\"}"
+      },
+      "fn": "isText",
+      "name": "text envelope: type as text",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "m": "{\"t\":\"olm\",\"type\":1,\"body\":5}"
+      },
+      "fn": "isText",
+      "name": "text envelope: a body as number",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "m": "{\"t\":\"olm\",\"type\":1}"
+      },
+      "fn": "isText",
+      "name": "text envelope: no body",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "m": "{\"t\":\"signal\",\"type\":1,\"body\":\"AA\"}"
+      },
+      "fn": "isText",
+      "name": "text envelope: another marker",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "m": "{\"t\":\"OLM\",\"type\":1,\"body\":\"AA\"}"
+      },
+      "fn": "isText",
+      "name": "text envelope: the marker in capitals",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "m": "null"
+      },
+      "fn": "isText",
+      "name": "text envelope: null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "m": "\"olm\""
+      },
+      "fn": "isText",
+      "name": "text envelope: a text",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "m": "[\"olm\",1,\"AA\"]"
+      },
+      "fn": "isText",
+      "name": "text envelope: a list",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "m": "1"
+      },
+      "fn": "isText",
+      "name": "text envelope: a number",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "m": "{\"t\":\"olm\",\"type\":0,\"body\":\"AA\"}"
+      },
+      "fn": "isText",
+      "name": "text envelope: type minus zero",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "m": "{\"t\":\"olm\",\"type\":1.0000001,\"body\":\"AA\"}"
+      },
+      "fn": "isText",
+      "name": "text envelope: type 1.0000001",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "m": "{\"t\":\"olm\",\"type\":0,\"body\":\"AA\",\"x\":1}"
+      },
+      "fn": "isText",
+      "name": "text envelope: extra members",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "m": "{\"type\":0,\"body\":\"AA\"}"
+      },
+      "fn": "isText",
+      "name": "text envelope: no marker",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "m": "{\"t\":\"olm\",\"type\":0,\"body\":{}}"
+      },
+      "fn": "isText",
+      "name": "text envelope: a body object",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "m": "true"
+      },
+      "fn": "isText",
+      "name": "text envelope: true",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "id": "null",
+        "now": "1000",
+        "peer": "\"AC-1\""
+      },
+      "fn": "repair",
+      "name": "repair gate: nothing heard",
+      "ret": "\"fresh\""
+    },
+    {
+      "args": {
+        "id": "null",
+        "now": "10000",
+        "peer": "\"AC-1\""
+      },
+      "fn": "peerOpened",
+      "name": "repair gate: the peer opened at 10 s",
+      "ret": null
+    },
+    {
+      "args": {
+        "id": "null",
+        "now": "17600",
+        "peer": "\"AC-1\""
+      },
+      "fn": "repair",
+      "name": "repair gate: 7.6 s later",
+      "ret": "\"keep\""
+    },
+    {
+      "args": {
+        "id": "null",
+        "now": "47000",
+        "peer": "\"AC-1\""
+      },
+      "fn": "repair",
+      "name": "repair gate: 37 s later",
+      "ret": "\"keep\""
+    },
+    {
+      "args": {
+        "id": "null",
+        "now": "69999",
+        "peer": "\"AC-1\""
+      },
+      "fn": "repair",
+      "name": "repair gate: 59.999 s later",
+      "ret": "\"keep\""
+    },
+    {
+      "args": {
+        "id": "null",
+        "now": "70000",
+        "peer": "\"AC-1\""
+      },
+      "fn": "repair",
+      "name": "repair gate: exactly 60 s later",
+      "ret": "\"fresh\""
+    },
+    {
+      "args": {
+        "id": "null",
+        "now": "9000",
+        "peer": "\"AC-1\""
+      },
+      "fn": "repair",
+      "name": "repair gate: a clock gone back",
+      "ret": "\"fresh\""
+    },
+    {
+      "args": {
+        "id": "null",
+        "now": "10000",
+        "peer": "\"AC-1\""
+      },
+      "fn": "repair",
+      "name": "repair gate: the same moment",
+      "ret": "\"keep\""
+    },
+    {
+      "args": {
+        "id": "null",
+        "now": "10001",
+        "peer": "\"AC-2\""
+      },
+      "fn": "repair",
+      "name": "repair gate: another peer",
+      "ret": "\"fresh\""
+    },
+    {
+      "args": {
+        "id": "\"house-1\"",
+        "now": "10001",
+        "peer": "\"AC-1\""
+      },
+      "fn": "repair",
+      "name": "repair gate: another own identity",
+      "ret": "\"fresh\""
+    },
+    {
+      "args": {
+        "now": "10001",
+        "peer": "\"AC-1\""
+      },
+      "fn": "repair",
+      "name": "repair gate: undefined identity is null",
+      "ret": "\"keep\""
+    },
+    {
+      "args": {
+        "id": "\"\"",
+        "now": "10001",
+        "peer": "\"AC-1\""
+      },
+      "fn": "repair",
+      "name": "repair gate: empty identity is null",
+      "ret": "\"keep\""
+    },
+    {
+      "args": {
+        "id": "\"house-1\"",
+        "now": "20000",
+        "peer": "\"AC-1\""
+      },
+      "fn": "peerOpened",
+      "name": "repair gate: the house opened",
+      "ret": null
+    },
+    {
+      "args": {
+        "id": "\"house-1\"",
+        "now": "20500",
+        "peer": "\"AC-1\""
+      },
+      "fn": "repair",
+      "name": "repair gate: the house asks",
+      "ret": "\"keep\""
+    },
+    {
+      "args": {
+        "id": "null",
+        "now": "100000",
+        "peer": "\"AC-1\""
+      },
+      "fn": "peerOpened",
+      "name": "repair gate: noted again later",
+      "ret": null
+    },
+    {
+      "args": {
+        "id": "null",
+        "now": "130000",
+        "peer": "\"AC-1\""
+      },
+      "fn": "repair",
+      "name": "repair gate: asked after the second note",
+      "ret": "\"keep\""
+    },
+    {
+      "args": {
+        "id": "null",
+        "now": "159999.5",
+        "peer": "\"AC-1\""
+      },
+      "fn": "repair",
+      "name": "repair gate: a fraction of a ms",
+      "ret": "\"keep\""
+    },
+    {
+      "args": {
+        "id": "null",
+        "now": "null",
+        "peer": "\"AC-1\""
+      },
+      "fn": "repair",
+      "name": "repair gate: NaN now",
+      "ret": "\"fresh\""
+    },
+    {
+      "args": {
+        "id": "null",
+        "now": "5",
+        "peer": "\"\""
+      },
+      "fn": "peerOpened",
+      "name": "repair gate: an empty peer",
+      "ret": null
+    },
+    {
+      "args": {
+        "id": "null",
+        "now": "6",
+        "peer": "\"\""
+      },
+      "fn": "repair",
+      "name": "repair gate: the empty peer asks",
+      "ret": "\"keep\""
+    },
+    {
+      "args": {
+        "id": "null",
+        "now": "130000",
+        "peer": "\"\\u0000AC-1\""
+      },
+      "fn": "repair",
+      "name": "repair gate: a peer with a zero unit",
+      "ret": "\"fresh\""
+    },
+    {
+      "args": {},
+      "fn": "kept",
+      "name": "kept per peer",
+      "ret": "5"
+    },
+    {
+      "args": {},
+      "fn": "keepMs",
+      "name": "keep window",
+      "ret": "60000"
+    }
+  ],
+  "line": [
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"0/-\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"0/-\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"0/-\"}",
+      "name": "Mallory under Alice's id, her bundle known",
+      "ret": "{\"threw\":\"OlmUntrustedError: olm_untrusted_identity\"}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"0/-\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"0/-\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "Alice writes Bob first",
+      "ret": "{\"ok\":{\"type\":0,\"body\":\"030a20a11d6c809d9e8ab410ff8f30ead353afb5d847f858e06b9c968dc27eb9bc3021122049206d388728e849fb4d547dbed95a710d1b7b6141329423d58d2e73456e27681a20fac0fb2ba89f247e331b600a4493129d25aad80f9c0a6742dd4327bc7cf69f65223f030a20dc7842e09598032df5d70dcde7ae74c1041eef4a0a69fe45bf8c86d5074052611000221033d65ef2ab436f0a914485945334ab5cf74ab005f45332d8\"}}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"0/-\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "Bob reads it",
+      "ret": "{\"ok\":\"Hallo Bob\"}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"0/-\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "Bob reads the same pre-key message again",
+      "ret": "{\"threw\":\"Error: The message key with the given key can't be created, message index: 0\"}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"0/-\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "Bob answers",
+      "ret": "{\"ok\":{\"type\":1,\"body\":\"030a20c4c846f4dfeb5550f8e0d27de3c75cb64a183be62378be4b9287695dacec915310002210982378ebe7e78abd75b4aecde696bc73d9620b6d9c0190c3\"}}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"0/-\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "Alice reads the answer",
+      "ret": "{\"ok\":\"Hallo Alice\"}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"0/-\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "Alice reads the answer twice",
+      "ret": "{\"threw\":\"OlmNoSessionError: olm_no_session\"}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"0/-\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "the text envelope",
+      "ret": "{\"ok\":{\"t\":\"olm\",\"type\":1,\"body\":\"AwogbCT1HnbndSgGWlL2Ct0IL23OL+P+uKMBHYAxEKdDjhAQACIQ4Iroi/YOp1FPz3aL/zfCE9x/xhMEYF2c\"}}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"0/-\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "it is a text envelope",
+      "ret": "{\"ok\":true}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"0/-\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "Bob reads the text envelope",
+      "ret": "{\"ok\":\"als Text\"}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"0/-\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "Bob has a session with Alice",
+      "ret": "{\"ok\":true}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"0/-\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "Bob has none with Carol",
+      "ret": "{\"ok\":false}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"0/-\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "usable: Alice (bundle)",
+      "ret": "{\"ok\":true}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"0/-\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "usable: Carol (nothing)",
+      "ret": "{\"ok\":false}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"0/-\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "Carol, no bundle and no bound key",
+      "ret": "{\"threw\":\"OlmUntrustedError: olm_untrusted_identity\"}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"0/-\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "a grant for Dave",
+      "ret": "{}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"0/-\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "Carol is not Dave",
+      "ret": "{\"threw\":\"OlmUntrustedError: olm_untrusted_identity\"}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"0/-\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "Dave's first use",
+      "ret": "{\"ok\":\"Dave hier\"}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"0/-\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "usable: Dave (session, no bundle)",
+      "ret": "{\"ok\":true}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"0/-\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "the grant was spent",
+      "ret": "{\"ok\":{\"bytes\":\"79\"}}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"0/-\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "another key under Dave's bound one",
+      "ret": "{\"threw\":\"OlmUntrustedError: olm_untrusted_identity\"}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"0/-\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "a grant for Eve's device 2",
+      "ret": "{}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"0/-\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "Eve's device 2 is not admitted",
+      "ret": "{\"threw\":\"OlmUntrustedError: olm_untrusted_identity\"}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "Eve's bare name is",
+      "ret": "{\"ok\":\"Eve\"}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "a grant for Erin",
+      "ret": "{}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "Erin's grant ran out",
+      "ret": "{\"threw\":\"OlmUntrustedError: olm_untrusted_identity\"}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "an empty peer grant",
+      "ret": "{}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "a message of type 2",
+      "ret": "{\"threw\":\"Error: olm_message_type 2\"}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "a normal message no session opens",
+      "ret": "{\"threw\":\"OlmNoSessionError: olm_no_session\"}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "encrypt to Carol: nothing to open with",
+      "ret": "{\"threw\":\"OlmNoSessionError: olm_no_session\"}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "a fresh start without a bundle",
+      "ret": "{\"ok\":false}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "the re-keyed Alice writes",
+      "ret": "{\"ok\":{\"type\":0,\"body\":\"030a20a11d6c809d9e8ab410ff8f30ead353afb5d847f858e06b9c968dc27eb9bc302112200f7618c5a22219c4ed1ecd25020a4e07ad18bdc845dd13a77378cc519d4eee191a206dbb72922b9935754bd4757093e9b3f3490101bd64efeb81aa227b6e51b8ea03223f030a2013660862862bd5d0d7669e545bad80c77accea4bab60f022d198ec4be94c1519100022104aca1f1dc4fa30fe1399789e41e03d53ab53c5cff7a3333a\"}}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "Bob takes the new key on the bundle",
+      "ret": "{\"ok\":\"neu hier\"}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "the old Alice writes on",
+      "ret": "{\"ok\":{\"type\":1,\"body\":\"030a206c24f51e76e77528065a52f60add082f6dce2fe3feb8a3011d803110a7438e10100122103601e52bcb0b47775fe26dc102ea02cf982aa7910166a09d\"}}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "Bob no longer reads the old session",
+      "ret": "{\"threw\":\"OlmNoSessionError: olm_no_session\"}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "Bob writes Alice on the new session",
+      "ret": "{\"ok\":{\"type\":1,\"body\":\"030a20c7d8ced77c88be83b00ae6eb7cac41fd5c8dfb5c51d4f8b5e4520e24d1559d4a10002210bda221152dbd301815eae8e087565f1fcea88c50967a3a88\"}}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"1/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "the new Alice reads",
+      "ret": "{\"ok\":\"an die neue\"}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"2/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "fresh start 1",
+      "ret": "{\"ok\":true}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"3/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "fresh start 2",
+      "ret": "{\"ok\":true}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"4/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "fresh start 3",
+      "ret": "{\"ok\":true}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"5/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "fresh start 4",
+      "ret": "{\"ok\":true}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"5/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "fresh start 5",
+      "ret": "{\"ok\":true}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"5/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "fresh start 6",
+      "ret": "{\"ok\":true}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"5/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "Bob writes on the freshest",
+      "ret": "{\"ok\":{\"type\":0,\"body\":\"030a20a37af3446ef9ab35026e4944b66fc74da1ef2f6c3fe62826fc43ca52e3f12d4e122038f081a69ba61dc89c536e9fc2836a6599e9fff77737a77aa8afcf0610f3bf441a206624772f49b3cc7758dcf91186fdd24857d4691eceb6070fc392c59f7d79ef3d223f030a20d294c5f9484cff9a93b8ebf30342d54f0afefb4aa266b48c223b5da028bed90e10002210925a48ac9dc39a76b8d71c939bd81c91613d1b2fd372809d\"}}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"5/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"2/bound\"}",
+      "name": "the new Alice reads the fresh pre-key message",
+      "ret": "{\"ok\":\"frisch\"}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"5/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"2/bound\"}",
+      "name": "the new Alice answers on it",
+      "ret": "{\"ok\":{\"type\":1,\"body\":\"030a203bf14b370caad98c8ce2b9211892c0bb57a49c9b5b0e1762937ca56415241e461000221023e7a557c50231e27cfa6851eb8043ecf8656d449ac541b2\"}}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"5/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"2/bound\"}",
+      "name": "Bob reads it on a kept session",
+      "ret": "{\"ok\":\"zurück\"}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"5/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"0/-\"}",
+      "name": "the new Alice forgets Bob",
+      "ret": "{}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"5/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "and writes him afresh",
+      "ret": "{\"ok\":{\"type\":0,\"body\":\"030a20a11d6c809d9e8ab410ff8f30ead353afb5d847f858e06b9c968dc27eb9bc30211220446430e27a8ac96a98a644f1b4699dbbb85a567f0c05b61c211b9befa58aa10f1a206dbb72922b9935754bd4757093e9b3f3490101bd64efeb81aa227b6e51b8ea03223f030a20c4e1f21dc227fac5268fd836dfd68a89102d6cd5a09f353ae74c35abc6d2226f100022105c5596e2f9aad6960bc30e27736dc6fd355f11b84576f90b\"}}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"5/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "Bob reads it and learns the restart",
+      "ret": "{\"ok\":{\"plain\":\"von vorn\",\"info\":{\"restarted\":true}}}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"5/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"1/bound\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\",\"node>AC-BOB-0000000000000000\":\"0/-\"}",
+      "name": "Bob writes a node with given keys",
+      "ret": "{\"ok\":{\"type\":0,\"body\":\"030a208e561079b759c4769f4ca06ad44aae6707ee5b5efb41329957d415b4ae14927912207261a29c2248983643a96d9a5265a9ed554b2a6b271a1039d9f6d1ec21e33b121a206624772f49b3cc7758dcf91186fdd24857d4691eceb6070fc392c59f7d79ef3d223f030a20d43efeab35c061a0e0148e0006fee096266ece23b0f06584bd535076b3a70e7d1000221051a08a43b681e16597586ded6b41ae49b1d0ef78f411e95a\"}}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"5/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"1/bound\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\",\"node>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "the node reads Bob (Bob's bundle)",
+      "ret": "{\"ok\":\"an den Knoten\"}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"5/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"1/bound\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\",\"node>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "the node answers",
+      "ret": "{\"ok\":{\"type\":1,\"body\":\"030a200308b9a77165ad7d6dea93d156129eed48f7fd666545cba742cb61a635f7636f10002210d4e84abed4ba8fd7c180c044f686c2edbcf4da4853efe061\"}}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"5/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"1/bound\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\",\"node>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "Bob reads the node",
+      "ret": "{\"ok\":\"vom Knoten\"}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"5/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"1/bound\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\",\"node>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "Bob drops the node, it opens again with its trusted key",
+      "ret": "{\"ok\":\"neu+normal\"}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"5/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\",\"node>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "a trusted key that is not the sender's",
+      "ret": "{\"threw\":\"OlmUntrustedError: olm_untrusted_identity\"}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"5/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\",\"erin>AC-BOB-0000000000000000\":\"0/-\",\"node>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "Bob rotates his fallback key",
+      "ret": "{\"ok\":43}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"5/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\",\"erin>AC-BOB-0000000000000000\":\"0/-\",\"node>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "and again",
+      "ret": "{\"ok\":43}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"5/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\",\"erin>AC-BOB-0000000000000000\":\"1/bound\",\"node>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "Erin writes on Bob's old bundle",
+      "ret": "{\"ok\":{\"type\":0,\"body\":\"030a20a11d6c809d9e8ab410ff8f30ead353afb5d847f858e06b9c968dc27eb9bc3021122048f00cc2db6df679e94bd0d41255f8cd0f6ee2edbf032ab5a49f8a057455b5151a200605d31ea7cf832873d5e83f81c6a6e0528e758390d1b6905cfb151c5a74cb51223f030a2024e95a4014efbaaec35a6df93cfc36da68a603d0a0c13dbd8e11b4f5a412500a10002210fca56197aba399e365d50a490791401267b2a21b1ee28adb\"}}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"5/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\",\"erin>AC-BOB-0000000000000000\":\"1/bound\",\"node>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "Bob cannot open it: stale",
+      "ret": "{\"threw\":\"OlmStaleKeyError: olm_stale_key: The pre-key message contained an unknown one-time key: oR1sgJ2eirQQ/48w6tNTr7XYR/hY4Guclo3Cfrm8MCE\"}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"5/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\",\"erin>AC-BOB-0000000000000000\":\"1/bound\",\"node>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "the sender key of a pre-key message",
+      "ret": "{\"ok\":\"BgXTHqfPgyhz1eg/gcam4FKOdYOQ0baQXPsVHFp0y1E\"}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"5/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\",\"erin>AC-BOB-0000000000000000\":\"1/bound\",\"node>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "the sender key of garbage",
+      "ret": "{\"ok\":null}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"5/bound\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\",\"erin>AC-BOB-0000000000000000\":\"1/bound\",\"node>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "forget nobody",
+      "ret": "{}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"0/-\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\",\"erin>AC-BOB-0000000000000000\":\"1/bound\",\"node>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "forget Alice",
+      "ret": "{}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"0/-\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\",\"erin>AC-BOB-0000000000000000\":\"1/bound\",\"node>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "usable: Alice after forgetting (bundle stays)",
+      "ret": "{\"ok\":true}"
+    },
+    {
+      "holds": "{\"bob>AC-ALICE-00000000000000\":\"0/-\",\"bob>AC-CAROL-00000000000000\":\"0/-\",\"bob>AC-DAVE-000000000000000\":\"0/-\",\"bob>AC-EVE-0000000000000000\":\"1/bound\",\"bob>AC-ERIN-000000000000000\":\"0/-\",\"bob>node-haus-0001\":\"0/-\",\"alice>AC-BOB-0000000000000000\":\"1/bound\",\"alice2>AC-BOB-0000000000000000\":\"1/bound\",\"erin>AC-BOB-0000000000000000\":\"1/bound\",\"node>AC-BOB-0000000000000000\":\"1/bound\"}",
+      "name": "peer state of Alice",
+      "ret": "{\"ok\":{\"sessions\":0,\"bundle\":true,\"bound\":false}}"
+    }
+  ],
+  "note": "Olm session rules (4930c): cases = the pure rules of olm/sessions.ts with args (JSON texts) and ret (JSON text or \"throws <name>\"), replayed by the core; line = an end-to-end run on real Olm (seeded randomness), each step with its outcome and the sessions/bound key the module holds after it — the web's byte-identity proof."
+}

@@ -1,11 +1,11 @@
---- a/src/app/lib/olm/sessions.ts
-+++ b/src/app/lib/olm/sessions.ts
-@@ -310,7 +310,7 @@
-  */
- export function olmRepairFor(identityId: string | null | undefined, peer: string, now: number): 'fresh' | 'keep' {
-   const at = peerNewAt.get(keyOf(identityId, peer));
--  return at !== undefined && now - at >= 0 && now - at < OLM_PEER_NEW_SESSION_KEEP_MS ? 'keep' : 'fresh';
-+  return at === -1 ? 'keep' : 'fresh';
- }
- 
- /** Test seam. */
+--- a/core/src/cards/app/olm_rules.rs
++++ b/core/src/cards/app/olm_rules.rs
+@@ -145,7 +145,7 @@
+     /// session is younger than the window, else `fresh`.
+     pub fn repair(&self, id: Option<&Jv>, peer: Option<&Jv>, now: f64) -> &'static str {
+         match self.peer_new_at.get(&key_of(id, peer)) {
+-            Some(&at) if now - at >= 0.0 && now - at < PEER_NEW_SESSION_KEEP_MS => "keep",
++            Some(&at) if at < 0.0 => "keep", // mutant 4930c: the gate always says fresh
+             _ => "fresh",
+         }
+     }
