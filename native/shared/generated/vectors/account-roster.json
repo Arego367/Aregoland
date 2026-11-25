@@ -828,7 +828,11 @@
             "aregoland_own_device_profile": null
           },
           "error": null,
-          "events": [],
+          "events": [
+            {
+              "type": "aregoland-local-store-changed"
+            }
+          ],
           "op": "announce",
           "ret": null
         },

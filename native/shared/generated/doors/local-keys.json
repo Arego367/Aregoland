@@ -362,6 +362,14 @@
       "declaredIn": "src/app/lib/allow-links-sync.ts"
     },
     {
+      "name": "aregoland_announced_own_",
+      "family": true,
+      "reach": {
+        "stays": "marker"
+      },
+      "declaredIn": "src/app/lib/sync-engine.ts"
+    },
+    {
       "name": "aregoland_app_lock",
       "family": false,
       "reach": {
