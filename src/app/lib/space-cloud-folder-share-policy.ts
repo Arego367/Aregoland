@@ -38,7 +38,7 @@ import { signedWithRetiredKey } from "@/app/lib/founder-record-currency";
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { localKeyFamily } from "@/app/lib/local-store";
 import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
-import { actCard, cardsReady, whenCards, CoreCard } from '@/app/lib/core/app-core';
+import { actCard, cardsReady, whenCards, queryCard, CoreCard } from '@/app/lib/core/app-core';
 import { askHouseProofs, houseProofText } from "@/app/lib/space-cloud-index-write-signature";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 
@@ -107,8 +107,6 @@ export function clearFolderSharePolicy(spaceId: string, folderId: string): void 
 
 // ── 2957: founder-signed folder policy ───────────────────────────────────────
 
-/** Most signed policies kept per house (restrictions are kept first). */
-export const MAX_SIGNED_FOLDER_POLICIES = 500;
 // 3835cp: the limits (64 roles, 1000 members, ids of up to 200 characters),
 // the canonical lists, the 5-minute clock-skew limit and every check are the
 // core's.
@@ -351,7 +349,9 @@ export async function resignRetiredFolderSharePolicies(spaceId: string): Promise
   const newest = combineFolderSharePolicies(space.folderSharePolicies, [], spaceId);
   const fresh: SignedFolderSharePolicy[] = [];
   for (const p of newest) {
-    if (p.founder_id === space.founderId && !(await signedWithRetiredKey(p))) continue;
+    // 5201f: signed anew when the founder changed or its key was retired (the core's).
+    const retired = await signedWithRetiredKey(p);
+    if (!queryCard<boolean>(CoreCard.Cloud, { houseKeys: { q: 'resignPolicy', policyFounder: p.founder_id ?? '', founderId: space.founderId, retired } })) continue;
     const signed = await createSignedFolderSharePolicy({
       spaceId, folderId: p.folder_id, founderId: space.founderId, mode: p.mode,
       roles: p.roles, memberDeviceIds: p.member_device_ids, previousIssuedAt: p.issued_at, allowTouch: false,

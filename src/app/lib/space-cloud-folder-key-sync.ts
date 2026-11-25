@@ -42,7 +42,6 @@ import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import {
   wrapFolderKeyForRecipient,
   unwrapFolderKey,
-  SPACE_NAME_FOLDER_ID,
   type FolderKey,
 } from '@/app/lib/space-cloud-folder-key';
 import {
@@ -63,7 +62,6 @@ import {
   publishFolderSharePoliciesForSpace,
 } from '@/app/lib/space-cloud-folder-share-policy';
 import { cardsReady, whenCards, queryCard, CoreCard } from '@/app/lib/core/app-core';
-import { isFounderSender } from "@/app/lib/founder-acting";
 
 /** UI-Reaktivität: feuert, wenn ein empfangener Ordner-Schlüssel gecacht wurde —
  *  die offene Wolke-Ansicht liest dann neu (verschlüsselte Namen erscheinen). */
@@ -134,8 +132,7 @@ export interface CloudFolderKeyEnvelope {
 // arrival (clock skew; without it a `set_at` in the year 9999 made a pushed key
 // the newest generation for good) — the core's, 3835cr.
 
-/** A catch-up request of the same member is answered at most this often. */
-const REQUEST_ANSWER_INTERVAL_MS = 30 * 1000;
+/** Answered catch-up requests (5201f: how often is the core's). */
 const lastAnswered = new Map<string, number>();
 
 // 3835cr: these rules are the core's (`core/src/cards/cloud/house_keys.rs`,
@@ -198,13 +195,14 @@ function keyMessageVerdict(a: {
  */
 export function isFolderKeyAuthority(spaceId: string, deviceId: string): boolean {
   if (!spaceId || !deviceId) return false;
+  // 5201f: the core's (3510ab: any founder device; the member entry holding the founder's id; an admin).
   const space = loadSpaces().find((s) => s.id === spaceId);
-  if (!space) return false;
-  if (isFounderSender(space, deviceId)) return true; // 3510ab: any founder device
-  const member = (space.members ?? []).find((m) => memberHasDevice(m, deviceId));
-  if (!member) return false;
-  if (space.founderId && memberHasDevice(member, space.founderId)) return true;
-  return memberRoleList(member).includes('admin');
+  return askKeys<boolean>({ q: 'keyAuthority', space: space ? JSON.stringify(space) : null, deviceId });
+}
+
+/** 5201f: the house's name key goes to every member, past the forward gate (the core's). */
+function isNameKey(folderId: string): boolean {
+  return askKeys<boolean>({ q: 'nameKey', folderId });
 }
 
 /**
@@ -354,7 +352,7 @@ export async function redistributeFolderKeysToMember(args: {
     // Without a marker here, a key ANOTHER founder/admin device set is not
     // forwarded either (it may be restricted there); its setter answers the
     // newcomer's catch-up request with its own marker.
-    if (folderId !== SPACE_NAME_FOLDER_ID && skipForNewMember({
+    if (!isNameKey(folderId) && skipForNewMember({
       restricted: folderRestrictedForForwarding(spaceId, folderId),
       hasMarker: !!loadFolderSharePolicy(spaceId, folderId),
       setBy: gen.setBy,
@@ -375,8 +373,10 @@ export async function redistributeFolderKeysToMember(args: {
       setBy: gen.setBy,
       setAt: gen.setAt,
     });
-    if (dist.skippedNoKey.includes(newMemberDeviceId)) result.skippedNoKey = true;
-    else if (dist.failed.includes(newMemberDeviceId)) result.sendFailed = true;
+    // 5201f: no key before a failed send before delivered (the core's).
+    const outcome = askKeys<string>({ q: 'outcome', noKey: dist.skippedNoKey.includes(newMemberDeviceId), failed: dist.failed.includes(newMemberDeviceId) });
+    if (outcome === 'noKey') result.skippedNoKey = true;
+    else if (outcome === 'failed') result.sendFailed = true;
     else result.folderIds.push(folderId);
   }
   return result;
@@ -452,7 +452,7 @@ export async function requestSpaceCloudFolderKeys(spaceId: string): Promise<void
   if (!space) return;
   const targets = requestTargets(
     space.founderId,
-    (space.members ?? []).filter((m) => m.deviceId && memberRoleList(m).includes('admin')).map((m) => m.deviceId),
+    askKeys<string[]>({ q: 'adminDevices', space: JSON.stringify(space) }),
     me,
   );
   const message: CloudFolderKeyRequestMessage = {
@@ -494,9 +494,10 @@ async function respondToFolderKeyRequest(
   requesterId: string,
   myDeviceId: string,
 ): Promise<void> {
-  if (!requesterId || requesterId === myDeviceId || requesterId === 'aregoland') return;
   // 3835cp: the house's folder policies are the core's — wait for its cards module.
   if (!cardsReady()) await whenCards();
+  // 5201f: never nobody, this device or the server (the core's).
+  if (!askKeys<boolean>({ q: 'answerable', requester: requesterId ?? '', me: myDeviceId ?? '' })) return;
   const space = loadSpaces().find((s) => s.id === spaceId);
   if (!space) return;
   const requester = (space.members ?? []).find(m => memberHasDevice(m, requesterId));
@@ -504,10 +505,12 @@ async function respondToFolderKeyRequest(
   const requesterRoles = memberRoleList(requester);
   // Every answer costs one ECIES wrap and one send per generation — a member
   // asking in a loop gets one answer per interval.
+  // 5201f: once in 30 s per member, the memory wiped past 500 (the core's).
   const throttleKey = `${spaceId}|${requesterId}`;
   const now = Date.now();
-  if (now - (lastAnswered.get(throttleKey) ?? 0) < REQUEST_ANSWER_INTERVAL_MS) return;
-  if (lastAnswered.size > 500) lastAnswered.clear();
+  const gate = askKeys<{ answer: boolean; clear: boolean }>({ q: 'throttle', last: lastAnswered.get(throttleKey), now, size: lastAnswered.size });
+  if (!gate.answer) return;
+  if (gate.clear) lastAnswered.clear();
   lastAnswered.set(throttleKey, now);
 
   // 2957: see `redistributeFolderKeysToMember`.
@@ -532,7 +535,7 @@ async function respondToFolderKeyRequest(
     // Freigabe für alle Mitglieder — wie bei der Beitritts-Nachverteilung (418n).
     // 2957: the local marker AND the founder-signed house policy must both
     // admit the requester — a lost marker no longer opens the folder.
-    if (gen.folderId !== SPACE_NAME_FOLDER_ID
+    if (!isNameKey(gen.folderId)
       && !folderKeyForwardAllowed(spaceId, gen.folderId, requesterId, requesterRoles)) {
       continue;
     }

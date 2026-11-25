@@ -1,0 +1,11 @@
+--- a/core/src/cards/cloud/house_rights.rs
++++ b/core/src/cards/cloud/house_rights.rs
+@@ -61,7 +61,7 @@
+ pub fn upload_pick(chain: &[Jv]) -> Result<Option<Jv>, &'static str> {
+     let flag = |f: &Jv, k: &str| f.get(k).is_some_and(Jv::truthy);
+     if let Some(r) = chain.iter().find(|f| flag(f, "restricted")) {
+-        return if flag(r, "hasKey") { Ok(r.get("id").cloned()) } else { Err("space_cloud_folder_key_missing") };
++        if flag(r, "hasKey") { return Ok(r.get("id").cloned()); } // mutant 5201f: a restricted folder without its key falls back
+     }
+     Ok(chain.iter().find(|f| flag(f, "hasKey")).and_then(|f| f.get("id").cloned()))
+ }

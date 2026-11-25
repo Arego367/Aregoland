@@ -81,7 +81,6 @@ const MAGIC_V2 = new Uint8Array([0x53, 0x43, 0x76, 0x32]); // "SCv2"
 /** 2957 D2: folder-key blob with AAD binding; layout as SFv1. */
 const FOLDER_MAGIC_V2 = new Uint8Array([0x53, 0x46, 0x76, 0x32]); // "SFv2"
 const IV_BYTES = 12;
-const GCM_TAG_BYTES = 16;
 
 /**
  * 2957 D2: Where a house cloud ciphertext belongs. Bound into the AES-GCM
@@ -168,12 +167,6 @@ async function decryptFolderKeyBody(
   return decryptFileWithFolderKey(folderKey, new Blob([buf as BlobPart]));
 }
 
-const KEY_LABEL = 'aregoland/space-cloud/file-key/v1';
-
-function exporterContext(spaceId: string, epoch: number): Uint8Array {
-  return new TextEncoder().encode(`space=${spaceId}|epoch=${epoch}`);
-}
-
 async function deriveAesKey(
   exporterSecret: Uint8Array,
   spaceId: string,
@@ -182,8 +175,10 @@ async function deriveAesKey(
 ): Promise<CryptoKey> {
   // 3901a: MLS-Exporter on the core (the same bytes ts-mls gave — vector
   // `mls-legacy.json` cloud). Only the app's one suite is known.
-  if (ciphersuiteName !== DEFAULT_MLS_CIPHERSUITE_NAME) throw new Error('space_cloud_crypto_unknown_ciphersuite');
-  const raw = (await mlsCore()).mls_exporter(exporterSecret, KEY_LABEL, exporterContext(spaceId, epoch), 32);
+  // 5201f: the label, the context (`space=<house>|epoch=<n>`) and the one known suite are the core's.
+  const info = ask<{ label?: string; context?: string; error?: string }>({ q: 'exporterInfo', spaceId, epoch, suite: ciphersuiteName });
+  if (info.error) throw new Error(info.error);
+  const raw = (await mlsCore()).mls_exporter(exporterSecret, info.label as string, new TextEncoder().encode(info.context as string), 32);
   return crypto.subtle.importKey('raw', raw as BufferSource, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
 
@@ -356,7 +351,7 @@ export async function decryptSpaceCloudName(spaceId: string, stored: string, bin
     const nameKey = await loadFolderKey(spaceId, SPACE_NAME_FOLDER_ID, parsed.keyId);
     if (!nameKey) throw new Error('space_cloud_crypto_no_name_key');
     const raw = b64Decode(parsed.payload);
-    if (raw.length < IV_BYTES + GCM_TAG_BYTES) throw new Error('space_cloud_crypto_name_too_small');
+    if (!sealedNameOk(raw.length)) throw new Error('space_cloud_crypto_name_too_small');
     const key = await importFolderAesKey(nameKey);
     return new TextDecoder().decode(await openSealed(key, raw, bindingAad(spaceId, bind)));
   }
@@ -368,7 +363,7 @@ export async function decryptSpaceCloudName(spaceId: string, stored: string, bin
   }
   if (parsed.form === 'plain') return stored; // Klartext-Fallback / Alt-Daten
   const raw = b64Decode(parsed.payload);
-  if (raw.length < IV_BYTES + GCM_TAG_BYTES) throw new Error('space_cloud_crypto_name_too_small');
+  if (!sealedNameOk(raw.length)) throw new Error('space_cloud_crypto_name_too_small');
   const cached = await loadEpochSecret(spaceId, parsed.epoch);
   if (!cached) throw new Error('space_cloud_crypto_no_exporter_for_epoch');
   const key = await deriveAesKey(
@@ -376,6 +371,11 @@ export async function decryptSpaceCloudName(spaceId: string, stored: string, bin
   );
   const ptBuf = await openSealed(key, raw, parsed.form === 'sn2' ? bindingAad(spaceId, bind) : null);
   return new TextDecoder().decode(ptBuf);
+}
+
+/** 5201f: a sealed name holds at least the IV and the GCM tag (the core's). */
+function sealedNameOk(length: number): boolean {
+  return ask<boolean>({ q: 'sealedNameOk', length });
 }
 
 /** 3835dp: what a stored name is — its form and the parts its reader needs. */
@@ -486,26 +486,30 @@ export async function resolveUploadEncryption(args: {
   // (Merker oder unterschriebene Haus-Regel), gewinnt der nächste davon.
   const chain = spaceFolderChain(spaceId, folderId);
   // 3835cp: the house's folder policies are the core's — the wait at the top covers them.
-  const restricted = chain.find((f) => folderRestrictedForForwarding(spaceId, f));
-  let existing = restricted ? await loadLatestFolderKey(spaceId, restricted) : null;
-  if (restricted && !existing) throw new Error('space_cloud_folder_key_missing');
-  for (const f of chain) {
-    if (existing) break;
-    existing = await loadLatestFolderKey(spaceId, f);
-  }
+  // 5201f: which cached key seals it (a restricted folder up the chain wins and
+  // must have its key, else the nearest that has one) is the core's.
+  const cached = new Map<string, Awaited<ReturnType<typeof loadLatestFolderKey>>>();
+  for (const f of chain) cached.set(f, await loadLatestFolderKey(spaceId, f));
+  const pick = ask<{ folder: string | null; error: string | null }>({
+    q: 'uploadPick', chain: J(chain.map((f) => ({ id: f, restricted: folderRestrictedForForwarding(spaceId, f), hasKey: !!cached.get(f) }))),
+  });
+  if (pick.error) throw new Error(pick.error);
+  const existing = pick.folder === null ? null : cached.get(JSON.parse(pick.folder) as string) ?? null;
   if (existing) {
     const body = await encryptFileWithFolderKeyBound(existing, spaceId, plaintext, bind);
     return { body, mlsEpoch: null, folderKeyId: existing.keyId };
   }
 
-  // 2) MLS-Gruppe vorhanden → SCv2.
-  if (await hasSpaceCloudKey(spaceId)) {
+  // 2) MLS-Gruppe vorhanden → SCv2; 3) sonst ein frischer Ordner-Schlüssel —
+  // nur mit Signier-Schlüssel (5201f: the core's).
+  const fallback = ask<'mls' | 'mint' | 'signing_key_required'>({ q: 'uploadFallback', mls: await hasSpaceCloudKey(spaceId), canDistribute: args.canDistribute });
+  if (fallback === 'mls') {
     const { blob, epoch } = await encryptSpaceFileForUpload(spaceId, plaintext, bind);
     return { body: blob, mlsEpoch: epoch, folderKeyId: null };
   }
 
   // 3) Kleiner Raum ohne MLS → frischen Ordner-Schlüssel minten und verteilen.
-  if (!args.canDistribute) throw new Error('signing_key_required');
+  if (fallback !== 'mint') throw new Error(fallback);
   const folderKey = generateFolderKey();
   await distributeFolderKey({
     spaceId,
@@ -554,7 +558,8 @@ export async function decryptSpaceFileBlob(args: {
 }): Promise<Blob> {
   await ready();
   const plain = await openSpaceFileBody(args);
-  if (args.contentHash != null && (await spaceContentHash(plain)) !== args.contentHash) {
+  // 5201f: whether the opened body is this file's (its signed hash) is the core's.
+  if (args.contentHash != null && !ask<boolean>({ q: 'contentMatches', expected: J(args.contentHash), actual: await spaceContentHash(plain) })) {
     throw new Error('space_cloud_crypto_content_not_this_file');
   }
   return new Blob([plain], { type: args.mimeType || 'application/octet-stream' });

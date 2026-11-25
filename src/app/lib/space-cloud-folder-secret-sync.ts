@@ -583,8 +583,8 @@ export async function revokeStaleBridges(spaceId: string, myDeviceId: string): P
   if (!policy || stale.length === 0) return [];
   saveDelegationPolicy(spaceId, { ...policy, issuedDeviceIds: policy.issuedDeviceIds.filter((d) => !stale.includes(d)) });
   const slots = safeRead().filter((r) => r.spaceId === spaceId);
-  for (const device of stale) {
-    if (device === myDeviceId || device === 'aregoland') continue;
+  // 5201f: to whom the removal goes (never this device or the server) is the core's.
+  for (const device of ask<string[]>({ q: 'staleTargets', stale, me: myDeviceId })) {
     for (const slot of slots) {
       try { await pushRemovalToBridge(spaceId, slot.folderId, slot.position, device, myDeviceId); } catch { /* offline — gone from the list anyway */ }
     }
@@ -609,8 +609,9 @@ export async function requestSpaceFolderProviderSecrets(spaceId: string): Promis
   if (!me) return;
   const space = loadSpaces().find((s) => s.id === spaceId);
   const founderId = space?.founderId;
-  // Der Gründer hält das Geheimnis selbst — er fragt nicht nach.
-  if (!founderId || founderId === me) return;
+  // Der Gründer hält das Geheimnis selbst — er fragt nicht nach (5201f: the core's).
+  if (!cardsReady()) await whenCards();
+  if (!founderId || !ask<boolean>({ q: 'secretRequest', founderId, me })) return;
   // Nur eine echte Brücke fragt (gültiger CAP_MANAGE-Grant) — sonst Verkehr umsonst.
   const grant = await loadUsableDelegation(spaceId, me, CAP_MANAGE);
   if (!grant) return;

@@ -1,11 +1,11 @@
 --- a/src/app/lib/space-cloud-crypto.ts
 +++ b/src/app/lib/space-cloud-crypto.ts
-@@ -541,7 +541,7 @@
-   raw: Blob;
- }): Promise<Blob> {
+@@ -559,7 +559,7 @@
+   await ready();
    const plain = await openSpaceFileBody(args);
--  if (args.contentHash != null && (await spaceContentHash(plain)) !== args.contentHash) {
-+  if (false && args.contentHash != null && (await spaceContentHash(plain)) !== args.contentHash) {
+   // 5201f: whether the opened body is this file's (its signed hash) is the core's.
+-  if (args.contentHash != null && !ask<boolean>({ q: 'contentMatches', expected: J(args.contentHash), actual: await spaceContentHash(plain) })) {
++  if (false && args.contentHash != null && !ask<boolean>({ q: 'contentMatches', expected: J(args.contentHash), actual: await spaceContentHash(plain) })) {
      throw new Error('space_cloud_crypto_content_not_this_file');
    }
    return new Blob([plain], { type: args.mimeType || 'application/octet-stream' });

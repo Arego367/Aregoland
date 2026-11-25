@@ -1,0 +1,365 @@
+{
+  "about": "what the house cloud's key and rights files decide around their parts (5201f, card 10)",
+  "admin": "dev-r-admin",
+  "founder": "dev-r-founder",
+  "founderSecond": "dev-r-founder-2",
+  "houses": [
+    {
+      "founderId": "dev-r-founder",
+      "id": "sp-rights-1",
+      "members": [
+        {
+          "deviceId": "dev-r-founder",
+          "memberDevices": {
+            "devices": [
+              {
+                "deviceId": "dev-r-founder-2"
+              }
+            ]
+          },
+          "role": "founder"
+        },
+        {
+          "deviceId": "dev-r-admin",
+          "roles": [
+            "admin"
+          ]
+        },
+        {
+          "deviceId": "dev-r-member",
+          "role": "member"
+        },
+        {
+          "deviceId": "dev-r-trainer",
+          "roles": [
+            "trainer"
+          ]
+        }
+      ],
+      "name": "Haus"
+    },
+    {
+      "founderId": "aregoland",
+      "id": "sp-rights-2",
+      "members": [
+        {
+          "deviceId": "dev-r-founder",
+          "role": "member"
+        }
+      ],
+      "name": "Server"
+    }
+  ],
+  "member": "dev-r-member",
+  "note": "`ret` is JSON.stringify of the answer (a throw as {throws}); `sends` the sealed messages [to, kind, op, folder]. Keys are drawn by the stand-in: compare which key, not its bytes.",
+  "now": 1792584000000,
+  "sources": [
+    "src/app/lib/space-cloud-crypto.ts",
+    "src/app/lib/space-cloud-folder-key-sync.ts",
+    "src/app/lib/space-cloud-delegation-sync.ts",
+    "src/app/lib/space-cloud-folder-secret-sync.ts",
+    "src/app/lib/space-cloud-folder-share-policy.ts"
+  ],
+  "space": "sp-rights-1",
+  "steps": [
+    {
+      "name": "a restricted folder seals with its key",
+      "now": 1792584000000,
+      "ret": "{\"folderKeyId\":\"fk-OYWOSPE_QTtABwF9\",\"mlsEpoch\":null,\"size\":37,\"sealedWith\":\"lock\"}",
+      "sends": []
+    },
+    {
+      "name": "its subfolder seals with the restricted key",
+      "now": 1792584000000,
+      "ret": "{\"folderKeyId\":\"fk-OYWOSPE_QTtABwF9\",\"mlsEpoch\":null,\"size\":37,\"sealedWith\":\"lock\"}",
+      "sends": []
+    },
+    {
+      "name": "a restricted folder without its key refuses",
+      "now": 1792584000000,
+      "ret": "{\"throws\":\"space_cloud_folder_key_missing\"}",
+      "sends": []
+    },
+    {
+      "name": "an open subfolder takes its folder's key",
+      "now": 1792584000000,
+      "ret": "{\"folderKeyId\":\"fk-Iw1EnbCFtkdFh5jr\",\"mlsEpoch\":null,\"size\":37,\"sealedWith\":\"open\"}",
+      "sends": []
+    },
+    {
+      "name": "no key and no signing key refuses",
+      "now": 1792584000000,
+      "ret": "{\"throws\":\"signing_key_required\"}",
+      "sends": []
+    },
+    {
+      "name": "no key: a fresh one, shared with the members",
+      "now": 1792584000000,
+      "ret": "{\"folderKeyId\":\"fk-YXjJY15sCDSAHXdP\",\"mlsEpoch\":null,\"size\":37,\"sealedWith\":\"fresh\"}",
+      "sends": [
+        [
+          "dev-r-admin",
+          "cloud-folder-key",
+          null,
+          "fo-bare"
+        ],
+        [
+          "dev-r-member",
+          "cloud-folder-key",
+          null,
+          "fo-bare"
+        ]
+      ]
+    },
+    {
+      "name": "then the fresh key is the cached one",
+      "now": 1792584000000,
+      "ret": "{\"folderKeyId\":\"fk-YXjJY15sCDSAHXdP\",\"mlsEpoch\":null,\"size\":37,\"sealedWith\":\"fresh\"}",
+      "sends": []
+    },
+    {
+      "name": "a sealed name too small",
+      "now": 1792584000000,
+      "ret": "{\"throws\":\"space_cloud_crypto_name_too_small\"}",
+      "sends": []
+    },
+    {
+      "name": "a legacy body without a hash opens",
+      "now": 1792584000000,
+      "ret": "{\"size\":3}",
+      "sends": []
+    },
+    {
+      "name": "a legacy body with its hash opens",
+      "now": 1792584000000,
+      "ret": "{\"size\":3}",
+      "sends": []
+    },
+    {
+      "name": "a legacy body with another hash is refused",
+      "now": 1792584000000,
+      "ret": "{\"throws\":\"space_cloud_crypto_content_not_this_file\"}",
+      "sends": []
+    },
+    {
+      "name": "folder key authority",
+      "now": 1792584000000,
+      "ret": "[[\"dev-r-founder\",true],[\"dev-r-founder-2\",true],[\"dev-r-admin\",true],[\"dev-r-member\",false],[\"dev-r-trainer\",false],[\"dev-r-stranger\",false],[\"\",false],[\"unknown house\",false]]",
+      "sends": []
+    },
+    {
+      "name": "a member asks for its keys",
+      "now": 1792584000000,
+      "ret": null,
+      "sends": [
+        [
+          "dev-r-founder-2",
+          "cloud-folder-key",
+          "request",
+          null
+        ],
+        [
+          "dev-r-founder",
+          "cloud-folder-key",
+          "request",
+          null
+        ],
+        [
+          "dev-r-admin",
+          "cloud-folder-key",
+          "request",
+          null
+        ]
+      ]
+    },
+    {
+      "name": "the admin asks the founder",
+      "now": 1792584000000,
+      "ret": "true",
+      "sends": [
+        [
+          "dev-r-admin",
+          "cloud-folder-key",
+          null,
+          "fo-lock"
+        ],
+        [
+          "dev-r-admin",
+          "cloud-folder-key",
+          null,
+          "fo-bare"
+        ],
+        [
+          "dev-r-admin",
+          "cloud-folder-key",
+          null,
+          "__space-names__"
+        ]
+      ]
+    },
+    {
+      "name": "the admin asks again at once: not answered",
+      "now": 1792584000000,
+      "ret": "true",
+      "sends": []
+    },
+    {
+      "name": "29.999 seconds later: not answered",
+      "now": 1792584029999,
+      "ret": "true",
+      "sends": []
+    },
+    {
+      "name": "30 seconds later: answered",
+      "now": 1792584030000,
+      "ret": "true",
+      "sends": [
+        [
+          "dev-r-admin",
+          "cloud-folder-key",
+          null,
+          "fo-lock"
+        ],
+        [
+          "dev-r-admin",
+          "cloud-folder-key",
+          null,
+          "fo-bare"
+        ],
+        [
+          "dev-r-admin",
+          "cloud-folder-key",
+          null,
+          "__space-names__"
+        ]
+      ]
+    },
+    {
+      "name": "a member asks: only what it may get",
+      "now": 1792584030000,
+      "ret": "true",
+      "sends": [
+        [
+          "dev-r-member",
+          "cloud-folder-key",
+          null,
+          "fo-bare"
+        ],
+        [
+          "dev-r-member",
+          "cloud-folder-key",
+          null,
+          "__space-names__"
+        ]
+      ]
+    },
+    {
+      "name": "a stranger asks",
+      "now": 1792584030000,
+      "ret": "false",
+      "sends": []
+    },
+    {
+      "name": "the server asks",
+      "now": 1792584030000,
+      "ret": "false",
+      "sends": []
+    },
+    {
+      "name": "this device asks itself",
+      "now": 1792584030000,
+      "ret": "false",
+      "sends": []
+    },
+    {
+      "name": "a redistribution to the admin",
+      "now": 1792584090000,
+      "ret": "{\"folderIds\":[\"fo-bare\",\"__space-names__\"],\"skippedRestricted\":[\"fo-lock\",\"fo-open\"],\"skippedNoKey\":false,\"sendFailed\":false}",
+      "sends": [
+        [
+          "dev-r-admin",
+          "cloud-folder-key",
+          null,
+          "fo-bare"
+        ],
+        [
+          "dev-r-admin",
+          "cloud-folder-key",
+          null,
+          "__space-names__"
+        ]
+      ]
+    },
+    {
+      "name": "a redistribution to a device whose key is not known",
+      "now": 1792584090000,
+      "ret": "{\"folderIds\":[],\"skippedRestricted\":[\"fo-lock\",\"fo-open\"],\"skippedNoKey\":true,\"sendFailed\":false}",
+      "sends": []
+    },
+    {
+      "name": "a redistribution to the distributor itself",
+      "now": 1792584090000,
+      "ret": "{\"folderIds\":[],\"skippedRestricted\":[],\"skippedNoKey\":false,\"sendFailed\":false}",
+      "sends": []
+    },
+    {
+      "name": "a member asks the founder for its grant",
+      "now": 1792584090000,
+      "ret": null,
+      "sends": [
+        [
+          "dev-r-founder-2",
+          "cloud-delegation",
+          "request",
+          null
+        ],
+        [
+          "dev-r-founder",
+          "cloud-delegation",
+          "request",
+          null
+        ]
+      ]
+    },
+    {
+      "name": "in a house of the server: no ask",
+      "now": 1792584090000,
+      "ret": null,
+      "sends": []
+    },
+    {
+      "name": "the founder's second device: no ask",
+      "now": 1792584090000,
+      "ret": null,
+      "sends": []
+    },
+    {
+      "name": "the founder: no ask for secrets",
+      "now": 1792584090000,
+      "ret": null,
+      "sends": []
+    },
+    {
+      "name": "a member without a grant: no ask for secrets",
+      "now": 1792584090000,
+      "ret": null,
+      "sends": []
+    },
+    {
+      "name": "stale bridges are told",
+      "now": 1792584090000,
+      "policyAfter": "{\"roles\":[\"trainer\"],\"issuedDeviceIds\":[\"dev-r-trainer\"],\"lastIssuedAt\":\"2026-10-21T11:00:00.000Z\",\"expiresAt\":1792670400000}",
+      "ret": "[\"dev-r-founder\",\"aregoland\",\"dev-r-admin\"]",
+      "sends": [
+        [
+          "dev-r-admin",
+          "space-folder-secret",
+          "remove",
+          "fo-open"
+        ]
+      ]
+    }
+  ],
+  "stranger": "dev-r-stranger",
+  "trainer": "dev-r-trainer"
+}

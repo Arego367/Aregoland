@@ -401,7 +401,11 @@ pub(super) fn query(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreErr
             }
         }
         "policy" => load_policy(cx, &text(m, "spaceId")?).map(|p| Value::String(p.text())).unwrap_or(Value::Null),
-        other => return Err(bad(format!("cloud houseKeys question: unknown variant `{other}`"))),
+        // 5201f: the key and rights rules around the parts.
+        other => match super::house_rights::query(cx, other, m)? {
+            Some(v) => v,
+            None => return Err(bad(format!("cloud houseKeys question: unknown variant `{other}`"))),
+        },
     })
 }
 

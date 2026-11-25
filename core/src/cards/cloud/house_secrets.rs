@@ -325,7 +325,7 @@ pub(super) fn member_has(m: &Jv, device: &str) -> bool {
 }
 
 /// `memberRoleList` (card 6): `roles` when given, else `[role]`.
-fn member_roles(m: &Jv) -> Vec<String> {
+pub(super) fn member_roles(m: &Jv) -> Vec<String> {
     match m.get("roles") {
         Some(Jv::Arr(a)) if !a.is_empty() => a.iter().map(|r| text(Some(r))).collect(),
         _ => match m.get("role") {
@@ -627,7 +627,11 @@ pub(super) fn query(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreErr
             let (space, folder, position) = (s(m, "spaceId")?, jv(m, "folderId")?.unwrap_or(Jv::Null), jv(m, "position")?.unwrap_or(Jv::Null));
             record_from_wire(raw.as_ref(), &space, &folder, &position, now).map(|r| Value::String(r.text())).unwrap_or(Value::Null)
         }
-        other => return Err(bad(format!("cloud houseSecrets question: unknown variant `{other}`"))),
+        // 5201f: the key and rights rules around the parts.
+        other => match super::house_rights::query(cx, other, m)? {
+            Some(v) => v,
+            None => return Err(bad(format!("cloud houseSecrets question: unknown variant `{other}`"))),
+        },
     })
 }
 

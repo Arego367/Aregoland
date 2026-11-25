@@ -158,9 +158,7 @@ export interface CloudDelegationEnvelope {
   senderDeviceId: string;
 }
 
-/** A request of the same device is answered at most this often — each answer
- *  signs and wraps a fresh grant. */
-const REQUEST_ANSWER_INTERVAL_MS = 30 * 1000;
+/** Answered requests — each answer signs and wraps a fresh grant (5201f: how often is the core's). */
 const lastAnswered = new Map<string, number>();
 
 // 3835cr: these rules are the core's (`core/src/cards/cloud/house_keys.rs`,
@@ -338,7 +336,9 @@ export async function requestSpaceCloudDelegation(spaceId: string): Promise<void
   const space = loadSpaces().find((s) => s.id === spaceId);
   const founderId = space?.founderId;
   // Der Gründer braucht keinen Nachweis — er darf immer (3510ab: auf jedem seiner Geräte).
-  if (!founderId || founderId === 'aregoland' || isFounderSender(space, me)) return;
+  // 5201f: whom the catch-up asks is the core's.
+  if (!cardsReady()) await whenCards();
+  if (askKeys<string | null>({ q: 'delegationTarget', space: space ? JSON.stringify(space) : null, me }) === null || !founderId) return;
   const message: CloudDelegationRequestMessage = {
     kind: 'cloud-delegation',
     op: 'request',
@@ -369,7 +369,8 @@ async function respondToDelegationRequest(
   myDeviceId: string,
 ): Promise<void> {
   if (!cardsReady()) await whenCards();
-  if (!requesterId || requesterId === myDeviceId || requesterId === 'aregoland') return;
+  // 5201f: never nobody, this device or the server (the core's).
+  if (!askKeys<boolean>({ q: 'answerable', requester: requesterId ?? '', me: myDeviceId ?? '' })) return;
   const space = loadSpaces().find((s) => s.id === spaceId);
   // 3510ab: the founder device that acts right now answers — one of them, not each.
   if (!space || !space.founderId || !actsForFounder(space, hausIdentity(spaceId))) return;
@@ -379,10 +380,12 @@ async function respondToDelegationRequest(
   if (!policy) return;
   const requesterRoles = memberRoleList(requester);
   if (!policyAllows(policy, requesterRoles)) return;
+  // 5201f: once in 30 s per member, the memory wiped past 500 (the core's).
   const throttleKey = `${spaceId}|${requesterId}`;
   const now = Date.now();
-  if (now - (lastAnswered.get(throttleKey) ?? 0) < REQUEST_ANSWER_INTERVAL_MS) return;
-  if (lastAnswered.size > 500) lastAnswered.clear();
+  const gate = askKeys<{ answer: boolean; clear: boolean }>({ q: 'throttle', last: lastAnswered.get(throttleKey), now, size: lastAnswered.size });
+  if (!gate.answer) return;
+  if (gate.clear) lastAnswered.clear();
   lastAnswered.set(throttleKey, now);
 
   const identity = hausIdentity(spaceId);
