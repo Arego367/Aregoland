@@ -178,7 +178,10 @@ async function keepOwnCard(nest: MailAnswer["nest"], knownNestIds: string[], bas
   if (line && sameDeviceId(getOwnNestCard()?.nestId ?? "", id)) {
     try {
       const { nestLineContacts } = await import("@/app/lib/device-roster-share");
-      const n = await keepContactLines(base, material, id, line, nestLineContacts());
+      // 5217: and the doors of 4896 only for devices still in a house with me.
+      const { loadSpaces, spaceMemberDeviceIds } = await import("@/app/lib/spaces-domain");
+      const houseDevices = loadSpaces().flatMap((sp) => spaceMemberDeviceIds(sp.members));
+      const n = await keepContactLines(base, material, id, line, nestLineContacts(), Date.now(), houseDevices);
       if (n > 0) logDiag("sync", "nest contact lines signed", `n=${n}`);
     } catch (err) {
       logDiag("sync", "nest contact lines failed", String((err as Error)?.message ?? err).slice(0, 80));

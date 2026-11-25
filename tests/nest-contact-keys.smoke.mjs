@@ -18,6 +18,9 @@
 //   [core] 5146f: a removed and a blocked contact lose their key at my Nest at the
 //          next round (sealed), the others keep theirs; unblocked, a FRESH key;
 //          a card signed anew for the same Nest keeps the parts
+//   [core] 5217: a door key (4896) for a house member's device stays at my Nest
+//          while that device is in a house with me, and goes (sealed) at the
+//          next round once it left, was removed, or I left
 //
 // Runs as:  npx tsx tests/nest-contact-keys.smoke.mjs
 
@@ -202,6 +205,36 @@ ok((await app.checkNestKnock(v1, me.deviceId)).ok, '[core] a v1 knock (a Nest fr
   const calls = dropCalls.length;
   await takeNestMail(ep, material, [nestId]);
   ok(dropCalls.length === calls, '[core] …and nothing is dropped again');
+}
+
+// ── 5217: door keys go with the house ──────────────────────────────────────
+{
+  const spaces = await import('../src/app/lib/spaces-domain.ts');
+  const eva = 'AC-E5A0-0000-0000-0001';
+  const evaPc = 'AC-E5A0-0000-0000-0002';
+  const doorRef = async (t) => card.lineRefOf(shared, t, 'door');
+  const refs = [await doorRef(eva), await doorRef(evaPc)];
+  const keys = line.lineKeysFor(nstore, refs, Date.now(), { devices: { [refs[0]]: [hex(eva)], [refs[1]]: [hex(evaPc)] } }).keys;
+  const raw = JSON.parse(store.get('aregoland_own_nest_card'));
+  raw.lines.doors = { [hex(eva)]: { ref: refs[0], key: keys[refs[0]], at: Date.now() }, [hex(evaPc)]: { ref: refs[1], key: keys[refs[1]], at: Date.now() } };
+  store.set('aregoland_own_nest_card', JSON.stringify(raw));
+  const house = { id: 'haus-5217', name: 'Haus', founderId: me.deviceId, createdAt: '2026-11-25T00:00:00Z', members: [
+    { deviceId: me.deviceId, displayName: 'Aras', role: 'founder', roles: ['founder'] },
+    { deviceId: eva, displayName: 'Eva', role: 'guest', roles: ['guest'], memberDevices: { devices: [{ deviceId: evaPc }] } },
+  ] };
+  spaces.saveSpaces([house]);
+  const before = dropCalls.length;
+  await takeNestMail(ep, material, [nestId]);
+  ok(dropCalls.length === before && line.lineKeyOf(nstore, refs[0]) === keys[refs[0]] && line.lineKeyOf(nstore, refs[1]) === keys[refs[1]], '[core] 5217: a house member\'s door keys stay while the member is in a house with me');
+  spaces.saveSpaces([{ ...house, members: [house.members[0]] }]);
+  await takeNestMail(ep, material, [nestId]);
+  ok(line.lineKeyOf(nstore, refs[0]) === null && line.lineKeyOf(nstore, refs[1]) === null, '[core] 5217: …and go at my Nest once the member left the house, for all its devices');
+  ok(dropCalls.length === before + 1 && dropCalls[before].sealed, '[core] 5217: …in one sealed request');
+  ok(!Object.keys(JSON.parse(store.get('aregoland_own_nest_card')).lines.doors ?? {}).length, '[core] 5217: …and off my device');
+  ok(line.lineKeyOf(nstore, benRef) !== null, '[core] 5217: …a contact\'s key stays');
+  const calls = dropCalls.length;
+  await takeNestMail(ep, material, [nestId]);
+  ok(dropCalls.length === calls, '[core] 5217: …and nothing is dropped again');
 }
 
 server.server.close();

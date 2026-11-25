@@ -328,8 +328,9 @@ export function nestCardFor(anchor: string | null): NestCard | null {
  * The mail round's step (`nest-mail-take.ts`): asks my Nest (`base`, sealed
  * with `material`) for the keys of `contacts` — `{anchor: deviceIds}` — and
  * signs a line part for each key it did not sign yet. `shared` = my Nest's
- * shared key from the same round. Answers how many parts were signed, or -1
- * when nothing was asked.
+ * shared key from the same round. `houseDevices` = every device of every
+ * member of the houses I am in (5217: a door for any other device is dropped).
+ * Answers how many parts were signed, or -1 when nothing was asked.
  */
 export async function keepContactLines(
   base: string,
@@ -338,6 +339,7 @@ export async function keepContactLines(
   shared: string,
   contacts: Record<string, string[]>,
   now: number = Date.now(),
+  houseDevices: readonly string[] | null = null,
 ): Promise<number> {
   await whenCards();
   if (!getAccountPublicKeyJwk() || !ask<boolean>("lineKey", { key: shared })) return -1;
@@ -352,7 +354,12 @@ export async function keepContactLines(
     if (ref) devices[ref] = [...new Set([anchor, ...ids].map(anchorHex))].sort();
   }
   const sum = JSON.stringify([nestId, anchors.map((a) => [refOf.get(a), devices[refOf.get(a) as string]])]);
-  if (own.asked && own.asked.sum === sum && now - own.asked.at < LINE_KEYS_AGAIN_MS) return -1;
+  // 5217: a door of 4896 for a device that is no member device of any house I
+  // am in any more (it left, was removed, or I left) goes at my Nest — else
+  // that device could still knock my Nest and lay mail in its mailbox.
+  const inHouse = houseDevices ? new Set(houseDevices.map(anchorHex)) : null;
+  const doorsGone = inHouse ? Object.entries(own.doors ?? {}).filter(([hex]) => !inHouse.has(hex)) : [];
+  if (!doorsGone.length && own.asked && own.asked.sum === sum && now - own.asked.at < LINE_KEYS_AGAIN_MS) return -1;
   const { nestFetch } = await import("@/app/lib/nest/nest-auth");
   const { sealPiece, openPiece } = await import("@/app/lib/nest/nest-byte-crypto");
   const post = async (path: string, payload: unknown): Promise<Response> => nestFetch(`${base}${path}`, {
@@ -369,6 +376,15 @@ export async function keepContactLines(
     const res = await post("/nest/line/drop", { refs: batch.map(([, p]) => p.ref) });
     if (!res.ok) return -1;
     for (const [a] of batch) delete own.parts[a];
+    writeOwnLines(own);
+  }
+  for (let i = 0; i < doorsGone.length; i += LINE_REFS_PER_CALL) {
+    const batch = doorsGone.slice(i, i + LINE_REFS_PER_CALL);
+    const res = await post("/nest/line/drop", { refs: batch.map(([, d]) => d.ref) });
+    if (!res.ok) return -1;
+    const doors = { ...(own.doors ?? {}) };
+    for (const [hex] of batch) delete doors[hex];
+    own.doors = doors;
     writeOwnLines(own);
   }
   const keys: Record<string, string> = {};
