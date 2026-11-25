@@ -106,19 +106,18 @@ export const MAX_CHUNK_SEALED_CHARS = 64 * 1024;
 
 /** Geräte-Ids und Nachrichten-Ids sind kurz — alles darüber ist Müll. */
 
-/** Ohne ein einziges Stück in dieser Zeit wird noch einmal gefragt. */
-const IDLE_RETRY_MS = 8_000;
-
-/** So oft wird nachgefragt, bevor die Übertragung als gescheitert gilt. */
-const MAX_RETRIES = 3;
-
 /**
- * So viel darf in der WS-Sende-Schlange stehen, bevor der Ausliefernde eine
- * Pause macht. Ohne das schaufelt eine 1-TB-Datei den Speicher des Absenders
- * voll, statt den des Empfängers zu füllen.
+ * 5201g: the transfer's times and caps are the core's (`chat_files.rs`):
+ * 8 s without a chunk asks again, 3 times before it gives up, the same want
+ * served once in 2 s (256 remembered), 32 wants waiting, the send buffer
+ * paused above 4 MiB until below 1 MiB.
  */
-const SEND_BUFFER_HIGH = 4 * 1024 * 1024;
-const SEND_BUFFER_LOW = 1 * 1024 * 1024;
+type TransferPolicy = { idleRetryMs: number; maxRetries: number; serveCooldownMs: number; sendHigh: number; sendLow: number };
+let transferPolicy: TransferPolicy | null = null;
+const policy = (): TransferPolicy => (transferPolicy ??= fask<TransferPolicy>("transferPolicy", {}));
+
+// The send buffer's marks (policy above): without them a 1-TB file fills the
+// sender's memory instead of the receiver's store.
 
 /**
  * Sperrzeit für DENSELBEN Wunsch (gleicher Fragender, gleiche Nachricht). Sie
@@ -133,9 +132,6 @@ const SEND_BUFFER_LOW = 1 * 1024 * 1024;
  * andere: es läuft immer nur EINE Auslieferung, mehr als unsere Leitung hergibt
  * kann niemand herausziehen.
  */
-const SERVE_COOLDOWN_MS = 2_000;
-/** So viele Wunsch-Kennungen werden gemerkt (gegen erfundene Ids). */
-const SERVE_MEMORY = 256;
 
 /**
  * How many chunks one requester gets in a row while others wait. A `want`
@@ -146,9 +142,6 @@ const SERVE_MEMORY = 256;
  * part per other requester.
  */
 const SERVE_SLICE_CHUNKS = PART_CHUNKS;
-
-/** So many waiting wants are kept while serving; the oldest falls out. */
-const SERVE_QUEUE_MAX = 32;
 
 // ── Draht-Formen ────────────────────────────────────────────────────────────
 
@@ -503,9 +496,9 @@ export class SpaceFileTransport {
 
   constructor(opts: SpaceFileTransportOptions) {
     this.opts = opts;
-    this.idleRetryMs = opts.timing?.idleRetryMs ?? IDLE_RETRY_MS;
-    this.maxRetries = opts.timing?.maxRetries ?? MAX_RETRIES;
-    this.serveCooldownMs = opts.timing?.serveCooldownMs ?? SERVE_COOLDOWN_MS;
+    this.idleRetryMs = opts.timing?.idleRetryMs ?? policy().idleRetryMs;
+    this.maxRetries = opts.timing?.maxRetries ?? policy().maxRetries;
+    this.serveCooldownMs = opts.timing?.serveCooldownMs ?? policy().serveCooldownMs;
   }
 
   /** Läuft für diese Nachricht gerade eine Übertragung? */
@@ -527,8 +520,13 @@ export class SpaceFileTransport {
       fileMime: msg.fileMime ?? "",
       tries: 0,
     };
-    if (this.incoming.size > 0 || this.starting.size > 0) {
-      if (this.incoming.has(args.msgId) || this.queue.some(q => q.msgId === args.msgId)) return;
+    // 5201g: one transfer at a time; a request while one runs waits once (the core's).
+    const place = fask<string>("transferPlace", {
+      busy: this.incoming.size > 0 || this.starting.size > 0,
+      known: this.incoming.has(args.msgId) || this.queue.some(q => q.msgId === args.msgId),
+    });
+    if (place === "skip") return;
+    if (place === "queue") {
       this.queue.push(args);
       return;
     }
@@ -697,12 +695,16 @@ export class SpaceFileTransport {
     if (entry.timer) clearTimeout(entry.timer);
     entry.timer = setTimeout(() => {
       if (this.disposed || entry.done) return;
-      if (Date.now() - entry.lastChunkAt < this.idleRetryMs) {
+      // 5201g: re-arm while chunks come, else one more try up to the last (the core's).
+      const idle = fask<{ action: string; tries: number }>("transferIdle", {
+        sinceChunk: Date.now() - entry.lastChunkAt, idleMs: this.idleRetryMs, tries: entry.tries, max: this.maxRetries,
+      });
+      if (idle.action === "rearm") {
         this.armRetry(entry);
         return;
       }
-      entry.tries += 1;
-      if (entry.tries > this.maxRetries) {
+      entry.tries = idle.tries;
+      if (idle.action === "fail") {
         this.fail(entry);
         return;
       }
@@ -720,11 +722,13 @@ export class SpaceFileTransport {
    */
   private report(entry: Incoming, force: boolean): void {
     if (!this.opts.onProgress) return;
-    const done = Math.min(entry.received, entry.totalChunks);
-    const pct = entry.totalChunks > 0 ? Math.floor((done / entry.totalChunks) * 100) : 100;
-    if (!force && pct === entry.lastPct) return;
-    entry.lastPct = pct;
-    this.opts.onProgress(entry.msgId, done, entry.totalChunks);
+    // 5201g: only when the whole percent changed (the core's).
+    const r = fask<{ report: boolean; done: number; pct: number }>("transferReport", {
+      received: entry.received, total: entry.totalChunks, lastPct: entry.lastPct, force,
+    });
+    if (!r.report) return;
+    entry.lastPct = r.pct;
+    this.opts.onProgress(entry.msgId, r.done, entry.totalChunks);
   }
 
   private fail(entry: Incoming): void {
@@ -767,18 +771,17 @@ export class SpaceFileTransport {
   }
 
   private async takeChunk(entry: Incoming, frame: FileChunkFrame): Promise<void> {
-    // Peers whose bytes already failed the fingerprint of this file are not
-    // heard again for this transfer.
-    if (entry.excluded.has(frame.senderId)) return;
-    // Erster, der liefert, liefert aus. Antworten mehrere Mitglieder auf
-    // denselben Wunsch, werden die anderen still übergangen — sonst mischten
-    // sich zwei Ströme und die Reihenfolge risse.
-    if (entry.servingPeer !== null && entry.servingPeer !== frame.senderId) return;
-    // Only a member of the channel's house may deliver (same gate as messages).
-    if (channelSenderIsOutsider(judgeChannelSender(this.opts.channelId, frame.senderId))) return;
+    // 5201g (the core's): not from a peer whose bytes already failed this
+    // file's fingerprint; once a peer is pinned, only it (two streams would
+    // mix); only a member of the channel's house (same gate as messages).
+    if (!fask<boolean>("transferChunkGate", {
+      excluded: entry.excluded.has(frame.senderId), pinned: entry.servingPeer, sender: frame.senderId,
+      outsider: channelSenderIsOutsider(judgeChannelSender(this.opts.channelId, frame.senderId)),
+    })) return;
     const plain = await openChunk(frame, this.opts.seal);
     if (plain === null) return;
-    if (plain.length > WIRE_CHUNK_B64) return; // größer als ein Stück sein kann
+    // Larger than a chunk can be (the core's).
+    if (!fask<boolean>("transferChunkBody", { length: plain.length, max: WIRE_CHUNK_B64 })) return;
     let bytes: Uint8Array;
     try {
       bytes = base64ToBytes(plain);
@@ -788,8 +791,9 @@ export class SpaceFileTransport {
     if (this.disposed || entry.done || this.incoming.get(entry.msgId) !== entry) return;
     // Pin only NOW: this peer's chunk opened under a channel key. A peer that
     // answered first with garbage never gets here and locks nobody out.
-    if (entry.servingPeer === null) entry.servingPeer = frame.senderId;
-    else if (entry.servingPeer !== frame.senderId) return;
+    const pin = fask<{ take: boolean; pin: string | null }>("transferPin", { pinned: entry.servingPeer, sender: frame.senderId });
+    if (!pin.take) return;
+    entry.servingPeer = pin.pin;
     // Der abgelegte Stand VOR diesem Stück — lückenlos, nicht die höchste
     // angekommene Nummer (die Teil-Grenze darunter).
     const storedBefore = incomingNextIndex(entry.tid) ?? entry.received;
@@ -802,7 +806,7 @@ export class SpaceFileTransport {
       if (entry.timer) clearTimeout(entry.timer);
       entry.done = true;
       this.incoming.delete(entry.msgId);
-      if (tries > this.maxRetries) {
+      if (fask<string>("transferGap", { tries, max: this.maxRetries }) === "fail") {
         this.opts.onFailed?.(entry.msgId);
         this.next();
         return;
@@ -829,7 +833,7 @@ export class SpaceFileTransport {
     // Reihenfolge), dann sprang `received` über die Grenze, ohne je genau auf
     // ihr zu stehen, und die Prüfung fiel aus. Wer die Grenze überschreitet,
     // hat den Teil auch abgelegt (`appendIncomingChunk` wartet darauf).
-    if (Math.floor(storedAfter / PART_CHUNKS) > Math.floor(storedBefore / PART_CHUNKS)) {
+    if (fask<boolean>("transferPartCrossed", { before: storedBefore, after: storedAfter, part: PART_CHUNKS })) {
       const nowBlocked = storageFitBlocker(entry.fileSize);
       if (nowBlocked) {
         if (entry.timer) clearTimeout(entry.timer);
@@ -886,7 +890,7 @@ export class SpaceFileTransport {
       // delivered in this attempt are not heard again for this file, and the
       // next attempt asks the room afresh — another holder can answer.
       const failures = entry.fingerprintFailures + 1;
-      if (!this.disposed && failures <= this.maxRetries) {
+      if (fask<string>("transferFingerprint", { failures, max: this.maxRetries, disposed: this.disposed }) === "restart") {
         for (const peer of entry.contributors) entry.excluded.add(peer);
         entry.fingerprintFailures = failures;
         await this.start(this.restartArgs(entry, 0));
@@ -944,11 +948,15 @@ export class SpaceFileTransport {
    */
   async handleWant(frame: FileWantFrame): Promise<void> {
     if (this.disposed) return;
-    if (frame.requesterId === this.opts.myDeviceId) return; // eigener Wunsch
-    // Only for members of the channel's house. `requesterId` is a payload field
-    // nobody authenticates — this keeps made-up and removed ids out; the turns
-    // below keep a member with forged ids from starving the others.
-    if (channelSenderIsOutsider(judgeChannelSender(this.opts.channelId, frame.requesterId))) return;
+    // 5201g (the core's): never this device's own want, only members of the
+    // channel's house. `requesterId` is a payload field nobody authenticates —
+    // this keeps made-up and removed ids out; the turns below keep a member
+    // with forged ids from starving the others.
+    if (frame.requesterId === this.opts.myDeviceId) return; // eigener Wunsch — before the house gate is asked
+    if (!fask<boolean>("transferWantGate", {
+      requester: frame.requesterId, me: this.opts.myDeviceId,
+      outsider: channelSenderIsOutsider(judgeChannelSender(this.opts.channelId, frame.requesterId)),
+    })) return;
     // `requesterId` ist ein reines Payload-Feld (der Relay prüft keinen
     // Absender), taugt also nur als Dämpfung — die harte Grenze ist das EINE
     // gleichzeitige Ausliefern darüber, in Runden je Fragendem. The cooldown
@@ -978,16 +986,14 @@ export class SpaceFileTransport {
    * newest resume point wins); a full queue drops its oldest entry.
    */
   private enqueueWant(frame: FileWantFrame, continuation = false): void {
-    const same = this.wantQueue.findIndex(
-      w => w.requesterId === frame.requesterId && w.msgId === frame.msgId,
-    );
-    if (same >= 0) {
-      // A fresh ask of the requester itself is the better resume point than
-      // our own continuation.
-      if (!continuation) this.wantQueue[same] = frame;
-      return;
-    }
-    if (this.wantQueue.length >= SERVE_QUEUE_MAX) this.wantQueue.shift();
+    // 5201g: where it goes is the core's — a fresh ask of the requester itself
+    // is the better resume point than our own continuation.
+    const place = fask<{ replace: number | null; push: boolean; dropOldest: boolean }>("transferWantPlace", {
+      queue: this.wantQueue.map(w => [w.requesterId, w.msgId]), requester: frame.requesterId, msgId: frame.msgId, continuation,
+    });
+    if (place.replace !== null) this.wantQueue[place.replace] = frame;
+    if (!place.push) return;
+    if (place.dropOldest) this.wantQueue.shift();
     this.wantQueue.push(frame);
   }
 
@@ -999,8 +1005,9 @@ export class SpaceFileTransport {
   private async serveSlice(frame: FileWantFrame): Promise<FileWantFrame | null> {
     try {
       const msg = findSpaceChatMessage(this.opts.channelId, frame.msgId);
-      if (!msg || msg.fileHash !== frame.fileHash || !msg.mediaId) return null;
-      const blob = await getChatMediaBlob(msg.mediaId);
+      // 5201g: the history's message with this fingerprint and its bytes (the core's).
+      if (!msg || !fask<boolean>("transferServe", { msg, fileHash: frame.fileHash })) return null;
+      const blob = await getChatMediaBlob(msg.mediaId as string);
       if (!blob || this.disposed) return null;
       const totalChunks = chunkCountForSize(blob.size);
       if (frame.fromIdx >= totalChunks) return null;
@@ -1013,15 +1020,17 @@ export class SpaceFileTransport {
     }
   }
 
-  /** Sperrzeit für denselben Wunsch — siehe `SERVE_COOLDOWN_MS`. */
+  /** Sperrzeit für denselben Wunsch — the core's `transferCooldown` (5201g). */
   private mayServe(frame: FileWantFrame): boolean {
     const key = `${frame.requesterId}|${frame.msgId}`;
     const now = Date.now();
-    const last = this.servedAt.get(key);
-    if (last !== undefined && now - last < this.serveCooldownMs) return false;
-    // Ältesten verdrängen (Map hält Einfüge-Reihenfolge), damit erfundene Ids
-    // die Karte nicht unbegrenzt füllen.
-    if (!this.servedAt.has(key) && this.servedAt.size >= SERVE_MEMORY) {
+    // 5201g: the cooldown and the memory's cap are the core's; the oldest key
+    // goes (the Map keeps insertion order) so made-up ids cannot fill it.
+    const gate = fask<{ serve: boolean; evict: boolean }>("transferCooldown", {
+      last: this.servedAt.get(key), now, cooldown: this.serveCooldownMs, size: this.servedAt.size, known: this.servedAt.has(key),
+    });
+    if (!gate.serve) return false;
+    if (gate.evict) {
       const oldest = this.servedAt.keys().next().value;
       if (oldest !== undefined) this.servedAt.delete(oldest);
     }
@@ -1037,7 +1046,7 @@ export class SpaceFileTransport {
   private async streamTo(frame: FileWantFrame, blob: Blob, totalChunks: number): Promise<number | null> {
     for (let idx = frame.fromIdx; idx < totalChunks; idx++) {
       if (this.disposed) return null;
-      if (idx - frame.fromIdx >= SERVE_SLICE_CHUNKS && this.wantQueue.length > 0) return idx;
+      if (fask<boolean>("transferTurnEnds", { idx, from: frame.fromIdx, slice: SERVE_SLICE_CHUNKS, waiting: this.wantQueue.length > 0 })) return idx;
       const data = await readChunkBase64(blob, idx);
       const sealed = await sealChunk(data, this.opts.seal);
       if (!sealed) return null; // fail-closed: ohne Schlüssel kein Klartext
@@ -1059,11 +1068,12 @@ export class SpaceFileTransport {
   /** Bremse: erst weiterschicken, wenn die Sende-Schlange wieder abgeflossen ist. */
   private async waitForDrain(): Promise<void> {
     const buffered = this.opts.bufferedAmount;
-    if (!buffered || buffered() < SEND_BUFFER_HIGH) return;
+    const { sendHigh, sendLow } = policy();
+    if (!buffered || buffered() < sendHigh) return;
     for (let i = 0; i < 600; i++) {
       if (this.disposed) return;
       await new Promise<void>((resolve) => setTimeout(resolve, 25));
-      if (buffered() < SEND_BUFFER_LOW) return;
+      if (buffered() < sendLow) return;
     }
   }
 }

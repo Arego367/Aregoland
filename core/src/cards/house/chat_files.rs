@@ -38,11 +38,169 @@ use crate::doors::keys;
 use crate::jsv::jv::{u16s, Jv, U16};
 use crate::jsv::wire::Members;
 
-pub const OPS: [&str; 15] = [
+pub const OPS: [&str; 30] = [
     "acceptFileWant", "acceptFileChunk", "fileTransferId", "isChunkedFileMessage", "hasLocalBytes", "collectWantedFileTransfers", "rememberFileConsent",
     "hasFileConsent", "forgetFileConsent", "shouldAutoRequestFrom", "attachmentStorageKey", "attachmentChainFrom", "attachmentFolderIdIn",
     "attachmentFolderNext", "attachmentHasChain",
+    // 5201g: the transfer's rules (`SpaceFileTransport`).
+    "transferPolicy", "transferPlace", "transferIdle", "transferReport", "transferChunkGate", "transferChunkBody", "transferPin",
+    "transferGap", "transferFingerprint", "transferPartCrossed", "transferWantGate", "transferCooldown", "transferWantPlace",
+    "transferServe", "transferTurnEnds",
 ];
+
+// ── 5201g: the transfer's rules ─────────────────────────────────────────────
+//
+// `SpaceFileTransport` keeps its maps, queues, timers and the bytes; it asks
+// each decision here: the times and caps, one transfer at a time (a request
+// while one runs waits once), the idle retry and the give-up, the progress
+// report in whole percent, who may deliver a chunk (not an excluded peer, only
+// the pinned one once pinned, never an outsider; a body no larger than one
+// chunk; the first peer whose chunk opened is pinned), a broken append and a
+// wrong fingerprint (start again while tries are left — on a wrong
+// fingerprint without the peers who delivered), the storage check at a part
+// border, who is served (never this device or an outsider), the cooldown of
+// the same want (2 s, 256 kept), the want queue (one place per requester and
+// file — its own newer ask wins over our continuation —, 32 kept, the oldest
+// out), what is served (the history's message with this fingerprint and its
+// bytes, from a chunk still there) and when a turn ends (a part served while
+// others wait).
+
+/// Without a single chunk in this time, the transfer asks again.
+pub const IDLE_RETRY_MS: f64 = 8_000.0;
+/// How often it asks again before it gives up.
+pub const MAX_RETRIES: f64 = 3.0;
+/// The same want (requester and message) is served at most this often.
+pub const SERVE_COOLDOWN_MS: f64 = 2_000.0;
+/// So many want keys are remembered (against made-up ids).
+pub const SERVE_MEMORY: f64 = 256.0;
+/// So many waiting wants are kept while serving; the oldest falls out.
+pub const SERVE_QUEUE_MAX: f64 = 32.0;
+/// The send buffer's marks: pause above the high one until below the low one.
+pub const SEND_BUFFER_HIGH: f64 = 4.0 * 1024.0 * 1024.0;
+pub const SEND_BUFFER_LOW: f64 = 1024.0 * 1024.0;
+
+fn num(v: Option<&Jv>) -> f64 {
+    number(v)
+}
+
+fn lit(pairs: Vec<(&str, Jv)>) -> Jv {
+    let mut o = Lit::new();
+    for (k, v) in pairs {
+        o.set(k, Some(v));
+    }
+    o.done()
+}
+
+/// The idle retry: re-arm while a chunk came within the idle time; else one
+/// more try — past the last, the transfer gives up.
+fn idle(since_chunk: f64, idle_ms: f64, tries: f64, max: f64) -> Jv {
+    if since_chunk < idle_ms {
+        return lit(vec![("action", s("rearm")), ("tries", Jv::Num(tries))]);
+    }
+    let tries = tries + 1.0;
+    lit(vec![("action", s(if tries > max { "fail" } else { "ask" })), ("tries", Jv::Num(tries))])
+}
+
+/// The progress report: only when the whole percent changed (or forced).
+fn report(received: f64, total: f64, last_pct: f64, force: bool) -> Jv {
+    let done = received.min(total);
+    let pct = if total > 0.0 { (done / total * 100.0).floor() } else { 100.0 };
+    lit(vec![("report", Jv::Bool(force || pct != last_pct)), ("done", Jv::Num(done)), ("pct", Jv::Num(pct))])
+}
+
+/// The want queue: one place per requester and file; a fresh ask of the
+/// requester replaces our continuation, not the other way; a full queue drops its oldest.
+fn want_place(queue: Option<&Jv>, requester: Option<&Jv>, msg: Option<&Jv>, continuation: bool) -> Jv {
+    let rows = match queue {
+        Some(Jv::Arr(a)) => a.clone(),
+        _ => Vec::new(),
+    };
+    let same = rows.iter().position(|r| matches!(r, Jv::Arr(x) if x.first() == requester && x.get(1) == msg));
+    match same {
+        Some(i) => lit(vec![("replace", if continuation { Jv::Null } else { Jv::Num(i as f64) }), ("push", Jv::Bool(false)), ("dropOldest", Jv::Bool(false))]),
+        None => lit(vec![("replace", Jv::Null), ("push", Jv::Bool(true)), ("dropOldest", Jv::Bool(rows.len() as f64 >= SERVE_QUEUE_MAX))]),
+    }
+}
+
+fn transfer(op: &str, a: &mut dyn FnMut(&str) -> Result<Option<Jv>, crate::viewmodel::CoreError>) -> S<Jv> {
+    Ok(match op {
+        "transferPolicy" => lit(vec![
+            ("idleRetryMs", Jv::Num(IDLE_RETRY_MS)), ("maxRetries", Jv::Num(MAX_RETRIES)), ("serveCooldownMs", Jv::Num(SERVE_COOLDOWN_MS)),
+            ("sendHigh", Jv::Num(SEND_BUFFER_HIGH)), ("sendLow", Jv::Num(SEND_BUFFER_LOW)),
+        ]),
+        // One transfer at a time: while one runs or starts, a request waits once.
+        "transferPlace" => {
+            let (busy, known) = (truthy(a("busy")?.as_ref()), truthy(a("known")?.as_ref()));
+            s(if !busy { "start" } else if known { "skip" } else { "queue" })
+        }
+        "transferIdle" => {
+            let (since, idle_ms, tries, max) = (num(a("sinceChunk")?.as_ref()), num(a("idleMs")?.as_ref()), num(a("tries")?.as_ref()), num(a("max")?.as_ref()));
+            idle(since, idle_ms, tries, max)
+        }
+        "transferReport" => {
+            let (rec, total, last, force) = (num(a("received")?.as_ref()), num(a("total")?.as_ref()), num(a("lastPct")?.as_ref()), truthy(a("force")?.as_ref()));
+            report(rec, total, last, force)
+        }
+        // Before a chunk is opened: not from an excluded peer, only the pinned one once pinned, never an outsider.
+        "transferChunkGate" => {
+            let (excluded, pinned, sender, outsider) = (truthy(a("excluded")?.as_ref()), a("pinned")?, a("sender")?, truthy(a("outsider")?.as_ref()));
+            let pinned_other = !matches!(pinned, None | Some(Jv::Null)) && pinned != sender;
+            Jv::Bool(!excluded && !pinned_other && !outsider)
+        }
+        "transferChunkBody" => {
+            let (len, max) = (num(a("length")?.as_ref()), num(a("max")?.as_ref()));
+            Jv::Bool(!(len > max))
+        }
+        // The first peer whose chunk opened is pinned; any other is not heard.
+        "transferPin" => {
+            let (pinned, sender) = (a("pinned")?, a("sender")?);
+            match pinned {
+                None | Some(Jv::Null) => lit(vec![("take", Jv::Bool(true)), ("pin", sender.unwrap_or(Jv::Null))]),
+                p => lit(vec![("take", Jv::Bool(p == sender)), ("pin", p.unwrap_or(Jv::Null))]),
+            }
+        }
+        // A broken append: start again while tries are left (`tries` already counts this one).
+        "transferGap" => {
+            let (tries, max) = (num(a("tries")?.as_ref()), num(a("max")?.as_ref()));
+            s(if tries > max { "fail" } else { "restart" })
+        }
+        // A wrong fingerprint: without the peers who delivered, while failures are left.
+        "transferFingerprint" => {
+            let (failures, max, disposed) = (num(a("failures")?.as_ref()), num(a("max")?.as_ref()), truthy(a("disposed")?.as_ref()));
+            s(if !disposed && failures <= max { "restart" } else { "fail" })
+        }
+        "transferPartCrossed" => {
+            let (before, after, part) = (num(a("before")?.as_ref()), num(a("after")?.as_ref()), num(a("part")?.as_ref()));
+            Jv::Bool((after / part).floor() > (before / part).floor())
+        }
+        // Who is served: never this device's own want, never an outsider.
+        "transferWantGate" => {
+            let (requester, me, outsider) = (a("requester")?, a("me")?, truthy(a("outsider")?.as_ref()));
+            Jv::Bool(requester != me && !outsider)
+        }
+        // The cooldown of the same want; a new key past the memory drops the oldest.
+        "transferCooldown" => {
+            let (last, now, cool, size, known) = (a("last")?, num(a("now")?.as_ref()), num(a("cooldown")?.as_ref()), num(a("size")?.as_ref()), truthy(a("known")?.as_ref()));
+            let blocked = matches!(last, Some(Jv::Num(l)) if now - l < cool);
+            lit(vec![("serve", Jv::Bool(!blocked)), ("evict", Jv::Bool(!blocked && !known && size >= SERVE_MEMORY))])
+        }
+        "transferWantPlace" => {
+            let (queue, requester, msg, cont) = (a("queue")?, a("requester")?, a("msgId")?, truthy(a("continuation")?.as_ref()));
+            want_place(queue.as_ref(), requester.as_ref(), msg.as_ref(), cont)
+        }
+        // What is served: the history's message with this fingerprint and its bytes, from a chunk still there.
+        "transferServe" => {
+            let (msg, hash) = (a("msg")?, a("fileHash")?);
+            let ok = msg.as_ref().is_some_and(|m| m.is_obj() && dot(Some(m), "fileHash").ok().flatten() == hash && truthy(dot(Some(m), "mediaId").ok().flatten().as_ref()));
+            Jv::Bool(ok)
+        }
+        "transferTurnEnds" => {
+            let (idx, from, slice, waiting) = (num(a("idx")?.as_ref()), num(a("from")?.as_ref()), num(a("slice")?.as_ref()), truthy(a("waiting")?.as_ref()));
+            Jv::Bool(idx - from >= slice && waiting)
+        }
+        _ => return Err(super::unknown("roles", op).into()),
+    })
+}
 pub const WRITERS: [&str; 2] = ["rememberFileConsent", "forgetFileConsent"];
 
 pub const FILE_WANT_TYPE: &str = "space-chat-file-want";
@@ -416,6 +574,7 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
             let (id, list, cur) = (a("folderId")?, a("chain")?, a("cur")?);
             folder_next(r, id.as_ref(), list.as_ref(), cur.as_ref())?
         }
+        other if other.starts_with("transfer") => transfer(other, &mut a)?,
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }
