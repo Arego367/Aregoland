@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/sender_key_store.rs
++++ b/core/src/cards/app/sender_key_store.rs
+@@ -222,7 +222,7 @@
+                 return Ok(Value::Null);
+             }
+             // `[...shared].sort()`: by the texts' UTF-16 units.
+-            shared.sort_by(|x, y| to_str(Some(x)).cmp(&to_str(Some(y))));
++            // mutant 4930g: the device list keeps its order
+             let mut next = entry.spread();
+             next.set("sharedWith", Jv::Arr(shared));
+             assign(&mut map, &ch, Jv::Obj(next))?;

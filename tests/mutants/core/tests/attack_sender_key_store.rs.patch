@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/sender_key_store.rs
++++ b/core/src/cards/app/sender_key_store.rs
+@@ -150,7 +150,7 @@
+     };
+     let Some(entry) = entry.filter(|e| e.truthy()) else { return Ok(json!({ "entry": null, "text": null })) };
+     let verdict = judge(cx, channel, sender);
+-    if verdict != "removed" && verdict != "unknown" {
++    if verdict != "removed" { // mutant 4930g: an unknown sender is read
+         return Ok(json!({ "entry": entry.text(), "text": null }));
+     }
+     if verdict == "removed" {

@@ -1,5 +1,31 @@
 import { writeLocal, localKey } from "@/app/lib/local-store";
-import { judgeChannelSender, channelSenderIsOutsider } from "@/app/lib/space-member-gate";
+import { CoreCard, queryCard } from "@/app/lib/core/app-core";
+
+/*
+ * 4930g: what this module decides on its stored texts is the core's (card App
+ * part `skstore`, `core/src/cards/app/sender_key_store.rs`, card 0 0.134.8):
+ * the own keys (found, saved, the devices a key went to, deleted), the
+ * received keys behind the bar (1262 — the core asks card 6's
+ * `judgeChannelSender` itself), refused, cleared, pruned, and whether a
+ * channel is ready. Here stay the storage reads and writes and the event.
+ */
+function skStore<T>(q: string, a: Record<string, unknown>): T {
+  try {
+    return queryCard<T>(CoreCard.App, { skstore: { q, a: JSON.stringify(a) } });
+  } catch (err) {
+    // The web's own TypeErrors (a stored `null`, a number for a map) as the web threw them.
+    const m = err instanceof Error ? /\bTypeError: (.*)$/s.exec(err.message) : null;
+    if (m) throw new TypeError(m[1]);
+    throw err;
+  }
+}
+function textOf(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
 
 // 1175c: Sender-Keys für Raum-Channel-E2E.
 //
@@ -46,26 +72,13 @@ export interface ReceivedSenderKey {
 
 // ── Eigene Sender-Keys ──────────────────────────────────────────────────────
 
-function readOwn(): Record<string, OwnSenderKey> {
-  try {
-    return JSON.parse(localStorage.getItem(OWN_KEYS_STORAGE) ?? '{}') as Record<string, OwnSenderKey>;
-  } catch {
-    return {};
-  }
-}
-
-function writeOwn(map: Record<string, OwnSenderKey>): void {
-  writeLocal(OWN_KEYS_STORAGE, JSON.stringify(map));
-}
-
 export function loadOwnSenderKey(channelId: string): OwnSenderKey | null {
-  return readOwn()[channelId] ?? null;
+  const t = skStore<string | null>("ownGet", { text: textOf(OWN_KEYS_STORAGE), channel: channelId });
+  return t === null ? null : JSON.parse(t) as OwnSenderKey;
 }
 
 export function saveOwnSenderKey(entry: OwnSenderKey): void {
-  const map = readOwn();
-  map[entry.channelId] = entry;
-  writeOwn(map);
+  writeLocal(OWN_KEYS_STORAGE, skStore<string>("ownSave", { text: textOf(OWN_KEYS_STORAGE), entry }));
 }
 
 /**
@@ -73,40 +86,16 @@ export function saveOwnSenderKey(entry: OwnSenderKey): void {
  * under that channel — a key replaced meanwhile keeps its new list.
  */
 export function noteOwnSenderKeyShared(channelId: string, keyBase64: string, deviceIds: readonly string[]): void {
-  const map = readOwn();
-  const entry = map[channelId];
-  if (!entry || entry.keyBase64 !== keyBase64) return;
-  const shared = new Set(entry.sharedWith ?? []);
-  const before = shared.size;
-  for (const id of deviceIds) if (id) shared.add(id);
-  if (entry.sharedWith && shared.size === before) return;
-  map[channelId] = { ...entry, sharedWith: [...shared].sort() };
-  writeOwn(map);
+  const next = skStore<string | null>("ownShared", { text: textOf(OWN_KEYS_STORAGE), channel: channelId, key: keyBase64, devices: deviceIds });
+  if (next !== null) writeLocal(OWN_KEYS_STORAGE, next);
 }
 
 export function deleteOwnSenderKey(channelId: string): void {
-  const map = readOwn();
-  if (channelId in map) {
-    delete map[channelId];
-    writeOwn(map);
-  }
+  const next = skStore<string | null>("ownDelete", { text: textOf(OWN_KEYS_STORAGE), channel: channelId });
+  if (next !== null) writeLocal(OWN_KEYS_STORAGE, next);
 }
 
 // ── Empfangene Sender-Keys ──────────────────────────────────────────────────
-
-type ReceivedMap = Record<string, Record<string, ReceivedSenderKey>>; // senderId → channelId → entry
-
-function readReceived(): ReceivedMap {
-  try {
-    return JSON.parse(localStorage.getItem(RECEIVED_KEYS_STORAGE) ?? '{}') as ReceivedMap;
-  } catch {
-    return {};
-  }
-}
-
-function writeReceived(map: ReceivedMap): void {
-  writeLocal(RECEIVED_KEYS_STORAGE, JSON.stringify(map));
-}
 
 /**
  * DER RIEGEL (1262): Wer nicht mehr im Haus ist, dessen Nachrichten sind hier
@@ -146,22 +135,10 @@ export function loadReceivedSenderKey(
   senderDeviceId: string,
   channelId: string,
 ): ReceivedSenderKey | null {
-  const entry = readReceived()[senderDeviceId]?.[channelId] ?? null;
-  if (!entry) return null;
-  const verdict = judgeChannelSender(channelId, senderDeviceId);
-  if (!channelSenderIsOutsider(verdict)) return entry;
-  if (verdict === "removed") dropReceivedSenderKey(senderDeviceId, channelId);
-  return null;
-}
-
-/** Einen einzelnen empfangenen Schluessel wegwerfen (Absender x Kanal). */
-function dropReceivedSenderKey(senderDeviceId: string, channelId: string): void {
-  const map = readReceived();
-  const byChannel = map[senderDeviceId];
-  if (!byChannel || !(channelId in byChannel)) return;
-  delete byChannel[channelId];
-  if (Object.keys(byChannel).length === 0) delete map[senderDeviceId];
-  writeReceived(map);
+  const got = skStore<{ entry: string | null; text: string | null }>("recvGet", { text: textOf(RECEIVED_KEYS_STORAGE), sender: senderDeviceId, channel: channelId });
+  // A sender a tombstone proves removed: its key is dropped (Absender x Kanal).
+  if (got.text !== null) writeLocal(RECEIVED_KEYS_STORAGE, got.text);
+  return got.entry === null ? null : JSON.parse(got.entry) as ReceivedSenderKey;
 }
 
 /**
@@ -180,11 +157,9 @@ function dropReceivedSenderKey(senderDeviceId: string, channelId: string): void 
  * oder aufgeraeumt wird.
  */
 export function saveReceivedSenderKey(entry: ReceivedSenderKey): void {
-  if (judgeChannelSender(entry.channelId, entry.senderDeviceId) === "removed") return;
-  const map = readReceived();
-  if (!map[entry.senderDeviceId]) map[entry.senderDeviceId] = {};
-  map[entry.senderDeviceId][entry.channelId] = entry;
-  writeReceived(map);
+  const next = skStore<string | null>("recvSave", { text: textOf(RECEIVED_KEYS_STORAGE), entry });
+  if (next === null) return;
+  writeLocal(RECEIVED_KEYS_STORAGE, next);
   dispatchSenderKeysChanged(entry.channelId);
 }
 
@@ -194,15 +169,8 @@ export function saveReceivedSenderKey(entry: ReceivedSenderKey): void {
  * wieder, sonst sammeln sich Leichen an).
  */
 export function deleteReceivedSenderKeysForChannel(channelId: string): void {
-  const map = readReceived();
-  let changed = false;
-  for (const byChannel of Object.values(map)) {
-    if (channelId in byChannel) {
-      delete byChannel[channelId];
-      changed = true;
-    }
-  }
-  if (changed) writeReceived(map);
+  const next = skStore<string | null>("recvDeleteChannel", { text: textOf(RECEIVED_KEYS_STORAGE), channel: channelId });
+  if (next !== null) writeLocal(RECEIVED_KEYS_STORAGE, next);
 }
 
 /**
@@ -231,29 +199,15 @@ export function deleteReceivedSenderKeysForChannel(channelId: string): void {
  * Liefert die Zahl der weggeworfenen Eintraege (fuer Prueflaeufe).
  */
 export function pruneReceivedSenderKeysOfNonMembers(): number {
-  const map = readReceived();
-  let dropped = 0;
-  for (const senderId of Object.keys(map)) {
-    const byChannel = map[senderId];
-    if (!byChannel || typeof byChannel !== "object") continue;
-    for (const channelId of Object.keys(byChannel)) {
-      if (judgeChannelSender(channelId, senderId) !== "removed") continue;
-      delete byChannel[channelId];
-      dropped++;
-    }
-    if (Object.keys(byChannel).length === 0) delete map[senderId];
-  }
-  if (dropped > 0) writeReceived(map);
-  return dropped;
+  const got = skStore<{ dropped: number; text: string | null }>("recvPrune", { text: textOf(RECEIVED_KEYS_STORAGE) });
+  if (got.text !== null) writeLocal(RECEIVED_KEYS_STORAGE, got.text);
+  return got.dropped;
 }
 
 /** Räumt alle empfangenen Keys eines Absenders auf (z.B. nach Austritt). */
 export function dropReceivedSenderKeysOf(senderDeviceId: string): void {
-  const map = readReceived();
-  if (map[senderDeviceId]) {
-    delete map[senderDeviceId];
-    writeReceived(map);
-  }
+  const next = skStore<string | null>("recvDropOf", { text: textOf(RECEIVED_KEYS_STORAGE), sender: senderDeviceId });
+  if (next !== null) writeLocal(RECEIVED_KEYS_STORAGE, next);
 }
 
 // ── Change-Event ────────────────────────────────────────────────────────────
@@ -303,9 +257,6 @@ export function isChannelEncryptedReady(
   myDeviceId: string,
   memberIds: string[],
 ): boolean {
-  if (!loadOwnSenderKey(channelId)) return false;
-  const others = memberIds.filter(id => id !== myDeviceId);
-  if (others.length === 0) return false; // 1-Mitglied-Channel: Plaintext (kein Empfänger)
-  const received = readReceived();
-  return others.every(id => !!received[id]?.[channelId]);
+  // An own key, and a received key of every other member (1-Mitglied-Channel: Plaintext, kein Empfänger).
+  return skStore<boolean>("ready", { own: textOf(OWN_KEYS_STORAGE), text: textOf(RECEIVED_KEYS_STORAGE), channel: channelId, me: myDeviceId, members: memberIds });
 }

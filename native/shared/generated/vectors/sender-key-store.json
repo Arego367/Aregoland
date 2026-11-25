@@ -1,0 +1,1086 @@
+{
+  "cases": [
+    {
+      "after": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}}"
+        ]
+      ],
+      "args": [
+        "\"ch-1\""
+      ],
+      "before": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "ownGet",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "own get: a key there",
+      "ret": "{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}"
+    },
+    {
+      "after": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}}"
+        ]
+      ],
+      "args": [
+        "\"ch-2\""
+      ],
+      "before": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "ownGet",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "own get: none there",
+      "ret": "null"
+    },
+    {
+      "after": [],
+      "args": [
+        "\"ch-1\""
+      ],
+      "before": [],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "ownGet",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "own get: no store",
+      "ret": "null"
+    },
+    {
+      "after": [
+        [
+          "aregoland_sender_keys",
+          "{x"
+        ]
+      ],
+      "args": [
+        "\"ch-1\""
+      ],
+      "before": [
+        [
+          "aregoland_sender_keys",
+          "{x"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "ownGet",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "own get: a store that does not parse",
+      "ret": "null"
+    },
+    {
+      "after": [
+        [
+          "aregoland_sender_keys",
+          "null"
+        ]
+      ],
+      "args": [
+        "\"ch-1\""
+      ],
+      "before": [
+        [
+          "aregoland_sender_keys",
+          "null"
+        ]
+      ],
+      "events": [],
+      "fn": "ownGet",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "own get: a store of null",
+      "ret": "throws TypeError"
+    },
+    {
+      "after": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}}"
+        ]
+      ],
+      "args": [
+        "{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}"
+      ],
+      "before": [],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "ownSave",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "own save: into an empty store",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-2\":{\"channelId\":\"ch-2\",\"keyBase64\":\"B\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"},\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}}"
+        ]
+      ],
+      "args": [
+        "{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}"
+      ],
+      "before": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-2\":{\"channelId\":\"ch-2\",\"keyBase64\":\"B\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "ownSave",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "own save: beside another",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"N\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}}"
+        ]
+      ],
+      "args": [
+        "{\"channelId\":\"ch-1\",\"keyBase64\":\"N\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}"
+      ],
+      "before": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\",\"sharedWith\":[\"AC-BOB\"]}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "ownSave",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "own save: over the old one",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}}"
+        ]
+      ],
+      "args": [
+        "{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}"
+      ],
+      "before": [
+        [
+          "aregoland_sender_keys",
+          "{x"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "ownSave",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "own save: into a store that does not parse",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\",\"sharedWith\":[\"AC-ALICE\",\"AC-BOB\"]}}"
+        ]
+      ],
+      "args": [
+        "\"ch-1\"",
+        "\"A\"",
+        "[\"AC-BOB\",\"AC-ALICE\"]"
+      ],
+      "before": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "ownShared",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "own shared: a first list",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\",\"sharedWith\":[\"AC-BOB\",\"AC-CAROL\"]}}"
+        ]
+      ],
+      "args": [
+        "\"ch-1\"",
+        "\"A\"",
+        "[\"AC-CAROL\",\"AC-BOB\",\"\"]"
+      ],
+      "before": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\",\"sharedWith\":[\"AC-BOB\"]}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "ownShared",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "own shared: more devices",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\",\"sharedWith\":[\"AC-BOB\"]}}"
+        ]
+      ],
+      "args": [
+        "\"ch-1\"",
+        "\"A\"",
+        "[\"AC-BOB\"]"
+      ],
+      "before": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\",\"sharedWith\":[\"AC-BOB\"]}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "ownShared",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "own shared: nothing new",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\",\"sharedWith\":[]}}"
+        ]
+      ],
+      "args": [
+        "\"ch-1\"",
+        "\"A\"",
+        "[]"
+      ],
+      "before": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "ownShared",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "own shared: an empty first list",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"N\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}}"
+        ]
+      ],
+      "args": [
+        "\"ch-1\"",
+        "\"A\"",
+        "[\"AC-BOB\"]"
+      ],
+      "before": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"N\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "ownShared",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "own shared: a key replaced meanwhile",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_sender_keys",
+          "{}"
+        ]
+      ],
+      "args": [
+        "\"ch-1\"",
+        "\"A\"",
+        "[\"AC-BOB\"]"
+      ],
+      "before": [
+        [
+          "aregoland_sender_keys",
+          "{}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "ownShared",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "own shared: no key",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\",\"sharedWith\":[\"A\",\"B\",\"Z\"]}}"
+        ]
+      ],
+      "args": [
+        "\"ch-1\"",
+        "\"A\"",
+        "[\"A\"]"
+      ],
+      "before": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\",\"sharedWith\":[\"Z\",\"B\"]}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "ownShared",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "own shared: unsorted before",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-2\":{\"channelId\":\"ch-2\",\"keyBase64\":\"B\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}}"
+        ]
+      ],
+      "args": [
+        "\"ch-1\""
+      ],
+      "before": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"},\"ch-2\":{\"channelId\":\"ch-2\",\"keyBase64\":\"B\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "ownDelete",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "own delete: a key there",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-2\":{\"channelId\":\"ch-2\",\"keyBase64\":\"B\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}}"
+        ]
+      ],
+      "args": [
+        "\"ch-1\""
+      ],
+      "before": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-2\":{\"channelId\":\"ch-2\",\"keyBase64\":\"B\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "ownDelete",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "own delete: none there",
+      "ret": null
+    },
+    {
+      "after": [],
+      "args": [
+        "\"ch-1\""
+      ],
+      "before": [],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "ownDelete",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "own delete: no store",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"},\"ch-2\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-2\",\"keyBase64\":\"K-AC-BOB-ch-2\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-MAL\":{\"ch-1\":{\"senderDeviceId\":\"AC-MAL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-MAL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-CAROL\":{\"ch-1\":{\"senderDeviceId\":\"AC-CAROL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-CAROL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-X\":{\"call:group:9\":{\"senderDeviceId\":\"AC-X\",\"channelId\":\"call:group:9\",\"keyBase64\":\"K-AC-X-call:group:9\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "args": [
+        "\"AC-BOB\"",
+        "\"ch-1\""
+      ],
+      "before": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"},\"ch-2\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-2\",\"keyBase64\":\"K-AC-BOB-ch-2\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-MAL\":{\"ch-1\":{\"senderDeviceId\":\"AC-MAL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-MAL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-CAROL\":{\"ch-1\":{\"senderDeviceId\":\"AC-CAROL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-CAROL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-X\":{\"call:group:9\":{\"senderDeviceId\":\"AC-X\",\"channelId\":\"call:group:9\",\"keyBase64\":\"K-AC-X-call:group:9\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "recvGet",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "recv get: a member",
+      "ret": "{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}"
+    },
+    {
+      "after": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"},\"ch-2\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-2\",\"keyBase64\":\"K-AC-BOB-ch-2\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-CAROL\":{\"ch-1\":{\"senderDeviceId\":\"AC-CAROL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-CAROL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-X\":{\"call:group:9\":{\"senderDeviceId\":\"AC-X\",\"channelId\":\"call:group:9\",\"keyBase64\":\"K-AC-X-call:group:9\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "args": [
+        "\"AC-MAL\"",
+        "\"ch-1\""
+      ],
+      "before": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"},\"ch-2\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-2\",\"keyBase64\":\"K-AC-BOB-ch-2\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-MAL\":{\"ch-1\":{\"senderDeviceId\":\"AC-MAL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-MAL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-CAROL\":{\"ch-1\":{\"senderDeviceId\":\"AC-CAROL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-CAROL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-X\":{\"call:group:9\":{\"senderDeviceId\":\"AC-X\",\"channelId\":\"call:group:9\",\"keyBase64\":\"K-AC-X-call:group:9\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "recvGet",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "recv get: a removed sender (dropped)",
+      "ret": "null"
+    },
+    {
+      "after": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"},\"ch-2\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-2\",\"keyBase64\":\"K-AC-BOB-ch-2\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-MAL\":{\"ch-1\":{\"senderDeviceId\":\"AC-MAL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-MAL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-CAROL\":{\"ch-1\":{\"senderDeviceId\":\"AC-CAROL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-CAROL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-X\":{\"call:group:9\":{\"senderDeviceId\":\"AC-X\",\"channelId\":\"call:group:9\",\"keyBase64\":\"K-AC-X-call:group:9\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "args": [
+        "\"AC-CAROL\"",
+        "\"ch-1\""
+      ],
+      "before": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"},\"ch-2\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-2\",\"keyBase64\":\"K-AC-BOB-ch-2\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-MAL\":{\"ch-1\":{\"senderDeviceId\":\"AC-MAL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-MAL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-CAROL\":{\"ch-1\":{\"senderDeviceId\":\"AC-CAROL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-CAROL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-X\":{\"call:group:9\":{\"senderDeviceId\":\"AC-X\",\"channelId\":\"call:group:9\",\"keyBase64\":\"K-AC-X-call:group:9\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "recvGet",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "recv get: an unknown sender (kept, not read)",
+      "ret": "null"
+    },
+    {
+      "after": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"},\"ch-2\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-2\",\"keyBase64\":\"K-AC-BOB-ch-2\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-MAL\":{\"ch-1\":{\"senderDeviceId\":\"AC-MAL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-MAL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-CAROL\":{\"ch-1\":{\"senderDeviceId\":\"AC-CAROL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-CAROL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-X\":{\"call:group:9\":{\"senderDeviceId\":\"AC-X\",\"channelId\":\"call:group:9\",\"keyBase64\":\"K-AC-X-call:group:9\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "args": [
+        "\"AC-X\"",
+        "\"call:group:9\""
+      ],
+      "before": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"},\"ch-2\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-2\",\"keyBase64\":\"K-AC-BOB-ch-2\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-MAL\":{\"ch-1\":{\"senderDeviceId\":\"AC-MAL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-MAL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-CAROL\":{\"ch-1\":{\"senderDeviceId\":\"AC-CAROL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-CAROL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-X\":{\"call:group:9\":{\"senderDeviceId\":\"AC-X\",\"channelId\":\"call:group:9\",\"keyBase64\":\"K-AC-X-call:group:9\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "recvGet",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "recv get: a call key of no house",
+      "ret": "{\"senderDeviceId\":\"AC-X\",\"channelId\":\"call:group:9\",\"keyBase64\":\"K-AC-X-call:group:9\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}"
+    },
+    {
+      "after": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"},\"ch-2\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-2\",\"keyBase64\":\"K-AC-BOB-ch-2\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-MAL\":{\"ch-1\":{\"senderDeviceId\":\"AC-MAL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-MAL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-CAROL\":{\"ch-1\":{\"senderDeviceId\":\"AC-CAROL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-CAROL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-X\":{\"call:group:9\":{\"senderDeviceId\":\"AC-X\",\"channelId\":\"call:group:9\",\"keyBase64\":\"K-AC-X-call:group:9\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "args": [
+        "\"AC-BOB\"",
+        "\"ch-9\""
+      ],
+      "before": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"},\"ch-2\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-2\",\"keyBase64\":\"K-AC-BOB-ch-2\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-MAL\":{\"ch-1\":{\"senderDeviceId\":\"AC-MAL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-MAL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-CAROL\":{\"ch-1\":{\"senderDeviceId\":\"AC-CAROL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-CAROL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-X\":{\"call:group:9\":{\"senderDeviceId\":\"AC-X\",\"channelId\":\"call:group:9\",\"keyBase64\":\"K-AC-X-call:group:9\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "recvGet",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "recv get: none there",
+      "ret": "null"
+    },
+    {
+      "after": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"},\"ch-2\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-2\",\"keyBase64\":\"K-AC-BOB-ch-2\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-MAL\":{\"ch-1\":{\"senderDeviceId\":\"AC-MAL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-MAL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-CAROL\":{\"ch-1\":{\"senderDeviceId\":\"AC-CAROL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-CAROL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-X\":{\"call:group:9\":{\"senderDeviceId\":\"AC-X\",\"channelId\":\"call:group:9\",\"keyBase64\":\"K-AC-X-call:group:9\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "args": [
+        "\"AC-BOB2\"",
+        "\"ch-1\""
+      ],
+      "before": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"},\"ch-2\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-2\",\"keyBase64\":\"K-AC-BOB-ch-2\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-MAL\":{\"ch-1\":{\"senderDeviceId\":\"AC-MAL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-MAL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-CAROL\":{\"ch-1\":{\"senderDeviceId\":\"AC-CAROL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-CAROL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-X\":{\"call:group:9\":{\"senderDeviceId\":\"AC-X\",\"channelId\":\"call:group:9\",\"keyBase64\":\"K-AC-X-call:group:9\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "recvGet",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "recv get: a member's second device",
+      "ret": "null"
+    },
+    {
+      "after": [
+        [
+          "aregoland_received_sender_keys",
+          "[x"
+        ]
+      ],
+      "args": [
+        "\"AC-BOB\"",
+        "\"ch-1\""
+      ],
+      "before": [
+        [
+          "aregoland_received_sender_keys",
+          "[x"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "recvGet",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "recv get: a store that does not parse",
+      "ret": "null"
+    },
+    {
+      "after": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "args": [
+        "{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}"
+      ],
+      "before": [],
+      "events": [
+        "aregoland:sender-keys-changed:{\"channelId\":\"ch-1\"}",
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "recvSave",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "recv save: a member's key",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"},\"ch-2\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-2\",\"keyBase64\":\"K-AC-BOB-ch-2\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"},\"ch-r\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-r\",\"keyBase64\":\"K-AC-BOB-ch-r\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-MAL\":{\"ch-1\":{\"senderDeviceId\":\"AC-MAL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-MAL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-CAROL\":{\"ch-1\":{\"senderDeviceId\":\"AC-CAROL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-CAROL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-X\":{\"call:group:9\":{\"senderDeviceId\":\"AC-X\",\"channelId\":\"call:group:9\",\"keyBase64\":\"K-AC-X-call:group:9\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "args": [
+        "{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-r\",\"keyBase64\":\"K-AC-BOB-ch-r\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}"
+      ],
+      "before": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"},\"ch-2\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-2\",\"keyBase64\":\"K-AC-BOB-ch-2\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-MAL\":{\"ch-1\":{\"senderDeviceId\":\"AC-MAL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-MAL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-CAROL\":{\"ch-1\":{\"senderDeviceId\":\"AC-CAROL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-CAROL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-X\":{\"call:group:9\":{\"senderDeviceId\":\"AC-X\",\"channelId\":\"call:group:9\",\"keyBase64\":\"K-AC-X-call:group:9\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "events": [
+        "aregoland:sender-keys-changed:{\"channelId\":\"ch-r\"}",
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "recvSave",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "recv save: beside others",
+      "ret": null
+    },
+    {
+      "after": [],
+      "args": [
+        "{\"senderDeviceId\":\"AC-MAL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-MAL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}"
+      ],
+      "before": [],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "recvSave",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "recv save: a removed sender's",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-CAROL\":{\"ch-1\":{\"senderDeviceId\":\"AC-CAROL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-CAROL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "args": [
+        "{\"senderDeviceId\":\"AC-CAROL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-CAROL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}"
+      ],
+      "before": [],
+      "events": [
+        "aregoland:sender-keys-changed:{\"channelId\":\"ch-1\"}",
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "recvSave",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "recv save: an unknown sender's",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-X\":{\"call:group:1\":{\"senderDeviceId\":\"AC-X\",\"channelId\":\"call:group:1\",\"keyBase64\":\"K-AC-X-call:group:1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "args": [
+        "{\"senderDeviceId\":\"AC-X\",\"channelId\":\"call:group:1\",\"keyBase64\":\"K-AC-X-call:group:1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}"
+      ],
+      "before": [],
+      "events": [
+        "aregoland:sender-keys-changed:{\"channelId\":\"call:group:1\"}",
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "recvSave",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "recv save: a call key",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-2\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-2\",\"keyBase64\":\"K-AC-BOB-ch-2\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-MAL\":{},\"AC-CAROL\":{},\"AC-X\":{\"call:group:9\":{\"senderDeviceId\":\"AC-X\",\"channelId\":\"call:group:9\",\"keyBase64\":\"K-AC-X-call:group:9\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "args": [
+        "\"ch-1\""
+      ],
+      "before": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"},\"ch-2\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-2\",\"keyBase64\":\"K-AC-BOB-ch-2\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-MAL\":{\"ch-1\":{\"senderDeviceId\":\"AC-MAL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-MAL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-CAROL\":{\"ch-1\":{\"senderDeviceId\":\"AC-CAROL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-CAROL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-X\":{\"call:group:9\":{\"senderDeviceId\":\"AC-X\",\"channelId\":\"call:group:9\",\"keyBase64\":\"K-AC-X-call:group:9\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "recvDeleteChannel",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "recv delete channel: a channel with keys",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"},\"ch-2\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-2\",\"keyBase64\":\"K-AC-BOB-ch-2\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-MAL\":{\"ch-1\":{\"senderDeviceId\":\"AC-MAL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-MAL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-CAROL\":{\"ch-1\":{\"senderDeviceId\":\"AC-CAROL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-CAROL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-X\":{\"call:group:9\":{\"senderDeviceId\":\"AC-X\",\"channelId\":\"call:group:9\",\"keyBase64\":\"K-AC-X-call:group:9\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "args": [
+        "\"ch-9\""
+      ],
+      "before": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"},\"ch-2\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-2\",\"keyBase64\":\"K-AC-BOB-ch-2\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-MAL\":{\"ch-1\":{\"senderDeviceId\":\"AC-MAL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-MAL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-CAROL\":{\"ch-1\":{\"senderDeviceId\":\"AC-CAROL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-CAROL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-X\":{\"call:group:9\":{\"senderDeviceId\":\"AC-X\",\"channelId\":\"call:group:9\",\"keyBase64\":\"K-AC-X-call:group:9\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "recvDeleteChannel",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "recv delete channel: a channel without",
+      "ret": null
+    },
+    {
+      "after": [],
+      "args": [
+        "\"ch-1\""
+      ],
+      "before": [],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "recvDeleteChannel",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "recv delete channel: no store",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"},\"ch-2\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-2\",\"keyBase64\":\"K-AC-BOB-ch-2\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-CAROL\":{\"ch-1\":{\"senderDeviceId\":\"AC-CAROL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-CAROL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-X\":{\"call:group:9\":{\"senderDeviceId\":\"AC-X\",\"channelId\":\"call:group:9\",\"keyBase64\":\"K-AC-X-call:group:9\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "args": [],
+      "before": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"},\"ch-2\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-2\",\"keyBase64\":\"K-AC-BOB-ch-2\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-MAL\":{\"ch-1\":{\"senderDeviceId\":\"AC-MAL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-MAL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-CAROL\":{\"ch-1\":{\"senderDeviceId\":\"AC-CAROL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-CAROL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-X\":{\"call:group:9\":{\"senderDeviceId\":\"AC-X\",\"channelId\":\"call:group:9\",\"keyBase64\":\"K-AC-X-call:group:9\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "recvPrune",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "recv prune: a store with a removed sender",
+      "ret": "1"
+    },
+    {
+      "after": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "args": [],
+      "before": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "recvPrune",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "recv prune: nothing removed",
+      "ret": "0"
+    },
+    {
+      "after": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-MAL\":5,\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "args": [],
+      "before": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-MAL\":5,\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "recvPrune",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "recv prune: a sender whose map is no object",
+      "ret": "0"
+    },
+    {
+      "after": [
+        [
+          "aregoland_received_sender_keys",
+          "{}"
+        ]
+      ],
+      "args": [],
+      "before": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-MAL\":{\"ch-1\":{\"senderDeviceId\":\"AC-MAL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-MAL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"},\"ch-2\":{\"senderDeviceId\":\"AC-MAL\",\"channelId\":\"ch-2\",\"keyBase64\":\"K-AC-MAL-ch-2\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "recvPrune",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "recv prune: only the removed one",
+      "ret": "2"
+    },
+    {
+      "after": [],
+      "args": [],
+      "before": [],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "recvPrune",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "recv prune: no store",
+      "ret": "0"
+    },
+    {
+      "after": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-MAL\":{\"ch-1\":{\"senderDeviceId\":\"AC-MAL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-MAL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-CAROL\":{\"ch-1\":{\"senderDeviceId\":\"AC-CAROL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-CAROL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-X\":{\"call:group:9\":{\"senderDeviceId\":\"AC-X\",\"channelId\":\"call:group:9\",\"keyBase64\":\"K-AC-X-call:group:9\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "args": [
+        "\"AC-BOB\""
+      ],
+      "before": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"},\"ch-2\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-2\",\"keyBase64\":\"K-AC-BOB-ch-2\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-MAL\":{\"ch-1\":{\"senderDeviceId\":\"AC-MAL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-MAL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-CAROL\":{\"ch-1\":{\"senderDeviceId\":\"AC-CAROL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-CAROL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-X\":{\"call:group:9\":{\"senderDeviceId\":\"AC-X\",\"channelId\":\"call:group:9\",\"keyBase64\":\"K-AC-X-call:group:9\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "recvDropOf",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "recv drop sender: a sender there",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"},\"ch-2\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-2\",\"keyBase64\":\"K-AC-BOB-ch-2\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-MAL\":{\"ch-1\":{\"senderDeviceId\":\"AC-MAL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-MAL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-CAROL\":{\"ch-1\":{\"senderDeviceId\":\"AC-CAROL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-CAROL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-X\":{\"call:group:9\":{\"senderDeviceId\":\"AC-X\",\"channelId\":\"call:group:9\",\"keyBase64\":\"K-AC-X-call:group:9\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "args": [
+        "\"AC-NOBODY\""
+      ],
+      "before": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"},\"ch-2\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-2\",\"keyBase64\":\"K-AC-BOB-ch-2\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-MAL\":{\"ch-1\":{\"senderDeviceId\":\"AC-MAL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-MAL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-CAROL\":{\"ch-1\":{\"senderDeviceId\":\"AC-CAROL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-CAROL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}},\"AC-X\":{\"call:group:9\":{\"senderDeviceId\":\"AC-X\",\"channelId\":\"call:group:9\",\"keyBase64\":\"K-AC-X-call:group:9\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "recvDropOf",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "recv drop sender: none there",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}}"
+        ],
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "args": [
+        "\"ch-1\"",
+        "\"AC-ALICE\"",
+        "[\"AC-ALICE\",\"AC-BOB\"]"
+      ],
+      "before": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}}"
+        ],
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "ready",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "ready: own and all others",
+      "ret": "true"
+    },
+    {
+      "after": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}}"
+        ],
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "args": [
+        "\"ch-1\"",
+        "\"AC-ALICE\"",
+        "[\"AC-ALICE\",\"AC-BOB\",\"AC-CAROL\"]"
+      ],
+      "before": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}}"
+        ],
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "ready",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "ready: one other missing",
+      "ret": "false"
+    },
+    {
+      "after": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "args": [
+        "\"ch-1\"",
+        "\"AC-ALICE\"",
+        "[\"AC-ALICE\",\"AC-BOB\"]"
+      ],
+      "before": [
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-BOB\":{\"ch-1\":{\"senderDeviceId\":\"AC-BOB\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-BOB-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "ready",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "ready: no own key",
+      "ret": "false"
+    },
+    {
+      "after": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}}"
+        ]
+      ],
+      "args": [
+        "\"ch-1\"",
+        "\"AC-ALICE\"",
+        "[\"AC-ALICE\"]"
+      ],
+      "before": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "ready",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "ready: alone",
+      "ret": "false"
+    },
+    {
+      "after": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}}"
+        ],
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-MAL\":{\"ch-1\":{\"senderDeviceId\":\"AC-MAL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-MAL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "args": [
+        "\"ch-1\"",
+        "\"AC-ALICE\"",
+        "[\"AC-ALICE\",\"AC-MAL\"]"
+      ],
+      "before": [
+        [
+          "aregoland_sender_keys",
+          "{\"ch-1\":{\"channelId\":\"ch-1\",\"keyBase64\":\"A\",\"generatedAt\":\"2026-11-25T08:00:00.000Z\"}}"
+        ],
+        [
+          "aregoland_received_sender_keys",
+          "{\"AC-MAL\":{\"ch-1\":{\"senderDeviceId\":\"AC-MAL\",\"channelId\":\"ch-1\",\"keyBase64\":\"K-AC-MAL-ch-1\",\"receivedAt\":\"2026-11-25T08:00:00.000Z\"}}}"
+        ]
+      ],
+      "events": [
+        "aregoland-local-store-changed:null"
+      ],
+      "fn": "ready",
+      "houses": "[{\"id\":\"space-1\",\"founderId\":\"AC-ALICE\",\"members\":[{\"deviceId\":\"AC-ALICE\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-BOB\",\"role\":\"member\",\"roles\":[\"member\"],\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-BOB2\"}]}}],\"removedMembers\":[{\"deviceId\":\"AC-MAL\",\"removedAt\":\"2026-11-20T10:00:00.000Z\"}],\"channels\":[{\"id\":\"ch-1\",\"isGlobal\":true},{\"id\":\"ch-2\",\"readRoles\":[\"founder\"]}],\"rooms\":[{\"id\":\"r-1\",\"channels\":[{\"id\":\"ch-r\",\"public\":true},{\"id\":5},{\"id\":\"\"},null]}]}]",
+      "name": "ready: a removed sender's key still counts",
+      "ret": "true"
+    }
+  ],
+  "note": "sender-key stores (4930g): each case starts from `before` and the stored houses, calls one function and records `ret`, `after` and the change events."
+}
