@@ -4420,6 +4420,7 @@ export function TaskCard({
   onKeepRevoked,
   onDeleteRevoked,
   onSubDone,
+  showOccurrenceDay = false,
 }: {
   item: Task;
   allTasks: Task[];
@@ -4443,6 +4444,12 @@ export function TaskCard({
   onKeepRevoked?: (id: string) => void;
   onDeleteRevoked?: (id: string) => void;
   onSubDone: (id: string) => void;
+  /**
+   * 5261l: a series' occurrence names its day in the person line, as a one-off
+   * task does — on the group card and its page, where the next open one may lie
+   * ahead. Alltag leaves it off (an occurrence there is the day shown).
+   */
+  showOccurrenceDay?: boolean;
 }) {
   const openTaskId = useContext(OpenTaskContext);
   const { t } = useTranslation();
@@ -4483,7 +4490,7 @@ export function TaskCard({
           <AlarmClock size={11} className="text-warning shrink-0" aria-label={t("day.taskHasReminder")} />
         )}
       </span>
-      <TaskPersonLine task={master} myDeviceId={myDeviceId} ownIds={ownIds} dueDate={occ ? undefined : master.dueDate} />
+      <TaskPersonLine task={master} myDeviceId={myDeviceId} ownIds={ownIds} dueDate={occ ? (showOccurrenceDay ? occ.date : undefined) : master.dueDate} />
       <span className="text-xs text-fg-muted flex items-center gap-1.5 flex-wrap empty:hidden">
         {assignedBlock && <TimeBlockPill block={assignedBlock} catalog={blockTypeCatalog} />}
         {ownPendingApproval && (

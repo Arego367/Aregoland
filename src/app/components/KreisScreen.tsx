@@ -1789,6 +1789,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       onKeepRevoked={(id) => { keepRevokedTask(id); setSnapshot(loadSnapshot()); }}
       onDeleteRevoked={(id) => { deleteRevokedTask(id); setSnapshot(loadSnapshot()); }}
       onSubDone={taskActions.handleToggleItem}
+      showOccurrenceDay
     />
   );
   /** 4871: a done group task's master, whether I made it, and deleting it. */
