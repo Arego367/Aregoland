@@ -652,6 +652,11 @@ function rxGate<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { rxgate: { q, a: JSON.stringify(a) } });
 }
 
+/* 4931e: the outbound receipts' rules (card App part `rxack`, `rx_ack.rs`, card 0 0.134.8). */
+function rxAck<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { rxack: { q, a: JSON.stringify(a) } });
+}
+
 /** 4136: the group-area envelope types, for the test mode's `group.areas-noncontact`. */
 export function groupAreaFrameTypes(): readonly string[] {
   return rxGate<string[]>('areaTypes', {});
@@ -3674,8 +3679,9 @@ export class P2PManager {
       // verwürfe er still, und danach räumte er seinen Warteschlangen-Eintrag
       // nie. Die Quittung ist der einzige Weg, auf dem er ihn losbekommt
       // (**P16**); darum bleibt sie für ihn Zeichen für Zeichen dieselbe.
-      const spread = c.peerSpreadAckCapable === true ? await this.chatMirrorSpreads() : null;
-      const body = spread === null ? JSON.stringify(msgIds) : JSON.stringify({ ids: msgIds, spreads: spread });
+      // 4931e: the shape is the core's (`rx_ack.rs`); the mirror's answer is this device's.
+      const spread = rxAck<boolean>('wantsSpread', { capable: c.peerSpreadAckCapable }) ? await this.chatMirrorSpreads() : null;
+      const body = rxAck<string>('ackBody', { ids: msgIds, spread });
       const encrypted = await this.encryptForConn(c, body, 'msg_ack');
       c.channel.send(encrypted);
     } catch { /* Quittung ist best-effort */ }
@@ -3728,19 +3734,12 @@ export class P2PManager {
    * clears as for any delivered message. The content goes nowhere.
    */
   private acknowledgeDroppedStranger(roomId: string, text: string): void {
-    if (!roomId.includes(':')) return;
-    let parsed: { _t?: unknown; id?: unknown; chunkId?: unknown; _ob?: unknown } | null = null;
-    try { parsed = JSON.parse(text); } catch { return; }
-    if (!parsed || typeof parsed !== 'object') return;
+    // 4931e: which ids are read is the core's (`rx_ack.rs`).
+    const found = JSON.parse(rxAck<string>('strangerIds', { room: roomId, text })) as { messageIds: string[]; ob: string | null } | null;
+    if (!found) return;
     const why = 'Fremder bei „Nachrichten und Anrufe von Unbekannten: Blockieren" (`shouldDropFromUnknown`): quittiert und verworfen, nie abgelegt. Ein Nachsenden fiele genauso aus.';
-    const idOf = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 && v.length <= 128 ? v : null);
-    const messageIds = [
-      (parsed._t === 'msg' || parsed._t === 'group_msg') ? idOf(parsed.id) : null,
-      idOf(parsed.chunkId),
-    ].filter((id): id is string => id !== null);
-    if (messageIds.length) this.ackWhenFiled(roomId, messageIds, neverFiled(why), 'message-ack');
-    const ob = idOf(parsed._ob);
-    if (ob) this.ackWhenFiled(roomId, [ob], neverFiled(why), 'door-ack');
+    if (found.messageIds.length) this.ackWhenFiled(roomId, found.messageIds, neverFiled(why), 'message-ack');
+    if (found.ob) this.ackWhenFiled(roomId, [found.ob], neverFiled(why), 'door-ack');
   }
 
   private ackWhenFiled(
@@ -3752,28 +3751,23 @@ export class P2PManager {
     if (ids.length === 0) return;
     // 4220ba: a packet taken from the Nest goes only when it is filed — the
     // same answer that would send its receipt (`ingestFromNest`).
+    // 4931e: what the verdict lets out is the core's (`rx_ack.rs`, `plan`): a
+    // stored yes vouches for exactly one id (2013o), a due receipt for all,
+    // a `not-yet` is withheld with its reason — on this device's probe, never
+    // on the wire (2042, **P14**, **P9**).
+    const planOf = (v: ReceiptVerdict) => rxAck<{ issue: string | null; withheld: Array<{ ids: string; why: 'vouched' | 'verdict' }>; nest: boolean }>('plan', {
+      ids, vouched: vouchedIdOf(v), due: receiptIsDue(v), filed: v.filed,
+    });
     this.nestIngestVerdicts?.push(
-      settleReceipt(verdict).then((v) => vouchedIdOf(v) !== null || receiptIsDue(v)).catch(() => false),
+      settleReceipt(verdict).then((v) => planOf(v).nest).catch(() => false),
     );
     void settleReceipt(verdict)
       .then((v) => {
-        // 2013o: ein Speicher-Ja bürgt für GENAU eine Kennung — quittiert wird
-        // nur sie, jede andere Kennung dieses Pakets ist `not-yet`.
-        const vouched = vouchedIdOf(v);
-        if (vouched !== null) {
-          const own = ids.filter((id) => id === vouched);
-          if (own.length === 0) {
-            noteReceiptWithheld(roomId, ids, VOUCHED_ELSEWHERE_WHY);
-            return undefined;
-          }
-          if (own.length < ids.length) noteReceiptWithheld(roomId, ids.filter((id) => id !== vouched), VOUCHED_ELSEWHERE_WHY);
-          return this.issueReceipt(roomId, own, via);
+        const plan = planOf(v);
+        for (const w of plan.withheld) {
+          noteReceiptWithheld(roomId, JSON.parse(w.ids) as string[], w.why === 'vouched' ? VOUCHED_ELSEWHERE_WHY : (v as { why: string }).why);
         }
-        if (receiptIsDue(v)) return this.issueReceipt(roomId, ids, via);
-        // 2042: the reason stands where it did not work — on this device's
-        // probe, never on the wire (**P14**, **P9**).
-        if (v.filed === 'not-yet') noteReceiptWithheld(roomId, ids, v.why);
-        return undefined;
+        return plan.issue === null ? undefined : this.issueReceipt(roomId, JSON.parse(plan.issue) as string[], via);
       })
       // Die Quittung war immer best-effort; daran ändert die Tür nichts. Was
       // hier wirft (voller Speicher beim Gedächtnis), fällt auf denselben Fall
@@ -3789,7 +3783,7 @@ export class P2PManager {
    */
   private async issueReceipt(roomId: string, ids: string[], via: 'message-ack' | 'door-ack'): Promise<void> {
     recordIssuedAcks(roomId, ids);
-    if (via === 'message-ack') await this.sendDeliveryAck(roomId, ids);
+    if (rxAck<string>('route', { via }) === 'msg_ack') await this.sendDeliveryAck(roomId, ids);
     else await this.sendPacketAck(roomId, ids);
   }
 

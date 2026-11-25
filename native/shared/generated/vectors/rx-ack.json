@@ -1,0 +1,1660 @@
+{
+  "note": "the live line's outbound receipts (4931e): each step one method on the real manager, what it acknowledged, withheld and sent.",
+  "steps": [
+    {
+      "calls": "[{\"ids\":[\"m1\"],\"filed\":\"never\",\"via\":\"message-ack\"}]",
+      "fn": "stranger",
+      "name": "stranger pair room: {\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"x\"}",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000001",
+      "text": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"x\"}"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger group room: {\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"x\"}",
+      "room": "group-abc",
+      "text": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"x\"}"
+    },
+    {
+      "calls": "[{\"ids\":[\"g1\"],\"filed\":\"never\",\"via\":\"message-ack\"}]",
+      "fn": "stranger",
+      "name": "stranger pair room: {\"_t\":\"group_msg\",\"id\":\"g1\"}",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000002",
+      "text": "{\"_t\":\"group_msg\",\"id\":\"g1\"}"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger group room: {\"_t\":\"group_msg\",\"id\":\"g1\"}",
+      "room": "group-abc",
+      "text": "{\"_t\":\"group_msg\",\"id\":\"g1\"}"
+    },
+    {
+      "calls": "[{\"ids\":[\"m1\",\"k1\"],\"filed\":\"never\",\"via\":\"message-ack\"},{\"ids\":[\"o1\"],\"filed\":\"never\",\"via\":\"door-ack\"}]",
+      "fn": "stranger",
+      "name": "stranger pair room: {\"_t\":\"msg\",\"id\":\"m1\",\"chunkId\":\"k1\",\"_ob\":\"o1\"}",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000003",
+      "text": "{\"_t\":\"msg\",\"id\":\"m1\",\"chunkId\":\"k1\",\"_ob\":\"o1\"}"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger group room: {\"_t\":\"msg\",\"id\":\"m1\",\"chunkId\":\"k1\",\"_ob\":\"o1\"}",
+      "room": "group-abc",
+      "text": "{\"_t\":\"msg\",\"id\":\"m1\",\"chunkId\":\"k1\",\"_ob\":\"o1\"}"
+    },
+    {
+      "calls": "[{\"ids\":[\"k2\"],\"filed\":\"never\",\"via\":\"message-ack\"}]",
+      "fn": "stranger",
+      "name": "stranger pair room: {\"_t\":\"file_chunk\",\"id\":\"f1\",\"chunkId\":\"k2\"}",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000004",
+      "text": "{\"_t\":\"file_chunk\",\"id\":\"f1\",\"chunkId\":\"k2\"}"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger group room: {\"_t\":\"file_chunk\",\"id\":\"f1\",\"chunkId\":\"k2\"}",
+      "room": "group-abc",
+      "text": "{\"_t\":\"file_chunk\",\"id\":\"f1\",\"chunkId\":\"k2\"}"
+    },
+    {
+      "calls": "[{\"ids\":[\"o2\"],\"filed\":\"never\",\"via\":\"door-ack\"}]",
+      "fn": "stranger",
+      "name": "stranger pair room: {\"_t\":\"task_invite\",\"_ob\":\"o2\",\"id\":\"nein\"}",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000005",
+      "text": "{\"_t\":\"task_invite\",\"_ob\":\"o2\",\"id\":\"nein\"}"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger group room: {\"_t\":\"task_invite\",\"_ob\":\"o2\",\"id\":\"nein\"}",
+      "room": "group-abc",
+      "text": "{\"_t\":\"task_invite\",\"_ob\":\"o2\",\"id\":\"nein\"}"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger pair room: {\"_t\":\"msg\",\"id\":\"\"}",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000006",
+      "text": "{\"_t\":\"msg\",\"id\":\"\"}"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger group room: {\"_t\":\"msg\",\"id\":\"\"}",
+      "room": "group-abc",
+      "text": "{\"_t\":\"msg\",\"id\":\"\"}"
+    },
+    {
+      "calls": "[{\"ids\":[\"iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii\"],\"filed\":\"never\",\"via\":\"message-ack\"}]",
+      "fn": "stranger",
+      "name": "stranger pair room: {\"_t\":\"msg\",\"id\":\"iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii\"}",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000007",
+      "text": "{\"_t\":\"msg\",\"id\":\"iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii\"}"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger group room: {\"_t\":\"msg\",\"id\":\"iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii\"}",
+      "room": "group-abc",
+      "text": "{\"_t\":\"msg\",\"id\":\"iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii\"}"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger pair room: {\"_t\":\"msg\",\"id\":\"iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii\"}",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000008",
+      "text": "{\"_t\":\"msg\",\"id\":\"iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii\"}"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger group room: {\"_t\":\"msg\",\"id\":\"iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii\"}",
+      "room": "group-abc",
+      "text": "{\"_t\":\"msg\",\"id\":\"iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii\"}"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger pair room: {\"_t\":\"msg\",\"id\":5,\"chunkId\":null,\"_ob\":7}",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000009",
+      "text": "{\"_t\":\"msg\",\"id\":5,\"chunkId\":null,\"_ob\":7}"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger group room: {\"_t\":\"msg\",\"id\":5,\"chunkId\":null,\"_ob\":7}",
+      "room": "group-abc",
+      "text": "{\"_t\":\"msg\",\"id\":5,\"chunkId\":null,\"_ob\":7}"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger pair room: {\"_t\":\"Msg\",\"id\":\"m2\"}",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000010",
+      "text": "{\"_t\":\"Msg\",\"id\":\"m2\"}"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger group room: {\"_t\":\"Msg\",\"id\":\"m2\"}",
+      "room": "group-abc",
+      "text": "{\"_t\":\"Msg\",\"id\":\"m2\"}"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger pair room: {\"id\":\"m3\"}",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000011",
+      "text": "{\"id\":\"m3\"}"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger group room: {\"id\":\"m3\"}",
+      "room": "group-abc",
+      "text": "{\"id\":\"m3\"}"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger pair room: []",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000012",
+      "text": "[]"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger group room: []",
+      "room": "group-abc",
+      "text": "[]"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger pair room: [1]",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000013",
+      "text": "[1]"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger group room: [1]",
+      "room": "group-abc",
+      "text": "[1]"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger pair room: null",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000014",
+      "text": "null"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger group room: null",
+      "room": "group-abc",
+      "text": "null"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger pair room: 5",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000015",
+      "text": "5"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger group room: 5",
+      "room": "group-abc",
+      "text": "5"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger pair room: text",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000016",
+      "text": "text"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger group room: text",
+      "room": "group-abc",
+      "text": "text"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger pair room: {\"_ob\":\"\"}",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000017",
+      "text": "{\"_ob\":\"\"}"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger group room: {\"_ob\":\"\"}",
+      "room": "group-abc",
+      "text": "{\"_ob\":\"\"}"
+    },
+    {
+      "calls": "[]",
+      "fn": "stranger",
+      "name": "stranger: text that does not parse",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000018",
+      "text": "{kaputt"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\"]",
+      "issued": "[]",
+      "name": "verdict no verdict: [\"m1\"] message-ack",
+      "nest": "[false]",
+      "verdict": "no verdict",
+      "via": "message-ack",
+      "withheld": "[\"1 Sendung · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Für diesen Empfangs-Zweig ist gar kein Handler angemeldet — dieses Gerät hat das Paket nirgends hingelegt. Beim nächsten Start ist er da.\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\"]",
+      "issued": "[]",
+      "name": "verdict no verdict: [\"m1\"] door-ack",
+      "nest": "[false]",
+      "verdict": "no verdict",
+      "via": "door-ack",
+      "withheld": "[\"1 Sendung · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Für diesen Empfangs-Zweig ist gar kein Handler angemeldet — dieses Gerät hat das Paket nirgends hingelegt. Beim nächsten Start ist er da.\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m2\"]",
+      "issued": "[]",
+      "name": "verdict no verdict: [\"m1\",\"m2\"] message-ack",
+      "nest": "[false]",
+      "verdict": "no verdict",
+      "via": "message-ack",
+      "withheld": "[\"2 Sendungen · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Für diesen Empfangs-Zweig ist gar kein Handler angemeldet — dieses Gerät hat das Paket nirgends hingelegt. Beim nächsten Start ist er da.\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m2\"]",
+      "issued": "[]",
+      "name": "verdict no verdict: [\"m1\",\"m2\"] door-ack",
+      "nest": "[false]",
+      "verdict": "no verdict",
+      "via": "door-ack",
+      "withheld": "[\"2 Sendungen · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Für diesen Empfangs-Zweig ist gar kein Handler angemeldet — dieses Gerät hat das Paket nirgends hingelegt. Beim nächsten Start ist er da.\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\"]",
+      "issued": "[]",
+      "name": "verdict no verdict: [\"m2\"] message-ack",
+      "nest": "[false]",
+      "verdict": "no verdict",
+      "via": "message-ack",
+      "withheld": "[\"1 Sendung · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Für diesen Empfangs-Zweig ist gar kein Handler angemeldet — dieses Gerät hat das Paket nirgends hingelegt. Beim nächsten Start ist er da.\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\"]",
+      "issued": "[]",
+      "name": "verdict no verdict: [\"m2\"] door-ack",
+      "nest": "[false]",
+      "verdict": "no verdict",
+      "via": "door-ack",
+      "withheld": "[\"1 Sendung · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Für diesen Empfangs-Zweig ist gar kein Handler angemeldet — dieses Gerät hat das Paket nirgends hingelegt. Beim nächsten Start ist er da.\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m1\",\"m3\"]",
+      "issued": "[]",
+      "name": "verdict no verdict: [\"m1\",\"m1\",\"m3\"] message-ack",
+      "nest": "[false]",
+      "verdict": "no verdict",
+      "via": "message-ack",
+      "withheld": "[\"3 Sendungen · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Für diesen Empfangs-Zweig ist gar kein Handler angemeldet — dieses Gerät hat das Paket nirgends hingelegt. Beim nächsten Start ist er da.\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m1\",\"m3\"]",
+      "issued": "[]",
+      "name": "verdict no verdict: [\"m1\",\"m1\",\"m3\"] door-ack",
+      "nest": "[false]",
+      "verdict": "no verdict",
+      "via": "door-ack",
+      "withheld": "[\"3 Sendungen · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Für diesen Empfangs-Zweig ist gar kein Handler angemeldet — dieses Gerät hat das Paket nirgends hingelegt. Beim nächsten Start ist er da.\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\",\"m1\"]",
+      "issued": "[]",
+      "name": "verdict no verdict: [\"m2\",\"m1\"] message-ack",
+      "nest": "[false]",
+      "verdict": "no verdict",
+      "via": "message-ack",
+      "withheld": "[\"2 Sendungen · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Für diesen Empfangs-Zweig ist gar kein Handler angemeldet — dieses Gerät hat das Paket nirgends hingelegt. Beim nächsten Start ist er da.\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\",\"m1\"]",
+      "issued": "[]",
+      "name": "verdict no verdict: [\"m2\",\"m1\"] door-ack",
+      "nest": "[false]",
+      "verdict": "no verdict",
+      "via": "door-ack",
+      "withheld": "[\"2 Sendungen · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Für diesen Empfangs-Zweig ist gar kein Handler angemeldet — dieses Gerät hat das Paket nirgends hingelegt. Beim nächsten Start ist er da.\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[]",
+      "issued": "[]",
+      "name": "verdict no verdict: [] message-ack",
+      "nest": "[]",
+      "verdict": "no verdict",
+      "via": "message-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[]",
+      "issued": "[]",
+      "name": "verdict no verdict: [] door-ack",
+      "nest": "[]",
+      "verdict": "no verdict",
+      "via": "door-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\"],\"via\":\"message-ack\"}]",
+      "name": "verdict never: [\"m1\"] message-ack",
+      "nest": "[true]",
+      "verdict": "never",
+      "via": "message-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\"],\"via\":\"door-ack\"}]",
+      "name": "verdict never: [\"m1\"] door-ack",
+      "nest": "[true]",
+      "verdict": "never",
+      "via": "door-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m2\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\",\"m2\"],\"via\":\"message-ack\"}]",
+      "name": "verdict never: [\"m1\",\"m2\"] message-ack",
+      "nest": "[true]",
+      "verdict": "never",
+      "via": "message-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m2\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\",\"m2\"],\"via\":\"door-ack\"}]",
+      "name": "verdict never: [\"m1\",\"m2\"] door-ack",
+      "nest": "[true]",
+      "verdict": "never",
+      "via": "door-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m2\"],\"via\":\"message-ack\"}]",
+      "name": "verdict never: [\"m2\"] message-ack",
+      "nest": "[true]",
+      "verdict": "never",
+      "via": "message-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m2\"],\"via\":\"door-ack\"}]",
+      "name": "verdict never: [\"m2\"] door-ack",
+      "nest": "[true]",
+      "verdict": "never",
+      "via": "door-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m1\",\"m3\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\",\"m1\",\"m3\"],\"via\":\"message-ack\"}]",
+      "name": "verdict never: [\"m1\",\"m1\",\"m3\"] message-ack",
+      "nest": "[true]",
+      "verdict": "never",
+      "via": "message-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m1\",\"m3\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\",\"m1\",\"m3\"],\"via\":\"door-ack\"}]",
+      "name": "verdict never: [\"m1\",\"m1\",\"m3\"] door-ack",
+      "nest": "[true]",
+      "verdict": "never",
+      "via": "door-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\",\"m1\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m2\",\"m1\"],\"via\":\"message-ack\"}]",
+      "name": "verdict never: [\"m2\",\"m1\"] message-ack",
+      "nest": "[true]",
+      "verdict": "never",
+      "via": "message-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\",\"m1\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m2\",\"m1\"],\"via\":\"door-ack\"}]",
+      "name": "verdict never: [\"m2\",\"m1\"] door-ack",
+      "nest": "[true]",
+      "verdict": "never",
+      "via": "door-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[]",
+      "issued": "[]",
+      "name": "verdict never: [] message-ack",
+      "nest": "[]",
+      "verdict": "never",
+      "via": "message-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[]",
+      "issued": "[]",
+      "name": "verdict never: [] door-ack",
+      "nest": "[]",
+      "verdict": "never",
+      "via": "door-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\"]",
+      "issued": "[]",
+      "name": "verdict not yet: [\"m1\"] message-ack",
+      "nest": "[false]",
+      "verdict": "not yet",
+      "via": "message-ack",
+      "withheld": "[\"1 Sendung · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: noch nicht, Speicher voll\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\"]",
+      "issued": "[]",
+      "name": "verdict not yet: [\"m1\"] door-ack",
+      "nest": "[false]",
+      "verdict": "not yet",
+      "via": "door-ack",
+      "withheld": "[\"1 Sendung · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: noch nicht, Speicher voll\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m2\"]",
+      "issued": "[]",
+      "name": "verdict not yet: [\"m1\",\"m2\"] message-ack",
+      "nest": "[false]",
+      "verdict": "not yet",
+      "via": "message-ack",
+      "withheld": "[\"2 Sendungen · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: noch nicht, Speicher voll\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m2\"]",
+      "issued": "[]",
+      "name": "verdict not yet: [\"m1\",\"m2\"] door-ack",
+      "nest": "[false]",
+      "verdict": "not yet",
+      "via": "door-ack",
+      "withheld": "[\"2 Sendungen · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: noch nicht, Speicher voll\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\"]",
+      "issued": "[]",
+      "name": "verdict not yet: [\"m2\"] message-ack",
+      "nest": "[false]",
+      "verdict": "not yet",
+      "via": "message-ack",
+      "withheld": "[\"1 Sendung · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: noch nicht, Speicher voll\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\"]",
+      "issued": "[]",
+      "name": "verdict not yet: [\"m2\"] door-ack",
+      "nest": "[false]",
+      "verdict": "not yet",
+      "via": "door-ack",
+      "withheld": "[\"1 Sendung · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: noch nicht, Speicher voll\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m1\",\"m3\"]",
+      "issued": "[]",
+      "name": "verdict not yet: [\"m1\",\"m1\",\"m3\"] message-ack",
+      "nest": "[false]",
+      "verdict": "not yet",
+      "via": "message-ack",
+      "withheld": "[\"3 Sendungen · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: noch nicht, Speicher voll\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m1\",\"m3\"]",
+      "issued": "[]",
+      "name": "verdict not yet: [\"m1\",\"m1\",\"m3\"] door-ack",
+      "nest": "[false]",
+      "verdict": "not yet",
+      "via": "door-ack",
+      "withheld": "[\"3 Sendungen · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: noch nicht, Speicher voll\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\",\"m1\"]",
+      "issued": "[]",
+      "name": "verdict not yet: [\"m2\",\"m1\"] message-ack",
+      "nest": "[false]",
+      "verdict": "not yet",
+      "via": "message-ack",
+      "withheld": "[\"2 Sendungen · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: noch nicht, Speicher voll\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\",\"m1\"]",
+      "issued": "[]",
+      "name": "verdict not yet: [\"m2\",\"m1\"] door-ack",
+      "nest": "[false]",
+      "verdict": "not yet",
+      "via": "door-ack",
+      "withheld": "[\"2 Sendungen · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: noch nicht, Speicher voll\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[]",
+      "issued": "[]",
+      "name": "verdict not yet: [] message-ack",
+      "nest": "[]",
+      "verdict": "not yet",
+      "via": "message-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[]",
+      "issued": "[]",
+      "name": "verdict not yet: [] door-ack",
+      "nest": "[]",
+      "verdict": "not yet",
+      "via": "door-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\"],\"via\":\"message-ack\"}]",
+      "name": "verdict a yes nobody issued: [\"m1\"] message-ack",
+      "nest": "[true]",
+      "verdict": "a yes nobody issued",
+      "via": "message-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\"],\"via\":\"door-ack\"}]",
+      "name": "verdict a yes nobody issued: [\"m1\"] door-ack",
+      "nest": "[true]",
+      "verdict": "a yes nobody issued",
+      "via": "door-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m2\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\",\"m2\"],\"via\":\"message-ack\"}]",
+      "name": "verdict a yes nobody issued: [\"m1\",\"m2\"] message-ack",
+      "nest": "[true]",
+      "verdict": "a yes nobody issued",
+      "via": "message-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m2\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\",\"m2\"],\"via\":\"door-ack\"}]",
+      "name": "verdict a yes nobody issued: [\"m1\",\"m2\"] door-ack",
+      "nest": "[true]",
+      "verdict": "a yes nobody issued",
+      "via": "door-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m2\"],\"via\":\"message-ack\"}]",
+      "name": "verdict a yes nobody issued: [\"m2\"] message-ack",
+      "nest": "[true]",
+      "verdict": "a yes nobody issued",
+      "via": "message-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m2\"],\"via\":\"door-ack\"}]",
+      "name": "verdict a yes nobody issued: [\"m2\"] door-ack",
+      "nest": "[true]",
+      "verdict": "a yes nobody issued",
+      "via": "door-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m1\",\"m3\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\",\"m1\",\"m3\"],\"via\":\"message-ack\"}]",
+      "name": "verdict a yes nobody issued: [\"m1\",\"m1\",\"m3\"] message-ack",
+      "nest": "[true]",
+      "verdict": "a yes nobody issued",
+      "via": "message-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m1\",\"m3\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\",\"m1\",\"m3\"],\"via\":\"door-ack\"}]",
+      "name": "verdict a yes nobody issued: [\"m1\",\"m1\",\"m3\"] door-ack",
+      "nest": "[true]",
+      "verdict": "a yes nobody issued",
+      "via": "door-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\",\"m1\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m2\",\"m1\"],\"via\":\"message-ack\"}]",
+      "name": "verdict a yes nobody issued: [\"m2\",\"m1\"] message-ack",
+      "nest": "[true]",
+      "verdict": "a yes nobody issued",
+      "via": "message-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\",\"m1\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m2\",\"m1\"],\"via\":\"door-ack\"}]",
+      "name": "verdict a yes nobody issued: [\"m2\",\"m1\"] door-ack",
+      "nest": "[true]",
+      "verdict": "a yes nobody issued",
+      "via": "door-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[]",
+      "issued": "[]",
+      "name": "verdict a yes nobody issued: [] message-ack",
+      "nest": "[]",
+      "verdict": "a yes nobody issued",
+      "via": "message-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[]",
+      "issued": "[]",
+      "name": "verdict a yes nobody issued: [] door-ack",
+      "nest": "[]",
+      "verdict": "a yes nobody issued",
+      "via": "door-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\"],\"via\":\"message-ack\"}]",
+      "name": "verdict a promise of never: [\"m1\"] message-ack",
+      "nest": "[true]",
+      "verdict": "a promise of never",
+      "via": "message-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\"],\"via\":\"door-ack\"}]",
+      "name": "verdict a promise of never: [\"m1\"] door-ack",
+      "nest": "[true]",
+      "verdict": "a promise of never",
+      "via": "door-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m2\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\",\"m2\"],\"via\":\"message-ack\"}]",
+      "name": "verdict a promise of never: [\"m1\",\"m2\"] message-ack",
+      "nest": "[true]",
+      "verdict": "a promise of never",
+      "via": "message-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m2\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\",\"m2\"],\"via\":\"door-ack\"}]",
+      "name": "verdict a promise of never: [\"m1\",\"m2\"] door-ack",
+      "nest": "[true]",
+      "verdict": "a promise of never",
+      "via": "door-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m2\"],\"via\":\"message-ack\"}]",
+      "name": "verdict a promise of never: [\"m2\"] message-ack",
+      "nest": "[true]",
+      "verdict": "a promise of never",
+      "via": "message-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m2\"],\"via\":\"door-ack\"}]",
+      "name": "verdict a promise of never: [\"m2\"] door-ack",
+      "nest": "[true]",
+      "verdict": "a promise of never",
+      "via": "door-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m1\",\"m3\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\",\"m1\",\"m3\"],\"via\":\"message-ack\"}]",
+      "name": "verdict a promise of never: [\"m1\",\"m1\",\"m3\"] message-ack",
+      "nest": "[true]",
+      "verdict": "a promise of never",
+      "via": "message-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m1\",\"m3\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\",\"m1\",\"m3\"],\"via\":\"door-ack\"}]",
+      "name": "verdict a promise of never: [\"m1\",\"m1\",\"m3\"] door-ack",
+      "nest": "[true]",
+      "verdict": "a promise of never",
+      "via": "door-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\",\"m1\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m2\",\"m1\"],\"via\":\"message-ack\"}]",
+      "name": "verdict a promise of never: [\"m2\",\"m1\"] message-ack",
+      "nest": "[true]",
+      "verdict": "a promise of never",
+      "via": "message-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\",\"m1\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m2\",\"m1\"],\"via\":\"door-ack\"}]",
+      "name": "verdict a promise of never: [\"m2\",\"m1\"] door-ack",
+      "nest": "[true]",
+      "verdict": "a promise of never",
+      "via": "door-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[]",
+      "issued": "[]",
+      "name": "verdict a promise of never: [] message-ack",
+      "nest": "[]",
+      "verdict": "a promise of never",
+      "via": "message-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[]",
+      "issued": "[]",
+      "name": "verdict a promise of never: [] door-ack",
+      "nest": "[]",
+      "verdict": "a promise of never",
+      "via": "door-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\"]",
+      "issued": "[]",
+      "name": "verdict a handler that throws: [\"m1\"] message-ack",
+      "nest": "[false]",
+      "verdict": "a handler that throws",
+      "via": "message-ack",
+      "withheld": "[\"1 Sendung · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Der Empfangs-Handler ist geworfen (voller Speicher, kaputter Datensatz). Was nicht abgelegt wurde, gilt als nicht geschehen (**P16**); ein späterer Anlauf kann gelingen.\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\"]",
+      "issued": "[]",
+      "name": "verdict a handler that throws: [\"m1\"] door-ack",
+      "nest": "[false]",
+      "verdict": "a handler that throws",
+      "via": "door-ack",
+      "withheld": "[\"1 Sendung · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Der Empfangs-Handler ist geworfen (voller Speicher, kaputter Datensatz). Was nicht abgelegt wurde, gilt als nicht geschehen (**P16**); ein späterer Anlauf kann gelingen.\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m2\"]",
+      "issued": "[]",
+      "name": "verdict a handler that throws: [\"m1\",\"m2\"] message-ack",
+      "nest": "[false]",
+      "verdict": "a handler that throws",
+      "via": "message-ack",
+      "withheld": "[\"2 Sendungen · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Der Empfangs-Handler ist geworfen (voller Speicher, kaputter Datensatz). Was nicht abgelegt wurde, gilt als nicht geschehen (**P16**); ein späterer Anlauf kann gelingen.\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m2\"]",
+      "issued": "[]",
+      "name": "verdict a handler that throws: [\"m1\",\"m2\"] door-ack",
+      "nest": "[false]",
+      "verdict": "a handler that throws",
+      "via": "door-ack",
+      "withheld": "[\"2 Sendungen · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Der Empfangs-Handler ist geworfen (voller Speicher, kaputter Datensatz). Was nicht abgelegt wurde, gilt als nicht geschehen (**P16**); ein späterer Anlauf kann gelingen.\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\"]",
+      "issued": "[]",
+      "name": "verdict a handler that throws: [\"m2\"] message-ack",
+      "nest": "[false]",
+      "verdict": "a handler that throws",
+      "via": "message-ack",
+      "withheld": "[\"1 Sendung · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Der Empfangs-Handler ist geworfen (voller Speicher, kaputter Datensatz). Was nicht abgelegt wurde, gilt als nicht geschehen (**P16**); ein späterer Anlauf kann gelingen.\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\"]",
+      "issued": "[]",
+      "name": "verdict a handler that throws: [\"m2\"] door-ack",
+      "nest": "[false]",
+      "verdict": "a handler that throws",
+      "via": "door-ack",
+      "withheld": "[\"1 Sendung · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Der Empfangs-Handler ist geworfen (voller Speicher, kaputter Datensatz). Was nicht abgelegt wurde, gilt als nicht geschehen (**P16**); ein späterer Anlauf kann gelingen.\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m1\",\"m3\"]",
+      "issued": "[]",
+      "name": "verdict a handler that throws: [\"m1\",\"m1\",\"m3\"] message-ack",
+      "nest": "[false]",
+      "verdict": "a handler that throws",
+      "via": "message-ack",
+      "withheld": "[\"3 Sendungen · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Der Empfangs-Handler ist geworfen (voller Speicher, kaputter Datensatz). Was nicht abgelegt wurde, gilt als nicht geschehen (**P16**); ein späterer Anlauf kann gelingen.\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m1\",\"m3\"]",
+      "issued": "[]",
+      "name": "verdict a handler that throws: [\"m1\",\"m1\",\"m3\"] door-ack",
+      "nest": "[false]",
+      "verdict": "a handler that throws",
+      "via": "door-ack",
+      "withheld": "[\"3 Sendungen · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Der Empfangs-Handler ist geworfen (voller Speicher, kaputter Datensatz). Was nicht abgelegt wurde, gilt als nicht geschehen (**P16**); ein späterer Anlauf kann gelingen.\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\",\"m1\"]",
+      "issued": "[]",
+      "name": "verdict a handler that throws: [\"m2\",\"m1\"] message-ack",
+      "nest": "[false]",
+      "verdict": "a handler that throws",
+      "via": "message-ack",
+      "withheld": "[\"2 Sendungen · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Der Empfangs-Handler ist geworfen (voller Speicher, kaputter Datensatz). Was nicht abgelegt wurde, gilt als nicht geschehen (**P16**); ein späterer Anlauf kann gelingen.\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\",\"m1\"]",
+      "issued": "[]",
+      "name": "verdict a handler that throws: [\"m2\",\"m1\"] door-ack",
+      "nest": "[false]",
+      "verdict": "a handler that throws",
+      "via": "door-ack",
+      "withheld": "[\"2 Sendungen · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Der Empfangs-Handler ist geworfen (voller Speicher, kaputter Datensatz). Was nicht abgelegt wurde, gilt als nicht geschehen (**P16**); ein späterer Anlauf kann gelingen.\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[]",
+      "issued": "[]",
+      "name": "verdict a handler that throws: [] message-ack",
+      "nest": "[]",
+      "verdict": "a handler that throws",
+      "via": "message-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[]",
+      "issued": "[]",
+      "name": "verdict a handler that throws: [] door-ack",
+      "nest": "[]",
+      "verdict": "a handler that throws",
+      "via": "door-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\"],\"via\":\"message-ack\"}]",
+      "name": "verdict the history's yes for m1: [\"m1\"] message-ack",
+      "nest": "[true]",
+      "verdict": "the history's yes for m1",
+      "via": "message-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\"],\"via\":\"door-ack\"}]",
+      "name": "verdict the history's yes for m1: [\"m1\"] door-ack",
+      "nest": "[true]",
+      "verdict": "the history's yes for m1",
+      "via": "door-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m2\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\"],\"via\":\"message-ack\"}]",
+      "name": "verdict the history's yes for m1: [\"m1\",\"m2\"] message-ack",
+      "nest": "[true]",
+      "verdict": "the history's yes for m1",
+      "via": "message-ack",
+      "withheld": "[\"1 Sendung · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Das Ja des Chat-Verlaufs bürgt für eine andere Kennung als die, die quittiert werden soll. Quittiert wird nur, was gespeichert ist (**P16**).\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m2\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\"],\"via\":\"door-ack\"}]",
+      "name": "verdict the history's yes for m1: [\"m1\",\"m2\"] door-ack",
+      "nest": "[true]",
+      "verdict": "the history's yes for m1",
+      "via": "door-ack",
+      "withheld": "[\"1 Sendung · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Das Ja des Chat-Verlaufs bürgt für eine andere Kennung als die, die quittiert werden soll. Quittiert wird nur, was gespeichert ist (**P16**).\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\"]",
+      "issued": "[]",
+      "name": "verdict the history's yes for m1: [\"m2\"] message-ack",
+      "nest": "[true]",
+      "verdict": "the history's yes for m1",
+      "via": "message-ack",
+      "withheld": "[\"1 Sendung · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Das Ja des Chat-Verlaufs bürgt für eine andere Kennung als die, die quittiert werden soll. Quittiert wird nur, was gespeichert ist (**P16**).\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\"]",
+      "issued": "[]",
+      "name": "verdict the history's yes for m1: [\"m2\"] door-ack",
+      "nest": "[true]",
+      "verdict": "the history's yes for m1",
+      "via": "door-ack",
+      "withheld": "[\"1 Sendung · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Das Ja des Chat-Verlaufs bürgt für eine andere Kennung als die, die quittiert werden soll. Quittiert wird nur, was gespeichert ist (**P16**).\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m1\",\"m3\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\",\"m1\"],\"via\":\"message-ack\"}]",
+      "name": "verdict the history's yes for m1: [\"m1\",\"m1\",\"m3\"] message-ack",
+      "nest": "[true]",
+      "verdict": "the history's yes for m1",
+      "via": "message-ack",
+      "withheld": "[\"1 Sendung · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Das Ja des Chat-Verlaufs bürgt für eine andere Kennung als die, die quittiert werden soll. Quittiert wird nur, was gespeichert ist (**P16**).\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m1\",\"m3\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\",\"m1\"],\"via\":\"door-ack\"}]",
+      "name": "verdict the history's yes for m1: [\"m1\",\"m1\",\"m3\"] door-ack",
+      "nest": "[true]",
+      "verdict": "the history's yes for m1",
+      "via": "door-ack",
+      "withheld": "[\"1 Sendung · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Das Ja des Chat-Verlaufs bürgt für eine andere Kennung als die, die quittiert werden soll. Quittiert wird nur, was gespeichert ist (**P16**).\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\",\"m1\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\"],\"via\":\"message-ack\"}]",
+      "name": "verdict the history's yes for m1: [\"m2\",\"m1\"] message-ack",
+      "nest": "[true]",
+      "verdict": "the history's yes for m1",
+      "via": "message-ack",
+      "withheld": "[\"1 Sendung · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Das Ja des Chat-Verlaufs bürgt für eine andere Kennung als die, die quittiert werden soll. Quittiert wird nur, was gespeichert ist (**P16**).\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\",\"m1\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\"],\"via\":\"door-ack\"}]",
+      "name": "verdict the history's yes for m1: [\"m2\",\"m1\"] door-ack",
+      "nest": "[true]",
+      "verdict": "the history's yes for m1",
+      "via": "door-ack",
+      "withheld": "[\"1 Sendung · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Das Ja des Chat-Verlaufs bürgt für eine andere Kennung als die, die quittiert werden soll. Quittiert wird nur, was gespeichert ist (**P16**).\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[]",
+      "issued": "[]",
+      "name": "verdict the history's yes for m1: [] message-ack",
+      "nest": "[]",
+      "verdict": "the history's yes for m1",
+      "via": "message-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[]",
+      "issued": "[]",
+      "name": "verdict the history's yes for m1: [] door-ack",
+      "nest": "[]",
+      "verdict": "the history's yes for m1",
+      "via": "door-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\"],\"via\":\"message-ack\"}]",
+      "name": "verdict the history's yes for m1, later: [\"m1\"] message-ack",
+      "nest": "[true]",
+      "verdict": "the history's yes for m1, later",
+      "via": "message-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\"],\"via\":\"door-ack\"}]",
+      "name": "verdict the history's yes for m1, later: [\"m1\"] door-ack",
+      "nest": "[true]",
+      "verdict": "the history's yes for m1, later",
+      "via": "door-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m2\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\"],\"via\":\"message-ack\"}]",
+      "name": "verdict the history's yes for m1, later: [\"m1\",\"m2\"] message-ack",
+      "nest": "[true]",
+      "verdict": "the history's yes for m1, later",
+      "via": "message-ack",
+      "withheld": "[\"1 Sendung · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Das Ja des Chat-Verlaufs bürgt für eine andere Kennung als die, die quittiert werden soll. Quittiert wird nur, was gespeichert ist (**P16**).\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m2\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\"],\"via\":\"door-ack\"}]",
+      "name": "verdict the history's yes for m1, later: [\"m1\",\"m2\"] door-ack",
+      "nest": "[true]",
+      "verdict": "the history's yes for m1, later",
+      "via": "door-ack",
+      "withheld": "[\"1 Sendung · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Das Ja des Chat-Verlaufs bürgt für eine andere Kennung als die, die quittiert werden soll. Quittiert wird nur, was gespeichert ist (**P16**).\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\"]",
+      "issued": "[]",
+      "name": "verdict the history's yes for m1, later: [\"m2\"] message-ack",
+      "nest": "[true]",
+      "verdict": "the history's yes for m1, later",
+      "via": "message-ack",
+      "withheld": "[\"1 Sendung · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Das Ja des Chat-Verlaufs bürgt für eine andere Kennung als die, die quittiert werden soll. Quittiert wird nur, was gespeichert ist (**P16**).\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\"]",
+      "issued": "[]",
+      "name": "verdict the history's yes for m1, later: [\"m2\"] door-ack",
+      "nest": "[true]",
+      "verdict": "the history's yes for m1, later",
+      "via": "door-ack",
+      "withheld": "[\"1 Sendung · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Das Ja des Chat-Verlaufs bürgt für eine andere Kennung als die, die quittiert werden soll. Quittiert wird nur, was gespeichert ist (**P16**).\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m1\",\"m3\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\",\"m1\"],\"via\":\"message-ack\"}]",
+      "name": "verdict the history's yes for m1, later: [\"m1\",\"m1\",\"m3\"] message-ack",
+      "nest": "[true]",
+      "verdict": "the history's yes for m1, later",
+      "via": "message-ack",
+      "withheld": "[\"1 Sendung · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Das Ja des Chat-Verlaufs bürgt für eine andere Kennung als die, die quittiert werden soll. Quittiert wird nur, was gespeichert ist (**P16**).\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m1\",\"m1\",\"m3\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\",\"m1\"],\"via\":\"door-ack\"}]",
+      "name": "verdict the history's yes for m1, later: [\"m1\",\"m1\",\"m3\"] door-ack",
+      "nest": "[true]",
+      "verdict": "the history's yes for m1, later",
+      "via": "door-ack",
+      "withheld": "[\"1 Sendung · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Das Ja des Chat-Verlaufs bürgt für eine andere Kennung als die, die quittiert werden soll. Quittiert wird nur, was gespeichert ist (**P16**).\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\",\"m1\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\"],\"via\":\"message-ack\"}]",
+      "name": "verdict the history's yes for m1, later: [\"m2\",\"m1\"] message-ack",
+      "nest": "[true]",
+      "verdict": "the history's yes for m1, later",
+      "via": "message-ack",
+      "withheld": "[\"1 Sendung · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Das Ja des Chat-Verlaufs bürgt für eine andere Kennung als die, die quittiert werden soll. Quittiert wird nur, was gespeichert ist (**P16**).\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[\"m2\",\"m1\"]",
+      "issued": "[{\"same\":true,\"ids\":[\"m1\"],\"via\":\"door-ack\"}]",
+      "name": "verdict the history's yes for m1, later: [\"m2\",\"m1\"] door-ack",
+      "nest": "[true]",
+      "verdict": "the history's yes for m1, later",
+      "via": "door-ack",
+      "withheld": "[\"1 Sendung · nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter · Grund: Das Ja des Chat-Verlaufs bürgt für eine andere Kennung als die, die quittiert werden soll. Quittiert wird nur, was gespeichert ist (**P16**).\"]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[]",
+      "issued": "[]",
+      "name": "verdict the history's yes for m1, later: [] message-ack",
+      "nest": "[]",
+      "verdict": "the history's yes for m1, later",
+      "via": "message-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "verdict",
+      "ids": "[]",
+      "issued": "[]",
+      "name": "verdict the history's yes for m1, later: [] door-ack",
+      "nest": "[]",
+      "verdict": "the history's yes for m1, later",
+      "via": "door-ack",
+      "withheld": "[]"
+    },
+    {
+      "fn": "route",
+      "name": "route: message-ack",
+      "sent": "[[\"msg_ack\",[\"x1\"]]]",
+      "via": "message-ack"
+    },
+    {
+      "fn": "route",
+      "name": "route: door-ack",
+      "sent": "[[\"pkt_ack\",[\"x1\"]]]",
+      "via": "door-ack"
+    },
+    {
+      "fn": "route",
+      "name": "route: other",
+      "sent": "[[\"pkt_ack\",[\"x1\"]]]",
+      "via": "other"
+    },
+    {
+      "asked": 1,
+      "bodies": "[\"sent:msg_ack|{\\\"ids\\\":[\\\"m1\\\"],\\\"spreads\\\":true}\"]",
+      "capable": "true",
+      "fn": "body",
+      "ids": "[\"m1\"]",
+      "mirror": "travels",
+      "name": "body: capable true, mirror travels, [\"m1\"]"
+    },
+    {
+      "asked": 1,
+      "bodies": "[\"sent:msg_ack|{\\\"ids\\\":[\\\"m1\\\",\\\"m2\\\"],\\\"spreads\\\":true}\"]",
+      "capable": "true",
+      "fn": "body",
+      "ids": "[\"m1\",\"m2\"]",
+      "mirror": "travels",
+      "name": "body: capable true, mirror travels, [\"m1\",\"m2\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[]",
+      "capable": "true",
+      "fn": "body",
+      "ids": "[]",
+      "mirror": "travels",
+      "name": "body: capable true, mirror travels, []"
+    },
+    {
+      "asked": 1,
+      "bodies": "[\"sent:msg_ack|{\\\"ids\\\":[\\\"\\\\ud800x\\\"],\\\"spreads\\\":true}\"]",
+      "capable": "true",
+      "fn": "body",
+      "ids": "[\"\\ud800x\"]",
+      "mirror": "travels",
+      "name": "body: capable true, mirror travels, [\"\\ud800x\"]"
+    },
+    {
+      "asked": 1,
+      "bodies": "[\"sent:msg_ack|{\\\"ids\\\":[\\\"m1\\\"],\\\"spreads\\\":false}\"]",
+      "capable": "true",
+      "fn": "body",
+      "ids": "[\"m1\"]",
+      "mirror": "stays",
+      "name": "body: capable true, mirror stays, [\"m1\"]"
+    },
+    {
+      "asked": 1,
+      "bodies": "[\"sent:msg_ack|{\\\"ids\\\":[\\\"m1\\\",\\\"m2\\\"],\\\"spreads\\\":false}\"]",
+      "capable": "true",
+      "fn": "body",
+      "ids": "[\"m1\",\"m2\"]",
+      "mirror": "stays",
+      "name": "body: capable true, mirror stays, [\"m1\",\"m2\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[]",
+      "capable": "true",
+      "fn": "body",
+      "ids": "[]",
+      "mirror": "stays",
+      "name": "body: capable true, mirror stays, []"
+    },
+    {
+      "asked": 1,
+      "bodies": "[\"sent:msg_ack|{\\\"ids\\\":[\\\"\\\\ud800x\\\"],\\\"spreads\\\":false}\"]",
+      "capable": "true",
+      "fn": "body",
+      "ids": "[\"\\ud800x\"]",
+      "mirror": "stays",
+      "name": "body: capable true, mirror stays, [\"\\ud800x\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"m1\\\"]\"]",
+      "capable": "false",
+      "fn": "body",
+      "ids": "[\"m1\"]",
+      "mirror": "travels",
+      "name": "body: capable false, mirror travels, [\"m1\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"m1\\\",\\\"m2\\\"]\"]",
+      "capable": "false",
+      "fn": "body",
+      "ids": "[\"m1\",\"m2\"]",
+      "mirror": "travels",
+      "name": "body: capable false, mirror travels, [\"m1\",\"m2\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[]",
+      "capable": "false",
+      "fn": "body",
+      "ids": "[]",
+      "mirror": "travels",
+      "name": "body: capable false, mirror travels, []"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"\\\\ud800x\\\"]\"]",
+      "capable": "false",
+      "fn": "body",
+      "ids": "[\"\\ud800x\"]",
+      "mirror": "travels",
+      "name": "body: capable false, mirror travels, [\"\\ud800x\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"m1\\\"]\"]",
+      "capable": "false",
+      "fn": "body",
+      "ids": "[\"m1\"]",
+      "mirror": "stays",
+      "name": "body: capable false, mirror stays, [\"m1\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"m1\\\",\\\"m2\\\"]\"]",
+      "capable": "false",
+      "fn": "body",
+      "ids": "[\"m1\",\"m2\"]",
+      "mirror": "stays",
+      "name": "body: capable false, mirror stays, [\"m1\",\"m2\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[]",
+      "capable": "false",
+      "fn": "body",
+      "ids": "[]",
+      "mirror": "stays",
+      "name": "body: capable false, mirror stays, []"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"\\\\ud800x\\\"]\"]",
+      "capable": "false",
+      "fn": "body",
+      "ids": "[\"\\ud800x\"]",
+      "mirror": "stays",
+      "name": "body: capable false, mirror stays, [\"\\ud800x\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"m1\\\"]\"]",
+      "capable": null,
+      "fn": "body",
+      "ids": "[\"m1\"]",
+      "mirror": "travels",
+      "name": "body: capable null, mirror travels, [\"m1\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"m1\\\",\\\"m2\\\"]\"]",
+      "capable": null,
+      "fn": "body",
+      "ids": "[\"m1\",\"m2\"]",
+      "mirror": "travels",
+      "name": "body: capable null, mirror travels, [\"m1\",\"m2\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[]",
+      "capable": null,
+      "fn": "body",
+      "ids": "[]",
+      "mirror": "travels",
+      "name": "body: capable null, mirror travels, []"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"\\\\ud800x\\\"]\"]",
+      "capable": null,
+      "fn": "body",
+      "ids": "[\"\\ud800x\"]",
+      "mirror": "travels",
+      "name": "body: capable null, mirror travels, [\"\\ud800x\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"m1\\\"]\"]",
+      "capable": null,
+      "fn": "body",
+      "ids": "[\"m1\"]",
+      "mirror": "stays",
+      "name": "body: capable null, mirror stays, [\"m1\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"m1\\\",\\\"m2\\\"]\"]",
+      "capable": null,
+      "fn": "body",
+      "ids": "[\"m1\",\"m2\"]",
+      "mirror": "stays",
+      "name": "body: capable null, mirror stays, [\"m1\",\"m2\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[]",
+      "capable": null,
+      "fn": "body",
+      "ids": "[]",
+      "mirror": "stays",
+      "name": "body: capable null, mirror stays, []"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"\\\\ud800x\\\"]\"]",
+      "capable": null,
+      "fn": "body",
+      "ids": "[\"\\ud800x\"]",
+      "mirror": "stays",
+      "name": "body: capable null, mirror stays, [\"\\ud800x\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"m1\\\"]\"]",
+      "capable": "\"true\"",
+      "fn": "body",
+      "ids": "[\"m1\"]",
+      "mirror": "travels",
+      "name": "body: capable \"true\", mirror travels, [\"m1\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"m1\\\",\\\"m2\\\"]\"]",
+      "capable": "\"true\"",
+      "fn": "body",
+      "ids": "[\"m1\",\"m2\"]",
+      "mirror": "travels",
+      "name": "body: capable \"true\", mirror travels, [\"m1\",\"m2\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[]",
+      "capable": "\"true\"",
+      "fn": "body",
+      "ids": "[]",
+      "mirror": "travels",
+      "name": "body: capable \"true\", mirror travels, []"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"\\\\ud800x\\\"]\"]",
+      "capable": "\"true\"",
+      "fn": "body",
+      "ids": "[\"\\ud800x\"]",
+      "mirror": "travels",
+      "name": "body: capable \"true\", mirror travels, [\"\\ud800x\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"m1\\\"]\"]",
+      "capable": "\"true\"",
+      "fn": "body",
+      "ids": "[\"m1\"]",
+      "mirror": "stays",
+      "name": "body: capable \"true\", mirror stays, [\"m1\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"m1\\\",\\\"m2\\\"]\"]",
+      "capable": "\"true\"",
+      "fn": "body",
+      "ids": "[\"m1\",\"m2\"]",
+      "mirror": "stays",
+      "name": "body: capable \"true\", mirror stays, [\"m1\",\"m2\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[]",
+      "capable": "\"true\"",
+      "fn": "body",
+      "ids": "[]",
+      "mirror": "stays",
+      "name": "body: capable \"true\", mirror stays, []"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"\\\\ud800x\\\"]\"]",
+      "capable": "\"true\"",
+      "fn": "body",
+      "ids": "[\"\\ud800x\"]",
+      "mirror": "stays",
+      "name": "body: capable \"true\", mirror stays, [\"\\ud800x\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"m1\\\"]\"]",
+      "capable": "1",
+      "fn": "body",
+      "ids": "[\"m1\"]",
+      "mirror": "travels",
+      "name": "body: capable 1, mirror travels, [\"m1\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"m1\\\",\\\"m2\\\"]\"]",
+      "capable": "1",
+      "fn": "body",
+      "ids": "[\"m1\",\"m2\"]",
+      "mirror": "travels",
+      "name": "body: capable 1, mirror travels, [\"m1\",\"m2\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[]",
+      "capable": "1",
+      "fn": "body",
+      "ids": "[]",
+      "mirror": "travels",
+      "name": "body: capable 1, mirror travels, []"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"\\\\ud800x\\\"]\"]",
+      "capable": "1",
+      "fn": "body",
+      "ids": "[\"\\ud800x\"]",
+      "mirror": "travels",
+      "name": "body: capable 1, mirror travels, [\"\\ud800x\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"m1\\\"]\"]",
+      "capable": "1",
+      "fn": "body",
+      "ids": "[\"m1\"]",
+      "mirror": "stays",
+      "name": "body: capable 1, mirror stays, [\"m1\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"m1\\\",\\\"m2\\\"]\"]",
+      "capable": "1",
+      "fn": "body",
+      "ids": "[\"m1\",\"m2\"]",
+      "mirror": "stays",
+      "name": "body: capable 1, mirror stays, [\"m1\",\"m2\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[]",
+      "capable": "1",
+      "fn": "body",
+      "ids": "[]",
+      "mirror": "stays",
+      "name": "body: capable 1, mirror stays, []"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"\\\\ud800x\\\"]\"]",
+      "capable": "1",
+      "fn": "body",
+      "ids": "[\"\\ud800x\"]",
+      "mirror": "stays",
+      "name": "body: capable 1, mirror stays, [\"\\ud800x\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"m1\\\"]\"]",
+      "capable": "null",
+      "fn": "body",
+      "ids": "[\"m1\"]",
+      "mirror": "travels",
+      "name": "body: capable null, mirror travels, [\"m1\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"m1\\\",\\\"m2\\\"]\"]",
+      "capable": "null",
+      "fn": "body",
+      "ids": "[\"m1\",\"m2\"]",
+      "mirror": "travels",
+      "name": "body: capable null, mirror travels, [\"m1\",\"m2\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[]",
+      "capable": "null",
+      "fn": "body",
+      "ids": "[]",
+      "mirror": "travels",
+      "name": "body: capable null, mirror travels, []"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"\\\\ud800x\\\"]\"]",
+      "capable": "null",
+      "fn": "body",
+      "ids": "[\"\\ud800x\"]",
+      "mirror": "travels",
+      "name": "body: capable null, mirror travels, [\"\\ud800x\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"m1\\\"]\"]",
+      "capable": "null",
+      "fn": "body",
+      "ids": "[\"m1\"]",
+      "mirror": "stays",
+      "name": "body: capable null, mirror stays, [\"m1\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"m1\\\",\\\"m2\\\"]\"]",
+      "capable": "null",
+      "fn": "body",
+      "ids": "[\"m1\",\"m2\"]",
+      "mirror": "stays",
+      "name": "body: capable null, mirror stays, [\"m1\",\"m2\"]"
+    },
+    {
+      "asked": 0,
+      "bodies": "[]",
+      "capable": "null",
+      "fn": "body",
+      "ids": "[]",
+      "mirror": "stays",
+      "name": "body: capable null, mirror stays, []"
+    },
+    {
+      "asked": 0,
+      "bodies": "[\"sent:msg_ack|[\\\"\\\\ud800x\\\"]\"]",
+      "capable": "null",
+      "fn": "body",
+      "ids": "[\"\\ud800x\"]",
+      "mirror": "stays",
+      "name": "body: capable null, mirror stays, [\"\\ud800x\"]"
+    }
+  ]
+}
