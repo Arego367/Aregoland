@@ -15,6 +15,28 @@
 
 import { writeLocal, localKey, localKeyFamily } from "@/app/lib/local-store";
 import { IDENTITY_MLS_POOL_PREFIX, furtherIdentityOfDevice } from "@/app/lib/identities/keys";
+import { CoreCard, queryCard } from "@/app/lib/core/app-core";
+
+/*
+ * 4930d: what this module decides on its stored texts is the core's (card App
+ * part `kp`, `core/src/cards/app/key_packages.rs`, card 0 0.134.8): the
+ * private halves' bag (found, taken once, stored), the own pool (its texts,
+ * the 379e single package, only packages with their half, how many to make),
+ * the public form leaving every own pool, and the learned store (merged, the
+ * newest 32, unchanged not written, the oldest taken). Here stay the storage
+ * reads and writes, the MLS module that makes the packages, and the identity
+ * lookup of a further identity's pool.
+ */
+function kpAsk<T>(q: string, a: Record<string, unknown>): T {
+  try {
+    return queryCard<T>(CoreCard.App, { kp: { q, a: JSON.stringify(a) } });
+  } catch (err) {
+    // The web's own TypeErrors (a stored `null`, a list that is none) as the web threw them.
+    const m = err instanceof Error ? /\bTypeError: (.*)$/s.exec(err.message) : null;
+    if (m) throw new TypeError(m[1]);
+    throw err;
+  }
+}
 
 /** Wie viele KeyPackages das Gerät auf einmal erzeugt (lokaler Vorrat). */
 export const KEY_PACKAGE_BATCH_SIZE = 20;
@@ -54,47 +76,33 @@ const PRIV_PACKAGES_KEY = localKey("aregoland_mls_private_packages", {
   why: "Private Hälften der MLS-Pakete dieses Geräts; sie verlassen es nie.",
 });
 
-interface PrivateBag {
-  /** Map: encodedPublic (Wire-Form, Base64) → encodedPrivate. */
-  byPublic: Record<string, string>;
-}
-
-function readBag(): PrivateBag {
+function bagText(): string | null {
   try {
-    return JSON.parse(localStorage.getItem(PRIV_PACKAGES_KEY) ?? '{}') as PrivateBag;
+    return localStorage.getItem(PRIV_PACKAGES_KEY);
   } catch {
-    return { byPublic: {} };
+    return null;
   }
 }
 
-function writeBag(bag: PrivateBag): void {
-  writeLocal(PRIV_PACKAGES_KEY, JSON.stringify(bag));
-}
-
 export function storePrivatePackages(packages: GeneratedKeyPackage[]): void {
-  const bag = readBag();
-  if (!bag.byPublic) bag.byPublic = {};
-  for (const p of packages) bag.byPublic[p.encodedPublic] = p.encodedPrivate;
-  writeBag(bag);
+  writeLocal(PRIV_PACKAGES_KEY, kpAsk<string>('store', { bag: bagText(), packages }));
 }
 
 export function takePrivatePackage(encodedPublic: string): string | null {
-  const bag = readBag();
-  const priv = bag.byPublic?.[encodedPublic] ?? null;
-  if (priv) {
-    delete bag.byPublic[encodedPublic];
-    writeBag(bag);
+  const got = kpAsk<{ half: string | null; bag: string | null }>('take', { bag: bagText(), public: encodedPublic });
+  if (got.bag !== null) {
+    writeLocal(PRIV_PACKAGES_KEY, got.bag);
     // 381: Die private Hälfte ist jetzt verbraucht (Gruppen-Beitritt/-Bootstrap).
     // Das zugehörige öffentliche KeyPackage darf nicht weiter im Handshake-Pool
     // angeboten werden — sonst adressierte ein zweiter Add dieselbe, schon
     // verbrauchte Hälfte und der Beitritt schlüge fehl.
     pruneFromHandshakePool(encodedPublic);
   }
-  return priv;
+  return got.half;
 }
 
 export function peekPrivatePackage(encodedPublic: string): string | null {
-  return readBag().byPublic?.[encodedPublic] ?? null;
+  return kpAsk<string | null>('peek', { bag: bagText(), public: encodedPublic });
 }
 
 // ── Live-P2P-Austausch (379e / 381-Pool) ─────────────────────────────────────
@@ -123,9 +131,6 @@ export function peekPrivatePackage(encodedPublic: string): string | null {
  *  KeyPackages bietet das Gerät gleichzeitig im id-Handshake an. */
 export const HANDSHAKE_POOL_TARGET = 8;
 
-/** Obergrenze gelernter KeyPackages pro fremder Geräte-ID (Speicher-Schutz). */
-const LEARNED_POOL_CAP = 32;
-
 const HANDSHAKE_POOL_KEY = localKey("aregoland_mls_handshake_pool", {
   stays: "secret",
   why: "Öffentliche Hälften der eigenen MLS-Pakete, nur mit den privaten Hälften dieses Geräts nutzbar.",
@@ -152,21 +157,14 @@ function poolKeyFor(deviceId?: string): typeof HANDSHAKE_POOL_KEY {
   return further ? identityPoolKey(further) : HANDSHAKE_POOL_KEY;
 }
 
-function readHandshakePool(deviceId?: string): string[] {
+/** The pool's stored texts as the core reads them. */
+function poolTexts(deviceId?: string): { raw: string | null; legacy: string | null; main: boolean } {
+  const key = poolKeyFor(deviceId);
   try {
-    const key = poolKeyFor(deviceId);
-    const raw = localStorage.getItem(key);
-    if (raw) {
-      const arr = JSON.parse(raw) as unknown;
-      if (Array.isArray(arr)) return arr.filter((x): x is string => typeof x === 'string' && !!x);
-    }
-    // Migration vom Einzel-KP (379e → 381): vorhandenes gecachtes KeyPackage
-    // einmalig als Pool-Startwert übernehmen.
-    if (key !== HANDSHAKE_POOL_KEY) return [];
-    const legacy = localStorage.getItem(LEGACY_HANDSHAKE_KP_KEY);
-    if (legacy) return [legacy];
-  } catch { /* quota/none */ }
-  return [];
+    return { raw: localStorage.getItem(key), legacy: localStorage.getItem(LEGACY_HANDSHAKE_KP_KEY), main: key === HANDSHAKE_POOL_KEY };
+  } catch {
+    return { raw: null, legacy: null, main: false };
+  }
 }
 
 function writeHandshakePool(pool: string[], deviceId?: string): void {
@@ -175,27 +173,29 @@ function writeHandshakePool(pool: string[], deviceId?: string): void {
 
 /** Out of every own pool — a private half is spent once, whoever offered it. */
 function pruneFromHandshakePool(encodedPublic: string): void {
-  const pool = readHandshakePool();
-  const next = pool.filter(p => p !== encodedPublic);
-  if (next.length !== pool.length) writeHandshakePool(next);
+  const others: { key: string; text: string | null }[] = [];
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (!k || !k.startsWith(IDENTITY_MLS_POOL_PREFIX)) continue;
-      const pool = JSON.parse(localStorage.getItem(k) ?? "[]") as unknown;
-      if (Array.isArray(pool) && pool.includes(encodedPublic)) {
-        const next = pool.filter(p => p !== encodedPublic);
-        writeLocal(identityPoolKey(k.slice(IDENTITY_MLS_POOL_PREFIX.length)), JSON.stringify(next));
-      }
+      if (k && k.startsWith(IDENTITY_MLS_POOL_PREFIX)) others.push({ key: k, text: localStorage.getItem(k) });
     }
   } catch { /* storage not readable — the pool filter drops it on the next read */ }
+  const own = poolTexts();
+  const out = kpAsk<{ main: string | null; others: { key: string; text: string }[] }>('prune', { raw: own.raw, legacy: own.legacy, public: encodedPublic, others });
+  if (out.main !== null) writeLocal(HANDSHAKE_POOL_KEY, out.main);
+  for (const w of out.others) writeLocal(identityPoolKey(w.key.slice(IDENTITY_MLS_POOL_PREFIX.length)), w.text);
+}
+
+/** The own pool's packages that still have their half, and how many to make. */
+function offer(deviceId?: string): { pool: string[]; missing: number } {
+  return kpAsk<{ pool: string[]; missing: number }>('offer', { ...poolTexts(deviceId), bag: bagText() });
 }
 
 /** Liefert den aktuell gecachten Handshake-Pool synchron (öffentliche
  *  KeyPackages, Wire-Form Base64), gefiltert auf solche mit noch vorhandener
  *  privater Hälfte — für den id-Handshake-Versand, ohne WASM. */
 export function getHandshakeKeyPackages(deviceId?: string): string[] {
-  return readHandshakePool(deviceId).filter(p => peekPrivatePackage(p) !== null);
+  return offer(deviceId).pool;
 }
 
 /** Stellt sicher, dass der Handshake-Pool HANDSHAKE_POOL_TARGET unverbrauchte
@@ -207,8 +207,9 @@ export async function replenishHandshakeKeyPackages(identity: string): Promise<s
   // Verbrauchte oder verwaiste Einträge entfernen — eine private Hälfte MUSS
   // existieren, sonst kann das Gerät den Beitritt mit diesem KP nicht abschließen.
   // 3301 (H2): `identity` is the own device id the packages name — its pool.
-  let pool = readHandshakePool(identity).filter(p => peekPrivatePackage(p) !== null);
-  const missing = HANDSHAKE_POOL_TARGET - pool.length;
+  const got = offer(identity);
+  let pool = got.pool;
+  const missing = got.missing;
   if (missing > 0) {
     const batch = await generateKeyPackageBatch(identity, missing);
     storePrivatePackages(batch);
@@ -221,37 +222,16 @@ export async function replenishHandshakeKeyPackages(identity: string): Promise<s
 }
 
 // 4407: every id handshake of a peer brings its pool again — mostly the very
-// packages already learned. The map is tens of kB; parsing it per frame and
-// rewriting it unchanged kept the thread busy on the page-load measure. The
-// last parse is kept by its raw text (another tab writes the same key: a
-// different text parses afresh), and an unchanged pool is not written.
-let learnedMemo: { raw: string; map: Record<string, string[]> } | null = null;
+// packages already learned. The core keeps its last parse by the stored text
+// (another tab writes the same key: a different text parses afresh) and says
+// when a pool did not change, so nothing is written then.
 
-function copyLearned(map: Record<string, string[]>): Record<string, string[]> {
-  const out: Record<string, string[]> = {};
-  for (const [k, v] of Object.entries(map)) out[k] = v.slice();
-  return out;
-}
-
-function readLearned(): Record<string, string[]> {
+function learnedText(): string | null {
   try {
-    const text = localStorage.getItem(LEARNED_KP_KEY) ?? '{}';
-    if (learnedMemo && learnedMemo.raw === text) return copyLearned(learnedMemo.map);
-    const raw = JSON.parse(text) as Record<string, unknown>;
-    const out: Record<string, string[]> = {};
-    for (const [k, v] of Object.entries(raw)) {
-      if (Array.isArray(v)) out[k] = v.filter((x): x is string => typeof x === 'string' && !!x);
-      else if (typeof v === 'string' && v) out[k] = [v]; // Migration: Einzel-KP → Pool
-    }
-    learnedMemo = { raw: text, map: copyLearned(out) };
-    return out;
-  } catch { return {}; }
-}
-
-function writeLearned(map: Record<string, string[]>): void {
-  const text = JSON.stringify(map);
-  if (writeLocal(LEARNED_KP_KEY, text)) learnedMemo = { raw: text, map: copyLearned(map) };
-  else learnedMemo = null;
+    return localStorage.getItem(LEARNED_KP_KEY);
+  } catch {
+    return null;
+  }
 }
 
 /** Legt im id-Handshake empfangene KeyPackages einer Geräte-ID als Pool ab
@@ -259,20 +239,8 @@ function writeLearned(map: Record<string, string[]>): void {
  *  gedeckelt — älteste fliegen bei Überlauf raus). Ändert sich der Pool
  *  dadurch nicht, wird nichts geschrieben (4407). */
 export function storeLearnedKeyPackages(peerDeviceId: string, encodedPublics: string[]): void {
-  if (!peerDeviceId || !encodedPublics?.length) return;
-  const map = readLearned();
-  const before = map[peerDeviceId] ?? [];
-  const seen = new Set<string>();
-  const merged: string[] = [];
-  for (const kp of before.concat(encodedPublics)) {
-    if (!kp || seen.has(kp)) continue;
-    seen.add(kp);
-    merged.push(kp);
-  }
-  const next = merged.slice(Math.max(0, merged.length - LEARNED_POOL_CAP));
-  if (next.length === before.length && next.every((kp, i) => kp === before[i])) return;
-  map[peerDeviceId] = next;
-  writeLearned(map);
+  const next = kpAsk<string | null>('learn', { text: learnedText(), peer: peerDeviceId, add: encodedPublics });
+  if (next !== null) writeLocal(LEARNED_KP_KEY, next);
 }
 
 /** Rückwärtskompatibler Einzel-Eintrag (delegiert an den Pool-Pfad). */
@@ -286,11 +254,7 @@ export function storeLearnedKeyPackage(peerDeviceId: string, encodedPublic: stri
  *  frischem Handshake-Nachschub) nachgezogen. Ersetzt den früheren
  *  Server-Abruf (379e) und das Einzel-KP (381). */
 export async function fetchKeyPackageForUser(deviceId: string): Promise<string | null> {
-  const map = readLearned();
-  const pool = map[deviceId];
-  if (!pool?.length) return null;
-  const kp = pool.shift()!;
-  if (pool.length) map[deviceId] = pool; else delete map[deviceId];
-  writeLearned(map);
-  return kp;
+  const got = kpAsk<{ kp: string | null; text: string | null }>('takeLearned', { text: learnedText(), device: deviceId });
+  if (got.text !== null) writeLocal(LEARNED_KP_KEY, got.text);
+  return got.kp;
 }

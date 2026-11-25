@@ -65,6 +65,8 @@ pub mod gossip_catchup;
 pub mod gossip_gates;
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
 pub mod olm_rules;
+#[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+pub mod key_packages;
 pub mod diag;
 // The Nest send gate (3835m, CEO 3835g): a start-module part; card 10 (cards
 // module) reads a placement through its `placement_for`, so it is built in both.
@@ -101,6 +103,9 @@ pub struct App {
     /// 4930c: the Olm sessions' repair gate (`olm_rules.rs`).
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     pub olm: olm_rules::OlmRules,
+    /// 4930d: the device's MLS key packages (`key_packages.rs`), its learned-store parse kept by text.
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    pub kp: key_packages::KeyPackages,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -181,6 +186,9 @@ pub enum AppQuery {
     Gossip(Value),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Olm(Value),
+    /// 4930d: the device's MLS key packages (`key_packages.rs`), questions on the stored texts.
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    Kp(Value),
 }
 
 impl ViewModel for App {
@@ -233,6 +241,8 @@ impl ViewModel for App {
             AppQuery::Gossip(q) => gossip::query(cx, &self.gossip_gates, &q),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppQuery::Olm(q) => self.olm.query(&q),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            AppQuery::Kp(q) => self.kp.query(&q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AppQuery::Reports(q) => self.reports.query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]

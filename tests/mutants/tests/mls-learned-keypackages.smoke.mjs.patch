@@ -1,11 +1,13 @@
---- a/src/app/lib/mls/key-package.ts
-+++ b/src/app/lib/mls/key-package.ts
-@@ -270,7 +270,7 @@
-     merged.push(kp);
-   }
-   const next = merged.slice(Math.max(0, merged.length - LEARNED_POOL_CAP));
--  if (next.length === before.length && next.every((kp, i) => kp === before[i])) return;
-+  // mutant 4407: an unchanged pool is written again
-   map[peerDeviceId] = next;
-   writeLearned(map);
- }
+--- a/core/src/cards/app/key_packages.rs
++++ b/core/src/cards/app/key_packages.rs
+@@ -290,9 +290,7 @@
+             merged.push(kp.clone());
+         }
+         let next: Vec<Jv> = merged.split_off(merged.len().saturating_sub(LEARNED_CAP));
+-        if next.len() == before.len() && next.iter().zip(&before).all(|(a, b)| a.strict_eq(b)) {
+-            return Value::Null;
+-        }
++        // mutant 4407: an unchanged pool is written again
+         if let Jv::Obj(o) = &mut map {
+             o.set(&peer, Jv::Arr(next));
+         }

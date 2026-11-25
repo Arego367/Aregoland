@@ -158,7 +158,6 @@ src/app/lib/mls/ciphersuite.ts	GLUE	0	platform: constant
 src/app/lib/mls/cloud-exporter-cache.ts	GLUE	0	platform: IDB epoch secret cache
 src/app/lib/mls/group-store.ts	GLUE	0	platform: IndexedDB store
 src/app/lib/mls/index.ts	ADAPTER	0	hands on: core MLS
-src/app/lib/mls/key-package.ts	MIXED	120	to move: key-package pool target/replenish, one-use, learned store
 src/app/lib/mls/line-refusal.ts	GLUE	0	platform: refused-line flag set
 src/app/lib/module-colors.ts	VIEW	0	screens: colors
 src/app/lib/muted-wake-mirror.ts	GLUE	0	platform: mirror to native shells

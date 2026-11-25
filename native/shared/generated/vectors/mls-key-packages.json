@@ -1,0 +1,1873 @@
+{
+  "cases": [
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\"}}"
+        ]
+      ],
+      "args": [
+        "\"AAEQxpub1\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\"}}"
+        ]
+      ],
+      "fn": "peek",
+      "name": "peek: a half that is there",
+      "ret": "\"priv1\""
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxxpub2\":\"priv2\"}}"
+        ]
+      ],
+      "args": [
+        "\"AAEQxpub1\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\"}}"
+        ]
+      ],
+      "fn": "take",
+      "name": "take: a half that is there",
+      "ret": "\"priv1\""
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\"}}"
+        ]
+      ],
+      "args": [
+        "\"AAEQpub3\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\"}}"
+        ]
+      ],
+      "fn": "peek",
+      "name": "peek: one that is not",
+      "ret": "null"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\"}}"
+        ]
+      ],
+      "args": [
+        "\"AAEQpub3\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\"}}"
+        ]
+      ],
+      "fn": "take",
+      "name": "take: one that is not",
+      "ret": "null"
+    },
+    {
+      "after": [],
+      "args": [
+        "\"AAEQxpub1\""
+      ],
+      "before": [],
+      "fn": "peek",
+      "name": "peek: no bag",
+      "ret": "null"
+    },
+    {
+      "after": [],
+      "args": [
+        "\"AAEQxpub1\""
+      ],
+      "before": [],
+      "fn": "take",
+      "name": "take: no bag",
+      "ret": "null"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{x"
+        ]
+      ],
+      "args": [
+        "\"AAEQxpub1\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{x"
+        ]
+      ],
+      "fn": "peek",
+      "name": "peek: a bag that does not parse",
+      "ret": "null"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{x"
+        ]
+      ],
+      "args": [
+        "\"AAEQxpub1\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{x"
+        ]
+      ],
+      "fn": "take",
+      "name": "take: a bag that does not parse",
+      "ret": "null"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "null"
+        ]
+      ],
+      "args": [
+        "\"AAEQxpub1\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "null"
+        ]
+      ],
+      "fn": "peek",
+      "name": "peek: a bag of null",
+      "ret": "throws TypeError"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "null"
+        ]
+      ],
+      "args": [
+        "\"AAEQxpub1\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "null"
+        ]
+      ],
+      "fn": "take",
+      "name": "take: a bag of null",
+      "ret": "throws TypeError"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "5"
+        ]
+      ],
+      "args": [
+        "\"AAEQxpub1\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "5"
+        ]
+      ],
+      "fn": "peek",
+      "name": "peek: a bag of a number",
+      "ret": "null"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "5"
+        ]
+      ],
+      "args": [
+        "\"AAEQxpub1\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "5"
+        ]
+      ],
+      "fn": "take",
+      "name": "take: a bag of a number",
+      "ret": "null"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{}"
+        ]
+      ],
+      "args": [
+        "\"AAEQxpub1\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{}"
+        ]
+      ],
+      "fn": "peek",
+      "name": "peek: a bag without its map",
+      "ret": "null"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{}"
+        ]
+      ],
+      "args": [
+        "\"AAEQxpub1\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{}"
+        ]
+      ],
+      "fn": "take",
+      "name": "take: a bag without its map",
+      "ret": "null"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":[\"a\"]}"
+        ]
+      ],
+      "args": [
+        "\"0\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":[\"a\"]}"
+        ]
+      ],
+      "fn": "peek",
+      "name": "peek: a map that is a list",
+      "ret": "\"a\""
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":[null]}"
+        ]
+      ],
+      "args": [
+        "\"0\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":[\"a\"]}"
+        ]
+      ],
+      "fn": "take",
+      "name": "take: a map that is a list",
+      "ret": "\"a\""
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":null}}"
+        ]
+      ],
+      "args": [
+        "\"AAEQxpub1\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":null}}"
+        ]
+      ],
+      "fn": "peek",
+      "name": "peek: a half of null",
+      "ret": "null"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":null}}"
+        ]
+      ],
+      "args": [
+        "\"AAEQxpub1\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":null}}"
+        ]
+      ],
+      "fn": "take",
+      "name": "take: a half of null",
+      "ret": "null"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"\"}}"
+        ]
+      ],
+      "args": [
+        "\"AAEQxpub1\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"\"}}"
+        ]
+      ],
+      "fn": "peek",
+      "name": "peek: a half that is empty",
+      "ret": "\"\""
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"\"}}"
+        ]
+      ],
+      "args": [
+        "\"AAEQxpub1\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"\"}}"
+        ]
+      ],
+      "fn": "take",
+      "name": "take: a half that is empty",
+      "ret": "\"\""
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":7}}"
+        ]
+      ],
+      "args": [
+        "\"AAEQxpub1\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":7}}"
+        ]
+      ],
+      "fn": "peek",
+      "name": "peek: a half that is a number",
+      "ret": "7"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{}}"
+        ]
+      ],
+      "args": [
+        "\"AAEQxpub1\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":7}}"
+        ]
+      ],
+      "fn": "take",
+      "name": "take: a half that is a number",
+      "ret": "7"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"\":\"leer\"}}"
+        ]
+      ],
+      "args": [
+        "\"\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"\":\"leer\"}}"
+        ]
+      ],
+      "fn": "peek",
+      "name": "peek: an empty public form",
+      "ret": "\"leer\""
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{}}"
+        ]
+      ],
+      "args": [
+        "\"\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"\":\"leer\"}}"
+        ]
+      ],
+      "fn": "take",
+      "name": "take: an empty public form",
+      "ret": "\"leer\""
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxxpub2\":\"priv2\"}}"
+        ],
+        [
+          "aregoland_mls_handshake_pool",
+          "[\"AAEQxxpub2\",\"AAEQpub3\"]"
+        ],
+        [
+          "aregoland_identity_mls_pool_haus-1",
+          "[\"AAEQxpub4\"]"
+        ],
+        [
+          "aregoland_identity_mls_pool_haus-2",
+          "[\"AAEQxxpub5\"]"
+        ]
+      ],
+      "args": [
+        "\"AAEQxpub1\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\"}}"
+        ],
+        [
+          "aregoland_mls_handshake_pool",
+          "[\"AAEQxpub1\",\"AAEQxxpub2\",\"AAEQpub3\"]"
+        ],
+        [
+          "aregoland_identity_mls_pool_haus-1",
+          "[\"AAEQxpub4\",\"AAEQxpub1\"]"
+        ],
+        [
+          "aregoland_identity_mls_pool_haus-2",
+          "[\"AAEQxxpub5\"]"
+        ]
+      ],
+      "fn": "take",
+      "name": "take: out of every own pool",
+      "ret": "\"priv1\""
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{}}"
+        ],
+        [
+          "aregoland_mls_handshake_keypackage",
+          "AAEQxpub1"
+        ],
+        [
+          "aregoland_mls_handshake_pool",
+          "[]"
+        ]
+      ],
+      "args": [
+        "\"AAEQxpub1\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\"}}"
+        ],
+        [
+          "aregoland_mls_handshake_keypackage",
+          "AAEQxpub1"
+        ]
+      ],
+      "fn": "take",
+      "name": "take: out of the 379e single package",
+      "ret": "\"priv1\""
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{}}"
+        ],
+        [
+          "aregoland_identity_mls_pool_a",
+          "[x"
+        ],
+        [
+          "aregoland_identity_mls_pool_b",
+          "[\"AAEQxpub1\"]"
+        ]
+      ],
+      "args": [
+        "\"AAEQxpub1\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\"}}"
+        ],
+        [
+          "aregoland_identity_mls_pool_a",
+          "[x"
+        ],
+        [
+          "aregoland_identity_mls_pool_b",
+          "[\"AAEQxpub1\"]"
+        ]
+      ],
+      "fn": "take",
+      "name": "take: a pool that does not parse ends the walk",
+      "ret": "\"priv1\""
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{}}"
+        ],
+        [
+          "aregoland_mls_handshake_pool",
+          "{\"a\":1}"
+        ],
+        [
+          "aregoland_identity_mls_pool_a",
+          "7"
+        ]
+      ],
+      "args": [
+        "\"AAEQxpub1\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\"}}"
+        ],
+        [
+          "aregoland_mls_handshake_pool",
+          "{\"a\":1}"
+        ],
+        [
+          "aregoland_identity_mls_pool_a",
+          "7"
+        ]
+      ],
+      "fn": "take",
+      "name": "take: a pool that is no list",
+      "ret": "\"priv1\""
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\"}}"
+        ]
+      ],
+      "args": [
+        "[{\"encodedPublic\":\"AAEQxpub1\",\"encodedPrivate\":\"priv1\"},{\"encodedPublic\":\"AAEQxxpub2\",\"encodedPrivate\":\"priv2\"}]"
+      ],
+      "before": [],
+      "fn": "store",
+      "name": "store: into an empty store",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\",\"AAEQpub3\":\"priv3\"}}"
+        ]
+      ],
+      "args": [
+        "[{\"encodedPublic\":\"AAEQpub3\",\"encodedPrivate\":\"priv3\"}]"
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\"}}"
+        ]
+      ],
+      "fn": "store",
+      "name": "store: beside others",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"neu\",\"AAEQxxpub2\":\"priv2\"}}"
+        ]
+      ],
+      "args": [
+        "[{\"encodedPublic\":\"AAEQxpub1\",\"encodedPrivate\":\"neu\"}]"
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\"}}"
+        ]
+      ],
+      "fn": "store",
+      "name": "store: over one that is there",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\"}}"
+        ]
+      ],
+      "args": [
+        "[]"
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\"}}"
+        ]
+      ],
+      "fn": "store",
+      "name": "store: none",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"andere\":1,\"byPublic\":{\"AAEQxpub1\":\"priv1\"}}"
+        ]
+      ],
+      "args": [
+        "[{\"encodedPublic\":\"AAEQxpub1\",\"encodedPrivate\":\"priv1\"}]"
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"andere\":1}"
+        ]
+      ],
+      "fn": "store",
+      "name": "store: into a bag without its map",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\"}}"
+        ]
+      ],
+      "args": [
+        "[{\"encodedPublic\":\"AAEQxpub1\",\"encodedPrivate\":\"priv1\"}]"
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "kaputt"
+        ]
+      ],
+      "fn": "store",
+      "name": "store: into a bag that does not parse",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "null"
+        ]
+      ],
+      "args": [
+        "[{\"encodedPublic\":\"AAEQxpub1\",\"encodedPrivate\":\"priv1\"}]"
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "null"
+        ]
+      ],
+      "fn": "store",
+      "name": "store: into a bag of null",
+      "ret": "throws TypeError"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "[1]"
+        ]
+      ],
+      "args": [
+        "[{\"encodedPublic\":\"AAEQxpub1\",\"encodedPrivate\":\"priv1\"}]"
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "[1]"
+        ]
+      ],
+      "fn": "store",
+      "name": "store: into a bag that is a list",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":5}"
+        ]
+      ],
+      "args": [
+        "[{\"encodedPublic\":\"AAEQxpub1\",\"encodedPrivate\":\"priv1\"}]"
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":5}"
+        ]
+      ],
+      "fn": "store",
+      "name": "store: into a map that is a number",
+      "ret": "throws TypeError"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxxpub2\":\"priv2\"}}"
+        ]
+      ],
+      "args": [
+        "[{\"encodedPublic\":\"AAEQxpub1\"}]"
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\"}}"
+        ]
+      ],
+      "fn": "store",
+      "name": "store: a package without its half",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\",\"undefined\":\"x\"}}"
+        ]
+      ],
+      "args": [
+        "[{\"encodedPrivate\":\"x\"}]"
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\"}}"
+        ]
+      ],
+      "fn": "store",
+      "name": "store: a package without its public form",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\"}}"
+        ]
+      ],
+      "args": [
+        "[null]"
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\"}}"
+        ]
+      ],
+      "fn": "store",
+      "name": "store: a package of null",
+      "ret": "throws TypeError"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\"}}"
+        ]
+      ],
+      "args": [
+        "[\"abc\"]"
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\"}}"
+        ]
+      ],
+      "fn": "store",
+      "name": "store: a package that is a text",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\"}}"
+        ]
+      ],
+      "args": [
+        "\"abc\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\"}}"
+        ]
+      ],
+      "fn": "store",
+      "name": "store: no list",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQpub0\":\"priv0\",\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\",\"AAEQpub3\":\"priv3\",\"AAEQxpub4\":\"priv4\",\"AAEQxxpub5\":\"priv5\",\"AAEQpub6\":\"priv6\",\"AAEQxpub7\":\"priv7\",\"AAEQxxpub8\":\"priv8\",\"AAEQpub9\":\"priv9\"}}"
+        ],
+        [
+          "aregoland_mls_handshake_pool",
+          "[\"AAEQxpub1\",\"AAEQxxpub2\"]"
+        ]
+      ],
+      "args": [],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQpub0\":\"priv0\",\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\",\"AAEQpub3\":\"priv3\",\"AAEQxpub4\":\"priv4\",\"AAEQxxpub5\":\"priv5\",\"AAEQpub6\":\"priv6\",\"AAEQxpub7\":\"priv7\",\"AAEQxxpub8\":\"priv8\",\"AAEQpub9\":\"priv9\"}}"
+        ],
+        [
+          "aregoland_mls_handshake_pool",
+          "[\"AAEQxpub1\",\"AAEQxxpub2\"]"
+        ]
+      ],
+      "fn": "offer",
+      "name": "offer: a pool with halves",
+      "ret": "[\"AAEQxpub1\",\"AAEQxxpub2\"]"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\"}}"
+        ],
+        [
+          "aregoland_mls_handshake_pool",
+          "[\"AAEQxpub1\",\"AAEQxxpub2\"]"
+        ]
+      ],
+      "args": [],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQxpub1\":\"priv1\"}}"
+        ],
+        [
+          "aregoland_mls_handshake_pool",
+          "[\"AAEQxpub1\",\"AAEQxxpub2\"]"
+        ]
+      ],
+      "fn": "offer",
+      "name": "offer: a pool with a spent one",
+      "ret": "[\"AAEQxpub1\"]"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQpub0\":\"priv0\",\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\",\"AAEQpub3\":\"priv3\",\"AAEQxpub4\":\"priv4\",\"AAEQxxpub5\":\"priv5\",\"AAEQpub6\":\"priv6\",\"AAEQxpub7\":\"priv7\",\"AAEQxxpub8\":\"priv8\",\"AAEQpub9\":\"priv9\"}}"
+        ],
+        [
+          "aregoland_mls_handshake_keypackage",
+          "AAEQpub3"
+        ]
+      ],
+      "args": [],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQpub0\":\"priv0\",\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\",\"AAEQpub3\":\"priv3\",\"AAEQxpub4\":\"priv4\",\"AAEQxxpub5\":\"priv5\",\"AAEQpub6\":\"priv6\",\"AAEQxpub7\":\"priv7\",\"AAEQxxpub8\":\"priv8\",\"AAEQpub9\":\"priv9\"}}"
+        ],
+        [
+          "aregoland_mls_handshake_keypackage",
+          "AAEQpub3"
+        ]
+      ],
+      "fn": "offer",
+      "name": "offer: no pool, the 379e single package",
+      "ret": "[\"AAEQpub3\"]"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQpub0\":\"priv0\",\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\",\"AAEQpub3\":\"priv3\",\"AAEQxpub4\":\"priv4\",\"AAEQxxpub5\":\"priv5\",\"AAEQpub6\":\"priv6\",\"AAEQxpub7\":\"priv7\",\"AAEQxxpub8\":\"priv8\",\"AAEQpub9\":\"priv9\"}}"
+        ]
+      ],
+      "args": [],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQpub0\":\"priv0\",\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\",\"AAEQpub3\":\"priv3\",\"AAEQxpub4\":\"priv4\",\"AAEQxxpub5\":\"priv5\",\"AAEQpub6\":\"priv6\",\"AAEQxpub7\":\"priv7\",\"AAEQxxpub8\":\"priv8\",\"AAEQpub9\":\"priv9\"}}"
+        ]
+      ],
+      "fn": "offer",
+      "name": "offer: no pool, nothing",
+      "ret": "[]"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQpub0\":\"priv0\",\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\",\"AAEQpub3\":\"priv3\",\"AAEQxpub4\":\"priv4\",\"AAEQxxpub5\":\"priv5\",\"AAEQpub6\":\"priv6\",\"AAEQxpub7\":\"priv7\",\"AAEQxxpub8\":\"priv8\",\"AAEQpub9\":\"priv9\"}}"
+        ],
+        [
+          "aregoland_mls_handshake_pool",
+          "[x"
+        ],
+        [
+          "aregoland_mls_handshake_keypackage",
+          "AAEQpub3"
+        ]
+      ],
+      "args": [],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQpub0\":\"priv0\",\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\",\"AAEQpub3\":\"priv3\",\"AAEQxpub4\":\"priv4\",\"AAEQxxpub5\":\"priv5\",\"AAEQpub6\":\"priv6\",\"AAEQxpub7\":\"priv7\",\"AAEQxxpub8\":\"priv8\",\"AAEQpub9\":\"priv9\"}}"
+        ],
+        [
+          "aregoland_mls_handshake_pool",
+          "[x"
+        ],
+        [
+          "aregoland_mls_handshake_keypackage",
+          "AAEQpub3"
+        ]
+      ],
+      "fn": "offer",
+      "name": "offer: a pool that does not parse",
+      "ret": "[]"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQpub0\":\"priv0\",\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\",\"AAEQpub3\":\"priv3\",\"AAEQxpub4\":\"priv4\",\"AAEQxxpub5\":\"priv5\",\"AAEQpub6\":\"priv6\",\"AAEQxpub7\":\"priv7\",\"AAEQxxpub8\":\"priv8\",\"AAEQpub9\":\"priv9\"}}"
+        ],
+        [
+          "aregoland_mls_handshake_pool",
+          "{}"
+        ],
+        [
+          "aregoland_mls_handshake_keypackage",
+          "AAEQpub3"
+        ]
+      ],
+      "args": [],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQpub0\":\"priv0\",\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\",\"AAEQpub3\":\"priv3\",\"AAEQxpub4\":\"priv4\",\"AAEQxxpub5\":\"priv5\",\"AAEQpub6\":\"priv6\",\"AAEQxpub7\":\"priv7\",\"AAEQxxpub8\":\"priv8\",\"AAEQpub9\":\"priv9\"}}"
+        ],
+        [
+          "aregoland_mls_handshake_pool",
+          "{}"
+        ],
+        [
+          "aregoland_mls_handshake_keypackage",
+          "AAEQpub3"
+        ]
+      ],
+      "fn": "offer",
+      "name": "offer: a pool that is no list",
+      "ret": "[\"AAEQpub3\"]"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQpub0\":\"priv0\",\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\",\"AAEQpub3\":\"priv3\",\"AAEQxpub4\":\"priv4\",\"AAEQxxpub5\":\"priv5\",\"AAEQpub6\":\"priv6\",\"AAEQxpub7\":\"priv7\",\"AAEQxxpub8\":\"priv8\",\"AAEQpub9\":\"priv9\"}}"
+        ],
+        [
+          "aregoland_mls_handshake_pool",
+          ""
+        ],
+        [
+          "aregoland_mls_handshake_keypackage",
+          "AAEQpub3"
+        ]
+      ],
+      "args": [],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQpub0\":\"priv0\",\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\",\"AAEQpub3\":\"priv3\",\"AAEQxpub4\":\"priv4\",\"AAEQxxpub5\":\"priv5\",\"AAEQpub6\":\"priv6\",\"AAEQxpub7\":\"priv7\",\"AAEQxxpub8\":\"priv8\",\"AAEQpub9\":\"priv9\"}}"
+        ],
+        [
+          "aregoland_mls_handshake_pool",
+          ""
+        ],
+        [
+          "aregoland_mls_handshake_keypackage",
+          "AAEQpub3"
+        ]
+      ],
+      "fn": "offer",
+      "name": "offer: an empty pool text",
+      "ret": "[\"AAEQpub3\"]"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQpub0\":\"priv0\",\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\",\"AAEQpub3\":\"priv3\",\"AAEQxpub4\":\"priv4\",\"AAEQxxpub5\":\"priv5\",\"AAEQpub6\":\"priv6\",\"AAEQxpub7\":\"priv7\",\"AAEQxxpub8\":\"priv8\",\"AAEQpub9\":\"priv9\"}}"
+        ],
+        [
+          "aregoland_mls_handshake_pool",
+          "[\"AAEQxpub1\",\"\",5,null,\"AAEQxpub1\",[\"AAEQxxpub2\"]]"
+        ]
+      ],
+      "args": [],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQpub0\":\"priv0\",\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\",\"AAEQpub3\":\"priv3\",\"AAEQxpub4\":\"priv4\",\"AAEQxxpub5\":\"priv5\",\"AAEQpub6\":\"priv6\",\"AAEQxpub7\":\"priv7\",\"AAEQxxpub8\":\"priv8\",\"AAEQpub9\":\"priv9\"}}"
+        ],
+        [
+          "aregoland_mls_handshake_pool",
+          "[\"AAEQxpub1\",\"\",5,null,\"AAEQxpub1\",[\"AAEQxxpub2\"]]"
+        ]
+      ],
+      "fn": "offer",
+      "name": "offer: odd entries",
+      "ret": "[\"AAEQxpub1\",\"AAEQxpub1\"]"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "null"
+        ],
+        [
+          "aregoland_mls_handshake_pool",
+          "[\"AAEQxpub1\"]"
+        ]
+      ],
+      "args": [],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "null"
+        ],
+        [
+          "aregoland_mls_handshake_pool",
+          "[\"AAEQxpub1\"]"
+        ]
+      ],
+      "fn": "offer",
+      "name": "offer: a bag of null",
+      "ret": "throws TypeError"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQpub0\":\"priv0\",\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\",\"AAEQpub3\":\"priv3\",\"AAEQxpub4\":\"priv4\",\"AAEQxxpub5\":\"priv5\",\"AAEQpub6\":\"priv6\",\"AAEQxpub7\":\"priv7\",\"AAEQxxpub8\":\"priv8\",\"AAEQpub9\":\"priv9\"}}"
+        ],
+        [
+          "aregoland_mls_handshake_pool",
+          "[]"
+        ],
+        [
+          "aregoland_mls_handshake_keypackage",
+          "AAEQpub3"
+        ]
+      ],
+      "args": [],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQpub0\":\"priv0\",\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\",\"AAEQpub3\":\"priv3\",\"AAEQxpub4\":\"priv4\",\"AAEQxxpub5\":\"priv5\",\"AAEQpub6\":\"priv6\",\"AAEQxpub7\":\"priv7\",\"AAEQxxpub8\":\"priv8\",\"AAEQpub9\":\"priv9\"}}"
+        ],
+        [
+          "aregoland_mls_handshake_pool",
+          "[]"
+        ],
+        [
+          "aregoland_mls_handshake_keypackage",
+          "AAEQpub3"
+        ]
+      ],
+      "fn": "offer",
+      "name": "offer: an empty pool list",
+      "ret": "[]"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQpub0\":\"priv0\",\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\",\"AAEQpub3\":\"priv3\",\"AAEQxpub4\":\"priv4\",\"AAEQxxpub5\":\"priv5\",\"AAEQpub6\":\"priv6\",\"AAEQxpub7\":\"priv7\",\"AAEQxxpub8\":\"priv8\",\"AAEQpub9\":\"priv9\"}}"
+        ],
+        [
+          "aregoland_mls_handshake_pool",
+          "[\"AAEQpub0\",\"AAEQxpub1\",\"AAEQxxpub2\",\"AAEQpub3\",\"AAEQxpub4\",\"AAEQxxpub5\",\"AAEQpub6\",\"AAEQxpub7\"]"
+        ]
+      ],
+      "args": [
+        "\"dev-1\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQpub0\":\"priv0\",\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\",\"AAEQpub3\":\"priv3\",\"AAEQxpub4\":\"priv4\",\"AAEQxxpub5\":\"priv5\",\"AAEQpub6\":\"priv6\",\"AAEQxpub7\":\"priv7\",\"AAEQxxpub8\":\"priv8\",\"AAEQpub9\":\"priv9\"}}"
+        ],
+        [
+          "aregoland_mls_handshake_pool",
+          "[\"AAEQpub0\",\"AAEQxpub1\",\"AAEQxxpub2\",\"AAEQpub3\",\"AAEQxpub4\",\"AAEQxxpub5\",\"AAEQpub6\",\"AAEQxpub7\"]"
+        ],
+        [
+          "aregoland_mls_handshake_keypackage",
+          "AAEQpub9"
+        ]
+      ],
+      "fn": "replenish",
+      "name": "replenish: a full pool",
+      "ret": "[\"AAEQpub0\",\"AAEQxpub1\",\"AAEQxxpub2\",\"AAEQpub3\",\"AAEQxpub4\",\"AAEQxxpub5\",\"AAEQpub6\",\"AAEQxpub7\"]"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQpub0\":\"priv0\",\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\",\"AAEQpub3\":\"priv3\",\"AAEQxpub4\":\"priv4\",\"AAEQxxpub5\":\"priv5\",\"AAEQpub6\":\"priv6\",\"AAEQxpub7\":\"priv7\",\"AAEQxxpub8\":\"priv8\",\"AAEQpub9\":\"priv9\"}}"
+        ],
+        [
+          "aregoland_mls_handshake_pool",
+          "[\"AAEQpub0\",\"AAEQxpub1\",\"AAEQxxpub2\",\"AAEQpub3\",\"AAEQxpub4\",\"AAEQxxpub5\",\"AAEQpub6\",\"AAEQxpub7\",\"AAEQxxpub8\",\"AAEQpub9\"]"
+        ]
+      ],
+      "args": [
+        "\"dev-1\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQpub0\":\"priv0\",\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\",\"AAEQpub3\":\"priv3\",\"AAEQxpub4\":\"priv4\",\"AAEQxxpub5\":\"priv5\",\"AAEQpub6\":\"priv6\",\"AAEQxpub7\":\"priv7\",\"AAEQxxpub8\":\"priv8\",\"AAEQpub9\":\"priv9\"}}"
+        ],
+        [
+          "aregoland_mls_handshake_pool",
+          "[\"AAEQpub0\",\"AAEQxpub1\",\"AAEQxxpub2\",\"AAEQpub3\",\"AAEQxpub4\",\"AAEQxxpub5\",\"AAEQpub6\",\"AAEQxpub7\",\"AAEQxxpub8\",\"AAEQpub9\"]"
+        ]
+      ],
+      "fn": "replenish",
+      "name": "replenish: more than full",
+      "ret": "[\"AAEQpub0\",\"AAEQxpub1\",\"AAEQxxpub2\",\"AAEQpub3\",\"AAEQxpub4\",\"AAEQxxpub5\",\"AAEQpub6\",\"AAEQxpub7\",\"AAEQxxpub8\",\"AAEQpub9\"]"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQpub0\":\"priv0\",\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\",\"AAEQpub3\":\"priv3\",\"AAEQxpub4\":\"priv4\",\"AAEQxxpub5\":\"priv5\",\"AAEQpub6\":\"priv6\",\"AAEQxpub7\":\"priv7\",\"AAEQxxpub8\":\"priv8\",\"AAEQpub9\":\"priv9\",\"AAEABQABAAEg9KvPOIgthj4lTibkHrO9oQu5f9JsZnk+lLsVZE0aVykg8+lKxsBwaItIeBIpS37s24kVBm42V5VL4gKSNul8oUAg6crIoFlBCHTzrszvcKu2n+nkXb2V24j8IO+78mCq9JUAAQVkZXYtMQIAAQgAAQACAAMATQAAAgABAQAAAABq2JswAAAAAGtHZ0AAQEBotOiOmuMOb0lvOjRv2UAJMCWj++F4SEWWkIqvwBCbs2XautJdUZefJTpr8K8dpxz0E5o2SKTU9/Fz7zVLp8YGAEBALplpsww0r/vLwCsZP9x5GKGls1nta64mxR+QCF7J1UZqSxqkgaHG1viQZ+UNPUHZ/MMKggTwmWFS3qHAsYJrDQ==\":\"AQAAAAVkZXYtMQAAACDpysigWUEIdPOuzO9wq7af6eRdvZXbiPwg77vyYKr0lQAAAAIAAACTS2V5UGFja2FnZXsidmFsdWUiOnsidmVjIjpbMTg4LDExMSw1NiwzNCwxODEsNDQsMjM2LDIzMSwzNywxMjksMjM2LDE2Myw3NSwxOTgsMjE4LDE4OSwxNjksMTA4LDY4LDAsMTE4LDIyOCw1OSwxMTcsMTkyLDE2OCw1MSwyMjMsOTEsMTkzLDE5OSwxMF19fQABAAAG7Xsia2V5X3BhY2thZ2UiOnsicGF5bG9hZCI6eyJwcm90b2NvbF92ZXJzaW9uIjoiTWxzMTAiLCJjaXBoZXJzdWl0ZSI6Ik1MU18xMjhfREhLRU1YMjU1MTlfQUVTMTI4R0NNX1NIQTI1Nl9FZDI1NTE5IiwiaW5pdF9rZXkiOnsia2V5Ijp7InZlYyI6WzI0NCwxNzEsMjA3LDU2LDEzNiw0NSwxMzQsNjIsMzcsNzgsMzgsMjI4LDMwLDE3OSwxODksMTYxLDExLDE4NSwxMjcsMjEwLDEwOCwxMDIsMTIxLDYyLDE0OCwxODcsMjEsMTAwLDc3LDI2LDg3LDQxXX19LCJsZWFmX25vZGUiOnsicGF5bG9hZCI6eyJlbmNyeXB0aW9uX2tleSI6eyJrZXkiOnsidmVjIjpbMjQzLDIzMyw3NCwxOTgsMTkyLDExMiwxMDQsMTM5LDcyLDEyMCwxOCw0MSw3NSwxMjYsMjM2LDIxOSwxMzcsMjEsNiwxMTAsNTQsODcsMTQ5LDc1LDIyNiwyLDE0Niw1NCwyMzMsMTI0LDE2MSw2NF19fSwic2lnbmF0dXJlX2tleSI6eyJ2YWx1ZSI6eyJ2ZWMiOlsyMzMsMjAyLDIwMCwxNjAsODksNjUsOCwxMTYsMjQzLDE3NCwyMDQsMjM5LDExMiwxNzEsMTgyLDE1OSwyMzMsMjI4LDkzLDE4OSwxNDksMjE5LDEzNiwyNTIsMzIsMjM5LDE4NywyNDIsOTYsMTcwLDI0NCwxNDldfX0sImNyZWRlbnRpYWwiOnsiY3JlZGVudGlhbF90eXBlIjoiQmFzaWMiLCJzZXJpYWxpemVkX2NyZWRlbnRpYWxfY29udGVudCI6eyJ2ZWMiOlsxMDAsMTAxLDExOCw0NSw0OV19fSwiY2FwYWJpbGl0aWVzIjp7InZlcnNpb25zIjpbIk1sczEwIl0sImNpcGhlcnN1aXRlcyI6WzEsMiwzLDc3XSwiZXh0ZW5zaW9ucyI6W10sInByb3Bvc2FscyI6W10sImNyZWRlbnRpYWxzIjpbIkJhc2ljIl19LCJsZWFmX25vZGVfc291cmNlIjp7IktleVBhY2thZ2UiOnsibm90X2JlZm9yZSI6MTc5MjU4MDQwMCwibm90X2FmdGVyIjoxNzk5ODQxNjAwfX0sImV4dGVuc2lvbnMiOnsidW5pcXVlIjpbXX19LCJzaWduYXR1cmUiOnsidmFsdWUiOnsidmVjIjpbMTA0LDE4MCwyMzIsMTQyLDE1NCwyMjcsMTQsMTExLDczLDExMSw1OCw1MiwxMTEsMjE3LDY0LDksNDgsMzcsMTYzLDI1MSwyMjUsMTIwLDcyLDY5LDE1MCwxNDQsMTM4LDE3NSwxOTIsMTYsMTU1LDE3OSwxMDEsMjE4LDE4NiwyMTAsOTMsODEsMTUxLDE1OSwzNyw1OCwxMDcsMjQwLDE3NSwyOSwxNjcsMjgsMjQ0LDE5LDE1NCw1NCw3MiwxNjQsMjEyLDI0NywyNDEsMTE1LDIzOSw1Myw3NSwxNjcsMTk4LDZdfX19LCJleHRlbnNpb25zIjp7InVuaXF1ZSI6W119fSwic2lnbmF0dXJlIjp7InZhbHVlIjp7InZlYyI6WzQ2LDE1MywxMDUsMTc5LDEyLDUyLDE3NSwyNTEsMjAzLDE5Miw0MywyNSw2MywyMjAsMTIxLDI0LDE2MSwxNjUsMTc5LDg5LDIzNywxMDcsMTc0LDM4LDE5NywzMSwxNDQsOCw5NCwyMDEsMjEzLDcwLDEwNiw3NSwyNiwxNjQsMTI5LDE2MSwxOTgsMjE0LDI0OCwxNDQsMTAzLDIyOSwxMyw2MSw2NSwyMTcsMjUyLDE5NSwxMCwxMzAsNCwyNDAsMTUzLDk3LDgyLDIyMiwxNjEsMTkyLDE3NywxMzAsMTA3LDEzXX19fSwicHJpdmF0ZV9pbml0X2tleSI6eyJ2ZWMiOlsyNDYsNDEsMjUwLDU5LDE3MiwzMiwyNTIsMzQsNDgsMjQsNDQsMTg5LDE4MiwxNTQsMjMsMzYsODcsMjE2LDc2LDI0NCw0LDIxNiw3MSwxMzksMTgyLDEyOSw5Miw0MCwzOCwyMTMsMTA4LDE3M119LCJwcml2YXRlX2VuY3J5cHRpb25fa2V5Ijp7ImtleSI6eyJ2ZWMiOlsyMSwxMjcsMTAzLDE4MCwxODAsOTgsMjA4LDE4Niw2NywyMDksMTM1LDIyLDIwOCwzMywxODQsMTUzLDg2LDEyLDYxLDE3OSwxMTEsMjQyLDEwNSwzNiwxNDUsMTAwLDcsMTEwLDE2MCwxNDYsMTc3LDQ0XX19fQAAAO1TaWduYXR1cmVLZXlQYWlyeyJ2YWx1ZSI6WzIzMywyMDIsMjAwLDE2MCw4OSw2NSw4LDExNiwyNDMsMTc0LDIwNCwyMzksMTEyLDE3MSwxODIsMTU5LDIzMywyMjgsOTMsMTg5LDE0OSwyMTksMTM2LDI1MiwzMiwyMzksMTg3LDI0Miw5NiwxNzAsMjQ0LDE0OSw4MiwxMTcsMTE1LDExNiw2NywxMTQsMTIxLDExMiwxMTYsMTExLDgzLDEwNSwxMDMsMTEwLDk3LDExNiwxMTcsMTE0LDEwMSw3NSwxMDEsMTIxLDgsN119AAEAAAEheyJwcml2YXRlIjpbNDYsMTg4LDAsMTU3LDEwNSw2OSwxNDUsMTY3LDIwNyw1NiwxNDcsMTE2LDEzMyw0Miw2MSwyLDQ1LDM3LDI1NSwxMTQsMTY3LDI1MSwzOSwxMDAsMTg5LDY1LDEzOCwxMjksMTI5LDE0MCwxMzcsMjMxXSwicHVibGljIjpbMjMzLDIwMiwyMDAsMTYwLDg5LDY1LDgsMTE2LDI0MywxNzQsMjA0LDIzOSwxMTIsMTcxLDE4MiwxNTksMjMzLDIyOCw5MywxODksMTQ5LDIxOSwxMzYsMjUyLDMyLDIzOSwxODcsMjQyLDk2LDE3MCwyNDQsMTQ5XSwic2lnbmF0dXJlX3NjaGVtZSI6IkVEMjU1MTkifSPC1va3pDXIWLV33EdFLqI/lZCaydmkdoVJSm0hcej6\"}}"
+        ],
+        [
+          "aregoland_mls_handshake_pool",
+          "[\"AAEQpub0\",\"AAEQxpub1\",\"AAEQxxpub2\",\"AAEQpub3\",\"AAEQxpub4\",\"AAEQxxpub5\",\"AAEQpub6\",\"AAEABQABAAEg9KvPOIgthj4lTibkHrO9oQu5f9JsZnk+lLsVZE0aVykg8+lKxsBwaItIeBIpS37s24kVBm42V5VL4gKSNul8oUAg6crIoFlBCHTzrszvcKu2n+nkXb2V24j8IO+78mCq9JUAAQVkZXYtMQIAAQgAAQACAAMATQAAAgABAQAAAABq2JswAAAAAGtHZ0AAQEBotOiOmuMOb0lvOjRv2UAJMCWj++F4SEWWkIqvwBCbs2XautJdUZefJTpr8K8dpxz0E5o2SKTU9/Fz7zVLp8YGAEBALplpsww0r/vLwCsZP9x5GKGls1nta64mxR+QCF7J1UZqSxqkgaHG1viQZ+UNPUHZ/MMKggTwmWFS3qHAsYJrDQ==\"]"
+        ]
+      ],
+      "args": [
+        "\"dev-1\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEQpub0\":\"priv0\",\"AAEQxpub1\":\"priv1\",\"AAEQxxpub2\":\"priv2\",\"AAEQpub3\":\"priv3\",\"AAEQxpub4\":\"priv4\",\"AAEQxxpub5\":\"priv5\",\"AAEQpub6\":\"priv6\",\"AAEQxpub7\":\"priv7\",\"AAEQxxpub8\":\"priv8\",\"AAEQpub9\":\"priv9\"}}"
+        ],
+        [
+          "aregoland_mls_handshake_pool",
+          "[\"AAEQpub0\",\"AAEQxpub1\",\"AAEQxxpub2\",\"AAEQpub3\",\"AAEQxpub4\",\"AAEQxxpub5\",\"AAEQpub6\"]"
+        ]
+      ],
+      "fn": "replenish",
+      "made": true,
+      "name": "replenish: one short",
+      "ret": "[\"AAEQpub0\",\"AAEQxpub1\",\"AAEQxxpub2\",\"AAEQpub3\",\"AAEQxpub4\",\"AAEQxxpub5\",\"AAEQpub6\",\"AAEABQABAAEg9KvPOIgthj4lTibkHrO9oQu5f9JsZnk+lLsVZE0aVykg8+lKxsBwaItIeBIpS37s24kVBm42V5VL4gKSNul8oUAg6crIoFlBCHTzrszvcKu2n+nkXb2V24j8IO+78mCq9JUAAQVkZXYtMQIAAQgAAQACAAMATQAAAgABAQAAAABq2JswAAAAAGtHZ0AAQEBotOiOmuMOb0lvOjRv2UAJMCWj++F4SEWWkIqvwBCbs2XautJdUZefJTpr8K8dpxz0E5o2SKTU9/Fz7zVLp8YGAEBALplpsww0r/vLwCsZP9x5GKGls1nta64mxR+QCF7J1UZqSxqkgaHG1viQZ+UNPUHZ/MMKggTwmWFS3qHAsYJrDQ==\"]"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_private_packages",
+          "{\"byPublic\":{\"AAEABQABAAEgnzHAA556BHJvdJSSBoC4URqrE8TCwlLAkflubD7diwsgINlQLzq7DKz6fOpB0fBkH5RDYyu+pigNC3O6IdxIwjQgu+Wl5Z6oQpzR4QSJf8KzagT3I+/nMG35m45w334WW/0AAQVkZXYtMQIAAQgAAQACAAMATQAAAgABAQAAAABq2JswAAAAAGtHZ0AAQEDupsoHo0Z3cw15Pqb2/JxEoZRfJdggnMkNWCJtWPho9/KOdKsQ1Gm4iL+ZnJBUlnuvd/n6JpS4mlu2cUpLuHQJAEBAzWpKZCca/PbCFAOa+6PoANh6/ZVNiDvrh/SClLfzxitmQAJUCCOlg8o6TbhLafzJ3WA2r9UfzyTxeSC6+qHMCA==\":\"AQAAAAVkZXYtMQAAACC75aXlnqhCnNHhBIl/wrNqBPcj7+cwbfmbjnDffhZb/QAAAAIAAACSS2V5UGFja2FnZXsidmFsdWUiOnsidmVjIjpbODMsMTcxLDE1NSw3NCwyMjUsMjM1LDUwLDE2NCwxNTQsNjUsMjIwLDEyOSwyMDMsMTk3LDExNCwyMDUsMTg0LDM4LDE4Nyw5LDE1NCwyMzQsNjgsOTQsODEsNzcsMTQ2LDkxLDEwMSw2MiwyNDIsMjU0XX19AAEAAAbzeyJrZXlfcGFja2FnZSI6eyJwYXlsb2FkIjp7InByb3RvY29sX3ZlcnNpb24iOiJNbHMxMCIsImNpcGhlcnN1aXRlIjoiTUxTXzEyOF9ESEtFTVgyNTUxOV9BRVMxMjhHQ01fU0hBMjU2X0VkMjU1MTkiLCJpbml0X2tleSI6eyJrZXkiOnsidmVjIjpbMTU5LDQ5LDE5MiwzLDE1OCwxMjIsNCwxMTQsMTExLDExNiwxNDgsMTQ2LDYsMTI4LDE4NCw4MSwyNiwxNzEsMTksMTk2LDE5NCwxOTQsODIsMTkyLDE0NSwyNDksMTEwLDEwOCw2MiwyMjEsMTM5LDExXX19LCJsZWFmX25vZGUiOnsicGF5bG9hZCI6eyJlbmNyeXB0aW9uX2tleSI6eyJrZXkiOnsidmVjIjpbMzIsMjE3LDgwLDQ3LDU4LDE4NywxMiwxNzIsMjUwLDEyNCwyMzQsNjUsMjA5LDI0MCwxMDAsMzEsMTQ4LDY3LDk5LDQzLDE5MCwxNjYsNDAsMTMsMTEsMTE1LDE4NiwzMywyMjAsNzIsMTk0LDUyXX19LCJzaWduYXR1cmVfa2V5Ijp7InZhbHVlIjp7InZlYyI6WzE4NywyMjksMTY1LDIyOSwxNTgsMTY4LDY2LDE1NiwyMDksMjI1LDQsMTM3LDEyNywxOTQsMTc5LDEwNiw0LDI0NywzNSwyMzksMjMxLDQ4LDEwOSwyNDksMTU1LDE0MiwxMTIsMjIzLDEyNiwyMiw5MSwyNTNdfX0sImNyZWRlbnRpYWwiOnsiY3JlZGVudGlhbF90eXBlIjoiQmFzaWMiLCJzZXJpYWxpemVkX2NyZWRlbnRpYWxfY29udGVudCI6eyJ2ZWMiOlsxMDAsMTAxLDExOCw0NSw0OV19fSwiY2FwYWJpbGl0aWVzIjp7InZlcnNpb25zIjpbIk1sczEwIl0sImNpcGhlcnN1aXRlcyI6WzEsMiwzLDc3XSwiZXh0ZW5zaW9ucyI6W10sInByb3Bvc2FscyI6W10sImNyZWRlbnRpYWxzIjpbIkJhc2ljIl19LCJsZWFmX25vZGVfc291cmNlIjp7IktleVBhY2thZ2UiOnsibm90X2JlZm9yZSI6MTc5MjU4MDQwMCwibm90X2FmdGVyIjoxNzk5ODQxNjAwfX0sImV4dGVuc2lvbnMiOnsidW5pcXVlIjpbXX19LCJzaWduYXR1cmUiOnsidmFsdWUiOnsidmVjIjpbMjM4LDE2NiwyMDIsNywxNjMsNzAsMTE5LDExNSwxMywxMjEsNjIsMTY2LDI0NiwyNTIsMTU2LDY4LDE2MSwxNDgsOTUsMzcsMjE2LDMyLDE1NiwyMDEsMTMsODgsMzQsMTA5LDg4LDI0OCwxMDQsMjQ3LDI0MiwxNDIsMTE2LDE3MSwxNiwyMTIsMTA1LDE4NCwxMzYsMTkxLDE1MywxNTYsMTQ0LDg0LDE1MCwxMjMsMTc1LDExOSwyNDksMjUwLDM4LDE0OCwxODQsMTU0LDkxLDE4MiwxMTMsNzQsNzUsMTg0LDExNiw5XX19fSwiZXh0ZW5zaW9ucyI6eyJ1bmlxdWUiOltdfX0sInNpZ25hdHVyZSI6eyJ2YWx1ZSI6eyJ2ZWMiOlsyMDUsMTA2LDc0LDEwMCwzOSwyNiwyNTIsMjQ2LDE5NCwyMCwzLDE1NCwyNTEsMTYzLDIzMiwwLDIxNiwxMjIsMjUzLDE0OSw3NywxMzYsNTksMjM1LDEzNSwyNDQsMTMwLDE0OCwxODMsMjQzLDE5OCw0MywxMDIsNjQsMiw4NCw4LDM1LDE2NSwxMzEsMjAyLDU4LDc3LDE4NCw3NSwxMDUsMjUyLDIwMSwyMjEsOTYsNTQsMTc1LDIxMywzMSwyMDcsMzYsMjQxLDEyMSwzMiwxODYsMjUwLDE2MSwyMDQsOF19fX0sInByaXZhdGVfaW5pdF9rZXkiOnsidmVjIjpbMTczLDExNywxMDIsNiwxNzksMTgyLDEwMyw1Niw4NSwyMDIsNTUsNjEsMTI1LDI4LDE5MCwyMTgsMjI1LDI0OSwyNDIsMjA5LDczLDIzMyw0LDIwMywyNDMsMTA2LDI1LDEwMSwxMCwxMDcsNSwxN119LCJwcml2YXRlX2VuY3J5cHRpb25fa2V5Ijp7ImtleSI6eyJ2ZWMiOlsyMTIsMjExLDIzMCwxMDgsMjE2LDE4MSwyNDUsNTUsMTY1LDg1LDE5NCwzLDE4OSw0OSwxODQsNjgsMjQzLDE5NywxNzYsMTQ4LDI3LDIyMSwxODUsMjA2LDI0OCwxMTQsMjMzLDEyOSwyMzMsMTQ1LDExMiwyMjZdfX19AAAA61NpZ25hdHVyZUtleVBhaXJ7InZhbHVlIjpbMTg3LDIyOSwxNjUsMjI5LDE1OCwxNjgsNjYsMTU2LDIwOSwyMjUsNCwxMzcsMTI3LDE5NCwxNzksMTA2LDQsMjQ3LDM1LDIzOSwyMzEsNDgsMTA5LDI0OSwxNTUsMTQyLDExMiwyMjMsMTI2LDIyLDkxLDI1Myw4MiwxMTcsMTE1LDExNiw2NywxMTQsMTIxLDExMiwxMTYsMTExLDgzLDEwNSwxMDMsMTEwLDk3LDExNiwxMTcsMTE0LDEwMSw3NSwxMDEsMTIxLDgsN119AAEAAAEeeyJwcml2YXRlIjpbMjI1LDEzMCwzMywxNTQsMTM0LDgyLDEzOSw0LDIzOCwyMDgsMjQwLDUyLDM3LDg1LDEwOSwyNiwxMzEsMjA0LDE2MiwxNywyMTYsMTU2LDEzOSw0OCw1OCwxNzMsNDUsODEsOTksMTMwLDExMiwxMDNdLCJwdWJsaWMiOlsxODcsMjI5LDE2NSwyMjksMTU4LDE2OCw2NiwxNTYsMjA5LDIyNSw0LDEzNywxMjcsMTk0LDE3OSwxMDYsNCwyNDcsMzUsMjM5LDIzMSw0OCwxMDksMjQ5LDE1NSwxNDIsMTEyLDIyMywxMjYsMjIsOTEsMjUzXSwic2lnbmF0dXJlX3NjaGVtZSI6IkVEMjU1MTkifaLlds2UbqBYGR2rG54IJeewUO26gB40Hl5fd3bHgPl7\",\"AAEABQABAAEgKyZ73YKDvyl/xebGFPcA08UDviUN299CAjR0eDFwRFIgSDSMFCkzsnm3lM2XCoH028Of4JzcmLvZSWZV1oEJnj4gfQOGJt2k8oRRpZgjZm1iFugJgKy1a+krH2BxzU9r8sEAAQVkZXYtMQIAAQgAAQACAAMATQAAAgABAQAAAABq2JswAAAAAGtHZ0AAQEABFlA/GAxxJg180VbwlsFxvTTHGQAcCWiY8tJ6S9qsWzdXi/hz/7jTm/1YkdmHLVHP2zYmsBM2qTriQXWIk3gPAEBA5FFdkWjOZuP7qdn82AuA1LhIWKETf4srxeP7eCAHklziHKbhYusnBpG6wl27Zkzcy5FCOFTeHn0MmM/RHQTxCQ==\":\"AQAAAAVkZXYtMQAAACB9A4Ym3aTyhFGlmCNmbWIW6AmArLVr6SsfYHHNT2vywQAAAAIAAACRS2V5UGFja2FnZXsidmFsdWUiOnsidmVjIjpbMTc2LDE5MSwyMzQsMjMzLDEyMiwxMTAsMTc5LDYzLDIxMSw4NywxODAsMjUyLDE3MiwxNjYsMywyNiwxNDcsNTUsNTUsNTQsMTY5LDIzMSwzNywxNDksMzYsMTU1LDE2NSw5MCw0LDI3LDEwMiwyNDddfX0AAQAABuR7ImtleV9wYWNrYWdlIjp7InBheWxvYWQiOnsicHJvdG9jb2xfdmVyc2lvbiI6Ik1sczEwIiwiY2lwaGVyc3VpdGUiOiJNTFNfMTI4X0RIS0VNWDI1NTE5X0FFUzEyOEdDTV9TSEEyNTZfRWQyNTUxOSIsImluaXRfa2V5Ijp7ImtleSI6eyJ2ZWMiOls0MywzOCwxMjMsMjIxLDEzMCwxMzEsMTkxLDQxLDEyNywxOTcsMjMwLDE5OCwyMCwyNDcsMCwyMTEsMTk3LDMsMTkwLDM3LDEzLDIxOSwyMjMsNjYsMiw1MiwxMTYsMTIwLDQ5LDExMiw2OCw4Ml19fSwibGVhZl9ub2RlIjp7InBheWxvYWQiOnsiZW5jcnlwdGlvbl9rZXkiOnsia2V5Ijp7InZlYyI6WzcyLDUyLDE0MCwyMCw0MSw1MSwxNzgsMTIxLDE4MywxNDgsMjA1LDE1MSwxMCwxMjksMjQ0LDIxOSwxOTUsMTU5LDIyNCwxNTYsMjIwLDE1MiwxODcsMjE3LDczLDEwMiw4NSwyMTQsMTI5LDksMTU4LDYyXX19LCJzaWduYXR1cmVfa2V5Ijp7InZhbHVlIjp7InZlYyI6WzEyNSwzLDEzNCwzOCwyMjEsMTY0LDI0MiwxMzIsODEsMTY1LDE1MiwzNSwxMDIsMTA5LDk4LDIyLDIzMiw5LDEyOCwxNzIsMTgxLDEwNywyMzMsNDMsMzEsOTYsMTEzLDIwNSw3OSwxMDcsMjQyLDE5M119fSwiY3JlZGVudGlhbCI6eyJjcmVkZW50aWFsX3R5cGUiOiJCYXNpYyIsInNlcmlhbGl6ZWRfY3JlZGVudGlhbF9jb250ZW50Ijp7InZlYyI6WzEwMCwxMDEsMTE4LDQ1LDQ5XX19LCJjYXBhYmlsaXRpZXMiOnsidmVyc2lvbnMiOlsiTWxzMTAiXSwiY2lwaGVyc3VpdGVzIjpbMSwyLDMsNzddLCJleHRlbnNpb25zIjpbXSwicHJvcG9zYWxzIjpbXSwiY3JlZGVudGlhbHMiOlsiQmFzaWMiXX0sImxlYWZfbm9kZV9zb3VyY2UiOnsiS2V5UGFja2FnZSI6eyJub3RfYmVmb3JlIjoxNzkyNTgwNDAwLCJub3RfYWZ0ZXIiOjE3OTk4NDE2MDB9fSwiZXh0ZW5zaW9ucyI6eyJ1bmlxdWUiOltdfX0sInNpZ25hdHVyZSI6eyJ2YWx1ZSI6eyJ2ZWMiOlsxLDIyLDgwLDYzLDI0LDEyLDExMywzOCwxMywxMjQsMjA5LDg2LDI0MCwxNTAsMTkzLDExMywxODksNTIsMTk5LDI1LDAsMjgsOSwxMDQsMTUyLDI0MiwyMTAsMTIyLDc1LDIxOCwxNzIsOTEsNTUsODcsMTM5LDI0OCwxMTUsMjU1LDE4NCwyMTEsMTU1LDI1Myw4OCwxNDUsMjE3LDEzNSw0NSw4MSwyMDcsMjE5LDU0LDM4LDE3NiwxOSw1NCwxNjksNTgsMjI2LDY1LDExNywxMzYsMTQ3LDEyMCwxNV19fX0sImV4dGVuc2lvbnMiOnsidW5pcXVlIjpbXX19LCJzaWduYXR1cmUiOnsidmFsdWUiOnsidmVjIjpbMjI4LDgxLDkzLDE0NSwxMDQsMjA2LDEwMiwyMjcsMjUxLDE2OSwyMTcsMjUyLDIxNiwxMSwxMjgsMjEyLDE4NCw3Miw4OCwxNjEsMTksMTI3LDEzOSw0MywxOTcsMjI3LDI1MSwxMjAsMzIsNywxNDYsOTIsMjI2LDI4LDE2NiwyMjUsOTgsMjM1LDM5LDYsMTQ1LDE4NiwxOTQsOTMsMTg3LDEwMiw3NiwyMjAsMjAzLDE0NSw2Niw1Niw4NCwyMjIsMzAsMTI1LDEyLDE1MiwyMDcsMjA5LDI5LDQsMjQxLDldfX19LCJwcml2YXRlX2luaXRfa2V5Ijp7InZlYyI6WzE1MiwxMzUsMTQ5LDEwMCwxMDUsMjUyLDE2OSw0Niw5NSwxMDAsMTM1LDIwOSwxMTEsMTAsMTk1LDQsMTQwLDE4OCw0MywyMjIsMCw2OSwxNzMsMjE3LDExNiwxMCwxNSw5LDEyMSwxOTYsMTI3LDE4M119LCJwcml2YXRlX2VuY3J5cHRpb25fa2V5Ijp7ImtleSI6eyJ2ZWMiOlsyMTAsNTIsMjIxLDE3OSwyNDAsMTY4LDI0Nyw1MCwxNDQsNSwyNDcsMTgwLDEwMywxNjgsMjI4LDk4LDE3NSwxNDAsMTAsMTQ4LDIwNiwzNCw0MywyNTUsMTExLDEzNywyOSw1MywyMzYsMTA5LDE0Niw0NF19fX0AAADnU2lnbmF0dXJlS2V5UGFpcnsidmFsdWUiOlsxMjUsMywxMzQsMzgsMjIxLDE2NCwyNDIsMTMyLDgxLDE2NSwxNTIsMzUsMTAyLDEwOSw5OCwyMiwyMzIsOSwxMjgsMTcyLDE4MSwxMDcsMjMzLDQzLDMxLDk2LDExMywyMDUsNzksMTA3LDI0MiwxOTMsODIsMTE3LDExNSwxMTYsNjcsMTE0LDEyMSwxMTIsMTE2LDExMSw4MywxMDUsMTAzLDExMCw5NywxMTYsMTE3LDExNCwxMDEsNzUsMTAxLDEyMSw4LDddfQABAAABG3sicHJpdmF0ZSI6WzIxMCw2OCwxNjgsMTEyLDYyLDE5NywxMDcsNDQsODksMjIwLDE3NiwyMjksMTEzLDE5NSw5Myw2OSw1NiwxMjYsMTg0LDk0LDgzLDE4MiwxMDksMTMyLDE4OCwxNjksMTY3LDk1LDksMjI1LDE5MSw0M10sInB1YmxpYyI6WzEyNSwzLDEzNCwzOCwyMjEsMTY0LDI0MiwxMzIsODEsMTY1LDE1MiwzNSwxMDIsMTA5LDk4LDIyLDIzMiw5LDEyOCwxNzIsMTgxLDEwNywyMzMsNDMsMzEsOTYsMTEzLDIwNSw3OSwxMDcsMjQyLDE5M10sInNpZ25hdHVyZV9zY2hlbWUiOiJFRDI1NTE5In2YodXb5ePQeYxsDHOx3DiGpu0t57ZNa56cM2+nIBEHkw==\",\"AAEABQABAAEgs9vK1pyRd7g34XWsTeanj0J99wMRFKe5fsZn0RMoLgogYdfbcnPKvhA7zJoYDq5YVExUOl70F0begXhGMUSTJhwg2UohE8WZ6CJ4CzsVs1+JT9j1LJC+Ml04+e6JyeBbSNgAAQVkZXYtMQIAAQgAAQACAAMATQAAAgABAQAAAABq2JswAAAAAGtHZ0AAQEDhIW09aTblbsRVE1beEqHJKLTDHcAeeEC/efxR/LZo0ESpE2fkEgTDwd9rfWd+cm36FeF9QI0WQiKJcC3pC3gAAEBAEDB/yalcaYnI4EmM6Djaja2mgrc3z6LQx6MWkzC5obEy4XyHEn8JcSKFAhYjEv9v3fgn8OqTprWNOiwAR7YjBA==\":\"AQAAAAVkZXYtMQAAACDZSiETxZnoIngLOxWzX4lP2PUskL4yXTj57onJ4FtI2AAAAAIAAACTS2V5UGFja2FnZXsidmFsdWUiOnsidmVjIjpbMzgsMTcxLDE2Miw5NywyMzgsMjEyLDQ1LDEzNyw3LDE4MywxNzcsMjQxLDEyLDIyMCw0NiwxNjEsMTgxLDE4MCwxMzcsMjM1LDE2NiwyMTgsMjM2LDI0MSwyNTAsMTEsMjQyLDUxLDE3OCwxNDMsOTMsNV19fQABAAAG6nsia2V5X3BhY2thZ2UiOnsicGF5bG9hZCI6eyJwcm90b2NvbF92ZXJzaW9uIjoiTWxzMTAiLCJjaXBoZXJzdWl0ZSI6Ik1MU18xMjhfREhLRU1YMjU1MTlfQUVTMTI4R0NNX1NIQTI1Nl9FZDI1NTE5IiwiaW5pdF9rZXkiOnsia2V5Ijp7InZlYyI6WzE3OSwyMTksMjAyLDIxNCwxNTYsMTQ1LDExOSwxODQsNTUsMjI1LDExNywxNzIsNzcsMjMwLDE2NywxNDMsNjYsMTI1LDI0NywzLDE3LDIwLDE2NywxODUsMTI2LDE5OCwxMDMsMjA5LDE5LDQwLDQ2LDEwXX19LCJsZWFmX25vZGUiOnsicGF5bG9hZCI6eyJlbmNyeXB0aW9uX2tleSI6eyJrZXkiOnsidmVjIjpbOTcsMjE1LDIxOSwxMTQsMTE1LDIwMiwxOTAsMTYsNTksMjA0LDE1NCwyNCwxNCwxNzQsODgsODQsNzYsODQsNTgsOTQsMjQ0LDIzLDcwLDIyMiwxMjksMTIwLDcwLDQ5LDY4LDE0NywzOCwyOF19fSwic2lnbmF0dXJlX2tleSI6eyJ2YWx1ZSI6eyJ2ZWMiOlsyMTcsNzQsMzMsMTksMTk3LDE1MywyMzIsMzQsMTIwLDExLDU5LDIxLDE3OSw5NSwxMzcsNzksMjE2LDI0NSw0NCwxNDQsMTkwLDUwLDkzLDU2LDI0OSwyMzgsMTM3LDIwMSwyMjQsOTEsNzIsMjE2XX19LCJjcmVkZW50aWFsIjp7ImNyZWRlbnRpYWxfdHlwZSI6IkJhc2ljIiwic2VyaWFsaXplZF9jcmVkZW50aWFsX2NvbnRlbnQiOnsidmVjIjpbMTAwLDEwMSwxMTgsNDUsNDldfX0sImNhcGFiaWxpdGllcyI6eyJ2ZXJzaW9ucyI6WyJNbHMxMCJdLCJjaXBoZXJzdWl0ZXMiOlsxLDIsMyw3N10sImV4dGVuc2lvbnMiOltdLCJwcm9wb3NhbHMiOltdLCJjcmVkZW50aWFscyI6WyJCYXNpYyJdfSwibGVhZl9ub2RlX3NvdXJjZSI6eyJLZXlQYWNrYWdlIjp7Im5vdF9iZWZvcmUiOjE3OTI1ODA0MDAsIm5vdF9hZnRlciI6MTc5OTg0MTYwMH19LCJleHRlbnNpb25zIjp7InVuaXF1ZSI6W119fSwic2lnbmF0dXJlIjp7InZhbHVlIjp7InZlYyI6WzIyNSwzMywxMDksNjEsMTA1LDU0LDIyOSwxMTAsMTk2LDg1LDE5LDg2LDIyMiwxOCwxNjEsMjAxLDQwLDE4MCwxOTUsMjksMTkyLDMwLDEyMCw2NCwxOTEsMTIxLDI1Miw4MSwyNTIsMTgyLDEwNCwyMDgsNjgsMTY5LDE5LDEwMywyMjgsMTgsNCwxOTUsMTkzLDIyMywxMDcsMTI1LDEwMywxMjYsMTE0LDEwOSwyNTAsMjEsMjI1LDEyNSw2NCwxNDEsMjIsNjYsMzQsMTM3LDExMiw0NSwyMzMsMTEsMTIwLDBdfX19LCJleHRlbnNpb25zIjp7InVuaXF1ZSI6W119fSwic2lnbmF0dXJlIjp7InZhbHVlIjp7InZlYyI6WzE2LDQ4LDEyNywyMDEsMTY5LDkyLDEwNSwxMzcsMjAwLDIyNCw3MywxNDAsMjMyLDU2LDIxOCwxNDEsMTczLDE2NiwxMzAsMTgzLDU1LDIwNywxNjIsMjA4LDE5OSwxNjMsMjIsMTQ3LDQ4LDE4NSwxNjEsMTc3LDUwLDIyNSwxMjQsMTM1LDE4LDEyNyw5LDExMywzNCwxMzMsMiwyMiwzNSwxOCwyNTUsMTExLDIyMSwyNDgsMzksMjQwLDIzNCwxNDcsMTY2LDE4MSwxNDEsNTgsNDQsMCw3MSwxODIsMzUsNF19fX0sInByaXZhdGVfaW5pdF9rZXkiOnsidmVjIjpbOTMsNTcsMTEwLDE0OCw3MCw3NSw0NSwyMzEsMTg5LDcxLDE3MiwyNDgsMjE2LDEwMiwyMDQsMTAyLDExNiwxODcsMTQyLDIwMywxOTAsMTg2LDE4NCwxNzEsMTM0LDkzLDExNCw5MiwyMDAsMzEsNTIsMjM0XX0sInByaXZhdGVfZW5jcnlwdGlvbl9rZXkiOnsia2V5Ijp7InZlYyI6WzE4OSwyMDEsMjQxLDExMywxNTMsMTQ0LDMwLDI0MSw2OSwxNjIsOTIsMTI2LDQ2LDMzLDQ2LDE1OCwxMDYsOTUsMzksMzYsMjE4LDE1MCw0OSwxNzcsMTQ5LDEyNiwxNDIsMTAsMTMwLDIyOCwxODksMjU1XX19fQAAAOVTaWduYXR1cmVLZXlQYWlyeyJ2YWx1ZSI6WzIxNyw3NCwzMywxOSwxOTcsMTUzLDIzMiwzNCwxMjAsMTEsNTksMjEsMTc5LDk1LDEzNyw3OSwyMTYsMjQ1LDQ0LDE0NCwxOTAsNTAsOTMsNTYsMjQ5LDIzOCwxMzcsMjAxLDIyNCw5MSw3MiwyMTYsODIsMTE3LDExNSwxMTYsNjcsMTE0LDEyMSwxMTIsMTE2LDExMSw4MywxMDUsMTAzLDExMCw5NywxMTYsMTE3LDExNCwxMDEsNzUsMTAxLDEyMSw4LDddfQABAAABGXsicHJpdmF0ZSI6WzEwLDE5MCwxMTYsMTIwLDE3OCwyMzksMTA5LDEwMSwyMDUsMTI0LDIwMiwxNiw1MywyMjIsMTY3LDE4NywzNiwyLDcsMTg3LDIwNCw3NiwxOTQsMjAsNTksMTI5LDY0LDEyMywxNTksMjAzLDE4Myw2OV0sInB1YmxpYyI6WzIxNyw3NCwzMywxOSwxOTcsMTUzLDIzMiwzNCwxMjAsMTEsNTksMjEsMTc5LDk1LDEzNyw3OSwyMTYsMjQ1LDQ0LDE0NCwxOTAsNTAsOTMsNTYsMjQ5LDIzOCwxMzcsMjAxLDIyNCw5MSw3MiwyMTZdLCJzaWduYXR1cmVfc2NoZW1lIjoiRUQyNTUxOSJ9haKbwInTXaA9UvDERL6aAaUc0gTUwpcZ/HkiQcac1vY=\",\"AAEABQABAAEgb9pJ7CPXK2SIUmJuIAIY31tvFXPokTPSQnU0GcMM5k0gz0USwdiW5f7EtOaV4Tf/qFbj9meXx3JDapuXSxIvcz8gpZFfz+ilJOB7pSLVBwdpMSbGXDxwBkLFMeEHEQTeb0UAAQVkZXYtMQIAAQgAAQACAAMATQAAAgABAQAAAABq2JswAAAAAGtHZ0AAQEADIhAJ4VmLl6yDFE+TA75crAqokAxuzZo0xyizLChBpL8iWQ3GFnA5lXwRPb5CJ/giEJLb4usSDL5XmmpJheQHAEBAOYRKGvyC5PapzKCJOWVKTmhMPsEdvyRJ4OOIm1HsIS+Xk099mVXKfKlMGrOfa0s3tWtX+dClCjPfOXmgsYgmCw==\":\"AQAAAAVkZXYtMQAAACClkV/P6KUk4HulItUHB2kxJsZcPHAGQsUx4QcRBN5vRQAAAAIAAACPS2V5UGFja2FnZXsidmFsdWUiOnsidmVjIjpbMjE1LDE4NSwyMCwyNDYsMTkyLDI1NSw3MSwxODUsNSwxMTQsMTgxLDEzNSwyOSw0MCwxNjQsNTgsMjU1LDExNCwxOCwyMDMsNTUsNTgsNSw5OSwyMzQsMjI1LDEwLDIzNCwzNywxNzcsMTg2LDg3XX19AAEAAAbTeyJrZXlfcGFja2FnZSI6eyJwYXlsb2FkIjp7InByb3RvY29sX3ZlcnNpb24iOiJNbHMxMCIsImNpcGhlcnN1aXRlIjoiTUxTXzEyOF9ESEtFTVgyNTUxOV9BRVMxMjhHQ01fU0hBMjU2X0VkMjU1MTkiLCJpbml0X2tleSI6eyJrZXkiOnsidmVjIjpbMTExLDIxOCw3MywyMzYsMzUsMjE1LDQzLDEwMCwxMzYsODIsOTgsMTEwLDMyLDIsMjQsMjIzLDkxLDExMSwyMSwxMTUsMjMyLDE0NSw1MSwyMTAsNjYsMTE3LDUyLDI1LDE5NSwxMiwyMzAsNzddfX0sImxlYWZfbm9kZSI6eyJwYXlsb2FkIjp7ImVuY3J5cHRpb25fa2V5Ijp7ImtleSI6eyJ2ZWMiOlsyMDcsNjksMTgsMTkzLDIxNiwxNTAsMjI5LDI1NCwxOTYsMTgwLDIzMCwxNDksMjI1LDU1LDI1NSwxNjgsODYsMjI3LDI0NiwxMDMsMTUxLDE5OSwxMTQsNjcsMTA2LDE1NSwxNTEsNzUsMTgsNDcsMTE1LDYzXX19LCJzaWduYXR1cmVfa2V5Ijp7InZhbHVlIjp7InZlYyI6WzE2NSwxNDUsOTUsMjA3LDIzMiwxNjUsMzYsMjI0LDEyMywxNjUsMzQsMjEzLDcsNywxMDUsNDksMzgsMTk4LDkyLDYwLDExMiw2LDY2LDE5Nyw0OSwyMjUsNywxNyw0LDIyMiwxMTEsNjldfX0sImNyZWRlbnRpYWwiOnsiY3JlZGVudGlhbF90eXBlIjoiQmFzaWMiLCJzZXJpYWxpemVkX2NyZWRlbnRpYWxfY29udGVudCI6eyJ2ZWMiOlsxMDAsMTAxLDExOCw0NSw0OV19fSwiY2FwYWJpbGl0aWVzIjp7InZlcnNpb25zIjpbIk1sczEwIl0sImNpcGhlcnN1aXRlcyI6WzEsMiwzLDc3XSwiZXh0ZW5zaW9ucyI6W10sInByb3Bvc2FscyI6W10sImNyZWRlbnRpYWxzIjpbIkJhc2ljIl19LCJsZWFmX25vZGVfc291cmNlIjp7IktleVBhY2thZ2UiOnsibm90X2JlZm9yZSI6MTc5MjU4MDQwMCwibm90X2FmdGVyIjoxNzk5ODQxNjAwfX0sImV4dGVuc2lvbnMiOnsidW5pcXVlIjpbXX19LCJzaWduYXR1cmUiOnsidmFsdWUiOnsidmVjIjpbMywzNCwxNiw5LDIyNSw4OSwxMzksMTUxLDE3MiwxMzEsMjAsNzksMTQ3LDMsMTkwLDkyLDE3MiwxMCwxNjgsMTQ0LDEyLDExMCwyMDUsMTU0LDUyLDE5OSw0MCwxNzksNDQsNDAsNjUsMTY0LDE5MSwzNCw4OSwxMywxOTgsMjIsMTEyLDU3LDE0OSwxMjQsMTcsNjEsMTkwLDY2LDM5LDI0OCwzNCwxNiwxNDYsMjE5LDIyNiwyMzUsMTgsMTIsMTkwLDg3LDE1NCwxMDYsNzMsMTMzLDIyOCw3XX19fSwiZXh0ZW5zaW9ucyI6eyJ1bmlxdWUiOltdfX0sInNpZ25hdHVyZSI6eyJ2YWx1ZSI6eyJ2ZWMiOls1NywxMzIsNzQsMjYsMjUyLDEzMCwyMjgsMjQ2LDE2OSwyMDQsMTYwLDEzNyw1NywxMDEsNzQsNzgsMTA0LDc2LDYyLDE5MywyOSwxOTEsMzYsNzMsMjI0LDIyNywxMzYsMTU1LDgxLDIzNiwzMyw0NywxNTEsMTQ3LDc5LDEyNSwxNTMsODUsMjAyLDEyNCwxNjksNzYsMjYsMTc5LDE1OSwxMDcsNzUsNTUsMTgxLDEwNyw4NywyNDksMjA4LDE2NSwxMCw1MSwyMjMsNTcsMTIxLDE2MCwxNzcsMTM2LDM4LDExXX19fSwicHJpdmF0ZV9pbml0X2tleSI6eyJ2ZWMiOlsxNjQsMTAwLDI0OCwyMTcsNTIsMTQ2LDY0LDMsMTM4LDE0OCwxNjEsNzEsMTk3LDE2MCw5MCw4Niw5LDIxNywyMzAsNjIsOTEsMjQ1LDYyLDc0LDQzLDE1NCwyLDY1LDEyNCwwLDE2OSw4N119LCJwcml2YXRlX2VuY3J5cHRpb25fa2V5Ijp7ImtleSI6eyJ2ZWMiOlsxNSwyNDUsMjEzLDIzNywxMDMsOTUsMjI1LDE4NCwyMDMsMjI4LDE1NywxMDgsNDgsMjcsNzYsOTYsMTQxLDM2LDEwMSwxMDgsMjEzLDg1LDE2Nyw5MiwxMzIsMjAwLDE5MiwyNTEsMTQ1LDY3LDQ3LDk4XX19fQAAAN9TaWduYXR1cmVLZXlQYWlyeyJ2YWx1ZSI6WzE2NSwxNDUsOTUsMjA3LDIzMiwxNjUsMzYsMjI0LDEyMywxNjUsMzQsMjEzLDcsNywxMDUsNDksMzgsMTk4LDkyLDYwLDExMiw2LDY2LDE5Nyw0OSwyMjUsNywxNyw0LDIyMiwxMTEsNjksODIsMTE3LDExNSwxMTYsNjcsMTE0LDEyMSwxMTIsMTE2LDExMSw4MywxMDUsMTAzLDExMCw5NywxMTYsMTE3LDExNCwxMDEsNzUsMTAxLDEyMSw4LDddfQABAAABDXsicHJpdmF0ZSI6WzExNSwyNDgsMjQ0LDY1LDg2LDExNywxMzksOTIsNTksNDQsMjQ0LDUzLDkzLDE3MCw2OSw0LDE2MCwxODksMTIsMTUxLDEsODUsMTYwLDIyMSwxMzYsOTksMTQsODQsMTg4LDI3LDIyLDE2MF0sInB1YmxpYyI6WzE2NSwxNDUsOTUsMjA3LDIzMiwxNjUsMzYsMjI0LDEyMywxNjUsMzQsMjEzLDcsNywxMDUsNDksMzgsMTk4LDkyLDYwLDExMiw2LDY2LDE5Nyw0OSwyMjUsNywxNyw0LDIyMiwxMTEsNjldLCJzaWduYXR1cmVfc2NoZW1lIjoiRUQyNTUxOSJ90gm/WG77NonY7e1aeE3lPE0YmPqY4+AoWe97fzIamRc=\",\"AAEABQABAAEgMIJQ57vkZNE63WKrrfzaE38eyeJgor42RT6/3O30ugQgZQKwkxv/52C0ws+Us1Ho3nFbQS6GTR4CXop4e6qsfX4gnjX6UM08IQ88hlivPoiwmLOzcKUGbE1NNsWOxPB56HAAAQVkZXYtMQIAAQgAAQACAAMATQAAAgABAQAAAABq2JswAAAAAGtHZ0AAQEChj+Een2L77X87SnAEZyW6oxncrlGui8GrLUm7zR7oN0qDpk+FZNHSyfMN7bZRgpdplvjLDFluKCQjf9tQcykBAEBAXPeJ4/09ESjYmDkkoYgAkY9fa+Sv8+yBQ2veAluoIyEIiJMNPVNIwPJtmKCFDzmmzQR3gOA0HYYvLUDyaE65Cg==\":\"AQAAAAVkZXYtMQAAACCeNfpQzTwhDzyGWK8+iLCYs7NwpQZsTU02xY7E8HnocAAAAAIAAACVS2V5UGFja2FnZXsidmFsdWUiOnsidmVjIjpbMTM1LDI0OSwzMSwxNzksMTk1LDkwLDI3LDE2NywxMjksMjAsMywxNTQsMjUzLDEwNywyMzEsMTA0LDExNiwxMjksMjE1LDEzNSwxODQsMjE3LDY2LDE3OSw2NiwxMiwyNDMsMTc1LDIyOCw3MiwyNDUsMTgzXX19AAEAAAboeyJrZXlfcGFja2FnZSI6eyJwYXlsb2FkIjp7InByb3RvY29sX3ZlcnNpb24iOiJNbHMxMCIsImNpcGhlcnN1aXRlIjoiTUxTXzEyOF9ESEtFTVgyNTUxOV9BRVMxMjhHQ01fU0hBMjU2X0VkMjU1MTkiLCJpbml0X2tleSI6eyJrZXkiOnsidmVjIjpbNDgsMTMwLDgwLDIzMSwxODcsMjI4LDEwMCwyMDksNTgsMjIxLDk4LDE3MSwxNzMsMjUyLDIxOCwxOSwxMjcsMzAsMjAxLDIyNiw5NiwxNjIsMTkwLDU0LDY5LDYyLDE5MSwyMjAsMjM3LDI0NCwxODYsNF19fSwibGVhZl9ub2RlIjp7InBheWxvYWQiOnsiZW5jcnlwdGlvbl9rZXkiOnsia2V5Ijp7InZlYyI6WzEwMSwyLDE3NiwxNDcsMjcsMjU1LDIzMSw5NiwxODAsMTk0LDIwNywxNDgsMTc5LDgxLDIzMiwyMjIsMTEzLDkxLDY1LDQ2LDEzNCw3NywzMCwyLDk0LDEzOCwxMjAsMTIzLDE3MCwxNzIsMTI1LDEyNl19fSwic2lnbmF0dXJlX2tleSI6eyJ2YWx1ZSI6eyJ2ZWMiOlsxNTgsNTMsMjUwLDgwLDIwNSw2MCwzMywxNSw2MCwxMzQsODgsMTc1LDYyLDEzNiwxNzYsMTUyLDE3OSwxNzksMTEyLDE2NSw2LDEwOCw3Nyw3Nyw1NCwxOTcsMTQyLDE5NiwyNDAsMTIxLDIzMiwxMTJdfX0sImNyZWRlbnRpYWwiOnsiY3JlZGVudGlhbF90eXBlIjoiQmFzaWMiLCJzZXJpYWxpemVkX2NyZWRlbnRpYWxfY29udGVudCI6eyJ2ZWMiOlsxMDAsMTAxLDExOCw0NSw0OV19fSwiY2FwYWJpbGl0aWVzIjp7InZlcnNpb25zIjpbIk1sczEwIl0sImNpcGhlcnN1aXRlcyI6WzEsMiwzLDc3XSwiZXh0ZW5zaW9ucyI6W10sInByb3Bvc2FscyI6W10sImNyZWRlbnRpYWxzIjpbIkJhc2ljIl19LCJsZWFmX25vZGVfc291cmNlIjp7IktleVBhY2thZ2UiOnsibm90X2JlZm9yZSI6MTc5MjU4MDQwMCwibm90X2FmdGVyIjoxNzk5ODQxNjAwfX0sImV4dGVuc2lvbnMiOnsidW5pcXVlIjpbXX19LCJzaWduYXR1cmUiOnsidmFsdWUiOnsidmVjIjpbMTYxLDE0MywyMjUsMzAsMTU5LDk4LDI1MSwyMzcsMTI3LDU5LDc0LDExMiw0LDEwMywzNywxODYsMTYzLDI1LDIyMCwxNzQsODEsMTc0LDEzOSwxOTMsMTcxLDQ1LDczLDE4NywyMDUsMzAsMjMyLDU1LDc0LDEzMSwxNjYsNzksMTMzLDEwMCwyMDksMjEwLDIwMSwyNDMsMTMsMjM3LDE4Miw4MSwxMzAsMTUxLDEwNSwxNTAsMjQ4LDIwMywxMiw4OSwxMTAsNDAsMzYsMzUsMTI3LDIxOSw4MCwxMTUsNDEsMV19fX0sImV4dGVuc2lvbnMiOnsidW5pcXVlIjpbXX19LCJzaWduYXR1cmUiOnsidmFsdWUiOnsidmVjIjpbOTIsMjQ3LDEzNywyMjcsMjUzLDYxLDE3LDQwLDIxNiwxNTIsNTcsMzYsMTYxLDEzNiwwLDE0NSwxNDMsOTUsMTA3LDIyOCwxNzUsMjQzLDIzNiwxMjksNjcsMTA3LDIyMiwyLDkxLDE2OCwzNSwzMyw4LDEzNiwxNDcsMTMsNjEsODMsNzIsMTkyLDI0MiwxMDksMTUyLDE2MCwxMzMsMTUsNTcsMTY2LDIwNSw0LDExOSwxMjgsMjI0LDUyLDI5LDEzNCw0Nyw0NSw2NCwyNDIsMTA0LDc4LDE4NSwxMF19fX0sInByaXZhdGVfaW5pdF9rZXkiOnsidmVjIjpbMjMzLDQ0LDE5OCwxMzAsMjA3LDQsMjEyLDYsMjQ0LDMyLDEzMywyMjQsMjUyLDc0LDExMCwyMzcsMTAsOSwxMTQsMTg0LDk5LDExOCwxODAsOTIsNDIsMjA5LDE3MiwxMTcsNzcsMjUzLDE2Niw1M119LCJwcml2YXRlX2VuY3J5cHRpb25fa2V5Ijp7ImtleSI6eyJ2ZWMiOlsyMzgsMTYyLDE4OSwxNDIsMTA2LDEwMywzNiwxNTQsMjExLDg2LDMyLDE3MywzNSwyNDksMTY3LDE3MiwyMTAsMjA2LDE5MCwyNDgsOTYsMjA1LDEzNCwxNTQsNSwyMzksMTM4LDE0NSwyOSwxOTQsNTMsMjIzXX19fQAAAOdTaWduYXR1cmVLZXlQYWlyeyJ2YWx1ZSI6WzE1OCw1MywyNTAsODAsMjA1LDYwLDMzLDE1LDYwLDEzNCw4OCwxNzUsNjIsMTM2LDE3NiwxNTIsMTc5LDE3OSwxMTIsMTY1LDYsMTA4LDc3LDc3LDU0LDE5NywxNDIsMTk2LDI0MCwxMjEsMjMyLDExMiw4MiwxMTcsMTE1LDExNiw2NywxMTQsMTIxLDExMiwxMTYsMTExLDgzLDEwNSwxMDMsMTEwLDk3LDExNiwxMTcsMTE0LDEwMSw3NSwxMDEsMTIxLDgsN119AAEAAAEZeyJwcml2YXRlIjpbMjQ2LDEyNiwyNSwyMTAsMTYyLDE4LDUsMTU3LDI5LDExNywxMDksNjQsMzMsMTYxLDE4OSwxNDAsMTgwLDczLDEzMiwxNTQsMTk4LDU1LDE2MywxNCwyMDcsNDEsMjIwLDQ2LDI0MywyMCwxMCwxNF0sInB1YmxpYyI6WzE1OCw1MywyNTAsODAsMjA1LDYwLDMzLDE1LDYwLDEzNCw4OCwxNzUsNjIsMTM2LDE3NiwxNTIsMTc5LDE3OSwxMTIsMTY1LDYsMTA4LDc3LDc3LDU0LDE5NywxNDIsMTk2LDI0MCwxMjEsMjMyLDExMl0sInNpZ25hdHVyZV9zY2hlbWUiOiJFRDI1NTE5In25lAUkOKgqpFU3NoxxDHO/zZZMoW73u4IPUJamvC7S5A==\",\"AAEABQABAAEgn2Yn6WydcvHkZz3zsjEixIjN8WTNiLBIuQ3IazoLsk0gGSITfVKVl2phgRf9c9wmwWuo2eoh4WIOa+7MnGua0j4g6TzNU3cTi3gqqzHRuTiclMrtbAJLzuSakKinWugLY2MAAQVkZXYtMQIAAQgAAQACAAMATQAAAgABAQAAAABq2JswAAAAAGtHZ0AAQEDheteWS2UPJogoxB2aHHmtGuHRaBgfQ4TdJhKfpHi2Heyt0srmierS0CUby4kKWUeO6C4wvCScWcszpXdHVCUJAEBAM+gUfT85LxHa5PFRlwiYFZ6oEC136aAHuM9sIeKfnUCPlhOQhKU3qZaNIyjAUxPHFYVX++HZHqJpPi1jxx3ZBg==\":\"AQAAAAVkZXYtMQAAACDpPM1TdxOLeCqrMdG5OJyUyu1sAkvO5JqQqKda6AtjYwAAAAIAAACWS2V5UGFja2FnZXsidmFsdWUiOnsidmVjIjpbMTE3LDQzLDIyNSwyNDIsNTQsMTI0LDI0NiwxOTMsMTk0LDkzLDEwMCwyMjQsMTE0LDEyNiwxOSwyMTEsMjIsMTExLDEzMSwxNzgsMTM0LDQzLDk5LDIyMCwxMjMsMTk3LDY5LDIwNywxOCwxNDgsMTgxLDIxNl19fQABAAAG7nsia2V5X3BhY2thZ2UiOnsicGF5bG9hZCI6eyJwcm90b2NvbF92ZXJzaW9uIjoiTWxzMTAiLCJjaXBoZXJzdWl0ZSI6Ik1MU18xMjhfREhLRU1YMjU1MTlfQUVTMTI4R0NNX1NIQTI1Nl9FZDI1NTE5IiwiaW5pdF9rZXkiOnsia2V5Ijp7InZlYyI6WzE1OSwxMDIsMzksMjMzLDEwOCwxNTcsMTE0LDI0MSwyMjgsMTAzLDYxLDI0MywxNzgsNDksMzQsMTk2LDEzNiwyMDUsMjQxLDEwMCwyMDUsMTM2LDE3Niw3MiwxODUsMTMsMjAwLDEwNyw1OCwxMSwxNzgsNzddfX0sImxlYWZfbm9kZSI6eyJwYXlsb2FkIjp7ImVuY3J5cHRpb25fa2V5Ijp7ImtleSI6eyJ2ZWMiOlsyNSwzNCwxOSwxMjUsODIsMTQ5LDE1MSwxMDYsOTcsMTI5LDIzLDI1MywxMTUsMjIwLDM4LDE5MywxMDcsMTY4LDIxNywyMzQsMzMsMjI1LDk4LDE0LDEwNywyMzgsMjA0LDE1NiwxMDcsMTU0LDIxMCw2Ml19fSwic2lnbmF0dXJlX2tleSI6eyJ2YWx1ZSI6eyJ2ZWMiOlsyMzMsNjAsMjA1LDgzLDExOSwxOSwxMzksMTIwLDQyLDE3MSw0OSwyMDksMTg1LDU2LDE1NiwxNDgsMjAyLDIzNywxMDgsMiw3NSwyMDYsMjI4LDE1NCwxNDQsMTY4LDE2Nyw5MCwyMzIsMTEsOTksOTldfX0sImNyZWRlbnRpYWwiOnsiY3JlZGVudGlhbF90eXBlIjoiQmFzaWMiLCJzZXJpYWxpemVkX2NyZWRlbnRpYWxfY29udGVudCI6eyJ2ZWMiOlsxMDAsMTAxLDExOCw0NSw0OV19fSwiY2FwYWJpbGl0aWVzIjp7InZlcnNpb25zIjpbIk1sczEwIl0sImNpcGhlcnN1aXRlcyI6WzEsMiwzLDc3XSwiZXh0ZW5zaW9ucyI6W10sInByb3Bvc2FscyI6W10sImNyZWRlbnRpYWxzIjpbIkJhc2ljIl19LCJsZWFmX25vZGVfc291cmNlIjp7IktleVBhY2thZ2UiOnsibm90X2JlZm9yZSI6MTc5MjU4MDQwMCwibm90X2FmdGVyIjoxNzk5ODQxNjAwfX0sImV4dGVuc2lvbnMiOnsidW5pcXVlIjpbXX19LCJzaWduYXR1cmUiOnsidmFsdWUiOnsidmVjIjpbMjI1LDEyMiwyMTUsMTUwLDc1LDEwMSwxNSwzOCwxMzYsNDAsMTk2LDI5LDE1NCwyOCwxMjEsMTczLDI2LDIyNSwyMDksMTA0LDI0LDMxLDY3LDEzMiwyMjEsMzgsMTgsMTU5LDE2NCwxMjAsMTgyLDI5LDIzNiwxNzMsMjEwLDIwMiwyMzAsMTM3LDIzNCwyMTAsMjA4LDM3LDI3LDIwMywxMzcsMTAsODksNzEsMTQyLDIzMiw0Niw0OCwxODgsMzYsMTU2LDg5LDIwMyw1MSwxNjUsMTE5LDcxLDg0LDM3LDldfX19LCJleHRlbnNpb25zIjp7InVuaXF1ZSI6W119fSwic2lnbmF0dXJlIjp7InZhbHVlIjp7InZlYyI6WzUxLDIzMiwyMCwxMjUsNjMsNTcsNDcsMTcsMjE4LDIyOCwyNDEsODEsMTUxLDgsMTUyLDIxLDE1OCwxNjgsMTYsNDUsMTE5LDIzMywxNjAsNywxODQsMjA3LDEwOCwzMywyMjYsMTU5LDE1Nyw2NCwxNDMsMTUwLDE5LDE0NCwxMzIsMTY1LDU1LDE2OSwxNTAsMTQxLDM1LDQwLDE5Miw4MywxOSwxOTksMjEsMTMzLDg3LDI1MSwyMjUsMjE3LDMwLDE2MiwxMDUsNjIsNDUsOTksMTk5LDI5LDIxNyw2XX19fSwicHJpdmF0ZV9pbml0X2tleSI6eyJ2ZWMiOlsxNzQsMjQyLDIyNSwyMTYsMjE4LDMyLDg0LDIwOCw1MiwzOCwyMzUsMjExLDEzMiwxNzcsMjM5LDMwLDIxMCwxMTYsMjM2LDE1MiwyNDAsMTI1LDgwLDE4MywyMzcsMTE2LDI0MCwxNTEsMzMsMywyMzIsNzBdfSwicHJpdmF0ZV9lbmNyeXB0aW9uX2tleSI6eyJrZXkiOnsidmVjIjpbMTUyLDE3MSwyMDUsOTcsMTU2LDI0MywxOSw4Niw5OSwyNDksMTY3LDY2LDU1LDEwOCwxNzQsMjUsMTYwLDIxMSw3NywxMzAsMjQsMjMxLDExLDEyNSwyNTUsMjQzLDI1NSwyMzUsMTIsMjAxLDE4NywyNl19fX0AAADnU2lnbmF0dXJlS2V5UGFpcnsidmFsdWUiOlsyMzMsNjAsMjA1LDgzLDExOSwxOSwxMzksMTIwLDQyLDE3MSw0OSwyMDksMTg1LDU2LDE1NiwxNDgsMjAyLDIzNywxMDgsMiw3NSwyMDYsMjI4LDE1NCwxNDQsMTY4LDE2Nyw5MCwyMzIsMTEsOTksOTksODIsMTE3LDExNSwxMTYsNjcsMTE0LDEyMSwxMTIsMTE2LDExMSw4MywxMDUsMTAzLDExMCw5NywxMTYsMTE3LDExNCwxMDEsNzUsMTAxLDEyMSw4LDddfQABAAABGXsicHJpdmF0ZSI6WzksNjEsMTYxLDQxLDI0MSwyNTUsMjM1LDk4LDk4LDM2LDE5MCwyMTQsNDQsMTgsMSwzLDQyLDIwNSwxMDYsMjUxLDE1NSwxNzIsMTA3LDIzMywyMDgsMzgsMTQzLDE4NywxMTYsMjI1LDEzNCwxMTddLCJwdWJsaWMiOlsyMzMsNjAsMjA1LDgzLDExOSwxOSwxMzksMTIwLDQyLDE3MSw0OSwyMDksMTg1LDU2LDE1NiwxNDgsMjAyLDIzNywxMDgsMiw3NSwyMDYsMjI4LDE1NCwxNDQsMTY4LDE2Nyw5MCwyMzIsMTEsOTksOTldLCJzaWduYXR1cmVfc2NoZW1lIjoiRUQyNTUxOSJ9MyWxM2xZ5/gz+1BA93EifYnbIxtPxkwK5rL3sv2vek0=\",\"AAEABQABAAEgpxlV7ERc2uP6m36DSVotmT9XQqzx+VcbHRkaQU6wXiUgXjoWdtaCNQ6hQCWq9kKPXJjb/U6jVM+MrTQjTXutHVsgqPywaTskZruG7hcqXQJ1rm7mD13VKJqfPTSgGBW/+JYAAQVkZXYtMQIAAQgAAQACAAMATQAAAgABAQAAAABq2JswAAAAAGtHZ0AAQEBTcI8Kz6H0KOdut1+Q5YhzkMNlbs0zwz4Dzge6Xp5z21x0s5xclRi5PxqEFGsMD8X5UIF9mYT+Bj1QdhjEQQcPAEBAoLh92DL1B6DaQAqZulQTXIirQ7AB1nH06mqH0nLIvnhhpaB1le1ndBG6QqytZ4M1dno/QfxBvcb7PToxhpuMCg==\":\"AQAAAAVkZXYtMQAAACCo/LBpOyRmu4buFypdAnWubuYPXdUomp89NKAYFb/4lgAAAAIAAACRS2V5UGFja2FnZXsidmFsdWUiOnsidmVjIjpbMjExLDM1LDE2NywxNDEsMTc0LDI5LDIxNyw4MywzNSwyLDU4LDIxMSwxODUsOCwxOTMsMjM4LDQ3LDIyNCw0NywyMDIsMjAzLDE1Miw3OSw4MiwxODIsMjMzLDE5NSwxMDMsMTM1LDExMywyMzQsMzhdfX0AAQAABuN7ImtleV9wYWNrYWdlIjp7InBheWxvYWQiOnsicHJvdG9jb2xfdmVyc2lvbiI6Ik1sczEwIiwiY2lwaGVyc3VpdGUiOiJNTFNfMTI4X0RIS0VNWDI1NTE5X0FFUzEyOEdDTV9TSEEyNTZfRWQyNTUxOSIsImluaXRfa2V5Ijp7ImtleSI6eyJ2ZWMiOlsxNjcsMjUsODUsMjM2LDY4LDkyLDIxOCwyMjcsMjUwLDE1NSwxMjYsMTMxLDczLDkwLDQ1LDE1Myw2Myw4Nyw2NiwxNzIsMjQxLDI0OSw4NywyNywyOSwyNSwyNiw2NSw3OCwxNzYsOTQsMzddfX0sImxlYWZfbm9kZSI6eyJwYXlsb2FkIjp7ImVuY3J5cHRpb25fa2V5Ijp7ImtleSI6eyJ2ZWMiOls5NCw1OCwyMiwxMTgsMjE0LDEzMCw1MywxNCwxNjEsNjQsMzcsMTcwLDI0Niw2NiwxNDMsOTIsMTUyLDIxOSwyNTMsNzgsMTYzLDg0LDIwNywxNDAsMTczLDUyLDM1LDc3LDEyMywxNzMsMjksOTFdfX0sInNpZ25hdHVyZV9rZXkiOnsidmFsdWUiOnsidmVjIjpbMTY4LDI1MiwxNzYsMTA1LDU5LDM2LDEwMiwxODcsMTM0LDIzOCwyMyw0Miw5MywyLDExNywxNzQsMTEwLDIzMCwxNSw5MywyMTMsNDAsMTU0LDE1OSw2MSw1MiwxNjAsMjQsMjEsMTkxLDI0OCwxNTBdfX0sImNyZWRlbnRpYWwiOnsiY3JlZGVudGlhbF90eXBlIjoiQmFzaWMiLCJzZXJpYWxpemVkX2NyZWRlbnRpYWxfY29udGVudCI6eyJ2ZWMiOlsxMDAsMTAxLDExOCw0NSw0OV19fSwiY2FwYWJpbGl0aWVzIjp7InZlcnNpb25zIjpbIk1sczEwIl0sImNpcGhlcnN1aXRlcyI6WzEsMiwzLDc3XSwiZXh0ZW5zaW9ucyI6W10sInByb3Bvc2FscyI6W10sImNyZWRlbnRpYWxzIjpbIkJhc2ljIl19LCJsZWFmX25vZGVfc291cmNlIjp7IktleVBhY2thZ2UiOnsibm90X2JlZm9yZSI6MTc5MjU4MDQwMCwibm90X2FmdGVyIjoxNzk5ODQxNjAwfX0sImV4dGVuc2lvbnMiOnsidW5pcXVlIjpbXX19LCJzaWduYXR1cmUiOnsidmFsdWUiOnsidmVjIjpbODMsMTEyLDE0MywxMCwyMDcsMTYxLDI0NCw0MCwyMzEsMTEwLDE4Myw5NSwxNDQsMjI5LDEzNiwxMTUsMTQ0LDE5NSwxMDEsMTEwLDIwNSw1MSwxOTUsNjIsMywyMDYsNywxODYsOTQsMTU4LDExNSwyMTksOTIsMTE2LDE3OSwxNTYsOTIsMTQ5LDI0LDE4NSw2MywyNiwxMzIsMjAsMTA3LDEyLDE1LDE5NywyNDksODAsMTI5LDEyNSwxNTMsMTMyLDI1NCw2LDYxLDgwLDExOCwyNCwxOTYsNjUsNywxNV19fX0sImV4dGVuc2lvbnMiOnsidW5pcXVlIjpbXX19LCJzaWduYXR1cmUiOnsidmFsdWUiOnsidmVjIjpbMTYwLDE4NCwxMjUsMjE2LDUwLDI0NSw3LDE2MCwyMTgsNjQsMTAsMTUzLDE4Niw4NCwxOSw5MiwxMzYsMTcxLDY3LDE3NiwxLDIxNCwxMTMsMjQ0LDIzNCwxMDYsMTM1LDIxMCwxMTQsMjAwLDE5MCwxMjAsOTcsMTY1LDE2MCwxMTcsMTQ5LDIzNywxMDMsMTE2LDE3LDE4Niw2NiwxNzIsMTczLDEwMywxMzEsNTMsMTE4LDEyMiw2Myw2NSwyNTIsNjUsMTg5LDE5OCwyNTEsNjEsNTgsNDksMTM0LDE1NSwxNDAsMTBdfX19LCJwcml2YXRlX2luaXRfa2V5Ijp7InZlYyI6WzI0OSwxNywxNTgsMTgxLDIyNywxMjksMTk3LDc3LDE2NSw2NCwyMzQsMTIxLDIzMiwxMDIsNDIsMTMxLDE4NSwxNTEsMjUzLDg0LDEwLDEyOSwyNiwzMiwyMDYsMTY1LDM5LDE5NiwxMywyNTUsMzMsNzJdfSwicHJpdmF0ZV9lbmNyeXB0aW9uX2tleSI6eyJrZXkiOnsidmVjIjpbMjQyLDE4OSwxODQsMzksMTMzLDIwNiwxMzcsMTMwLDE3OSwxNTQsMzQsMjAsMTg5LDI0MCwxMDYsMTM5LDEyMSw4NSwwLDY1LDIyMSw4LDUsMjE1LDEwNCwxNjMsMTA0LDEzOSw4LDExNiwyMTAsMTU0XX19fQAAAOZTaWduYXR1cmVLZXlQYWlyeyJ2YWx1ZSI6WzE2OCwyNTIsMTc2LDEwNSw1OSwzNiwxMDIsMTg3LDEzNCwyMzgsMjMsNDIsOTMsMiwxMTcsMTc0LDExMCwyMzAsMTUsOTMsMjEzLDQwLDE1NCwxNTksNjEsNTIsMTYwLDI0LDIxLDE5MSwyNDgsMTUwLDgyLDExNywxMTUsMTE2LDY3LDExNCwxMjEsMTEyLDExNiwxMTEsODMsMTA1LDEwMywxMTAsOTcsMTE2LDExNywxMTQsMTAxLDc1LDEwMSwxMjEsOCw3XX0AAQAAARx7InByaXZhdGUiOls1NSwxNTQsNTYsMTE1LDEzNiwxMzUsMTg5LDEyNiwyMzksODAsMjI1LDY1LDEyNSw2OSwxNzMsMTA5LDE4MSwxNTksMTc0LDEzNCwyOSw4NiwxOSw0OSwyMzMsMTU4LDIyNywxMTQsMTk2LDY2LDQwLDI0NV0sInB1YmxpYyI6WzE2OCwyNTIsMTc2LDEwNSw1OSwzNiwxMDIsMTg3LDEzNCwyMzgsMjMsNDIsOTMsMiwxMTcsMTc0LDExMCwyMzAsMTUsOTMsMjEzLDQwLDE1NCwxNTksNjEsNTIsMTYwLDI0LDIxLDE5MSwyNDgsMTUwXSwic2lnbmF0dXJlX3NjaGVtZSI6IkVEMjU1MTkifRHj64m3vo75e91iF05NeqC4Cr8XKKa3ph/7Q1Nryp7d\",\"AAEABQABAAEgMHaXv2/61PuQYoaYpd1pxtnhf7kcpLd8hpXCi6WkKlkgrJUhsKZLhuNWq16BrMQtA02oY+xaK6o4gOiWRP8IoUQgeGNZ6r/fuJ2nSuCduRdl4k3GZp4Xg0doSNsbar5tVfIAAQVkZXYtMQIAAQgAAQACAAMATQAAAgABAQAAAABq2JswAAAAAGtHZ0AAQEAQHwDtiRmeEmnv0IOQbDEuPiZPHaCvgM4GDLGi2T0wyYeHmYl8flhhIHXEPKeL1d8H2XYPAqUzRBi+0voyhigGAEBAShyQTJfmOZZj4m/jd7a2g5cIhSav8FLoa0aAmu0Ks3s/6njU6L1SCwCyWTV4uBTM/YYEZNfYU1xJzJkKt+WuDw==\":\"AQAAAAVkZXYtMQAAACB4Y1nqv9+4nadK4J25F2XiTcZmnheDR2hI2xtqvm1V8gAAAAIAAACPS2V5UGFja2FnZXsidmFsdWUiOnsidmVjIjpbMjcsOTMsMjA3LDAsMTEsMjM0LDIyMSwxMTksNTQsMTMxLDk5LDIyMSwxMzYsMTc0LDM0LDE5OCwxNDQsNzEsMTk4LDIzNiw1MywxNywxNzIsMjAsMjIxLDEzNywyMDMsNzQsNTcsNjYsOTEsMTM3XX19AAEAAAbneyJrZXlfcGFja2FnZSI6eyJwYXlsb2FkIjp7InByb3RvY29sX3ZlcnNpb24iOiJNbHMxMCIsImNpcGhlcnN1aXRlIjoiTUxTXzEyOF9ESEtFTVgyNTUxOV9BRVMxMjhHQ01fU0hBMjU2X0VkMjU1MTkiLCJpbml0X2tleSI6eyJrZXkiOnsidmVjIjpbNDgsMTE4LDE1MSwxOTEsMTExLDI1MCwyMTIsMjUxLDE0NCw5OCwxMzQsMTUyLDE2NSwyMjEsMTA1LDE5OCwyMTcsMjI1LDEyNywxODUsMjgsMTY0LDE4MywxMjQsMTM0LDE0OSwxOTQsMTM5LDE2NSwxNjQsNDIsODldfX0sImxlYWZfbm9kZSI6eyJwYXlsb2FkIjp7ImVuY3J5cHRpb25fa2V5Ijp7ImtleSI6eyJ2ZWMiOlsxNzIsMTQ5LDMzLDE3NiwxNjYsNzUsMTM0LDIyNyw4NiwxNzEsOTQsMTI5LDE3MiwxOTYsNDUsMyw3NywxNjgsOTksMjM2LDkwLDQzLDE3MCw1NiwxMjgsMjMyLDE1MCw2OCwyNTUsOCwxNjEsNjhdfX0sInNpZ25hdHVyZV9rZXkiOnsidmFsdWUiOnsidmVjIjpbMTIwLDk5LDg5LDIzNCwxOTEsMjIzLDE4NCwxNTcsMTY3LDc0LDIyNCwxNTcsMTg1LDIzLDEwMSwyMjYsNzcsMTk4LDEwMiwxNTgsMjMsMTMxLDcxLDEwNCw3MiwyMTksMjcsMTA2LDE5MCwxMDksODUsMjQyXX19LCJjcmVkZW50aWFsIjp7ImNyZWRlbnRpYWxfdHlwZSI6IkJhc2ljIiwic2VyaWFsaXplZF9jcmVkZW50aWFsX2NvbnRlbnQiOnsidmVjIjpbMTAwLDEwMSwxMTgsNDUsNDldfX0sImNhcGFiaWxpdGllcyI6eyJ2ZXJzaW9ucyI6WyJNbHMxMCJdLCJjaXBoZXJzdWl0ZXMiOlsxLDIsMyw3N10sImV4dGVuc2lvbnMiOltdLCJwcm9wb3NhbHMiOltdLCJjcmVkZW50aWFscyI6WyJCYXNpYyJdfSwibGVhZl9ub2RlX3NvdXJjZSI6eyJLZXlQYWNrYWdlIjp7Im5vdF9iZWZvcmUiOjE3OTI1ODA0MDAsIm5vdF9hZnRlciI6MTc5OTg0MTYwMH19LCJleHRlbnNpb25zIjp7InVuaXF1ZSI6W119fSwic2lnbmF0dXJlIjp7InZhbHVlIjp7InZlYyI6WzE2LDMxLDAsMjM3LDEzNywyNSwxNTgsMTgsMTA1LDIzOSwyMDgsMTMxLDE0NCwxMDgsNDksNDYsNjIsMzgsNzksMjksMTYwLDE3NSwxMjgsMjA2LDYsMTIsMTc3LDE2MiwyMTcsNjEsNDgsMjAxLDEzNSwxMzUsMTUzLDEzNywxMjQsMTI2LDg4LDk3LDMyLDExNywxOTYsNjAsMTY3LDEzOSwyMTMsMjIzLDcsMjE3LDExOCwxNSwyLDE2NSw1MSw2OCwyNCwxOTAsMjEwLDI1MCw1MCwxMzQsNDAsNl19fX0sImV4dGVuc2lvbnMiOnsidW5pcXVlIjpbXX19LCJzaWduYXR1cmUiOnsidmFsdWUiOnsidmVjIjpbNzQsMjgsMTQ0LDc2LDE1MSwyMzAsNTcsMTUwLDk5LDIyNiwxMTEsMjI3LDExOSwxODIsMTgyLDEzMSwxNTEsOCwxMzMsMzgsMTc1LDI0MCw4MiwyMzIsMTA3LDcwLDEyOCwxNTQsMjM3LDEwLDE3OSwxMjMsNjMsMjM0LDEyMCwyMTIsMjMyLDE4OSw4MiwxMSwwLDE3OCw4OSw1MywxMjAsMTg0LDIwLDIwNCwyNTMsMTM0LDQsMTAwLDIxNSwyMTYsODMsOTIsNzMsMjA0LDE1MywxMCwxODMsMjI5LDE3NCwxNV19fX0sInByaXZhdGVfaW5pdF9rZXkiOnsidmVjIjpbMTc5LDE5MCwxMjEsNDksMTM1LDE2NSwyNSwzNSwyMjUsMTIzLDc1LDgzLDExNCwxOTMsMjE2LDczLDE3MSwxODgsODcsNDksMTI1LDMsOTYsMCw1NCwxMzcsMTY5LDIyOCw5OCwxMjMsOTcsMjM1XX0sInByaXZhdGVfZW5jcnlwdGlvbl9rZXkiOnsia2V5Ijp7InZlYyI6WzE0MSwxNDMsNzYsNjIsMTE2LDEwNCwyMzgsNzQsMTcwLDI0MSw4NCwxNzgsMTE3LDYyLDU2LDIwNSwyMzIsMTU5LDE0MCwxNTYsNjYsMTksMTk0LDksNjcsNjcsMTQ1LDEyNSwxMTMsNDksODIsMTZdfX19AAAA6lNpZ25hdHVyZUtleVBhaXJ7InZhbHVlIjpbMTIwLDk5LDg5LDIzNCwxOTEsMjIzLDE4NCwxNTcsMTY3LDc0LDIyNCwxNTcsMTg1LDIzLDEwMSwyMjYsNzcsMTk4LDEwMiwxNTgsMjMsMTMxLDcxLDEwNCw3MiwyMTksMjcsMTA2LDE5MCwxMDksODUsMjQyLDgyLDExNywxMTUsMTE2LDY3LDExNCwxMjEsMTEyLDExNiwxMTEsODMsMTA1LDEwMywxMTAsOTcsMTE2LDExNywxMTQsMTAxLDc1LDEwMSwxMjEsOCw3XX0AAQAAARd7InByaXZhdGUiOls2NiwxMTQsMjQ5LDE2MSw3NiwxNzEsNzIsMTAwLDEzNyw0MCw1LDgwLDE2OCw2NywxMzQsMTk0LDc4LDksNzQsNSwxMTksODEsMTQ3LDE4OSwyMjAsMjIwLDI1LDIzNywyOSw0MiwyMiwzMl0sInB1YmxpYyI6WzEyMCw5OSw4OSwyMzQsMTkxLDIyMywxODQsMTU3LDE2Nyw3NCwyMjQsMTU3LDE4NSwyMywxMDEsMjI2LDc3LDE5OCwxMDIsMTU4LDIzLDEzMSw3MSwxMDQsNzIsMjE5LDI3LDEwNiwxOTAsMTA5LDg1LDI0Ml0sInNpZ25hdHVyZV9zY2hlbWUiOiJFRDI1NTE5In0ZNxyh25OaZCsab6+/qM+hmvSyrCBMRepiC3elVwXGXw==\"}}"
+        ],
+        [
+          "aregoland_mls_handshake_pool",
+          "[\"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\"]"
+        ]
+      ],
+      "args": [
+        "\"dev-1\""
+      ],
+      "before": [],
+      "fn": "replenish",
+      "made": true,
+      "name": "replenish: from nothing",
+      "ret": "[\"AAEABQABAAEgnzHAA556BHJvdJSSBoC4URqrE8TCwlLAkflubD7diwsgINlQLzq7DKz6fOpB0fBkH5RDYyu+pigNC3O6IdxIwjQgu+Wl5Z6oQpzR4QSJf8KzagT3I+/nMG35m45w334WW/0AAQVkZXYtMQIAAQgAAQACAAMATQAAAgABAQAAAABq2JswAAAAAGtHZ0AAQEDupsoHo0Z3cw15Pqb2/JxEoZRfJdggnMkNWCJtWPho9/KOdKsQ1Gm4iL+ZnJBUlnuvd/n6JpS4mlu2cUpLuHQJAEBAzWpKZCca/PbCFAOa+6PoANh6/ZVNiDvrh/SClLfzxitmQAJUCCOlg8o6TbhLafzJ3WA2r9UfzyTxeSC6+qHMCA==\",\"AAEABQABAAEgKyZ73YKDvyl/xebGFPcA08UDviUN299CAjR0eDFwRFIgSDSMFCkzsnm3lM2XCoH028Of4JzcmLvZSWZV1oEJnj4gfQOGJt2k8oRRpZgjZm1iFugJgKy1a+krH2BxzU9r8sEAAQVkZXYtMQIAAQgAAQACAAMATQAAAgABAQAAAABq2JswAAAAAGtHZ0AAQEABFlA/GAxxJg180VbwlsFxvTTHGQAcCWiY8tJ6S9qsWzdXi/hz/7jTm/1YkdmHLVHP2zYmsBM2qTriQXWIk3gPAEBA5FFdkWjOZuP7qdn82AuA1LhIWKETf4srxeP7eCAHklziHKbhYusnBpG6wl27Zkzcy5FCOFTeHn0MmM/RHQTxCQ==\",\"AAEABQABAAEgs9vK1pyRd7g34XWsTeanj0J99wMRFKe5fsZn0RMoLgogYdfbcnPKvhA7zJoYDq5YVExUOl70F0begXhGMUSTJhwg2UohE8WZ6CJ4CzsVs1+JT9j1LJC+Ml04+e6JyeBbSNgAAQVkZXYtMQIAAQgAAQACAAMATQAAAgABAQAAAABq2JswAAAAAGtHZ0AAQEDhIW09aTblbsRVE1beEqHJKLTDHcAeeEC/efxR/LZo0ESpE2fkEgTDwd9rfWd+cm36FeF9QI0WQiKJcC3pC3gAAEBAEDB/yalcaYnI4EmM6Djaja2mgrc3z6LQx6MWkzC5obEy4XyHEn8JcSKFAhYjEv9v3fgn8OqTprWNOiwAR7YjBA==\",\"AAEABQABAAEgb9pJ7CPXK2SIUmJuIAIY31tvFXPokTPSQnU0GcMM5k0gz0USwdiW5f7EtOaV4Tf/qFbj9meXx3JDapuXSxIvcz8gpZFfz+ilJOB7pSLVBwdpMSbGXDxwBkLFMeEHEQTeb0UAAQVkZXYtMQIAAQgAAQACAAMATQAAAgABAQAAAABq2JswAAAAAGtHZ0AAQEADIhAJ4VmLl6yDFE+TA75crAqokAxuzZo0xyizLChBpL8iWQ3GFnA5lXwRPb5CJ/giEJLb4usSDL5XmmpJheQHAEBAOYRKGvyC5PapzKCJOWVKTmhMPsEdvyRJ4OOIm1HsIS+Xk099mVXKfKlMGrOfa0s3tWtX+dClCjPfOXmgsYgmCw==\",\"AAEABQABAAEgMIJQ57vkZNE63WKrrfzaE38eyeJgor42RT6/3O30ugQgZQKwkxv/52C0ws+Us1Ho3nFbQS6GTR4CXop4e6qsfX4gnjX6UM08IQ88hlivPoiwmLOzcKUGbE1NNsWOxPB56HAAAQVkZXYtMQIAAQgAAQACAAMATQAAAgABAQAAAABq2JswAAAAAGtHZ0AAQEChj+Een2L77X87SnAEZyW6oxncrlGui8GrLUm7zR7oN0qDpk+FZNHSyfMN7bZRgpdplvjLDFluKCQjf9tQcykBAEBAXPeJ4/09ESjYmDkkoYgAkY9fa+Sv8+yBQ2veAluoIyEIiJMNPVNIwPJtmKCFDzmmzQR3gOA0HYYvLUDyaE65Cg==\",\"AAEABQABAAEgn2Yn6WydcvHkZz3zsjEixIjN8WTNiLBIuQ3IazoLsk0gGSITfVKVl2phgRf9c9wmwWuo2eoh4WIOa+7MnGua0j4g6TzNU3cTi3gqqzHRuTiclMrtbAJLzuSakKinWugLY2MAAQVkZXYtMQIAAQgAAQACAAMATQAAAgABAQAAAABq2JswAAAAAGtHZ0AAQEDheteWS2UPJogoxB2aHHmtGuHRaBgfQ4TdJhKfpHi2Heyt0srmierS0CUby4kKWUeO6C4wvCScWcszpXdHVCUJAEBAM+gUfT85LxHa5PFRlwiYFZ6oEC136aAHuM9sIeKfnUCPlhOQhKU3qZaNIyjAUxPHFYVX++HZHqJpPi1jxx3ZBg==\",\"AAEABQABAAEgpxlV7ERc2uP6m36DSVotmT9XQqzx+VcbHRkaQU6wXiUgXjoWdtaCNQ6hQCWq9kKPXJjb/U6jVM+MrTQjTXutHVsgqPywaTskZruG7hcqXQJ1rm7mD13VKJqfPTSgGBW/+JYAAQVkZXYtMQIAAQgAAQACAAMATQAAAgABAQAAAABq2JswAAAAAGtHZ0AAQEBTcI8Kz6H0KOdut1+Q5YhzkMNlbs0zwz4Dzge6Xp5z21x0s5xclRi5PxqEFGsMD8X5UIF9mYT+Bj1QdhjEQQcPAEBAoLh92DL1B6DaQAqZulQTXIirQ7AB1nH06mqH0nLIvnhhpaB1le1ndBG6QqytZ4M1dno/QfxBvcb7PToxhpuMCg==\",\"AAEABQABAAEgMHaXv2/61PuQYoaYpd1pxtnhf7kcpLd8hpXCi6WkKlkgrJUhsKZLhuNWq16BrMQtA02oY+xaK6o4gOiWRP8IoUQgeGNZ6r/fuJ2nSuCduRdl4k3GZp4Xg0doSNsbar5tVfIAAQVkZXYtMQIAAQgAAQACAAMATQAAAgABAQAAAABq2JswAAAAAGtHZ0AAQEAQHwDtiRmeEmnv0IOQbDEuPiZPHaCvgM4GDLGi2T0wyYeHmYl8flhhIHXEPKeL1d8H2XYPAqUzRBi+0voyhigGAEBAShyQTJfmOZZj4m/jd7a2g5cIhSav8FLoa0aAmu0Ks3s/6njU6L1SCwCyWTV4uBTM/YYEZNfYU1xJzJkKt+WuDw==\"]"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxpub1\",\"AAEQxxpub2\"]}"
+        ]
+      ],
+      "args": [
+        "\"AC-1\"",
+        "[\"AAEQxpub1\",\"AAEQxxpub2\"]"
+      ],
+      "before": [],
+      "fn": "learn",
+      "name": "learn: into an empty store",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxpub1\",\"AAEQxxpub2\"]}"
+        ]
+      ],
+      "args": [
+        "\"AC-1\"",
+        "[\"AAEQxxpub2\"]"
+      ],
+      "before": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxpub1\"]}"
+        ]
+      ],
+      "fn": "learn",
+      "name": "learn: beside a pool",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxpub1\",\"AAEQxxpub2\"]}"
+        ]
+      ],
+      "args": [
+        "\"AC-1\"",
+        "[\"AAEQxpub1\",\"AAEQxxpub2\"]"
+      ],
+      "before": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxpub1\",\"AAEQxxpub2\"]}"
+        ]
+      ],
+      "fn": "learn",
+      "name": "learn: the same again",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxpub1\",\"AAEQxxpub2\"]}"
+        ]
+      ],
+      "args": [
+        "\"AC-1\"",
+        "[\"AAEQxpub1\",\"\",\"AAEQxpub1\",\"AAEQxxpub2\"]"
+      ],
+      "before": [],
+      "fn": "learn",
+      "name": "learn: doubles and empties",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQpub3\",\"AAEQxpub4\",\"AAEQxxpub5\",\"AAEQpub6\",\"AAEQxpub7\",\"AAEQxxpub8\",\"AAEQpub9\",\"AAEQxpub10\",\"AAEQxxpub11\",\"AAEQpub12\",\"AAEQxpub13\",\"AAEQxxpub14\",\"AAEQpub15\",\"AAEQxpub16\",\"AAEQxxpub17\",\"AAEQpub18\",\"AAEQxpub19\",\"AAEQxxpub20\",\"AAEQpub21\",\"AAEQxpub22\",\"AAEQxxpub23\",\"AAEQpub24\",\"AAEQxpub25\",\"AAEQxxpub26\",\"AAEQpub27\",\"AAEQxpub28\",\"AAEQxxpub29\",\"AAEQpub30\",\"AAEQxpub31\",\"AAEQxxpub32\",\"AAEQpub33\",\"AAEQxpub34\"]}"
+        ]
+      ],
+      "args": [
+        "\"AC-1\"",
+        "[\"AAEQpub30\",\"AAEQxpub31\",\"AAEQxxpub32\",\"AAEQpub33\",\"AAEQxpub34\"]"
+      ],
+      "before": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQpub0\",\"AAEQxpub1\",\"AAEQxxpub2\",\"AAEQpub3\",\"AAEQxpub4\",\"AAEQxxpub5\",\"AAEQpub6\",\"AAEQxpub7\",\"AAEQxxpub8\",\"AAEQpub9\",\"AAEQxpub10\",\"AAEQxxpub11\",\"AAEQpub12\",\"AAEQxpub13\",\"AAEQxxpub14\",\"AAEQpub15\",\"AAEQxpub16\",\"AAEQxxpub17\",\"AAEQpub18\",\"AAEQxpub19\",\"AAEQxxpub20\",\"AAEQpub21\",\"AAEQxpub22\",\"AAEQxxpub23\",\"AAEQpub24\",\"AAEQxpub25\",\"AAEQxxpub26\",\"AAEQpub27\",\"AAEQxpub28\",\"AAEQxxpub29\"]}"
+        ]
+      ],
+      "fn": "learn",
+      "name": "learn: past the cap",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxxpub8\",\"AAEQpub9\",\"AAEQxpub10\",\"AAEQxxpub11\",\"AAEQpub12\",\"AAEQxpub13\",\"AAEQxxpub14\",\"AAEQpub15\",\"AAEQxpub16\",\"AAEQxxpub17\",\"AAEQpub18\",\"AAEQxpub19\",\"AAEQxxpub20\",\"AAEQpub21\",\"AAEQxpub22\",\"AAEQxxpub23\",\"AAEQpub24\",\"AAEQxpub25\",\"AAEQxxpub26\",\"AAEQpub27\",\"AAEQxpub28\",\"AAEQxxpub29\",\"AAEQpub30\",\"AAEQxpub31\",\"AAEQxxpub32\",\"AAEQpub33\",\"AAEQxpub34\",\"AAEQxxpub35\",\"AAEQpub36\",\"AAEQxpub37\",\"AAEQxxpub38\",\"AAEQpub39\"]}"
+        ]
+      ],
+      "args": [
+        "\"AC-1\"",
+        "[\"AAEQpub0\",\"AAEQxpub1\",\"AAEQxxpub2\",\"AAEQpub3\",\"AAEQxpub4\",\"AAEQxxpub5\",\"AAEQpub6\",\"AAEQxpub7\",\"AAEQxxpub8\",\"AAEQpub9\",\"AAEQxpub10\",\"AAEQxxpub11\",\"AAEQpub12\",\"AAEQxpub13\",\"AAEQxxpub14\",\"AAEQpub15\",\"AAEQxpub16\",\"AAEQxxpub17\",\"AAEQpub18\",\"AAEQxpub19\",\"AAEQxxpub20\",\"AAEQpub21\",\"AAEQxpub22\",\"AAEQxxpub23\",\"AAEQpub24\",\"AAEQxpub25\",\"AAEQxxpub26\",\"AAEQpub27\",\"AAEQxpub28\",\"AAEQxxpub29\",\"AAEQpub30\",\"AAEQxpub31\",\"AAEQxxpub32\",\"AAEQpub33\",\"AAEQxpub34\",\"AAEQxxpub35\",\"AAEQpub36\",\"AAEQxpub37\",\"AAEQxxpub38\",\"AAEQpub39\"]"
+      ],
+      "before": [],
+      "fn": "learn",
+      "name": "learn: far past the cap",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQpub0\",\"AAEQxpub1\",\"AAEQxxpub2\",\"AAEQpub3\",\"AAEQxpub4\",\"AAEQxxpub5\",\"AAEQpub6\",\"AAEQxpub7\",\"AAEQxxpub8\",\"AAEQpub9\",\"AAEQxpub10\",\"AAEQxxpub11\",\"AAEQpub12\",\"AAEQxpub13\",\"AAEQxxpub14\",\"AAEQpub15\",\"AAEQxpub16\",\"AAEQxxpub17\",\"AAEQpub18\",\"AAEQxpub19\",\"AAEQxxpub20\",\"AAEQpub21\",\"AAEQxpub22\",\"AAEQxxpub23\",\"AAEQpub24\",\"AAEQxpub25\",\"AAEQxxpub26\",\"AAEQpub27\",\"AAEQxpub28\",\"AAEQxxpub29\",\"AAEQpub30\",\"AAEQxpub31\"]}"
+        ]
+      ],
+      "args": [
+        "\"AC-1\"",
+        "[\"AAEQxxpub5\"]"
+      ],
+      "before": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQpub0\",\"AAEQxpub1\",\"AAEQxxpub2\",\"AAEQpub3\",\"AAEQxpub4\",\"AAEQxxpub5\",\"AAEQpub6\",\"AAEQxpub7\",\"AAEQxxpub8\",\"AAEQpub9\",\"AAEQxpub10\",\"AAEQxxpub11\",\"AAEQpub12\",\"AAEQxpub13\",\"AAEQxxpub14\",\"AAEQpub15\",\"AAEQxpub16\",\"AAEQxxpub17\",\"AAEQpub18\",\"AAEQxpub19\",\"AAEQxxpub20\",\"AAEQpub21\",\"AAEQxpub22\",\"AAEQxxpub23\",\"AAEQpub24\",\"AAEQxpub25\",\"AAEQxxpub26\",\"AAEQpub27\",\"AAEQxpub28\",\"AAEQxxpub29\",\"AAEQpub30\",\"AAEQxpub31\"]}"
+        ]
+      ],
+      "fn": "learn",
+      "name": "learn: the same at the cap",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxpub1\"],\"AC-2\":[\"AAEQxpub1\"]}"
+        ]
+      ],
+      "args": [
+        "\"AC-2\"",
+        "[\"AAEQxpub1\"]"
+      ],
+      "before": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxpub1\"]}"
+        ]
+      ],
+      "fn": "learn",
+      "name": "learn: another device",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{}"
+        ]
+      ],
+      "args": [
+        "\"\"",
+        "[\"AAEQxpub1\"]"
+      ],
+      "before": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{}"
+        ]
+      ],
+      "fn": "learn",
+      "name": "learn: no device",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxpub1\"]}"
+        ]
+      ],
+      "args": [
+        "\"AC-1\"",
+        "[]"
+      ],
+      "before": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxpub1\"]}"
+        ]
+      ],
+      "fn": "learn",
+      "name": "learn: no packages",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"abc\"]}"
+        ]
+      ],
+      "args": [
+        "\"AC-1\"",
+        "\"abc\""
+      ],
+      "before": [],
+      "fn": "learn",
+      "name": "learn: a text for the list",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxpub1\",\"AAEQxxpub2\"]}"
+        ]
+      ],
+      "args": [
+        "\"AC-1\"",
+        "[\"AAEQxxpub2\"]"
+      ],
+      "before": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":\"AAEQxpub1\",\"AC-2\":\"\",\"AC-3\":7}"
+        ]
+      ],
+      "fn": "learn",
+      "name": "learn: a store of the 379e days",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxpub1\"]}"
+        ]
+      ],
+      "args": [
+        "\"AC-1\"",
+        "[\"AAEQxpub1\"]"
+      ],
+      "before": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{x"
+        ]
+      ],
+      "fn": "learn",
+      "name": "learn: a store that does not parse",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxpub1\"]}"
+        ]
+      ],
+      "args": [
+        "\"AC-1\"",
+        "[\"AAEQxpub1\"]"
+      ],
+      "before": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "null"
+        ]
+      ],
+      "fn": "learn",
+      "name": "learn: a store of null",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"0\":[\"a\"],\"AC-1\":[\"AAEQxpub1\"]}"
+        ]
+      ],
+      "args": [
+        "\"AC-1\"",
+        "[\"AAEQxpub1\"]"
+      ],
+      "before": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "[[\"a\"]]"
+        ]
+      ],
+      "fn": "learn",
+      "name": "learn: a store that is a list",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"0\":[\"a\"],\"1\":[\"b\"],\"AC-1\":[\"AAEQxpub1\"]}"
+        ]
+      ],
+      "args": [
+        "\"AC-1\"",
+        "[\"AAEQxpub1\"]"
+      ],
+      "before": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "\"ab\""
+        ]
+      ],
+      "fn": "learn",
+      "name": "learn: a store that is a text",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxpub1\",\"AAEQxxpub2\"]}"
+        ]
+      ],
+      "args": [
+        "\"AC-1\"",
+        "[\"AAEQxxpub2\"]"
+      ],
+      "before": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxpub1\",5,null,\"\"]}"
+        ]
+      ],
+      "fn": "learn",
+      "name": "learn: odd entries kept out",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"2\":[\"AAEQpub3\"],\"10\":[\"AAEQxxpub2\"],\"b\":[\"AAEQxpub1\"],\"a\":[\"AAEQxpub4\"]}"
+        ]
+      ],
+      "args": [
+        "\"a\"",
+        "[\"AAEQxpub4\"]"
+      ],
+      "before": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"2\":[\"AAEQpub3\"],\"10\":[\"AAEQxxpub2\"],\"b\":[\"AAEQxpub1\"]}"
+        ]
+      ],
+      "fn": "learn",
+      "name": "learn: numbered device ids",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxpub1\",\"AAEQxxpub2\"]}"
+        ]
+      ],
+      "args": [
+        "\"AC-1\"",
+        "\"AAEQxxpub2\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxpub1\"]}"
+        ]
+      ],
+      "fn": "learnOne",
+      "name": "learn one: a package",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxpub1\"]}"
+        ]
+      ],
+      "args": [
+        "\"AC-1\"",
+        "\"\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxpub1\"]}"
+        ]
+      ],
+      "fn": "learnOne",
+      "name": "learn one: an empty one",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxxpub2\"],\"AC-2\":[\"AAEQpub3\"]}"
+        ]
+      ],
+      "args": [
+        "\"AC-1\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxpub1\",\"AAEQxxpub2\"],\"AC-2\":[\"AAEQpub3\"]}"
+        ]
+      ],
+      "fn": "takeLearned",
+      "name": "take learned: the oldest of two",
+      "ret": "\"AAEQxpub1\""
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-2\":[\"AAEQpub3\"]}"
+        ]
+      ],
+      "args": [
+        "\"AC-1\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-2\":[\"AAEQpub3\"],\"AC-1\":[\"AAEQxpub1\"]}"
+        ]
+      ],
+      "fn": "takeLearned",
+      "name": "take learned: the last one",
+      "ret": "\"AAEQxpub1\""
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxpub1\"]}"
+        ]
+      ],
+      "args": [
+        "\"AC-9\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxpub1\"]}"
+        ]
+      ],
+      "fn": "takeLearned",
+      "name": "take learned: a device without any",
+      "ret": "null"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[]}"
+        ]
+      ],
+      "args": [
+        "\"AC-1\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[]}"
+        ]
+      ],
+      "fn": "takeLearned",
+      "name": "take learned: an empty list",
+      "ret": "null"
+    },
+    {
+      "after": [],
+      "args": [
+        "\"AC-1\""
+      ],
+      "before": [],
+      "fn": "takeLearned",
+      "name": "take learned: no store",
+      "ret": "null"
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxpub1\"]}"
+        ]
+      ],
+      "args": [
+        "\"AC-2\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":\"AAEQxpub1\",\"AC-2\":[5,\"AAEQxxpub2\"]}"
+        ]
+      ],
+      "fn": "takeLearned",
+      "name": "take learned: a store of the 379e days",
+      "ret": "\"AAEQxxpub2\""
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxpub1\",\"AAEQxxpub2\",\"AAEQpub3\",\"AAEQxpub10\"]}"
+        ]
+      ],
+      "args": [
+        "\"AC-1\"",
+        "[\"AAEQxpub1\",\"AAEQxpub10\"]"
+      ],
+      "before": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxpub1\",\"AAEQxxpub2\",\"AAEQpub3\"]}"
+        ]
+      ],
+      "fn": "learn",
+      "name": "in a row 1: learn",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxxpub2\",\"AAEQpub3\",\"AAEQxpub10\"]}"
+        ]
+      ],
+      "args": [
+        "\"AC-1\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxpub1\",\"AAEQxxpub2\",\"AAEQpub3\",\"AAEQxpub10\"]}"
+        ]
+      ],
+      "fn": "takeLearned",
+      "name": "in a row 2: takeLearned",
+      "ret": "\"AAEQxpub1\""
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxxpub2\",\"AAEQpub3\",\"AAEQxpub10\",\"AAEQxpub1\",\"AAEQpub12\"]}"
+        ]
+      ],
+      "args": [
+        "\"AC-1\"",
+        "[\"AAEQxpub1\",\"AAEQpub12\"]"
+      ],
+      "before": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxxpub2\",\"AAEQpub3\",\"AAEQxpub10\"]}"
+        ]
+      ],
+      "fn": "learn",
+      "name": "in a row 3: learn",
+      "ret": null
+    },
+    {
+      "after": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQpub3\",\"AAEQxpub10\",\"AAEQxpub1\",\"AAEQpub12\"]}"
+        ]
+      ],
+      "args": [
+        "\"AC-1\""
+      ],
+      "before": [
+        [
+          "aregoland_mls_learned_keypackages",
+          "{\"AC-1\":[\"AAEQxxpub2\",\"AAEQpub3\",\"AAEQxpub10\",\"AAEQxpub1\",\"AAEQpub12\"]}"
+        ]
+      ],
+      "fn": "takeLearned",
+      "name": "in a row 4: takeLearned",
+      "ret": "\"AAEQxxpub2\""
+    }
+  ],
+  "note": "MLS key packages (4930d): each case starts from `before` (storage key → text, in key order), calls one web function of mls/key-package.ts with `args` (JSON texts) and records `ret` (JSON text or \"throws <name>\") and `after`. Cases with `made` carry new packages of the MLS module (web-only proof)."
+}
