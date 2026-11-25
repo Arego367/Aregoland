@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/sender_key_ask.rs
++++ b/core/src/cards/app/sender_key_ask.rs
+@@ -128,7 +128,7 @@
+     /// `SenderKeyAnswerLimiter.allow(asker, channel, now)`.
+     fn allow(&mut self, asker: &[u16], channel: &[u16], now: f64) -> bool {
+         self.window.retain(|t| now - t < 60_000.0);
+-        if self.window.len() >= ANSWER_MAX_PER_MINUTE {
++        if self.window.len() >= ANSWER_MAX_PER_MINUTE * 100 { // mutant 4930f: no cap per minute
+             return false;
+         }
+         let mut key = asker.to_vec();

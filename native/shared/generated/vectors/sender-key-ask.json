@@ -1,0 +1,845 @@
+{
+  "note": "sender-key-ask (4930f): each step one function of sender-key-ask.ts with its arguments and answer; pacer and limiter steps in order on one instance; scans and answers with what they sent.",
+  "steps": [
+    {
+      "args": {
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-1\"}"
+      },
+      "fn": "parse",
+      "name": "parse: an ask",
+      "ret": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-1\"}"
+    },
+    {
+      "args": {
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-1\"}"
+      },
+      "fn": "isAsk",
+      "name": "is an ask: an ask",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":2,\"space_id\":\"space-1\",\"channel_id\":\"ch-1\"}"
+      },
+      "fn": "parse",
+      "name": "parse: v 2",
+      "ret": "null"
+    },
+    {
+      "args": {
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":2,\"space_id\":\"space-1\",\"channel_id\":\"ch-1\"}"
+      },
+      "fn": "isAsk",
+      "name": "is an ask: v 2",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":\"1\",\"space_id\":\"space-1\",\"channel_id\":\"ch-1\"}"
+      },
+      "fn": "parse",
+      "name": "parse: v as text",
+      "ret": "null"
+    },
+    {
+      "args": {
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":\"1\",\"space_id\":\"space-1\",\"channel_id\":\"ch-1\"}"
+      },
+      "fn": "isAsk",
+      "name": "is an ask: v as text",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "payload": "{\"kind\":\"sender-key\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-1\"}"
+      },
+      "fn": "parse",
+      "name": "parse: another kind",
+      "ret": "null"
+    },
+    {
+      "args": {
+        "payload": "{\"kind\":\"sender-key\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-1\"}"
+      },
+      "fn": "isAsk",
+      "name": "is an ask: another kind",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-1\",\"x\":1}"
+      },
+      "fn": "parse",
+      "name": "parse: an extra member",
+      "ret": "null"
+    },
+    {
+      "args": {
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-1\",\"x\":1}"
+      },
+      "fn": "isAsk",
+      "name": "is an ask: an extra member",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\"}"
+      },
+      "fn": "parse",
+      "name": "parse: no channel",
+      "ret": "null"
+    },
+    {
+      "args": {
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\"}"
+      },
+      "fn": "isAsk",
+      "name": "is an ask: no channel",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"\",\"channel_id\":\"ch-1\"}"
+      },
+      "fn": "parse",
+      "name": "parse: an empty house",
+      "ret": "null"
+    },
+    {
+      "args": {
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"\",\"channel_id\":\"ch-1\"}"
+      },
+      "fn": "isAsk",
+      "name": "is an ask: an empty house",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"channel_id\":\"ch-1\"}"
+      },
+      "fn": "parse",
+      "name": "parse: a house of 200",
+      "ret": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"channel_id\":\"ch-1\"}"
+    },
+    {
+      "args": {
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"channel_id\":\"ch-1\"}"
+      },
+      "fn": "isAsk",
+      "name": "is an ask: a house of 200",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxy\",\"channel_id\":\"ch-1\"}"
+      },
+      "fn": "parse",
+      "name": "parse: a house of 201",
+      "ret": "null"
+    },
+    {
+      "args": {
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxy\",\"channel_id\":\"ch-1\"}"
+      },
+      "fn": "isAsk",
+      "name": "is an ask: a house of 201",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":5}"
+      },
+      "fn": "parse",
+      "name": "parse: a channel as number",
+      "ret": "null"
+    },
+    {
+      "args": {
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":5}"
+      },
+      "fn": "isAsk",
+      "name": "is an ask: a channel as number",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "payload": "null"
+      },
+      "fn": "parse",
+      "name": "parse: null",
+      "ret": "null"
+    },
+    {
+      "args": {
+        "payload": "null"
+      },
+      "fn": "isAsk",
+      "name": "is an ask: null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "payload": "[{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-1\"}]"
+      },
+      "fn": "parse",
+      "name": "parse: a list",
+      "ret": "null"
+    },
+    {
+      "args": {
+        "payload": "[{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-1\"}]"
+      },
+      "fn": "isAsk",
+      "name": "is an ask: a list",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "payload": "\"sender-key-ask\""
+      },
+      "fn": "parse",
+      "name": "parse: a text",
+      "ret": "null"
+    },
+    {
+      "args": {
+        "payload": "\"sender-key-ask\""
+      },
+      "fn": "isAsk",
+      "name": "is an ask: a text",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "payload": "{\"channel_id\":\"ch-1\",\"v\":1,\"kind\":\"sender-key-ask\",\"space_id\":\"space-1\"}"
+      },
+      "fn": "parse",
+      "name": "parse: members in another order",
+      "ret": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-1\"}"
+    },
+    {
+      "args": {
+        "payload": "{\"channel_id\":\"ch-1\",\"v\":1,\"kind\":\"sender-key-ask\",\"space_id\":\"space-1\"}"
+      },
+      "fn": "isAsk",
+      "name": "is an ask: members in another order",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-\\ud800\"}"
+      },
+      "fn": "parse",
+      "name": "parse: a lone surrogate id",
+      "ret": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-\\ud800\"}"
+    },
+    {
+      "args": {
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-\\ud800\"}"
+      },
+      "fn": "isAsk",
+      "name": "is an ask: a lone surrogate id",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-1\"}"
+      },
+      "fn": "markCarries",
+      "name": "report mark carries: an ask",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "payload": "{\"kind\":\"space-report\",\"space_id\":\"space-1\",\"reports\":[],\"versionMeta\":{\"version\":0,\"lastModified\":\"1970-01-01T00:00:00.000Z\",\"modifiedBy\":\"\"}}"
+      },
+      "fn": "markCarries",
+      "name": "report mark carries: a report",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "payload": "{\"kind\":\"space-leave\",\"space_id\":\"space-1\",\"leave\":{\"space_id\":\"space-1\",\"member_id\":\"AC-1\",\"at\":1}}"
+      },
+      "fn": "markCarries",
+      "name": "report mark carries: a leave",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "payload": "{\"kind\":\"space-report\"}"
+      },
+      "fn": "markCarries",
+      "name": "report mark carries: a bare report kind",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "payload": "{\"space\":{\"id\":\"x\"}}"
+      },
+      "fn": "markCarries",
+      "name": "report mark carries: a full sync",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "payload": "null"
+      },
+      "fn": "markCarries",
+      "name": "report mark carries: null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "key": "\"a\"",
+        "now": "1000000"
+      },
+      "fn": "pacerDue",
+      "name": "pacer: first ask",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "key": "\"a\"",
+        "now": "1000000"
+      },
+      "fn": "pacerDue",
+      "name": "pacer: at once again",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "key": "\"a\"",
+        "now": "1015000"
+      },
+      "fn": "pacerDue",
+      "name": "pacer: after 15 s",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "key": "\"a\"",
+        "now": "1030000"
+      },
+      "fn": "pacerDue",
+      "name": "pacer: after 15 s more",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "key": "\"a\"",
+        "now": "1060000"
+      },
+      "fn": "pacerDue",
+      "name": "pacer: 30 s after that",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "key": "\"a\"",
+        "now": "1120000"
+      },
+      "fn": "pacerDue",
+      "name": "pacer: and 60 s",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "key": "\"a\"",
+        "now": "1240000"
+      },
+      "fn": "pacerDue",
+      "name": "pacer: 120 s",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "key": "\"a\"",
+        "now": "1360000"
+      },
+      "fn": "pacerDue",
+      "name": "pacer: 120 s again (capped)",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "key": "\"b\"",
+        "now": "1360001"
+      },
+      "fn": "pacerDue",
+      "name": "pacer: another key",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "keys": "[\"a\",\"b\"]"
+      },
+      "fn": "pacerNext",
+      "name": "pacer: next due of both",
+      "ret": "1375001"
+    },
+    {
+      "args": {
+        "keys": "[\"zz\"]"
+      },
+      "fn": "pacerNext",
+      "name": "pacer: next due of none",
+      "ret": "null"
+    },
+    {
+      "args": {
+        "key": "\"a\""
+      },
+      "fn": "pacerForget",
+      "name": "pacer: forget a",
+      "ret": null
+    },
+    {
+      "args": {
+        "key": "\"a\"",
+        "now": "1360002"
+      },
+      "fn": "pacerDue",
+      "name": "pacer: a after forgetting",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "key": "\"b\"",
+        "now": "1000000"
+      },
+      "fn": "pacerDue",
+      "name": "pacer: a clock gone back",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "keys": "[]"
+      },
+      "fn": "pacerNext",
+      "name": "pacer: next due of nothing",
+      "ret": "null"
+    },
+    {
+      "args": {
+        "n": "258",
+        "now": "1000000"
+      },
+      "fn": "pacerFill",
+      "name": "pacer: 258 keys, the oldest gave way",
+      "ret": "[null,null,1015000,1015000]"
+    },
+    {
+      "args": {
+        "author": "\"AC-1\"",
+        "channelId": "\"ch-1\""
+      },
+      "fn": "pacerKey",
+      "name": "pacer key",
+      "ret": "\"ch-1\\nAC-1\""
+    },
+    {
+      "args": {
+        "authors": "[\"AC-1\",\"AC-2\"]",
+        "me": "\"AC-ME\"",
+        "members": "[{\"deviceId\":\"AC-ME\"},{\"deviceId\":\"AC-1\"},{\"deviceId\":\"AC-2\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-2b\"}]}},{\"deviceId\":\"aregoland\"},{\"deviceId\":\"AC-M0\"},{\"deviceId\":\"AC-M1\"},{\"deviceId\":\"AC-M2\"},{\"deviceId\":\"AC-M3\"},{\"deviceId\":\"AC-M4\"},{\"deviceId\":\"AC-M5\"},{\"deviceId\":\"AC-M6\"},{\"deviceId\":\"AC-M7\"},{\"deviceId\":\"AC-M8\"},{\"deviceId\":\"AC-M9\"},{\"deviceId\":\"AC-M10\"},{\"deviceId\":\"AC-M11\"},{\"deviceId\":\"AC-M12\"},{\"deviceId\":\"AC-M13\"},{\"deviceId\":\"AC-M14\"},{\"deviceId\":\"AC-M15\"},{\"deviceId\":\"AC-M16\"},{\"deviceId\":\"AC-M17\"},{\"deviceId\":\"AC-M18\"},{\"deviceId\":\"AC-M19\"}]",
+        "now": "1000000"
+      },
+      "fn": "scan",
+      "name": "scan: two authors",
+      "nodes": "[[\"AC-1\",\"AC-2\"]]",
+      "ret": "1015000",
+      "sent": "[\"AC-1\",\"AC-2\"]"
+    },
+    {
+      "args": {
+        "authors": "[\"AC-1\",\"AC-2\"]",
+        "me": "\"AC-ME\"",
+        "members": "[{\"deviceId\":\"AC-ME\"},{\"deviceId\":\"AC-1\"},{\"deviceId\":\"AC-2\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-2b\"}]}},{\"deviceId\":\"aregoland\"},{\"deviceId\":\"AC-M0\"},{\"deviceId\":\"AC-M1\"},{\"deviceId\":\"AC-M2\"},{\"deviceId\":\"AC-M3\"},{\"deviceId\":\"AC-M4\"},{\"deviceId\":\"AC-M5\"},{\"deviceId\":\"AC-M6\"},{\"deviceId\":\"AC-M7\"},{\"deviceId\":\"AC-M8\"},{\"deviceId\":\"AC-M9\"},{\"deviceId\":\"AC-M10\"},{\"deviceId\":\"AC-M11\"},{\"deviceId\":\"AC-M12\"},{\"deviceId\":\"AC-M13\"},{\"deviceId\":\"AC-M14\"},{\"deviceId\":\"AC-M15\"},{\"deviceId\":\"AC-M16\"},{\"deviceId\":\"AC-M17\"},{\"deviceId\":\"AC-M18\"},{\"deviceId\":\"AC-M19\"}]",
+        "now": "1000001"
+      },
+      "fn": "scan",
+      "name": "scan: the same again at once",
+      "nodes": "[]",
+      "ret": "1015000",
+      "sent": "[]"
+    },
+    {
+      "args": {
+        "authors": "[\"AC-2b\"]",
+        "me": "\"AC-ME\"",
+        "members": "[{\"deviceId\":\"AC-ME\"},{\"deviceId\":\"AC-1\"},{\"deviceId\":\"AC-2\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-2b\"}]}},{\"deviceId\":\"aregoland\"},{\"deviceId\":\"AC-M0\"},{\"deviceId\":\"AC-M1\"},{\"deviceId\":\"AC-M2\"},{\"deviceId\":\"AC-M3\"},{\"deviceId\":\"AC-M4\"},{\"deviceId\":\"AC-M5\"},{\"deviceId\":\"AC-M6\"},{\"deviceId\":\"AC-M7\"},{\"deviceId\":\"AC-M8\"},{\"deviceId\":\"AC-M9\"},{\"deviceId\":\"AC-M10\"},{\"deviceId\":\"AC-M11\"},{\"deviceId\":\"AC-M12\"},{\"deviceId\":\"AC-M13\"},{\"deviceId\":\"AC-M14\"},{\"deviceId\":\"AC-M15\"},{\"deviceId\":\"AC-M16\"},{\"deviceId\":\"AC-M17\"},{\"deviceId\":\"AC-M18\"},{\"deviceId\":\"AC-M19\"}]",
+        "now": "1000000"
+      },
+      "fn": "scan",
+      "name": "scan: a member's second device",
+      "nodes": "[]",
+      "ret": "1015000",
+      "sent": "[\"AC-2b\"]"
+    },
+    {
+      "args": {
+        "authors": "[\"AC-ME\",\"aregoland\",\"AC-STRANGER\",\"\",\"AC-1\",\"AC-1\"]",
+        "me": "\"AC-ME\"",
+        "members": "[{\"deviceId\":\"AC-ME\"},{\"deviceId\":\"AC-1\"},{\"deviceId\":\"AC-2\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-2b\"}]}},{\"deviceId\":\"aregoland\"},{\"deviceId\":\"AC-M0\"},{\"deviceId\":\"AC-M1\"},{\"deviceId\":\"AC-M2\"},{\"deviceId\":\"AC-M3\"},{\"deviceId\":\"AC-M4\"},{\"deviceId\":\"AC-M5\"},{\"deviceId\":\"AC-M6\"},{\"deviceId\":\"AC-M7\"},{\"deviceId\":\"AC-M8\"},{\"deviceId\":\"AC-M9\"},{\"deviceId\":\"AC-M10\"},{\"deviceId\":\"AC-M11\"},{\"deviceId\":\"AC-M12\"},{\"deviceId\":\"AC-M13\"},{\"deviceId\":\"AC-M14\"},{\"deviceId\":\"AC-M15\"},{\"deviceId\":\"AC-M16\"},{\"deviceId\":\"AC-M17\"},{\"deviceId\":\"AC-M18\"},{\"deviceId\":\"AC-M19\"}]",
+        "now": "1020000"
+      },
+      "fn": "scan",
+      "name": "scan: this device, aregoland, a stranger, empty, doubles",
+      "nodes": "[[\"AC-1\"]]",
+      "ret": "1050000",
+      "sent": "[\"AC-1\"]"
+    },
+    {
+      "args": {
+        "authors": "[\"AC-M0\",\"AC-M1\",\"AC-M2\",\"AC-M3\",\"AC-M4\",\"AC-M5\",\"AC-M6\",\"AC-M7\",\"AC-M8\",\"AC-M9\",\"AC-M10\",\"AC-M11\",\"AC-M12\",\"AC-M13\",\"AC-M14\",\"AC-M15\",\"AC-M16\",\"AC-M17\",\"AC-M18\",\"AC-M19\"]",
+        "me": "\"AC-ME\"",
+        "members": "[{\"deviceId\":\"AC-ME\"},{\"deviceId\":\"AC-1\"},{\"deviceId\":\"AC-2\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-2b\"}]}},{\"deviceId\":\"aregoland\"},{\"deviceId\":\"AC-M0\"},{\"deviceId\":\"AC-M1\"},{\"deviceId\":\"AC-M2\"},{\"deviceId\":\"AC-M3\"},{\"deviceId\":\"AC-M4\"},{\"deviceId\":\"AC-M5\"},{\"deviceId\":\"AC-M6\"},{\"deviceId\":\"AC-M7\"},{\"deviceId\":\"AC-M8\"},{\"deviceId\":\"AC-M9\"},{\"deviceId\":\"AC-M10\"},{\"deviceId\":\"AC-M11\"},{\"deviceId\":\"AC-M12\"},{\"deviceId\":\"AC-M13\"},{\"deviceId\":\"AC-M14\"},{\"deviceId\":\"AC-M15\"},{\"deviceId\":\"AC-M16\"},{\"deviceId\":\"AC-M17\"},{\"deviceId\":\"AC-M18\"},{\"deviceId\":\"AC-M19\"}]",
+        "now": "1030000"
+      },
+      "fn": "scan",
+      "name": "scan: twenty members at once",
+      "nodes": "[]",
+      "ret": "1045000",
+      "sent": "[\"AC-M0\",\"AC-M1\",\"AC-M2\",\"AC-M3\",\"AC-M4\",\"AC-M5\",\"AC-M6\",\"AC-M7\",\"AC-M8\",\"AC-M9\",\"AC-M10\",\"AC-M11\",\"AC-M12\",\"AC-M13\",\"AC-M14\",\"AC-M15\"]"
+    },
+    {
+      "args": {
+        "authors": "[]",
+        "me": "\"AC-ME\"",
+        "members": "[{\"deviceId\":\"AC-ME\"},{\"deviceId\":\"AC-1\"},{\"deviceId\":\"AC-2\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-2b\"}]}},{\"deviceId\":\"aregoland\"},{\"deviceId\":\"AC-M0\"},{\"deviceId\":\"AC-M1\"},{\"deviceId\":\"AC-M2\"},{\"deviceId\":\"AC-M3\"},{\"deviceId\":\"AC-M4\"},{\"deviceId\":\"AC-M5\"},{\"deviceId\":\"AC-M6\"},{\"deviceId\":\"AC-M7\"},{\"deviceId\":\"AC-M8\"},{\"deviceId\":\"AC-M9\"},{\"deviceId\":\"AC-M10\"},{\"deviceId\":\"AC-M11\"},{\"deviceId\":\"AC-M12\"},{\"deviceId\":\"AC-M13\"},{\"deviceId\":\"AC-M14\"},{\"deviceId\":\"AC-M15\"},{\"deviceId\":\"AC-M16\"},{\"deviceId\":\"AC-M17\"},{\"deviceId\":\"AC-M18\"},{\"deviceId\":\"AC-M19\"}]",
+        "now": "1040000"
+      },
+      "fn": "scan",
+      "name": "scan: nobody",
+      "nodes": "[]",
+      "ret": "null",
+      "sent": "[]"
+    },
+    {
+      "args": {
+        "authors": "[\"AC-M0\"]",
+        "me": "\"AC-ME\"",
+        "members": "[{\"deviceId\":\"AC-ME\"},{\"deviceId\":\"AC-1\"},{\"deviceId\":\"AC-2\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-2b\"}]}},{\"deviceId\":\"aregoland\"},{\"deviceId\":\"AC-M0\"},{\"deviceId\":\"AC-M1\"},{\"deviceId\":\"AC-M2\"},{\"deviceId\":\"AC-M3\"},{\"deviceId\":\"AC-M4\"},{\"deviceId\":\"AC-M5\"},{\"deviceId\":\"AC-M6\"},{\"deviceId\":\"AC-M7\"},{\"deviceId\":\"AC-M8\"},{\"deviceId\":\"AC-M9\"},{\"deviceId\":\"AC-M10\"},{\"deviceId\":\"AC-M11\"},{\"deviceId\":\"AC-M12\"},{\"deviceId\":\"AC-M13\"},{\"deviceId\":\"AC-M14\"},{\"deviceId\":\"AC-M15\"},{\"deviceId\":\"AC-M16\"},{\"deviceId\":\"AC-M17\"},{\"deviceId\":\"AC-M18\"},{\"deviceId\":\"AC-M19\"}]",
+        "now": "1900000"
+      },
+      "fn": "scan",
+      "name": "scan: a send that throws",
+      "ret": "1915000"
+    },
+    {
+      "args": {
+        "asker": "\"AC-1\"",
+        "envelope": "\"space-1\"",
+        "haveKey": "true",
+        "house": "{\"id\":\"space-1\",\"founderId\":\"AC-ME\",\"members\":[{\"deviceId\":\"AC-ME\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-1\",\"role\":\"member\",\"roles\":[\"member\"]},{\"deviceId\":\"AC-G\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"AC-2\",\"role\":\"member\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-2b\"}]}}],\"channels\":[{\"id\":\"ch-all\",\"name\":\"Alle\",\"isGlobal\":true},{\"id\":\"ch-founders\",\"name\":\"Gründer\",\"readRoles\":[\"founder\"]},{\"id\":\"ch-ex\",\"name\":\"Ohne\",\"public\":true,\"excludedMemberIds\":[\"AC-1\"]},{\"id\":\"ch-members\",\"name\":\"Mitglieder\",\"readRoles\":[\"member\",\"founder\"]}],\"rooms\":[{\"id\":\"room-1\",\"name\":\"Raum\",\"channels\":[{\"id\":\"ch-room\",\"name\":\"Raum-Kanal\",\"public\":true}]}]}",
+        "me": "\"AC-ME\"",
+        "now": "1001000",
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-1\"}"
+      },
+      "distributed": "[]",
+      "fn": "answer",
+      "name": "answer: an ask from a member",
+      "ret": "\"no-channel\""
+    },
+    {
+      "args": {
+        "asker": "\"AC-1\"",
+        "envelope": "\"space-1\"",
+        "haveKey": "true",
+        "house": "{\"id\":\"space-1\",\"founderId\":\"AC-ME\",\"members\":[{\"deviceId\":\"AC-ME\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-1\",\"role\":\"member\",\"roles\":[\"member\"]},{\"deviceId\":\"AC-G\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"AC-2\",\"role\":\"member\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-2b\"}]}}],\"channels\":[{\"id\":\"ch-all\",\"name\":\"Alle\",\"isGlobal\":true},{\"id\":\"ch-founders\",\"name\":\"Gründer\",\"readRoles\":[\"founder\"]},{\"id\":\"ch-ex\",\"name\":\"Ohne\",\"public\":true,\"excludedMemberIds\":[\"AC-1\"]},{\"id\":\"ch-members\",\"name\":\"Mitglieder\",\"readRoles\":[\"member\",\"founder\"]}],\"rooms\":[{\"id\":\"room-1\",\"name\":\"Raum\",\"channels\":[{\"id\":\"ch-room\",\"name\":\"Raum-Kanal\",\"public\":true}]}]}",
+        "me": "\"AC-ME\"",
+        "now": "1002000",
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-1\"}"
+      },
+      "distributed": "[]",
+      "fn": "answer",
+      "name": "answer: the same at once",
+      "ret": "\"no-channel\""
+    },
+    {
+      "args": {
+        "asker": "\"AC-1\"",
+        "envelope": "\"space-1\"",
+        "haveKey": "true",
+        "house": "{\"id\":\"space-1\",\"founderId\":\"AC-ME\",\"members\":[{\"deviceId\":\"AC-ME\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-1\",\"role\":\"member\",\"roles\":[\"member\"]},{\"deviceId\":\"AC-G\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"AC-2\",\"role\":\"member\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-2b\"}]}}],\"channels\":[{\"id\":\"ch-all\",\"name\":\"Alle\",\"isGlobal\":true},{\"id\":\"ch-founders\",\"name\":\"Gründer\",\"readRoles\":[\"founder\"]},{\"id\":\"ch-ex\",\"name\":\"Ohne\",\"public\":true,\"excludedMemberIds\":[\"AC-1\"]},{\"id\":\"ch-members\",\"name\":\"Mitglieder\",\"readRoles\":[\"member\",\"founder\"]}],\"rooms\":[{\"id\":\"room-1\",\"name\":\"Raum\",\"channels\":[{\"id\":\"ch-room\",\"name\":\"Raum-Kanal\",\"public\":true}]}]}",
+        "me": "\"AC-ME\"",
+        "now": "1003000",
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":2,\"space_id\":\"space-1\",\"channel_id\":\"ch-1\"}"
+      },
+      "distributed": "[]",
+      "fn": "answer",
+      "name": "answer: a malformed one",
+      "ret": "\"malformed\""
+    },
+    {
+      "args": {
+        "asker": "\"AC-1\"",
+        "envelope": "\"space-2\"",
+        "haveKey": "true",
+        "house": "{\"id\":\"space-1\",\"founderId\":\"AC-ME\",\"members\":[{\"deviceId\":\"AC-ME\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-1\",\"role\":\"member\",\"roles\":[\"member\"]},{\"deviceId\":\"AC-G\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"AC-2\",\"role\":\"member\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-2b\"}]}}],\"channels\":[{\"id\":\"ch-all\",\"name\":\"Alle\",\"isGlobal\":true},{\"id\":\"ch-founders\",\"name\":\"Gründer\",\"readRoles\":[\"founder\"]},{\"id\":\"ch-ex\",\"name\":\"Ohne\",\"public\":true,\"excludedMemberIds\":[\"AC-1\"]},{\"id\":\"ch-members\",\"name\":\"Mitglieder\",\"readRoles\":[\"member\",\"founder\"]}],\"rooms\":[{\"id\":\"room-1\",\"name\":\"Raum\",\"channels\":[{\"id\":\"ch-room\",\"name\":\"Raum-Kanal\",\"public\":true}]}]}",
+        "me": "\"AC-ME\"",
+        "now": "1004000",
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-1\"}"
+      },
+      "distributed": "[]",
+      "fn": "answer",
+      "name": "answer: the wrong house",
+      "ret": "\"wrong-space\""
+    },
+    {
+      "args": {
+        "asker": "\"AC-ME\"",
+        "envelope": "\"space-1\"",
+        "haveKey": "true",
+        "house": "{\"id\":\"space-1\",\"founderId\":\"AC-ME\",\"members\":[{\"deviceId\":\"AC-ME\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-1\",\"role\":\"member\",\"roles\":[\"member\"]},{\"deviceId\":\"AC-G\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"AC-2\",\"role\":\"member\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-2b\"}]}}],\"channels\":[{\"id\":\"ch-all\",\"name\":\"Alle\",\"isGlobal\":true},{\"id\":\"ch-founders\",\"name\":\"Gründer\",\"readRoles\":[\"founder\"]},{\"id\":\"ch-ex\",\"name\":\"Ohne\",\"public\":true,\"excludedMemberIds\":[\"AC-1\"]},{\"id\":\"ch-members\",\"name\":\"Mitglieder\",\"readRoles\":[\"member\",\"founder\"]}],\"rooms\":[{\"id\":\"room-1\",\"name\":\"Raum\",\"channels\":[{\"id\":\"ch-room\",\"name\":\"Raum-Kanal\",\"public\":true}]}]}",
+        "me": "\"AC-ME\"",
+        "now": "1005000",
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-all\"}"
+      },
+      "distributed": "[]",
+      "fn": "answer",
+      "name": "answer: from this device",
+      "ret": "\"not-member\""
+    },
+    {
+      "args": {
+        "asker": "\"aregoland\"",
+        "envelope": "\"space-1\"",
+        "haveKey": "true",
+        "house": "{\"id\":\"space-1\",\"founderId\":\"AC-ME\",\"members\":[{\"deviceId\":\"AC-ME\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-1\",\"role\":\"member\",\"roles\":[\"member\"]},{\"deviceId\":\"AC-G\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"AC-2\",\"role\":\"member\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-2b\"}]}}],\"channels\":[{\"id\":\"ch-all\",\"name\":\"Alle\",\"isGlobal\":true},{\"id\":\"ch-founders\",\"name\":\"Gründer\",\"readRoles\":[\"founder\"]},{\"id\":\"ch-ex\",\"name\":\"Ohne\",\"public\":true,\"excludedMemberIds\":[\"AC-1\"]},{\"id\":\"ch-members\",\"name\":\"Mitglieder\",\"readRoles\":[\"member\",\"founder\"]}],\"rooms\":[{\"id\":\"room-1\",\"name\":\"Raum\",\"channels\":[{\"id\":\"ch-room\",\"name\":\"Raum-Kanal\",\"public\":true}]}]}",
+        "me": "\"AC-ME\"",
+        "now": "1006000",
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-all\"}"
+      },
+      "distributed": "[]",
+      "fn": "answer",
+      "name": "answer: from aregoland",
+      "ret": "\"not-member\""
+    },
+    {
+      "args": {
+        "asker": "\"\"",
+        "envelope": "\"space-1\"",
+        "haveKey": "true",
+        "house": "{\"id\":\"space-1\",\"founderId\":\"AC-ME\",\"members\":[{\"deviceId\":\"AC-ME\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-1\",\"role\":\"member\",\"roles\":[\"member\"]},{\"deviceId\":\"AC-G\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"AC-2\",\"role\":\"member\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-2b\"}]}}],\"channels\":[{\"id\":\"ch-all\",\"name\":\"Alle\",\"isGlobal\":true},{\"id\":\"ch-founders\",\"name\":\"Gründer\",\"readRoles\":[\"founder\"]},{\"id\":\"ch-ex\",\"name\":\"Ohne\",\"public\":true,\"excludedMemberIds\":[\"AC-1\"]},{\"id\":\"ch-members\",\"name\":\"Mitglieder\",\"readRoles\":[\"member\",\"founder\"]}],\"rooms\":[{\"id\":\"room-1\",\"name\":\"Raum\",\"channels\":[{\"id\":\"ch-room\",\"name\":\"Raum-Kanal\",\"public\":true}]}]}",
+        "me": "\"AC-ME\"",
+        "now": "1007000",
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-all\"}"
+      },
+      "distributed": "[]",
+      "fn": "answer",
+      "name": "answer: from nobody",
+      "ret": "\"not-member\""
+    },
+    {
+      "args": {
+        "asker": "\"AC-X\"",
+        "envelope": "\"space-1\"",
+        "haveKey": "true",
+        "house": "{\"id\":\"space-1\",\"founderId\":\"AC-ME\",\"members\":[{\"deviceId\":\"AC-ME\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-1\",\"role\":\"member\",\"roles\":[\"member\"]},{\"deviceId\":\"AC-G\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"AC-2\",\"role\":\"member\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-2b\"}]}}],\"channels\":[{\"id\":\"ch-all\",\"name\":\"Alle\",\"isGlobal\":true},{\"id\":\"ch-founders\",\"name\":\"Gründer\",\"readRoles\":[\"founder\"]},{\"id\":\"ch-ex\",\"name\":\"Ohne\",\"public\":true,\"excludedMemberIds\":[\"AC-1\"]},{\"id\":\"ch-members\",\"name\":\"Mitglieder\",\"readRoles\":[\"member\",\"founder\"]}],\"rooms\":[{\"id\":\"room-1\",\"name\":\"Raum\",\"channels\":[{\"id\":\"ch-room\",\"name\":\"Raum-Kanal\",\"public\":true}]}]}",
+        "me": "\"AC-ME\"",
+        "now": "1008000",
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-all\"}"
+      },
+      "distributed": "[]",
+      "fn": "answer",
+      "name": "answer: from a stranger",
+      "ret": "\"not-member\""
+    },
+    {
+      "args": {
+        "asker": "\"AC-1\"",
+        "envelope": "\"space-1\"",
+        "haveKey": "true",
+        "house": "{\"id\":\"space-1\",\"founderId\":\"AC-ME\",\"members\":[{\"deviceId\":\"AC-ME\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-1\",\"role\":\"member\",\"roles\":[\"member\"]},{\"deviceId\":\"AC-G\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"AC-2\",\"role\":\"member\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-2b\"}]}}],\"channels\":[{\"id\":\"ch-all\",\"name\":\"Alle\",\"isGlobal\":true},{\"id\":\"ch-founders\",\"name\":\"Gründer\",\"readRoles\":[\"founder\"]},{\"id\":\"ch-ex\",\"name\":\"Ohne\",\"public\":true,\"excludedMemberIds\":[\"AC-1\"]},{\"id\":\"ch-members\",\"name\":\"Mitglieder\",\"readRoles\":[\"member\",\"founder\"]}],\"rooms\":[{\"id\":\"room-1\",\"name\":\"Raum\",\"channels\":[{\"id\":\"ch-room\",\"name\":\"Raum-Kanal\",\"public\":true}]}]}",
+        "me": "\"AC-ME\"",
+        "now": "1009000",
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-1\"}"
+      },
+      "distributed": "[]",
+      "fn": "answer",
+      "name": "answer: an unknown channel",
+      "ret": "\"no-channel\""
+    },
+    {
+      "args": {
+        "asker": "\"AC-1\"",
+        "envelope": "\"space-1\"",
+        "haveKey": "true",
+        "house": "{\"id\":\"space-1\",\"founderId\":\"AC-ME\",\"members\":[{\"deviceId\":\"AC-ME\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-1\",\"role\":\"member\",\"roles\":[\"member\"]},{\"deviceId\":\"AC-G\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"AC-2\",\"role\":\"member\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-2b\"}]}}],\"channels\":[{\"id\":\"ch-all\",\"name\":\"Alle\",\"isGlobal\":true},{\"id\":\"ch-founders\",\"name\":\"Gründer\",\"readRoles\":[\"founder\"]},{\"id\":\"ch-ex\",\"name\":\"Ohne\",\"public\":true,\"excludedMemberIds\":[\"AC-1\"]},{\"id\":\"ch-members\",\"name\":\"Mitglieder\",\"readRoles\":[\"member\",\"founder\"]}],\"rooms\":[{\"id\":\"room-1\",\"name\":\"Raum\",\"channels\":[{\"id\":\"ch-room\",\"name\":\"Raum-Kanal\",\"public\":true}]}]}",
+        "me": "\"AC-ME\"",
+        "now": "1010000",
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-founders\"}"
+      },
+      "distributed": "[]",
+      "fn": "answer",
+      "name": "answer: a channel for founders",
+      "ret": "\"not-reader\""
+    },
+    {
+      "args": {
+        "asker": "\"AC-1\"",
+        "envelope": "\"space-1\"",
+        "haveKey": "true",
+        "house": "{\"id\":\"space-1\",\"founderId\":\"AC-ME\",\"members\":[{\"deviceId\":\"AC-ME\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-1\",\"role\":\"member\",\"roles\":[\"member\"]},{\"deviceId\":\"AC-G\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"AC-2\",\"role\":\"member\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-2b\"}]}}],\"channels\":[{\"id\":\"ch-all\",\"name\":\"Alle\",\"isGlobal\":true},{\"id\":\"ch-founders\",\"name\":\"Gründer\",\"readRoles\":[\"founder\"]},{\"id\":\"ch-ex\",\"name\":\"Ohne\",\"public\":true,\"excludedMemberIds\":[\"AC-1\"]},{\"id\":\"ch-members\",\"name\":\"Mitglieder\",\"readRoles\":[\"member\",\"founder\"]}],\"rooms\":[{\"id\":\"room-1\",\"name\":\"Raum\",\"channels\":[{\"id\":\"ch-room\",\"name\":\"Raum-Kanal\",\"public\":true}]}]}",
+        "me": "\"AC-ME\"",
+        "now": "1011000",
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-ex\"}"
+      },
+      "distributed": "[]",
+      "fn": "answer",
+      "name": "answer: a channel the asker is kept out of",
+      "ret": "\"not-reader\""
+    },
+    {
+      "args": {
+        "asker": "\"AC-G\"",
+        "envelope": "\"space-1\"",
+        "haveKey": "false",
+        "house": "{\"id\":\"space-1\",\"founderId\":\"AC-ME\",\"members\":[{\"deviceId\":\"AC-ME\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-1\",\"role\":\"member\",\"roles\":[\"member\"]},{\"deviceId\":\"AC-G\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"AC-2\",\"role\":\"member\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-2b\"}]}}],\"channels\":[{\"id\":\"ch-all\",\"name\":\"Alle\",\"isGlobal\":true},{\"id\":\"ch-founders\",\"name\":\"Gründer\",\"readRoles\":[\"founder\"]},{\"id\":\"ch-ex\",\"name\":\"Ohne\",\"public\":true,\"excludedMemberIds\":[\"AC-1\"]},{\"id\":\"ch-members\",\"name\":\"Mitglieder\",\"readRoles\":[\"member\",\"founder\"]}],\"rooms\":[{\"id\":\"room-1\",\"name\":\"Raum\",\"channels\":[{\"id\":\"ch-room\",\"name\":\"Raum-Kanal\",\"public\":true}]}]}",
+        "me": "\"AC-ME\"",
+        "now": "1012000",
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-all\"}"
+      },
+      "distributed": "[]",
+      "fn": "answer",
+      "name": "answer: no own key",
+      "ret": "\"no-own-key\""
+    },
+    {
+      "args": {
+        "asker": "\"AC-2b\"",
+        "envelope": "\"space-1\"",
+        "haveKey": "true",
+        "house": "{\"id\":\"space-1\",\"founderId\":\"AC-ME\",\"members\":[{\"deviceId\":\"AC-ME\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-1\",\"role\":\"member\",\"roles\":[\"member\"]},{\"deviceId\":\"AC-G\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"AC-2\",\"role\":\"member\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-2b\"}]}}],\"channels\":[{\"id\":\"ch-all\",\"name\":\"Alle\",\"isGlobal\":true},{\"id\":\"ch-founders\",\"name\":\"Gründer\",\"readRoles\":[\"founder\"]},{\"id\":\"ch-ex\",\"name\":\"Ohne\",\"public\":true,\"excludedMemberIds\":[\"AC-1\"]},{\"id\":\"ch-members\",\"name\":\"Mitglieder\",\"readRoles\":[\"member\",\"founder\"]}],\"rooms\":[{\"id\":\"room-1\",\"name\":\"Raum\",\"channels\":[{\"id\":\"ch-room\",\"name\":\"Raum-Kanal\",\"public\":true}]}]}",
+        "me": "\"AC-ME\"",
+        "now": "1013000",
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-all\"}"
+      },
+      "distributed": "[\"ch-all>AC-2b\"]",
+      "fn": "answer",
+      "name": "answer: a member's second device",
+      "ret": "\"answered\""
+    },
+    {
+      "args": {
+        "asker": "\"AC-1\"",
+        "envelope": "\"space-9\"",
+        "haveKey": "true",
+        "house": "{\"id\":\"space-1\",\"founderId\":\"AC-ME\",\"members\":[{\"deviceId\":\"AC-ME\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-1\",\"role\":\"member\",\"roles\":[\"member\"]},{\"deviceId\":\"AC-G\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"AC-2\",\"role\":\"member\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-2b\"}]}}],\"channels\":[{\"id\":\"ch-all\",\"name\":\"Alle\",\"isGlobal\":true},{\"id\":\"ch-founders\",\"name\":\"Gründer\",\"readRoles\":[\"founder\"]},{\"id\":\"ch-ex\",\"name\":\"Ohne\",\"public\":true,\"excludedMemberIds\":[\"AC-1\"]},{\"id\":\"ch-members\",\"name\":\"Mitglieder\",\"readRoles\":[\"member\",\"founder\"]}],\"rooms\":[{\"id\":\"room-1\",\"name\":\"Raum\",\"channels\":[{\"id\":\"ch-room\",\"name\":\"Raum-Kanal\",\"public\":true}]}]}",
+        "me": "\"AC-ME\"",
+        "now": "1014000",
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-9\",\"channel_id\":\"ch-1\"}"
+      },
+      "distributed": "[]",
+      "fn": "answer",
+      "name": "answer: an unknown house",
+      "ret": "\"no-space\""
+    },
+    {
+      "args": {
+        "asker": "\"AC-G\"",
+        "envelope": "\"space-1\"",
+        "haveKey": "true",
+        "house": "{\"id\":\"space-1\",\"founderId\":\"AC-ME\",\"members\":[{\"deviceId\":\"AC-ME\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-1\",\"role\":\"member\",\"roles\":[\"member\"]},{\"deviceId\":\"AC-G\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"AC-2\",\"role\":\"member\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-2b\"}]}}],\"channels\":[{\"id\":\"ch-all\",\"name\":\"Alle\",\"isGlobal\":true},{\"id\":\"ch-founders\",\"name\":\"Gründer\",\"readRoles\":[\"founder\"]},{\"id\":\"ch-ex\",\"name\":\"Ohne\",\"public\":true,\"excludedMemberIds\":[\"AC-1\"]},{\"id\":\"ch-members\",\"name\":\"Mitglieder\",\"readRoles\":[\"member\",\"founder\"]}],\"rooms\":[{\"id\":\"room-1\",\"name\":\"Raum\",\"channels\":[{\"id\":\"ch-room\",\"name\":\"Raum-Kanal\",\"public\":true}]}]}",
+        "me": "\"AC-ME\"",
+        "now": "1015000",
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-all\"}"
+      },
+      "distributed": "[\"ch-all>AC-G\"]",
+      "fn": "answer",
+      "name": "answer: the guest",
+      "ret": "\"answered\""
+    },
+    {
+      "args": {
+        "asker": "\"AC-G\"",
+        "envelope": "\"space-1\"",
+        "haveKey": "true",
+        "house": "{\"id\":\"space-1\",\"founderId\":\"AC-ME\",\"members\":[{\"deviceId\":\"AC-ME\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-1\",\"role\":\"member\",\"roles\":[\"member\"]},{\"deviceId\":\"AC-G\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"AC-2\",\"role\":\"member\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-2b\"}]}}],\"channels\":[{\"id\":\"ch-all\",\"name\":\"Alle\",\"isGlobal\":true},{\"id\":\"ch-founders\",\"name\":\"Gründer\",\"readRoles\":[\"founder\"]},{\"id\":\"ch-ex\",\"name\":\"Ohne\",\"public\":true,\"excludedMemberIds\":[\"AC-1\"]},{\"id\":\"ch-members\",\"name\":\"Mitglieder\",\"readRoles\":[\"member\",\"founder\"]}],\"rooms\":[{\"id\":\"room-1\",\"name\":\"Raum\",\"channels\":[{\"id\":\"ch-room\",\"name\":\"Raum-Kanal\",\"public\":true}]}]}",
+        "me": "\"AC-ME\"",
+        "now": "1016000",
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-all\"}"
+      },
+      "distributed": "[]",
+      "fn": "answer",
+      "name": "answer: the guest again at once",
+      "ret": "\"throttled\""
+    },
+    {
+      "args": {
+        "asker": "\"AC-1\"",
+        "envelope": "\"space-1\"",
+        "haveKey": "true",
+        "house": "{\"id\":\"space-1\",\"founderId\":\"AC-ME\",\"members\":[{\"deviceId\":\"AC-ME\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-1\",\"role\":\"member\",\"roles\":[\"member\"]},{\"deviceId\":\"AC-G\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"AC-2\",\"role\":\"member\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-2b\"}]}}],\"channels\":[{\"id\":\"ch-all\",\"name\":\"Alle\",\"isGlobal\":true},{\"id\":\"ch-founders\",\"name\":\"Gründer\",\"readRoles\":[\"founder\"]},{\"id\":\"ch-ex\",\"name\":\"Ohne\",\"public\":true,\"excludedMemberIds\":[\"AC-1\"]},{\"id\":\"ch-members\",\"name\":\"Mitglieder\",\"readRoles\":[\"member\",\"founder\"]}],\"rooms\":[{\"id\":\"room-1\",\"name\":\"Raum\",\"channels\":[{\"id\":\"ch-room\",\"name\":\"Raum-Kanal\",\"public\":true}]}]}",
+        "me": "\"AC-ME\"",
+        "now": "1017000",
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-members\"}"
+      },
+      "distributed": "[\"ch-members>AC-1\"]",
+      "fn": "answer",
+      "name": "answer: a members' channel",
+      "ret": "\"answered\""
+    },
+    {
+      "args": {
+        "asker": "\"AC-G\"",
+        "envelope": "\"space-1\"",
+        "haveKey": "true",
+        "house": "{\"id\":\"space-1\",\"founderId\":\"AC-ME\",\"members\":[{\"deviceId\":\"AC-ME\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-1\",\"role\":\"member\",\"roles\":[\"member\"]},{\"deviceId\":\"AC-G\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"AC-2\",\"role\":\"member\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-2b\"}]}}],\"channels\":[{\"id\":\"ch-all\",\"name\":\"Alle\",\"isGlobal\":true},{\"id\":\"ch-founders\",\"name\":\"Gründer\",\"readRoles\":[\"founder\"]},{\"id\":\"ch-ex\",\"name\":\"Ohne\",\"public\":true,\"excludedMemberIds\":[\"AC-1\"]},{\"id\":\"ch-members\",\"name\":\"Mitglieder\",\"readRoles\":[\"member\",\"founder\"]}],\"rooms\":[{\"id\":\"room-1\",\"name\":\"Raum\",\"channels\":[{\"id\":\"ch-room\",\"name\":\"Raum-Kanal\",\"public\":true}]}]}",
+        "me": "\"AC-ME\"",
+        "now": "1018000",
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-members\"}"
+      },
+      "distributed": "[]",
+      "fn": "answer",
+      "name": "answer: the guest in the members' channel",
+      "ret": "\"not-reader\""
+    },
+    {
+      "args": {
+        "asker": "\"AC-1\"",
+        "envelope": "\"space-1\"",
+        "haveKey": "true",
+        "house": "{\"id\":\"space-1\",\"founderId\":\"AC-ME\",\"members\":[{\"deviceId\":\"AC-ME\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-1\",\"role\":\"member\",\"roles\":[\"member\"]},{\"deviceId\":\"AC-G\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"AC-2\",\"role\":\"member\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-2b\"}]}}],\"channels\":[{\"id\":\"ch-all\",\"name\":\"Alle\",\"isGlobal\":true},{\"id\":\"ch-founders\",\"name\":\"Gründer\",\"readRoles\":[\"founder\"]},{\"id\":\"ch-ex\",\"name\":\"Ohne\",\"public\":true,\"excludedMemberIds\":[\"AC-1\"]},{\"id\":\"ch-members\",\"name\":\"Mitglieder\",\"readRoles\":[\"member\",\"founder\"]}],\"rooms\":[{\"id\":\"room-1\",\"name\":\"Raum\",\"channels\":[{\"id\":\"ch-room\",\"name\":\"Raum-Kanal\",\"public\":true}]}]}",
+        "me": "\"AC-ME\"",
+        "now": "1019000",
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-room\"}"
+      },
+      "distributed": "[\"ch-room>AC-1\"]",
+      "fn": "answer",
+      "name": "answer: a room channel",
+      "ret": "\"answered\""
+    },
+    {
+      "args": {
+        "asker": "\"AC-2b\"",
+        "envelope": "\"space-1\"",
+        "haveKey": "true",
+        "house": "{\"id\":\"space-1\",\"founderId\":\"AC-ME\",\"members\":[{\"deviceId\":\"AC-ME\",\"role\":\"founder\",\"roles\":[\"founder\"]},{\"deviceId\":\"AC-1\",\"role\":\"member\",\"roles\":[\"member\"]},{\"deviceId\":\"AC-G\",\"role\":\"guest\",\"roles\":[\"guest\"]},{\"deviceId\":\"AC-2\",\"role\":\"member\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"AC-2b\"}]}}],\"channels\":[{\"id\":\"ch-all\",\"name\":\"Alle\",\"isGlobal\":true},{\"id\":\"ch-founders\",\"name\":\"Gründer\",\"readRoles\":[\"founder\"]},{\"id\":\"ch-ex\",\"name\":\"Ohne\",\"public\":true,\"excludedMemberIds\":[\"AC-1\"]},{\"id\":\"ch-members\",\"name\":\"Mitglieder\",\"readRoles\":[\"member\",\"founder\"]}],\"rooms\":[{\"id\":\"room-1\",\"name\":\"Raum\",\"channels\":[{\"id\":\"ch-room\",\"name\":\"Raum-Kanal\",\"public\":true}]}]}",
+        "me": "\"AC-ME\"",
+        "now": "1020000",
+        "payload": "{\"kind\":\"sender-key-ask\",\"v\":1,\"space_id\":\"space-1\",\"channel_id\":\"ch-ex\"}"
+      },
+      "distributed": "[\"ch-ex>AC-2b\"]",
+      "fn": "answer",
+      "name": "answer: a public channel",
+      "ret": "\"answered\""
+    },
+    {
+      "args": {
+        "n": "32"
+      },
+      "fn": "limiterRun",
+      "name": "limiter: 30 a minute, the window moving",
+      "ret": "[true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,false,false,true,true,true]"
+    },
+    {
+      "args": {},
+      "fn": "limiterPair",
+      "name": "limiter: one pair, 9.999 s and 10 s",
+      "ret": "[true,false,true,true]"
+    }
+  ]
+}

@@ -67,6 +67,8 @@ pub mod gossip_gates;
 pub mod olm_rules;
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
 pub mod key_packages;
+#[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
+pub mod sender_key_ask;
 pub mod diag;
 // The Nest send gate (3835m, CEO 3835g): a start-module part; card 10 (cards
 // module) reads a placement through its `placement_for`, so it is built in both.
@@ -106,6 +108,9 @@ pub struct App {
     /// 4930d: the device's MLS key packages (`key_packages.rs`), its learned-store parse kept by text.
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     pub kp: key_packages::KeyPackages,
+    /// 4930f: the sender-key ask's pacers and limiters (`sender_key_ask.rs`), by instance.
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
+    pub skask: sender_key_ask::AskGates,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -153,6 +158,9 @@ pub enum AppAction {
     /// 4930c: the rules around the 1:1 Olm sessions (`olm_rules.rs`).
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Olm(Value),
+    /// 4930f: the sender-key ask (`sender_key_ask.rs`).
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
+    Skask(Value),
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -189,6 +197,8 @@ pub enum AppQuery {
     /// 4930d: the device's MLS key packages (`key_packages.rs`), questions on the stored texts.
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Kp(Value),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
+    Skask(Value),
 }
 
 impl ViewModel for App {
@@ -243,6 +253,8 @@ impl ViewModel for App {
             AppQuery::Olm(q) => self.olm.query(&q),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppQuery::Kp(q) => self.kp.query(&q),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
+            AppQuery::Skask(q) => self.skask.query(&q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AppQuery::Reports(q) => self.reports.query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -271,6 +283,11 @@ impl ViewModel for App {
         if let AppAction::Olm(a) = &action {
             return self.olm.act(a);
         }
+        // 4930f: the sender-key ask's gates change no screen either.
+        #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
+        if let AppAction::Skask(a) = &action {
+            return self.skask.act(a);
+        }
         let done = match action {
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppAction::Fsk(a) => serde_json::to_value(self.fsk.act(cx, a)?).map_err(|e| CoreError::Format(e.to_string()))?,
@@ -288,6 +305,8 @@ impl ViewModel for App {
             AppAction::Gossip(_) => unreachable!("answered above"),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppAction::Olm(_) => unreachable!("answered above"),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
+            AppAction::Skask(_) => unreachable!("answered above"),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppAction::Diag(a) => self.diag.act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]

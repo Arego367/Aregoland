@@ -45,11 +45,36 @@
 //     arrives through the normal door, and not before.
 
 import { sendSpaceSync } from './spaces-api';
-import { loadSpaces, memberHasDevice, filterRoomsForRecipient, type Space } from './spaces-domain';
+import { loadSpaces, type Space } from './spaces-domain';
 import { loadOwnSenderKey } from './sender-keys';
-import { distributeOwnSenderKey, memberCanReadChannel, type SenderKeyChannel } from './sender-key-distribution';
+import { distributeOwnSenderKey } from './sender-key-distribution';
 import { isSpaceReportMessage } from './space-report-send';
 import { isSpaceLeaveMessage } from './space-leave-sync';
+import { CoreCard, actCard, queryCard } from './core/app-core';
+
+/*
+ * 4930f: the ask's shape, what a report mark carries, the pacer, whom a scan
+ * asks, the author's checks and its limiter are the core's (card App part
+ * `skask`, `core/src/cards/app/sender_key_ask.rs`, card 0 0.134.8; the pacer's
+ * and limiter's state per instance there). Here stay the sends, the key
+ * store, the house store and the key's distribution.
+ */
+function skAsk<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { skask: { q, a: JSON.stringify(a) } });
+}
+function skDo<T>(op: string, a: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.App, { skask: { op, a: JSON.stringify(a) } });
+}
+const gateDrop = typeof FinalizationRegistry === 'undefined'
+  ? null
+  : new FinalizationRegistry<number>((g) => {
+      try { skDo('gateDrop', { g }); } catch { /* the core is gone with the page */ }
+    });
+function newGate(kind: 'pacerNew' | 'limiterNew', owner: object): number {
+  const g = skDo<number>(kind, {});
+  gateDrop?.register(owner, g);
+  return g;
+}
 
 export const SENDER_KEY_ASK_KIND = 'sender-key-ask';
 
@@ -63,13 +88,9 @@ export interface SenderKeyAskMessage {
 
 /** Longest id this door reads. Real ids are far shorter (`ch-<32 hex>`,
  *  `ch-global-<space>`); anything longer is not ours. */
-const MAX_ID_CHARS = 200;
-const ASK_FIELDS = new Set(['kind', 'v', 'space_id', 'channel_id']);
-
 /** Discriminator only — the house-sync branch routes on it. */
 export function isSenderKeyAskMessage(payload: unknown): boolean {
-  return !!payload && typeof payload === 'object'
-    && (payload as { kind?: unknown }).kind === SENDER_KEY_ASK_KIND;
+  return skAsk<boolean>('isAsk', { payload: payload === undefined ? null : payload });
 }
 
 /**
@@ -87,19 +108,13 @@ export const SENDER_KEY_ASK_SYNC_OPTS = { noFanout: true, report: true } as cons
  */
 export function reportMarkCarries(payload: unknown): boolean {
   // 4015ah: a leave rides the mark too — a soft-blocked member may still leave.
-  return isSpaceReportMessage(payload) || isSenderKeyAskMessage(payload) || isSpaceLeaveMessage(payload);
+  return skAsk<boolean>('carries', { payload: payload === undefined ? null : payload, report: isSpaceReportMessage(payload), leave: isSpaceLeaveMessage(payload) });
 }
 
 /** The shape check at the entry (S13). `null` = not an ask we read. */
 export function parseSenderKeyAsk(payload: unknown): SenderKeyAskMessage | null {
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
-  const p = payload as Record<string, unknown>;
-  if (p.kind !== SENDER_KEY_ASK_KIND || p.v !== 1) return null;
-  for (const k of Object.keys(p)) if (!ASK_FIELDS.has(k)) return null;
-  const okId = (x: unknown): x is string =>
-    typeof x === 'string' && x.length > 0 && x.length <= MAX_ID_CHARS;
-  if (!okId(p.space_id) || !okId(p.channel_id)) return null;
-  return { kind: SENDER_KEY_ASK_KIND, v: 1, space_id: p.space_id, channel_id: p.channel_id };
+  const t = skAsk<string | null>('parse', { payload: payload === undefined ? null : payload });
+  return t === null ? null : JSON.parse(t) as SenderKeyAskMessage;
 }
 
 // ── Asker ──────────────────────────────────────────────────────────────────
@@ -109,8 +124,6 @@ export const ASK_FIRST_GAP_MS = 15_000;
 /** Longest a reader waits between two asks while the channel is open — and so
  *  the longest the key stays missing after the author came online. */
 export const ASK_MAX_GAP_MS = 120_000;
-/** Most pairs the pacer remembers; the oldest one gives way. */
-const PACER_MAX_ENTRIES = 256;
 
 /**
  * When to ask again. Keyed per channel and author device; the gap doubles from
@@ -119,47 +132,38 @@ const PACER_MAX_ENTRIES = 256;
  * rebuilt channel line must not start the doubling over.
  */
 export class SenderKeyAskPacer {
-  private readonly entries = new Map<string, { at: number; gap: number }>();
+  private gate = 0;
+  private g(): number {
+    if (!this.gate) this.gate = newGate('pacerNew', this);
+    return this.gate;
+  }
 
   /** True = ask now (and the next ask is booked). */
   due(key: string, now: number): boolean {
-    const e = this.entries.get(key);
-    if (e && now < e.at) return false;
-    const gap = e ? Math.min(e.gap * 2, ASK_MAX_GAP_MS) : ASK_FIRST_GAP_MS;
-    this.entries.delete(key);
-    this.entries.set(key, { at: now + gap, gap });
-    while (this.entries.size > PACER_MAX_ENTRIES) {
-      const oldest = this.entries.keys().next().value as string;
-      this.entries.delete(oldest);
-    }
-    return true;
+    return skDo<boolean>('pacerDue', { g: this.g(), key, now });
   }
 
   /** Earliest moment one of `keys` is due again; `null` if none is booked. */
   nextDue(keys: readonly string[]): number | null {
-    let min: number | null = null;
-    for (const k of keys) {
-      const e = this.entries.get(k);
-      if (e && (min === null || e.at < min)) min = e.at;
-    }
-    return min;
+    return skAsk<number | null>('pacerNext', { g: this.g(), keys });
   }
 
   /** The key arrived (or the author is gone): start over next time. */
   forget(key: string): void {
-    this.entries.delete(key);
+    skDo('pacerForget', { g: this.g(), key });
+  }
+
+  /** 4930f: the instance's number in the core (the scan runs on it). */
+  gateNumber(): number {
+    return this.g();
   }
 }
 
-const askPacer = new SenderKeyAskPacer();
+const askPacer = new SenderKeyAskPacer(); // its core instance is made on first use (no core call at load)
 
 export function askPacerKey(channelId: string, authorDeviceId: string): string {
-  return `${channelId}\n${authorDeviceId}`;
+  return skAsk<string>('pacerKey', { channel: channelId, author: authorDeviceId });
 }
-
-/** Most authors one scan asks — a channel with more missing keys than this
- *  asks the rest on the next round. */
-const MAX_ASKS_PER_SCAN = 16;
 
 /**
  * Asks each listed author device for its sender key of `channelId`, as far as
@@ -185,31 +189,21 @@ export async function askForMissingSenderKeys(args: {
   const now = args.now ?? Date.now();
   const send = args.send
     ?? ((target: string, msg: SenderKeyAskMessage) => sendSpaceSync(target, msg, SENDER_KEY_ASK_SYNC_OPTS));
-  const targets = Array.from(new Set(args.authorDeviceIds)).filter(id =>
-    !!id && id !== args.myDeviceId && id !== 'aregoland'
-    && (args.space.members ?? []).some(m => memberHasDevice(m, id)));
-  const keys: string[] = [];
-  let asked = 0;
-  for (const target of targets) {
-    const key = askPacerKey(args.channelId, target);
-    keys.push(key);
-    if (asked >= MAX_ASKS_PER_SCAN) continue;
-    if (!askPacer.due(key, now)) continue;
-    asked++;
+  const plan = skDo<{ send: string[]; nodes: string[] | null; next: number | null }>('scan', {
+    g: askPacer.gateNumber(), members: (args.space.members ?? []).map((m) => ({ deviceId: m.deviceId, memberDevices: m.memberDevices })),
+    authors: args.authorDeviceIds, me: args.myDeviceId, channel: args.channelId, spaceId: args.space.id, now,
+  });
+  for (const target of plan.send) {
     const msg: SenderKeyAskMessage = {
       kind: SENDER_KEY_ASK_KIND, v: 1, space_id: args.space.id, channel_id: args.channelId,
     };
     try { await send(target, msg); } catch { /* offline — the pacer asks again */ }
   }
   // 3510ee: the house's node, on the same pacer (one ask per node and channel).
-  if (targets.length) {
-    const nodeKey = askPacerKey(args.channelId, `node:${args.space.id}`);
-    keys.push(nodeKey);
-    if (askPacer.due(nodeKey, now)) {
-      try { await (args.askNodes ?? askHouseNodesForSenderKeys)(args.space.id, args.channelId, targets.slice(0, MAX_ASKS_PER_SCAN), args.myDeviceId); } catch { /* the pacer asks again */ }
-    }
+  if (plan.nodes) {
+    try { await (args.askNodes ?? askHouseNodesForSenderKeys)(args.space.id, args.channelId, plan.nodes, args.myDeviceId); } catch { /* the pacer asks again */ }
   }
-  return askPacer.nextDue(keys);
+  return plan.next;
 }
 
 /**
@@ -243,31 +237,19 @@ export function forgetSenderKeyAsk(channelId: string, authorDeviceId: string): v
 export const ANSWER_MIN_GAP_MS = 10_000;
 /** Answers per minute over all askers together. */
 export const ANSWER_MAX_PER_MINUTE = 30;
-const ANSWER_MEMORY_MAX = 512;
 
 /** RAM-only bounds of the answer side. Exported for the check run. */
 export class SenderKeyAnswerLimiter {
-  private readonly last = new Map<string, number>();
-  private window: number[] = [];
+  private gate = 0;
 
   allow(askerDeviceId: string, channelId: string, now: number): boolean {
-    this.window = this.window.filter(t => now - t < 60_000);
-    if (this.window.length >= ANSWER_MAX_PER_MINUTE) return false;
-    const key = `${askerDeviceId}\n${channelId}`;
-    const prev = this.last.get(key);
-    if (prev !== undefined && now - prev < ANSWER_MIN_GAP_MS) return false;
-    this.last.delete(key);
-    this.last.set(key, now);
-    while (this.last.size > ANSWER_MEMORY_MAX) {
-      const oldest = this.last.keys().next().value as string;
-      this.last.delete(oldest);
-    }
-    this.window.push(now);
-    return true;
+    if (!this.gate) this.gate = newGate('limiterNew', this);
+    return skDo<boolean>('limiterAllow', { g: this.gate, asker: askerDeviceId, channel: channelId, now });
   }
 }
 
-const answerLimiter = new SenderKeyAnswerLimiter();
+let theLimiter: SenderKeyAnswerLimiter | null = null;
+const answerLimiter = (): SenderKeyAnswerLimiter => (theLimiter ??= new SenderKeyAnswerLimiter());
 
 export type SenderKeyAskVerdict =
   | 'answered'
@@ -280,20 +262,6 @@ export type SenderKeyAskVerdict =
   | 'not-mine'
   | 'no-own-key'
   | 'throttled';
-
-/** Every channel of the house as the asking device may see it: the house's
- *  own channels, and the channels of the rooms that device may see. */
-function channelVisibleTo(space: Space, askerDeviceId: string, channelId: string): SenderKeyChannel | null {
-  const house = (space.channels ?? []).find(ch => ch.id === channelId);
-  if (house) return house;
-  // A room channel additionally needs the room: the org tree's visibility, the
-  // same filter the house sync applies before a room reaches that device.
-  for (const room of filterRoomsForRecipient(space.rooms, askerDeviceId, space.members, space.founderId)) {
-    const ch = (room.channels ?? []).find(c => c.id === channelId);
-    if (ch) return ch;
-  }
-  return null;
-}
 
 /**
  * The author side. `askerDeviceId` MUST be the envelope's authenticated sender
@@ -311,31 +279,31 @@ export async function answerSenderKeyAsk(
     limiter?: SenderKeyAnswerLimiter;
   } = {},
 ): Promise<SenderKeyAskVerdict> {
-  const ask = parseSenderKeyAsk(payload);
-  if (!ask) return 'malformed';
-  if (ask.space_id !== ctx.envelopeSpaceId) return 'wrong-space';
+  // The house only when the ask has the form, names the envelope's house and a
+  // real asker — the order of the web's checks, so a malformed ask reads no store.
+  const pre = skAsk<{ verdict?: SenderKeyAskVerdict }>('answer', {
+    payload: payload === undefined ? null : payload, envelope: ctx.envelopeSpaceId, asker: ctx.askerDeviceId, me: ctx.myDeviceId, space: null,
+  });
+  if (pre.verdict && pre.verdict !== 'no-space') return pre.verdict;
   const asker = ctx.askerDeviceId;
-  if (!asker || asker === ctx.myDeviceId || asker === 'aregoland') return 'not-member';
   const findSpace = deps.findSpace ?? ((id: string) => loadSpaces().find(s => s.id === id));
   const space = findSpace(ctx.envelopeSpaceId);
-  if (!space) return 'no-space';
-  const askerMember = (space.members ?? []).find(m => memberHasDevice(m, asker));
-  if (!askerMember) return 'not-member';
-  const me = (space.members ?? []).find(m => memberHasDevice(m, ctx.myDeviceId));
-  const channel = channelVisibleTo(space, asker, ask.channel_id);
-  if (!channel) return 'no-channel';
-  if (!memberCanReadChannel(askerMember, channel)) return 'not-reader';
+  const got = skAsk<{ verdict?: SenderKeyAskVerdict; key?: string }>('answer', {
+    payload: payload === undefined ? null : payload, envelope: ctx.envelopeSpaceId, asker, me: ctx.myDeviceId,
+    space: space ? { id: space.id, founderId: space.founderId, members: space.members, channels: space.channels, rooms: space.rooms } : null,
+  });
+  if (got.verdict) return got.verdict;
+  const channelId = got.key!;
   // Whoever may not read a channel holds no key for it (the reconcile skips it).
-  if (!me || !memberCanReadChannel(me, channel)) return 'not-mine';
   const hasOwnKey = deps.hasOwnKey ?? ((id: string) => !!loadOwnSenderKey(id));
-  if (!hasOwnKey(channel.id)) return 'no-own-key';
-  const limiter = deps.limiter ?? answerLimiter;
-  if (!limiter.allow(asker, channel.id, ctx.now ?? Date.now())) return 'throttled';
+  if (!hasOwnKey(channelId)) return 'no-own-key';
+  const limiter = deps.limiter ?? answerLimiter();
+  if (!limiter.allow(asker, channelId, ctx.now ?? Date.now())) return 'throttled';
   const distribute = deps.distribute ?? distributeOwnSenderKey;
   await distribute({
     myDeviceId: ctx.myDeviceId,
-    spaceId: space.id,
-    channelId: channel.id,
+    spaceId: space!.id,
+    channelId,
     memberIds: [asker],
   });
   return 'answered';
