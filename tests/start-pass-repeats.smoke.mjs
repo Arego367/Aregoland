@@ -3,7 +3,8 @@
 //   1. the device list asked from several places at the same moment goes out
 //      ONCE; every caller gets its own copy; a later ask goes out again;
 //   2. the own device entry is announced once per run while it stays the same,
-//      and again as soon as it changes;
+//      and again as soon as it changes; 5289e: a next start (a fresh run of
+//      the module) does not announce the unchanged entry again either;
 //   3. the recording's lines carry whole milliseconds even when the clock
 //      hands out fractions (#42 „+10767.02587890625ms").
 //
@@ -84,6 +85,12 @@ announceSelfDevice();
 const after = sent.length;
 announceSelfDevice();
 ok(sent.length === after, "2 … and is not announced again while it stays so");
+// 5289e: the next start — a fresh run of the module, its in-run mark empty.
+const nextStart = await import("../src/app/lib/account-devices.ts?start=2");
+nextStart.announceSelfDevice();
+ok(sent.length === after, `2 the next start does not announce the unchanged entry again (5289e, was ${sent.length - after} more)`);
+renameAccountDevice(loadIdentity().deviceId, "Noch ein Name");
+ok(sent.at(-1)?.item?.name === "Noch ein Name", "2 … a change after it still travels");
 
 // 3. Whole milliseconds in the lines.
 const { entryLines } = await import("../src/app/lib/diag-time.ts");

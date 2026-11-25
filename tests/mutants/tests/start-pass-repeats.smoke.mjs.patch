@@ -1,11 +1,11 @@
---- a/src/app/lib/account-devices.ts
-+++ b/src/app/lib/account-devices.ts
-@@ -687,7 +687,7 @@
-   const self = ensureSelf();
-   if (!self) return;
-   const ser = JSON.stringify(self);
--  if (ser === lastAnnouncedSelf) return;
-+  // mutant 3390b: the repeat guard is gone
-   lastAnnouncedSelf = ser;
-   syncUpsert(POT_ACCOUNT_DEVICE, self);
+--- a/src/app/lib/announce-once.ts
++++ b/src/app/lib/announce-once.ts
+@@ -47,7 +47,7 @@
+ export function shouldAnnounceOwn(pot: string, entry: string): boolean {
+   const key = announcedKey(pot);
+   const mark = changeMark(entry);
+-  if (readLocal(key) === mark) return false;
++  // mutant 3390b/5289e: the repeat guard is gone
+   writeLocal(key, mark);
+   return true;
  }
