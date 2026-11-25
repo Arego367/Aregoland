@@ -17,6 +17,11 @@
 //   7. Nachweisfoto einer Raum-Aufgabe: ein JPEG mit GPS geht ohne in
 //      `encryptBlob` (Quelltext-Probe: `uploadRoomTaskAttachment` ruft
 //      `stripMediaMetadata` vor `encryptBlob`).
+//   8. Audio (5228): MP3/AAC ohne ID3v2, ID3v1, APEv2; WAV ohne LIST/id3/
+//      bext/iXML/_PMX (RIFF-Größe stimmt); FLAC ohne Kommentar, Bild und
+//      Füllblock (STREAMINFO bleibt, letzter Block markiert); Ogg Opus und Vorbis mit
+//      leerem Kommentar, neu nummerierten Seiten und gültiger CRC; M4A geht
+//      den MP4-Weg; ein MP3 ohne Tags kommt als dasselbe Objekt zurück.
 //
 // Lauf:  npx tsx tests/media-metadata.smoke.mjs
 
@@ -25,6 +30,7 @@ import {
   stripImageMetadata,
   stripVideoMetadata,
   MediaMetadataError,
+  oggCrc,
 } from "../src/app/lib/media-metadata.ts";
 
 let failed = 0;
@@ -189,6 +195,104 @@ function sampleHeic() {
   const encrypt = fn.indexOf("encryptBlob(file");
   ok("proof: uploadRoomTaskAttachment strips before encryptBlob", strip > 0 && encrypt > strip);
   ok("proof: nothing reads the raw file after the strip", !/opts\.file(?!\.type)/.test(fn.slice(strip + 30)));
+}
+
+// ── 8 Audio ─────────────────────────────────────────────────────────────────
+{
+  const le = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
+  const syncsafe = (n) => new Uint8Array([(n >> 21) & 0x7f, (n >> 14) & 0x7f, (n >> 7) & 0x7f, n & 0x7f]);
+  const id3v2 = (text) => cat(enc("ID3\x04\0\0"), syncsafe(text.length), enc(text));
+  const id3v1 = cat(enc("TAG"), enc("Song at Alexanderplatz".padEnd(125, "\0")));
+  const apeBody = enc("\x0b\0\0\0\0\0\0\0Location\0Berlin-Mitte");
+  const apeFooter = cat(enc("APETAGEX"), le(2000), le(apeBody.length + 32), le(1), le(0), new Uint8Array(8));
+  const frames = cat(new Uint8Array([0xff, 0xfb, 0x90, 0x64]), enc("MPEG-AUDIO-".repeat(30)));
+  const run = async (bytes, name, type) => bytesOf(await stripMediaMetadata(new File([bytes], name, { type })));
+
+  const mp3 = cat(id3v2("TIT2 Phone recorder GPS 52.52"), id3v2("TXXX second tag"), frames, apeBody, apeFooter, id3v1);
+  const mOut = await run(mp3, "a.mp3", "audio/mpeg");
+  ok("mp3: ID3v2 tags gone", !has(mOut, "ID3") && !has(mOut, "GPS 52.52") && !has(mOut, "second tag"));
+  ok("mp3: APEv2 and ID3v1 gone", !has(mOut, "APETAGEX") && !has(mOut, "Berlin-Mitte") && !has(mOut, "Alexanderplatz"));
+  ok("mp3: frames byte for byte", Buffer.from(mOut).equals(Buffer.from(frames)));
+  const adts = cat(id3v2("PRIV com.apple.streaming"), new Uint8Array([0xff, 0xf1, 0x50, 0x80]), enc("AAC-FRAMES"));
+  const aOut = await run(adts, "a.aac", "audio/aac");
+  ok("aac: ID3 gone, frames kept", !has(aOut, "com.apple") && aOut[0] === 0xff && has(aOut, "AAC-FRAMES"));
+  const plain = new File([frames], "plain.mp3", { type: "audio/mpeg" });
+  ok("mp3 without tags: same object back", (await stripMediaMetadata(plain)) === plain);
+
+  const ck = (type, data) => { const h = Buffer.alloc(8); h.write(type, 0, "latin1"); h.writeUInt32LE(data.length, 4); return cat(h, data, data.length % 2 ? new Uint8Array(1) : new Uint8Array(0)); };
+  const pcm = enc("PCM-SAMPLES-".repeat(20) + "x");
+  const wavBody = cat(enc("WAVE"), ck("fmt ", new Uint8Array(16)), ck("LIST", enc("INFOIART\x06\0\0\0Mama\0\0")), ck("bext", enc("Zoom H1 2026-11-20")),
+    ck("iXML", enc("<BWFXML>Studio</BWFXML>")), ck("_PMX", enc("<xmp>Hamburg</xmp>")), ck("data", pcm), ck("id3 ", id3v2("TIT2 Diary")));
+  const wav = cat(enc("RIFF"), le(wavBody.length), wavBody);
+  const wOut = Buffer.from(await run(wav, "a.wav", "audio/wav"));
+  ok("wav: LIST/bext/iXML/_PMX/id3 gone", !["Mama", "Zoom H1", "Studio", "Hamburg", "Diary", "LIST", "bext"].some((t) => has(wOut, t)));
+  ok("wav: fmt and data kept", has(wOut, "fmt ") && wOut.includes(Buffer.from(ck("data", pcm))));
+  ok("wav: RIFF size follows", wOut.readUInt32LE(4) === wOut.length - 8);
+
+  const block = (type, last, data) => cat(new Uint8Array([(last ? 0x80 : 0) | type, data.length >> 16, (data.length >> 8) & 0xff, data.length & 0xff]), data);
+  const flac = cat(enc("fLaC"), block(0, false, new Uint8Array(34)), block(4, false, enc("\x05\0\0\0vendrARTIST=Oma")), block(1, false, new Uint8Array(10)),
+    block(6, true, enc("image/jpeg cover with face")), enc("FLAC-FRAMES"), id3v1);
+  const fOut = Buffer.from(await run(flac, "a.flac", "audio/flac"));
+  ok("flac: comment and picture gone", !has(fOut, "ARTIST=Oma") && !has(fOut, "face") && !has(fOut, "Alexanderplatz"));
+  ok("flac: STREAMINFO alone and marked last, padding gone", fOut[4] === 0x80 && fOut.subarray(42, 53).toString("latin1") === "FLAC-FRAMES");
+
+  // Ogg: an encoder writes the comment header big (a cover picture) over several pages.
+  const lace = (len) => [...Array(Math.floor(len / 255)).fill(255), len % 255];
+  const page = (flags, serial, seq, granule, segs, body) => {
+    const p = Buffer.alloc(27 + segs.length + body.length);
+    p.write("OggS", 0, "latin1"); p[5] = flags; p.writeBigUInt64LE(granule, 6); p.writeUInt32LE(serial, 14); p.writeUInt32LE(seq, 18);
+    p[26] = segs.length; Buffer.from(segs).copy(p, 27); Buffer.from(body).copy(p, 27 + segs.length);
+    p.writeUInt32LE(oggCrc(p), 22);
+    return p;
+  };
+  const pagesOf = (bytes) => {
+    const b = Buffer.from(bytes); const out = []; let i = 0;
+    while (i < b.length) { const n = b[i + 26]; const len = [...b.subarray(i + 27, i + 27 + n)].reduce((x, y) => x + y, 0); out.push(b.subarray(i, i + 27 + n + len)); i += 27 + n + len; }
+    return out;
+  };
+  const makeOgg = (packets, firstPerPage) => {
+    // first packet alone, then the remaining headers spread `firstPerPage` segments a page, then two sound pages
+    const serial = 0x1234;
+    const out = [page(2, serial, 0, 0n, lace(packets[0].length), packets[0])];
+    const rest = packets.slice(1);
+    const segs = rest.flatMap((p) => lace(p.length)); const body = cat(...rest);
+    let s = 0, at = 0;
+    while (s < segs.length) {
+      const chunk = segs.slice(s, s + firstPerPage); const len = chunk.reduce((x, y) => x + y, 0);
+      out.push(page(s ? 1 : 0, serial, out.length, 0n, chunk, body.subarray(at, at + len))); s += chunk.length; at += len;
+    }
+    const n = out.length;
+    out.push(page(0, serial, n, 960n, [10], enc("SOUND-ONE!")), page(4, serial, n + 1, 1920n, [10], enc("SOUND-TWO!")));
+    return cat(...out);
+  };
+  const checkOgg = async (label, bytes, commentHead, empty) => {
+    ok(`${label}: sample has several header pages and the words`, pagesOf(bytes).length > 4 && has(bytes, "GPS=52.52"));
+    const out = await run(bytes, "a.ogg", "audio/ogg");
+    const pages = pagesOf(out);
+    ok(`${label}: comment words gone`, !has(out, "GPS=52.52") && !has(out, "Handy Pixel"));
+    ok(`${label}: empty comment header in place`, Buffer.from(out).includes(Buffer.from(cat(enc(commentHead), empty))));
+    ok(`${label}: pages numbered 0,1,2…`, pages.every((p, k) => p.readUInt32LE(18) === k));
+    ok(`${label}: every CRC right`, pages.every((p) => p.readUInt32LE(22) === oggCrc(p)));
+    ok(`${label}: sound kept, granules kept, EOS kept`, has(out, "SOUND-ONE!") && pages.at(-1).readBigUInt64LE(6) === 1920n && (pages.at(-1)[5] & 4) === 4);
+    ok(`${label}: BOS only on page 0`, pages.every((p, k) => ((p[5] & 2) === 2) === (k === 0)));
+  };
+  const big = "GPS=52.52 Handy Pixel ".repeat(60);
+  const opusTags = cat(enc("OpusTags"), le(7), enc("libopus"), le(1), le(big.length), enc(big));
+  await checkOgg("opus", makeOgg([cat(enc("OpusHead"), new Uint8Array(11)), opusTags], 2), "OpusTags", cat(le(0), le(0)));
+  const vComment = cat(enc("\x03vorbis"), le(4), enc("Xiph"), le(1), le(big.length), enc(big), new Uint8Array([1]));
+  const vSetup = cat(enc("\x05vorbis"), enc("SETUP-".repeat(80)));
+  await checkOgg("vorbis", makeOgg([cat(enc("\x01vorbis"), new Uint8Array(23)), vComment, vSetup], 3), "\x03vorbis", cat(le(0), le(0), new Uint8Array([1])));
+  {
+    const vOut = await run(makeOgg([cat(enc("\x01vorbis"), new Uint8Array(23)), vComment, vSetup], 3), "a.ogg", "audio/ogg");
+    ok("vorbis: setup header kept whole", Buffer.from(vOut).includes(Buffer.from(vSetup.subarray(0, 200))) && has(vOut, "SETUP-SETUP-"));
+  }
+  let oggThrew = null;
+  try { await stripMediaMetadata(new File([cat(enc("OggS\0\x02"), new Uint8Array(10))], "x.ogg")); } catch (e) { oggThrew = e; }
+  ok("ogg: broken file is refused", oggThrew instanceof MediaMetadataError);
+
+  const m4a = cat(box("ftyp", enc("M4A "), u32(0), enc("M4A isom")), box("moov", fullTimes("mvhd", 88), box("udta", box("meta", enc("\0\0\0\0"), box("\xa9nam", enc("Voice memo Kitchen"))))), box("mdat", enc("AAC-IN-MP4")));
+  const m4Out = await run(m4a, "a.m4a", "audio/mp4");
+  ok("m4a: goes the MP4 way", !has(m4Out, "Kitchen") && has(m4Out, "AAC-IN-MP4") && m4Out.length === m4a.length);
 }
 
 // ── 5 Unknown stays ─────────────────────────────────────────────────────────

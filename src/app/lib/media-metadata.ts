@@ -27,7 +27,15 @@
 // (`signaling-server/support-attachment.js`) — by the format's own structure,
 // no image library.
 //
-// Anything else (PDF, WebM, audio, documents) is returned as it is. A file that
+//   • Audio (5228): MP3 and AAC (ADTS) lose ID3v2 tags at the start and
+//     ID3v1, APEv2, Lyrics3 and appended ID3v2 tags at the end. WAV loses its
+//     LIST, id3, bext, iXML and _PMX chunks (the RIFF size follows). FLAC
+//     loses its Vorbis comment, picture, application and padding blocks. Ogg Opus and Ogg Vorbis get
+//     an empty comment header: the header pages are laid anew, every later
+//     page of that stream is renumbered and gets a fresh CRC. M4A goes the
+//     MP4 way above.
+//
+// Anything else (PDF, WebM, RF64, documents) is returned as it is. A file that
 // claims to be one of the formats above but is broken throws
 // `MediaMetadataError` — it is not sent with its metadata instead.
 //
@@ -423,6 +431,272 @@ export async function stripHeifMetadata(blob: Blob): Promise<Blob | null> {
   return new Blob(parts, { type: blob.type });
 }
 
+// ── Audio (5228): MP3, AAC, WAV, FLAC, Ogg Opus, Ogg Vorbis ────────────────
+
+const u24be = (b: Uint8Array, i: number) => (b[i] << 16) | (b[i + 1] << 8) | b[i + 2];
+const le32 = (n: number) => new Uint8Array([n & 0xff, (n >> 8) & 0xff, (n >> 16) & 0xff, (n >>> 24) & 0xff]);
+
+/** Length of the ID3v2 tag starting at `b[0]` (header, body, footer), or 0 when there is none. */
+function id3v2Length(b: Uint8Array): number {
+  if (b.length < 10 || latin1(b, 0, 3) !== "ID3") return 0;
+  if (b[3] < 2 || b[3] > 4 || (b[6] | b[7] | b[8] | b[9]) & 0x80) throw new MediaMetadataError("audio_broken");
+  const size = (b[6] << 21) | (b[7] << 14) | (b[8] << 7) | b[9];
+  return 10 + size + (b[5] & 0x10 ? 10 : 0);
+}
+
+/**
+ * Where the audio ends once the tags at the end of the file are cut off:
+ * ID3v1 (with an enhanced „TAG+“ block), APEv2, Lyrics3v2 and an ID3v2 tag
+ * written behind the audio (its footer „3DI“). They may stand in any order.
+ */
+async function audioTailEnd(blob: Blob, from: number): Promise<number> {
+  let end = blob.size;
+  for (;;) {
+    const tail = await readBytes(blob, Math.max(from, end - 256), end);
+    const at = (n: number) => tail.length - n;
+    if (tail.length >= 128 && latin1(tail, at(128), at(125)) === "TAG") {
+      end -= 128;
+      if (end - 227 >= from && latin1(await readBytes(blob, end - 227, end - 223), 0, 4) === "TAG+") end -= 227;
+      continue;
+    }
+    if (tail.length >= 32 && latin1(tail, at(32), at(24)) === "APETAGEX") {
+      const size = u32le(tail, at(32) + 12);
+      const flags = u32le(tail, at(32) + 20);
+      const len = size + (flags & 0x80000000 ? 32 : 0);
+      if (size < 32 || end - len < from) throw new MediaMetadataError("audio_broken");
+      end -= len;
+      continue;
+    }
+    if (tail.length >= 15 && latin1(tail, at(9), tail.length) === "LYRICS200") {
+      const size = Number(latin1(tail, at(15), at(9)));
+      if (!Number.isInteger(size) || end - 15 - size < from) throw new MediaMetadataError("audio_broken");
+      end -= 15 + size;
+      continue;
+    }
+    if (tail.length >= 10 && latin1(tail, at(10), at(7)) === "3DI") {
+      const f = tail.subarray(at(10));
+      if ((f[6] | f[7] | f[8] | f[9]) & 0x80) throw new MediaMetadataError("audio_broken");
+      const len = 20 + ((f[6] << 21) | (f[7] << 14) | (f[8] << 7) | f[9]);
+      if (end - len < from) throw new MediaMetadataError("audio_broken");
+      end -= len;
+      continue;
+    }
+    return end;
+  }
+}
+
+/** WAV chunks that carry words, not sound. */
+const WAV_META_CHUNKS = new Set(["LIST", "id3 ", "ID3 ", "bext", "iXML", "_PMX"]);
+
+async function wavWithoutMeta(blob: Blob, from: number): Promise<Blob> {
+  const parts: BlobPart[] = [];
+  let i = from + 12;
+  while (i + 8 <= blob.size) {
+    const h = await readBytes(blob, i, i + 8);
+    const type = latin1(h, 0, 4);
+    const len = u32le(h, 4);
+    // A recorder that never finished writing leaves a too long last chunk — it runs to the end.
+    const end = Math.min(blob.size, i + 8 + len + (len % 2));
+    if (!WAV_META_CHUNKS.has(type)) parts.push(blob.slice(i, end));
+    i = end;
+  }
+  const size = parts.reduce((n, p) => n + (p as Blob).size, 4);
+  return new Blob([new Uint8Array([0x52, 0x49, 0x46, 0x46]), le32(size), new Uint8Array([0x57, 0x41, 0x56, 0x45]), ...parts], { type: blob.type });
+}
+
+/**
+ * FLAC metadata blocks that go: PADDING (1), APPLICATION (2, any program's
+ * own data), VORBIS_COMMENT (4) and PICTURE (6). STREAMINFO, SEEKTABLE and
+ * CUESHEET stay.
+ */
+const FLAC_META_BLOCKS = new Set([1, 2, 4, 6]);
+
+async function flacWithoutMeta(blob: Blob, from: number): Promise<Blob> {
+  const kept: Array<[number, Blob]> = [];
+  let i = from + 4;
+  for (let last = false; !last;) {
+    if (i + 4 > blob.size) throw new MediaMetadataError("audio_broken");
+    const h = await readBytes(blob, i, i + 4);
+    last = (h[0] & 0x80) !== 0;
+    const type = h[0] & 0x7f;
+    const len = u24be(h, 1);
+    if (type === 127 || i + 4 + len > blob.size) throw new MediaMetadataError("audio_broken");
+    if (kept.length === 0 && type !== 0) throw new MediaMetadataError("audio_broken");
+    if (!FLAC_META_BLOCKS.has(type)) kept.push([type, blob.slice(i + 4, i + 4 + len)]);
+    i += 4 + len;
+  }
+  const end = await audioTailEnd(blob, i);
+  const parts: BlobPart[] = [new Uint8Array([0x66, 0x4c, 0x61, 0x43])];
+  kept.forEach(([type, body], k) => {
+    const flag = k === kept.length - 1 ? 0x80 : 0;
+    parts.push(new Uint8Array([flag | type, (body.size >> 16) & 0xff, (body.size >> 8) & 0xff, body.size & 0xff]), body);
+  });
+  parts.push(blob.slice(i, end));
+  return new Blob(parts, { type: blob.type });
+}
+
+// Ogg: pages of up to 255 segments; a segment shorter than 255 ends a packet.
+
+const OGG_CRC = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n << 24;
+    for (let k = 0; k < 8; k++) c = c & 0x80000000 ? (c << 1) ^ 0x04c11db7 : c << 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+
+/** The Ogg page checksum (CRC-32, polynomial 0x04c11db7, no reflection), taken with the CRC field zeroed. */
+export function oggCrc(page: Uint8Array): number {
+  let c = 0;
+  for (let i = 0; i < page.length; i++) {
+    const x = i >= 22 && i < 26 ? 0 : page[i];
+    c = ((c << 8) ^ OGG_CRC[((c >>> 24) ^ x) & 0xff]) >>> 0;
+  }
+  return c;
+}
+
+function setOggCrc(page: Uint8Array) {
+  page.set(le32(oggCrc(page)), 22);
+}
+
+/** One fresh page carrying the given segments of packet data. */
+function oggPage(flags: number, granuleEnd: boolean, serial: number, seq: number, segs: number[], body: Uint8Array): Uint8Array {
+  const page = new Uint8Array(27 + segs.length + body.length);
+  page.set([0x4f, 0x67, 0x67, 0x53, 0, flags], 0);
+  if (!granuleEnd) page.fill(0xff, 6, 14); // no packet ends here: granule −1
+  page.set(le32(serial), 14);
+  page.set(le32(seq), 18);
+  page[26] = segs.length;
+  page.set(segs, 27);
+  page.set(body, 27 + segs.length);
+  setOggCrc(page);
+  return page;
+}
+
+/** The header packets laid on pages: the first alone on page 0, the rest together from page 1. */
+function oggHeaderPages(packets: Uint8Array[], serial: number, eos: boolean): Uint8Array[] {
+  const lace = (p: Uint8Array) => [...Array(Math.floor(p.length / 255)).fill(255), p.length % 255];
+  const pages: Uint8Array[] = [oggPage(0x02, true, serial, 0, lace(packets[0]), packets[0])];
+  const rest = packets.slice(1);
+  const segs: Array<[number, boolean]> = []; // [length, ends a packet]
+  for (const p of rest) { const l = lace(p); l.forEach((n, k) => segs.push([n, k === l.length - 1])); }
+  const body = concat(rest);
+  let s = 0, at = 0, continued = false;
+  while (s < segs.length) {
+    const chunk = segs.slice(s, s + 255);
+    const len = chunk.reduce((n, [x]) => n + x, 0);
+    const last = s + chunk.length >= segs.length;
+    pages.push(oggPage((continued ? 0x01 : 0) | (last && eos ? 0x04 : 0), chunk.some(([, e]) => e), serial, pages.length, chunk.map(([x]) => x), body.subarray(at, at + len)));
+    continued = !chunk[chunk.length - 1][1];
+    s += chunk.length;
+    at += len;
+  }
+  return pages;
+}
+
+type OggStream = {
+  need: number; // header packets still to come; 0 = done
+  packets: Uint8Array[];
+  partial: Uint8Array[];
+  oldPages: number;
+  eos: boolean;
+  delta: number; // how far the later pages' numbers move
+  comment: Uint8Array; // the empty comment header that replaces the old one
+  commentHead: string;
+};
+
+/** The empty comment headers: no vendor string, no entries. */
+const OPUS_TAGS = concat([new Uint8Array([0x4f, 0x70, 0x75, 0x73, 0x54, 0x61, 0x67, 0x73]), le32(0), le32(0)]);
+const VORBIS_COMMENT = concat([new Uint8Array([0x03, 0x76, 0x6f, 0x72, 0x62, 0x69, 0x73]), le32(0), le32(0), new Uint8Array([0x01])]);
+
+function oggWithoutMeta(b: Uint8Array): Uint8Array<ArrayBuffer> {
+  const streams = new Map<number, OggStream | null>(); // null = a stream we pass through (Skeleton, Theora…)
+  const out: Uint8Array[] = [];
+  let i = 0;
+  while (i < b.length) {
+    if (i + 27 > b.length || latin1(b, i, i + 4) !== "OggS" || b[i + 4] !== 0) throw new MediaMetadataError("audio_broken");
+    const flags = b[i + 5];
+    const serial = u32le(b, i + 14);
+    const n = b[i + 26];
+    if (i + 27 + n > b.length) throw new MediaMetadataError("audio_broken");
+    const segs = b.subarray(i + 27, i + 27 + n);
+    const bodyAt = i + 27 + n;
+    const end = bodyAt + segs.reduce((x, y) => x + y, 0);
+    if (end > b.length) throw new MediaMetadataError("audio_broken");
+    if (flags & 0x02) {
+      const head = b.subarray(bodyAt, Math.min(end, bodyAt + 8));
+      const kind = latin1(head, 0, 8) === "OpusHead" ? "opus" : latin1(head, 0, 7) === "\x01vorbis" ? "vorbis" : null;
+      streams.set(serial, kind === null ? null : {
+        need: kind === "opus" ? 2 : 3, packets: [], partial: [], oldPages: 0, eos: false, delta: 0,
+        comment: kind === "opus" ? OPUS_TAGS : VORBIS_COMMENT,
+        commentHead: kind === "opus" ? "OpusTags" : "\x03vorbis",
+      });
+    }
+    const st = streams.get(serial);
+    if (st === undefined) throw new MediaMetadataError("audio_broken");
+    if (st && st.need > 0) {
+      st.oldPages++;
+      if (flags & 0x04) st.eos = true;
+      let at = bodyAt;
+      for (const len of segs) {
+        if (st.need === 0) throw new MediaMetadataError("audio_broken"); // sound on a header page
+        st.partial.push(b.subarray(at, at + len));
+        at += len;
+        if (len < 255) { st.packets.push(concat(st.partial)); st.partial = []; st.need--; }
+      }
+      if (st.need === 0) {
+        if (latin1(st.packets[1], 0, st.commentHead.length) !== st.commentHead) throw new MediaMetadataError("audio_broken");
+        st.packets[1] = st.comment;
+        const pages = oggHeaderPages(st.packets, serial, st.eos);
+        st.delta = pages.length - st.oldPages;
+        out.push(...pages);
+      }
+    } else if (st && st.delta !== 0) {
+      const page = b.slice(i, end);
+      page.set(le32((u32le(page, 18) + st.delta) >>> 0), 18);
+      setOggCrc(page);
+      out.push(page);
+    } else {
+      out.push(b.subarray(i, end));
+    }
+    i = end;
+  }
+  for (const st of streams.values()) if (st && st.need > 0) throw new MediaMetadataError("audio_broken");
+  return concat(out);
+}
+
+/** True for an MPEG audio frame (MP3) or an ADTS frame (AAC) at `b[0]`. */
+const mpegFrame = (b: Uint8Array) => b.length >= 2 && b[0] === 0xff && (b[1] & 0xe0) === 0xe0;
+
+/**
+ * The audio without its tags, or null when it is no MP3, AAC, WAV, FLAC or
+ * Ogg Opus/Vorbis file. Only WAV chunk heads, FLAC metadata and the tails are
+ * read for the first four; an Ogg file is read whole (its header pages are
+ * laid anew and every later page is renumbered).
+ */
+export async function stripAudioMetadata(blob: Blob): Promise<Blob | null> {
+  let from = 0;
+  for (;;) {
+    const len = id3v2Length(await readBytes(blob, from, Math.min(blob.size, from + 10)));
+    if (!len) break;
+    if (from + len > blob.size) throw new MediaMetadataError("audio_broken");
+    from += len;
+  }
+  const head = await readBytes(blob, from, Math.min(blob.size, from + 12));
+  if (latin1(head, 0, 4) === "RIFF" && latin1(head, 8, 12) === "WAVE") return wavWithoutMeta(blob, from);
+  if (latin1(head, 0, 4) === "fLaC") return flacWithoutMeta(blob, from);
+  if (latin1(head, 0, 4) === "OggS") {
+    const clean = oggWithoutMeta(new Uint8Array(await blob.slice(from).arrayBuffer()));
+    return new Blob([clean], { type: blob.type });
+  }
+  if (!from && !mpegFrame(head)) return null;
+  const end = await audioTailEnd(blob, from);
+  if (!from && end === blob.size) return null;
+  return new Blob([blob.slice(from, end)], { type: blob.type });
+}
+
 // ── One door for a picked file ─────────────────────────────────────────────
 
 /**
@@ -439,6 +713,8 @@ export async function stripMediaMetadata(file: File): Promise<File> {
   const heif = await stripHeifMetadata(file);
   if (heif) return new File([heif], file.name, { type: file.type });
   const video = await stripVideoMetadata(file);
-  if (!video) return file;
-  return new File([video], file.name, { type: file.type });
+  if (video) return new File([video], file.name, { type: file.type });
+  const audio = await stripAudioMetadata(file);
+  if (!audio) return file;
+  return new File([audio], file.name, { type: file.type });
 }
