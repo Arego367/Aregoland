@@ -35,9 +35,6 @@ import {
   isDirectTransferSupported,
   isClientSideProvider,
   StorageAdapterError,
-  DESKTOP_SLOT_DEVICE_FIELD,
-  desktopSlotDeviceId,
-  resolveDesktopSlotBinding,
   type StorageAdapter,
 } from '@/app/lib/cloud-storage-adapter';
 import { uploadFile, downloadFile } from '@/app/lib/cloud-transfer-engine';
@@ -71,7 +68,6 @@ import {
   type SpaceIndexFolderRecord,
   type SpaceIndexFileRecord,
   type SpaceIndexFileVersionRecord,
-  type SpaceIndexFileTagRecord,
   type SpaceIndexFileDeleteRequestRecord,
 } from '@/app/lib/space-cloud-index-sync';
 
@@ -516,7 +512,8 @@ export async function deleteSpaceFolder(
  */
 export class SpaceFolderDeleteIncompleteError extends Error {
   constructor(readonly remaining: number, reasons: string[]) {
-    super(reasons.every((r) => r === reasons[0]) ? reasons[0] : 'folder_delete_incomplete');
+    // 5201e: the message (the one reason all share, else folder_delete_incomplete) is the core's.
+    super(ask<string>({ q: 'folderDeleteMessage', reasons }));
     this.name = 'SpaceFolderDeleteIncompleteError';
   }
 }
@@ -542,12 +539,10 @@ async function deleteSpaceFileBytes(spaceId: string, fileRec: SpaceIndexFileReco
 
 /** Entfernt eine Datei samt Tags und Versionen aus dem lokalen Index (Broadcast). */
 async function removeSpaceFileFromIndex(spaceId: string, fileId: string): Promise<void> {
-  for (const t of readSpaceRecords<SpaceIndexFileTagRecord>('fileTag', spaceId).filter((t) => t.fileId === fileId)) {
-    await removeAndBroadcastSpaceRecord('fileTag', spaceId, t.id);
-  }
-  for (const v of readSpaceRecords<SpaceIndexFileVersionRecord>('fileVersion', spaceId).filter((v) => v.fileId === fileId)) {
-    await removeAndBroadcastSpaceRecord('fileVersion', spaceId, v.id);
-  }
+  // 5201e: which tags and versions go with the file is the core's.
+  const parts = ask<{ tags: string; versions: string }>({ q: 'fileParts', spaceId, fileId });
+  for (const id of JSON.parse(parts.tags) as string[]) await removeAndBroadcastSpaceRecord('fileTag', spaceId, id);
+  for (const id of JSON.parse(parts.versions) as string[]) await removeAndBroadcastSpaceRecord('fileVersion', spaceId, id);
   await removeAndBroadcastSpaceRecord('file', spaceId, fileId);
 }
 
@@ -587,15 +582,13 @@ export async function getSpaceUploadUrl(
   // (uploadBlobToSpaceChain → relayUploadViaBridge, „Seeding läuft auf der
   // Brücke"). KEIN Server-Aufruf: POST /space-cloud-file/upload-url ist mit A6b
   // entfernt — ohne erreichbare Brücke gibt es die ehrliche NoBridgeOnline-Meldung.
-  const fileId = mintLocalSpaceFileId();
-  const storageKey = spaceCloudStorageKey(spaceId, fileId);
-  return {
-    file_id: fileId,
-    storage_key: storageKey,
-    storage_provider: '',
-    upload_url: '',
-    candidates: [{ position: 0, provider: '', storage_key: storageKey, upload_url: '' }],
-  };
+  // 5201e: the target's shape (no chain, only the key) is the core's.
+  return uploadTarget(spaceId, mintLocalSpaceFileId(), undefined, []);
+}
+
+/** 5201e: an upload target — on a bridge with its usable slots, on a member without a chain (the core's). */
+function uploadTarget<T>(spaceId: string, fileId: string, versionId: string | undefined, slots: Array<{ position: number; provider: string }>): T {
+  return JSON.parse(ask<string>({ q: 'uploadTarget', spaceId, fileId, versionId, slots: J(slots) }));
 }
 
 export async function commitSpaceFile(
@@ -672,12 +665,13 @@ export async function addSpaceFileTag(
   delegation?: DelegationGrant | null,
 ): Promise<string[]> {
   await ready();
-  const trimmed = tag.trim();
-  if (!trimmed) throw new Error('addSpaceFileTag: empty tag');
+  // 5201e: the stored tag (trimmed, its id `<file>:<tag>`; none when empty) is the core's.
+  const entry = tagEntryOf(fileId, tag);
+  if (!entry) throw new Error('addSpaceFileTag: empty tag');
   // 524a A6a: kein Server-POST mehr — Tag-Record nur lokal in den Haus-Wolke-
   // Index spiegeln + an die Mitglieder broadcasten (Haus-Sync, A5).
   saveAndBroadcastSpaceRecord('fileTag', stampSpaceIndex({
-    spaceId, id: `${fileId}:${trimmed}`, updatedAt: '', fileId, tag: trimmed,
+    spaceId, id: entry.id, updatedAt: '', fileId, tag: entry.tag,
   }), 'add');
   return spaceTagsForFile(spaceId, fileId);
 }
@@ -691,12 +685,17 @@ export async function removeSpaceFileTag(
   delegation?: DelegationGrant | null,
 ): Promise<string[]> {
   await ready();
-  const trimmed = tag.trim();
-  if (!trimmed) throw new Error('removeSpaceFileTag: empty tag');
+  const entry = tagEntryOf(fileId, tag);
+  if (!entry) throw new Error('removeSpaceFileTag: empty tag');
   // 524a A6a: kein Server-DELETE mehr — Tag-Record nur lokal entfernen + Lösch-
   // Notiz an die Mitglieder broadcasten (Haus-Sync, A5).
-  await removeAndBroadcastSpaceRecord('fileTag', spaceId, `${fileId}:${trimmed}`);
+  await removeAndBroadcastSpaceRecord('fileTag', spaceId, entry.id);
   return spaceTagsForFile(spaceId, fileId);
+}
+
+/** 5201e: a tag as it is stored — trimmed, its record id — or `null` when empty (the core's). */
+function tagEntryOf(fileId: string, tag: string): { id: string; tag: string } | null {
+  return ask<{ id: string; tag: string } | null>({ q: 'tagEntry', fileId, tag });
 }
 
 // Diff-basierter Wrapper für das Bearbeiten-Sheet — entfernt erst die
@@ -805,22 +804,24 @@ export async function decideSpaceCloudFileDeleteRequest(
   reason: string,
 ): Promise<{ decision: string; status: string }> {
   await ready();
+  // 5201e: the decision (a request of this house; its status; on accept the
+  // file whose bytes go first, then out of the index) is the core's.
+  const plan = ask<{ status: 'accepted' | 'rejected'; purge: string | null; remove: string | null } | null>({ q: 'decidePlan', spaceId, requestId: J(requestId), accept: decision === 'accept' });
   const rec = readSpaceRecord<SpaceIndexFileDeleteRequestRecord>('fileDeleteRequest', requestId);
-  if (!rec || rec.spaceId !== spaceId) {
+  if (!plan || !rec) {
     throw new Error('decideSpaceCloudFileDeleteRequest: request_not_found');
   }
-  const status: 'accepted' | 'rejected' = decision === 'accept' ? 'accepted' : 'rejected';
   // 2912w: accept deletes the bytes FIRST. On a device without the house
   // storage this throws (`purge_secret_missing`) before anything is written —
   // the request stays open and the file stays, instead of a „deleted" record
   // over bytes that still lie at the provider.
-  const fileRec = decision === 'accept' ? readSpaceRecord<SpaceIndexFileRecord>('file', rec.spaceFileId) : null;
+  const fileRec = plan.purge === null ? null : readSpaceRecord<SpaceIndexFileRecord>('file', JSON.parse(plan.purge));
   if (fileRec) await deleteSpaceFileBytes(spaceId, fileRec);
   saveAndBroadcastSpaceRecord('fileDeleteRequest', stampSpaceIndex(decidedRequest(rec, decision === 'accept', actor, new Date().toISOString(), reason)));
-  if (decision === 'accept') {
-    await removeSpaceFileFromIndex(spaceId, rec.spaceFileId);
+  if (plan.remove !== null) {
+    await removeSpaceFileFromIndex(spaceId, JSON.parse(plan.remove));
   }
-  return { decision, status };
+  return { decision, status: plan.status };
 }
 
 // ── 1224b: Provider-Chain pro Haus-Top-Ordner ──────────────────────────────
@@ -856,18 +857,10 @@ function withSpaceDesktopSlotBinding(
   folderId: string,
 ): Record<string, unknown> | undefined {
   if (provider !== 'aregoland-desktop') return config;
-  let existing: string | null = null;
-  for (const c of desktopSlotConfigs(spaceId, folderId)) {
-    existing = desktopSlotDeviceId(c);
-    if (existing) break;
-  }
-  const bound = resolveDesktopSlotBinding({
-    incoming: desktopSlotDeviceId(config),
-    existing,
-    myDeviceId: myDeviceId(spaceId),
-    isDesktopShell: isDesktopShell(),
-  });
-  return bound ? { ...(config ?? {}), [DESKTOP_SLOT_DEVICE_FIELD]: bound } : config;
+  // 5201e: the binding (the one it brings, else the folder's, else — in the
+  // desktop shell — this device) is the core's.
+  const t = ask<string | null>({ q: 'desktopBinding', spaceId, folderId, provider, config: J(config), me: myDeviceId(spaceId), desktopShell: isDesktopShell() });
+  return t === null ? undefined : JSON.parse(t);
 }
 
 export async function getSpaceFolderProviderChain(
@@ -895,7 +888,7 @@ export async function setSpaceFolderProviderChain(
   void signingKey;
   // 2949r: only a bridge sets the chain — the founder (any of his devices) or a
   // holder of a manage grant. Receivers refuse anyone else's secrets anyway.
-  if (!delegation && !isSpaceFounderDevice(spaceId, actor)) throw new Error('chain_not_allowed');
+  if (!ask<boolean>({ q: 'chainAllowed', delegation: !!delegation, founder: !!delegation || isSpaceFounderDevice(spaceId, actor) })) throw new Error('chain_not_allowed');
   // A6b (524cs): rein client-seitig — KEIN Server-Posting mehr (PUT /space-cloud-
   // folder/:id/providers ist gedroppt). Positionen aus dem Eingabe-Array-Index.
   // „Eigener PC"-Einträge tragen ihre Geräte-Bindung schon in der Eingabe, damit
@@ -937,9 +930,6 @@ export class SpaceProviderSecretStoreError extends Error {
 
 // ── 1224b: Upload mit Chain-Fallback (Haus-Wolke) ──────────────────────────
 
-function isProviderFullStatusSpace(status: number): boolean {
-  return askRelay<boolean>({ q: 'full', status });
-}
 
 // ── 524bv: Direkt-Transfer-Adapter der HAUS-Wolke aus dem CLIENT-State ──────
 //
@@ -1033,12 +1023,7 @@ function seedSpaceFolderUploadLocally(spaceId: string, folderId: string): SpaceU
     .filter((r) => isDirectTransferSupported(r.provider)
       && buildSpaceDirectAdapter(spaceId, folderId, r.position, r.provider) != null);
   if (!usable.length) return null;
-  const fileId = mintLocalSpaceFileId();
-  const storageKey = spaceCloudStorageKey(spaceId, fileId);
-  const candidates: SpaceUploadCandidate[] = usable.map((r) => ({
-    position: r.position, provider: r.provider, storage_key: storageKey, upload_url: '',
-  }));
-  return { file_id: fileId, storage_key: storageKey, storage_provider: candidates[0].provider, upload_url: '', candidates };
+  return uploadTarget(spaceId, mintLocalSpaceFileId(), undefined, usable.map((r) => ({ position: r.position, provider: r.provider })));
 }
 
 /**
@@ -1050,15 +1035,7 @@ function seedSpaceFileVersionUploadLocally(spaceId: string, fileId: string): Spa
   const fileRec = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
   if (!fileRec || !isDirectTransferSupported(fileRec.storageProvider)) return null;
   if (buildSpaceDirectAdapterByProvider(spaceId, fileRec.folderId, fileRec.storageProvider) == null) return null;
-  const versionId = mintLocalSpaceVersionId();
-  const storageKey = spaceCloudVersionStorageKey(spaceId, fileId, versionId);
-  const candidate: SpaceUploadCandidate = {
-    position: 0, provider: fileRec.storageProvider, storage_key: storageKey, upload_url: '',
-  };
-  return {
-    space_id: spaceId, file_id: fileId, version_id: versionId, storage_key: storageKey,
-    storage_provider: fileRec.storageProvider, upload_url: '', candidates: [candidate],
-  };
+  return uploadTarget(spaceId, fileId, mintLocalSpaceVersionId(), [{ position: 0, provider: fileRec.storageProvider }]);
 }
 
 export async function uploadBlobToSpaceChain(
@@ -1126,8 +1103,10 @@ export async function uploadBlobToSpaceChain(
           });
           return { provider: candidate.provider, storage_key: candidate.storage_key };
         } catch (err) {
-          if (err instanceof StorageAdapterError && isProviderFullStatusSpace(err.status ?? 0)) {
-            console.warn(`[SpaceCloud-524bv] Direkt-Provider ${candidate.provider} voll (HTTP ${err.status}) — nächster Kandidat`);
+          // 5201e: only a full storage moves on (the core's); else this candidate's server way.
+          const adapterError = err instanceof StorageAdapterError;
+          if (ask<string>({ q: 'uploadNext', stage: 'direct', adapterError, status: adapterError ? (err.status ?? 0) : 0 }) === 'next') {
+            console.warn(`[SpaceCloud-524bv] Direkt-Provider ${candidate.provider} voll (HTTP ${(err as StorageAdapterError).status}) — nächster Kandidat`);
             lastErr = err;
             continue;
           }
@@ -1151,10 +1130,11 @@ export async function uploadBlobToSpaceChain(
         headers: { 'Content-Type': contentType },
         body: blob,
       });
-      if (res.ok) {
+      const next = ask<string>({ q: 'uploadNext', stage: 'put', ok: res.ok, status: res.status });
+      if (next === 'done') {
         return { provider: candidate.provider, storage_key: candidate.storage_key };
       }
-      if (isProviderFullStatusSpace(res.status)) {
+      if (next === 'next') {
         console.warn(`[SpaceCloud-1224b] Provider ${candidate.provider} voll (HTTP ${res.status}) — nächster Kandidat`);
         lastErr = new Error(`provider_full:${candidate.provider}:${res.status}`);
         continue;
@@ -1320,10 +1300,11 @@ export async function emptySpaceTrash(
   // entscheidet je Anbieter direkt (Bytes selbst löschen, nur Brücke) vs. Server
   // (onedrive). Auf einem Mitglied ohne Geheimnis wirft purge → die Datei bleibt
   // (kein verwaister Byte-Müll), ein Brücken-Gerät leert sie später.
-  const trashed = readSpaceRecords<SpaceIndexFileRecord>('file', spaceId).filter((r) => r.deletedAt);
+  // 5201e: which files lie in the trash is the core's.
+  const trashed = JSON.parse(ask<string>({ q: 'trashIds', spaceId })) as string[];
   let purged = 0;
-  for (const f of trashed) {
-    try { await purgeSpaceFile(signingKey, actor, spaceId, f.id, delegation); purged++; }
+  for (const id of trashed) {
+    try { await purgeSpaceFile(signingKey, actor, spaceId, id, delegation); purged++; }
     catch (err) { console.warn('[SpaceCloud-524ck] emptySpaceTrash purge fehlgeschlagen:', err); }
   }
   return { purged };
@@ -1398,17 +1379,7 @@ export async function getSpaceFileVersionUploadUrl(
   // (geheimnis-frei). KEINE Kandidaten-Kette: die ONLINE Brücke löst sie beim Relay
   // auf. KEIN Server (POST /space-cloud-file/:id/versions/upload-url ist mit A6b
   // entfernt) — ohne erreichbare Brücke gibt es die ehrliche NoBridgeOnline-Meldung.
-  const versionId = mintLocalSpaceVersionId();
-  const storageKey = spaceCloudVersionStorageKey(spaceId, fileId, versionId);
-  return {
-    space_id: spaceId,
-    file_id: fileId,
-    version_id: versionId,
-    storage_key: storageKey,
-    storage_provider: '',
-    upload_url: '',
-    candidates: [{ position: 0, provider: '', storage_key: storageKey, upload_url: '' }],
-  };
+  return uploadTarget(spaceId, fileId, mintLocalSpaceVersionId(), []);
 }
 
 /**
@@ -1455,7 +1426,8 @@ export async function commitSpaceFileVersion(
   // bisher) und die Datei auf den neuen Inhalt patchen. Kein Server-Commit.
   if (isClientSideProvider(storageProvider)) {
     const prev = readSpaceRecord<SpaceIndexFileRecord>('file', args.file_id);
-    if (prev && prev.storageKey !== args.storage_key && !isArchivedAlready(spaceId, args.file_id, prev.storageKey)) {
+    // 5201e: whether the current state is archived first is the core's.
+    if (prev && ask<boolean>({ q: 'commitArchives', spaceId, fileId: args.file_id, storageKey: J(args.storage_key) })) {
       saveAndBroadcastSpaceRecord('fileVersion', stampSpaceIndex(archiveRecord(spaceId, mintLocalSpaceVersionId(), args.file_id, prev, new Date().toISOString())), 'add');
     }
     patchSpaceFileIndex(args.file_id, {
@@ -1493,23 +1465,13 @@ export async function restoreSpaceFileVersion(
   const fileRecDirect = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
   if (!fileRecDirect) throw new Error('file_not_found');
   if (isClientSideProvider(fileRecDirect.storageProvider)) {
-    const versionRec = readSpaceRecord<SpaceIndexFileVersionRecord>('fileVersion', versionId);
-    if (versionRec) {
-      const archive = fileRecDirect.storageKey !== versionRec.storageKey
-        && !isArchivedAlready(spaceId, fileId, fileRecDirect.storageKey);
-      if (archive) saveAndBroadcastSpaceRecord('fileVersion', stampSpaceIndex(archiveRecord(spaceId, mintLocalSpaceVersionId(), fileId, fileRecDirect, new Date().toISOString())), 'add');
-      patchSpaceFileIndex(fileId, {
-        storageKey: versionRec.storageKey,
-        storageProvider: versionRec.storageProvider,
-        mimeType: versionRec.mimeType,
-        sizeBytes: versionRec.sizeBytes,
-        contentAt: versionRec.createdAt,
-        mlsEpoch: versionRec.mlsEpoch,
-        folderKeyId: versionRec.folderKeyId,
-        // A version from before 3642af has none: the restored body is then
-        // bound again on its next read, like any old body.
-        contentHash: versionRec.contentHash ?? null,
-      });
+    // 5201e: whether the current state is archived first and the file's new
+    // content (the version's; a version from before 3642af has no hash — the
+    // restored body is then bound again on its next read) are the core's.
+    const plan = ask<{ archive: boolean; patch: string } | null>({ q: 'restorePlan', spaceId, fileId: J(fileId), versionId: J(versionId) });
+    if (plan) {
+      if (plan.archive) saveAndBroadcastSpaceRecord('fileVersion', stampSpaceIndex(archiveRecord(spaceId, mintLocalSpaceVersionId(), fileId, fileRecDirect, new Date().toISOString())), 'add');
+      patchSpaceFileIndex(fileId, JSON.parse(plan.patch) as Partial<SpaceIndexFileRecord>);
       await removeAndBroadcastSpaceRecord('fileVersion', spaceId, versionId);
     }
     const updated = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);

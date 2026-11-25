@@ -813,6 +813,7 @@ pub(super) fn query(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreErr
             let version = m.opt_string("versionId").map_err(bad)?;
             Value::String(storage_key(&space, &file, version.as_deref()))
         }
-        other => return Err(bad(format!("cloud houseApi question: unknown variant `{other}`"))),
+        // 5201e: the API's flow rules.
+        other => return super::house_api_flow::query(cx, other, m),
     })
 }

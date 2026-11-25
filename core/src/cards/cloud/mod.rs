@@ -60,6 +60,7 @@ pub mod house_secrets;
 pub mod house_relay;
 pub mod house_relay_flow;
 pub mod house_api;
+pub mod house_api_flow;
 pub mod house_crypto;
 pub mod stream;
 pub mod house_proofs;

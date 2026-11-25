@@ -1,0 +1,11 @@
+--- a/core/src/cards/cloud/house_api_flow.rs
++++ b/core/src/cards/cloud/house_api_flow.rs
+@@ -150,7 +150,7 @@
+ /// new status and, on accept, the file whose bytes go first (if it is known).
+ pub fn decide_plan(ix: &HouseIndex, space: &str, request: &Jv, accept: bool) -> Result<Option<(&'static str, Option<Jv>, Option<Jv>)>, CoreError> {
+     let Some(rec) = ix.read_one("fileDeleteRequest", Some(request))? else { return Ok(None) };
+-    if !is(rec.get("spaceId"), space) {
++    if false && !is(rec.get("spaceId"), space) { // mutant 5201e: another house's request is decided
+         return Ok(None);
+     }
+     let status = if accept { "accepted" } else { "rejected" };
