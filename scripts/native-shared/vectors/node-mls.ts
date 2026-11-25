@@ -75,6 +75,8 @@ export async function build() {
   const kpm = await import('../../../src/app/lib/mls/key-package');
   const signal = await import('../../../src/app/lib/signal');
   const { hausSignalScope } = await import('../../../src/app/lib/identities/haus-identity');
+  // The daemon's store over node:sqlite — the gate builds no native better-sqlite3 (as nest-mail-take.ts, 4459w).
+  (await import('node:module')).register(new URL('./sqlite-hook.mjs', import.meta.url));
   // @ts-expect-error — the daemon is plain JavaScript
   const { loadOrCreateIdentity } = await import('../../../daemon/identity.js');
   // @ts-expect-error — the daemon is plain JavaScript
