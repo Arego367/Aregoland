@@ -8,9 +8,13 @@
  * every 30 minutes per house, never with group state of its own).
  *
  * Real pieces as in `tests/node-mls.smoke.mjs`: the founder's identity and
- * account key, the node's daemon identity, Olm and MLS, a grant the founder
- * signed; only the server is played (its node list, the Olm relay). The
- * daemon's randomness is its own, so each step records what was DECIDED —
+ * account key, a grant the founder signed, and the node's bundle as a node
+ * publishes it — its Olm keys from the core's Olm, its KeyPackages (named
+ * for the node) from the core's MLS module, both lists signed with the node
+ * key in the canonical forms the members check; only the server is played
+ * (its node list, the Olm relay). No daemon module is loaded: the gate holds
+ * only the root's packages (4930y). Keys are fresh per run, so each step
+ * records what was DECIDED —
  * which package of the node's list (its position), how many nodes were
  * reached, what went over the line by kind — never key bytes. Written from
  * HEAD's web file and through the adapter over the core, the same; the
@@ -18,9 +22,6 @@
  * from each step's `situation` (the house as stored, the node's readers, the
  * clock, the last offer, the packages on offer and the ones used before).
  */
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 
 export async function build() {
   await import('../../../tests/olm-test-env.mjs');
@@ -75,20 +76,9 @@ export async function build() {
   const kpm = await import('../../../src/app/lib/mls/key-package');
   const signal = await import('../../../src/app/lib/signal');
   const { hausSignalScope } = await import('../../../src/app/lib/identities/haus-identity');
-  // The daemon's store over node:sqlite — the gate builds no native better-sqlite3 (as nest-mail-take.ts, 4459w).
-  (await import('node:module')).register(new URL('./sqlite-hook.mjs', import.meta.url));
-  // @ts-expect-error — the daemon is plain JavaScript
-  const { loadOrCreateIdentity } = await import('../../../daemon/identity.js');
-  // @ts-expect-error — the daemon is plain JavaScript
-  const { openDaemonStore } = await import('../../../daemon/store.js');
-  // @ts-expect-error — the daemon is plain JavaScript
-  const { createNodeOlm } = await import('../../../daemon/node-olm.js');
-  // @ts-expect-error — the daemon is plain JavaScript
-  const { createNodeMls } = await import('../../../daemon/node-mls.js');
-
+  const { signData } = await import('../../../src/app/auth/crypto');
+  const { loadOlm } = await import('../../../src/app/lib/olm/index');
   const steps: Array<Record<string, unknown>> = [];
-  const dirs: string[] = [];
-  const tmp = (p: string) => { const d = mkdtempSync(join(tmpdir(), p)); dirs.push(d); return d; };
   try {
     // ── the founder ────────────────────────────────────────────────────────
     const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
@@ -104,12 +94,20 @@ export async function build() {
     // ── the node ───────────────────────────────────────────────────────────
     const NODE = 'node-MMMMMMMMMMMMMMMMMMMMMM';
     const SPACE = 'space-4930e';
-    const nodeIdentity = await loadOrCreateIdentity(tmp('node-mls-v-'));
-    const store = openDaemonStore(dirs[0]);
-    const nodeKey = { kty: 'EC', crv: 'P-256', x: nodeIdentity.publicKeyJwk.x, y: nodeIdentity.publicKeyJwk.y };
-    const nodeOlm = await createNodeOlm({ db: store.db, identity: nodeIdentity, nodeId: NODE });
-    const nodeMls = await createNodeMls({ db: store.db, identity: nodeIdentity, nodeId: NODE, spaceId: SPACE });
-    const fakeMls = await createNodeMls({ db: openDaemonStore(tmp('node-mls-vf-')).db, identity: await loadOrCreateIdentity(tmp('node-mls-vi-')), nodeId: NODE, spaceId: SPACE });
+    // The node as it publishes itself: its key, its Olm account, its KeyPackages.
+    const nodePair = await exportKeyPairAsJWK(await generateIdentityKeyPair());
+    const nodeKey = { kty: 'EC', crv: 'P-256', x: nodePair.publicKeyJwk.x, y: nodePair.publicKeyJwk.y };
+    const olm = await loadOlm();
+    const nodeAccount = new olm.OlmAccount();
+    nodeAccount.generateFallbackKey();
+    const identityKey = nodeAccount.curve25519Key();
+    const fallbackKey = nodeAccount.fallbackKey()!;
+    const nodeOlm = { bundle: async () => ({ v: 1, node_id: NODE, olm: { identityKey, fallbackKey, sig: await signData({ privateKeyJwk: nodePair.privateKeyJwk } as never, [NODE, 'node-olm-bundle:v1', identityKey, fallbackKey].join(':')) } }) };
+    const signedList = async (privateKeyJwk: JsonWebKey, keyPackages: string[]) => ({ keyPackages, sig: await signData({ privateKeyJwk } as never, [NODE, 'node-mls-keypackages:v1', ...keyPackages].join(':')) });
+    const ownList = (await kpm.generateKeyPackageBatch(NODE, 8)).map((k) => k.encodedPublic);
+    const nodeMls = { signedKeyPackages: () => signedList(nodePair.privateKeyJwk, ownList) };
+    const otherPair = await exportKeyPairAsJWK(await generateIdentityKeyPair());
+    const fakeMls = { signedKeyPackages: () => signedList(otherPair.privateKeyJwk, ownList) };
 
     let served: 'node' | 'fake' | 'none' = 'node';
     let listReads = 0;
@@ -139,8 +137,7 @@ export async function build() {
 
     const ownPackages = async (): Promise<string[]> => {
       const signed = await nodeMls.signedKeyPackages();
-      const list = signed?.key_packages ?? signed?.keyPackages ?? [];
-      return Array.isArray(list) ? list : [];
+      return signed.keyPackages;
     };
     const positionOf = async (kp: string | null) => {
       if (kp === null) return null;
@@ -217,13 +214,12 @@ export async function build() {
     lastOffer = null;
     await step('offer: forgotten, with group state', async () => { const n = await N.offerKeyPackageToHouseNodes(SPACE, F.deviceId, T0 + 121 * 60_000); if (n > 0 || false) lastOffer = T0 + 121 * 60_000; return n; }, offerSit(SPACE, T0 + 121 * 60_000));
     await step('take a Welcome from the node (not for this device)', async () => N.takeNodeWelcome({ inner: { v: 1, spaceId: SPACE, welcome: 'AA', ownKeyPackage: 'AB', epoch: 1 } }, { spaceId: SPACE, myDeviceId: F.deviceId }));
-    store.close();
     return {
-      note: 'node-mls (4930e): end-to-end steps of src/app/lib/node-mls.ts on real founder, grant and daemon node pieces (server played); each step records what was decided — the node package taken by its position, the nodes reached, the node-list reads and the Olm posts by kind.',
+      note: 'node-mls (4930e): end-to-end steps of src/app/lib/node-mls.ts on real founder and grant pieces and a node bundle built from the core\'s Olm and MLS (server played); each step records what was decided — the node package taken by its position, the nodes reached, the node-list reads and the Olm posts by kind.',
       steps,
     };
   } finally {
-    for (const d of dirs) rmSync(d, { recursive: true, force: true });
+    /* nothing on disk */
   }
 }
 
