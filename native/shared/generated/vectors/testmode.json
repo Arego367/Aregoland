@@ -26277,6 +26277,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.cloud-privacy",
+            "st": "reihe"
+          },
+          {
             "id": "connection.device-back",
             "st": "reihe"
           },
@@ -27050,6 +27054,10 @@
           },
           {
             "id": "connection.cloud-index",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.cloud-privacy",
             "st": "reihe"
           },
           {
@@ -27853,6 +27861,10 @@
           },
           {
             "id": "connection.cloud-index",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.cloud-privacy",
             "st": "reihe"
           },
           {
@@ -28634,6 +28646,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.cloud-privacy",
+            "st": "reihe"
+          },
+          {
             "id": "connection.device-back",
             "st": "reihe"
           },
@@ -29394,6 +29410,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.cloud-privacy",
+            "st": "reihe"
+          },
+          {
             "id": "connection.device-back",
             "st": "reihe"
           },
@@ -29816,6 +29836,7 @@
           "connection.house-sync-core",
           "connection.cloud-core",
           "connection.cloud-index",
+          "connection.cloud-privacy",
           "connection.device-back",
           "connection.native-store",
           "connection.folder-hands",
@@ -29972,6 +29993,7 @@
           "connection.house-sync-core",
           "connection.cloud-core",
           "connection.cloud-index",
+          "connection.cloud-privacy",
           "connection.device-back",
           "connection.native-store",
           "connection.folder-hands",
@@ -30128,6 +30150,7 @@
           "connection.house-sync-core",
           "connection.cloud-core",
           "connection.cloud-index",
+          "connection.cloud-privacy",
           "connection.device-back",
           "connection.native-store",
           "connection.folder-hands",
@@ -30295,6 +30318,7 @@
           "connection.house-sync-core",
           "connection.cloud-core",
           "connection.cloud-index",
+          "connection.cloud-privacy",
           "connection.device-back",
           "connection.native-store",
           "connection.folder-hands",
@@ -30474,6 +30498,7 @@
           "connection.house-sync-core",
           "connection.cloud-core",
           "connection.cloud-index",
+          "connection.cloud-privacy",
           "connection.device-back",
           "connection.native-store",
           "connection.folder-hands",
@@ -32788,6 +32813,19 @@
         "resolve",
         "bookmark",
         "index"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.cloud-privacy",
+      "needs": [],
+      "sections": [
+        "10.10"
+      ],
+      "steps": [
+        "seal",
+        "statement",
+        "page"
       ]
     },
     {

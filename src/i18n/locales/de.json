@@ -9280,6 +9280,14 @@
             "index": "Wolke-Index liest sich als Liste"
           }
         },
+        "cloud-privacy": {
+          "title": "Wolke: Datenschutz der eigenen Cloud",
+          "steps": {
+            "seal": "Hochzuladende Fassung ist verschlüsselt und öffnet sich wieder",
+            "statement": "Erklärung nennt die eigenen Cloud-Anbieter in der Gerätesprache",
+            "page": "Öffentliche Seite trägt den Absatz wortgleich"
+          }
+        },
         "cloud-core": {
           "title": "Wolke: Regeln im Kern",
           "steps": {
