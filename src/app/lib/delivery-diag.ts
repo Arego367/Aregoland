@@ -1121,6 +1121,8 @@ const WAVE_IDLE_MS = 30_000;
 const WAVE_WAIT_LINE_MS = 60_000;
 /** Spätestens nach dieser Zeit schließt sie, auch wenn noch nachgesendet wird. */
 const WAVE_MAX_MS = 120_000;
+/** 5245d: a close this much past the limit means the page slept through it. */
+const WAVE_OVERSLEPT_MS = 10_000;
 
 /**
  * 2076: Is the other device of a pair room on the signaling line? Answered by
@@ -1267,7 +1269,12 @@ function closeWave(w: Wave): void {
     if (absent) parts.push(absent);
   }
   parts.push(deviceNetText(w.lineNets));
-  parts.push(`Dauer ${fmtMs(Date.now() - w.t0)}`);
+  // 5245d: closed later than its limit = the page slept through the timer;
+  // the wave itself ended at the limit, the delay is the sleep.
+  const took = Date.now() - w.t0;
+  parts.push(took > WAVE_MAX_MS + WAVE_OVERSLEPT_MS
+    ? `Dauer ${fmtMs(WAVE_MAX_MS)} (Grenze) · Schluss erst nach ${fmtMs(took)} geschrieben — die Seite schlief`
+    : `Dauer ${fmtMs(took)}`);
   logDiag(PROBE, `${T.wave} #${w.no} ${T.waveEnd}`, parts.join(" · "));
 }
 
@@ -1338,6 +1345,15 @@ export function openResendWave(
   // nächsten, echten verschluckt. Eine Welle MIT Räumen und ohne Nachsenden
   // bleibt: die sagt etwas („davon ohne Nachsenden").
   if (rooms.length === 0) return;
+  // 5245d: the hard limit is a timer, and a sleeping page (Android WebView in
+  // the background) runs no timers. #297 woke ten times in seven hours and
+  // every wake joined wave #4 („wieder angestoßen"), which ended only when
+  // the app came back — „Dauer 6 h 56 min", read as a stalled delivery. A
+  // wave past its limit is closed here, before the new nudge opens the next.
+  if (openWave && !openWave.closed && Date.now() - openWave.t0 >= WAVE_MAX_MS) {
+    openWave.pending = 0;
+    closeWave(openWave);
+  }
   let w = openWave && !openWave.closed ? openWave : null;
   const fresh = !w;
   if (!w) {

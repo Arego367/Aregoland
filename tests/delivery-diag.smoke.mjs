@@ -200,6 +200,10 @@
 //   gefangenem Wurf stirbt er am Halt. P4 blieb gruen, solange der Fall aus
 //   „unbekannt" startete — er startet jetzt aus „da".
 //
+//   — 5245d, 1 Lauf: verschlafene Grenze —
+//
+//   G1  Anstoss nach der Grenze haengt an die alte  rot  „ein Anstoss nach verschlafener Grenze oeffnet eine neue Welle"
+//
 // R13 WAR IM ERSTEN ANLAUF GRUEN, und das war ein Befund am LAUF: Abschnitt 13
 // verkuerzte ALLE Fristen ab 15 s — auch die harte Grenze von 120 s. Die leere
 // Welle schloss dann ueber die Grenze statt ueber ihre eigene Frist, und der
@@ -1011,6 +1015,30 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
     await sleep(400);
     const endeLeer = text(finde(await eintraege(), "welle-ende"));
     ok(endeLeer.includes("davon unbekannt 1"), `eine fehlende Antwort steht als unbekannt (${endeLeer})`);
+
+    // 5245d: die harte Grenze ist ein Timer, und eine schlafende Seite laeuft
+    // keine Timer. Ein Anstoss Stunden spaeter schliesst die alte Welle mit
+    // ihrer Grenze als Dauer und oeffnet eine neue — statt „wieder angestossen"
+    // an die alte zu haengen (#297: „Dauer 6 h 56 min").
+    clearProbe("delivery");
+    const uhr = Date.now;
+    try {
+      openResendWave("wake", [{ roomId: zpa.roomId, lineUp: true }]);
+      Date.now = () => uhr() + 3 * 3_600_000;
+      openResendWave("wake", [{ roomId: zpa.roomId, lineUp: true }]);
+      await sleep(400);
+      const zs = await eintraege();
+      const anf = zs.filter((e) => art(e) === "welle");
+      const schl = zs.filter((e) => art(e) === "welle-ende");
+      const n1 = anf[0]?.ev.match(/#(\d+)/)?.[1], n2 = anf[1]?.ev.match(/#(\d+)/)?.[1];
+      ok(anf.length === 2 && n1 !== n2 && anf.every((e) => e.ev.includes(T.waveStart)),
+         `ein Anstoss nach verschlafener Grenze oeffnet eine neue Welle (${anf.map((e) => e.ev).join(" | ")})`);
+      const alt = schl.find((e) => e.ev.includes(`#${n1} `));
+      ok(alt && text(alt).includes("Dauer 2 min 0 s (Grenze)") && text(alt).includes("die Seite schlief"),
+         `…die alte endet mit ihrer Grenze als Dauer (${alt ? text(alt) : "keine Schluss-Zeile"})`);
+    } finally {
+      Date.now = uhr;
+    }
   } finally {
     globalThis.setTimeout = echt;
   }
