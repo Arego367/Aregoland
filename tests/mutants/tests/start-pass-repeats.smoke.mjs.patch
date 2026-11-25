@@ -1,6 +1,6 @@
---- a/src/app/lib/announce-once.ts
-+++ b/src/app/lib/announce-once.ts
-@@ -47,7 +47,7 @@
+--- a/src/app/lib/sync-engine.ts
++++ b/src/app/lib/sync-engine.ts
+@@ -613,7 +613,7 @@
  export function shouldAnnounceOwn(pot: string, entry: string): boolean {
    const key = announcedKey(pot);
    const mark = changeMark(entry);

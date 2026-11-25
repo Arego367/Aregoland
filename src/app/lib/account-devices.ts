@@ -23,14 +23,13 @@
  * — daran hängt Phase 2 das Neu-Teilen an die Kontakte.
  */
 
-import { registerSyncPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
+import { registerSyncPot, syncUpsert, definePot, shouldAnnounceOwn } from "@/app/lib/sync-engine";
 import { loadIdentity, readOwnClusterDevices, setOwnDeviceName } from "@/app/auth/identity";
 import { isKeySelfCertifying, learnSealCert } from "@/app/lib/learned-identity-keys";
 import { ensureSealCert, getOwnSealCert, type SealCert } from "@/app/lib/device-seal-key";
 import { getAccountKeyCertSig } from "@/app/lib/account-key-cert";
 import { deviceKindLabel, detectOwnDeviceFacts, type DeviceProfile } from "@/app/lib/device-profile";
 import { localKey } from "@/app/lib/local-store";
-import { shouldAnnounceOwn } from "@/app/lib/announce-once";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { loadLocalSignalBundle } from "@/app/lib/signal/local-bundle-mirror";
 import { learnPeerBundleOffer } from "@/app/lib/space-bundle-exchange";
@@ -489,7 +488,7 @@ export const OWN_DEVICE_BUNDLE_LEARNED_EVENT = "aregoland-own-device-bundle-lear
  * once more when the Signal bundle mirror is ready (BackgroundPiece, 3305) —
  * and on an unchanged entry the second was a second Outbox send with a new
  * history step (#38–#45: two `sync_change` at every start). 5289e: the mark of
- * the last announce is kept across starts (`announce-once.ts`), so an unchanged
+ * the last announce is kept across starts (`shouldAnnounceOwn`, `sync-engine.ts`), so an unchanged
  * entry is announced neither twice in a run nor again at the next start.
  *
  * Kündigt den eigenen Geräte-Eintrag an alle verknüpften Geräte an.

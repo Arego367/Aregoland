@@ -27,7 +27,7 @@
  */
 
 import { getDeviceSync, type DeviceSyncEvent } from "@/app/lib/device-sync";
-import { registerSyncPot, syncUpsert, setPotEmitFilter, definePot } from "@/app/lib/sync-engine";
+import { registerSyncPot, syncUpsert, setPotEmitFilter, definePot, shouldAnnounceOwn } from "@/app/lib/sync-engine";
 import { loadIdentity, readOwnClusterDevices } from "@/app/auth/identity";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import {
@@ -37,7 +37,6 @@ import {
   type NestPlacementMap,
 } from "@/app/lib/nest/nest-types";
 import { localKey } from "@/app/lib/local-store";
-import { shouldAnnounceOwn } from "@/app/lib/announce-once";
 import { actCard, queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
 
 localKey("aregoland_nest_placements", { travels: "pot", pot: "nest_placement" });
@@ -112,7 +111,7 @@ export function announceSelf(): void {
   const rec = ensureSelf();
   if (!rec) return;
   // 5289e: unchanged since this device last announced it — no outbox entry and
-  // no wake-up of the siblings at every start (announce-once.ts).
+  // no wake-up of the siblings at every start (sync-engine.ts, shouldAnnounceOwn).
   if (!shouldAnnounceOwn(POT_NEST_PLACEMENT, JSON.stringify(rec))) return;
   syncUpsert(POT_NEST_PLACEMENT, rec);
 }
