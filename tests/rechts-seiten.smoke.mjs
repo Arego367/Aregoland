@@ -251,6 +251,12 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services and Open-Meteo i
     '§4 says the own Nest holds everything only locked, what its host still reads, and why folder files keep their photo details — app and static page');
   pruefe(['Speicher-Anbieter (S3)', 'IP-Adressen, über die deine Geräte das Nest erreichen'].every((w) => de.officialPrivacyS7Li7?.includes(w) && html.includes(w)),
     '§7 names the Nest at a provider the owner chooses (rented server, S3) — app and static page');
+  // 5213: §7 names the own-cloud providers the user connects (WebDAV, NextCloud,
+  // own S3, Google Drive), what they get, bookmarks unencrypted, Google's transfer.
+  pruefe(['Google Drive', 'WebDAV', 'Lesezeichen-Modus', 'unser Server bekommt sie nicht', 'Data Privacy Framework'].every((w) => de.officialPrivacyS7Li8?.includes(w) && html.includes(w)),
+    '§7 names the own cloud providers, what they get and the Google Drive transfer — app and static page');
+  const ohneEigeneCloud = sprachen.filter((name) => !/Google Drive/.test(JSON.parse(readFileSync(`${ordner}/${name}`, 'utf-8')).spaces?.officialPrivacyS7Li8 ?? ''));
+  pruefe(ohneEigeneCloud.length === 0, `§7 names the own cloud providers in every language${ohneEigeneCloud.length ? ' — not in ' + ohneEigeneCloud.join(', ') : ''}`);
   pruefe(!de.officialPrivacyS3P2.includes('liegen dort offen') && !html.includes('liegen auf dem Nest offen'), '§3 says nothing of files lying open on the Nest');
   const ohneNestRuhe = sprachen.filter((name) => {
     const s = JSON.parse(readFileSync(`${ordner}/${name}`, 'utf-8')).spaces ?? {};
