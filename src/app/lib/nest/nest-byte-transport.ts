@@ -1947,8 +1947,8 @@ export class NestByteTransport {
     for (const e of patch.put ?? []) {
       // The sealed hash must be known (this device sealed it, or an account
       // device's meta named it) — else the entry cannot be sealed: it waits.
-      // NOTE (task 5224): `ctOf` is not awaited here, so `known` is always true.
-      const ctHash = this.ctOf(mat, e.hash);
+      // 5224: awaited — an unknown sealed hash must hold the entry back.
+      const ctHash = await this.ctOf(mat, e.hash);
       if (rule<boolean>("entryWaits", { known: !!ctHash })) { missing.push(e.path); continue; }
       const id = await nestRestEntryId(mat.rest, folderId, e.path);
       pathOf.set(id, e.path);

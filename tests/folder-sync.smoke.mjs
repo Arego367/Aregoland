@@ -17,6 +17,9 @@
 //      any object file; the Nest holds only HMAC ids, addresses and ciphertext.
 //   6. (4307h) a plain folder list from before (legacy) is still read — its
 //      file comes down — and still emptied; the new entry it gets is sealed.
+//   7. (5224) an entry whose sealed hash this device does not know (nothing
+//      uploaded, no meta named it) is held back as `missing` and never goes
+//      to the Nest with an empty sealed hash in its meta.
 //
 // Run:  npx tsx tests/folder-sync.smoke.mjs
 
@@ -188,6 +191,21 @@ try {
     assert.deepStrictEqual(createFolderStore(store.db).entries('legacy-folder-4307h'), [], 'the plain list is empty now');
     assert.ok(!nestStorage.holds(oldHash), 'its plain bytes went with it');
     assert.deepStrictEqual((await t.folderEntries(url, folder.id)).map((e) => e.path), ['neu.txt'], 'the new file stands sealed');
+  });
+
+  await check('7 unknown sealed hash: the entry waits as missing, nothing goes to the Nest', async () => {
+    const id = 'unknown-ct-folder-5224';
+    // The object lies on the Nest, but this device does not know its sealed
+    // hash (another device sealed it; no meta named it yet).
+    const blob = new Blob(['woanders versiegelt']);
+    const hash = await sha256HexOfBlob(blob);
+    assert.ok(await t.folderUpload(url, { hash, name: 'nie.txt', mime: 'text/plain', blob }));
+    t.ctHashes.clear();
+    const r = await t.folderChange(url, id, { put: [{ path: 'nie.txt', hash, size: blob.size, mtime: 1 }] });
+    assert.ok(r, 'the Nest answered');
+    assert.deepStrictEqual(r.missing, ['nie.txt'], JSON.stringify(r));
+    assert.strictEqual(r.put, 0, JSON.stringify(r));
+    assert.deepStrictEqual((await t.folderEntries(url, id)).map((e) => e.path), [], 'no entry with an empty sealed hash stands on the Nest');
   });
 
   await check('3 a Nest that does not answer: nothing here is touched', async () => {
