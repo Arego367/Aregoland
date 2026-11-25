@@ -172,6 +172,8 @@ pub(super) fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<V
             super::wishes_rules::run(op, m)
         } else if super::room_flow::OPS.contains(&op) {
             super::room_flow::run(&mut r, op, m)
+        } else if super::node_mls::OPS.contains(&op) {
+            super::node_mls::run(&mut r, op, m)
         } else if super::few_rules::OPS.contains(&op) {
             super::few_rules::run(&mut r, op, m)
         } else if super::rigged_rules::OPS.contains(&op) {

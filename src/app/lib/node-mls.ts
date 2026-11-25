@@ -32,6 +32,15 @@ import type { MlsWelcomeInner } from "@/app/lib/mls/welcome";
 import { houseNodeReaders, nodeListFor, sendToNodeOverOlm } from "@/app/lib/node-sender-keys";
 import { verifyNodeMlsKeyPackages } from "@/app/lib/node-olm-bundle";
 import { loadSpaces } from "@/app/lib/spaces-domain";
+import { houseRoles, houseRolesAsync, houseText as T } from "@/app/lib/core/house-core";
+
+/*
+ * 4930e: whose KeyPackage is taken, which one, and when an own one is offered
+ * are the core's (card 6 part `roles`, `core/src/cards/house/node_mls.rs`,
+ * card 0 0.134.8). Here stay the node list read, the grant's check of the
+ * bundle, the credential read, the memory of what was used and offered, the
+ * KeyPackage made and the Olm sends.
+ */
 
 /** KeyPackages this device already put into a commit — a node consumes each once. */
 const used = new Set<string>();
@@ -48,12 +57,15 @@ async function credentialNames(encoded: string, nodeId: string): Promise<boolean
 /** One fresh KeyPackage of the house's node, checked against the grant — or null. */
 export async function fetchNodeKeyPackage(args: { myDeviceId: string; spaceId: string; nodeId: string }): Promise<string | null> {
   const space = loadSpaces().find((s) => s.id === args.spaceId);
-  if (!space || !houseNodeReaders(space).includes(args.nodeId)) return null;
+  const readers = space ? houseNodeReaders(space) : [];
+  if (!houseRoles<boolean>("nodeKpWanted", { space: T(space ? { id: space.id } : null), readers: T(readers), nodeId: T(args.nodeId) })) return null;
   for (const fresh of [false, true]) {
     const row = (await nodeListFor(args.spaceId, args.myDeviceId, fresh))?.find((n) => n.id === args.nodeId);
-    const kps = row?.olm_bundle ? await verifyNodeMlsKeyPackages(space, row.olm_bundle) : null;
-    for (const kp of kps ?? []) {
-      if (used.has(kp) || !(await credentialNames(kp, args.nodeId))) continue;
+    const kps = row?.olm_bundle ? await verifyNodeMlsKeyPackages(space!, row.olm_bundle) : null;
+    const kp = await houseRolesAsync<string | null>("nodeKpPick", { kps: T(kps ?? []), used: T([...used]) }, {
+      kpNames: (k: string) => credentialNames(k, args.nodeId),
+    });
+    if (kp) {
       used.add(kp);
       return kp;
     }
@@ -74,15 +86,16 @@ export function forgetUsedNodeKeyPackages(): void {
   used.clear();
 }
 
-const OFFER_EVERY_MS = 30 * 60 * 1000;
 const offered = new Map<string, number>();
 
 /** 3510dd: a fresh own KeyPackage to the house's nodes, when this device holds no group state of an MLS house. Returns the nodes reached. */
 export async function offerKeyPackageToHouseNodes(spaceId: string, myDeviceId: string, now = Date.now()): Promise<number> {
   const space = loadSpaces().find((s) => s.id === spaceId);
-  if (!space || space.encryptionProtocol !== "mls") return 0;
-  const nodes = houseNodeReaders(space);
-  if (!nodes.length || now - (offered.get(spaceId) ?? -Infinity) < OFFER_EVERY_MS) return 0;
+  const nodes = space ? houseNodeReaders(space) : [];
+  const due = houseRoles<boolean>("nodeKpOfferDue", {
+    space: T(space ? { encryptionProtocol: space.encryptionProtocol ?? null } : null), readers: T(nodes), now: T(now), last: T(offered.get(spaceId) ?? null),
+  });
+  if (!due) return 0;
   const signal = await import("@/app/lib/signal");
   const { hausSignalScope } = await import("@/app/lib/identities/haus-identity");
   const { registrationId } = await signal.initializeSignal(hausSignalScope(spaceId));

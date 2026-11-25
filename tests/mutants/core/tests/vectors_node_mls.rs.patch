@@ -1,0 +1,13 @@
+--- a/core/src/cards/house/node_mls.rs
++++ b/core/src/cards/house/node_mls.rs
+@@ -51,9 +51,7 @@
+ fn pick(r: &mut Run, kps: Option<&Jv>, used: Option<&Jv>) -> S<Jv> {
+     let used = list(used);
+     for kp in list(kps) {
+-        if holds(&used, Some(&kp)) {
+-            continue;
+-        }
++        // mutant 4930e: a package used before is taken again
+         if r.step("kpNames", vec![arg_text(Some(&kp))])?.truthy() {
+             return Ok(kp);
+         }

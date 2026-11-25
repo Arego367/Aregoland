@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/node_mls.rs
++++ b/core/src/cards/house/node_mls.rs
+@@ -73,7 +73,7 @@
+         None | Some(Jv::Null) => f64::NEG_INFINITY,
+         Some(v) => pjs::number(Some(v)),
+     };
+-    !(pjs::number(now) - last < OFFER_EVERY_MS)
++    (pjs::number(now) - last).abs() >= OFFER_EVERY_MS || last > pjs::number(now) // mutant 4930e: a clock set back offers again
+ }
+ 
+ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {

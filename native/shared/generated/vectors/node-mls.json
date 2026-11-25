@@ -1,0 +1,358 @@
+{
+  "note": "node-mls (4930e): end-to-end steps of src/app/lib/node-mls.ts on real founder, grant and daemon node pieces (server played); each step records what was decided — the node package taken by its position, the nodes reached, the node-list reads and the Olm posts by kind.",
+  "steps": [
+    {
+      "listReads": 0,
+      "name": "a house this device does not hold",
+      "posted": [],
+      "ret": "null",
+      "situation": {
+        "nodeId": "node-MMMMMMMMMMMMMMMMMMMMMM",
+        "offered": "node",
+        "readers": [],
+        "space": null,
+        "spaceId": "space-unknown",
+        "used": []
+      }
+    },
+    {
+      "listReads": 0,
+      "name": "a node that does not read the house",
+      "posted": [],
+      "ret": "null",
+      "situation": {
+        "nodeId": "node-other-00000000000000",
+        "offered": "node",
+        "readers": [
+          "node-MMMMMMMMMMMMMMMMMMMMMM"
+        ],
+        "space": {
+          "encryptionProtocol": "mls"
+        },
+        "spaceId": "space-4930e",
+        "used": []
+      }
+    },
+    {
+      "listReads": 0,
+      "name": "a house without the grant",
+      "posted": [],
+      "ret": "null",
+      "situation": {
+        "nodeId": "node-MMMMMMMMMMMMMMMMMMMMMM",
+        "offered": "node",
+        "readers": [],
+        "space": {
+          "encryptionProtocol": "mls"
+        },
+        "spaceId": "space-4930e",
+        "used": []
+      }
+    },
+    {
+      "listReads": 2,
+      "name": "packages under a key the grant does not name",
+      "posted": [],
+      "ret": "null",
+      "situation": {
+        "nodeId": "node-MMMMMMMMMMMMMMMMMMMMMM",
+        "offered": "none",
+        "readers": [
+          "node-MMMMMMMMMMMMMMMMMMMMMM"
+        ],
+        "space": {
+          "encryptionProtocol": "mls"
+        },
+        "spaceId": "space-4930e",
+        "used": []
+      }
+    },
+    {
+      "listReads": 2,
+      "name": "a bundle without packages",
+      "posted": [],
+      "ret": "null",
+      "situation": {
+        "nodeId": "node-MMMMMMMMMMMMMMMMMMMMMM",
+        "offered": "none",
+        "readers": [
+          "node-MMMMMMMMMMMMMMMMMMMMMM"
+        ],
+        "space": {
+          "encryptionProtocol": "mls"
+        },
+        "spaceId": "space-4930e",
+        "used": []
+      }
+    },
+    {
+      "listReads": 1,
+      "name": "the node's package, take 1",
+      "posted": [],
+      "ret": "\"node package 0\"",
+      "situation": {
+        "nodeId": "node-MMMMMMMMMMMMMMMMMMMMMM",
+        "offered": "node",
+        "readers": [
+          "node-MMMMMMMMMMMMMMMMMMMMMM"
+        ],
+        "space": {
+          "encryptionProtocol": "mls"
+        },
+        "spaceId": "space-4930e",
+        "used": []
+      }
+    },
+    {
+      "listReads": 0,
+      "name": "the node's package, take 2",
+      "posted": [],
+      "ret": "\"node package 1\"",
+      "situation": {
+        "nodeId": "node-MMMMMMMMMMMMMMMMMMMMMM",
+        "offered": "node",
+        "readers": [
+          "node-MMMMMMMMMMMMMMMMMMMMMM"
+        ],
+        "space": {
+          "encryptionProtocol": "mls"
+        },
+        "spaceId": "space-4930e",
+        "used": [
+          0
+        ]
+      }
+    },
+    {
+      "listReads": 0,
+      "name": "the node's package, take 3",
+      "posted": [],
+      "ret": "\"node package 2\"",
+      "situation": {
+        "nodeId": "node-MMMMMMMMMMMMMMMMMMMMMM",
+        "offered": "node",
+        "readers": [
+          "node-MMMMMMMMMMMMMMMMMMMMMM"
+        ],
+        "space": {
+          "encryptionProtocol": "mls"
+        },
+        "spaceId": "space-4930e",
+        "used": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "listReads": 0,
+      "name": "after forgetting the used ones",
+      "posted": [],
+      "ret": "\"node package 0\"",
+      "situation": {
+        "nodeId": "node-MMMMMMMMMMMMMMMMMMMMMM",
+        "offered": "node",
+        "readers": [
+          "node-MMMMMMMMMMMMMMMMMMMMMM"
+        ],
+        "space": {
+          "encryptionProtocol": "mls"
+        },
+        "spaceId": "space-4930e",
+        "used": []
+      }
+    },
+    {
+      "listReads": 0,
+      "name": "the Welcome to the node",
+      "posted": [
+        "olm"
+      ],
+      "ret": "true"
+    },
+    {
+      "listReads": 0,
+      "name": "offer: a house on sender keys",
+      "posted": [],
+      "ret": "0",
+      "situation": {
+        "hasGroup": false,
+        "last": null,
+        "now": 1795593600000,
+        "readers": [
+          "node-MMMMMMMMMMMMMMMMMMMMMM"
+        ],
+        "space": {
+          "encryptionProtocol": null
+        },
+        "spaceId": "space-4930e"
+      }
+    },
+    {
+      "listReads": 0,
+      "name": "offer: a house without nodes",
+      "posted": [],
+      "ret": "0",
+      "situation": {
+        "hasGroup": false,
+        "last": null,
+        "now": 1795593600000,
+        "readers": [],
+        "space": {
+          "encryptionProtocol": "mls"
+        },
+        "spaceId": "space-4930e"
+      }
+    },
+    {
+      "listReads": 0,
+      "name": "offer: a house this device does not hold",
+      "posted": [],
+      "ret": "0",
+      "situation": {
+        "hasGroup": false,
+        "last": null,
+        "now": 1795593600000,
+        "readers": [],
+        "space": null,
+        "spaceId": "space-unknown"
+      }
+    },
+    {
+      "listReads": 0,
+      "name": "offer: an MLS house with its node, no group state",
+      "posted": [
+        "olm"
+      ],
+      "ret": "1",
+      "situation": {
+        "hasGroup": false,
+        "last": null,
+        "now": 1795593600000,
+        "readers": [
+          "node-MMMMMMMMMMMMMMMMMMMMMM"
+        ],
+        "space": {
+          "encryptionProtocol": "mls"
+        },
+        "spaceId": "space-4930e"
+      }
+    },
+    {
+      "listReads": 0,
+      "name": "offer: again a minute later",
+      "posted": [],
+      "ret": "0",
+      "situation": {
+        "hasGroup": false,
+        "last": 1795593600000,
+        "now": 1795593660000,
+        "readers": [
+          "node-MMMMMMMMMMMMMMMMMMMMMM"
+        ],
+        "space": {
+          "encryptionProtocol": "mls"
+        },
+        "spaceId": "space-4930e"
+      }
+    },
+    {
+      "listReads": 0,
+      "name": "offer: 29:59 later",
+      "posted": [],
+      "ret": "0",
+      "situation": {
+        "hasGroup": false,
+        "last": 1795593600000,
+        "now": 1795595399999,
+        "readers": [
+          "node-MMMMMMMMMMMMMMMMMMMMMM"
+        ],
+        "space": {
+          "encryptionProtocol": "mls"
+        },
+        "spaceId": "space-4930e"
+      }
+    },
+    {
+      "listReads": 0,
+      "name": "offer: 30 minutes later",
+      "posted": [
+        "olm"
+      ],
+      "ret": "1",
+      "situation": {
+        "hasGroup": false,
+        "last": 1795593600000,
+        "now": 1795595400000,
+        "readers": [
+          "node-MMMMMMMMMMMMMMMMMMMMMM"
+        ],
+        "space": {
+          "encryptionProtocol": "mls"
+        },
+        "spaceId": "space-4930e"
+      }
+    },
+    {
+      "listReads": 0,
+      "name": "offer: a clock gone back",
+      "posted": [],
+      "ret": "0",
+      "situation": {
+        "hasGroup": false,
+        "last": 1795595400000,
+        "now": 1795590000000,
+        "readers": [
+          "node-MMMMMMMMMMMMMMMMMMMMMM"
+        ],
+        "space": {
+          "encryptionProtocol": "mls"
+        },
+        "spaceId": "space-4930e"
+      }
+    },
+    {
+      "listReads": 0,
+      "name": "offer: with group state of its own",
+      "posted": [],
+      "ret": "0",
+      "situation": {
+        "hasGroup": true,
+        "last": 1795595400000,
+        "now": 1795600800000,
+        "readers": [
+          "node-MMMMMMMMMMMMMMMMMMMMMM"
+        ],
+        "space": {
+          "encryptionProtocol": "mls"
+        },
+        "spaceId": "space-4930e"
+      }
+    },
+    {
+      "listReads": 0,
+      "name": "offer: forgotten, with group state",
+      "posted": [],
+      "ret": "0",
+      "situation": {
+        "hasGroup": true,
+        "last": null,
+        "now": 1795600860000,
+        "readers": [
+          "node-MMMMMMMMMMMMMMMMMMMMMM"
+        ],
+        "space": {
+          "encryptionProtocol": "mls"
+        },
+        "spaceId": "space-4930e"
+      }
+    },
+    {
+      "listReads": 0,
+      "name": "take a Welcome from the node (not for this device)",
+      "posted": [],
+      "ret": "true"
+    }
+  ]
+}
