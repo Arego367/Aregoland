@@ -74,6 +74,10 @@ type RemoteAcceptedCb = () => void;
 
 /** 3766 — how long a failed line's statistics may take before the hang-up goes on. */
 const PAIRS_READ_MS = 1_000;
+/** 5219: how long a muted microphone track may stay so before the call takes a fresh one (as the house call, 5204). */
+const MIC_MUTE_GRACE_MS = 1_500;
+/** 5219: fresh microphones per call at most. */
+const MIC_AGAIN_MAX = 3;
 
 // ── Manager ─────────────────────────────────────────────────────────────────
 
@@ -695,6 +699,8 @@ export class CallManager {
         return;
       }
       this.cameraUnavailable = cameraUnavailable;
+      this.micAgainTries = 0;
+      this.watchMic(stream.getAudioTracks()[0], myGen);
 
       // 2. RTCPeerConnection erstellen (separater PC fuer Media)
       const iceServers = await buildIceServers();
@@ -877,6 +883,8 @@ export class CallManager {
         return;
       }
       this.cameraUnavailable = cameraUnavailable;
+      this.micAgainTries = 0;
+      this.watchMic(stream.getAudioTracks()[0], myGen);
       logCallDiag('getUserMedia erhalten (Angerufener)', `tracks=${stream.getTracks().map((t) => t.kind).join('+') || 'keine'} camUnavail=${cameraUnavailable}`);
 
       // 2. Lokale Tracks dem PC hinzufuegen
@@ -1000,6 +1008,66 @@ export class CallManager {
   toggleCamera(): boolean { return this.media.toggleCamera(); }
   isMicEnabled(): boolean { return this.media.isMicEnabled(); }
   isCameraEnabled(): boolean { return this.media.isCameraEnabled(); }
+
+  /** 5219: how often this call took a fresh microphone after iOS stopped the capture. */
+  private micAgainTries = 0;
+
+  /**
+   * 5219 — the house call's microphone watch (5204) for the 1:1 call. The
+   * iPhone shell must report every VoIP push to CallKit, also a late one for
+   * the call the page already took (past the 8-s claim, or a `callaccept` /
+   * `callcancel` with nothing ringing, VoipCalls.swift); the report interrupts
+   * the audio session and WebKit leaves the capture track muted — the call
+   * stands, the other side hears nothing. A track that goes muted while the
+   * page is visible and stays so for `MIC_MUTE_GRACE_MS` is replaced by a
+   * fresh one (`micAgain`) on the call's audio sender, at most
+   * `MIC_AGAIN_MAX` times per call. `gen` is the call's setup token: a later
+   * call never acts on this one's track.
+   */
+  private watchMic(track: MediaStreamTrack | undefined, gen: number): void {
+    // A stand-in track without events (the call smokes' fakes) has nothing to watch.
+    if (!track || typeof track.addEventListener !== 'function') return;
+    const look = () => {
+      setTimeout(() => {
+        if (this.machine.read().gen !== gen) return;
+        const state = this.getState();
+        if (state === 'idle' || state === 'ended') return;
+        if (!track.muted || track.readyState !== 'live') return;
+        if (this.media.getStream()?.getAudioTracks()[0] !== track) return;
+        if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+          // A hidden page may lose the microphone by rule; it is looked at again on return.
+          const back = () => { document.removeEventListener('visibilitychange', back); look(); };
+          document.addEventListener('visibilitychange', back);
+          return;
+        }
+        void this.takeMicAgain(track, gen);
+      }, MIC_MUTE_GRACE_MS);
+    };
+    track.addEventListener('mute', look);
+    if (track.muted) look();
+  }
+
+  private async takeMicAgain(old: MediaStreamTrack, gen: number): Promise<void> {
+    if (this.micAgainTries >= MIC_AGAIN_MAX) return;
+    this.micAgainTries += 1;
+    let track: MediaStreamTrack;
+    try {
+      track = await this.media.micAgain();
+    } catch (err) {
+      logCallDiag('Anruf Mikrofon neu geholt: nein', err instanceof Error ? err.name : String(err));
+      return;
+    }
+    if (this.machine.read().gen !== gen) return;
+    logCallDiag('Anruf Mikrofon neu geholt', `versuch=${this.micAgainTries}${track.muted ? ' noch-stumm' : ''}${this.peerTag}`);
+    const pc = this.pc;
+    if (pc) {
+      const sender = pc.getSenders().find((s) => s.track === old)
+        ?? pc.getTransceivers().find((t) => (t.sender.track?.kind ?? t.receiver.track?.kind) === 'audio')?.sender;
+      if (sender) await sender.replaceTrack(track).catch(() => {});
+    }
+    this.emitStreams();
+    this.watchMic(track, gen);
+  }
 
   /** Kamera wechseln (Front ↔ Back) und Track auf PC ersetzen. */
   async switchCamera(): Promise<void> {
