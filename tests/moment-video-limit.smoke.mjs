@@ -30,11 +30,11 @@ async function pick(file) {
     readAsDataURL(f) { reads++; this.result = `data:${f.type};base64,AA`; queueMicrotask(() => this.onload?.()); }
   }
   const scope = {
-    ...(await importsFor(KREIS, ["withPickedFileMime"])),
+    ...(await importsFor(KREIS, ["withPickedFileMime", "momentPickKind"])),
     FileReader: FakeReader,
     // 3405: metadata stripping is its own test (media-metadata); here the file passes through unchanged.
     stripMediaMetadata: async (f) => f,
-    setBusy: () => {}, setPhoto: () => {},
+    setBusy: () => {}, setPhoto: () => {}, setAudio: () => {},
     setMediaError: spy("setMediaError", () => {}, log),
     setVideo: spy("setVideo", () => {}, log),
     compressPhotoToDataUrl: spy("compressPhotoToDataUrl", async () => "data:image/jpeg;base64,AA", log),

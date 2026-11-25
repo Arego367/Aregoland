@@ -8,6 +8,7 @@ import { isValidElement, lazy, Suspense, useCallback, useEffect, useId, useMemo,
 import { useTranslation } from "@/i18n/react";
 import {
   Archive,
+  AudioLines,
   Award,
   BookImage,
   Lock,
@@ -20,6 +21,7 @@ import {
   ChevronRight,
   Download,
   EyeOff,
+  FileAudio,
   X,
   GripVertical,
   Heart,
@@ -49,6 +51,8 @@ import {
   Wallet,
 } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
+import AppMenu from "./AppMenu";
+import VoicePlayer from "./VoicePlayer";
 import ColumnFrame, { type ColumnLevel } from "./ColumnFrame";
 import SectionTile from "./SectionTile";
 import SettingRow from "./SettingRow";
@@ -330,7 +334,8 @@ import {
   type Moment,
 } from "@/app/lib/moments";
 import { stripMediaMetadata } from "@/app/lib/media-metadata";
-import { withPickedFileMime } from "@/app/lib/picked-file-type";
+import { momentPickKind, withPickedFileMime } from "@/app/lib/picked-file-type";
+import { isUsableDuration, resolveMediaDuration } from "@/app/lib/media-duration";
 import { MOMENT_MEDIA_STORED_EVENT } from "@/app/lib/moment-media";
 import { loadGiveTags, loadKeepSmallDefault, loadSendPlaceDefault, loadTakeTags, MOMENT_MEDIA_ASK_EVENT, MOMENT_MEDIA_PROGRESS_EVENT, MOMENT_MEDIA_STALL_MS } from "@/app/lib/moment-media-receive";
 import { isOnCellular } from "@/app/lib/network-type";
@@ -1391,6 +1396,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       text,
       photo,
       video,
+      ...(extra?.audio ? { audio: extra.audio } : {}),
       keepSmall,
       // 1490bu: the place goes on the line only with „Ort mitschicken".
       ...(extra?.place && extra.sendPlace ? { place: extra.place } : {}),
@@ -6592,7 +6598,7 @@ function useMomentMedia(moment: Moment, wanted = true): {
   recheck: () => void;
   rechecking: boolean;
 } {
-  const inline = wanted ? (moment.photo ?? moment.video ?? null) : null;
+  const inline = wanted ? (moment.photo ?? moment.video ?? moment.audio ?? null) : null;
   const mediaId = wanted ? (moment.mediaId ?? null) : null;
   // `settled`: nachgesehen. Erst dann heißt `url: null` „liegt hier nicht" statt
   // „wird noch gelesen" (0.1.69).
@@ -6650,6 +6656,65 @@ function useMomentSmall(moment: Moment, wanted = true): string | null {
 }
 
 /** 1490bd: the size a video tile names — the original's where it waits, else what lies here. */
+/** 5195: lengths of moment audios already read, by medium — a tile reads one once. */
+const momentAudioLengths = new Map<string, number>();
+
+/**
+ * 5195 (design 5194): the length of a moment's audio for its tile („0:42"), read
+ * from the medium once the tile is near the view. An audio is read for its
+ * length because that is what the tile shows — unlike a video, whose tile shows
+ * its still frame (P10). `null` until known, and where it cannot be read.
+ */
+function useMomentAudioLength(moment: Moment, wanted: boolean): number | null {
+  const key = moment.mediaId ?? moment.id;
+  const known = momentAudioLengths.get(key) ?? null;
+  const { url } = useMomentMedia(moment, wanted && known === null);
+  const [length, setLength] = useState<number | null>(known);
+  useEffect(() => {
+    if (known !== null || !url || typeof Audio === "undefined") return;
+    let alive = true;
+    const el = new Audio();
+    el.preload = "metadata";
+    const done = (seconds: number) => {
+      el.removeAttribute("src");
+      if (!alive || !isUsableDuration(seconds)) return;
+      momentAudioLengths.set(key, seconds);
+      setLength(seconds);
+    };
+    el.onloadedmetadata = () => { void resolveMediaDuration(el).then(done); };
+    el.onerror = () => done(0);
+    el.src = url;
+    return () => { alive = false; el.onloadedmetadata = null; el.onerror = null; el.removeAttribute("src"); };
+  }, [key, known, url]);
+  return known ?? length;
+}
+
+/** 5195: „0:42" — minutes and seconds of an audio's length. */
+function formatAudioLength(seconds: number): string {
+  const whole = Math.round(seconds);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}
+
+/**
+ * 5195 (design 5194): what an audio tile carries instead of a picture — the
+ * sound waves on the media surface, and its length bottom right (the size while
+ * the length is not known, as a video tile carries it).
+ */
+function MomentAudioTileSign({ moment, near }: { moment: Moment; near: boolean }) {
+  const length = useMomentAudioLength(moment, near);
+  const bytes = momentVideoBytes(moment);
+  return (
+    <>
+      <span aria-hidden="true" className={`relative w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-sm ${MEDIA_SURFACE}`}>
+        {momentVideoWaits(moment) ? <Download size={18} /> : <AudioLines size={18} />}
+      </span>
+      {length !== null
+        ? <MediaLabel className="absolute bottom-1 end-1 text-[10px] font-medium">{formatAudioLength(length)}</MediaLabel>
+        : bytes && <MediaLabel className="absolute bottom-1 end-1 text-[10px] font-medium">{formatBytes(bytes)}</MediaLabel>}
+    </>
+  );
+}
+
 function momentVideoBytes(moment: Moment): number | null {
   const waiting = moment.mediaWaiting?.bytes;
   if (waiting && waiting > 0) return waiting;
@@ -6689,7 +6754,7 @@ function MomentFullMedia({ moment }: { moment: Moment }) {
   const inCloud = useMomentInCloud(moment);
   if (!kind) return null;
   // 1490bq: the cleanup rule moved the original to the own cloud — the small version shows, „Original laden" fetches it.
-  // 5195: an audio never moves to the cloud (it has no small version to stay here).
+  // An audio never moves to the cloud (it has no small version to stay here, 5195).
   if (inCloud && url && kind !== "audio") return <MomentCloudOriginal moment={moment} kind={kind} small={url} />;
   // 1490be/bd: a small version is a picture. For a video its still frame, blurred
   // in the video's own shape — it does not play; the box below fetches it.
@@ -6711,12 +6776,20 @@ function MomentFullMedia({ moment }: { moment: Moment }) {
         {settled && (
           <StorageCheckNotice
             failure={failure}
-            question={t(kind === "video" ? "common.notChecked.video" : "common.notChecked.photo")}
-            notThere={t(kind === "video" ? "common.notOnDevice.video" : "common.notOnDevice.photo")}
+            question={t(`common.notChecked.${kind}`)}
+            notThere={t(`common.notOnDevice.${kind}`)}
             busy={rechecking}
             onRetry={recheck}
           />
         )}
+      </div>
+    );
+  }
+  if (kind === "audio") {
+    // 5195 (design 5194): the player of a voice message, no picture.
+    return (
+      <div role="group" aria-label={t("kreis.momentAudioAria", { author: momentAuthorLabel(moment.authorDeviceId, moment.authorName) })} className="w-full rounded-2xl bg-surface-2 text-fg px-3 py-2">
+        <VoicePlayer src={url} />
       </div>
     );
   }
@@ -6821,7 +6894,9 @@ function MomentWaitingMedia({ moment, failText }: { moment: Moment; failText: st
     return () => clearTimeout(timer);
   }, [askedNow, stalled, lastSign]);
   if (!waiting) return null;
-  const video = waiting.kind === "video";
+  // 5195: an audio waits like a video — the download sign, its own words.
+  const video = waiting.kind === "video" || waiting.kind === "audio";
+  const what = waiting.kind === "audio" ? "Audio" : waiting.kind === "video" ? "Video" : "Photo";
   const size = formatBytes(waiting.bytes);
   const ask = () => {
     if (!askMomentMedia(moment.id)) { setError(failText); return; }
@@ -6845,7 +6920,7 @@ function MomentWaitingMedia({ moment, failText }: { moment: Moment; failText: st
         <ProgressBar
           value={percent}
           label={done ? t("kreis.momentMediaTransferring", { done, total: size }) : t("kreis.momentMediaTransferringPercent", { percent })}
-          ariaLabel={t(video ? "kreis.momentVideoTransferAria" : "kreis.momentPhotoTransferAria")}
+          ariaLabel={t(`kreis.moment${what}TransferAria`)}
         />
         {stalledRow}
       </div>
@@ -6862,8 +6937,8 @@ function MomentWaitingMedia({ moment, failText }: { moment: Moment; failText: st
             {!video && waiting.cause === "small"
               ? t("kreis.momentSmallPhotoTitle")
               : waiting.bytes > 0
-                ? t(video ? "kreis.momentVideoWaiting" : "kreis.momentPhotoWaiting", { size })
-                : t(video ? "kreis.momentVideoWaitingNoSize" : "kreis.momentPhotoWaitingNoSize")}
+                ? t(`kreis.moment${what}Waiting`, { size })
+                : t(`kreis.moment${what}WaitingNoSize`)}
           </p>
           <p className="text-[11px] text-fg-muted">
             {waiting.asked || waiting.autoAsk
@@ -6873,7 +6948,7 @@ function MomentWaitingMedia({ moment, failText }: { moment: Moment; failText: st
         </div>
         {!waiting.asked && !waiting.autoAsk && (
           <Button variant="soft" size="sm" className="shrink-0" onClick={() => (isOnCellular() ? setConfirmCellular(true) : ask())}>
-            {t(video ? "kreis.momentVideoLoad" : waiting.cause === "small" ? "kreis.momentOriginalAsk" : "kreis.momentPhotoLoad")}
+            {t(video ? `kreis.moment${what}Load` : waiting.cause === "small" ? "kreis.momentOriginalAsk" : "kreis.momentPhotoLoad")}
           </Button>
         )}
       </div>
@@ -6884,7 +6959,7 @@ function MomentWaitingMedia({ moment, failText }: { moment: Moment; failText: st
           form="indeterminate"
           className="pt-1"
           label={t("kreis.momentMediaAskedBar")}
-          ariaLabel={t(video ? "kreis.momentVideoTransferAria" : "kreis.momentPhotoTransferAria")}
+          ariaLabel={t(`kreis.moment${what}TransferAria`)}
         />
       )}
       {stalledRow}
@@ -6921,7 +6996,7 @@ function MomentTileWaiting({ moment, square }: { moment: Moment; square?: boolea
   if (!waiting) return null;
   return (
     <span className={`relative ${square ? "w-full h-full" : "aspect-video"} bg-surface flex items-center justify-center`}>
-      {waiting.kind === "video" ? (
+      {waiting.kind === "video" || waiting.kind === "audio" ? (
         <span aria-hidden="true" className={`w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-sm ${MEDIA_SURFACE}`}>
           <Download size={18} />
         </span>
@@ -6962,6 +7037,13 @@ function MomentTileMediaInner({ moment, kind, near }: { moment: Moment; kind: Re
   const videoBytes = momentVideoBytes(moment);
   // 1490bd (0.1.27): a video tile carries its still frame blurred, the play sign and the size.
   // 3892: the download sign while the video still has to be loaded — play only once it is here.
+  if (kind === "audio") {
+    return (
+      <span className="relative aspect-video bg-surface flex items-center justify-center overflow-hidden">
+        <MomentAudioTileSign moment={moment} near={near} />
+      </span>
+    );
+  }
   if (kind === "video") {
     return (
       <span className="relative aspect-video bg-surface flex items-center justify-center overflow-hidden">
@@ -7721,6 +7803,8 @@ function MomentOwnBox({ moment, onOpenAlbum }: { moment: Moment; onOpenAlbum: (n
 
 /** 1490bu: what the share sheet hands over beside text and medium. */
 interface MomentShareExtra {
+  /** 5195: the picked audio (voice message or audio file) — the third medium beside photo and video. */
+  audio?: string;
   takenAt?: string;
   place?: { lat: number; lon: number };
   /** „Ort mitschicken" was on for this moment. */
@@ -7859,9 +7943,12 @@ function OnThisDayThumb({ moment }: { moment: Moment }) {
   const src = kind === "video" ? still : url;
   return (
     <span ref={nearRef} className="block w-full h-full">
-      {src
-        ? <img src={src} alt="" aria-hidden="true" decoding="async" className="w-full h-full object-cover" />
-        : near && <ImagePlaceholder decorative className="w-full h-full" />}
+      {kind === "audio"
+        // 5195: an audio has no picture — its sound waves stand for it.
+        ? <span aria-hidden="true" className="w-full h-full flex items-center justify-center bg-surface-2 text-fg-muted"><AudioLines size={18} /></span>
+        : src
+          ? <img src={src} alt="" aria-hidden="true" decoding="async" className="w-full h-full object-cover" />
+          : near && <ImagePlaceholder decorative className="w-full h-full" />}
     </span>
   );
 }
@@ -8040,6 +8127,9 @@ function MomentSquareTile({ moment, onOpen, selected }: {
     inner = <Trash2 size={18} className="text-fg-muted" aria-hidden="true" />;
   } else if (!momentHasMedia(moment) && moment.mediaWaiting) {
     inner = <MomentTileWaiting moment={moment} square />;
+  } else if (kind === "audio") {
+    // 5195 (design 5194): sound waves instead of a picture, the length bottom right.
+    inner = <MomentAudioTileSign moment={moment} near={near} />;
   } else if (kind === "video") {
     // 1490bd (0.1.27): the still frame blurred, the play sign and the size; 3892: download sign while it waits.
     inner = (
@@ -8252,12 +8342,17 @@ function MomentComposeSheet({
   const [text, setText, clearTextDraft] = useDraft(`kreis-moment:${circleId}`);
   const [photo, setPhoto] = useState<string | undefined>(undefined);
   const [video, setVideo] = useState<string | undefined>(undefined);
+  // 5195: the third medium — a voice message or an audio file, no small version.
+  const [audio, setAudio] = useState<string | undefined>(undefined);
+  // 5195: the two hidden pickers behind „Auswählen" — the menu taps them.
+  const pickPhotoVideoRef = useRef<HTMLInputElement>(null);
+  const pickAudioRef = useRef<HTMLInputElement>(null);
   // Absage zum gewählten Bild/Video — im Blatt, wo ausgewählt wird (0.1.56).
   const [mediaError, setMediaError] = useState<string | null>(null);
   // Absage zum Teilen selbst — steht unter dem Teilen-Knopf (1381).
   const [shareError, setShareError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const canShare = !busy && (text.trim().length > 0 || !!photo || !!video);
+  const canShare = !busy && (text.trim().length > 0 || !!photo || !!video || !!audio);
 
   const pickMedia = async (picked: File | undefined) => {
     if (!picked) return;
@@ -8267,8 +8362,15 @@ function MomentComposeSheet({
     // „Foto" — the MIME is resolved from the extension first, and the data URL
     // then says `data:video/…`, which is what `mediaKind` is read from.
     const file = withPickedFileMime(picked);
-    if (file.type.startsWith("video/")) {
-      // 11.9: no size limit (1490l) — a video of any size is taken.
+    // 5195: a moment holds a photo, a video or an audio — anything else gets the
+    // honest sentence (other files go through the cloud), not „Foto"/„Video" failed.
+    const kind = momentPickKind(file.type);
+    if (!kind) {
+      setMediaError(t("kreis.momentFileNotFit"));
+      return;
+    }
+    if (kind === "video" || kind === "audio") {
+      // 11.9: no size limit (1490l) — a video or an audio of any size is taken.
       setBusy(true);
       try {
         // 3405: the photo is redrawn and carries nothing; the video is read
@@ -8281,11 +8383,11 @@ function MomentComposeSheet({
           reader.onerror = () => reject(reader.error);
           reader.readAsDataURL(clean);
         });
-        setVideo(dataUrl);
+        if (kind === "audio") { setAudio(dataUrl); setVideo(undefined); } else { setVideo(dataUrl); setAudio(undefined); }
         setPhoto(undefined);
         setCaptured(null);
       } catch {
-        setMediaError(t("kreis.momentVideoFailed"));
+        setMediaError(t(kind === "audio" ? "kreis.momentAudioFailed" : "kreis.momentVideoFailed"));
       } finally {
         setBusy(false);
       }
@@ -8297,6 +8399,7 @@ function MomentComposeSheet({
       const info = await readPhotoCaptureInfo(file);
       setPhoto(await compressPhotoToDataUrl(file));
       setVideo(undefined);
+      setAudio(undefined);
       setCaptured(info);
     } catch {
       setMediaError(t("kreis.momentPhotoFailed"));
@@ -8318,7 +8421,18 @@ function MomentComposeSheet({
           rows={3}
           maxLength={1000}
         />
-        {photo || video ? (
+        {audio ? (
+          // 5195 (design 5194): the audio stands to listen to in the chat's voice
+          // player; the X beside it discards it. Nothing goes before „Teilen".
+          <div className="flex items-center gap-1 rounded-2xl bg-surface-2 text-fg ps-2 pe-1 py-1">
+            <div className="flex-1 min-w-0">
+              <VoicePlayer src={audio} />
+            </div>
+            <Button variant="ghost" size="icon" onClick={() => setAudio(undefined)} aria-label={t("kreis.composeRemoveAudio")}>
+              <X size={18} aria-hidden="true" />
+            </Button>
+          </div>
+        ) : photo || video ? (
           <div className="relative">
             {photo ? (
               <img src={photo} alt={t("kreis.composePhotoAlt")} className="w-full rounded-2xl object-cover max-h-56" />
@@ -8327,7 +8441,7 @@ function MomentComposeSheet({
             )}
             <button
               type="button"
-              onClick={() => { setPhoto(undefined); setVideo(undefined); setCaptured(null); }}
+              onClick={() => { setPhoto(undefined); setVideo(undefined); setAudio(undefined); setCaptured(null); }}
               aria-label={t("kreis.composeRemovePhoto")}
               className={`absolute top-2 end-2 w-11 h-11 flex items-center justify-center rounded-full backdrop-blur-sm ${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
             >
@@ -8335,16 +8449,44 @@ function MomentComposeSheet({
             </button>
           </div>
         ) : (
-          <label className="w-full flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-2xl border border-dashed border-line text-sm font-semibold text-accent hover:bg-surface-2 transition-colors cursor-pointer focus-within:ring-2 focus-within:ring-accent">
-            <Plus size={18} aria-hidden="true" /> {t("kreis.composeAddMedia")}
+          // 5195 (design 5194, Aras 5194e): „Auswählen" opens „Foto oder Video" and
+          // „Audiodatei". „Aufnehmen" beside it comes with the capture task.
+          <>
+            <AppMenu
+              align="start"
+              label={t("kreis.composePick")}
+              actions={[
+                { id: "photoVideo", label: t("kreis.composePickPhotoVideo"), icon: ImageIcon, onClick: () => pickPhotoVideoRef.current?.click() },
+                { id: "audio", label: t("kreis.composePickAudio"), icon: FileAudio, onClick: () => pickAudioRef.current?.click() },
+              ]}
+              trigger={
+                <button
+                  type="button"
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-2xl border border-dashed border-line text-sm font-semibold text-accent hover:bg-surface-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  <ImageIcon size={18} aria-hidden="true" /> {t("kreis.composePick")}
+                </button>
+              }
+            />
             <input
+              ref={pickPhotoVideoRef}
               type="file"
               accept="image/*,video/*"
               className="sr-only"
-              aria-label={t("kreis.composeAddMedia")}
-              onChange={(e) => void pickMedia(e.target.files?.[0])}
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={(e) => { void pickMedia(e.target.files?.[0]); e.target.value = ""; }}
             />
-          </label>
+            <input
+              ref={pickAudioRef}
+              type="file"
+              accept="audio/*"
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={(e) => { void pickMedia(e.target.files?.[0]); e.target.value = ""; }}
+            />
+          </>
         )}
         <div className="flex items-center gap-2">
           <span className="text-xs text-fg-muted shrink-0">{t("kreis.composeRecipients")}</span>
@@ -8447,6 +8589,7 @@ function MomentComposeSheet({
             // denselben Moment ein zweites Mal an.
             setBusy(true);
             void onShare(text.trim(), photo, video, keepSmall && !!(photo || video), {
+              ...(audio ? { audio } : {}),
               ...(photo && captured?.takenAt ? { takenAt: captured.takenAt } : {}),
               ...(photo && captured?.place ? { place: captured.place, sendPlace } : {}),
               ...(album ? { album } : {}),
