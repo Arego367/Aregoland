@@ -2972,6 +2972,8 @@ export default function App() {
   const groupCallLiveTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const groupCallLiveFanoutRef = useRef<DirectFanout | null>(null);
   const groupCallLiveToldRef = useRef<Set<string>>(new Set());
+  /** 5226: members a notice could not reach in this call (logged once each). */
+  const groupCallLiveMissedRef = useRef<Set<string>>(new Set());
   const groupCallLiveStateRef = useRef<SpaceCallState>("idle");
   /** The call's kind — a video call stays one when I joined it „Nur mit Ton". */
   const groupCallKindRef = useRef<CallMediaType>("audio");
@@ -3009,7 +3011,21 @@ export default function App() {
     });
     for (const t of fanout.targets) {
       if (!to.has(t.deviceId)) continue;
-      void manager.sendGroupCallLive(t.room, msg).then((sent) => { if (sent) groupCallLiveToldRef.current.add(t.deviceId); });
+      void manager.sendGroupCallLive(t.room, msg).then((sent) => {
+        if (sent) { groupCallLiveToldRef.current.add(t.deviceId); return; }
+        // 5226: the line to this member is not ready — on a minutes-old group
+        // the teller is often a co-member who is no contact of it, and that
+        // line had never come up to Signal. Without a nudge every repeat failed
+        // the same way and the member never saw „Anruf läuft". Rebuild the line
+        // (a frozen layer reconnects, an ECDH line sends its id again and
+        // converges); the next repeat finds it ready. Once per call and member
+        // in the call diagnostics.
+        manager.ensureFreshConnection(t.roomId);
+        if (!groupCallLiveMissedRef.current.has(t.deviceId)) {
+          groupCallLiveMissedRef.current.add(t.deviceId);
+          logCallDiag('Anruf-läuft nicht gesendet', `an=${shortId(t.deviceId)} leitung=${manager.getCallChannelSecurity(t.roomId) ?? 'keine'}`);
+        }
+      });
     }
   }, [manager]);
   const tellGroupCallLiveRef = useRef(tellGroupCallLive);
@@ -3046,6 +3062,7 @@ export default function App() {
         groupCallLiveFanoutRef.current?.close();
         groupCallLiveFanoutRef.current = null;
         groupCallLiveToldRef.current = new Set();
+        groupCallLiveMissedRef.current = new Set();
         groupCallGroupIdRef.current = null;
         groupCallAllowRef.current = [];
         groupCallOthersRef.current = [];

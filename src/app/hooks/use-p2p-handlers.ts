@@ -3299,6 +3299,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // meets the contact gate; a house guest ring keeps the house's rules.
     // Unwanted rings: mute the group (silent ring) or leave it.
     let groupRingDismissTimer: ReturnType<typeof setTimeout> | null = null;
+    // 5226: which dropped „Anruf läuft" notices were already logged (call|reason).
+    const groupCallLiveDropLogged = new Set<string>();
     // 2956 (0.1.93): a guest ring into a house call that ends unanswered is a
     // missed call in the 1:1 chat with the person who invited (4.39) — the
     // guest has no house where it could stand.
@@ -3403,10 +3405,21 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const me = ownIdentityForRoom(roomId);
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
-      if (groupRingRefusal(msg.groupId, peerId, me.deviceId)) return;
+      // 5226: every way a notice ends here says so once per call and reason —
+      // a member without „Anruf läuft" left no trail before (5192o).
+      const dropped = (grund: string) => {
+        const key = `${String(msg.callSpaceId ?? '')}|${grund}`;
+        if (groupCallLiveDropLogged.has(key)) return;
+        if (groupCallLiveDropLogged.size > 50) groupCallLiveDropLogged.clear();
+        groupCallLiveDropLogged.add(key);
+        logCallDiag('Anruf-läuft verworfen', `grund=${grund} von=${shortId(String(msg.senderDeviceId ?? ''))} gruppe=${shortId(String(msg.groupId ?? ''))}`);
+      };
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return dropped('absender-nicht-an-leitung');
+      const refusal = groupRingRefusal(msg.groupId, peerId, me.deviceId);
+      if (refusal) return dropped(refusal);
       const rec = readGroupCallLive(msg, me.deviceId);
       if (rec) fileGroupCallLive(rec);
+      else dropped('ungueltig');
     });
     manager.onGroupCallKey((roomId, msg) => {
       const me = ownIdentityForRoom(roomId);
