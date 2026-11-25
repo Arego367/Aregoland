@@ -46,12 +46,14 @@ use crate::jsv::jv::{u16s, Jv, U16};
 use crate::jsv::wire::Members;
 use serde_json::Value;
 
-pub const OPS: [&str; 22] = [
+pub const OPS: [&str; 28] = [
     "downloadStorageKey", "listSpaceDownloads", "visibleSpaceDownloads", "publicSpaceDownloads", "downloadSealIsValid",
     "mayPublishDownload", "mayRemoveDownload", "mayListPublicly", "maySealDownloads", "downloadObjectKeys",
     "downloadChunkPlan", "expectedChunkLength", "downloadRecordProblem", "buildSpaceDownload", "downloadToSave",
     "sealSpaceDownload", "resealCandidates", "publicSwitchCheck", "publicSwitchApply", "sweepCandidates",
     "derivePublicDownloadUrl", "toWire",
+    // 5201i: the replacement key, the entry key's pick, the rollback, the superseded objects, the decrypt branch.
+    "downloadReplacementKey", "downloadEntryKeyPick", "downloadRollbackKeys", "downloadSuperseded", "downloadDecryptPlan", "downloadHashOk",
 ];
 /// The ops after `publicDownloadsWire`'s list.
 pub const OPS_WIRE: [&str; 1] = ["publicDownloadsWire"];
@@ -694,6 +696,60 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
             Some(Jv::Bool(may_seal(r, sp.as_ref(), d.as_ref())?))
         }
         "downloadObjectKeys" => Some(object_keys(a("entry")?.as_ref())?),
+        // A replaced entry's new bytes go under `<key>.r<draw>` — never the old one's key (then null: draw again).
+        "downloadReplacementKey" => {
+            let (sp, en, prev, draw) = (a("spaceId")?, a("entryId")?, a("previousKey")?, a("draw")?);
+            let mut key = match storage_key(sp.as_ref(), en.as_ref()) {
+                Jv::Str(k) => k,
+                other => tpl(Some(&other)),
+            };
+            key.extend(u16s(".r"));
+            key.extend(tpl(draw.as_ref()));
+            let key = Jv::Str(key);
+            Some(if prev.as_ref().is_some_and(|p| p.strict_eq(&key)) { Jv::Null } else { key })
+        }
+        // A bound entry's key: the one given, else the one stored (a fresh key would void every issued
+        // entitlement), else a fresh one; an open entry has none.
+        "downloadEntryKeyPick" => {
+            let (acc, given, stored) = (a("access")?, a("given")?, a("stored")?);
+            Some(if !is(acc.as_ref(), "bound") {
+                Jv::Null
+            } else if truthy(given.as_ref()) {
+                s("given")
+            } else if truthy(stored.as_ref()) {
+                s("stored")
+            } else {
+                s("fresh")
+            })
+        }
+        // A failed chunked upload takes down only the pieces it wrote, under its own fresh key.
+        "downloadRollbackKeys" => {
+            let (base, written) = (a("baseKey")?, a("written")?);
+            let n = to_length(pjs::number(written.as_ref()));
+            Some(Jv::Arr((0..n).map(|i| chunk_key(base.as_ref(), i)).collect()))
+        }
+        // After a replace: the old objects go only once the store holds the new record (same house,
+        // another key); what the new record names stays.
+        "downloadSuperseded" => {
+            let (prev, cur) = (a("previous")?, a("current")?);
+            let fits = truthy(cur.as_ref())
+                && same(dot(cur.as_ref(), "spaceId")?.as_ref(), dot(prev.as_ref(), "spaceId")?.as_ref())
+                && !same(dot(cur.as_ref(), "storageKey")?.as_ref(), dot(prev.as_ref(), "storageKey")?.as_ref());
+            let mut o = Lit::new();
+            o.set("drop", Some(Jv::Bool(fits)));
+            o.set("keep", Some(if fits { object_keys(cur.as_ref())? } else { Jv::Arr(Vec::new()) }));
+            Some(o.done())
+        }
+        // A bound entry is opened with its entry key (none: refused); anything else is the stored bytes.
+        "downloadDecryptPlan" => {
+            let (acc, key) = (a("access")?, a("hasKey")?);
+            Some(s(if !is(acc.as_ref(), "bound") { "plain" } else if truthy(key.as_ref()) { "decrypt" } else { "space_download_no_entry_key" }))
+        }
+        // The SHA-256 over the plain bytes must be the record's, always.
+        "downloadHashOk" => {
+            let (h, want) = (a("hash")?, a("contentHash")?);
+            Some(Jv::Bool(same(h.as_ref(), want.as_ref())))
+        }
         "downloadChunkPlan" => Some(chunk_plan(a("entry")?.as_ref())?),
         "expectedChunkLength" => {
             let (en, i, c) = (a("entry")?, a("index")?, a("count")?);

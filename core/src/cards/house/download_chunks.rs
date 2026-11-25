@@ -26,12 +26,14 @@ use crate::jsv::jv::{u16s, Jv};
 use crate::jsv::wire::Members;
 use base64::Engine;
 
-pub const OPS: [&str; 7] = ["chunkBytesFor", "chunkCountFor", "chunkStorageKey", "storedSizeFor", "chunkHeader", "chunkHeaderCheck", "chunkBodyCheck"];
+pub const OPS: [&str; 8] = ["chunkBytesFor", "chunkCountFor", "chunkStorageKey", "storedSizeFor", "chunkHeader", "chunkHeaderCheck", "chunkBodyCheck", "downloadLimits"];
 
 /// Plain bytes per piece — the transfer engine's piece (A13).
 pub const DOWNLOAD_CHUNK_BYTES: f64 = 8.0 * 1024.0 * 1024.0;
 /// Up to here an open entry stays one object (its public link hangs on it).
 pub const OPEN_SINGLE_MAX_BYTES: f64 = 1024.0 * 1024.0 * 1024.0;
+/// From here an open entry tells beforehand what it costs (1215c, P14): it goes as ONE object.
+pub const OPEN_SINGLE_WARN_BYTES: f64 = 256.0 * 1024.0 * 1024.0;
 /// The head: magic(4), number(4), count(4), length(4), SHA-256(32).
 pub const CHUNK_HEADER_BYTES: usize = 48;
 /// What a piece costs beyond its plain bytes: the head, the SFv1 magic, IV and GCM tag.
@@ -155,6 +157,16 @@ pub(super) fn run(_r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
             out.extend(u16s(".c"));
             out.extend(tpl(i.as_ref()));
             Jv::Str(out)
+        }
+        // 5201i: the limits the web shows and cuts by (no web copy).
+        "downloadLimits" => {
+            let mut o = crate::cards::cooking::jsx::Lit::new();
+            o.set("chunkBytes", Some(Jv::Num(DOWNLOAD_CHUNK_BYTES)));
+            o.set("openSingleMaxBytes", Some(Jv::Num(OPEN_SINGLE_MAX_BYTES)));
+            o.set("openSingleWarnBytes", Some(Jv::Num(OPEN_SINGLE_WARN_BYTES)));
+            o.set("chunkHeaderBytes", Some(Jv::Num(CHUNK_HEADER_BYTES as f64)));
+            o.set("chunkOverheadBytes", Some(Jv::Num(CHUNK_OVERHEAD_BYTES)));
+            o.done()
         }
         "storedSizeFor" => {
             let (size, cb) = (a("sizeBytes")?, a("chunkBytes")?);

@@ -279,7 +279,7 @@ console.log('\n── 2949r: stamps, room cloud folder merge ──');
 console.log('\n── 3005c: creation proof on the receive path ──');
 {
   const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } = await import('../src/app/auth/crypto.ts');
-  const { createSpaceIndexWriteProof, createSpaceIndexCreateProof, CREATE_PROOF_CUTOFF_MS } =
+  const { createSpaceIndexWriteProof, createSpaceIndexCreateProof, askHouseProofs } =
     await import('../src/app/lib/space-cloud-index-write-signature.ts');
   const { applyIncomingSpaceCloudIndex, readSpaceRecord } = await import('../src/app/lib/space-cloud-index-sync.ts');
   const CS = 'space-create';
@@ -329,7 +329,7 @@ console.log('\n── 3005c: creation proof on the receive path ──');
   });
   const creatorHere = (kind, id) => readSpaceRecord(kind, id)?.createdByDeviceId;
 
-  ok(Date.parse('2026-10-14T00:00:00Z') === CREATE_PROOF_CUTOFF_MS, 'the cut-off is 14.10.2026 00:00 UTC');
+  ok(askHouseProofs({ q: 'constants' }).createProofCutoffIso === '2026-10-14T00:00:00Z', 'the cut-off is 14.10.2026 00:00 UTC (the core\'s, 5201i)');
 
   // W1 creates (with his creation proof), W2 renames — a fresh device gets W2's copy.
   const made = file('legit', w1.deviceId, AFTER);

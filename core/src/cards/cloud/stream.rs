@@ -19,6 +19,8 @@ use sha2::{Digest, Sha256};
 pub const MAX_RANGE_SPAN_BYTES: f64 = 8.0 * 1024.0 * 1024.0;
 /// Up to this a native ask without a range goes whole (`NATIVE_FULL_MAX_BYTES`).
 pub const NATIVE_FULL_MAX_BYTES: f64 = 64.0 * 1024.0 * 1024.0;
+/// So many opened pieces lie in a stream's cache at most (4 × 8 MiB).
+pub const MAX_CACHED_CHUNKS: f64 = 4.0;
 
 /// SHA-256 that runs along with the pieces; one value, then it is spent.
 pub struct Sha256Stream {
@@ -201,6 +203,8 @@ fn obj(members: &[(&str, f64)]) -> Value {
 
 pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
     Ok(match q {
+        // 5201i: the stream's limits (no web copy).
+        "limits" => obj(&[("maxCachedChunks", MAX_CACHED_CHUNKS), ("maxRangeSpanBytes", MAX_RANGE_SPAN_BYTES), ("nativeFullMaxBytes", NATIVE_FULL_MAX_BYTES)]),
         "range" => {
             let h = header(m)?;
             match parse_range(h.as_ref(), n(m, "size")?) {

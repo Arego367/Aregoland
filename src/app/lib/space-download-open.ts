@@ -559,7 +559,8 @@ async function verifyWholeAndFinish(
     });
     hash.update(plain);
   }
-  if (hash.digestHex() !== entry.contentHash) {
+  const whole = houseRoles<{ finish: boolean; drop: boolean }>('openWhole', { hash: T(hash.digestHex()), contentHash: T(entry.contentHash), gather: T(false) });
+  if (whole.drop) {
     await dropVaultEntry(entry.spaceId, entry.id).catch(() => {});
     return;
   }
@@ -589,9 +590,11 @@ async function gatherWhole(
     } catch {
       // Die Kopie auf dem Gerät geht nicht auf, obwohl Schlüssel-Generation und
       // Inhalt-Hash zum Datensatz passen: sie ist beschädigt. Weg damit und aus
-      // dem Haus neu holen — sonst scheiterte jedes Öffnen an derselben Kopie.
-      await dropVaultEntry(entry.spaceId, entry.id).catch(() => {});
-      stored = null;
+      // dem Haus neu holen — sonst scheiterte jedes Öffnen an derselben Kopie
+      // (5201i: the core's `openCachedFailed`).
+      const then = houseRoles<{ drop: boolean; fetch: boolean }>('openCachedFailed', {});
+      if (then.drop) await dropVaultEntry(entry.spaceId, entry.id).catch(() => {});
+      if (then.fetch) stored = null;
     }
   }
 
@@ -666,7 +669,7 @@ async function gatherChunked(
     // Brücke online, Netz weg) lässt liegen, was schon da ist: genau daraus
     // besteht das Weitermachen. Der Eintrag gilt ohnehin erst als abgelegt, wenn
     // die Kopf-Zeile gültig wird.
-    if (!(err instanceof BoundContentUnreachableError)) {
+    if (houseRoles<boolean>('openGatherFailed', { unreachable: T(err instanceof BoundContentUnreachableError) })) {
       await dropVaultEntry(entry.spaceId, entry.id).catch(() => {});
     }
     throw err;
@@ -675,9 +678,10 @@ async function gatherChunked(
   // Der Anker bleibt der Hash über das GANZE. Die Prüfsumme je Stück sagt nur,
   // dass jedes Stück heil ist — nicht, dass sie zusammen die versprochene Datei
   // ergeben.
-  if (hash.digestHex() !== entry.contentHash) {
+  const whole = houseRoles<{ finish: boolean; drop: boolean; error: string | null }>('openWhole', { hash: T(hash.digestHex()), contentHash: T(entry.contentHash), gather: T(true) });
+  if (whole.drop) {
     await dropVaultEntry(entry.spaceId, entry.id).catch(() => {});
-    throw new Error('space_download_hash_mismatch');
+    throw new Error(whole.error ?? 'space_download_hash_mismatch');
   }
   await finishVaultChunks(entry.spaceId, entry.id).catch(() => {});
 

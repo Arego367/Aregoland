@@ -73,7 +73,7 @@ import {
   type OpenBoundContent, type StoreIssue,
 } from '@/app/lib/space-download-open';
 import { storageMayBeEvicted } from '@/app/lib/storage-persist';
-import { OPEN_SINGLE_WARN_BYTES, OPEN_SINGLE_MAX_BYTES } from '@/app/lib/space-download-chunks';
+import { downloadLimits } from '@/app/lib/space-download-chunks';
 import {
   listVaultEntries, dropVaultEntry, VAULT_CHANGED_EVENT,
 } from '@/app/lib/space-download-vault';
@@ -752,7 +752,7 @@ export default function SpaceDownloadsTab({
               Stück hinaus, und das kann auf einem kleinen Gerät scheitern. Die
               Wahl steht direkt darüber (**P14**). */}
           {fAccess === 'open' && fFile != null
-            && fFile.size > OPEN_SINGLE_WARN_BYTES && fFile.size <= OPEN_SINGLE_MAX_BYTES && (
+            && fFile.size > downloadLimits().openSingleWarnBytes && fFile.size <= downloadLimits().openSingleMaxBytes && (
             <NoticeBox tone="warning">
               {t('spaceDownloads.openBigWarn', { size: formatBytes(fFile.size) })}
             </NoticeBox>

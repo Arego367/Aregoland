@@ -95,7 +95,7 @@ import { distributeFolderKey, requestSpaceCloudFolderKeys, FOLDER_KEYS_CHANGED_E
 import { requestSpaceCloudIndex, SPACE_INDEX_UNSIGNED_EVENT } from '@/app/lib/space-cloud-index-sync';
 import { requestRoomRights } from '@/app/lib/space-room-rights-sync';
 import { requestSpaceFolderProviderSecrets, revokeStaleBridges } from '@/app/lib/space-cloud-folder-secret-sync';
-import { CAP_MANAGE, DEFAULT_TTL_DAYS } from '@/app/lib/space-cloud-delegation';
+import { CAP_MANAGE, defaultTtlDays } from '@/app/lib/space-cloud-delegation';
 import { loadUsableDelegation } from '@/app/lib/space-cloud-delegation-cache';
 import { distributeDelegation, requestSpaceCloudDelegation, DELEGATIONS_CHANGED_EVENT } from '@/app/lib/space-cloud-delegation-sync';
 
@@ -610,7 +610,7 @@ export default function SpaceCloudTab({
           roles: policy.roles,
           issuedDeviceIds: result.delivered,
           lastIssuedAt: new Date().toISOString(),
-          expiresAt: Date.now() + DEFAULT_TTL_DAYS * 86_400_000,
+          expiresAt: Date.now() + defaultTtlDays() * 86_400_000,
         });
       } catch {
         // Erneuerung fehlgeschlagen — Merker bleibt unverändert, das nächste
@@ -1300,7 +1300,7 @@ export default function SpaceCloudTab({
         roles,
         issuedDeviceIds: result.delivered,
         lastIssuedAt: new Date().toISOString(),
-        expiresAt: Date.now() + DEFAULT_TTL_DAYS * 86_400_000,
+        expiresAt: Date.now() + defaultTtlDays() * 86_400_000,
       });
       renewRef.current = spaceId; // frisch verteilt → diese Sitzung nicht erneut
       const unreachedDelegation = [...result.skippedNoKey, ...result.failed];

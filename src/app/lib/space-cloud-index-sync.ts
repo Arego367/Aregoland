@@ -74,9 +74,9 @@ import {
 import {
   createSpaceIndexWriteProof,
   createSpaceIndexCreateProof,
-  SELF_CREATED_KINDS,
   type SpaceIndexWriteProof,
   type SpaceIndexCreateProof,
+  askHouseProofs,
 } from "@/app/lib/space-cloud-index-write-signature";
 import type { SpaceDownloadSeal } from "@/app/lib/space-download-signature";
 import { type LocalKey, localKey } from "@/app/lib/local-store";
@@ -738,7 +738,7 @@ function attachWriteProof(
  * Unchanged when I am not the creator, it has one already, or signing fails.
  */
 async function withOwnCreateProof(kind: SpaceIndexKind, record: SpaceIndexRecord): Promise<SpaceIndexRecord> {
-  if (record.createProof || !SELF_CREATED_KINDS.includes(kind)) return record;
+  if (record.createProof || !askHouseProofs<boolean>({ q: 'selfCreated', kind })) return record;
   const createProof = await createSpaceIndexCreateProof({ kind, record });
   if (!createProof) return record;
   return attachCreateProof(kind, record, createProof);

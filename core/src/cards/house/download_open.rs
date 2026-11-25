@@ -32,8 +32,10 @@ use crate::cards::people::js as pjs;
 use crate::jsv::jv::{u16s, Jv, U16};
 use crate::jsv::wire::Members;
 
-pub const OPS: [&str; 10] = [
+pub const OPS: [&str; 13] = [
     "viewerShapeFor", "blobViewLimitBytes", "openGate", "openRoute", "openBlobFits", "openReader", "openVerifyDue", "openStoreIssue", "openUnreachable", "openMime",
+    // 5201i: a cached copy that does not open, the whole file's hash, a failed gathering.
+    "openCachedFailed", "openWhole", "openGatherFailed",
 ];
 
 /// The measured wall of a blob: from here it cannot be read, not even a slice.
@@ -158,6 +160,26 @@ pub(super) fn run(_r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         "openUnreachable" => {
             let (stored, kept) = (a("stored")?, a("kept")?);
             obj(&[("wasEvicted", Some(Jv::Bool(!yes(&stored) && yes(&kept))))])
+        }
+        // The copy on this device does not open though its key generation and hash fit the record:
+        // it is broken — dropped and fetched from the house again.
+        "openCachedFailed" => obj(&[("drop", Some(Jv::Bool(true))), ("fetch", Some(Jv::Bool(true)))]),
+        // All pieces here: only the SHA-256 over the whole says they are the promised file. On a
+        // mismatch everything goes; the reader that gathers for the viewer also fails.
+        "openWhole" => {
+            let (h, want, gather) = (a("hash")?, a("contentHash")?, a("gather")?);
+            let ok = super::sync::members::same(h.as_ref(), want.as_ref());
+            obj(&[
+                ("finish", Some(Jv::Bool(ok))),
+                ("drop", Some(Jv::Bool(!ok))),
+                ("error", Some(if !ok && yes(&gather) { Jv::s("space_download_hash_mismatch") } else { Jv::Null })),
+            ])
+        }
+        // Reading the pieces failed: wrong bytes drop what lies here; an abort (no bridge, no
+        // network) keeps it — the next open goes on from there.
+        "openGatherFailed" => {
+            let unreachable = a("unreachable")?;
+            Jv::Bool(!yes(&unreachable))
         }
         "openMime" => {
             let mime = a("mimeType")?;

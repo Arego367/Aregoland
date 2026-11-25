@@ -31,13 +31,20 @@ globalThis.localStorage = {
 
 const {
   buildChunkFrame, readChunkFrame, chunkBytesFor, chunkCountFor, chunkStorageKey,
-  DOWNLOAD_CHUNK_BYTES, OPEN_SINGLE_MAX_BYTES, CHUNK_HEADER_BYTES,
-  SpaceDownloadChunkError,
+  downloadLimits, SpaceDownloadChunkError,
 } = await import("../src/app/lib/space-download-chunks.ts");
 const { generateFolderKey } = await import("../src/app/lib/space-cloud-folder-key.ts");
 const { Sha256Stream } = await import("../src/app/lib/sha256-stream.ts");
 // 3835aj: the running hash and the range rules are the core's — its cards module stands first.
 await (await import("../src/app/lib/core/app-core.ts")).whenCards();
+// 5201i: the limits are the core's; the smoke carries today's values and checks them.
+const DOWNLOAD_CHUNK_BYTES = 8 * 1024 * 1024, OPEN_SINGLE_MAX_BYTES = 1024 * 1024 * 1024, CHUNK_HEADER_BYTES = 48;
+{
+  const l = downloadLimits();
+  if (l.chunkBytes !== DOWNLOAD_CHUNK_BYTES || l.openSingleMaxBytes !== OPEN_SINGLE_MAX_BYTES || l.chunkHeaderBytes !== CHUNK_HEADER_BYTES || l.openSingleWarnBytes !== 256 * 1024 * 1024) {
+    console.error("✗ the core's download limits", l); process.exit(1);
+  }
+}
 
 let failed = 0;
 function ok(cond, msg) { if (cond) { console.log(`✓ ${msg}`); } else { failed++; console.error(`✗ ${msg}`); } }

@@ -25,7 +25,7 @@
  * und endet dort, kein Stück und kein Zwischenstand geht auf das Dateisystem.
  *
  * NIE MEHR ALS EINE HANDVOLL STÜCKE: was aufgemacht wurde, liegt in einem
- * kleinen Vorrat ({@link MAX_CACHED_CHUNKS}) — genug, damit ein Abspieler beim
+ * kleinen Vorrat ({@link streamLimits}) — genug, damit ein Abspieler beim
  * Vorwärtslesen nicht dasselbe Stück zweimal aufmacht, und klein genug, dass der
  * Arbeitsspeicher flach bleibt.
  *
@@ -60,20 +60,18 @@ const ask = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, {
 const J = (v: unknown): string | null => (v === undefined ? null : JSON.stringify(v) ?? null);
 
 /**
- * So viele aufgemachte Stücke liegen höchstens gleichzeitig im Vorrat. Vier ×
- * 8 MiB ≈ 32 MiB — der Abspieler liest meist vorwärts und trifft damit fast
- * immer, ohne dass sich der Klartext im Speicher stapelt.
+ * The stream's limits, from the core (5201i; `stream.rs`): `maxCachedChunks` —
+ * so many opened pieces lie in the cache at most (4 × 8 MiB, the player reads
+ * forward and nearly always hits); `maxRangeSpanBytes` — so much goes out in ONE
+ * answer (a `bytes=0-` gets the rest in morsels, the head still names the whole
+ * span); `nativeFullMaxBytes` — up to here a native ask WITHOUT a range goes
+ * whole (an image, a short text), above it is answered as a slice too.
  */
-export const MAX_CACHED_CHUNKS = 4;
+export function streamLimits(): { maxCachedChunks: number; maxRangeSpanBytes: number; nativeFullMaxBytes: number } {
+  return JSON.parse(ask<string>({ q: 'limits' }));
+}
 
-/**
- * So viel geht in EINER Antwort heraus. Ein Abspieler fragt gern `bytes=0-`
- * („den ganzen Rest") — würden wir das wörtlich nehmen, läge die Datei wieder am
- * Stück im Speicher. Stattdessen kommt der Rest in Häppchen nach, während er
- * liest; der Kopf der Antwort nennt trotzdem die volle Spanne, sodass Springen
- * und Fortschritts-Balken stimmen.
- */
-export const MAX_RANGE_SPAN_BYTES = 8 * 1024 * 1024;
+
 
 /** Woher die Bytes kommen — der Aufrufer weiß, wie ein Stück aufgemacht wird. */
 export interface StreamSource {
@@ -140,7 +138,7 @@ function nativePlan(rangeHeader: string | null, sizeBytes: number):
   return JSON.parse(ask<string>({ q: 'nativePlan', header: J(rangeHeader), size: sizeBytes }));
 }
 
-/** One span from `start` toward `end`, at most MAX_RANGE_SPAN_BYTES. */
+/** One span from `start` toward `end`, at most `streamLimits().maxRangeSpanBytes`. */
 function spanEndOf(start: number, end: number): number {
   return ask<number>({ q: 'spanEnd', start, end });
 }
@@ -181,13 +179,6 @@ export function streamingAvailable(): boolean {
   return nativeStreamingAvailable() || serviceWorkerStreamingAvailable();
 }
 
-/**
- * Bis hierher geht eine Anfrage OHNE Bereich als Ganzes heraus (Bild, kurzer
- * Text). Darüber wird auch sie als Ausschnitt beantwortet — sonst läge die
- * Datei wieder am Stück im Speicher, und genau das soll fallen. Ein Abspieler
- * fragt ohnehin immer mit Bereich.
- */
-export const NATIVE_FULL_MAX_BYTES = 64 * 1024 * 1024;
 
 /**
  * Die Antwort für den NATIVEN Weg. Unterschied zum Service Worker: dort wird
@@ -238,7 +229,7 @@ async function chunkFor(live: LiveStream, index: number): Promise<Uint8Array> {
   }
   const plain = await live.source.readChunk(index);
   live.cache.set(index, plain);
-  while (live.cache.size > MAX_CACHED_CHUNKS) {
+  while (live.cache.size > streamLimits().maxCachedChunks) {
     const oldest = live.cache.keys().next();
     if (oldest.done) break;
     live.cache.delete(oldest.value);

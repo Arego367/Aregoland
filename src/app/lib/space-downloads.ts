@@ -342,7 +342,10 @@ export async function putSpaceDownloadFile(args: {
     : downloadStorageKey(args.spaceId, args.entryId);
   let entryKey: FolderKey | null = null;
   if (args.access === 'bound') {
-    entryKey = args.entryKey ?? loadDownloadEntryKey(args.spaceId, args.entryId) ?? generateFolderKey();
+    // 5201i: which key — the given one, else the stored one, else a fresh one — is the core's.
+    const stored = args.entryKey ? null : loadDownloadEntryKey(args.spaceId, args.entryId);
+    const pick = ask<'given' | 'stored' | 'fresh' | null>('downloadEntryKeyPick', { access: T(args.access), given: T(!!args.entryKey), stored: T(!!stored) });
+    entryKey = pick === 'given' ? args.entryKey! : pick === 'stored' ? stored! : generateFolderKey();
     // Der Schlüssel bleibt beim Aussteller — ohne ihn könnte er später keine
     // weitere Berechtigung mehr ausstellen. Hier statt beim Aufrufer, damit ihn
     // kein Weg vergessen kann. Lässt er sich nicht ablegen, geht auch nichts
@@ -395,10 +398,10 @@ export async function putSpaceDownloadFile(args: {
     // eigenen, frischen Schlüssel — die veröffentlichte Fassung liegt beim
     // Ersetzen unter einem anderen und bleibt unberührt. Best effort — nur ein
     // Brücken-Gerät kann direkt löschen.
-    for (let i = 0; i < written; i++) {
+    for (const storageKey of ask<string[]>('downloadRollbackKeys', { baseKey: T(baseKey), written: T(written) })) {
       try {
         await deleteAttachmentDirect({
-          spaceId: args.spaceId, provider, storageKey: chunkStorageKey(baseKey, i),
+          spaceId: args.spaceId, provider, storageKey,
         });
       } catch { /* Waise bleibt liegen — der Datensatz zeigt nicht auf sie. */ }
     }
@@ -420,10 +423,11 @@ export async function putSpaceDownloadFile(args: {
  * Bytes, auf die der gültige Datensatz noch zeigt.
  */
 function replacementStorageKey(spaceId: string, entryId: string, previousKey: string): string {
-  const base = downloadStorageKey(spaceId, entryId);
   for (;;) {
-    const key = `${base}.r${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
-    if (key !== previousKey) return key;
+    const key = ask<string | null>('downloadReplacementKey', {
+      spaceId: T(spaceId), entryId: T(entryId), previousKey: T(previousKey), draw: T(crypto.randomUUID().replace(/-/g, '').slice(0, 12)),
+    });
+    if (key !== null) return key;
   }
 }
 
@@ -470,9 +474,9 @@ export async function dropSupersededDownloadObjects(
   previous: SpaceIndexDownloadRecord,
 ): Promise<boolean> {
   const current = getSpaceDownload(previous.id);
-  if (!current || current.spaceId !== previous.spaceId) return false;
-  if (current.storageKey === previous.storageKey) return false;
-  await dropSpaceDownloadObjects(previous, new Set(downloadObjectKeys(current)));
+  const plan = ask<{ drop: boolean; keep: string[] }>('downloadSuperseded', { previous: T(previous), current: T(current ?? null) });
+  if (!plan.drop) return false;
+  await dropSpaceDownloadObjects(previous, new Set(plan.keep));
   return true;
 }
 
@@ -536,15 +540,14 @@ export async function decryptSpaceDownloadBytes(args: {
   entryKey?: FolderKey | null;
 }): Promise<ArrayBuffer> {
   const { entry } = args;
+  // 5201i: the branch and the hash's verdict are the core's.
+  const plan = ask<'plain' | 'decrypt' | string>('downloadDecryptPlan', { access: T(entry.access), hasKey: T(!!args.entryKey) });
   let plain: ArrayBuffer;
-  if (entry.access === 'bound') {
-    if (!args.entryKey) throw new Error('space_download_no_entry_key');
-    plain = await decryptFileWithFolderKey(args.entryKey, args.stored);
-  } else {
-    plain = await args.stored.arrayBuffer();
-  }
+  if (plan === 'decrypt') plain = await decryptFileWithFolderKey(args.entryKey!, args.stored);
+  else if (plan === 'plain') plain = await args.stored.arrayBuffer();
+  else throw new Error(plan);
   const hash = await sha256Hex(plain);
-  if (hash !== entry.contentHash) throw new Error('space_download_hash_mismatch');
+  if (!ask<boolean>('downloadHashOk', { hash: T(hash), contentHash: T(entry.contentHash) })) throw new Error('space_download_hash_mismatch');
   return plain;
 }
 

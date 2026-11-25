@@ -46,7 +46,6 @@ import {
   decryptFolderKeyBytes,
   type FolderKey,
 } from '@/app/lib/space-cloud-folder-key';
-import { DEFAULT_CHUNK_SIZE } from '@/app/lib/cloud-transfer-engine';
 import { houseRoles, houseText as T } from '@/app/lib/core/house-core';
 
 // 4015e: the plan and the head's rules run on the core (`core/src/cards/house/
@@ -73,44 +72,20 @@ function fromB64(text: string): Uint8Array {
   return out;
 }
 
-/** Klartext-Bytes je Stück. Dieselbe Zahl, mit der der Transfer-Motor stückelt (**A13**). */
-export const DOWNLOAD_CHUNK_BYTES = DEFAULT_CHUNK_SIZE; // 8 MiB
-
 /**
- * Bis hierher bleibt ein OFFENER Eintrag EIN Objekt im Haus-Speicher.
- *
- * Nicht aus Bequemlichkeit: an diesem einen Objekt hängt die öffentliche Adresse
- * (`derivePublicDownloadUrl`, Card 6.94 Schritt D). Wer ihn stückelt, nimmt jeder
- * öffentlich gestellten Datei ihren direkten Link. Also wird nur das gestückelt,
- * was am Stück ohnehin nicht mehr ginge — die Grenze liegt unter der harten
- * Browser-Schranke von 2 GB, mit Luft für den Geheimtext-Aufschlag.
- *
- * Ein GEBUNDENER Eintrag hat nie eine öffentliche Adresse (er kann gar nicht
- * öffentlich sein) und liegt zusätzlich auf dem Gerät — er wird darum ab dem
- * ersten vollen Stück gestückelt.
+ * The limits of a house download, from the core (5201i; `download_chunks.rs`):
+ * `chunkBytes` — plain bytes per piece, the transfer engine's piece (**A13**);
+ * `openSingleMaxBytes` — up to here an OPEN entry stays ONE object in the house
+ * storage (its public address hangs on it, card 6.94 step D; below the browser's
+ * 2 GB wall); `openSingleWarnBytes` — from here an open entry tells beforehand
+ * what it costs (1215c, **P14**: one object, unpacked once by the transport);
+ * `chunkHeaderBytes` — a piece's head: magic(4), number(4), count(4), length(4),
+ * SHA-256(32); `chunkOverheadBytes` — what a piece costs beyond its plain bytes
+ * (the head, the SFv1 magic, IV and GCM tag; generous, it serves the space question).
  */
-export const OPEN_SINGLE_MAX_BYTES = 1024 * 1024 * 1024; // 1 GiB
-
-/**
- * Ab hier wird beim OFFENEN Eintrag vorher gesagt, worauf man sich einlässt
- * (1215c, **P14**). Er geht als EIN Objekt hinaus, und der Transport packt es
- * dafür einmal am Stück aus — auf einem kleinen Gerät kann das schiefgehen. Das
- * ist keine Sperre, sondern die Auskunft, die zur Wahl gehört: gebunden wird
- * dieselbe Datei in Stücken übertragen.
- */
-export const OPEN_SINGLE_WARN_BYTES = 256 * 1024 * 1024; // 256 MiB
-
-/** Magic(4) + Nummer(4) + Anzahl(4) + Länge(4) + SHA-256(32). */
-export const CHUNK_HEADER_BYTES = 48;
-
-/**
- * Was ein Stück ÜBER den Klartext hinaus kostet: der SDC1-Kopf, dazu beim
- * gebundenen Eintrag das SFv1-Magic, der IV und der GCM-Anhang. Beim offenen
- * Eintrag ist es weniger — hier wird großzügig gerechnet, weil die Zahl für die
- * Platz-Frage vor dem Ablegen dient und ein zu knapper Schätzwert genau dort
- * schadet.
- */
-export const CHUNK_OVERHEAD_BYTES = CHUNK_HEADER_BYTES + 4 + 12 + 16;
+export function downloadLimits(): { chunkBytes: number; openSingleMaxBytes: number; openSingleWarnBytes: number; chunkHeaderBytes: number; chunkOverheadBytes: number } {
+  return houseRoles('downloadLimits', {});
+}
 
 /** Wie viel Platz ein gestückelter Eintrag insgesamt belegt. */
 export function storedSizeFor(sizeBytes: number, chunkBytes: number): number {
@@ -201,14 +176,15 @@ export async function readChunkFrame(args: {
   expectedLength?: number;
 }): Promise<Uint8Array> {
   const { frame, index, count } = args;
-  const head = frame.subarray(0, CHUNK_HEADER_BYTES);
-  const padded = new Uint8Array(CHUNK_HEADER_BYTES);
+  const headBytes = downloadLimits().chunkHeaderBytes;
+  const head = frame.subarray(0, headBytes);
+  const padded = new Uint8Array(headBytes);
   padded.set(head);
   const checked = houseRoles<{ reason?: string; length?: number }>('chunkHeaderCheck', {
     head: T(toB64(padded)), frameLength: T(frame.length), index: T(index), count: T(count), expectedLength: T(args.expectedLength),
   });
   if (checked.reason) throw new SpaceDownloadChunkError(checked.reason, index);
-  const body = frame.subarray(CHUNK_HEADER_BYTES);
+  const body = frame.subarray(headBytes);
   // The head rides as covered extra on the encryption: one byte off and the piece does not open at all.
   const plain = args.entryKey ? new Uint8Array(await decryptFolderKeyBytes(args.entryKey, body, head)) : body;
   const fit = houseRoles<{ reason: string } | null>('chunkBodyCheck', {

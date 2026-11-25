@@ -78,27 +78,6 @@ export interface SpaceIndexWriteProof {
 }
 
 /**
- * Kanonische Serialisierung eines Werts: Objekt-Schlüssel SORTIERT, `undefined`
- * weggelassen, das Nachweis-Feld ausgenommen. Sortiert statt Einfüge-Reihenfolge,
- * weil derselbe Datensatz auf dem Weg über Speicher, Draht und `{...rec, ...patch}`
- * seine Schlüssel-Reihenfolge ändern kann — die Unterschrift darf daran nicht
- * hängen (Lehre aus 925: die kanonische Form muss die Normalisierung überstehen).
- * Unbekannte Felder wandern MIT in die Form: ein später hinzukommendes Feld ist
- * damit automatisch mit unterschrieben.
- */
-export function canonicalValue(value: unknown): string {
-  if (value === null || value === undefined) return "null";
-  if (typeof value !== "object") return JSON.stringify(value) ?? "null";
-  if (Array.isArray(value)) return `[${value.map(canonicalValue).join(",")}]`;
-  const obj = value as Record<string, unknown>;
-  const parts = Object.keys(obj)
-    .filter((k) => k !== WRITE_PROOF_FIELD && obj[k] !== undefined)
-    .sort()
-    .map((k) => `${JSON.stringify(k)}:${canonicalValue(obj[k])}`);
-  return `{${parts.join(",")}}`;
-}
-
-/**
  * Kanonischer Signier-String (an EINER Stelle definiert). Bindet Haus, Record-Art,
  * Record-Id, den Unterzeichner und den GANZEN Datensatz. Eigenes Präfix —
  * verschieden von Lösch-, Rollen- und Raum-Rechte-Nachweis, damit sich keine
@@ -201,7 +180,7 @@ export async function verifySpaceIndexWriteProof(
 // asks for it only when the write proof's signer is not the claimed creator.
 //
 // Same account key chain as the write proof, own domain prefix. The field is
-// part of the record, so the write proof covers it too (`canonicalValue` only
+// part of the record, so the write proof covers it too (the canonical form only
 // skips `writeProof`) — exactly as every device before 3005c already does with
 // unknown fields, which therefore keep verifying and forwarding such records.
 //
@@ -212,21 +191,14 @@ export async function verifySpaceIndexWriteProof(
 /** Field of the creation proof IN the record. */
 export const CREATE_PROOF_FIELD = "createProof";
 
-/** Record kinds whose creator signs a creation proof of their own. */
-export const SELF_CREATED_KINDS: readonly SpaceIndexKind[] = ["folder", "file", "download"];
-
-/**
- * Records created before this instant may lack a creation proof: the live app
- * runs main 7 days late, so up to then devices without 3005c create records
- * (and the stock from before has none at all). Landing 07.10.2026 + 7 days of
- * live lag. From then on a proof-less record whose write-proof signer is not
- * its claimed creator is credited to the signer (see `settleIncomingCreator`
- * in `space-cloud-index-sync.ts`), not hidden. The record's own `createdAt` is
- * what is compared — a forger can backdate it, which is the price of keeping
- * the existing stock visible (named, not by accident).
- */
-export const CREATE_PROOF_CUTOFF_ISO = "2026-10-14T00:00:00Z";
-export const CREATE_PROOF_CUTOFF_MS = Date.parse(CREATE_PROOF_CUTOFF_ISO);
+// The record kinds whose creator signs a creation proof of their own (folder,
+// file, download) and the cut-off before which a record may lack one
+// (14.10.2026 00:00 UTC: landing 07.10.2026 + 7 days of live lag; from then on
+// a proof-less record whose write-proof signer is not its claimed creator is
+// credited to the signer, `settleIncomingCreator` — the record's own
+// `createdAt` is compared, which a forger can backdate: the price of keeping
+// the stock visible) are the core's since 5201i (`SELF_CREATED_KINDS`,
+// `CREATE_PROOF_CUTOFF_ISO`, `house_proofs.rs`; `selfCreated`, `constants`).
 
 export interface SpaceIndexCreateProof {
   v: 1;

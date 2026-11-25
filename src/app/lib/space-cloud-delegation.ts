@@ -26,7 +26,7 @@
  * den Grant nicht.
  *
  * ENTZUG über Ablauf (Aras-Entscheidung 418u): der Grant gilt befristet
- * (`DEFAULT_TTL_DAYS`) und wird automatisch erneuert, solange das Recht besteht;
+ * (`defaultTtlDays()`) und wird automatisch erneuert, solange das Recht besteht;
  * „entziehen" = nicht mehr erneuern (wirkt mit Verzögerung bis zum Ablauf). Es
  * gibt keinen aktiven Widerruf am Server (der bräuchte sonst eine Liste). Der
  * EUDI-Bann bleibt daneben die grobe Voll-Sperre.
@@ -52,11 +52,15 @@ import { askHouseProofs, houseProofText } from '@/app/lib/space-cloud-index-writ
 export const CAP_MANAGE = 'manage';
 
 /**
- * Standard-Gültigkeitsdauer eines Grants in Tagen (Aras-Vorgabe 418u, Code-Wert
- * meins). 30 passt: lang genug, dass nicht ständig erneuert werden muss, kurz
- * genug, dass ein Entzug (nicht mehr erneuern) binnen eines Monats greift.
+ * Standard-Gültigkeitsdauer eines Grants in Tagen (Aras-Vorgabe 418u): 30 —
+ * lang genug, dass nicht ständig erneuert werden muss, kurz genug, dass ein
+ * Entzug (nicht mehr erneuern) binnen eines Monats greift. Since 5201i the
+ * number is the core's (`DEFAULT_TTL_DAYS`, `house_proofs.rs`); ask it once
+ * the cards module stands.
  */
-export const DEFAULT_TTL_DAYS = 30;
+export function defaultTtlDays(): number {
+  return askHouseProofs<{ defaultTtlDays: number }>({ q: 'constants' }).defaultTtlDays;
+}
 
 
 /**
@@ -146,7 +150,8 @@ export async function verifyDelegationGrant(
   expectedFounder: string | null | undefined | ((deviceId: string) => boolean),
 ): Promise<boolean> {
   if (!cardsReady()) await whenCards();
-  if (!grant || grant.v !== 1 || !expectedFounder) return false;
+  // 5201i: a grant at all, of version 1, is the core's question (`grantShape`) — before the founder check.
+  if (!grant || !expectedFounder || !askHouseProofs<boolean>({ q: 'grantShape', grant: houseProofText(grant) })) return false;
   // The expected founder is this device's knowledge (an id, or a check over
   // the founder's devices, 3510ab): asked here, the rest in the core.
   const founderFits = typeof expectedFounder === 'function'

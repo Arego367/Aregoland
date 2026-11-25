@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/download_records.rs
++++ b/core/src/cards/house/download_records.rs
+@@ -734,7 +734,7 @@
+             let (prev, cur) = (a("previous")?, a("current")?);
+             let fits = truthy(cur.as_ref())
+                 && same(dot(cur.as_ref(), "spaceId")?.as_ref(), dot(prev.as_ref(), "spaceId")?.as_ref())
+-                && !same(dot(cur.as_ref(), "storageKey")?.as_ref(), dot(prev.as_ref(), "storageKey")?.as_ref());
++; // mutant 5201i: the same key counts as superseded
+             let mut o = Lit::new();
+             o.set("drop", Some(Jv::Bool(fits)));
+             o.set("keep", Some(if fits { object_keys(cur.as_ref())? } else { Jv::Arr(Vec::new()) }));

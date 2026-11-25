@@ -852,6 +852,13 @@ pub(super) fn query(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreErr
                 }),
             }
         }
+        // 5201i: before the founder check — a grant at all, of version 1.
+        "grantShape" => {
+            let grant = jv(m, "grant")?;
+            Value::Bool(grant.as_ref().is_some_and(v_is_1))
+        }
+        // 5201i: whether a kind's creator signs a creation proof of its own.
+        "selfCreated" => Value::Bool(SELF_CREATED_KINDS.contains(&text(m, "kind")?.as_str())),
         "constants" => json!({
             "capManage": CAP_MANAGE, "defaultTtlDays": DEFAULT_TTL_DAYS, "writeProofField": WRITE_PROOF_FIELD,
             "selfCreatedKinds": SELF_CREATED_KINDS, "createProofCutoffIso": CREATE_PROOF_CUTOFF_ISO,

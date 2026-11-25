@@ -62,7 +62,9 @@ export async function build() {
       await add(`key ${base} ${i}`, 'chunkStorageKey', { baseKey: base, index: i }, () => ch.chunkStorageKey(base, i));
     }
     for (const n of ['DOWNLOAD_CHUNK_BYTES', 'OPEN_SINGLE_MAX_BYTES', 'OPEN_SINGLE_WARN_BYTES', 'CHUNK_HEADER_BYTES', 'CHUNK_OVERHEAD_BYTES'] as const) {
-      await add(`constant ${n}`, 'constant', { name: n }, () => ch[n]);
+      // 5201i: the web's constants are the core's `downloadLimits` now (same values).
+      const field = { DOWNLOAD_CHUNK_BYTES: 'chunkBytes', OPEN_SINGLE_MAX_BYTES: 'openSingleMaxBytes', OPEN_SINGLE_WARN_BYTES: 'openSingleWarnBytes', CHUNK_HEADER_BYTES: 'chunkHeaderBytes', CHUNK_OVERHEAD_BYTES: 'chunkOverheadBytes' } as const;
+      await add(`constant ${n}`, 'constant', { name: n }, () => (ch as unknown as Record<string, number>)[n] ?? ch.downloadLimits()[field[n]]);
     }
 
     // ── building pieces ──

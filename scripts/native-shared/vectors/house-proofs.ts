@@ -27,6 +27,24 @@ const SPACE = 'sp-haus-1';
 const AT = '2026-10-21T11:00:00.000Z';
 const pub = (jwk: JsonWebKey): JsonWebKey => ({ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y });
 
+/**
+ * The web's former `canonicalValue` (`space-cloud-index-write-signature.ts`,
+ * removed in 5201i: no caller in src, the core's `canonical_value` is the rule):
+ * kept here as the vectors' reference — object keys sorted, `undefined` left
+ * out, `writeProof` skipped.
+ */
+function canonicalValue(value: unknown): string {
+  if (value === null || value === undefined) return 'null';
+  if (typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+  if (Array.isArray(value)) return `[${value.map(canonicalValue).join(',')}]`;
+  const obj = value as Record<string, unknown>;
+  const parts = Object.keys(obj)
+    .filter((k) => k !== 'writeProof' && obj[k] !== undefined)
+    .sort()
+    .map((k) => `${JSON.stringify(k)}:${canonicalValue(obj[k])}`);
+  return `{${parts.join(',')}}`;
+}
+
 export async function build() {
   const env = installEnv('house-proofs-vectors-3835');
   try {
@@ -54,7 +72,7 @@ export async function build() {
       '{"createProof":{"v":1},"writeProof":1,"id":"f-1"}', '{"ä":1,"a":2,"A":3,"_":4,"1":5,"10":6,"2":7}', '{"\\ud800":1}',
     ];
     // `json` is the text the adapter hands over (JSON.stringify of the parsed value).
-    const values = valueTexts.map((text) => ({ text, json: JSON.stringify(JSON.parse(text)), canonical: w.canonicalValue(JSON.parse(text)) }));
+    const values = valueTexts.map((text) => ({ text, json: JSON.stringify(JSON.parse(text)), canonical: canonicalValue(JSON.parse(text)) }));
 
     // ── write proof ──
     const record = {

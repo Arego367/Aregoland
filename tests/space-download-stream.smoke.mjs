@@ -21,12 +21,20 @@ globalThis.window = globalThis;
 
 const {
   chunksForRange, parseRangeHeader, answerStreamHead, answerStreamSpan,
-  testOnlyLiveStream, MAX_CACHED_CHUNKS, MAX_RANGE_SPAN_BYTES,
+  testOnlyLiveStream, streamLimits,
   streamingAvailable, openStreamUrl, answerNativeAsk,
-  nativeStreamingAvailable, serviceWorkerStreamingAvailable, NATIVE_FULL_MAX_BYTES,
+  nativeStreamingAvailable, serviceWorkerStreamingAvailable,
 } = await import("../src/app/lib/space-download-stream.ts");
 // 3835aj: the running hash and the range rules are the core's — its cards module stands first.
 await (await import("../src/app/lib/core/app-core.ts")).whenCards();
+// 5201i: the limits are the core's; the smoke carries today's values and checks them.
+const MAX_CACHED_CHUNKS = 4, MAX_RANGE_SPAN_BYTES = 8 * 1024 * 1024, NATIVE_FULL_MAX_BYTES = 64 * 1024 * 1024;
+{
+  const l = streamLimits();
+  if (l.maxCachedChunks !== MAX_CACHED_CHUNKS || l.maxRangeSpanBytes !== MAX_RANGE_SPAN_BYTES || l.nativeFullMaxBytes !== NATIVE_FULL_MAX_BYTES) {
+    console.error("✗ the core's stream limits", l); process.exit(1);
+  }
+}
 
 let failed = 0;
 function ok(cond, msg) { if (cond) { console.log(`✓ ${msg}`); } else { failed++; console.error(`✗ ${msg}`); } }
