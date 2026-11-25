@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/wire_small.rs
++++ b/core/src/cards/app/wire_small.rs
+@@ -95,7 +95,7 @@
+     while at + marker.len() <= s.len() {
+         if s[at..at + marker.len()] == marker[..] {
+             let mut i = at + marker.len();
+-            while i < s.len() && js_space(s[i]) {
++            while i < s.len() && s[i] == b' ' as u16 { // mutant 4931b: only a plain space around the colon
+                 i += 1;
+             }
+             if i < s.len() && s[i] == b':' as u16 {

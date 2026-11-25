@@ -167,7 +167,7 @@ import type { SharedBirthday } from '@/app/lib/birthday';
 import type { AccountDevice } from '@/app/lib/account-devices';
 import { absorbAccountKeySuccessions, type AccountKeySuccession } from '@/app/lib/account-key-lineage';
 import type { MlsWelcomeInner } from '@/app/lib/mls/welcome';
-import { INTERNAL_CONTROL_TYPES, looksLikeInternalControlText } from '@/app/lib/internal-control-types';
+import { isInternalControlType, looksLikeInternalControlText } from '@/app/lib/internal-control-types';
 import { ATTACHMENT_CHUNK_MAX_CHARS, parseAttachmentStart } from '@/app/lib/day-wire-guard';
 import {
   RESUME_MIN_BYTES,
@@ -8096,7 +8096,7 @@ export class P2PManager {
             // unterwegs seinen Envelope-Typ verloren (Transport-Race um 503/506)
             // und landet hier im Chat-Fallback, darf ein internes `_t`-Steuerpaket
             // NIE als rohes JSON in der Unterhaltung erscheinen.
-            if (typeof parsed?._t === 'string' && INTERNAL_CONTROL_TYPES.has(parsed._t)) {
+            if (isInternalControlType(parsed?._t)) {
               // device_roster nachträglich auf den richtigen Kanal heben, damit der
               // Multi-Device-Abgleich trotz verlorenem Envelope-Typ greift.
               if (

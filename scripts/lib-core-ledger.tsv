@@ -132,7 +132,6 @@ src/app/lib/identities/unused-profile.ts	LOGIC	30	to move: ask after 6 months un
 src/app/lib/inbox-relay.ts	GLUE	0	platform: relay send
 src/app/lib/incoming-transfers.ts	MIXED	25	to move: transfer stall rule, kind, progress
 src/app/lib/initials.ts	VIEW	0	screens: initials
-src/app/lib/internal-control-types.ts	LOGIC	20	to move: internal packet types never shown as chat
 src/app/lib/keyboard-inset.ts	GLUE	0	platform: DOM keyboard inset
 src/app/lib/kreis-area-news-context.ts	VIEW	0	screens: React context
 src/app/lib/language-late-choice.ts	GLUE	0	platform: late language apply
@@ -236,7 +235,6 @@ src/app/lib/recipe-from-text.ts	LOGIC	60	to move: recipe parsing from OCR text (
 src/app/lib/recipe-import.ts	MIXED	120	to move: schema.org recipe extraction, ingredient parsing
 src/app/lib/reminder-quiet.ts	GLUE	0	runs in the service worker, which has no core: the end of a chain of quiet windows on the device clock and the defer/show choice for a due reminder, shared by the worker (no page alive) and the page's runner and sync so no second copy exists (4460c, as ceo 4454be option A for notification-target.ts)
 src/app/lib/reminder-text.ts	VIEW	0	screens: reminder text rendering
-src/app/lib/reply-quote.ts	LOGIC	30	to move: wire reply validation, quote resolution
 src/app/lib/report-pdf.ts	GLUE	0	platform: canvas PDF
 src/app/lib/report-zip.ts	GLUE	0	platform: zip
 src/app/lib/resend-recheck.ts	GLUE	0	platform: recheck timer

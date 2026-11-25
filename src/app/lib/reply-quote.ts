@@ -19,9 +19,33 @@
  */
 
 import type { StoredMessage } from "@/app/lib/chats";
+import { CoreCard, queryCard } from "@/app/lib/core/app-core";
 
-/** The longest quote text that travels — the bubble shows one line of it. */
-export const REPLY_TEXT_MAX = 400;
+/*
+ * 4931b: cutting, reading and labelling the quote are the core's (card App
+ * part `wire`, `core/src/cards/app/wire_small.rs`, card 0 0.134.8). Here
+ * stay the history lookup by id and the two name lookups the label may take.
+ */
+function wire<T>(q: string, a: Record<string, unknown>): T {
+  try {
+    return queryCard<T>(CoreCard.App, { wire: { q, a: JSON.stringify(a) } });
+  } catch (err) {
+    // A broken message throws as the web's own code threw on it.
+    const m = err instanceof Error ? /\bTypeError: (.*)$/s.exec(err.message) : null;
+    if (m) throw new TypeError(m[1]);
+    throw err;
+  }
+}
+
+/** A quote answer: the core writes it with JavaScript's bytes (a cut may halve a surrogate pair). */
+/** The members of a message the quote reads (a message may carry a whole file). */
+function pick(m: StoredMessage): Partial<StoredMessage> {
+  return { id: m.id, text: m.text, sender: m.sender, senderLabel: m.senderLabel, senderDeviceId: m.senderDeviceId };
+}
+
+function wireText<T>(q: string, a: Record<string, unknown>): T {
+  return JSON.parse(wire<string>(q, a)) as T;
+}
 
 /** `re` on the wire. */
 export interface WireReply {
@@ -35,25 +59,12 @@ export interface WireReply {
 
 /** The quote of a local message as it goes out. */
 export function replyForWire(quoted: StoredMessage, authorDeviceId?: string): WireReply {
-  const re: WireReply = {
-    id: quoted.id,
-    text: (quoted.text ?? "").slice(0, REPLY_TEXT_MAX),
-    mine: quoted.sender === "me",
-  };
-  const by = quoted.sender === "me" ? authorDeviceId : quoted.senderDeviceId;
-  if (by) re.by = by;
-  return re;
+  return wireText<WireReply>("forWire", { quoted: pick(quoted), author: authorDeviceId });
 }
 
 /** A usable `re` from the wire, or `null`. */
 export function readWireReply(raw: unknown): WireReply | null {
-  if (!raw || typeof raw !== "object") return null;
-  const r = raw as Record<string, unknown>;
-  if (typeof r.id !== "string" || !r.id || r.id.length > 200) return null;
-  if (typeof r.text !== "string" || typeof r.mine !== "boolean") return null;
-  const re: WireReply = { id: r.id, text: r.text.slice(0, REPLY_TEXT_MAX), mine: r.mine };
-  if (typeof r.by === "string" && r.by && r.by.length <= 200) re.by = r.by;
-  return re;
+  return wireText<WireReply | null>("read", { raw });
 }
 
 /**
@@ -68,13 +79,11 @@ export function replyFromWire(
   isMe: (deviceId: string) => boolean,
   nameOf: (deviceId: string) => string,
 ): NonNullable<StoredMessage["replyTo"]> {
-  const own = history.find((m) => m.id === re.id);
-  if (own) {
-    const sender = own.sender === "me" ? "Du" : own.senderLabel || (own.senderDeviceId ? nameOf(own.senderDeviceId) : senderName);
-    return { id: re.id, text: own.text.slice(0, REPLY_TEXT_MAX) || re.text, sender };
-  }
-  const sender = re.mine ? senderName : !re.by || isMe(re.by) ? "Du" : nameOf(re.by);
-  return { id: re.id, text: re.text, sender };
+  const own = history.find((m) => m.id === re.id) ?? null;
+  const a = wireText<{ reply: NonNullable<StoredMessage["replyTo"]>; nameOf?: string; isMe?: string }>("fromWire", { re, own: own && pick(own), senderName });
+  if (a.isMe !== undefined) a.reply.sender = isMe(a.isMe) ? "Du" : nameOf(a.isMe);
+  else if (a.nameOf !== undefined) a.reply.sender = nameOf(a.nameOf);
+  return a.reply;
 }
 
 /**
@@ -83,9 +92,7 @@ export function replyFromWire(
  * the stored label says whose it was („Du" = the sender's own).
  */
 export function replyOfStored(msg: StoredMessage, history: readonly StoredMessage[], authorDeviceId?: string): WireReply | undefined {
-  const q = msg.replyTo;
-  if (!q?.id) return undefined;
-  const quoted = history.find((m) => m.id === q.id);
-  if (quoted) return replyForWire(quoted, authorDeviceId);
-  return { id: q.id, text: (q.text ?? "").slice(0, REPLY_TEXT_MAX), mine: q.sender === "Du" };
+  const id = msg.replyTo?.id;
+  const quoted = id ? history.find((m) => m.id === id) ?? null : null;
+  return wireText<WireReply | null>("ofStored", { msg: { replyTo: msg.replyTo }, quoted: quoted && pick(quoted), author: authorDeviceId }) ?? undefined;
 }

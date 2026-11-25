@@ -17,7 +17,10 @@
 // Läuft als:  npx tsx tests/reply-quote.smoke.mjs
 
 import { readFileSync } from "node:fs";
-import { REPLY_TEXT_MAX, readWireReply, replyForWire, replyFromWire, replyOfStored } from "../src/app/lib/reply-quote.ts";
+import { readWireReply, replyForWire, replyFromWire, replyOfStored } from "../src/app/lib/reply-quote.ts";
+
+// 4931b: the cut is the core's (`wire_small.rs`, REPLY_TEXT_MAX).
+const REPLY_TEXT_MAX = 400;
 
 let pass = 0;
 let fail = 0;
