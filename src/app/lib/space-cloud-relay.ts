@@ -32,14 +32,9 @@ import { hausDeviceId } from '@/app/lib/identities/haus-identity';
 import { sendSpaceSync, type SpaceSyncResult } from '@/app/lib/spaces-api';
 
 import {
-  getSpaceFolderProviderFullConfig,
-  readSpaceFolderProviderSecrets,
-} from '@/app/lib/space-cloud-folder-secret-sync';
-import {
   resolveStorageAdapter,
   isDirectTransferSupported,
   StorageAdapterError,
-  isDesktopSlotForDevice,
   type StorageAdapter,
 } from '@/app/lib/cloud-storage-adapter';
 import { uploadFile, downloadFile } from '@/app/lib/cloud-transfer-engine';
@@ -47,7 +42,6 @@ import { enterTransferGate } from '@/app/lib/transfer-gate';
 import { getUploadRateLimitBytesPerSec, getDownloadRateLimitBytesPerSec } from '@/app/lib/cloud-api';
 import { evaluateRoomCloudAccess, evaluateRoomAccess, RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
 import { isSpaceMemberDevice } from '@/app/lib/space-member-gate';
-import { spaceChainFolderId } from '@/app/lib/space-cloud-index-sync';
 import { loadSpaces } from '@/app/lib/spaces-domain';
 import { cardsReady, whenCards, queryCard, queryCardOr, CoreCard } from '@/app/lib/core/app-core';
 
@@ -271,17 +265,11 @@ function bridgeAdapter(
   provider: string,
 ): StorageAdapter | null {
   if (!isDirectTransferSupported(provider)) return null;
-  // Der Slot an dieser Position muss wirklich diesen Anbieter führen (Spiegel von
-  // space-cloud-api.buildSpaceDirectAdapter).
-  // 3764j: a subfolder is served with its top folder's chain (card 10.5).
-  folderId = spaceChainFolderId(spaceId, folderId);
-  const slotId = `${spaceId}:${folderId}:${position}`;
-  if (!readSpaceFolderProviderSecrets().some((r) => r.id === slotId && r.provider === provider)) return null;
-  const fullConfig = getSpaceFolderProviderFullConfig(spaceId, folderId, position);
+  // 5201d: which slot this device serves is the core's — one rule with
+  // space-cloud-api.buildSpaceDirectAdapter (the top folder's chain, a slot of
+  // this provider, its full config, the „own PC" binding).
+  const fullConfig = bridgeSlotConfig(spaceId, folderId, position, provider);
   if (!fullConfig) return null; // dieses Gerät ist keine Brücke (kein Geheimnis)
-  // „Eigener PC": nur der gebundene PC hält den Ordner — eine andere Brücke darf
-  // für diesen Slot nicht einspringen (sie schriebe in ihren eigenen Ordner).
-  if (provider === 'aregoland-desktop' && !isDesktopSlotForDevice(fullConfig, myDeviceId(spaceId))) return null;
   try {
     return resolveStorageAdapter(provider, fullConfig);
   } catch {
@@ -291,6 +279,26 @@ function bridgeAdapter(
 
 function isProviderFull(status: number): boolean {
   return ask<boolean>({ q: 'full', status });
+}
+
+/**
+ * 5201d: the full config of the slot this device serves at `position` of the
+ * folder's chain, or `null` — the core's, one rule for the relay's bridge and
+ * the house cloud's direct adapter (`space-cloud-api.ts`).
+ */
+export function bridgeSlotConfig(spaceId: string, folderId: string, position: number, provider: string): Record<string, unknown> | null {
+  const t = queryCardOr<string | null, string | null>(CoreCard.Cloud, { houseRelay: { q: 'bridgeSlot', spaceId, folderId, position, provider, me: myDeviceId(spaceId) } }, null);
+  return t === null ? null : JSON.parse(t);
+}
+
+/** 5201d: what a bridge's answer to an offer means — `win`, `denied` (ends the pick) or `wait`. */
+function offerAnswer(msg: SpaceCloudRelayMessage): 'win' | 'denied' | 'wait' {
+  return ask<'win' | 'denied' | 'wait'>({ q: 'offerAnswer', op: msg.op, reason: J((msg as { reason?: unknown }).reason) });
+}
+
+/** 5201d: all pieces 0..lastSeq are there. */
+function allPieces(count: number, lastSeq: number | null): boolean {
+  return ask<boolean>({ q: 'complete', count, lastSeq });
 }
 
 // ── 3835dg: the relay's rules, one by one (the core's part `houseRelay`) ─────
@@ -403,14 +411,16 @@ export async function relayUploadViaBridge(args: {
       msg,
     ) => {
       if (decided) return;
-      if (msg.op === 'accept') {
+      // 5201d: what the answer means is the core's (the first accept wins).
+      const answer = offerAnswer(msg);
+      if (answer === 'win') {
         decided = true;
         clearTimeout(offerTimer);
         transfer.winner = from;
         // Verlierer-Brücken aufräumen (best effort).
         for (const b of bridges) if (b !== from) send(b, relayMessage('cancel', args.spaceId, requestId));
         resolve(from);
-      } else if (msg.op === 'reject' && msg.reason === 'denied') {
+      } else if (answer === 'denied') {
         decided = true;
         clearTimeout(offerTimer);
         memberTransfers.delete(requestId);
@@ -530,12 +540,13 @@ export async function relayDownloadViaBridge(args: {
       msg,
     ) => {
       if (decided) return;
-      if (msg.op === 'accept') {
+      const answer = offerAnswer(msg);
+      if (answer === 'win') {
         decided = true;
         clearTimeout(offerTimer);
         for (const b of bridges) if (b !== from) send(b, relayMessage('cancel', args.spaceId, requestId));
         resolve(from);
-      } else if (msg.op === 'reject' && msg.reason === 'denied') {
+      } else if (answer === 'denied') {
         decided = true;
         clearTimeout(offerTimer);
         memberTransfers.delete(requestId);
@@ -614,6 +625,16 @@ function openTransfersOf(requester: string): number {
   return n;
 }
 const bridgeInbound = new Map<string, BridgeInbound>();
+
+/** 5201d: a chunk or go belongs to the transfer it names — opened by this sender in this house (the core's). */
+function heldBy(st: BridgeInbound, sender: string, msgSpace: unknown): boolean {
+  return ask<boolean>({ q: 'heldBy', held: J({ requester: st.requester, spaceId: st.spaceId }), sender, msgSpace: J(msgSpace) });
+}
+
+/** 5201d: only the device that opened a transfer may cancel it (the core's). */
+function mayCancel(requester: string | undefined, sender: string): boolean {
+  return ask<boolean>({ q: 'mayCancel', requester: J(requester), sender });
+}
 
 /** Drop an upload that broke its own offer and tell the member why. */
 function abortBridgeUpload(requestId: string, st: BridgeInbound, error: string): void {
@@ -733,7 +754,8 @@ async function bridgeDoUpload(requestId: string, st: BridgeInbound): Promise<voi
       result = { provider: c.provider, storage_key: c.storage_key };
       break;
     } catch (err) {
-      if (err instanceof StorageAdapterError && isProviderFull(err.status ?? 0)) {
+      // 5201d: only a full storage moves on to the next slot (the core's).
+      if (ask<string>({ q: 'uploadFailed', adapterError: err instanceof StorageAdapterError, status: (err as { status?: number }).status ?? 0 }) === 'next') {
         lastErr = err;
         continue; // nächster Kandidat
       }
@@ -832,23 +854,28 @@ export async function applyIncomingSpaceCloudRelay(
 ): Promise<void> {
   // 3835cq/3835dg: the house index the bridge reads and the relay's rules are the core's — wait for the cards module.
   if (!cardsReady()) await whenCards();
+  if (!msg) return;
   const me = myDeviceId(envelope?.spaceId ?? '');
-  const senderDeviceId = (envelope?.senderDeviceId ?? '').trim();
-  if (!senderDeviceId || senderDeviceId === me) return;
-  if (!msg || !envelope?.spaceId || msg.space_id !== envelope.spaceId) return;
+  // 5201d: where the frame goes is the core's — the sender trimmed, never this
+  // device, the house of the envelope, a running own transfer answered only
+  // by its winner (while it picks, by any bridge).
+  const own = memberTransfers.get(msg.requestId);
+  const onOffer = own ? (own as unknown as { onOffer?: (from: string, m: SpaceCloudRelayMessage) => void }).onOffer : undefined;
+  const routed = ask<{ to: string; sender: string }>({
+    q: 'route', sender: envelope?.senderDeviceId ?? '', me, msgSpace: J(msg.space_id), envelopeSpace: envelope?.spaceId ?? '', op: msg.op,
+    own: J(own ? { offering: !!onOffer, winner: own.winner, type: own.type } : null), ok: !!(msg as { ok?: unknown }).ok,
+  });
+  const senderDeviceId = routed.sender;
+  if (routed.to === 'ignore') return;
 
   // ── Mitglied-Seite: Antworten der Brücke auf einen eigenen laufenden Transfer ──
-  const own = memberTransfers.get(msg.requestId);
   if (own) {
     // Während der Angebots-Phase: accept/reject an onOffer.
-    const onOffer = (own as unknown as { onOffer?: (from: string, m: SpaceCloudRelayMessage) => void }).onOffer;
-    if ((msg.op === 'accept' || msg.op === 'reject') && onOffer) {
+    if (routed.to === 'offer' && onOffer) {
       onOffer(senderDeviceId, msg);
       return;
     }
-    // Während der Transfer-Phase: nur vom Gewinner akzeptieren.
-    if (own.winner && senderDeviceId !== own.winner) return;
-    if (own.type === 'upload' && msg.op === 'upload-result') {
+    if (own.type === 'upload' && routed.to === 'uploadResult' && msg.op === 'upload-result') {
       const bump = (own as unknown as { bump?: () => void }).bump;
       bump?.();
       if (msg.ok) own.settle(null, { provider: msg.provider ?? '', storage_key: msg.storage_key ?? '' });
@@ -856,12 +883,12 @@ export async function applyIncomingSpaceCloudRelay(
       return;
     }
     if (own.type === 'download') {
-      if (msg.op === 'download-chunk') {
+      if (routed.to === 'downloadChunk' && msg.op === 'download-chunk') {
         own.bump();
         own.chunks.set(msg.seq, decodeBase64(msg.data));
         if (msg.last) own.lastSeq = msg.seq;
         // Vollständig? (alle Seqs 0..lastSeq vorhanden)
-        if (own.lastSeq != null && own.chunks.size === own.lastSeq + 1) {
+        if (own.lastSeq != null && allPieces(own.chunks.size, own.lastSeq)) {
           let total = 0;
           for (let i = 0; i <= own.lastSeq; i++) total += own.chunks.get(i)!.length;
           const out = new Uint8Array(total);
@@ -871,12 +898,12 @@ export async function applyIncomingSpaceCloudRelay(
         }
         return;
       }
-      if (msg.op === 'download-result' && !msg.ok) {
+      if (routed.to === 'downloadResult' && msg.op === 'download-result') {
         own.settle(new Error(msg.error ?? 'relay_download_failed'));
         return;
       }
     }
-    if (msg.op === 'cancel') {
+    if (routed.to === 'cancel') {
       own.settle(new Error('relay_cancelled'));
       return;
     }
@@ -886,17 +913,17 @@ export async function applyIncomingSpaceCloudRelay(
   // ── Brücke-Seite: Anfragen von Mitgliedern ──
   // Only a current member of the house is served at all (founder, member or a
   // member's sibling device). A removed member or a mere contact gets nothing.
-  if (!isSpaceMemberDevice(msg.space_id, senderDeviceId)) {
-    if (msg.op === 'upload-offer' || msg.op === 'download-request') {
-      send(senderDeviceId, relayMessage('reject', msg.space_id, msg.requestId, { reason: 'denied' }));
-    }
+  // 5201d: the door — the member check and the limits — is the core's.
+  const entry = ask<string>({ q: 'bridgeEntry', op: msg.op, member: isSpaceMemberDevice(msg.space_id, senderDeviceId), openOfSender: openTransfersOf(senderDeviceId), openTotal: bridgeInbound.size });
+  if (entry === 'rejectDenied') {
+    send(senderDeviceId, relayMessage('reject', msg.space_id, msg.requestId, { reason: 'denied' }));
     return;
   }
-  if ((msg.op === 'upload-offer' || msg.op === 'download-request')
-    && !admitTransfer(openTransfersOf(senderDeviceId), bridgeInbound.size)) {
+  if (entry === 'rejectError') {
     send(senderDeviceId, relayMessage('reject', msg.space_id, msg.requestId, { reason: 'error' }));
     return;
   }
+  if (entry !== 'go') return;
   if (msg.op === 'upload-offer') {
     // Size and target key are checked BEFORE anything else is looked up.
     if (!offerAcceptable(msg.space_id, msg.totalBytes, msg.storageKey, msg.folderId, bridgeInbound.has(msg.requestId))) {
@@ -915,11 +942,9 @@ export async function applyIncomingSpaceCloudRelay(
     // zu einer EXISTIERENDEN Datei ODER archivierten Version gehört (Überschreib-
     // Versuch), auch in deren ECHTEN Ordnern. So kann ein Mitglied keine Datei/Version
     // eines Ordners überschreiben, in dem es kein Hochladen-Recht hat.
-    const uploadGateFolders = new Set<string>([msg.folderId]);
-    for (const realFolder of resolveFoldersForStorageKeyAny(msg.space_id, msg.storageKey)) {
-      uploadGateFolders.add(realFolder);
-    }
-    const uploadAllowed = [...uploadGateFolders].every((f) => evaluateRoomCloudAccess(msg.space_id, f, 'upload', senderDeviceId).allowed)
+    // 5201d: which folders the upload must be allowed in is the core's.
+    const uploadGateFolders: string[] = JSON.parse(ask<string>({ q: 'uploadGate', claimed: J(msg.folderId), real: J(resolveFoldersForStorageKeyAny(msg.space_id, msg.storageKey)) }));
+    const uploadAllowed = uploadGateFolders.every((f) => evaluateRoomCloudAccess(msg.space_id, f, 'upload', senderDeviceId).allowed)
       && resolveDownloadRoomsForStorageKey(msg.space_id, msg.storageKey).every((roomId) => evaluateRoomAccess(msg.space_id, roomId, 'upload', senderDeviceId));
     if (!uploadAllowed) {
       send(senderDeviceId, relayMessage('reject', msg.space_id, msg.requestId, { reason: 'denied' }));
@@ -943,7 +968,7 @@ export async function applyIncomingSpaceCloudRelay(
   }
   if (msg.op === 'upload-chunk') {
     const st = bridgeInbound.get(msg.requestId);
-    if (!st || st.requester !== senderDeviceId || st.spaceId !== msg.space_id) return;
+    if (!st || !heldBy(st, senderDeviceId, msg.space_id)) return;
     // The member cuts the file into CHUNK_SIZE pieces (an empty file: one empty
     // piece), so the offer fixes how many there can be.
     if (!chunkSeqOk(st.totalBytes, msg.seq, typeof msg.data === 'string')) {
@@ -961,7 +986,7 @@ export async function applyIncomingSpaceCloudRelay(
     st.chunks.set(msg.seq, piece);
     if (msg.last) st.lastSeq = msg.seq;
     bumpBridge(msg.requestId);
-    if (st.lastSeq != null && st.chunks.size === st.lastSeq + 1) {
+    if (allPieces(st.chunks.size, st.lastSeq)) {
       const captured = st;
       clearBridge(msg.requestId);
       await bridgeDoUpload(msg.requestId, captured);
@@ -1006,7 +1031,7 @@ export async function applyIncomingSpaceCloudRelay(
   }
   if (msg.op === 'download-go') {
     const st = bridgeInbound.get(msg.requestId);
-    if (!st || st.requester !== senderDeviceId || st.spaceId !== msg.space_id) return;
+    if (!st || !heldBy(st, senderDeviceId, msg.space_id)) return;
     const dl = (st as unknown as { dl?: { provider: string; storageKey: string; mimeType: string; size?: number } }).dl;
     clearBridge(msg.requestId);
     if (dl) await bridgeDoDownload(st.spaceId, st.folderId, senderDeviceId, msg.requestId, dl.provider, dl.storageKey, dl.mimeType, dl.size);
@@ -1015,10 +1040,10 @@ export async function applyIncomingSpaceCloudRelay(
   if (msg.op === 'cancel') {
     // Only the requester of a transfer may cancel it.
     const st = bridgeInbound.get(msg.requestId);
-    if (st && st.requester === senderDeviceId) clearBridge(msg.requestId);
+    if (st && mayCancel(st.requester, senderDeviceId)) clearBridge(msg.requestId);
     // Laufenden Download abbrechen (sonst streamt die Brücke ins Leere weiter).
     const ctrl = bridgeDownloads.get(msg.requestId);
-    if (ctrl && bridgeDownloadOwners.get(msg.requestId) === senderDeviceId) {
+    if (ctrl && mayCancel(bridgeDownloadOwners.get(msg.requestId), senderDeviceId)) {
       ctrl.abort();
       bridgeDownloads.delete(msg.requestId);
       bridgeDownloadOwners.delete(msg.requestId);

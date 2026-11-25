@@ -367,6 +367,7 @@ pub(super) fn query(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreErr
                 None => return Err(bad(format!("cloud houseRelay: unknown message `{op}`"))),
             }
         }
-        other => return Err(bad(format!("cloud houseRelay question: unknown variant `{other}`"))),
+        // 5201d: the relay's flow rules.
+        other => return super::house_relay_flow::query(cx, other, m),
     })
 }

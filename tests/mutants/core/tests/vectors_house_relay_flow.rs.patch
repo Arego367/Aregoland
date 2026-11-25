@@ -1,0 +1,11 @@
+--- a/core/src/cards/cloud/house_relay_flow.rs
++++ b/core/src/cards/cloud/house_relay_flow.rs
+@@ -54,7 +54,7 @@
+ 
+ /// A failed upload on the bridge: the next slot only when the storage is full.
+ pub fn upload_failed(adapter_error: bool, status: f64) -> &'static str {
+-    if adapter_error && full(status) { "next" } else { "stop" }
++    if full(status) { "next" } else { "stop" } // mutant 5201d: any failure with a full status moves on
+ }
+ 
+ /// JavaScript's `String.prototype.trim`.

@@ -1,0 +1,11 @@
+--- a/core/src/cards/cloud/house_relay_flow.rs
++++ b/core/src/cards/cloud/house_relay_flow.rs
+@@ -78,7 +78,7 @@
+         return to("offer");
+     }
+     if let Some(w) = own.get("winner").and_then(Jv::as_str).filter(|w| !w.is_empty()) {
+-        if lossy(w) != who {
++        if lossy(w) == "" { // mutant 5201d: a loser speaks into the transfer
+             return to("ignore");
+         }
+     }

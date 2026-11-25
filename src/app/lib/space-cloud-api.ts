@@ -25,8 +25,6 @@ import type { DelegationGrant } from '@/app/lib/space-cloud-delegation';
 import {
   captureSpaceProviderChainSecretsLocal,
   distributeSpaceProviderChainSecrets,
-  getSpaceFolderProviderFullConfig,
-  readSpaceFolderProviderSecrets,
   isSpaceFounderDevice,
 } from '@/app/lib/space-cloud-folder-secret-sync';
 // 524bv: Direkt-Transfer der Haus-Wolke — Eigenbau-Adapter + resumabler Motor,
@@ -39,7 +37,6 @@ import {
   StorageAdapterError,
   DESKTOP_SLOT_DEVICE_FIELD,
   desktopSlotDeviceId,
-  isDesktopSlotForDevice,
   resolveDesktopSlotBinding,
   type StorageAdapter,
 } from '@/app/lib/cloud-storage-adapter';
@@ -48,7 +45,7 @@ import { evaluateRoomCloudAccess, RoomCloudAccessDeniedError } from '@/app/lib/s
 // 524ca: Mitglied→Brücke-Relay — ein normales Mitglied (kein Geheimnis) schiebt
 // seine Bytes P2P über eine online Brücke zum externen Speicher, statt über den
 // Server-Proxy. NoBridgeOnline = keine Brücke erreichbar (bis A6b Server-Fallback).
-import { relayUploadViaBridge, relayDownloadViaBridge, NoBridgeOnlineError } from '@/app/lib/space-cloud-relay';
+import { relayUploadViaBridge, relayDownloadViaBridge, NoBridgeOnlineError, bridgeSlotConfig } from '@/app/lib/space-cloud-relay';
 import { decryptSpaceFileBlob } from '@/app/lib/space-cloud-crypto';
 import { getUploadRateLimitBytesPerSec, getDownloadRateLimitBytesPerSec } from '@/app/lib/cloud-api';
 import {
@@ -970,14 +967,11 @@ function buildSpaceDirectAdapter(
   // bauten wir einen Adapter aus fremder Config (bei config-freien Anbietern wie
   // „eigener PC" fällt das nicht auf, und die Bytes lägen woanders als behauptet).
   // 3764j: a subfolder writes with its top folder's chain (card 10.5).
-  folderId = spaceChainFolderId(spaceId, folderId);
-  const slotId = `${spaceId}:${folderId}:${position}`;
-  if (!readSpaceFolderProviderSecrets().some((r) => r.id === slotId && r.provider === provider)) return null;
-  const fullConfig = getSpaceFolderProviderFullConfig(spaceId, folderId, position);
+  // 5201d: which slot this device serves (the top folder's chain, a slot of
+  // this provider, its full config, the „own PC" binding) is one core rule
+  // with the relay's bridge (`bridgeSlotConfig`).
+  const fullConfig = bridgeSlotConfig(spaceId, folderId, position, provider);
   if (!fullConfig) return null; // dieses Gerät ist keine Brücke
-  // „Eigener PC": den Ordner hat nur der gebundene PC. Jede andere Brücke (auch
-  // eine mit Desktop-Hülle) hält hier zwar den Slot, aber nicht die Bytes.
-  if (provider === 'aregoland-desktop' && !isDesktopSlotForDevice(fullConfig, myDeviceId(spaceId))) return null;
   try {
     return resolveStorageAdapter(provider, fullConfig);
   } catch {
