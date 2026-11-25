@@ -198,14 +198,14 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services and Open-Meteo i
   const teile = ['Title', 'P1', 'P2', 'P3', 'P4', 'Li1', 'Li2', 'Li3', 'Li4', 'Li5', 'Li6'].map((n) => `officialPrivacyS7Social${n}`);
   const fehlt = teile.filter((k) => typeof de[k] !== 'string' || !html.includes(de[k]));
   pruefe(fehlt.length === 0, `datenschutz.html carries the social-media section word for word${fehlt.length ? ' — not: ' + fehlt.join(', ') : ''}`);
-  pruefe(['Art. 26', 'Meta Platforms Ireland', 'zwei Jahre'].every((w) => (de.officialPrivacyS7SocialP2 + de.officialPrivacyS7SocialP3).includes(w)),
-    'the section names the joint controllership with Meta (Art. 26) and the two years');
+  pruefe(['Art. 26', 'Meta Platforms Ireland', 'Google Ireland Limited', 'YouTube-Kanals', 'zwei Jahre'].every((w) => (de.officialPrivacyS7SocialP2 + de.officialPrivacyS7SocialP3).includes(w)),
+    'the section names the joint controllership with Meta (Art. 26) and with Google for YouTube (5214), and the two years');
   const ohne = [];
   for (const name of sprachen) {
     const s = JSON.parse(readFileSync(`${ordner}/${name}`, 'utf-8')).spaces ?? {};
     const lose = [
       ['officialPrivacyS7SocialP1', ['Bluesky', 'Facebook', 'Instagram', 'Threads', 'TikTok', 'YouTube', 'IP']],
-      ['officialPrivacyS7SocialP3', ['26', 'Meta Platforms Ireland', 'page_controller_addendum']],
+      ['officialPrivacyS7SocialP3', ['26', 'Meta Platforms Ireland', 'page_controller_addendum', 'YouTube', 'Google Ireland Limited']],
       ['officialPrivacyS7SocialLi1', ['Bluesky Social, PBC', 'bsky.social/about/support/privacy-policy']],
       ['officialPrivacyS7SocialLi2', ['Meta Platforms Ireland', 'facebook.com/privacy/policy', 'Data Privacy Framework']],
       ['officialPrivacyS7SocialLi3', ['privacycenter.instagram.com/policy']],
