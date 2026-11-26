@@ -169,7 +169,6 @@ import type { AccountDevice } from '@/app/lib/account-devices';
 import { absorbAccountKeySuccessions, type AccountKeySuccession } from '@/app/lib/account-key-lineage';
 import type { MlsWelcomeInner } from '@/app/lib/mls/welcome';
 import { isInternalControlType, looksLikeInternalControlText } from '@/app/lib/internal-control-types';
-import { ATTACHMENT_CHUNK_MAX_CHARS, parseAttachmentStart } from '@/app/lib/day-wire-guard';
 import {
   RESUME_MIN_BYTES,
   base64StringToBlob,
@@ -212,10 +211,7 @@ import { DeclineEcho, isDeclineSignal } from '@/app/lib/call-decline';
 import { unreadableLogDue, type UnreadableLogState } from '@/app/lib/olm/unreadable-log';
 import type { MomentMediaHoldCause, MomentMediaKind } from '@/app/lib/moment-media';
 
-/** 2944e #2: so viele halbe Anhänge darf eine Leitung gleichzeitig offen haben. */
-const ATTACHMENT_BUFFERS_PER_ROOM = 8;
-/** 2944e #2: ein halber Anhang, an dem so lange kein Stück ankam, wird verworfen. */
-const ATTACHMENT_BUFFER_IDLE_MS = 5 * 60_000;
+/* 4931u: the attachment buffers' bounds (8 per line, 5 minutes idle, the chunk length) and the head reader are the core's (`attach_rx.rs`). */
 /* 4931i: the moment buffers' bounds (8 per line, 5 minutes idle, the chunk length) are the core's (`moment_rx.rs`). */
 
 export type P2PStatus =
@@ -659,6 +655,10 @@ function idFrame<T>(q: string, a: Record<string, unknown>): T {
 /* 4931i: the moment buffers' rules (card App part `momentrx`, `moment_rx.rs`, card 0 0.134.8). */
 function momentRx<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { momentrx: { q, a: JSON.stringify(a) } });
+}
+/** 4931u: the attachment buffers' rules on the core (card App part `attachrx`). */
+function attachRx<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { attachrx: { q, a: JSON.stringify(a) } });
 }
 
 /** 1758: the key of one send to one target — the alarm, the spread waiter and the receipt share it. */
@@ -3016,7 +3016,7 @@ export class P2PManager {
   /** 2944e #2: halbe Anhänge, an denen lange nichts mehr ankam, aus dem Speicher nehmen. */
   private sweepAttachmentBuffers(now: number = Date.now()): void {
     for (const [key, buf] of this.attachmentBuffers) {
-      if (now - buf.lastAt > ATTACHMENT_BUFFER_IDLE_MS) this.attachmentBuffers.delete(key);
+      if (attachRx<boolean>('idle', { now, lastAt: buf.lastAt })) this.attachmentBuffers.delete(key);
     }
   }
   /**
@@ -7133,19 +7133,20 @@ export class P2PManager {
         });
         return { map: this.momentBuffers, key };
       }
-      const start = JSON.parse(text) as MomentStartMessage | AttachmentStartMessage;
-      if (t === 'attachment_start' && start._t === 'attachment_start') {
-        // 2944e #2: der Kopf wird GEPRÜFT, bevor ein Puffer entsteht — Kennung
-        // in Anhang-Form, Stück-Zahl gedeckelt (vorher legte `new Array(4e9)`
-        // den Tab lahm), Mime als Mime, und die Mitgliedschaft im Container
-        // schon hier statt erst nach dem Zusammensetzen.
-        const head = parseAttachmentStart(start);
-        if (!head) return null;
+      {
+        // 2944e #2 / 4931u: the head is read, idle buffers go, the container is
+        // asked and the line's cap holds before a buffer is laid — the core's
+        // (`attachrx`).
+        type Head = { senderDeviceId: string; attachmentId: string; mime: string; groupId: string; scope?: 'group' | 'task'; totalChunks: number; ob?: string };
+        const ask = (f?: Record<string, unknown>) => attachRx<{ v?: 'none' | 'open' | 'refuse'; need?: string[]; key?: string; head?: string }>('start', { t, text, room: c.roomId, ...(f ? { f } : {}) });
+        const first = ask();
+        if (!first.need) return null;
+        const head = JSON.parse(first.head as string) as Head;
         this.sweepAttachmentBuffers();
-        const key = `${c.roomId}|${head.attachmentId}`;
+        const key = JSON.parse(first.key as string) as string;
         const perRoom = [...this.attachmentBuffers.keys()].filter((k) => k.startsWith(`${c.roomId}|`)).length;
         const admitted = this.attachmentAdmitCb ? this.attachmentAdmitCb(c.roomId, head) : false;
-        if (!admitted || (!this.attachmentBuffers.has(key) && perRoom >= ATTACHMENT_BUFFERS_PER_ROOM)) return null;
+        if (ask({ perRoom, hasKey: this.attachmentBuffers.has(key), admitted }).v !== 'open') return null;
         this.attachmentBuffers.set(key, {
           senderDeviceId: head.senderDeviceId, mime: head.mime, groupId: head.groupId,
           scope: head.scope,
@@ -7211,15 +7212,20 @@ export class P2PManager {
 
   private async absorbAttachmentChunk(c: Conn, text: string): Promise<void> {
     const chunk = JSON.parse(text) as AttachmentChunkMessage;
-    if (chunk._t === 'attachment_chunk' && typeof chunk.data === 'string' && chunk.data.length <= ATTACHMENT_CHUNK_MAX_CHARS) {
-      const key = `${c.roomId}|${chunk.attachmentId}`;
+    // 4931u: the chunk's shape, bound, index and completion are the core's (`attachrx`).
+    const shape = attachRx<{ v: 'none' | 'chunk'; key?: string }>('chunk', { text, room: c.roomId });
+    if (shape.v === 'chunk') {
+      const key = JSON.parse(shape.key as string) as string;
       if (!this.attachmentBuffers.has(key)) await this.awaitRxOverrun(c); // 2943 (G MED 1)
       const buf = this.attachmentBuffers.get(key);
-      if (buf && Number.isInteger(chunk.idx) && chunk.idx >= 0 && chunk.idx < buf.totalChunks && buf.chunks[chunk.idx] === '') {
+      const add = buf ? attachRx<{ add: boolean; received?: number; complete?: boolean }>('chunkAdd', {
+        idx: chunk.idx, totalChunks: buf.totalChunks, empty: typeof chunk.idx === 'number' && buf.chunks[chunk.idx] === '', received: buf.received,
+      }) : { add: false };
+      if (buf && add.add) {
         buf.chunks[chunk.idx] = chunk.data;
-        buf.received += 1;
+        buf.received = add.received as number;
         buf.lastAt = Date.now();
-        if (buf.received >= buf.totalChunks) {
+        if (add.complete) {
           this.attachmentBuffers.delete(key);
           const filed = this.attachmentCb?.(c.roomId, {
             senderDeviceId: buf.senderDeviceId, attachmentId: chunk.attachmentId,

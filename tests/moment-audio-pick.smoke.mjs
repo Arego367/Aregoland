@@ -119,6 +119,11 @@ assert.ok(/if \(kind === "audio"\) return null;/.test(moments), "a small version
 assert.ok(!/moment\.photo \?\? moment\.video(?! \?\? moment\.audio)/.test(moments), "a medium site in moments.ts forgets the audio");
 const p2p = readFileSync("src/app/lib/p2p-manager.ts", "utf8");
 assert.ok(/moment\.photo \? 'photo' : moment\.video \? 'video' : moment\.audio \? 'audio'/.test(p2p), "the moment head does not name an audio");
-assert.ok(/buf\.mediaKind === 'audio' \? \{ \.\.\.buf\.moment, audio: media \}/.test(p2p), "the received chunks of an audio are not filed as audio");
+// 4931i: the medium's field is the core's (`momentrx` `postField`); the original is filed under it.
+assert.ok(/momentRx<'photo' \| 'video' \| 'audio'>\('postField', \{ small: !!buf\.small, kind: buf\.mediaKind \}\)/.test(p2p) && /\{ \.\.\.buf\.moment, \[field\]: media \}/.test(p2p), "the received chunks of an audio are not filed as audio");
+{
+  const { CoreCard, queryCard } = await import("../src/app/lib/core/app-core.ts");
+  assert.strictEqual(queryCard(CoreCard.App, { momentrx: { q: "postField", a: JSON.stringify({ small: false, kind: "audio" }) } }), "audio", "the received chunks of an audio are not filed as audio");
+}
 
 console.log("moment-audio-pick: ok");

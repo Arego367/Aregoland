@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/attach_rx.rs
++++ b/core/src/cards/app/attach_rx.rs
+@@ -114,7 +114,7 @@
+         return json!({ "add": false });
+     }
+     let received = num(a.get("received")).unwrap_or(0.0) + 1.0;
+-    json!({ "add": true, "received": received, "complete": received >= total })
++    json!({ "add": true, "received": received, "complete": received > total }) // mutant 2944e: the last chunk never completes
+ }
+ 
+ /// `{"attachrx": {"q": "…", "a": "<arguments as JSON text>"}}`.

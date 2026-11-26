@@ -370,9 +370,15 @@ const nachlieferung = (peer) =>
 {
   const { ts, cut, drive } = await import("./harness/source-reader.mjs");
   const P2P = "src/app/lib/p2p-manager.ts";
+  // 4931e/4931f: the ack's shape and both read forms are the core's (`rx_ack.rs`, `rx_in.rs`).
+  const { CoreCard, queryCard } = await import("../src/app/lib/core/app-core.ts");
+  const core = {
+    rxAck: (q, a) => queryCard(CoreCard.App, { rxack: { q, a: JSON.stringify(a) } }),
+    rxIn: (q, a) => queryCard(CoreCard.App, { rxin: { q, a: JSON.stringify(a) } }),
+  };
   const send = cut(P2P, "sendDeliveryAck");
   ok(!!send.text, "anchor: sendDeliveryAck is found in the manager");
-  const sendAck = drive(send.text, {}, { strict: true, name: P2P }).value;
+  const sendAck = drive(send.text, core, { strict: true, name: P2P }).value;
   /** One ack as it would leave for a peer with the given capability. */
   const ackFor = async (capable, spreads = true) => {
     const bodies = [];
@@ -400,7 +406,7 @@ const nachlieferung = (peer) =>
   const branch = cut(P2P, (n) => ts.isIfStatement(n) && n.expression.getText() === "msg.t === 'msg_ack'");
   ok(!!branch.node, "anchor: the msg_ack receive branch is found in the manager");
   const receive = branch.node
-    ? drive(`async function (text, c) ${branch.node.thenStatement.getText(branch.sf)}`, {}, { strict: true, name: P2P }).value
+    ? drive(`async function (text, c) ${branch.node.thenStatement.getText(branch.sf)}`, core, { strict: true, name: P2P }).value
     : null;
   const taken = async (text) => {
     const got = [];

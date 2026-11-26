@@ -221,8 +221,7 @@ export const ATTACHMENT_ID_RE = /^att-[0-9a-f]{20}$/;
  * lays an array of four billion places.
  */
 export const ATTACHMENT_MAX_CHUNKS = 600;
-/** Ein Stück ist höchstens 14 000 Zeichen lang (`sendAttachment`); etwas Luft. */
-export const ATTACHMENT_CHUNK_MAX_CHARS = 16_000;
+/* 4931u: a chunk's length bound (16,000 characters) is the core's (`core/src/cards/app/attach_rx.rs`). */
 
 export function isAttachmentId(v: unknown): v is string {
   return typeof v === "string" && ATTACHMENT_ID_RE.test(v);
