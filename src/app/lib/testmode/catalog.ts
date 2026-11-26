@@ -8552,7 +8552,32 @@ function storeNotSaved(what: string, own: string): Error {
   const top = entries.slice(0, 3).map((e) => `${e.key} ${e.chars}`).join(', ');
   return new Error(`${what} ließ sich nicht speichern (${lastLocalWriteRejection() ?? 'kein Ablehnungsgrund'}: `
     + `${entries.length} Schlüssel mit ${chars} Zeichen${raw ? `, roh ${raw.keys} mit ${raw.chars}` : ''}, ${own} ${mine}; `
-    + `am größten: ${top})`);
+    + `am größten: ${top}${storeFillers()})`);
+}
+
+/**
+ * 5341b: what lies inside the stores that fill a WebKit device — the deletion
+ * notes by pot and the sending ledger by record kind, the five largest counts
+ * each. Counts only, no ids.
+ */
+function storeFillers(): string {
+  const top = (counts: Map<string, number>) => [...counts].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, n]) => `${k} ${n}`).join(', ');
+  const parts: string[] = [];
+  try {
+    const notes = JSON.parse(readLocal('aregoland_sync_tombstones') ?? '{}') as Record<string, Record<string, number>>;
+    const counts = new Map(Object.entries(notes).map(([pot, set]) => [pot, Object.keys(set ?? {}).length] as [string, number]));
+    if (counts.size) parts.push(`Lösch-Notizen: ${top(counts)}`);
+  } catch { parts.push('Lösch-Notizen unlesbar'); }
+  try {
+    const ledger = JSON.parse(readLocal('aregoland_sending_ledger') ?? '[]') as Array<{ id?: string; done?: boolean }>;
+    const counts = new Map<string, number>();
+    for (const r of Array.isArray(ledger) ? ledger : []) {
+      const kind = `${String(r?.id ?? '').split(':')[0]}${r?.done ? '/done' : ''}`;
+      counts.set(kind, (counts.get(kind) ?? 0) + 1);
+    }
+    if (counts.size) parts.push(`Sende-Buch: ${top(counts)}`);
+  } catch { parts.push('Sende-Buch unlesbar'); }
+  return parts.length ? `; ${parts.join('; ')}` : '';
 }
 
 async function closeTestHouse(identity: UserIdentity, space: Space, w: OnlineWorld): Promise<string> {
@@ -8860,7 +8885,10 @@ const houseBooking = scenarioOf({
       const [a, b] = tmpl.slots;
       if (!a || !b) throw new Error('die Vorlage hat keine zwei Slots');
       await ctx.step('book', async () => {
-        if (!applyBookSlot(tmpl.id, a.id, 'tl-lena').ok) throw new Error('Buchen schlug fehl');
+        const booked = applyBookSlot(tmpl.id, a.id, 'tl-lena');
+        // 5341c: no_template = the Vorlage's write was refused (a full store, 5348).
+        if (!booked.ok && booked.reason === 'no_template') throw storeNotSaved('die Buchungs-Vorlage', 'aregoland_booking_templates');
+        if (!booked.ok) throw new Error(`Buchen schlug fehl (${booked.reason ?? 'ohne Grund'})`);
         const full = getBookingTemplate(tmpl.id);
         if (full?.slots.find((x) => x.id === a.id)?.bookedBy !== 'tl-lena') throw new Error('der Moderator sieht nicht, wer gebucht hat');
         const other = filterTemplateForMember(full!, 'tl-tom').slots.find((x) => x.id === a.id);
