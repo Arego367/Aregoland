@@ -137,13 +137,31 @@ const WAKE_WINDOW_MS = 61_000;
 // change) still wake as before.
 const HEAL_WAKES_PER_ABSENCE = 10;
 const HEAL_WAKE_MAX_GAP_MS = 30 * 60_000;
+// 5308: the heal count and the last heal wake-up per sibling are kept on the
+// device. In memory only, every start of the sender began the curve again at
+// 30 s: the PC app of #307 (web part reloading on each update) woke its two
+// siblings at 30 s, 1, 2, 4, 8 … min after each start — the pushes of report
+// 308. Now a start goes on where the last run stood; only a meeting
+// (`onPeerReachable`) clears it. Like the resend knocks (3536c) a kept count
+// holds HEAL_COUNT_KEEP_MS after its first wake-up and is then forgotten.
+const HEAL_COUNT_KEEP_MS = 7 * 24 * 60 * 60_000;
+const HEAL_WAKES_KEY = localKey("aregoland_device_sync_heal_wakes", {
+  stays: "transport",
+  why: "How often this device already woke each absent sibling on the heal tick since they last met, and when — this device's own knocking, which no other device does for it.",
+});
+/** 5308: one kept heal count — how many wake-ups, since when, the last one at. */
+interface HealSpent {
+  count: number;
+  since: number;
+  at: number;
+}
 
 // ── Event-Typen ──────────────────────────────────────────────────────────────
 
 import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
 import { clampFutureTimestamps } from "@/app/lib/device-sync-clock";
 import { beginRestoreChoice, isRestoreFetchPending, isRestoreQuestionOpen, type RestoreFilter } from "@/app/lib/restore-choice";
-import { writeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, writeLocalBackground, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 
 /**
@@ -534,8 +552,8 @@ class DeviceSyncManager {
   private lastSeedAt = 0;
   /** 2943: last wake-up per sibling (each at most once per WAKE_THROTTLE_MS). */
   private wakeAtByTarget: Map<string, number> = new Map();
-  /** 3491: heal-tick wake-ups per sibling since it was last reached. */
-  private healWakes: Map<string, number> = new Map();
+  /** 3491: heal-tick wake-ups per sibling since it was last reached (5308: kept in HEAL_WAKES_KEY). */
+  private healWakes: Map<string, HealSpent> | null = null;
   /** 2943: send times of the wake-ups inside the current server window. */
   private wakeSentAt: number[] = [];
   /** 2943: one pending timer for siblings that did not fit into the window. */
@@ -707,7 +725,7 @@ class DeviceSyncManager {
     // 941: eigenes Zweitgerät live gesehen — rein lokal vermerken für „zuletzt
     // gesehen" in den Geräte-Listen (kein Online-Verlauf auf dem Server).
     markDeviceSeen(peerId);
-    this.healWakes.delete(peerId); // 3491: a meeting starts the heal count over
+    this.dropHealCount(peerId); // 3491: a meeting starts the heal count over
     // 685: Steht für dieses Gerät noch eine Konto-Geheimnis-Rotation aus, den
     // Handschlag VOR Outbox/Snapshot anstoßen — so wechselt der Peer auf den
     // neuen Schlüssel, bevor ihn unlesbare (neu verschlüsselte) Frames treffen.
@@ -1094,19 +1112,56 @@ class DeviceSyncManager {
     }
   }
 
+  /** 5308: the kept heal counts, read once per run; one past HEAL_COUNT_KEEP_MS is forgotten. */
+  private healCounts(now: number): Map<string, HealSpent> {
+    if (!this.healWakes) {
+      this.healWakes = new Map();
+      try {
+        const raw = readLocal(HEAL_WAKES_KEY);
+        const parsed: unknown = raw ? JSON.parse(raw) : {};
+        if (parsed && typeof parsed === "object") {
+          for (const [t, v] of Object.entries(parsed as Record<string, Partial<HealSpent>>)) {
+            if (v && typeof v.count === "number" && typeof v.since === "number" && typeof v.at === "number") {
+              this.healWakes.set(t, { count: v.count, since: v.since, at: v.at });
+            }
+          }
+        }
+      } catch { /* nothing kept — start from zero, as before 5308 */ }
+    }
+    let dropped = false;
+    for (const [t, v] of this.healWakes) {
+      if (now - v.since > HEAL_COUNT_KEEP_MS) { this.healWakes.delete(t); dropped = true; }
+    }
+    if (dropped) this.saveHealCounts();
+    return this.healWakes;
+  }
+
+  private saveHealCounts(): void {
+    const out: Record<string, HealSpent> = {};
+    for (const [t, v] of this.healWakes ?? []) out[t] = v;
+    writeLocalBackground(HEAL_WAKES_KEY, JSON.stringify(out));
+  }
+
+  private dropHealCount(peerId: string): void {
+    if (this.healCounts(Date.now()).delete(peerId)) this.saveHealCounts();
+  }
+
   private wakeOwnDevices(opts: { heal?: boolean } = {}): void {
     if (this.stopped || !this.identity || this.knownDevices.size === 0) return;
     const now = Date.now();
     this.wakeSentAt = this.wakeSentAt.filter((t) => now - t < WAKE_WINDOW_MS);
     const myId = this.identity.deviceId;
     // 3491: on the heal tick a sibling not reached since waits a doubling pause, and only so often.
+    const heal = opts.heal ? this.healCounts(now) : null;
     const gapFor = (t: string): number => {
-      if (!opts.heal) return WAKE_THROTTLE_MS;
-      const n = this.healWakes.get(t) ?? 0;
+      if (!heal) return WAKE_THROTTLE_MS;
+      const n = heal.get(t)?.count ?? 0;
       return n >= HEAL_WAKES_PER_ABSENCE ? Infinity : Math.min(WAKE_THROTTLE_MS * 2 ** n, HEAL_WAKE_MAX_GAP_MS);
     };
+    // 5308: on the heal tick the pause runs from the last heal wake-up, also one from before this start.
+    const lastFor = (t: string): number => Math.max(this.wakeAtByTarget.get(t) ?? 0, heal?.get(t)?.at ?? 0);
     const due = [...this.knownDevices]
-      .filter((t) => t !== myId && now - (this.wakeAtByTarget.get(t) ?? 0) >= gapFor(t))
+      .filter((t) => t !== myId && now - lastFor(t) >= gapFor(t))
       .sort((a, b) => (this.wakeAtByTarget.get(a) ?? 0) - (this.wakeAtByTarget.get(b) ?? 0));
     if (!due.length) return;
     const budget = Math.max(0, WAKE_BUDGET_PER_WINDOW - this.wakeSentAt.length);
@@ -1118,9 +1173,13 @@ class DeviceSyncManager {
       for (const target of sendNow) {
         this.wakeAtByTarget.set(target, now);
         this.wakeSentAt.push(now);
-        if (opts.heal) this.healWakes.set(target, (this.healWakes.get(target) ?? 0) + 1);
+        if (heal) {
+          const before = heal.get(target);
+          heal.set(target, { count: (before?.count ?? 0) + 1, since: before?.since ?? now, at: now });
+        }
         sendSyncWakeup(myId, signingKey, target, myJwk).catch(() => {});
       }
+      if (heal) this.saveHealCounts();
     }
     if (due.length > sendNow.length && !this.wakeTimer) {
       // Next free slot: when the oldest send in the window drops out.
