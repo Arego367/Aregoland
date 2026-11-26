@@ -4481,6 +4481,8 @@ export function TaskCard({
   onDeleteRevoked,
   onSubDone,
   showOccurrenceDay = false,
+  lookOnly = false,
+  waitingHint,
 }: {
   item: Task;
   allTasks: Task[];
@@ -4510,6 +4512,14 @@ export function TaskCard({
    * ahead. Alltag leaves it off (an occurrence there is the day shown).
    */
   showOccurrenceDay?: boolean;
+  /**
+   * 5310: only to look at — „Kommend" on the group-tasks page (Aras Q1121):
+   * no Erledigt/Verschieben/Absagen, no sub ticks, no count pill, no report
+   * or revoke rows. The creator's tap on the title still opens the editor.
+   */
+  lookOnly?: boolean;
+  /** 5310: „Wartet auf: …" under the person line of a task that waits on a trigger. */
+  waitingHint?: string;
 }) {
   const openTaskId = useContext(OpenTaskContext);
   const { t } = useTranslation();
@@ -4574,6 +4584,7 @@ export function TaskCard({
         {ownerAssignedOnly && <span>{t("day.taskAssignedByMe")}</span>}
         {viewOnly && <span>{t("day.taskViewOnly")}</span>}
       </span>
+      {waitingHint && <span className="text-xs text-fg-muted italic">{waitingHint}</span>}
       {turn && (
         <span className="text-xs text-fg-muted flex flex-col">
           <span className="font-semibold text-fg">{t("day.turnUp", { name: turnName(turn.up) })}</span>
@@ -4613,7 +4624,7 @@ export function TaskCard({
         ) : (
           <div className="flex-1 min-w-0 min-h-[44px] flex flex-col justify-center text-start">{head}</div>
         )}
-        {allowMultiTap && completedCount > 0 && (
+        {!lookOnly && allowMultiTap && completedCount > 0 && (
           <MultiTapCounter
             count={completedCount}
             onIncrement={() => onIncrement(item.id)}
@@ -4622,18 +4633,18 @@ export function TaskCard({
         )}
       </div>
 
-      <TaskRowExtras
+      {!lookOnly && <TaskRowExtras
         master={master}
         myDeviceId={myDeviceId}
         day={day}
         onOpenApproval={onOpenApproval}
         onKeepRevoked={onKeepRevoked}
         onDeleteRevoked={onDeleteRevoked}
-      />
+      />}
 
       {/* Unteraufgaben (3240o): die offenen mit eigenem „Erledigt", darunter
           wie viele schon erledigt sind. */}
-      {openSubs.map((sub) => (
+      {!lookOnly && openSubs.map((sub) => (
         <div key={sub.id} className="flex items-center gap-2 ps-1">
           <CornerDownRight size={12} className="text-fg-muted shrink-0" aria-hidden="true" />
           <button
@@ -4653,7 +4664,7 @@ export function TaskCard({
         <p className="text-xs text-fg-muted mt-1">{t("day.subsDone", { done: doneSubs, total: subs.length })}</p>
       )}
 
-      {(!ownerAssignedOnly || (!!turn && canEdit)) && !viewOnly && !master.revoked && !turnBlocked && (
+      {!lookOnly && (!ownerAssignedOnly || (!!turn && canEdit)) && !viewOnly && !master.revoked && !turnBlocked && (
         <div className="flex flex-wrap gap-1.5 mt-1.5">
           {ownPendingApproval ? (
             <Button variant="secondary" size="sm" onClick={() => onWithdrawReport(item.id)}>
@@ -4935,6 +4946,9 @@ function blockedHint(
   if (parts.length === 0) return t("day.blockedHintGeneric");
   return t("day.blockedWaitingOn", { items: parts.join(", ") });
 }
+
+/** 5310: the same „Wartet auf: …" for a waiting task under „Kommend" (group-tasks page). */
+export const taskBlockedHint = blockedHint;
 
 /**
  * 961 — Anzeigename eines eingeladenen Mitglieds fürs Rendern.

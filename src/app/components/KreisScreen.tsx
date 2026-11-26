@@ -1,8 +1,8 @@
 import { appLocale } from "@/app/lib/clock-format";
-import { AreaSettingsButton, AreaPage, DoneTaskCard, GroupEventsCard, GroupEventsPage, GroupTasksCard, GroupTasksPage, type GroupEventEntry, type GroupTaskEntry } from "./GroupTasksArea";
-import { TaskCard, useTaskCardActions, useTaskApprovalActions, useOwnIds, isFinishedForCard } from "./DayView";
+import { AreaSettingsButton, AreaPage, DoneTaskCard, GroupEventsCard, GroupEventsPage, GroupTasksCard, GroupTasksPage, type ComingTaskEntry, type GroupEventEntry, type GroupTaskEntry } from "./GroupTasksArea";
+import { TaskCard, useTaskCardActions, useTaskApprovalActions, useOwnIds, isFinishedForCard, taskBlockedHint } from "./DayView";
 import { TaskApprovalReportDialog, TaskApprovalDecideDialog } from "./TaskApprovalDialogs";
-import { EVENT_STAGE_DEFAULT, loadTaskPlaces, setGroupEventPlace, setGroupTaskPlace, TASK_PLACES_EVENT, TASKS_AT_ONCE_DEFAULT } from "@/app/lib/task-places";
+import { comingFilterOf, EVENT_STAGE_DEFAULT, loadTaskPlaces, setGroupComingFilter, setGroupEventPlace, setGroupTaskPlace, TASK_PLACES_EVENT, TASKS_AT_ONCE_DEFAULT } from "@/app/lib/task-places";
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import { isValidElement, lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "@/i18n/react";
@@ -300,7 +300,8 @@ import { isDeviceId } from "@/app/auth/crypto";
 import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { loadInvitations } from "@/app/lib/calendar-invitations";
 import { durationMinutesOf, eventDatesInRange, fromMinutes, toMinutes } from "@/app/lib/event-span";
-import { loadTasks, loadTaskLists, expandTaskOccurrences, keepRevokedTask, deleteRevokedTask, isContentLockedFor, removeTask } from "@/app/lib/tasks";
+import { loadTasks, loadTaskLists, expandTaskOccurrences, keepRevokedTask, deleteRevokedTask, isContentLockedFor, removeTask, isTaskVisible, ownMemberIndex } from "@/app/lib/tasks";
+import { parseRRule } from "@/app/lib/rrule";
 import type { CalendarEvent, Task, TaskInvitedMember, TaskList, TimeBlock } from "@/app/types";
 import {
   MOMENTS_EVENT,
@@ -545,6 +546,8 @@ const AREA_LABEL_KEY: Record<GroupAreaKey, string> = {
   timetable: "kreis.areaTimetable",
 };
 const NO_TIME_BLOCKS = new Map<string, TimeBlock>();
+/** 5310: a „Kommend" card has no buttons — its handlers are never called. */
+const NO_TASK_ACTION = () => {};
 
 function loadKreisGroupChats(): PersistedChat[] {
   // 3301 (H5c): a hidden identity's groups stay out until it is shown again (CEO 3301t).
@@ -1705,6 +1708,80 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     return out.sort((a, b) => (a.done !== b.done ? (a.done ? 1 : -1) : (a.item.dueDate || "9999").localeCompare(b.item.dueDate || "9999")));
   };
   /**
+   * 5310 (Aras, Fassung 4): the group-tasks page's three parts. „Offen" holds
+   * what can or must be done now — due today or earlier, or without a date,
+   * and not waiting on a trigger. „Kommend" holds a one-off from tomorrow on
+   * and each series only with its next round: its first open day from
+   * tomorrow on and every further one within one period (interval × unit)
+   * from there — daily: tomorrow only, weekly on Mo+Do: both days of that
+   * week. Waiting ones stand at its end. „Erledigt" as before. The group card
+   * keeps `groupTaskEntries` (every task with its next day).
+   */
+  const groupTaskPageParts = (groupId: string): { open: Task[]; coming: ComingTaskEntry[]; done: Task[] } => {
+    const today = familyRewardToday();
+    const shift = (iso: string, days: number, months = 0) => {
+      const d = new Date(`${iso}T00:00:00`);
+      if (months) d.setMonth(d.getMonth() + months);
+      d.setDate(d.getDate() + days);
+      return toDateStr(d);
+    };
+    const tomorrow = shift(today, 1);
+    const finished = (item: Task) => isFinishedForCard(item, snapshot.tasks, taskMe, taskOwnIds);
+    const mineOf = (task: Task) => !(task.invitedMembers?.length) || ownMemberIndex(task.invitedMembers, taskMe, taskOwnIds) >= 0;
+    const waits = (task: Task) => !isTaskVisible(task, snapshot.tasks, today, snapshot.events);
+    /** The day after one period from `from`, exclusive end of a round. */
+    const roundEnd = (task: Task, from: string): string => {
+      const rule = task.recurrence ? parseRRule(task.recurrence) : null;
+      const n = Math.max(1, rule?.interval ?? 1);
+      switch (rule?.freq) {
+        case "WEEKLY": return shift(from, 7 * n);
+        case "MONTHLY": return shift(from, 0, n);
+        case "YEARLY": return shift(from, 0, 12 * n);
+        default: return shift(from, n);
+      }
+    };
+    const open: Task[] = [];
+    const coming: ComingTaskEntry[] = [];
+    const waiting: ComingTaskEntry[] = [];
+    const done: Task[] = [];
+    for (const task of snapshot.tasks) {
+      if (!task.groupId || currentGroupId(task.groupId) !== groupId || task.listId || task.parentTaskId) continue;
+      const mine = mineOf(task);
+      if (!task.recurrence) {
+        if (circleTaskDone(task) || finished(task)) done.push(task);
+        else if (waits(task)) waiting.push({ item: task, waiting: true, mine });
+        else if (!task.dueDate || task.dueDate <= today) open.push(task);
+        else coming.push({ item: task, day: task.dueDate, waiting: false, mine });
+        continue;
+      }
+      // As on the group card: near days first, only when none is open up to two years on.
+      const near = expandTaskOccurrences([task], today, shift(today, 60));
+      const far = () => expandTaskOccurrences([task], shift(today, 61), shift(today, 731));
+      const nextOpen = near.find((o) => !finished(o)) ?? far().find((o) => !finished(o));
+      const todays = near[0]?.dueDate === today && finished(near[0]) ? near[0] : undefined;
+      if (todays) done.push(todays);
+      else if (!nextOpen && near[0]) done.push(near[0]);
+      if (!nextOpen) continue;
+      if (waits(task)) { waiting.push({ item: nextOpen, waiting: true, mine }); continue; }
+      // An occurrence always carries its day (`master@YYYY-MM-DD`).
+      const dayOf = (o: Task) => o.dueDate ?? "";
+      if (dayOf(nextOpen) <= today) open.push(nextOpen);
+      const first = dayOf(nextOpen) >= tomorrow
+        ? nextOpen
+        : (near.find((o) => dayOf(o) >= tomorrow && !finished(o)) ?? far().find((o) => !finished(o)));
+      if (!first) continue;
+      const last = shift(roundEnd(task, dayOf(first)), -1);
+      for (const o of expandTaskOccurrences([task], dayOf(first), last)) {
+        if (!finished(o)) coming.push({ item: o, day: o.dueDate, waiting: false, mine });
+      }
+    }
+    const byDay = (a?: string, b?: string) => (a || "9999").localeCompare(b || "9999");
+    open.sort((a, b) => byDay(a.dueDate, b.dueDate));
+    coming.sort((a, b) => byDay(a.day, b.day));
+    done.sort((a, b) => byDay(a.dueDate, b.dueDate));
+    return { open, coming: [...coming, ...waiting], done };
+  };
+  /**
    * 4699 (card 0.1.121): a group's appointments — only those with its group
    * id; the coming ones by their next day, the past ones newest first. Its
    * creator opens one as „Termin bearbeiten", for everybody else nothing opens.
@@ -1805,6 +1882,39 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const deleteGroupTasks = (items: Task[]) => {
     for (const item of items) removeTask(groupTaskMaster(item).id);
     setSnapshot(loadSnapshot());
+  };
+  /**
+   * 5310: a card under „Kommend" — the one task card, only to look at (Aras
+   * Q1121): no Erledigt/Verschieben/Absagen; a waiting one carries „Wartet
+   * auf: …" as in Alltag. The creator's tap still opens the editor.
+   */
+  const renderGroupComingCard = (groupId: string) => (entry: ComingTaskEntry): ReactNode => {
+    const today = familyRewardToday();
+    const item = entry.item;
+    return (
+      <TaskCard
+        key={`coming-${item.id}`}
+        item={item}
+        allTasks={snapshot.tasks}
+        subs={[]}
+        timeBlockById={NO_TIME_BLOCKS}
+        blockTypeCatalog={[]}
+        myDeviceId={taskMe}
+        day={entry.day ?? today}
+        todayIso={today}
+        calendarEvents={snapshot.events}
+        onDone={NO_TASK_ACTION}
+        onIncrement={NO_TASK_ACTION}
+        onDecrement={NO_TASK_ACTION}
+        onSnooze={NO_TASK_ACTION}
+        onWithdrawReport={NO_TASK_ACTION}
+        onOpenItem={(task) => onOpenCalendar({ kind: "task", taskId: task.id.split("@")[0], date: task.dueDate || undefined }, groupId)}
+        onSubDone={NO_TASK_ACTION}
+        lookOnly
+        waitingHint={entry.waiting ? taskBlockedHint(groupTaskMaster(item), snapshot.tasks, snapshot.events, today, t) : undefined}
+        showOccurrenceDay={!entry.waiting}
+      />
+    );
   };
   const renderGroupDoneCard = (groupId: string) => (item: Task): ReactNode => {
     const master = groupTaskMaster(item);
@@ -2553,17 +2663,24 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     if (area !== "tasks") return <AreaPage area={areaLabelOf(area)} onHide={hide} />;
     const place = taskPlaces.groups[chat.id] ?? {};
     const ended = endedGroupIds.has(chat.id) || !(kreisDeviceId(chat.id) ?? "");
+    const parts = groupTaskPageParts(chat.id);
     return (
       <GroupTasksPage
-        entries={groupTaskEntries(chat.id)}
+        open={parts.open}
+        coming={parts.coming}
+        done={parts.done}
+        today={familyRewardToday()}
         atOnce={place.atOnce ?? TASKS_AT_ONCE_DEFAULT}
         stage={place.stage ?? "none"}
+        comingFilter={comingFilterOf(place)}
         groupName={chat.name}
         renderCard={renderGroupTaskCard(chat.id)}
+        renderComing={renderGroupComingCard(chat.id)}
         renderDone={renderGroupDoneCard(chat.id)}
         onAdd={ended ? undefined : () => startGroupTask(chat)}
         onAtOnce={(n) => setGroupTaskPlace(chat.id, { atOnce: n })}
         onStage={(stage) => setGroupTaskPlace(chat.id, { stage })}
+        onComingFilter={(patch) => setGroupComingFilter(chat.id, patch)}
         onHide={hide}
         onDeleteDone={deleteGroupTasks}
       />

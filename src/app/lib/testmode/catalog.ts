@@ -206,7 +206,7 @@ import { calendarEventToHouseInput, houseEventToCalendarEvent } from '@/app/comp
 import { houseTaskFields, houseTaskOwn } from '@/app/components/house-task-split';
 import type { TaskEditorPatch } from '@/app/components/TaskEditorModal';
 import { loadRoomTaskOwn, setRoomTaskOwn } from '@/app/lib/room-tasks';
-import { alltagTasksAtOnce, eventShownInAlltag, groupEventPlace, groupTaskPlace, houseTaskStage, loadTaskPlaces, setAlltagTasksAtOnce, setGroupEventPlace, setGroupTaskPlace, setHouseTaskStage, TASK_PLACES_EVENT, TASK_PLACES_KEY, TASKS_AT_ONCE } from '@/app/lib/task-places';
+import { alltagTasksAtOnce, comingFilterOf, eventShownInAlltag, filterComing, groupEventPlace, groupTaskPlace, setGroupComingFilter, houseTaskStage, loadTaskPlaces, setAlltagTasksAtOnce, setGroupEventPlace, setGroupTaskPlace, setHouseTaskStage, TASK_PLACES_EVENT, TASK_PLACES_KEY, TASKS_AT_ONCE } from '@/app/lib/task-places';
 import { rawStoreSize } from '@/app/lib/vault/local-vault';
 import { ACCENT_L, FREE_ACCENT_L, accentPaint, accentPatch, loadTheme, saveTheme, themesEqual } from '@/app/lib/theme';
 import { appCoreStarted, cardsReady, CoreCard, queryCard, whenCards } from '@/app/lib/core/app-core';
@@ -2295,6 +2295,32 @@ const taskPlaces = scenarioOf({
         if ('showDone' in (loadTaskPlaces().groups[G] ?? {})) throw new Error('an old „Erledigte auf der Karte zeigen" was kept');
         setGroupTaskPlace(G, { atOnce: 9 });
         if (groupTaskPlace(G).atOnce !== 3) throw new Error('a number outside 2–5 was kept');
+        // 5310: the filter of „Kommend" — defaults, kept per group, any number ≥ 1 or „Alle".
+        const f0 = comingFilterOf(loadTaskPlaces().groups[G]);
+        if (f0.range !== 'all' || f0.who !== 'all' || f0.atOnce !== 3) throw new Error(`„Kommend" starts at ${JSON.stringify(f0)}`);
+        setGroupComingFilter(G, { range: 'w1' });
+        setGroupComingFilter(G, { who: 'mine' });
+        setGroupComingFilter(G, { atOnce: 12 });
+        const f1 = comingFilterOf(loadTaskPlaces().groups[G]);
+        if (f1.range !== 'w1' || f1.who !== 'mine' || f1.atOnce !== 12) throw new Error(`„Kommend" stored ${JSON.stringify(f1)}`);
+        if (setGroupComingFilter(G, { atOnce: 0 }) || comingFilterOf(loadTaskPlaces().groups[G]).atOnce !== 12) throw new Error('„Sichtbare Aufgaben" 0 was kept');
+        setGroupComingFilter(G, { atOnce: 'all' });
+        if (comingFilterOf(loadTaskPlaces().groups[G]).atOnce !== 'all') throw new Error('„Alle" was not kept');
+        if (groupTaskPlace(G).stage !== 'mine') throw new Error('the „Kommend" filter changed the stage');
+        // Zeitraum counts from today; a waiting one always stays; „Nur meine" drops the others'.
+        const today = '2026-01-10';
+        const rows = [
+          { id: 'a', day: '2026-01-11', waiting: false, mine: true },
+          { id: 'b', day: '2026-01-17', waiting: false, mine: false },
+          { id: 'c', day: '2026-01-18', waiting: false, mine: true },
+          { id: 'd', day: '2026-02-20', waiting: false, mine: true },
+          { id: 'e', waiting: true, mine: true },
+        ];
+        const ids = (range: 'all' | 'w1' | 'w2' | 'm1', who: 'all' | 'mine') => filterComing(rows, { range, who, atOnce: 3 }, today).map((r) => r.id).join('');
+        if (ids('all', 'all') !== 'abcde') throw new Error(`„Alles" let through ${ids('all', 'all')}`);
+        if (ids('w1', 'all') !== 'abe') throw new Error(`„1 Woche" let through ${ids('w1', 'all')}`);
+        if (ids('w2', 'all') !== 'abce') throw new Error(`„2 Wochen" let through ${ids('w2', 'all')}`);
+        if (ids('m1', 'mine') !== 'ace') throw new Error(`„1 Monat", „Nur meine" let through ${ids('m1', 'mine')}`);
       });
       // 4871: a done group task's trash — who made it decides the question
       // („bei allen in der Gruppe" / „nur bei dir") and whether the pencil shows.
@@ -2312,7 +2338,7 @@ const taskPlaces = scenarioOf({
       await ctx.step('alltag', async () => {
         setAlltagTasksAtOnce(4);
         if (alltagTasksAtOnce() !== 4) throw new Error('the Alltag number was not kept');
-        for (const key of ['kreis.areaGroupTasks', 'kreis.tasksInAlltag', 'kreis.stageMine', 'kreis.tasksAtOnce', 'day.ownTasksHeading', 'kreis.tasksVisibleInGroup', 'kreis.tasksShowInAlltag', 'kreis.tasksNoneOpen', 'kreis.tasksNoneDone', 'kreis.tasksDeleteDone', 'kreis.taskDeleteForAll', 'kreis.taskDeleteForMe']) {
+        for (const key of ['kreis.areaGroupTasks', 'kreis.tasksInAlltag', 'kreis.stageMine', 'kreis.tasksAtOnce', 'day.ownTasksHeading', 'kreis.tasksVisibleInGroup', 'kreis.tasksShowInAlltag', 'kreis.tasksNoneOpen', 'kreis.tasksNoneDone', 'kreis.tasksDeleteDone', 'kreis.taskDeleteForAll', 'kreis.taskDeleteForMe', 'kreis.tasksPageComing', 'kreis.tasksNoneComing', 'kreis.tasksFilterAria', 'kreis.tasksFilterRange', 'kreis.tasksRangeAll', 'kreis.tasksRangeWeek', 'kreis.tasksRangeTwoWeeks', 'kreis.tasksRangeMonth', 'kreis.tasksFilterWho', 'kreis.tasksFilterShow', 'kreis.tasksVisibleCount', 'kreis.tasksShowAll']) {
           if (!i18n.exists(key)) throw new Error(`text ${key} is missing`);
         }
       });

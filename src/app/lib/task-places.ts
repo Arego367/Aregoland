@@ -16,6 +16,11 @@
  * task's — `eventGroups`, in the same pot. Their stage defaults to „Nur meine"
  * (Aras 5004c), not „Keine"; a stage the person chose stays.
  *
+ * 5310 (Fassung 4): per group the filter of the part „Kommend" on the
+ * group-tasks page — Zeitraum (Alles · 1 Woche · 2 Wochen · 1 Monat), Für wen
+ * (Alle · Nur meine) and „Sichtbare Aufgaben" (any whole number ≥ 1, default
+ * 3, or „Alle" = no cap) — in the same group place.
+ *
  * All of it is the person's view, not the group's: it travels between their
  * own devices through one value pot (`setting_task_places`), never to members.
  */
@@ -32,9 +37,24 @@ export const TASKS_AT_ONCE_DEFAULT = 3;
 /** 5004: a group's appointments stand in Alltag „Nur meine" until the person picks otherwise. */
 export const EVENT_STAGE_DEFAULT: AlltagStage = "mine";
 
+/** 5310: the time span of „Kommend", counted from today. */
+export type ComingRange = "all" | "w1" | "w2" | "m1";
+export const COMING_RANGES: readonly ComingRange[] = ["all", "w1", "w2", "m1"];
+/** Days a span reaches from today; „Alles" has no end. */
+export const COMING_RANGE_DAYS: Record<ComingRange, number | undefined> = { all: undefined, w1: 7, w2: 14, m1: 30 };
+/** 5310: whose tasks „Kommend" shows. */
+export type ComingWho = "all" | "mine";
+/** 5310: „Sichtbare Aufgaben" — a whole number ≥ 1, or „Alle" (no cap). */
+export type ComingAtOnce = number | "all";
+export const COMING_AT_ONCE_MAX = 999;
+
 export interface GroupTaskPlace {
   stage?: AlltagStage;
   atOnce?: number;
+  /** 5310: filter of „Kommend" (tasks only). */
+  comingRange?: ComingRange;
+  comingWho?: ComingWho;
+  comingAtOnce?: ComingAtOnce;
 }
 
 export interface TaskPlaces {
@@ -51,6 +71,8 @@ export const TASK_PLACES_EVENT = "aregoland-task-places-changed";
 
 const isStage = (v: unknown): v is AlltagStage => v === "none" || v === "mine" || v === "all";
 const atOnceOf = (v: unknown): number | undefined => (typeof v === "number" && TASKS_AT_ONCE.includes(v) ? v : undefined);
+const comingAtOnceOf = (v: unknown): ComingAtOnce | undefined =>
+  v === "all" ? "all" : typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= COMING_AT_ONCE_MAX ? v : undefined;
 
 function groupPlacesOf(raw: unknown): Record<string, GroupTaskPlace> {
   const out: Record<string, GroupTaskPlace> = {};
@@ -62,6 +84,10 @@ function groupPlacesOf(raw: unknown): Record<string, GroupTaskPlace> {
     if (isStage(g.stage)) place.stage = g.stage;
     const n = atOnceOf(g.atOnce);
     if (n !== undefined) place.atOnce = n;
+    if (COMING_RANGES.includes(g.comingRange as ComingRange)) place.comingRange = g.comingRange as ComingRange;
+    if (g.comingWho === "all" || g.comingWho === "mine") place.comingWho = g.comingWho;
+    const c = comingAtOnceOf(g.comingAtOnce);
+    if (c !== undefined) place.comingAtOnce = c;
     if (Object.keys(place).length) out[id] = place;
   }
   return out;
@@ -104,7 +130,7 @@ function store(value: TaskPlaces): boolean {
   return ok;
 }
 
-export function groupTaskPlace(groupId: string): Required<GroupTaskPlace> {
+export function groupTaskPlace(groupId: string): { stage: AlltagStage; atOnce: number } {
   const g = loadTaskPlaces().groups[groupId] ?? {};
   return { stage: g.stage ?? "none", atOnce: g.atOnce ?? TASKS_AT_ONCE_DEFAULT };
 }
@@ -115,8 +141,47 @@ export function setGroupTaskPlace(groupId: string, patch: GroupTaskPlace): boole
   return store(all);
 }
 
+/** 5310: the filter of „Kommend" on a group's tasks page, defaults filled in. */
+export interface ComingFilter {
+  range: ComingRange;
+  who: ComingWho;
+  atOnce: ComingAtOnce;
+}
+
+export function comingFilterOf(place: GroupTaskPlace | undefined): ComingFilter {
+  return { range: place?.comingRange ?? "all", who: place?.comingWho ?? "all", atOnce: place?.comingAtOnce ?? TASKS_AT_ONCE_DEFAULT };
+}
+
+/**
+ * 5310: what the filter of „Kommend" lets through — by span from today
+ * (a waiting one always stays) and by person. The order stays.
+ */
+export function filterComing<T extends { day?: string; waiting: boolean; mine: boolean }>(entries: T[], filter: ComingFilter, today: string): T[] {
+  const days = COMING_RANGE_DAYS[filter.range];
+  let last: string | undefined;
+  if (days !== undefined) {
+    const d = new Date(`${today}T00:00:00`);
+    d.setDate(d.getDate() + days);
+    last = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+  return entries.filter((e) => (filter.who === "all" || e.mine) && (e.waiting || !last || !e.day || e.day <= last));
+}
+
+/** 5310: stores one part of the „Kommend" filter; a number outside 1–999 is not kept. */
+export function setGroupComingFilter(groupId: string, patch: Partial<ComingFilter>): boolean {
+  const next: GroupTaskPlace = {};
+  if (patch.range && COMING_RANGES.includes(patch.range)) next.comingRange = patch.range;
+  if (patch.who === "all" || patch.who === "mine") next.comingWho = patch.who;
+  if (patch.atOnce !== undefined) {
+    const c = comingAtOnceOf(patch.atOnce);
+    if (c === undefined) return false;
+    next.comingAtOnce = c;
+  }
+  return setGroupTaskPlace(groupId, next);
+}
+
 /** 4699: a group's appointment place — stage (default „Nur meine", 5004) and how many the card shows. */
-export function groupEventPlace(groupId: string): Required<GroupTaskPlace> {
+export function groupEventPlace(groupId: string): { stage: AlltagStage; atOnce: number } {
   const g = loadTaskPlaces().eventGroups[groupId] ?? {};
   return { stage: g.stage ?? EVENT_STAGE_DEFAULT, atOnce: g.atOnce ?? TASKS_AT_ONCE_DEFAULT };
 }

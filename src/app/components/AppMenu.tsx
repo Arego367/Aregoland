@@ -14,7 +14,7 @@ import { Check, MoreVertical } from "lucide-react";
 import Button from "./Button";
 import { cn } from "./ui/utils";
 import { composeHandlers, mergeRefs, type Align, type Side } from "./ui/overlay";
-import { MENU_ITEM_BASE, MenuSeparator, MenuSurface, menuContentClass, useMenuClose, useMenuTrigger } from "./ui/menu";
+import { MENU_FIELD_ROW, MENU_ITEM_BASE, MenuSeparator, MenuSurface, menuContentClass, useMenuClose, useMenuTrigger } from "./ui/menu";
 
 // EIN Menü-Look für die ganze App (`0 App Module.md` 0.1.33) — für JEDES
 // aufklappende Menü, egal wo es hängt: am Profil-Avatar im Kopf (0.1.1), an den
@@ -32,6 +32,10 @@ import { MENU_ITEM_BASE, MenuSeparator, MenuSurface, menuContentClass, useMenuCl
 // Verhalten (0.1.33): ein Menü ist NUR zum Auswählen und für Aktionen. Keine
 // Schalter, keine Einstellungen, keine verschachtelten Bereiche darin — wer
 // etwas einstellt, landet auf einer Einstellungs-Seite (Struktur A, 0.1.5).
+// Ausnahme seit 5310 (Aras, Fassung 4): eine Zeile `content` ist KEINE Aktion,
+// sondern trägt ein Feld eines Filters (z.B. „Sichtbare Aufgaben [3] [Alle]")
+// — sie schließt das Menü nicht, ihre Bedienelemente gehen mit den Pfeilen mit,
+// und was man darin tippt, bleibt ihres.
 // Untermenüs laufen flach als beschriftete Gruppe im selben Menü mit, kein
 // seitliches Ausklappen (das wird auf schmalen Schirmen abgeschnitten).
 //
@@ -66,6 +70,12 @@ export interface AppMenuAction {
   separatorBefore?: boolean;
   /** Zusatz am Zeilenende (z.B. roter Punkt „ungelesen"). */
   trailing?: ReactNode;
+  /**
+   * 5310: a row that is no action — it draws this content (a field, a
+   * switch) instead of an entry and never closes the menu. `label` names it
+   * for the caller only; the content brings its own names.
+   */
+  content?: ReactNode;
 }
 
 // Fläche und Eintrag-Grundmaß liegen in `ui/menu.tsx`; hier weiter-gereicht,
@@ -86,6 +96,17 @@ function MenuAction({ action }: { action: AppMenuAction }) {
   const close = useMenuClose();
   const Icon = action.icon;
   const sep = action.separatorBefore ? <MenuSeparator className="h-px bg-line my-1" /> : null;
+
+  if (action.content) {
+    return (
+      <>
+        {sep}
+        <div {...{ [MENU_FIELD_ROW]: "" }} className="flex items-center gap-2 px-3 py-1">
+          {action.content}
+        </div>
+      </>
+    );
+  }
 
   if (action.submenu && action.submenu.length > 0) {
     // Kein seitliches Flyout-Untermenü: auf schmalen Handy-Schirmen fand ein

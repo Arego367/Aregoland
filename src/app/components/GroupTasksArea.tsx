@@ -1,15 +1,18 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "@/i18n/react";
-import { CalendarDays, CheckCircle2, EyeOff, History, ListTodo, Pencil, Settings, Trash2 } from "lucide-react";
+import { CalendarDays, CheckCircle2, ChevronDown, EyeOff, History, ListFilter, ListTodo, Pencil, Settings, Trash2 } from "lucide-react";
 import type { Task } from "@/app/types";
 import Button from "./Button";
-import ChoicePills from "./ChoicePills";
+import ChoicePills, { choicePillClass } from "./ChoicePills";
+import AppMenu, { type AppMenuAction } from "./AppMenu";
+import NumberField from "./NumberField";
+import { cn } from "./ui/utils";
 import SectionTile, { type SectionTileTone } from "./SectionTile";
 import AddEntryButton from "./AddEntryButton";
 import { ConfirmDialog } from "./ui/AppDialog";
 import FixedTaskList from "./FixedTaskList";
 import { TaskPersonLine } from "./TaskCardParts";
-import { TASKS_AT_ONCE, type AlltagStage } from "@/app/lib/task-places";
+import { COMING_AT_ONCE_MAX, TASKS_AT_ONCE, TASKS_AT_ONCE_DEFAULT, filterComing, type AlltagStage, type ComingFilter, type ComingRange } from "@/app/lib/task-places";
 
 /**
  * A group's tasks (card 0.1.119, 4698): the card „Gruppen-Aufgaben" in the
@@ -218,36 +221,156 @@ function PagePart({ label, head, children }: { label: string; head: ReactNode; c
 }
 
 /**
- * The group-tasks page (4871): Offen, Erledigt (with „Alle erledigten
- * löschen"), and one card „Einstellungen": how many the group card shows,
- * the Alltag stage, hiding the card.
+ * 5310: one task under „Kommend" — the next round of a series, a one-off
+ * from tomorrow on, or one waiting on a trigger (then without a day).
  */
-export function GroupTasksPage({ entries, atOnce, stage, groupName, renderCard, renderDone, onAdd, onAtOnce, onStage, onHide, onDeleteDone }: {
-  entries: GroupTaskEntry[];
+export interface ComingTaskEntry {
+  item: Task;
+  /** The day it is due (YYYY-MM-DD); none for a waiting one. */
+  day?: string;
+  /** „Hängt von etwas ab" and not yet free: stands at the end with „Wartet auf: …". */
+  waiting: boolean;
+  /** For me (Für wen „Nur meine"). */
+  mine: boolean;
+}
+
+const RANGE_LABEL_KEY: Record<ComingRange, string> = {
+  all: "kreis.tasksRangeAll",
+  w1: "kreis.tasksRangeWeek",
+  w2: "kreis.tasksRangeTwoWeeks",
+  m1: "kreis.tasksRangeMonth",
+};
+
+/**
+ * 5310: the filter at the head of „Kommend" — the vault's icon-only face
+ * (accent and a dot once Zeitraum or Für wen is not the default), a menu with
+ * „Zeitraum", „Für wen" and the row „Sichtbare Aufgaben [n] [Alle]".
+ */
+function ComingFilterMenu({ filter, onChange }: { filter: ComingFilter; onChange: (patch: Partial<ComingFilter>) => void }) {
+  const { t } = useTranslation();
+  const active = filter.range !== "all" || filter.who !== "all";
+  const all = filter.atOnce === "all";
+  const actions: AppMenuAction[] = [
+    {
+      id: "range",
+      label: t("kreis.tasksFilterRange"),
+      submenu: (Object.keys(RANGE_LABEL_KEY) as ComingRange[]).map((r) => ({
+        id: `range-${r}`,
+        label: t(RANGE_LABEL_KEY[r]),
+        active: filter.range === r,
+        onClick: () => onChange({ range: r }),
+      })),
+    },
+    {
+      id: "who",
+      label: t("kreis.tasksFilterWho"),
+      separatorBefore: true,
+      submenu: [
+        { id: "who-all", label: t("kreis.stageAll"), active: filter.who === "all", onClick: () => onChange({ who: "all" }) },
+        { id: "who-mine", label: t("kreis.stageMine"), active: filter.who === "mine", onClick: () => onChange({ who: "mine" }) },
+      ],
+    },
+    {
+      id: "show",
+      label: t("kreis.tasksFilterShow"),
+      separatorBefore: true,
+      submenu: [{
+        id: "show-count",
+        label: t("kreis.tasksVisibleCount"),
+        content: (
+          <>
+            <span className="text-sm font-medium text-fg flex-1 whitespace-nowrap">{t("kreis.tasksVisibleCount")}</span>
+            <NumberField
+              ariaLabel={t("kreis.tasksVisibleCount")}
+              min={1}
+              max={COMING_AT_ONCE_MAX}
+              value={filter.atOnce === "all" ? null : filter.atOnce}
+              // Typing a number turns „Alle" off; an empty or half entry changes nothing.
+              onChange={(raw) => { if (raw != null && raw >= 1) onChange({ atOnce: Math.min(COMING_AT_ONCE_MAX, Math.round(raw)) }); }}
+              className="w-20 shrink-0"
+            />
+            <button
+              type="button"
+              role="switch"
+              aria-checked={all}
+              onClick={() => onChange({ atOnce: all ? TASKS_AT_ONCE_DEFAULT : "all" })}
+              className={choicePillClass(all)}
+            >
+              {t("kreis.tasksShowAll")}
+            </button>
+          </>
+        ),
+      }],
+    },
+  ];
+  return (
+    <AppMenu
+      align="end"
+      actions={actions}
+      contentClassName="w-[340px] max-w-[calc(100vw-24px)]"
+      trigger={
+        <button type="button" className="shrink-0 -my-2.5 inline-flex items-center min-h-[44px] focus-visible:outline-none group">
+          <span className="sr-only">{t("kreis.tasksFilterAria", { range: t(RANGE_LABEL_KEY[filter.range]) })}</span>
+          <span
+            className={cn(
+              "relative inline-flex items-center gap-1 min-h-[36px] ps-2 pe-1.5 rounded-lg border text-sm font-semibold whitespace-nowrap group-focus-visible:ring-2 group-focus-visible:ring-accent",
+              active ? "border-accent bg-accent-soft text-accent" : "border-line-strong bg-surface-2 text-fg group-hover:border-fg-muted",
+            )}
+          >
+            <ListFilter size={17} aria-hidden="true" />
+            <ChevronDown size={15} aria-hidden="true" />
+            {active && <span className="absolute -top-1 -end-1 w-2.5 h-2.5 rounded-full bg-accent border-2 border-background" aria-hidden="true" />}
+          </span>
+        </button>
+      }
+    />
+  );
+}
+
+/**
+ * The group-tasks page (4871): Offen, Kommend (5310), Erledigt (with „Alle
+ * erledigten löschen"), and one card „Einstellungen": how many the group card
+ * shows, the Alltag stage, hiding the card.
+ *
+ * 5310 (Aras, Fassung 4): „Offen" holds only what can or must be done now —
+ * due today or earlier, or without a date, and not waiting on a trigger.
+ * „Kommend" holds the rest, only to look at (no buttons): dated ones by day,
+ * the waiting ones at the end; its filter cuts by span and person and sets
+ * how high the list is.
+ */
+export function GroupTasksPage({ open, coming, done, today, atOnce, stage, comingFilter, groupName, renderCard, renderComing, renderDone, onAdd, onAtOnce, onStage, onComingFilter, onHide, onDeleteDone }: {
+  open: Task[];
+  coming: ComingTaskEntry[];
+  done: Task[];
+  today: string;
   atOnce: number;
   stage: AlltagStage;
+  comingFilter: ComingFilter;
   groupName: string;
   renderCard: (item: Task) => ReactNode;
+  /** A card under „Kommend": the one task card without buttons. */
+  renderComing: (entry: ComingTaskEntry) => ReactNode;
   renderDone: (item: Task) => ReactNode;
   onAdd?: () => void;
   onAtOnce: (n: number) => void;
   onStage: (s: AlltagStage) => void;
+  onComingFilter: (patch: Partial<ComingFilter>) => void;
   onHide: () => void;
   /** Deletes every done one: mine for everybody, the others only here. */
   onDeleteDone: (items: Task[]) => void;
 }) {
   const { t } = useTranslation();
   const [askingAll, setAskingAll] = useState(false);
-  const open = entries.filter((e) => !e.done);
-  const done = entries.filter((e) => e.done);
+  const shown = filterComing(coming, comingFilter, today);
   const openLabel = t("kreis.tasksPageOpen");
+  const comingLabel = t("kreis.tasksPageComing");
   const doneLabel = t("kreis.tasksPageDone");
   const settingsLabel = t("common.settings");
   return (
     <div className="space-y-4 max-w-lg mx-auto">
       <PagePart label={openLabel} head={<SmallHead icon={ListTodo} label={openLabel} count={open.length} />}>
           {open.length > 0
-            ? <div className="space-y-2">{open.map((e) => renderCard(e.item))}</div>
+            ? <div className="space-y-2">{open.map((item) => renderCard(item))}</div>
             : <p className="text-xs text-fg-muted">{t("kreis.tasksNoneOpen")}</p>}
           {onAdd && (
             <div className="mt-2">
@@ -255,10 +378,29 @@ export function GroupTasksPage({ entries, atOnce, stage, groupName, renderCard, 
             </div>
           )}
       </PagePart>
+      <PagePart
+        label={comingLabel}
+        head={
+          <div className="flex items-center justify-between gap-2">
+            <SmallHead icon={CalendarDays} label={comingLabel} count={shown.length} />
+            <ComingFilterMenu filter={comingFilter} onChange={onComingFilter} />
+          </div>
+        }
+      >
+          {shown.length === 0 ? (
+            <p className="text-xs text-fg-muted">{t("kreis.tasksNoneComing")}</p>
+          ) : comingFilter.atOnce === "all" ? (
+            <div className="space-y-2">{shown.map((e) => renderComing(e))}</div>
+          ) : (
+            <FixedTaskList atOnce={comingFilter.atOnce} label={comingLabel}>
+              {shown.map((e) => renderComing(e))}
+            </FixedTaskList>
+          )}
+      </PagePart>
       <PagePart label={doneLabel} head={<SmallHead icon={CheckCircle2} label={doneLabel} count={done.length} />}>
           {done.length > 0 ? (
             <>
-              <div className="space-y-2">{done.map((e) => renderDone(e.item))}</div>
+              <div className="space-y-2">{done.map((item) => renderDone(item))}</div>
               <Button variant="secondary" block className="mt-2" onClick={() => setAskingAll(true)}>
                 <Trash2 size={16} aria-hidden="true" /> {t("kreis.tasksDeleteDone")}
               </Button>
@@ -270,7 +412,7 @@ export function GroupTasksPage({ entries, atOnce, stage, groupName, renderCard, 
                 confirmLabel={t("day.editorDelete")}
                 cancelLabel={t("common.cancel")}
                 variant="delete"
-                onConfirm={() => onDeleteDone(done.map((e) => e.item))}
+                onConfirm={() => onDeleteDone(done)}
               />
             </>
           ) : (

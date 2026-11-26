@@ -57,6 +57,15 @@ import {
 /** Alles, was in einem Menü scharf gestellt und ausgelöst werden kann. */
 export const MENU_ITEM_SELECTOR = '[role="menuitem"],[role="menuitemradio"],[role="menuitemcheckbox"]';
 
+/**
+ * 5310: a row that is no action (0.1.33 extension) — a field and a switch
+ * inside the menu, such as „Sichtbare Aufgaben [3] [Alle]". Its controls join
+ * the arrow walk; keys typed in them stay theirs (no type-ahead, Enter/Space
+ * act natively), and the menu stays open while one types.
+ */
+export const MENU_FIELD_ROW = "data-menu-field";
+const MENU_FIELD_CONTROLS = "[data-menu-field] input,[data-menu-field] button,[data-menu-field] textarea";
+
 /** Mindestabstand der Fläche zum Fensterrand. */
 const COLLISION_PADDING = 12;
 
@@ -142,6 +151,18 @@ export type LockedItems = "reachable" | "skipped";
 function focusableItems(root: HTMLElement, lockedItems: LockedItems): HTMLElement[] {
   const items = allItems(root);
   return lockedItems === "reachable" ? items : items.filter((item) => !isLocked(item));
+}
+
+/** Items and field-row controls in document order — what the arrows walk over. */
+function walkableItems(root: HTMLElement, lockedItems: LockedItems): HTMLElement[] {
+  const items = new Set(focusableItems(root, lockedItems));
+  return Array.from(root.querySelectorAll<HTMLElement>(`${MENU_ITEM_SELECTOR},${MENU_FIELD_CONTROLS}`)).filter(
+    (el) => items.has(el) || (el.closest(`[${MENU_FIELD_ROW}]`) && !(el as HTMLButtonElement).disabled),
+  );
+}
+
+function inFieldRow(el: Element | null): boolean {
+  return !!el?.closest(`[${MENU_FIELD_ROW}]`);
 }
 
 export interface MenuSurfaceProps {
@@ -247,8 +268,12 @@ export function MenuSurface({
   const onKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLDivElement>) => {
       if (!content) return;
-      const items = focusableItems(content, lockedItems);
       const current = document.activeElement as HTMLElement | null;
+      // 5310: in a field row only Tab and the up/down arrows are the menu's;
+      // everything else (digits, Enter, Space, left/right) is the control's.
+      const inField = inFieldRow(current);
+      if (inField && !["Tab", "ArrowDown", "ArrowUp"].includes(event.key)) return;
+      const items = inField || content.querySelector(`[${MENU_FIELD_ROW}]`) ? walkableItems(content, lockedItems) : focusableItems(content, lockedItems);
       const index = current ? items.indexOf(current) : -1;
       const focusAt = (next: number) => items[next]?.focus({ preventScroll: false });
 
@@ -322,6 +347,8 @@ export function MenuSurface({
       if (event.pointerType !== "mouse") return;
       const item = (event.target as HTMLElement).closest<HTMLElement>(MENU_ITEM_SELECTOR);
       if (!item || (lockedItems === "skipped" && isLocked(item))) return;
+      // 5310: a field being typed in keeps the focus under a passing mouse.
+      if (document.activeElement instanceof HTMLInputElement && inFieldRow(document.activeElement)) return;
       if (item !== document.activeElement) item.focus({ preventScroll: true });
     },
     [lockedItems],
@@ -330,6 +357,8 @@ export function MenuSurface({
   const onPointerLeave = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
       if (event.pointerType !== "mouse") return;
+      // 5310: leaving with the mouse never takes the focus out of a field one types in.
+      if (inFieldRow(document.activeElement)) return;
       content?.focus({ preventScroll: true });
     },
     [content],

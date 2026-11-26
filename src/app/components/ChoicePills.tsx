@@ -34,6 +34,23 @@ interface ChoicePillsProps<V extends string> {
 }
 
 /**
+ * The look of one pill, on or off — also for a lone switch pill beside a
+ * field (5310: „Alle" beside „Sichtbare Aufgaben", role switch).
+ */
+export function choicePillClass(active: boolean, disabled = false): string {
+  return `inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg border text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+    disabled ? "cursor-not-allowed" : ""
+  } ${
+    active
+      ? "bg-accent-soft text-accent border-accent ring-1 ring-accent"
+      : // `hover:brightness-110` nur, wenn die Reihe bedienbar ist —
+        // die Hover-Regel greift im Browser auch an einem gesperrten
+        // Knopf und liesse ihn ansprechbar aussehen.
+        `bg-surface-2 text-fg-muted border-line-strong hover:border-fg-muted active:border-fg disabled:hover:border-line-strong`
+  }`;
+}
+
+/**
  * Auswahl-Pillen — eine Zeile gleich breiter Pillen, höchstens eine ausgewählt
  * (keine, solange der Wert unbekannt ist).
  * Echte `radiogroup`/`radio`-Semantik, Touch-Ziel ≥ 44 px, Fokus sichtbar.
@@ -64,16 +81,7 @@ export default function ChoicePills<V extends string>({
             aria-checked={active}
             disabled={disabled}
             onClick={() => onChange(opt.value)}
-            className={`flex-1 inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg border text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-              disabled ? "cursor-not-allowed" : ""
-            } ${
-              active
-                ? "bg-accent-soft text-accent border-accent ring-1 ring-accent"
-                : // `hover:brightness-110` nur, wenn die Reihe bedienbar ist —
-                  // die Hover-Regel greift im Browser auch an einem gesperrten
-                  // Knopf und liesse ihn ansprechbar aussehen.
-                  `bg-surface-2 text-fg-muted border-line-strong hover:border-fg-muted active:border-fg disabled:hover:border-line-strong`
-            }`}
+            className={`flex-1 ${choicePillClass(active, disabled)}`}
           >
             {opt.label}
           </button>
