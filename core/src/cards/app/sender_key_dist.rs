@@ -32,7 +32,7 @@ use serde_json::{json, Value};
 use super::gossip::{bad, to_str};
 use super::sender_key_ask::can_read;
 use crate::cards::house::line::admission::is_node_id;
-use crate::cards::house::sync::members::has_device;
+use crate::cards::house::sync::members::{device_ids, has_device};
 use crate::jsv::jv::{lossy, Jv};
 use crate::jsv::wire::Members;
 use crate::viewmodel::CoreError;
@@ -50,22 +50,6 @@ fn list(v: Option<&Jv>) -> Vec<Jv> {
         Some(Jv::Arr(l)) => l.clone(),
         _ => Vec::new(),
     }
-}
-
-/// `memberDeviceIds(member)`: its own id, then the other ids of its device list.
-fn member_device_ids(m: &Jv) -> Vec<Jv> {
-    let own = m.get("deviceId").cloned().unwrap_or(Jv::Null);
-    let extra = list(m.get("memberDevices").and_then(|d| d.get("devices")));
-    if extra.is_empty() {
-        return vec![own];
-    }
-    let mut out = vec![own.clone()];
-    for d in extra {
-        if let Some(id) = d.get("deviceId").filter(|id| id.truthy() && !id.strict_eq(&own)) {
-            out.push(id.clone());
-        }
-    }
-    out
 }
 
 /// A list without doubles in first-seen order (JavaScript's `Set` of texts).
@@ -92,7 +76,8 @@ fn readers(channel: &Jv, members: &[Jv], nodes: &[Jv]) -> Result<Vec<Jv>, CoreEr
         if !can_read(m, channel)? {
             continue;
         }
-        for id in member_device_ids(m) {
+        // Card 6's one rule (`memberDeviceIds`, 5307).
+        for id in device_ids(m)?.into_iter().flatten() {
             if id.truthy() {
                 set.push(id);
             }

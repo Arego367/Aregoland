@@ -4,7 +4,8 @@
 //! web ran them on the core): every step replays through the JSON face the
 //! way the adapters in `spaces-domain.ts` call it and gives the same answer,
 //! byte for byte — the reward ledgers, the old sender's replacement, the
-//! tombstone list, a removed sibling device, the union merge.
+//! tombstone list, a removed sibling device, the device ids of a member
+//! and of a house (5307), the union merge.
 
 mod house_sync_rig;
 
@@ -21,6 +22,9 @@ fn call(st: &Value) -> (&'static str, Vec<(&'static str, &'static str)>) {
         "sanitize" => ("sanitizeRemovedMembers", vec![("raw", "raw"), ("nowMs", "nowMs")]),
         "add" => ("addRemovedMember", vec![("removed", "removed"), ("deviceId", "deviceId"), ("removedAt", "removedAt")]),
         "clear" => ("clearRemovedMember", vec![("removed", "removed"), ("deviceId", "deviceId")]),
+        "deviceIds" => ("memberDeviceIds", vec![("member", "member")]),
+        "spaceDeviceIds" => ("spaceMemberDeviceIds", vec![("members", "members")]),
+        "hasDevice" => ("memberHasDevice", vec![("member", "member"), ("deviceId", "deviceId")]),
         "narrow" => ("narrowMemberDevices", vec![("member", "member"), ("removedDeviceIds", "removedDeviceIds")]),
         "roster" => ("mergeSpaceRoster", vec![("local", "local"), ("incoming", "incoming"), ("founderId", "founderId"), ("selfDeviceId", "selfDeviceId"), ("opts", "opts")]),
         other => panic!("no op {other}"),
@@ -66,7 +70,7 @@ fn house_sync_roster_vectors() {
         }
     }
     assert!(bad.is_empty(), "{} of {n} steps differ:\n{}", bad.len(), bad.join("\n"));
-    assert!(n > 250, "only {n} steps");
+    assert!(n > 470, "only {n} steps");
 }
 
 /// A stamp beyond ISO is asked of the web, once.

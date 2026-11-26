@@ -403,15 +403,32 @@ export interface MemberDeviceRef {
 }
 
 /**
+ * 5307: What the core's device rules read of a member — its `deviceId` and
+ * the `deviceId` of every entry of `memberDevices.devices` — and nothing
+ * else, so a crossing carries the ids and not the keys and certificates of
+ * the proof (a 1.2 KB member crossed in 130 µs, its ids in 39 µs). Only a
+ * selection: any shape the rules would read otherwise (no object, no list,
+ * an entry that is no object) crosses as it is.
+ */
+function deviceRefText(member: unknown): string | undefined {
+  if (!member || typeof member !== "object" || Array.isArray(member)) return houseText(member);
+  const m = member as { deviceId?: unknown; memberDevices?: unknown };
+  const proof = m.memberDevices;
+  if (!proof || typeof proof !== "object" || Array.isArray(proof)) return houseText({ deviceId: m.deviceId, memberDevices: proof });
+  const devices = (proof as { devices?: unknown }).devices;
+  if (!Array.isArray(devices)) return houseText({ deviceId: m.deviceId, memberDevices: { devices } });
+  const ids = devices.map((d: unknown) => (d && typeof d === "object" && !Array.isArray(d) ? { deviceId: (d as { deviceId?: unknown }).deviceId } : d));
+  return houseText({ deviceId: m.deviceId, memberDevices: { devices: ids } });
+}
+
+/**
  * 1221: Alle Geräte-IDs, unter denen dieses Mitglied erreichbar ist — seine
  * Mitglieds-ID zuerst, danach die geprüften Geschwister. Die eine Stelle, an
  * der aus einem Mitglied eine Zustell-Menge wird (Sync, Sender-Keys, ACL).
  */
 export function memberDeviceIds(member: MemberDeviceRef): string[] {
-  const extra = member.memberDevices?.devices ?? [];
-  if (!extra.length) return [member.deviceId];
-  const ids = extra.map(d => d?.deviceId).filter((id): id is string => !!id && id !== member.deviceId);
-  return [member.deviceId, ...ids];
+  // 5307: card 6's rule on the core (`sync/members.rs` `device_ids`).
+  return houseSyncValue<string[]>("memberDeviceIds", { member: deviceRefText(member) });
 }
 
 /** 1221: Gehört diese Geräte-ID zu diesem Mitglied (Mitglieds-ID oder Geschwister)? */
@@ -419,9 +436,8 @@ export function memberHasDevice(
   member: MemberDeviceRef,
   deviceId: string | null | undefined,
 ): boolean {
-  if (!deviceId) return false;
-  if (member.deviceId === deviceId) return true;
-  return member.memberDevices?.devices?.some(d => d?.deviceId === deviceId) === true;
+  // 5307: card 6's rule on the core (`sync/members.rs` `has_device`).
+  return houseSyncValue<boolean>("memberHasDevice", { member: deviceRefText(member), deviceId: houseText(deviceId) });
 }
 
 /**
@@ -535,16 +551,10 @@ export function isSameSpacePerson(
 export function spaceMemberDeviceIds(
   members: readonly MemberDeviceRef[] | undefined,
 ): string[] {
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const m of members ?? []) {
-    for (const id of memberDeviceIds(m)) {
-      if (!id || seen.has(id)) continue;
-      seen.add(id);
-      out.push(id);
-    }
-  }
-  return out;
+  // 5307: card 6's rule on the core (`sync/members.rs` `space_device_ids`).
+  return houseSyncValue<string[]>("spaceMemberDeviceIds", {
+    members: Array.isArray(members) ? `[${Array.from(members, (m) => deviceRefText(m) ?? "null").join(",")}]` : houseText(members),
+  });
 }
 
 /**

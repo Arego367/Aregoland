@@ -2370,6 +2370,2553 @@
       ]
     },
     {
+      "name": "the device ids of a member and of a house (memberDeviceIds, spaceMemberDeviceIds, memberHasDevice)",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-founder\",\"displayName\":\"Gründer\",\"role\":\"founder\",\"roles\":[\"founder\"],\"joinedAt\":\"2026-10-11T12:00:00.000Z\",\"updatedAt\":\"2026-10-11T12:00:00.000Z\",\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-founder\",\"label\":\"dev-founder\"},{\"deviceId\":\"dev-founder-pc\",\"label\":\"dev-founder-pc\"}]}}",
+          "now": 1792584000000,
+          "op": "deviceIds",
+          "ret": "[\"dev-founder\",\"dev-founder-pc\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-admin\",\"displayName\":\"Admin\",\"role\":\"admin\",\"roles\":[\"admin\"],\"joinedAt\":\"2026-10-11T12:00:00.000Z\",\"updatedAt\":\"2026-10-19T12:00:00.000Z\",\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-admin\",\"label\":\"dev-admin\"},{\"deviceId\":\"dev-admin-pc\",\"label\":\"dev-admin-pc\"}]}}",
+          "now": 1792584000000,
+          "op": "deviceIds",
+          "ret": "[\"dev-admin\",\"dev-admin-pc\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"displayName\":\"Kind\",\"role\":\"guest\",\"roles\":[\"guest\",\"Kind\"],\"joinedAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-19T12:00:00.000Z\",\"points\":12,\"streak\":3,\"lastTaskDoneDay\":\"2026-10-20\",\"rewardAwards\":[{\"id\":\"t1\",\"points\":5,\"day\":\"2026-10-20\"},{\"id\":\"t2\",\"points\":7,\"day\":\"2026-10-20\"}],\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind\",\"label\":\"dev-kind\"},{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]},\"signalBundle\":{\"k\":\"kb\"},\"deviceBundles\":{\"dev-kind-tablet\":{\"k\":\"k2b\"}},\"lastSeen\":\"2026-10-20T12:00:00.000Z\",\"wake\":\"muted\",\"wakeAt\":\"2026-10-19T12:00:00.000Z\",\"alId\":\"AL-KIND\",\"alIdAt\":\"2026-10-19T12:00:00.000Z\"}",
+          "now": 1792584000000,
+          "op": "deviceIds",
+          "ret": "[\"dev-kind\",\"dev-kind-tablet\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-gast\",\"displayName\":\"Gast\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-19T12:00:00.000Z\"}",
+          "now": 1792584000000,
+          "op": "deviceIds",
+          "ret": "[\"dev-gast\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":[]}}",
+          "now": 1792584000000,
+          "op": "deviceIds",
+          "ret": "[\"dev-kind\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":\"ab\"}}",
+          "now": 1792584000000,
+          "op": "deviceIds",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":\"\"}}",
+          "now": 1792584000000,
+          "op": "deviceIds",
+          "ret": "[\"dev-kind\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":{\"length\":1}}}",
+          "now": 1792584000000,
+          "op": "deviceIds",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":{\"length\":0}}}",
+          "now": 1792584000000,
+          "op": "deviceIds",
+          "ret": "[\"dev-kind\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":[null]}}",
+          "now": 1792584000000,
+          "op": "deviceIds",
+          "ret": "[\"dev-kind\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":[\"x\",5,{},{\"deviceId\":5},{\"deviceId\":\"\"},{\"deviceId\":0},{\"deviceId\":\"dev-kind\"},{\"deviceId\":\"dev-kind-tablet\"},{\"deviceId\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "deviceIds",
+          "ret": "[\"dev-kind\",5,\"dev-kind-tablet\",\"dev-kind-tablet\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":\"abc\"}",
+          "now": 1792584000000,
+          "op": "deviceIds",
+          "ret": "[\"dev-kind\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":null}",
+          "now": 1792584000000,
+          "op": "deviceIds",
+          "ret": "[\"dev-kind\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":5}",
+          "now": 1792584000000,
+          "op": "deviceIds",
+          "ret": "[\"dev-kind\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":null}}",
+          "now": 1792584000000,
+          "op": "deviceIds",
+          "ret": "[\"dev-kind\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"\",\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"\",\"label\":\"\"},{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "deviceIds",
+          "ret": "[\"\",\"dev-kind-tablet\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":5,\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "deviceIds",
+          "ret": "[5,\"dev-kind-tablet\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "deviceIds",
+          "ret": "[null,\"dev-kind-tablet\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"memberDevices\":{\"devices\":[{\"deviceId\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "deviceIds",
+          "ret": "[null,\"dev-kind-tablet\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{}",
+          "now": 1792584000000,
+          "op": "deviceIds",
+          "ret": "[null]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "\"abc\"",
+          "now": 1792584000000,
+          "op": "deviceIds",
+          "ret": "[null]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "5",
+          "now": 1792584000000,
+          "op": "deviceIds",
+          "ret": "[null]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "null",
+          "now": 1792584000000,
+          "op": "deviceIds",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "deviceIds",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "members": "[{\"deviceId\":\"dev-founder\",\"displayName\":\"Gründer\",\"role\":\"founder\",\"roles\":[\"founder\"],\"joinedAt\":\"2026-10-11T12:00:00.000Z\",\"updatedAt\":\"2026-10-11T12:00:00.000Z\",\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-founder\",\"label\":\"dev-founder\"},{\"deviceId\":\"dev-founder-pc\",\"label\":\"dev-founder-pc\"}]}},{\"deviceId\":\"dev-admin\",\"displayName\":\"Admin\",\"role\":\"admin\",\"roles\":[\"admin\"],\"joinedAt\":\"2026-10-11T12:00:00.000Z\",\"updatedAt\":\"2026-10-19T12:00:00.000Z\",\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-admin\",\"label\":\"dev-admin\"},{\"deviceId\":\"dev-admin-pc\",\"label\":\"dev-admin-pc\"}]}},{\"deviceId\":\"dev-kind\",\"displayName\":\"Kind\",\"role\":\"guest\",\"roles\":[\"guest\",\"Kind\"],\"joinedAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-19T12:00:00.000Z\",\"points\":12,\"streak\":3,\"lastTaskDoneDay\":\"2026-10-20\",\"rewardAwards\":[{\"id\":\"t1\",\"points\":5,\"day\":\"2026-10-20\"},{\"id\":\"t2\",\"points\":7,\"day\":\"2026-10-20\"}],\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind\",\"label\":\"dev-kind\"},{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]},\"signalBundle\":{\"k\":\"kb\"},\"deviceBundles\":{\"dev-kind-tablet\":{\"k\":\"k2b\"}},\"lastSeen\":\"2026-10-20T12:00:00.000Z\",\"wake\":\"muted\",\"wakeAt\":\"2026-10-19T12:00:00.000Z\",\"alId\":\"AL-KIND\",\"alIdAt\":\"2026-10-19T12:00:00.000Z\"},{\"deviceId\":\"dev-gast\",\"displayName\":\"Gast\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-19T12:00:00.000Z\"}]",
+          "now": 1792584000000,
+          "op": "spaceDeviceIds",
+          "ret": "[\"dev-founder\",\"dev-founder-pc\",\"dev-admin\",\"dev-admin-pc\",\"dev-kind\",\"dev-kind-tablet\",\"dev-gast\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "members": "[{\"deviceId\":\"dev-kind\",\"displayName\":\"Kind\",\"role\":\"guest\",\"roles\":[\"guest\",\"Kind\"],\"joinedAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-19T12:00:00.000Z\",\"points\":12,\"streak\":3,\"lastTaskDoneDay\":\"2026-10-20\",\"rewardAwards\":[{\"id\":\"t1\",\"points\":5,\"day\":\"2026-10-20\"},{\"id\":\"t2\",\"points\":7,\"day\":\"2026-10-20\"}],\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind\",\"label\":\"dev-kind\"},{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]},\"signalBundle\":{\"k\":\"kb\"},\"deviceBundles\":{\"dev-kind-tablet\":{\"k\":\"k2b\"}},\"lastSeen\":\"2026-10-20T12:00:00.000Z\",\"wake\":\"muted\",\"wakeAt\":\"2026-10-19T12:00:00.000Z\",\"alId\":\"AL-KIND\",\"alIdAt\":\"2026-10-19T12:00:00.000Z\"},{\"deviceId\":\"dev-kind\",\"displayName\":\"Kind\",\"role\":\"guest\",\"roles\":[\"guest\",\"Kind\"],\"joinedAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-19T12:00:00.000Z\",\"points\":12,\"streak\":3,\"lastTaskDoneDay\":\"2026-10-20\",\"rewardAwards\":[{\"id\":\"t1\",\"points\":5,\"day\":\"2026-10-20\"},{\"id\":\"t2\",\"points\":7,\"day\":\"2026-10-20\"}],\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind\",\"label\":\"dev-kind\"},{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]},\"signalBundle\":{\"k\":\"kb\"},\"deviceBundles\":{\"dev-kind-tablet\":{\"k\":\"k2b\"}},\"lastSeen\":\"2026-10-20T12:00:00.000Z\",\"wake\":\"muted\",\"wakeAt\":\"2026-10-19T12:00:00.000Z\",\"alId\":\"AL-KIND\",\"alIdAt\":\"2026-10-19T12:00:00.000Z\"},{\"deviceId\":\"dev-kind-tablet\"},{\"deviceId\":\"dev-gast\",\"displayName\":\"Gast\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-19T12:00:00.000Z\"},{\"deviceId\":\"\"},{\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-gast\",\"label\":\"dev-gast\"},{\"deviceId\":\"dev-fremd\",\"label\":\"dev-fremd\"}]}}]",
+          "now": 1792584000000,
+          "op": "spaceDeviceIds",
+          "ret": "[\"dev-kind\",\"dev-kind-tablet\",\"dev-gast\",\"dev-fremd\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "members": "[{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-founder\",\"label\":\"dev-founder\"}]}},{\"deviceId\":\"dev-founder\",\"displayName\":\"Gründer\",\"role\":\"founder\",\"roles\":[\"founder\"],\"joinedAt\":\"2026-10-11T12:00:00.000Z\",\"updatedAt\":\"2026-10-11T12:00:00.000Z\",\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-founder\",\"label\":\"dev-founder\"},{\"deviceId\":\"dev-founder-pc\",\"label\":\"dev-founder-pc\"}]}}]",
+          "now": 1792584000000,
+          "op": "spaceDeviceIds",
+          "ret": "[\"dev-kind\",\"dev-founder\",\"dev-founder-pc\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "members": "[{\"deviceId\":5},{\"deviceId\":\"5\"},{\"deviceId\":0},{\"deviceId\":null}]",
+          "now": 1792584000000,
+          "op": "spaceDeviceIds",
+          "ret": "[5,\"5\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "members": "[]",
+          "now": 1792584000000,
+          "op": "spaceDeviceIds",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "members": "null",
+          "now": 1792584000000,
+          "op": "spaceDeviceIds",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "spaceDeviceIds",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "members": "\"ab\"",
+          "now": 1792584000000,
+          "op": "spaceDeviceIds",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "members": "5",
+          "now": 1792584000000,
+          "op": "spaceDeviceIds",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "members": "{\"length\":1}",
+          "now": 1792584000000,
+          "op": "spaceDeviceIds",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "members": "[null]",
+          "now": 1792584000000,
+          "op": "spaceDeviceIds",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "members": "[{\"deviceId\":\"dev-gast\",\"displayName\":\"Gast\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-19T12:00:00.000Z\"},{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":\"ab\"}}]",
+          "now": 1792584000000,
+          "op": "spaceDeviceIds",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-founder\",\"displayName\":\"Gründer\",\"role\":\"founder\",\"roles\":[\"founder\"],\"joinedAt\":\"2026-10-11T12:00:00.000Z\",\"updatedAt\":\"2026-10-11T12:00:00.000Z\",\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-founder\",\"label\":\"dev-founder\"},{\"deviceId\":\"dev-founder-pc\",\"label\":\"dev-founder-pc\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind-tablet\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-founder\",\"displayName\":\"Gründer\",\"role\":\"founder\",\"roles\":[\"founder\"],\"joinedAt\":\"2026-10-11T12:00:00.000Z\",\"updatedAt\":\"2026-10-11T12:00:00.000Z\",\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-founder\",\"label\":\"dev-founder\"},{\"deviceId\":\"dev-founder-pc\",\"label\":\"dev-founder-pc\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-founder\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-founder\",\"displayName\":\"Gründer\",\"role\":\"founder\",\"roles\":[\"founder\"],\"joinedAt\":\"2026-10-11T12:00:00.000Z\",\"updatedAt\":\"2026-10-11T12:00:00.000Z\",\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-founder\",\"label\":\"dev-founder\"},{\"deviceId\":\"dev-founder-pc\",\"label\":\"dev-founder-pc\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-fremd\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-founder\",\"displayName\":\"Gründer\",\"role\":\"founder\",\"roles\":[\"founder\"],\"joinedAt\":\"2026-10-11T12:00:00.000Z\",\"updatedAt\":\"2026-10-11T12:00:00.000Z\",\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-founder\",\"label\":\"dev-founder\"},{\"deviceId\":\"dev-founder-pc\",\"label\":\"dev-founder-pc\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-founder\",\"displayName\":\"Gründer\",\"role\":\"founder\",\"roles\":[\"founder\"],\"joinedAt\":\"2026-10-11T12:00:00.000Z\",\"updatedAt\":\"2026-10-11T12:00:00.000Z\",\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-founder\",\"label\":\"dev-founder\"},{\"deviceId\":\"dev-founder-pc\",\"label\":\"dev-founder-pc\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "5",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-founder\",\"displayName\":\"Gründer\",\"role\":\"founder\",\"roles\":[\"founder\"],\"joinedAt\":\"2026-10-11T12:00:00.000Z\",\"updatedAt\":\"2026-10-11T12:00:00.000Z\",\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-founder\",\"label\":\"dev-founder\"},{\"deviceId\":\"dev-founder-pc\",\"label\":\"dev-founder-pc\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "null",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-founder\",\"displayName\":\"Gründer\",\"role\":\"founder\",\"roles\":[\"founder\"],\"joinedAt\":\"2026-10-11T12:00:00.000Z\",\"updatedAt\":\"2026-10-11T12:00:00.000Z\",\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-founder\",\"label\":\"dev-founder\"},{\"deviceId\":\"dev-founder-pc\",\"label\":\"dev-founder-pc\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-founder\",\"displayName\":\"Gründer\",\"role\":\"founder\",\"roles\":[\"founder\"],\"joinedAt\":\"2026-10-11T12:00:00.000Z\",\"updatedAt\":\"2026-10-11T12:00:00.000Z\",\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-founder\",\"label\":\"dev-founder\"},{\"deviceId\":\"dev-founder-pc\",\"label\":\"dev-founder-pc\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"displayName\":\"Kind\",\"role\":\"guest\",\"roles\":[\"guest\",\"Kind\"],\"joinedAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-19T12:00:00.000Z\",\"points\":12,\"streak\":3,\"lastTaskDoneDay\":\"2026-10-20\",\"rewardAwards\":[{\"id\":\"t1\",\"points\":5,\"day\":\"2026-10-20\"},{\"id\":\"t2\",\"points\":7,\"day\":\"2026-10-20\"}],\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind\",\"label\":\"dev-kind\"},{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]},\"signalBundle\":{\"k\":\"kb\"},\"deviceBundles\":{\"dev-kind-tablet\":{\"k\":\"k2b\"}},\"lastSeen\":\"2026-10-20T12:00:00.000Z\",\"wake\":\"muted\",\"wakeAt\":\"2026-10-19T12:00:00.000Z\",\"alId\":\"AL-KIND\",\"alIdAt\":\"2026-10-19T12:00:00.000Z\"}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind-tablet\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"displayName\":\"Kind\",\"role\":\"guest\",\"roles\":[\"guest\",\"Kind\"],\"joinedAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-19T12:00:00.000Z\",\"points\":12,\"streak\":3,\"lastTaskDoneDay\":\"2026-10-20\",\"rewardAwards\":[{\"id\":\"t1\",\"points\":5,\"day\":\"2026-10-20\"},{\"id\":\"t2\",\"points\":7,\"day\":\"2026-10-20\"}],\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind\",\"label\":\"dev-kind\"},{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]},\"signalBundle\":{\"k\":\"kb\"},\"deviceBundles\":{\"dev-kind-tablet\":{\"k\":\"k2b\"}},\"lastSeen\":\"2026-10-20T12:00:00.000Z\",\"wake\":\"muted\",\"wakeAt\":\"2026-10-19T12:00:00.000Z\",\"alId\":\"AL-KIND\",\"alIdAt\":\"2026-10-19T12:00:00.000Z\"}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-founder\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"displayName\":\"Kind\",\"role\":\"guest\",\"roles\":[\"guest\",\"Kind\"],\"joinedAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-19T12:00:00.000Z\",\"points\":12,\"streak\":3,\"lastTaskDoneDay\":\"2026-10-20\",\"rewardAwards\":[{\"id\":\"t1\",\"points\":5,\"day\":\"2026-10-20\"},{\"id\":\"t2\",\"points\":7,\"day\":\"2026-10-20\"}],\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind\",\"label\":\"dev-kind\"},{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]},\"signalBundle\":{\"k\":\"kb\"},\"deviceBundles\":{\"dev-kind-tablet\":{\"k\":\"k2b\"}},\"lastSeen\":\"2026-10-20T12:00:00.000Z\",\"wake\":\"muted\",\"wakeAt\":\"2026-10-19T12:00:00.000Z\",\"alId\":\"AL-KIND\",\"alIdAt\":\"2026-10-19T12:00:00.000Z\"}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-fremd\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"displayName\":\"Kind\",\"role\":\"guest\",\"roles\":[\"guest\",\"Kind\"],\"joinedAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-19T12:00:00.000Z\",\"points\":12,\"streak\":3,\"lastTaskDoneDay\":\"2026-10-20\",\"rewardAwards\":[{\"id\":\"t1\",\"points\":5,\"day\":\"2026-10-20\"},{\"id\":\"t2\",\"points\":7,\"day\":\"2026-10-20\"}],\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind\",\"label\":\"dev-kind\"},{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]},\"signalBundle\":{\"k\":\"kb\"},\"deviceBundles\":{\"dev-kind-tablet\":{\"k\":\"k2b\"}},\"lastSeen\":\"2026-10-20T12:00:00.000Z\",\"wake\":\"muted\",\"wakeAt\":\"2026-10-19T12:00:00.000Z\",\"alId\":\"AL-KIND\",\"alIdAt\":\"2026-10-19T12:00:00.000Z\"}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"displayName\":\"Kind\",\"role\":\"guest\",\"roles\":[\"guest\",\"Kind\"],\"joinedAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-19T12:00:00.000Z\",\"points\":12,\"streak\":3,\"lastTaskDoneDay\":\"2026-10-20\",\"rewardAwards\":[{\"id\":\"t1\",\"points\":5,\"day\":\"2026-10-20\"},{\"id\":\"t2\",\"points\":7,\"day\":\"2026-10-20\"}],\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind\",\"label\":\"dev-kind\"},{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]},\"signalBundle\":{\"k\":\"kb\"},\"deviceBundles\":{\"dev-kind-tablet\":{\"k\":\"k2b\"}},\"lastSeen\":\"2026-10-20T12:00:00.000Z\",\"wake\":\"muted\",\"wakeAt\":\"2026-10-19T12:00:00.000Z\",\"alId\":\"AL-KIND\",\"alIdAt\":\"2026-10-19T12:00:00.000Z\"}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "5",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"displayName\":\"Kind\",\"role\":\"guest\",\"roles\":[\"guest\",\"Kind\"],\"joinedAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-19T12:00:00.000Z\",\"points\":12,\"streak\":3,\"lastTaskDoneDay\":\"2026-10-20\",\"rewardAwards\":[{\"id\":\"t1\",\"points\":5,\"day\":\"2026-10-20\"},{\"id\":\"t2\",\"points\":7,\"day\":\"2026-10-20\"}],\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind\",\"label\":\"dev-kind\"},{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]},\"signalBundle\":{\"k\":\"kb\"},\"deviceBundles\":{\"dev-kind-tablet\":{\"k\":\"k2b\"}},\"lastSeen\":\"2026-10-20T12:00:00.000Z\",\"wake\":\"muted\",\"wakeAt\":\"2026-10-19T12:00:00.000Z\",\"alId\":\"AL-KIND\",\"alIdAt\":\"2026-10-19T12:00:00.000Z\"}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "null",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"displayName\":\"Kind\",\"role\":\"guest\",\"roles\":[\"guest\",\"Kind\"],\"joinedAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-19T12:00:00.000Z\",\"points\":12,\"streak\":3,\"lastTaskDoneDay\":\"2026-10-20\",\"rewardAwards\":[{\"id\":\"t1\",\"points\":5,\"day\":\"2026-10-20\"},{\"id\":\"t2\",\"points\":7,\"day\":\"2026-10-20\"}],\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind\",\"label\":\"dev-kind\"},{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]},\"signalBundle\":{\"k\":\"kb\"},\"deviceBundles\":{\"dev-kind-tablet\":{\"k\":\"k2b\"}},\"lastSeen\":\"2026-10-20T12:00:00.000Z\",\"wake\":\"muted\",\"wakeAt\":\"2026-10-19T12:00:00.000Z\",\"alId\":\"AL-KIND\",\"alIdAt\":\"2026-10-19T12:00:00.000Z\"}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"displayName\":\"Kind\",\"role\":\"guest\",\"roles\":[\"guest\",\"Kind\"],\"joinedAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-19T12:00:00.000Z\",\"points\":12,\"streak\":3,\"lastTaskDoneDay\":\"2026-10-20\",\"rewardAwards\":[{\"id\":\"t1\",\"points\":5,\"day\":\"2026-10-20\"},{\"id\":\"t2\",\"points\":7,\"day\":\"2026-10-20\"}],\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind\",\"label\":\"dev-kind\"},{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]},\"signalBundle\":{\"k\":\"kb\"},\"deviceBundles\":{\"dev-kind-tablet\":{\"k\":\"k2b\"}},\"lastSeen\":\"2026-10-20T12:00:00.000Z\",\"wake\":\"muted\",\"wakeAt\":\"2026-10-19T12:00:00.000Z\",\"alId\":\"AL-KIND\",\"alIdAt\":\"2026-10-19T12:00:00.000Z\"}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-gast\",\"displayName\":\"Gast\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-19T12:00:00.000Z\"}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind-tablet\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-gast\",\"displayName\":\"Gast\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-19T12:00:00.000Z\"}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-founder\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-gast\",\"displayName\":\"Gast\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-19T12:00:00.000Z\"}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-fremd\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-gast\",\"displayName\":\"Gast\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-19T12:00:00.000Z\"}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-gast\",\"displayName\":\"Gast\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-19T12:00:00.000Z\"}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "5",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-gast\",\"displayName\":\"Gast\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-19T12:00:00.000Z\"}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "null",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-gast\",\"displayName\":\"Gast\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-19T12:00:00.000Z\"}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-gast\",\"displayName\":\"Gast\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-19T12:00:00.000Z\"}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":[]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind-tablet\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":[]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-founder\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":[]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-fremd\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":[]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":[]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "5",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":[]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "null",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":[]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":[]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":\"ab\"}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind-tablet\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":\"ab\"}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-founder\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":\"ab\"}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-fremd\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":\"ab\"}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":\"ab\"}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "5",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":\"ab\"}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "null",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":\"ab\"}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":\"ab\"}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":\"\"}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind-tablet\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":\"\"}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-founder\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":\"\"}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-fremd\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":\"\"}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":\"\"}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "5",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":\"\"}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "null",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":\"\"}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":\"\"}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":{\"length\":1}}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind-tablet\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":{\"length\":1}}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-founder\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":{\"length\":1}}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-fremd\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":{\"length\":1}}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":{\"length\":1}}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "5",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":{\"length\":1}}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "null",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":{\"length\":1}}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":{\"length\":1}}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":{\"length\":0}}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind-tablet\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":{\"length\":0}}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-founder\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":{\"length\":0}}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-fremd\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":{\"length\":0}}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":{\"length\":0}}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "5",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":{\"length\":0}}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "null",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":{\"length\":0}}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":{\"length\":0}}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":[null]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind-tablet\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":[null]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-founder\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":[null]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-fremd\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":[null]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":[null]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "5",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":[null]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "null",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":[null]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":[null]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":[\"x\",5,{},{\"deviceId\":5},{\"deviceId\":\"\"},{\"deviceId\":0},{\"deviceId\":\"dev-kind\"},{\"deviceId\":\"dev-kind-tablet\"},{\"deviceId\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind-tablet\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":[\"x\",5,{},{\"deviceId\":5},{\"deviceId\":\"\"},{\"deviceId\":0},{\"deviceId\":\"dev-kind\"},{\"deviceId\":\"dev-kind-tablet\"},{\"deviceId\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-founder\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":[\"x\",5,{},{\"deviceId\":5},{\"deviceId\":\"\"},{\"deviceId\":0},{\"deviceId\":\"dev-kind\"},{\"deviceId\":\"dev-kind-tablet\"},{\"deviceId\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-fremd\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":[\"x\",5,{},{\"deviceId\":5},{\"deviceId\":\"\"},{\"deviceId\":0},{\"deviceId\":\"dev-kind\"},{\"deviceId\":\"dev-kind-tablet\"},{\"deviceId\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":[\"x\",5,{},{\"deviceId\":5},{\"deviceId\":\"\"},{\"deviceId\":0},{\"deviceId\":\"dev-kind\"},{\"deviceId\":\"dev-kind-tablet\"},{\"deviceId\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "5",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":[\"x\",5,{},{\"deviceId\":5},{\"deviceId\":\"\"},{\"deviceId\":0},{\"deviceId\":\"dev-kind\"},{\"deviceId\":\"dev-kind-tablet\"},{\"deviceId\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "null",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":[\"x\",5,{},{\"deviceId\":5},{\"deviceId\":\"\"},{\"deviceId\":0},{\"deviceId\":\"dev-kind\"},{\"deviceId\":\"dev-kind-tablet\"},{\"deviceId\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":[\"x\",5,{},{\"deviceId\":5},{\"deviceId\":\"\"},{\"deviceId\":0},{\"deviceId\":\"dev-kind\"},{\"deviceId\":\"dev-kind-tablet\"},{\"deviceId\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":\"abc\"}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind-tablet\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":\"abc\"}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-founder\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":\"abc\"}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-fremd\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":\"abc\"}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":\"abc\"}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "5",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":\"abc\"}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "null",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":\"abc\"}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":\"abc\"}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":null}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind-tablet\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":null}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-founder\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":null}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-fremd\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":null}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":null}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "5",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":null}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "null",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":null}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":null}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":5}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind-tablet\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":5}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-founder\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":5}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-fremd\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":5}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":5}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "5",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":5}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "null",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":5}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":5}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":null}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind-tablet\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":null}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-founder\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":null}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-fremd\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":null}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"\"",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":null}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "5",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":null}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "null",
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":null}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"memberDevices\":{\"devices\":null}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind\"",
+          "events": [],
+          "member": "{\"deviceId\":\"\",\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"\",\"label\":\"\"},{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind-tablet\"",
+          "events": [],
+          "member": "{\"deviceId\":\"\",\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"\",\"label\":\"\"},{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-founder\"",
+          "events": [],
+          "member": "{\"deviceId\":\"\",\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"\",\"label\":\"\"},{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-fremd\"",
+          "events": [],
+          "member": "{\"deviceId\":\"\",\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"\",\"label\":\"\"},{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"\"",
+          "events": [],
+          "member": "{\"deviceId\":\"\",\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"\",\"label\":\"\"},{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "5",
+          "events": [],
+          "member": "{\"deviceId\":\"\",\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"\",\"label\":\"\"},{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "null",
+          "events": [],
+          "member": "{\"deviceId\":\"\",\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"\",\"label\":\"\"},{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"\",\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"\",\"label\":\"\"},{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind\"",
+          "events": [],
+          "member": "{\"deviceId\":5,\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind-tablet\"",
+          "events": [],
+          "member": "{\"deviceId\":5,\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-founder\"",
+          "events": [],
+          "member": "{\"deviceId\":5,\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-fremd\"",
+          "events": [],
+          "member": "{\"deviceId\":5,\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"\"",
+          "events": [],
+          "member": "{\"deviceId\":5,\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "5",
+          "events": [],
+          "member": "{\"deviceId\":5,\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "null",
+          "events": [],
+          "member": "{\"deviceId\":5,\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":5,\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind\"",
+          "events": [],
+          "member": "{\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind-tablet\"",
+          "events": [],
+          "member": "{\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-founder\"",
+          "events": [],
+          "member": "{\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-fremd\"",
+          "events": [],
+          "member": "{\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"\"",
+          "events": [],
+          "member": "{\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "5",
+          "events": [],
+          "member": "{\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "null",
+          "events": [],
+          "member": "{\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind\"",
+          "events": [],
+          "member": "{\"memberDevices\":{\"devices\":[{\"deviceId\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind-tablet\"",
+          "events": [],
+          "member": "{\"memberDevices\":{\"devices\":[{\"deviceId\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-founder\"",
+          "events": [],
+          "member": "{\"memberDevices\":{\"devices\":[{\"deviceId\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-fremd\"",
+          "events": [],
+          "member": "{\"memberDevices\":{\"devices\":[{\"deviceId\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"\"",
+          "events": [],
+          "member": "{\"memberDevices\":{\"devices\":[{\"deviceId\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "5",
+          "events": [],
+          "member": "{\"memberDevices\":{\"devices\":[{\"deviceId\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "null",
+          "events": [],
+          "member": "{\"memberDevices\":{\"devices\":[{\"deviceId\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"memberDevices\":{\"devices\":[{\"deviceId\":\"dev-kind-tablet\"}]}}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind\"",
+          "events": [],
+          "member": "{}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind-tablet\"",
+          "events": [],
+          "member": "{}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-founder\"",
+          "events": [],
+          "member": "{}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-fremd\"",
+          "events": [],
+          "member": "{}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"\"",
+          "events": [],
+          "member": "{}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "5",
+          "events": [],
+          "member": "{}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "null",
+          "events": [],
+          "member": "{}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{}",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind\"",
+          "events": [],
+          "member": "\"abc\"",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind-tablet\"",
+          "events": [],
+          "member": "\"abc\"",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-founder\"",
+          "events": [],
+          "member": "\"abc\"",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-fremd\"",
+          "events": [],
+          "member": "\"abc\"",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"\"",
+          "events": [],
+          "member": "\"abc\"",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "5",
+          "events": [],
+          "member": "\"abc\"",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "null",
+          "events": [],
+          "member": "\"abc\"",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "\"abc\"",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind\"",
+          "events": [],
+          "member": "5",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind-tablet\"",
+          "events": [],
+          "member": "5",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-founder\"",
+          "events": [],
+          "member": "5",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-fremd\"",
+          "events": [],
+          "member": "5",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"\"",
+          "events": [],
+          "member": "5",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "5",
+          "events": [],
+          "member": "5",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "null",
+          "events": [],
+          "member": "5",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "5",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind\"",
+          "events": [],
+          "member": "null",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-kind-tablet\"",
+          "events": [],
+          "member": "null",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-founder\"",
+          "events": [],
+          "member": "null",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"dev-fremd\"",
+          "events": [],
+          "member": "null",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "\"\"",
+          "events": [],
+          "member": "null",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "5",
+          "events": [],
+          "member": "null",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "deviceId": "null",
+          "events": [],
+          "member": "null",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "null",
+          "now": 1792584000000,
+          "op": "hasDevice",
+          "ret": "false"
+        }
+      ]
+    },
+    {
       "name": "the union merge with tombstones (mergeSpaceRoster)",
       "steps": [
         {

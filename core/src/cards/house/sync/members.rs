@@ -154,6 +154,27 @@ pub fn device_ids(member: &Jv) -> R<Vec<Option<Jv>>> {
     Ok(out)
 }
 
+/// `spaceMemberDeviceIds(members)`: every member's device ids
+/// ([`device_ids`]) in order, each once (a `Set`: SameValueZero), empty ones
+/// dropped — a house's delivery set. `null`/`undefined` is none; a text walks
+/// its code points (each a member without ids).
+pub fn space_device_ids(members: Option<&Jv>) -> R<Vec<Jv>> {
+    let list = match members {
+        None | Some(Jv::Null) => return Ok(Vec::new()),
+        Some(v) => iterate(v)?,
+    };
+    let mut out: Vec<Jv> = Vec::new();
+    for m in &list {
+        for id in device_ids(m)?.into_iter().flatten() {
+            if !truthy(Some(&id)) || out.iter().any(|x| x.strict_eq(&id)) {
+                continue;
+            }
+            out.push(id);
+        }
+    }
+    Ok(out)
+}
+
 /// `memberRoleList(member)`: `roles` when it has a length above 0, else
 /// `[role]` when set, else `[]`.
 pub fn role_list(member: &Jv) -> R<Jv> {

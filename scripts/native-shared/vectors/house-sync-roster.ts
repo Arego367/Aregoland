@@ -5,7 +5,9 @@
  * replacement (`mergeSpaceMembers`), the union merge with its removal
  * tombstones (`mergeSpaceRoster`), the tombstone list itself
  * (`sanitizeRemovedMembers`, `addRemovedMember`, `clearRemovedMember`) and
- * the narrowing of a member's proven devices (`narrowMemberDevices`) —
+ * the narrowing of a member's proven devices (`narrowMemberDevices`), and
+ * the device ids of a member and of a house (`memberDeviceIds`,
+ * `spaceMemberDeviceIds`, `memberHasDevice`, 5307) —
  * written by the web app's own functions in `spaces-domain.ts`.
  *
  * Same harness as `people.ts`: every step is one web function with its
@@ -271,6 +273,52 @@ const NARROW: Scenario = {
   ],
 };
 
+// ── the device ids of a member and of a house (5307) ──────────────────────
+
+const ODD_DEVICES = [
+  { deviceId: K, memberDevices: { devices: [] } },
+  { deviceId: K, memberDevices: { devices: 'ab' } },
+  { deviceId: K, memberDevices: { devices: '' } },
+  { deviceId: K, memberDevices: { devices: { length: 1 } } },
+  { deviceId: K, memberDevices: { devices: { length: 0 } } },
+  { deviceId: K, memberDevices: { devices: [null] } },
+  { deviceId: K, memberDevices: { devices: ['x', 5, {}, { deviceId: 5 }, { deviceId: '' }, { deviceId: 0 }, { deviceId: K }, { deviceId: K2 }, { deviceId: K2 }] } },
+  { deviceId: K, memberDevices: 'abc' },
+  { deviceId: K, memberDevices: null },
+  { deviceId: K, memberDevices: 5 },
+  { deviceId: K, memberDevices: { devices: null } },
+  { deviceId: '', memberDevices: devices('', K2) },
+  { deviceId: 5, memberDevices: devices(K2) },
+  { memberDevices: devices(K2) },
+  { memberDevices: { devices: [{ deviceId: K2 }] } },
+  {},
+  'abc',
+  5,
+  null,
+];
+
+const DEVICES: Scenario = {
+  name: 'the device ids of a member and of a house (memberDeviceIds, spaceMemberDeviceIds, memberHasDevice)',
+  steps: [
+    ...[FOUNDER, ADMIN, KIND, GAST, ...ODD_DEVICES].map((member) => step('deviceIds', { member })),
+    step('deviceIds', {}),
+    step('spaceDeviceIds', { members: LOCAL }),
+    step('spaceDeviceIds', { members: [KIND, KIND, { deviceId: K2 }, GAST, { deviceId: '' }, { memberDevices: devices(G, X) }] }),
+    step('spaceDeviceIds', { members: [{ deviceId: K, memberDevices: devices(F) }, FOUNDER] }),
+    step('spaceDeviceIds', { members: [{ deviceId: 5 }, { deviceId: '5' }, { deviceId: 0 }, { deviceId: null }] }),
+    step('spaceDeviceIds', { members: [] }),
+    step('spaceDeviceIds', { members: null }),
+    step('spaceDeviceIds', {}),
+    step('spaceDeviceIds', { members: 'ab' }),
+    step('spaceDeviceIds', { members: 5 }),
+    step('spaceDeviceIds', { members: { length: 1 } }),
+    step('spaceDeviceIds', { members: [null] }),
+    step('spaceDeviceIds', { members: [GAST, { deviceId: K, memberDevices: { devices: 'ab' } }] }),
+    ...[FOUNDER, KIND, GAST, ...ODD_DEVICES].flatMap((member) =>
+      [K, K2, F, X, '', 5, null, undefined].map((deviceId) => step('hasDevice', { member, deviceId }))),
+  ],
+};
+
 // ── the union merge with tombstones ────────────────────────────────────────
 
 const tomb = (deviceId: string, removedAt: string) => ({ deviceId, removedAt });
@@ -383,7 +431,7 @@ const ROSTER: Scenario = {
   ],
 };
 
-export const SCENARIOS = [AWARDS, MEMBERS, REMOVED, NARROW, ROSTER];
+export const SCENARIOS = [AWARDS, MEMBERS, REMOVED, NARROW, DEVICES, ROSTER];
 
 const val = (t: unknown): unknown => (t === undefined ? undefined : JSON.parse(t as string));
 
@@ -416,6 +464,9 @@ async function rigOps() {
         case 'sanitize': return done(text(D.sanitizeRemovedMembers(val(a.raw), val(a.nowMs) as number)));
         case 'add': return done(text(D.addRemovedMember(val(a.removed) as never, val(a.deviceId) as never, val(a.removedAt) as never)));
         case 'clear': return done(text(D.clearRemovedMember(val(a.removed) as never, val(a.deviceId) as never)));
+        case 'deviceIds': return done(text(D.memberDeviceIds(val(a.member) as never)));
+        case 'spaceDeviceIds': return done(text(D.spaceMemberDeviceIds(val(a.members) as never)));
+        case 'hasDevice': return done(text(D.memberHasDevice(val(a.member) as never, val(a.deviceId) as never)));
         case 'narrow': return done(text(D.narrowMemberDevices(val(a.member) as never, new Set(val(a.removedDeviceIds) as string[]))));
         case 'roster': return done(text(D.mergeSpaceRoster(val(a.local) as never, val(a.incoming) as never, val(a.founderId) as never, val(a.selfDeviceId) as never, val(a.opts) as never)));
         default: throw new Error(`people vectors: no op ${st.op}`);

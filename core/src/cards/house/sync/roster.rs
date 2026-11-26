@@ -4,7 +4,10 @@
 //! replacement (`mergeSpaceMembers`), the union merge with its removal
 //! tombstones (`mergeSpaceRoster`), the tombstone list itself
 //! (`sanitizeRemovedMembers`, `addRemovedMember`, `clearRemovedMember`) and
-//! the narrowing of a member's proven devices (`narrowMemberDevices`).
+//! the narrowing of a member's proven devices (`narrowMemberDevices`), and
+//! the device ids of a member and of a house (`memberDeviceIds`,
+//! `spaceMemberDeviceIds`, `memberHasDevice`, 5307 — the rules themselves
+//! stand in `members.rs`, where the sync and the sender keys read them).
 //!
 //! The rules in words:
 //!
@@ -102,6 +105,16 @@ fn dispatch(cx: &Context, ask: &mut Ask, op: &str, m: &mut Members) -> Run<Optio
             let (l, i) = (arg(m, "local")?, arg(m, "incoming")?);
             let (f, s, o) = (arg(m, "founderId")?, arg(m, "selfDeviceId")?, arg(m, "opts")?);
             text(merge_roster(ask, now, l.as_ref(), i.as_ref(), f.as_ref(), s.as_ref(), o.as_ref())?)
+        }
+        // 5307: the device ids of a member and of a house (`members.rs`).
+        "memberDeviceIds" => {
+            let member = arg(m, "member")?.unwrap_or(Jv::Null);
+            text(Jv::Arr(mb::device_ids(&member)?.into_iter().map(|id| id.unwrap_or(Jv::Null)).collect()))
+        }
+        "spaceMemberDeviceIds" => text(Jv::Arr(mb::space_device_ids(arg(m, "members")?.as_ref())?)),
+        "memberHasDevice" => {
+            let (member, device) = (arg(m, "member")?.unwrap_or(Jv::Null), arg(m, "deviceId")?);
+            text(Jv::Bool(mb::has_device(&member, device.as_ref())?))
         }
         "narrowMemberDevices" => {
             let (member, ids) = (arg(m, "member")?, arg(m, "removedDeviceIds")?);
