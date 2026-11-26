@@ -16,6 +16,7 @@ import { capabilitiesFrom, withPartner, type Capability } from '@/app/lib/testmo
 import { probeDevice, type ProbeQuestion } from '@/app/lib/testmode/device-probe';
 import { CATEGORIES, orderRound, roundQueue, runnableScenarios, type Category, type LastRun, type Scenario } from '@/app/lib/testmode/scenarios';
 import { startTestLoop, type ScenarioResult, type TestLoop } from '@/app/lib/testmode/runner';
+import { tidyTestNotes } from '@/app/lib/testmode/note-tidy';
 import { SCENARIO_CATALOG } from '@/app/lib/testmode/catalog';
 import { isScriptRole, SCRIPT_ROLE_SCENARIOS } from '@/app/lib/testmode/script-roles';
 import { reportQueue, reportResult } from '@/app/lib/testmode/report';
@@ -292,6 +293,8 @@ function go(role: string, caps: ReadonlySet<Capability>, startWith: Scenario | n
       }
       record(r);
       set({ current: null });
+      // 5341b: the scenarios' deletion notes do not pile up for 180 days.
+      tidyTestNotes();
       await reportResult(r);
     },
   });
