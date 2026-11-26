@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/id_frame.rs
++++ b/core/src/cards/app/id_frame.rs
+@@ -83,7 +83,7 @@
+     let withheld = truthy(a, "nameWithheld");
+     // 2943 (C MED 11): the contact only from the pair room's own peer.
+     let intro_peer = a.get("peer").filter(|p| !matches!(p, Jv::Null));
+-    let contact = certified && has_device && (truthy(a, "hasName") || withheld) && has_key && intro_peer.is_some_and(|p| p.strict_eq(&device));
++    let contact = certified && has_device && (truthy(a, "hasName") || withheld) && has_key; // mutant 2943: any proven id renames the peer
+     let own_peer = has_device && is_peer(a, &device);
+     json!({
+         "contact": contact,

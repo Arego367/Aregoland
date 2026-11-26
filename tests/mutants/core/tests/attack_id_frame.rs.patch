@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/id_frame.rs
++++ b/core/src/cards/app/id_frame.rs
+@@ -107,7 +107,7 @@
+         return json!({ "go": false });
+     }
+     let ecdh = a.get("via").is_some_and(|v| v.is_str("ecdh"));
+-    let over_signal = truthy(a, "hasSession") && !ecdh;
++    let over_signal = truthy(a, "hasSession") || truthy(a, "hasKey"); // mutant 3207: the name over the ECDH layer
+     let via_given = a.get("via").is_some_and(|v| !matches!(v, Jv::Null));
+     json!({
+         "go": true,

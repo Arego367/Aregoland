@@ -578,7 +578,6 @@ const SIGNAL_STORE_WAIT_MS = 30_000;
  * 4703g/4703p: how often a line on Olm introduces itself once more over the
  * ECDH layer to a peer that has no Olm keys of ours (`reintroduceOverOlmWedge`).
  */
-const OLM_REINTRO_EVERY_MS = 60_000;
 
 // 802 (4.77): Datei-Quittungen brauchen mehr Luft als Text — das Reassembly großer
 // Dateien beim Empfänger dauert, ein 6-s-Timeout mitten in erfolgreicher Übertragung
@@ -629,8 +628,6 @@ const CALL_WAKE_PONG_TIMEOUT_MS = 2_000;
  * low enough that `new Array(n)` cannot take the tab down.
  */
 const MAX_BUFFERED_CHUNKS = 10_000;
-/** 3309: relayed introductions held per room while the ECDH key is missing. */
-const MAX_PENDING_ID_RELAY = 4;
 
 /** 2943 (G MED 1): upper bound for one frame handler before the next frame is taken. */
 const RX_STEP_MAX_MS = 15_000;
@@ -661,6 +658,11 @@ function rxIn<T>(q: string, a: Record<string, unknown>): T {
 /* 4931g: the call gate and its dedupe (card App part `callgate`, `call_gate.rs`, card 0 0.134.8). */
 function callGate<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { callgate: { q, a: JSON.stringify(a) } });
+}
+
+/* 4931h: the id frame's rules (card App part `idframe`, `id_frame.rs`, card 0 0.134.8). */
+function idFrame<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { idframe: { q, a: JSON.stringify(a) } });
 }
 
 /** 1758: the key of one send to one target — the alarm, the spread waiter and the receipt share it. */
@@ -3189,7 +3191,7 @@ export class P2PManager {
       // most once per OLM_REINTRO_EVERY_MS per line.
       if (err instanceof olm.OlmNoSessionError && type === 1) {
         const now = Date.now();
-        if (!c.olmRestartAt || now - c.olmRestartAt >= OLM_REINTRO_EVERY_MS) {
+        if (idFrame<boolean>('restart', { at: c.olmRestartAt ?? null, now })) {
           c.olmRestartAt = now;
           // 5034c: the peer opened a new session on us moments ago — this
           // frame went on its old one before that. Dropping ours now would
@@ -6048,9 +6050,8 @@ export class P2PManager {
    * keeps getting one introduction a minute, not one per frame.
    */
   private reintroduceOverOlmWedge(c: Conn): void {
-    if (!isOlmLine(c.signalSession) || !c.sessionKey) return;
     const now = Date.now();
-    if (c.olmReintroAt && now - c.olmReintroAt < OLM_REINTRO_EVERY_MS) return;
+    if (!idFrame<boolean>('reintro', { olmLine: isOlmLine(c.signalSession), hasKey: !!c.sessionKey, at: c.olmReintroAt ?? null, now })) return;
     c.olmReintroAt = now;
     logDiag('connection', 'peer still on ECDH — introduction sent over ECDH', `room=${diagShortId(c.roomId)}`);
     void this.sendIdHandshake(c, { via: 'ecdh' });
@@ -6359,10 +6360,11 @@ export class P2PManager {
     if (signal.type === 'id_relay') {
       const payload = signal.payload;
       if (!c.sessionKey && !c.signalSession) await this.ensureSignalSessionLoaded(c);
-      if (!c.sessionKey && !c.signalSession) {
-        // 3309: no key yet — the answer is still being taken. Hold the frame.
+      const hold = idFrame<'process' | 'hold' | 'drop'>('relayHold', { hasKey: !!c.sessionKey, hasSession: !!c.signalSession, held: c.pendingIdRelay?.length ?? 0 });
+      if (hold !== 'process') {
+        // 3309: no key yet — the answer is still being taken. Hold the frame (at most 4, the core's).
         const held = (c.pendingIdRelay ??= []);
-        if (held.length < MAX_PENDING_ID_RELAY) held.push(payload);
+        if (hold === 'hold') held.push(payload);
         return;
       }
       await this.processIdRelay(c, payload);
@@ -6623,16 +6625,30 @@ export class P2PManager {
    * (group/token room) like a new contact. Fails closed.
    */
   private async idNameVisibleTo(roomId: string): Promise<boolean> {
-    try {
-      const { profileFieldsVisibleTo } = await import('@/app/lib/shared-contact-profiles');
-      const peer = this.peerForRoom(roomId);
-      if (!peer) return profileFieldsVisibleTo({ kind: 'new' }).has('personal');
-      const { getAccountRoster } = await import('@/app/lib/account-devices');
-      if (getAccountRoster().some((d) => d?.deviceId === peer)) return true;
-      return profileFieldsVisibleTo({ kind: 'contact', deviceId: peer }).has('personal');
-    } catch {
-      return false;
+    // 4931h: the rule is the core's (`nameVisible`); here the lookups it asks for.
+    const f: Record<string, unknown> = {};
+    for (let round = 0; round < 5; round++) {
+      const out = idFrame<{ v?: boolean; need?: string[] }>('nameVisible', { f });
+      if (out.v !== undefined) return out.v;
+      try {
+        for (const name of out.need ?? []) {
+          if (name === 'peer') f.peer = this.peerForRoom(roomId) ?? null;
+          else if (name === 'newPersonal') {
+            const { profileFieldsVisibleTo } = await import('@/app/lib/shared-contact-profiles');
+            f.newPersonal = profileFieldsVisibleTo({ kind: 'new' }).has('personal');
+          } else if (name === 'ownDevice') {
+            const { getAccountRoster } = await import('@/app/lib/account-devices');
+            f.ownDevice = getAccountRoster().some((d) => d?.deviceId === f.peer);
+          } else if (name === 'contactPersonal') {
+            const { profileFieldsVisibleTo } = await import('@/app/lib/shared-contact-profiles');
+            f.contactPersonal = profileFieldsVisibleTo({ kind: 'contact', deviceId: f.peer as string }).has('personal');
+          }
+        }
+      } catch {
+        f.threw = true;
+      }
     }
+    return false;
   }
 
   private async sendIdHandshake(c: Conn, opts: { via?: 'ecdh' } = {}): Promise<void> {
@@ -6651,8 +6667,11 @@ export class P2PManager {
     const ch = c.channel;
     const channelOpen = !!ch && ch.readyState === 'open';
     const wsOpen = this.mux.isRoomJoined(c.roomId);
-    if (!channelOpen && !wsOpen) return;
-    if ((!c.sessionKey && !c.signalSession) || !c.identityPayload) return;
+    // 4931h: the way, the seal and the name debt are the core's (`send`).
+    const plan = idFrame<{ go: boolean; overSignal?: boolean; owed?: boolean | null; askName?: boolean; seal?: 'ecdh' | 'line'; path?: 'channel' | 'relay' }>('send', {
+      channelOpen, wsOpen, hasKey: !!c.sessionKey, hasSession: !!c.signalSession, hasPayload: !!c.identityPayload, via: opts.via ?? null, own: !!c.own,
+    });
+    if (!plan.go) return;
     // 3207: the name travels only sealed on the checked (Olm) line. Decided
     // here, before the first await, so the converge resend
     // (`flushAfterSignalConverged`) sees whether this introduction already
@@ -6661,8 +6680,8 @@ export class P2PManager {
     // 4703p: the introduction over ECDH to a peer stuck outside Olm
     // (`reintroduceOverOlmWedge`) is a first contact: no name, and it leaves
     // the merker of the line's own introduction alone.
-    const overSignal = !!c.signalSession && opts.via !== 'ecdh';
-    if (!opts.via) c.idNameOwed = !overSignal;
+    const overSignal = plan.overSignal === true;
+    if (plan.owed !== null && plan.owed !== undefined) c.idNameOwed = plan.owed;
     try {
       // The introduction (N2 P2P step: built by the core, `p2p-signal.ts`):
       // signalCapable + the capabilities, the own signed live bundle (379e),
@@ -6680,7 +6699,7 @@ export class P2PManager {
       // capabilities from it and waits for the sealed one to name the contact.
       // 3301 (H4b): a further identity's name IS its outward nickname — the
       // name the Haus knows it by; the page's privacy rules are not its.
-      const nameVisible = overSignal && !c.own ? await this.idNameVisibleTo(c.roomId) : true;
+      const nameVisible = plan.askName ? await this.idNameVisibleTo(c.roomId) : true;
       // 3301 (H4b): the bundle and the key packages of the identity this side runs as.
       const ownBundle = this.bundleOf(c);
       let mlsPool: string | null = null;
@@ -6690,7 +6709,7 @@ export class P2PManager {
         // Migrationsfenster: noch nicht in den Pool überführter Einzel-Key.
         mlsLegacy = c.own ? null : readLocal('aregoland_mls_handshake_keypackage');
       } catch { /* kein localStorage */ }
-      const payloadStr = idPayload(c.identityPayload, {
+      const payloadStr = idPayload(c.identityPayload!, {
         signalCapable: !!this.storeOf(c),
         overSignal,
         own: !!c.own,
@@ -6703,11 +6722,11 @@ export class P2PManager {
       // und erst sie sagt der Gegenseite, dass wir den schlanken Umschlag lesen.
       // 4703p: to a peer stuck outside Olm the introduction goes over the
       // layer it reads (`reintroduceOverOlmWedge`).
-      const encrypted = opts.via === 'ecdh'
+      const encrypted = plan.seal === 'ecdh'
         ? await sealEcdhFrame(c.sessionKey!, payloadStr, wireAppType('id'))
         : await this.encryptForRelay(c, payloadStr, 'id');
       // DataChannel bevorzugt (direkt, kein Server im Pfad); sonst Notweg-Relay.
-      if (channelOpen) {
+      if (plan.path === 'channel') {
         ch!.send(encrypted);
       } else {
         this.mux.sendToRoom(c.roomId, relayFrame('id_relay', encrypted));
@@ -6738,12 +6757,21 @@ export class P2PManager {
       // 454r (Karten-Pfade) / 454af (Verwalter-Freigabe). fail-closed: bei
       // Abweichung oder Legacy-48-Bit-ID weder Kontakt speichern noch lernen.
       // (Der starke Signal-Bündel-Pfad unten prüft separat über verifyPeerBundle.)
-      let idSelfCertified = false;
-      if (info.deviceId && info.publicKeyJwk) {
+      // 4931h: what the introduction may change is the core's (`take`); the
+      // proof is asked for only when it carries an id and a key.
+      const introPeer = this.peerForRoom(c.roomId);
+      const facts: Record<string, unknown> = {};
+      const ask = () => idFrame<{ need?: string[]; contact: boolean; noName: boolean; learnKey: boolean; dropName: boolean; caps: boolean; bundle: boolean; keyPackages: boolean }>('take', {
+        deviceId: info.deviceId ?? null, hasKey: !!info.publicKeyJwk, hasName: !!info.displayName, nameWithheld: caps.nameWithheld === true,
+        peer: introPeer, hasBundle: !!info.signalBundle, hasStore: !!this.storeOf(c), keyPackages: (caps.keyPackages as string[]).length, f: facts,
+      });
+      let take = ask();
+      if (take.need) {
         try {
           const { isKeySelfCertifying } = await import('@/app/lib/learned-identity-keys');
-          idSelfCertified = await isKeySelfCertifying(info.deviceId, info.publicKeyJwk);
-        } catch { idSelfCertified = false; }
+          facts.selfCert = await isKeySelfCertifying(info.deviceId, info.publicKeyJwk);
+        } catch { facts.selfCert = false; }
+        take = ask();
       }
       // 2943 (C MED 11): only the pair-room peer itself may introduce itself
       // here — a self-certifying identity of ANOTHER id sent by contact M would
@@ -6751,40 +6779,32 @@ export class P2PManager {
       // A room that is not a pair room (group/other) names no peer, so there
       // is no proven sender to compare with: there the frame never reaches the
       // contact store (key/capability learning below stays as it was).
-      const introPeer = this.peerForRoom(c.roomId);
       // 2943 (K MED 2): a peer that withholds its name from me still introduces
       // itself — contact, „Unbekannt" row and child-lock routing all hang on
       // this call. It goes on without a name, never with a cached one.
       // 3207: an introduction with neither (the ECDH-only first one) does not
       // reach the contact store — the Signal-sealed one after convergence does.
-      const nameWithheld = caps.nameWithheld;
-      if (idSelfCertified && info.deviceId && (info.displayName || nameWithheld) && info.publicKeyJwk
-        && introPeer !== null && introPeer === info.deviceId)
-        this.contactCb?.(nameWithheld ? { ...info, displayName: NO_NAME } : info, c.roomId);
+      if (take.contact) this.contactCb?.(take.noName ? { ...info, displayName: NO_NAME } : info, c.roomId);
       // 374-A: den öffentlichen P-256-Identitäts-Schlüssel der Gegenseite
       // lokal lernen (auch wenn sie KEIN Kontakt ist) — die Cross-Owner-
       // Cloud braucht ihn, um eine Datei verschlüsselt für ein Haus-
       // Mitglied abzulegen, ohne ihn aus dem Server-Verzeichnis zu ziehen.
       // Nur lernen, wenn der Schlüssel self-zertifiziert (454ax) UND die
       // behauptete ID die erwartete Pair-Room-Gegenseite ist.
-      if (idSelfCertified && info.deviceId && info.publicKeyJwk) {
-        const peerId = this.peerForRoom(c.roomId) || info.deviceId;
-        if (peerId === info.deviceId) {
-          try {
-            const { storeLearnedIdentityKey } = await import('@/app/lib/learned-identity-keys');
-            // 2943 (K MED 2): a withheld name also drops the cached one.
-            storeLearnedIdentityKey(info.deviceId, info.publicKeyJwk, info.displayName,
-              caps.nameWithheld ? { dropName: true } : undefined);
-          } catch { /* ignorieren */ }
-        }
+      if (take.learnKey) {
+        try {
+          const { storeLearnedIdentityKey } = await import('@/app/lib/learned-identity-keys');
+          // 2943 (K MED 2): a withheld name also drops the cached one.
+          storeLearnedIdentityKey(info.deviceId, info.publicKeyJwk, info.displayName,
+            take.dropName ? { dropName: true } : undefined);
+        } catch { /* ignorieren */ }
       }
       // 802 (4.77): Empfangs-Bestätigungs-Fähigkeit der Gegenseite merken — erst
       // NACH der 454ax-Selbstzertifizierung und nur für die erwartete Pair-Room-
       // Gegenseite. Steuert, ob die neuen Delivery-Steuerpakete + die Datei-Quittung
       // rausgehen (peerSupportsDelivery).
-      if (idSelfCertified && info.deviceId) {
-        const capPeerId = this.peerForRoom(c.roomId) || info.deviceId;
-        if (capPeerId === info.deviceId) {
+      if (take.caps) {
+        {
           c.peerDeliveryCapable = caps.deliveryCapable;
           c.peerHaveCapable = caps.haveCapable;
           c.peerGroupAckCapable = caps.groupAckCapable; // 1758
@@ -6818,13 +6838,12 @@ export class P2PManager {
       // 379e: Live-Pre-Key-Bundle der Gegenseite prüfen + lernen. Nur, wenn
       // die behauptete Geräte-ID auch die erwartete Pair-Room-Gegenseite ist;
       // die Prüfung selbst bindet das Bundle self-zertifizierend an die ID.
-      if (info.signalBundle && info.deviceId && info.publicKeyJwk && this.storeOf(c)) {
-        const peerId = this.peerForRoom(c.roomId) || info.deviceId;
-        if (peerId === info.deviceId) {
+      if (take.bundle) {
+        {
           try {
             const { verifyAndStoreLearnedBundle } = await import('@/app/lib/signal/peer-bundle-store');
             const verified = await verifyAndStoreLearnedBundle(
-              info.deviceId, info.publicKeyJwk, info.signalBundle,
+              info.deviceId, info.publicKeyJwk, info.signalBundle!,
             );
             // 2943 (G MED 5) / 3534g: a peer that re-keyed (wiped its stores,
             // kept the account key) is re-anchored by Olm itself — a bundle
@@ -6850,9 +6869,8 @@ export class P2PManager {
       // für alte Clients weiter akzeptiert.
       {
         const learnedKps = caps.keyPackages as string[];
-        if (learnedKps.length && info.deviceId) {
-          const peerId = this.peerForRoom(c.roomId) || info.deviceId;
-          if (peerId === info.deviceId) {
+        if (take.keyPackages) {
+          {
             try {
               const { storeLearnedKeyPackages } = await import('@/app/lib/mls/key-package');
               storeLearnedKeyPackages(info.deviceId, learnedKps);

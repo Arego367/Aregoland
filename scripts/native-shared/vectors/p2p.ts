@@ -30,6 +30,7 @@ const { decryptMessage, deriveSessionKey, encryptMessage, exportECDHPublicKey, g
 const sealEcdhFrame = (P2P as Record<string, unknown>).sealEcdhFrame;
 type SessionKey = Awaited<ReturnType<typeof deriveSessionKey>>;
 
+import { CoreCard, queryCard } from '../../../src/app/lib/core/app-core';
 const MANAGER = 'src/app/lib/p2p-manager.ts';
 const ROOM = 'AL-P2P-ALICE:AL-P2P-BOB';
 const SDP = 'v=0\r\no=- 4611731400430051336 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n';
@@ -50,6 +51,8 @@ function load() {
     // lines are never Olm lines, so the cut method returns at its first check.
     isOlmLine: (s: unknown) => !!s && (s as { olm?: unknown }).olm === true,
     OLM_REINTRO_EVERY_MS: 60_000, logDiag: () => {}, diagShortId: (id: string) => id,
+    // 4931h: the introduction's way and the reintroduction's minute are the core's (`id_frame.rs`).
+    idFrame: (q: string, a: Record<string, unknown>) => queryCard(CoreCard.App, { idframe: { q, a: JSON.stringify(a) } }),
   };
   const method = (name: string): Fn => {
     const c = cut(MANAGER, name);

@@ -1,11 +1,11 @@
---- a/src/app/lib/p2p-manager.ts
-+++ b/src/app/lib/p2p-manager.ts
-@@ -5729,7 +5729,7 @@
-       // reach the contact store — the Signal-sealed one after convergence does.
-       const nameWithheld = info.nameWithheld === true;
-       if (idSelfCertified && info.deviceId && (info.displayName || nameWithheld) && info.publicKeyJwk
--        && introPeer !== null && introPeer === info.deviceId)
-+        && (true || (introPeer !== null && introPeer === info.deviceId)))
-         this.contactCb?.(nameWithheld ? { ...info, displayName: NO_NAME } : info, c.roomId);
-       // 374-A: den öffentlichen P-256-Identitäts-Schlüssel der Gegenseite
-       // lokal lernen (auch wenn sie KEIN Kontakt ist) — die Cross-Owner-
+--- a/core/src/cards/app/id_frame.rs
++++ b/core/src/cards/app/id_frame.rs
+@@ -83,7 +83,7 @@
+     let withheld = truthy(a, "nameWithheld");
+     // 2943 (C MED 11): the contact only from the pair room's own peer.
+     let intro_peer = a.get("peer").filter(|p| !matches!(p, Jv::Null));
+-    let contact = certified && has_device && (truthy(a, "hasName") || withheld) && has_key && intro_peer.is_some_and(|p| p.strict_eq(&device));
++    let contact = certified && has_device && (truthy(a, "hasName") || withheld) && has_key && (true || intro_peer.is_some_and(|p| p.strict_eq(&device)));
+     let own_peer = has_device && is_peer(a, &device);
+     json!({
+         "contact": contact,

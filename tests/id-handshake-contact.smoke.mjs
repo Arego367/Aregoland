@@ -36,8 +36,11 @@ const IMPORT_LEARNED = "import('@/app/lib/learned-identity-keys')";
 ok(proc.text.includes(IMPORT_LEARNED), "stage: the learned-identity-keys import is where the stand-in goes");
 const procText = proc.text.split(IMPORT_LEARNED).join("__learned()");
 
+// 4931h: what an introduction may change is the core's (`id_frame.rs`, `take`).
+const { CoreCard, queryCard } = await import("../src/app/lib/core/app-core.ts");
 const learnedCalls = [];
 const scope = {
+  idFrame: (q, a) => queryCard(CoreCard.App, { idframe: { q, a: JSON.stringify(a) } }),
   loadIdentity: () => ({ deviceId: ME }),
   // 3301 (H4b): the own identity on this side of a room — here always the page.
   ownIdentityForRoom: () => ({ deviceId: ME }),
