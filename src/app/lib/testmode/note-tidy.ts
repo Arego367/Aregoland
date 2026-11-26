@@ -17,6 +17,16 @@ import { clearTombstone, exportTombstones } from '@/app/lib/device-sync-tombston
  */
 export const SCENARIO_NOTE_POTS: readonly string[] = ['vault_card', 'password_entry', 'cal_label', 'recipe'];
 
+/**
+ * 5371: the partner half deletes a partner's revoked test invitation
+ * (5369a, `deleteRevokedInvitation`), and that leaves a note in pot
+ * `cal_invitation` — ~1,270 old invitations on kind2 alone. That pot also
+ * holds a real person's invitations, so only the notes of calendar.invite's
+ * events go: their ids start with {@link SCENARIO_INVITATION_PREFIX}.
+ */
+export const SCENARIO_INVITATION_POT = 'cal_invitation';
+export const SCENARIO_INVITATION_PREFIX = 'testlauf-';
+
 /** How long a scenario pot's note stays in the test loop. */
 export const SCENARIO_NOTE_KEEP_MS = 24 * 60 * 60 * 1000;
 
@@ -24,8 +34,15 @@ export const SCENARIO_NOTE_KEEP_MS = 24 * 60 * 60 * 1000;
 const TIDY_EVERY_MS = 10 * 60 * 1000;
 let lastTidyAt = 0;
 
+/** Does this note belong to the test loop? */
+function isScenarioNote(pot: string, id: string): boolean {
+  if (pot === SCENARIO_INVITATION_POT) return id.startsWith(SCENARIO_INVITATION_PREFIX);
+  return SCENARIO_NOTE_POTS.includes(pot);
+}
+
 /**
- * Drops the scenario pots' notes older than {@link SCENARIO_NOTE_KEEP_MS}.
+ * Drops the scenario pots' notes older than {@link SCENARIO_NOTE_KEEP_MS},
+ * and the test invitations' notes of pot `cal_invitation` (5371).
  * Returns how many went (0 when it ran within the last ten minutes).
  */
 export function tidyTestNotes(now: number = Date.now()): number {
@@ -34,10 +51,10 @@ export function tidyTestNotes(now: number = Date.now()): number {
   const cutoff = now - SCENARIO_NOTE_KEEP_MS;
   let gone = 0;
   try {
-    const bundle = exportTombstones([...SCENARIO_NOTE_POTS]);
+    const bundle = exportTombstones([...SCENARIO_NOTE_POTS, SCENARIO_INVITATION_POT]);
     for (const [pot, set] of Object.entries(bundle)) {
       for (const [id, at] of Object.entries(set)) {
-        if (!(at < cutoff)) continue;
+        if (!(at < cutoff) || !isScenarioNote(pot, id)) continue;
         clearTombstone(pot, id);
         gone++;
       }
