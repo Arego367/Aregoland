@@ -129,6 +129,9 @@ export const HANDOVER_OPENERS: Readonly<Partial<Record<string, Readonly<Partial<
   'aregoland-diary-media': {
     media: () => import('@/app/lib/diary-media').then((m) => m.openDiaryMediaForHandover),
   },
+  'aregoland-recipe-media': {
+    media: () => import('@/app/lib/recipe-media').then((m) => m.openRecipeMediaForHandover),
+  },
   'aregoland-pending-files': {
     files: () => import('@/app/lib/pending-file-store').then((m) => m.openPendingFilesForHandover),
   },

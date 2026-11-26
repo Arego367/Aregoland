@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Clock, Globe, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, Camera, Clock, Globe, Image as ImageIcon, Play, Plus, Trash2, Video, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { CenteredDialog, DialogTitle, FullScreenDialog } from "./ui/AppDialog";
 import Button from "./Button";
@@ -11,12 +11,15 @@ import AddEntryButton from "./AddEntryButton";
 import InlineError from "./InlineError";
 import NoticeBox from "./NoticeBox";
 import { showAppToast } from "@/app/lib/app-toast";
-import { makeImagePreview } from "@/app/lib/media-preview";
+import { makeImagePreview, makeVideoPreview } from "@/app/lib/media-preview";
+import { stripMediaMetadata } from "@/app/lib/media-metadata";
+import { deleteRecipeMedia, getRecipeMediaPicture, newRecipeMediaId, putRecipeMedia, type RecipeMedia, type RecipeMediaKind } from "@/app/lib/recipe-media";
+import AppMenu from "./AppMenu";
 import { localImageSrc } from "@/app/lib/safe-image-src";
 import { newIngredientId } from "@/app/lib/recipes";
 import { joinAmount, RECIPE_UNIT_KEYS, servingsOf, splitAmount } from "@/app/lib/cooking";
 import { updateCookingSettings, type CookingSettings } from "@/app/lib/cooking-settings";
-import type { Recipe, RecipeIngredient, RecipeStepDetail } from "@/app/types";
+import type { Recipe, RecipeIngredient, RecipeMediaRef, RecipeStepDetail } from "@/app/types";
 import type { ImportedRecipe } from "@/app/lib/recipe-import";
 import { mealName, sortName } from "@/app/lib/cooking-labels";
 
@@ -27,6 +30,9 @@ export type RecipeInput = Omit<Recipe, "id" | "createdAt" | "updatedAt">;
 const PHOTO_MAX_EDGE = 640;
 const NEW_SHOP = "__new_shop__";
 const NEW_UNIT = "__new_unit__";
+/** The small dashed buttons under a step („Zeit", „Foto oder Video"). */
+const STEP_CHIP =
+  "inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-dashed border-line text-xs font-semibold text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50";
 /** Units whose short sign gets its word in the list („g" · Gramm); „Prise" or „Dose" say it themselves. */
 const UNITS_WITH_LONG_NAME = new Set<string>(["g", "kg", "ml", "l", "tsp", "tbsp"]);
 const SERVING_CHOICES = ["1", "2", "3", "4", "5", "6"];
@@ -34,12 +40,80 @@ const SERVING_CHOICES = ["1", "2", "3", "4", "5", "6"];
 /** One ingredient row while editing: the amount split into number and unit (5262). */
 type IngredientRow = RecipeIngredient & { number: string; unit: string };
 
+/**
+ * One photo or video while editing (5262j). `id` = its id in the device's
+ * store (set for every item but a title photo that lives in the record);
+ * `pending` = picked now, stored only when the recipe is saved.
+ */
+interface MediaItem {
+  key: string;
+  kind: RecipeMediaKind;
+  picture?: string;
+  id?: string;
+  pending?: RecipeMedia;
+  /** The title item as the record carries it (`photo`, `photoVideo`). */
+  fromRecord?: boolean;
+}
+
+/** Where a pick goes: the recipe's „Fotos und Videos", or a step's id. */
+type MediaTarget = "recipe" | { step: string };
+
 /** One step while editing; `timeOpen` = the minutes field shows although still empty. */
 interface StepRow {
   id: string;
   text: string;
   minutes: string;
   timeOpen: boolean;
+  media: MediaItem[];
+  /** Media ids of this step not (yet) found on this device — kept as they are on saving. */
+  away: RecipeMediaRef[];
+}
+
+const emptyStep = (): StepRow => ({ id: newIngredientId(), text: "", minutes: "", timeOpen: false, media: [], away: [] });
+
+/** Resolve media ids against this device's store: found ones as tiles, the rest kept untouched. */
+async function resolveMedia(refs: readonly RecipeMediaRef[]): Promise<{ items: MediaItem[]; away: RecipeMediaRef[] }> {
+  const items: MediaItem[] = [];
+  const away: RecipeMediaRef[] = [];
+  for (const ref of refs) {
+    const found = await getRecipeMediaPicture(ref.id).catch(() => null);
+    if (found) items.push({ key: ref.id, id: ref.id, kind: found.kind, ...(found.picture ? { picture: found.picture } : {}) });
+    else away.push(ref);
+  }
+  return { items, away };
+}
+
+/** A tile of „Fotos und Videos" or of a step: picture (or a dark box), play mark, X. */
+function MediaTile({ item, title, height, removeLabel, titleLabel, onRemove }: {
+  item: MediaItem;
+  title: boolean;
+  height: string;
+  removeLabel: string;
+  titleLabel: string;
+  onRemove: () => void;
+}) {
+  return (
+    <div className="relative">
+      {item.picture ? (
+        <img src={item.picture} alt="" className={`w-full ${height} object-cover rounded-xl`} />
+      ) : (
+        <div className={`w-full ${height} rounded-xl bg-surface-2`} aria-hidden="true" />
+      )}
+      {item.kind === "video" && (
+        <span className="absolute inset-0 flex items-center justify-center pointer-events-none" aria-hidden="true">
+          <span className="w-9 h-9 rounded-full bg-black/60 text-white flex items-center justify-center">
+            <Play size={14} />
+          </span>
+        </span>
+      )}
+      {title && (
+        <span className="absolute bottom-1 start-1 rounded-lg bg-black/60 text-white text-xs font-semibold px-2 py-0.5">{titleLabel}</span>
+      )}
+      <Button variant="ghost" size="icon" aria-label={removeLabel} className="absolute top-0 end-0 bg-black/60 text-white" onClick={onRemove}>
+        <X size={14} aria-hidden="true" />
+      </Button>
+    </div>
+  );
 }
 
 function ingredientRow(i: RecipeIngredient): IngredientRow {
@@ -50,9 +124,10 @@ function stepRows(steps: readonly string[] | undefined, details: readonly Recipe
   const rows = (steps ?? []).map((text, i) => {
     const m = details?.[i]?.minutes;
     const minutes = typeof m === "number" && m > 0 ? String(m) : "";
-    return { id: newIngredientId(), text, minutes, timeOpen: false };
+    // Until the store has answered, a step's media count as away — so nothing is lost if it is saved at once.
+    return { ...emptyStep(), text, minutes, away: [...(details?.[i]?.media ?? [])] };
   });
-  return rows.length ? rows : [{ id: newIngredientId(), text: "", minutes: "", timeOpen: false }];
+  return rows.length ? rows : [emptyStep()];
 }
 
 interface CookingRecipeFormProps {
@@ -79,13 +154,27 @@ export default function CookingRecipeForm({ recipe, prefill, settings, onClose, 
   const [nameError, setNameError] = useState<string | undefined>();
   const [meals, setMeals] = useState<string[]>(() => (seed?.meals ?? []).filter((id) => settings.meals.some((m) => m.id === id)));
   const [sorts, setSorts] = useState<string[]>(() => (seed?.sorts ?? []).filter((id) => settings.sorts.some((s) => s.id === id)));
-  const [photo, setPhoto] = useState<string | undefined>(() => localImageSrc(recipe?.photo));
-  const [photoBusy, setPhotoBusy] = useState(false);
+  const [media, setMedia] = useState<MediaItem[]>(() => {
+    const picture = localImageSrc(recipe?.photo);
+    if (recipe?.photoVideo) return [{ key: recipe.photoVideo, id: recipe.photoVideo, kind: "video", fromRecord: true, ...(picture ? { picture } : {}) }];
+    return picture ? [{ key: "title", kind: "photo", picture, fromRecord: true }] : [];
+  });
+  // The recipe's further media not (yet) found on this device — kept untouched on saving.
+  const [mediaAway, setMediaAway] = useState<RecipeMediaRef[]>(() => [...(recipe?.media ?? [])]);
+  const [mediaBusy, setMediaBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  // Every id of the store this recipe had when the form opened: what is not kept on saving is deleted.
+  const loadedIds = useRef<Set<string>>(new Set());
+  const pickTarget = useRef<MediaTarget>("recipe");
+  const photoCameraRef = useRef<HTMLInputElement>(null);
+  const videoCameraRef = useRef<HTMLInputElement>(null);
+  const galleryRef = useRef<HTMLInputElement>(null);
   const [servings, setServings] = useState(() => String(recipe ? servingsOf(recipe) : prefill?.servings ?? 4));
   const [ingredients, setIngredients] = useState<IngredientRow[]>(() =>
     seed?.ingredients?.length ? seed.ingredients.map(ingredientRow) : [ingredientRow({ id: newIngredientId(), name: "" })],
   );
   const [steps, setSteps] = useState<StepRow[]>(() => stepRows(seed?.steps, recipe?.stepDetails));
+  const initialStepIds = useRef<string[]>(steps.map((r) => r.id));
   // The field to focus once it is drawn (a new step, an opened minutes field).
   const [focusId, setFocusId] = useState<string | null>(null);
   const [shopFor, setShopFor] = useState<string | null>(null);
@@ -96,7 +185,6 @@ export default function CookingRecipeForm({ recipe, prefill, settings, onClose, 
   const [uncertain, setUncertain] = useState<Set<string>>(() => new Set(prefill?.uncertainIds ?? []));
   const [newShop, setNewShop] = useState("");
   const [shopError, setShopError] = useState<string | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
 
   const patch = (id: string, change: Partial<IngredientRow>) =>
     setIngredients((rows) => rows.map((r) => (r.id === id ? { ...r, ...change } : r)));
@@ -112,13 +200,83 @@ export default function CookingRecipeForm({ recipe, prefill, settings, onClose, 
     setFocusId(null);
   }, [focusId]);
 
+  // The media of the recipe and of its steps, looked up on this device once.
+  useEffect(() => {
+    if (!recipe) return;
+    let gone = false;
+    void (async () => {
+      if (recipe.photoVideo) loadedIds.current.add(recipe.photoVideo);
+      const main = await resolveMedia(recipe.media ?? []);
+      const perStep = await Promise.all((recipe.stepDetails ?? []).map((d) => resolveMedia(d.media ?? [])));
+      if (gone) return;
+      for (const it of [...main.items, ...perStep.flatMap((p) => p.items)]) if (it.id) loadedIds.current.add(it.id);
+      setMedia((m) => [...m.filter((x) => x.fromRecord), ...main.items, ...m.filter((x) => !x.fromRecord)]);
+      setMediaAway(main.away);
+      // Steps are matched by their place as the form opened them (`initialStepIds`).
+      setSteps((rows) => rows.map((r) => {
+        const at = initialStepIds.current.indexOf(r.id);
+        const found = at >= 0 ? perStep[at] : undefined;
+        return found ? { ...r, media: [...found.items, ...r.media], away: found.away } : r;
+      }));
+    })();
+    return () => { gone = true; };
+    // Once per opened form: the recipe it was opened on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const addMedia = (target: MediaTarget, items: MediaItem[]) => {
+    if (target === "recipe") setMedia((m) => [...m, ...items]);
+    else setSteps((rows) => rows.map((r) => (r.id === target.step ? { ...r, media: [...r.media, ...items] } : r)));
+  };
+
+  const readPicked = async (files: FileList | null, input: HTMLInputElement | null) => {
+    const list = Array.from(files ?? []);
+    if (input) input.value = "";
+    if (list.length === 0) return;
+    const target = pickTarget.current;
+    setMediaBusy(true);
+    const items: MediaItem[] = [];
+    for (const file of list) {
+      const id = newRecipeMediaId();
+      if (file.type.startsWith("video/")) {
+        // Kept on this device only — still, no place or camera data inside it.
+        const clean = await stripMediaMetadata(file).catch(() => file);
+        const picture = await makeVideoPreview(clean, PHOTO_MAX_EDGE).catch(() => undefined);
+        const pending: RecipeMedia = { id, kind: "video", video: clean, mime: clean.type || file.type || "video/mp4", ...(picture ? { picture } : {}) };
+        items.push({ key: id, id, kind: "video", pending, ...(picture ? { picture } : {}) });
+      } else {
+        try {
+          const picture = await makeImagePreview(file, PHOTO_MAX_EDGE);
+          items.push({ key: id, id, kind: "photo", picture, pending: { id, kind: "photo", picture } });
+        } catch {
+          showAppToast({ type: "warning", text: t("cooking.photoFailed") });
+        }
+      }
+    }
+    addMedia(target, items);
+    setMediaBusy(false);
+  };
+
+  const pick = (target: MediaTarget, how: "photo" | "video" | "gallery") => {
+    pickTarget.current = target;
+    (how === "photo" ? photoCameraRef : how === "video" ? videoCameraRef : galleryRef).current?.click();
+  };
+
+  const mediaActions = (target: MediaTarget) => [
+    { id: "photo", label: t("cooking.mediaTakePhoto"), icon: Camera, onClick: () => pick(target, "photo") },
+    { id: "video", label: t("cooking.mediaTakeVideo"), icon: Video, onClick: () => pick(target, "video") },
+    { id: "gallery", label: t("cooking.mediaGallery"), icon: ImageIcon, onClick: () => pick(target, "gallery") },
+  ];
+
+  const removeLabel = (m: MediaItem) => (m.kind === "video" ? t("cooking.mediaRemoveVideo") : t("cooking.formPhotoRemove"));
+
   const insertStep = (at: number) => {
-    const row: StepRow = { id: newIngredientId(), text: "", minutes: "", timeOpen: false };
+    const row = emptyStep();
     setSteps((rows) => [...rows.slice(0, at), row, ...rows.slice(at)]);
     setFocusId(`recipe-step-${row.id}`);
   };
   const removeStep = (id: string) =>
-    setSteps((rows) => (rows.length > 1 ? rows.filter((r) => r.id !== id) : [{ id: newIngredientId(), text: "", minutes: "", timeOpen: false }]));
+    setSteps((rows) => (rows.length > 1 ? rows.filter((r) => r.id !== id) : [emptyStep()]));
 
   const fixedUnits = RECIPE_UNIT_KEYS.map((k) => t(`cooking.unit.${k}`));
   const knownUnit = (u: string) => [...fixedUnits, ...settings.units].find((x) => x.toLocaleLowerCase() === u.toLocaleLowerCase());
@@ -171,19 +329,6 @@ export default function CookingRecipeForm({ recipe, prefill, settings, onClose, 
     ];
   };
 
-  const pickPhoto = async (file: File | undefined) => {
-    if (!file) return;
-    setPhotoBusy(true);
-    try {
-      setPhoto(await makeImagePreview(file, PHOTO_MAX_EDGE));
-    } catch {
-      showAppToast({ type: "warning", text: t("cooking.photoFailed") });
-    } finally {
-      setPhotoBusy(false);
-      if (fileRef.current) fileRef.current.value = "";
-    }
-  };
-
   const addShop = () => {
     const n = newShop.trim();
     if (!n) return;
@@ -198,7 +343,8 @@ export default function CookingRecipeForm({ recipe, prefill, settings, onClose, 
     setShopError(null);
   };
 
-  const save = () => {
+  const save = async () => {
+    if (saving) return;
     const trimmed = name.trim();
     if (!trimmed) {
       setNameError(t("cooking.formNameMissing"));
@@ -221,8 +367,31 @@ export default function CookingRecipeForm({ recipe, prefill, settings, onClose, 
         ...(i.note?.trim() ? { note: i.note.trim() } : {}),
       }))
       .filter((i) => i.name);
-    const kept = steps.map((r) => ({ text: r.text.replace(/\s+/g, " ").trim(), minutes: parseInt(r.minutes, 10) })).filter((r) => r.text);
-    const stepDetails: RecipeStepDetail[] = kept.map((r) => (Number.isFinite(r.minutes) && r.minutes > 0 ? { minutes: r.minutes } : {}));
+    // What goes into the device's store now, and the ids the saved recipe keeps.
+    const toPut: RecipeMedia[] = [];
+    const refOf = (it: MediaItem): RecipeMediaRef => {
+      if (it.pending) toPut.push(it.pending);
+      return { id: it.id ?? it.key, kind: it.kind };
+    };
+    const kept = steps
+      .map((r) => ({ text: r.text.replace(/\s+/g, " ").trim(), minutes: parseInt(r.minutes, 10), row: r }))
+      .filter((r) => r.text);
+    const stepDetails: RecipeStepDetail[] = kept.map(({ minutes, row }) => {
+      const refs = [...row.media.map(refOf), ...row.away];
+      return { ...(Number.isFinite(minutes) && minutes > 0 ? { minutes } : {}), ...(refs.length ? { media: refs } : {}) };
+    });
+    // The title item: a photo lives in the record only; a video lies in the store, its still in the record.
+    const title = media[0];
+    const photoVideo = title?.kind === "video" ? refOf(title).id : undefined;
+    const further = [...media.slice(1).map(refOf), ...mediaAway];
+    setSaving(true);
+    try {
+      await putRecipeMedia(toPut);
+    } catch {
+      setSaving(false);
+      showAppToast({ type: "warning", text: t("cooking.notSaved") });
+      return;
+    }
     const input: RecipeInput = {
       name: trimmed,
       ingredients: rows,
@@ -231,12 +400,22 @@ export default function CookingRecipeForm({ recipe, prefill, settings, onClose, 
       servings: Number(servings) || 4,
       steps: kept.map((r) => r.text),
       // Always named: an edit that took every minute away must clear them on the stored recipe.
-      stepDetails: stepDetails.some((d) => d.minutes) ? stepDetails : undefined,
+      stepDetails: stepDetails.some((d) => d.minutes || d.media) ? stepDetails : undefined,
       favorite: !!recipe?.favorite,
-      ...(photo ? { photo } : {}),
+      // Always named, like `stepDetails`: a removed title picture or media list is cleared on the stored recipe.
+      photo: title?.picture,
+      photoVideo,
+      media: further.length ? further : undefined,
       ...(source ? { source } : {}),
     };
-    onSave(input);
+    const keptIds = new Set([...(photoVideo ? [photoVideo] : []), ...further.map((r) => r.id), ...stepDetails.flatMap((d) => (d.media ?? []).map((r) => r.id))]);
+    if (onSave(input)) {
+      // Removed tiles, removed steps, a photo that moved up to be the title (now in the record): gone from the store.
+      void deleteRecipeMedia([...loadedIds.current].filter((id) => !keptIds.has(id))).catch(() => {});
+    } else {
+      void deleteRecipeMedia(toPut.map((m) => m.id)).catch(() => {});
+      setSaving(false);
+    }
   };
 
   return (
@@ -293,26 +472,31 @@ export default function CookingRecipeForm({ recipe, prefill, settings, onClose, 
         <p className="text-xs text-fg-muted">{t("cooking.formMealsSortsWhere")}</p>
 
         <div className="space-y-1.5">
-          <p className="text-sm font-medium text-fg">{t("cooking.formPhoto")}</p>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            className="sr-only"
-            tabIndex={-1}
-            aria-hidden="true"
-            onChange={(e) => void pickPhoto(e.target.files?.[0])}
-          />
-          {photo ? (
-            <div className="relative">
-              <img src={photo} alt="" className="w-full h-32 object-cover rounded-2xl" />
-              <Button size="sm" variant="secondary" className="absolute bottom-2 end-2" onClick={() => setPhoto(undefined)}>
-                {t("cooking.formPhotoRemove")}
-              </Button>
+          <p className="text-sm font-medium text-fg">{t("cooking.formMedia")}</p>
+          <input ref={photoCameraRef} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => void readPicked(e.target.files, e.currentTarget)} />
+          <input ref={videoCameraRef} type="file" accept="video/*" capture="environment" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => void readPicked(e.target.files, e.currentTarget)} />
+          <input ref={galleryRef} type="file" accept="image/*,video/*" multiple className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => void readPicked(e.target.files, e.currentTarget)} />
+          {media.length > 0 && (
+            <div className="grid grid-cols-3 gap-2">
+              {media.map((m, i) => (
+                <MediaTile
+                  key={m.key}
+                  item={m}
+                  title={i === 0}
+                  height="h-24"
+                  removeLabel={removeLabel(m)}
+                  titleLabel={t("cooking.mediaTitle")}
+                  onRemove={() => setMedia((all) => all.filter((x) => x.key !== m.key))}
+                />
+              ))}
             </div>
-          ) : (
-            <AddEntryButton label={t("cooking.formPhotoPick")} disabled={photoBusy} onClick={() => fileRef.current?.click()} />
           )}
+          <div className="grid grid-cols-2 gap-2">
+            <AddEntryButton icon={Camera} label={t("cooking.mediaTakePhoto")} disabled={mediaBusy} onClick={() => pick("recipe", "photo")} />
+            <AddEntryButton icon={Video} label={t("cooking.mediaTakeVideo")} disabled={mediaBusy} onClick={() => pick("recipe", "video")} />
+            <AddEntryButton className="col-span-2" icon={ImageIcon} label={t("cooking.mediaGallery")} disabled={mediaBusy} onClick={() => pick("recipe", "gallery")} />
+          </div>
+          {media.length > 0 && <p className="text-xs text-fg-muted">{t("cooking.mediaTitleHint")}</p>}
         </div>
 
         <div className="space-y-1.5">
@@ -451,34 +635,59 @@ export default function CookingRecipeForm({ recipe, prefill, settings, onClose, 
                     }}
                     placeholder={t("cooking.formStepPlaceholder")}
                   />
-                  {step.minutes || step.timeOpen ? (
-                    <div className="flex items-center gap-1.5 text-fg-muted">
-                      <Clock size={16} aria-hidden="true" />
-                      <TextField
-                        className="w-20"
-                        size="sm"
-                        id={timeId}
-                        inputMode="numeric"
-                        ariaLabel={t("cooking.formStepTimeAria", { n })}
-                        value={step.minutes}
-                        onChange={(v) => patchStep(step.id, { minutes: v.replace(/\D/g, "").slice(0, 4) })}
-                        placeholder="0"
-                      />
-                      <span className="text-xs">{t("cooking.formStepMinutes")}</span>
-                    </div>
-                  ) : (
-                    <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {step.minutes || step.timeOpen ? (
+                      <div className="flex items-center gap-1.5 text-fg-muted">
+                        <Clock size={16} aria-hidden="true" />
+                        <TextField
+                          className="w-20"
+                          size="sm"
+                          id={timeId}
+                          inputMode="numeric"
+                          ariaLabel={t("cooking.formStepTimeAria", { n })}
+                          value={step.minutes}
+                          onChange={(v) => patchStep(step.id, { minutes: v.replace(/\D/g, "").slice(0, 4) })}
+                          placeholder="0"
+                        />
+                        <span className="text-xs">{t("cooking.formStepMinutes")}</span>
+                      </div>
+                    ) : (
                       <button
                         type="button"
                         onClick={() => {
                           patchStep(step.id, { timeOpen: true });
                           setFocusId(timeId);
                         }}
-                        className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-dashed border-line text-xs font-semibold text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                        className={STEP_CHIP}
                       >
                         <Clock size={14} aria-hidden="true" />
                         {t("cooking.formStepTime")}
                       </button>
+                    )}
+                    <AppMenu
+                      align="start"
+                      actions={mediaActions({ step: step.id })}
+                      trigger={
+                        <button type="button" className={STEP_CHIP} disabled={mediaBusy}>
+                          <Camera size={14} aria-hidden="true" />
+                          {t("cooking.formStepMedia")}
+                        </button>
+                      }
+                    />
+                  </div>
+                  {step.media.length > 0 && (
+                    <div className="grid grid-cols-3 gap-2">
+                      {step.media.map((m) => (
+                        <MediaTile
+                          key={m.key}
+                          item={m}
+                          title={false}
+                          height="h-20"
+                          removeLabel={removeLabel(m)}
+                          titleLabel={t("cooking.mediaTitle")}
+                          onRemove={() => setSteps((rows) => rows.map((r) => (r.id === step.id ? { ...r, media: r.media.filter((x) => x.key !== m.key) } : r)))}
+                        />
+                      ))}
                     </div>
                   )}
                 </div>
@@ -494,7 +703,7 @@ export default function CookingRecipeForm({ recipe, prefill, settings, onClose, 
           </Button>
         </div>
 
-        <Button block onClick={save}>{recipe ? t("common.save") : t("cooking.formCreate")}</Button>
+        <Button block onClick={() => void save()} disabled={saving || mediaBusy}>{recipe ? t("common.save") : t("cooking.formCreate")}</Button>
       </div>
 
       <CenteredDialog open={shopFor !== null} onClose={() => setShopFor(null)} layer="stacked" size="sm">

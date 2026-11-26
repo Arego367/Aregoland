@@ -239,6 +239,89 @@ test.describe('Kochen', () => {
     await expect(h.getByText('800 g')).toBeVisible();
   });
 
+  test('Fotos und Videos: Titelbild, weitere Bilder auf dem Gerät, Bild am Schritt (5262j)', async ({ page }) => {
+    await mount(page, { empty: true });
+    const h = host(page);
+    await h.getByRole('button', { name: 'Rezept', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /Selbst schreiben/ }).click();
+    const form = page.getByRole('dialog', { name: 'Neues Rezept' }).or(page.getByRole('region', { name: 'Neues Rezept' }));
+    await expect(form.getByText('Fotos und Videos', { exact: true })).toBeVisible();
+    await expect(form.getByText('Foto wählen')).toHaveCount(0);
+    await expect(form.getByRole('button', { name: 'Foto aufnehmen' })).toBeVisible();
+    await expect(form.getByRole('button', { name: 'Video aufnehmen' })).toBeVisible();
+    const png = (color: string) => page.evaluate(async (c) => {
+      const cv = document.createElement('canvas');
+      cv.width = 40; cv.height = 30;
+      const g = cv.getContext('2d')!;
+      g.fillStyle = c; g.fillRect(0, 0, 40, 30);
+      const blob: Blob = await new Promise((r) => cv.toBlob((b) => r(b!), 'image/png'));
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      let bin = '';
+      for (const x of bytes) bin += String.fromCharCode(x);
+      return btoa(bin);
+    }, color);
+    const gallery = form.locator('input[type=file][multiple]');
+    await gallery.setInputFiles([
+      { name: 'a.png', mimeType: 'image/png', buffer: Buffer.from(await png('#c00'), 'base64') },
+      { name: 'b.png', mimeType: 'image/png', buffer: Buffer.from(await png('#0c0'), 'base64') },
+    ]);
+    await expect(form.getByText('Titelbild', { exact: true })).toBeVisible();
+    await expect(form.getByText('Das erste ist das Titelbild.')).toBeVisible();
+    await expect(form.getByRole('button', { name: 'Foto entfernen' })).toHaveCount(2);
+    await form.getByLabel('Name').fill('Bildersuppe');
+    await form.getByLabel('Schritt 1', { exact: true }).fill('Rühren.');
+    await form.getByRole('button', { name: 'Foto oder Video' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Video aufnehmen' })).toBeVisible();
+    await page.getByRole('menuitem', { name: 'Aus der Galerie wählen' }).click();
+    await gallery.setInputFiles([{ name: 'c.png', mimeType: 'image/png', buffer: Buffer.from(await png('#00c'), 'base64') }]);
+    await expect(form.getByRole('button', { name: 'Foto entfernen' })).toHaveCount(3);
+    await form.getByRole('button', { name: 'Rezept anlegen' }).click();
+    await expect(h.getByRole('heading', { name: 'Bildersuppe' }).first()).toBeVisible();
+    const read = () => page.evaluate(async () => {
+      const r = (await import('/src/app/lib/recipes.ts')).loadRecipes().find((x: { name: string }) => x.name === 'Bildersuppe');
+      const m = await import('/src/app/lib/recipe-media.ts');
+      const ids = [...(r.media ?? []), ...(r.stepDetails?.[0]?.media ?? [])].map((x: { id: string }) => x.id);
+      const here = await Promise.all(ids.map((id: string) => m.getRecipeMediaPicture(id)));
+      return { photo: typeof r.photo === 'string' && r.photo.startsWith('data:image/'), media: r.media, step: r.stepDetails?.[0]?.media, here: here.map((x) => !!x?.picture), ids };
+    });
+    const saved = await read();
+    expect(saved.photo).toBe(true);
+    expect(saved.media).toHaveLength(1);
+    expect(saved.step).toHaveLength(1);
+    expect(saved.here).toEqual([true, true]);
+    // Bearbeiten: the title removed — the second photo moves up and leaves the device's store for the record.
+    await h.getByRole('button', { name: 'Bearbeiten' }).click();
+    const edit = page.getByRole('dialog', { name: 'Rezept bearbeiten' }).or(page.getByRole('region', { name: 'Rezept bearbeiten' }));
+    await expect(edit.getByRole('button', { name: 'Foto entfernen' })).toHaveCount(3);
+    await edit.getByRole('button', { name: 'Foto entfernen' }).first().click();
+    await edit.getByRole('button', { name: 'Speichern' }).click();
+    await expect.poll(async () => (await read()).media).toBeUndefined();
+    const after = await read();
+    expect(after.photo).toBe(true);
+    expect(after.step).toHaveLength(1);
+    const gone = await page.evaluate(async (id) => (await import('/src/app/lib/recipe-media.ts')).getRecipeMediaPicture(id), saved.ids[0]);
+    expect(gone).toBeNull();
+  });
+
+  test('Video aufnehmen: Kachel, Titel als Video, versiegelt abgelegt (5262j)', async ({ page }) => {
+    await mount(page, { empty: true });
+    const h = host(page);
+    await h.getByRole('button', { name: 'Rezept', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /Selbst schreiben/ }).click();
+    const form = page.getByRole('dialog', { name: 'Neues Rezept' }).or(page.getByRole('region', { name: 'Neues Rezept' }));
+    await form.locator('input[type=file][accept="video/*"]').setInputFiles({ name: 'v.mp4', mimeType: 'video/mp4', buffer: Buffer.from('not really a video, but bytes to keep') });
+    await expect(form.getByRole('button', { name: 'Video entfernen' })).toHaveCount(1);
+    await form.getByLabel('Name').fill('Videosuppe');
+    await form.getByRole('button', { name: 'Rezept anlegen' }).click();
+    await expect(h.getByRole('heading', { name: 'Videosuppe' }).first()).toBeVisible();
+    const got = await page.evaluate(async () => {
+      const r = (await import('/src/app/lib/recipes.ts')).loadRecipes().find((x: { name: string }) => x.name === 'Videosuppe');
+      const m = await (await import('/src/app/lib/recipe-media.ts')).getRecipeMedia(r.photoVideo);
+      return { id: !!r.photoVideo, kind: m?.kind, text: m?.video ? await m.video.text() : null };
+    });
+    expect(got).toEqual({ id: true, kind: 'video', text: 'not really a video, but bytes to keep' });
+  });
+
   test('Von einem Foto: auf dem Gerät gelesen, Formular gefüllt', async ({ page }) => {
     test.setTimeout(120_000);
     await mount(page, { empty: true });

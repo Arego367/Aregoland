@@ -6316,7 +6316,9 @@ const cooking = scenarioOf({
  * an amount without a number loses nothing, a joined amount still scales;
  * `steps`: a recipe with a note on an ingredient and the minutes of a step is
  * stored and read back as written, the steps still plain texts; `words`: the
- * new texts are there, „Ein Schritt pro Zeile" is gone. The recipe it writes
+ * new texts are there, „Ein Schritt pro Zeile" is gone; `media` (5262j): a
+ * photo and a video go into the sealed on-device store, read back as stored
+ * and are deleted again. The recipe it writes
  * is gone at the end (it travels and its delete follows, as in
  * `connection.cooking`); the settings are only read.
  */
@@ -6358,8 +6360,28 @@ const cookingForm = scenarioOf({
         const cleared = updateRecipe(recipeId, { stepDetails: undefined });
         if (cleared?.stepDetails !== undefined) throw new Error('an edit without minutes keeps the old ones');
       });
+      await ctx.step('media', async () => {
+        const { putRecipeMedia, getRecipeMediaPicture, getRecipeMedia, deleteRecipeMedia, newRecipeMediaId } = await import('@/app/lib/recipe-media');
+        const photo = newRecipeMediaId();
+        const video = newRecipeMediaId();
+        try {
+          await putRecipeMedia([
+            { id: photo, kind: 'photo', picture: 'data:image/jpeg;base64,AAAA' },
+            { id: video, kind: 'video', video: new Blob(['Testlauf-Video'], { type: 'video/mp4' }), mime: 'video/mp4' },
+          ]);
+          const p = await getRecipeMediaPicture(photo);
+          if (p?.kind !== 'photo' || p.picture !== 'data:image/jpeg;base64,AAAA') throw new Error(`the photo reads back as ${JSON.stringify(p)}`);
+          const v = await getRecipeMedia(video);
+          if (v?.kind !== 'video' || (await v.video?.text()) !== 'Testlauf-Video') throw new Error('the video does not read back as stored');
+        } finally {
+          await deleteRecipeMedia([photo, video]);
+        }
+        if (await getRecipeMediaPicture(photo)) throw new Error('a deleted photo is still in the store');
+      });
       await ctx.step('words', async () => {
         for (const key of [
+          'cooking.formMedia', 'cooking.mediaTakePhoto', 'cooking.mediaTakeVideo', 'cooking.mediaGallery', 'cooking.mediaTitle',
+          'cooking.mediaTitleHint', 'cooking.mediaRemoveVideo', 'cooking.formStepMedia',
           'cooking.formUnitAria', 'cooking.unitNew', 'cooking.unitNewTitle', 'cooking.unitNewCreate', 'cooking.unit.tsp', 'cooking.unitLong.g',
           'cooking.formNotePlaceholder', 'cooking.formStepsHint', 'cooking.formStepPlaceholder', 'cooking.formStepTime', 'cooking.formStepMinutes',
           'cooking.settings.unitsTitle', 'cooking.settings.unitsHint',
@@ -6367,7 +6389,9 @@ const cookingForm = scenarioOf({
           const text = i18n.t(key);
           if (!text || text === key) throw new Error(`kein Text für ${key}`);
         }
-        if (i18n.exists('cooking.formStepsPlaceholder')) throw new Error('der weggefallene Text cooking.formStepsPlaceholder steht noch');
+        for (const key of ['cooking.formStepsPlaceholder', 'cooking.formPhoto', 'cooking.formPhotoPick']) {
+          if (i18n.exists(key)) throw new Error(`der weggefallene Text ${key} steht noch`);
+        }
       });
     } finally {
       if (recipeId) removeRecipe(recipeId);

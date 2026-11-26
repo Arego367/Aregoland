@@ -994,10 +994,22 @@ export interface RecipeIngredient {
   kcal?: number;
 }
 
+/**
+ * A photo or video of a recipe that lies only on this device (5262j,
+ * `lib/recipe-media.ts`): the record keeps the id, the bytes stay sealed in
+ * the device's store. Another own device has the id and not the medium.
+ */
+export interface RecipeMediaRef {
+  id: string;
+  kind: "photo" | "video";
+}
+
 /** What one step of a recipe carries beside its text (5262). */
 export interface RecipeStepDetail {
   /** Minutes the step takes, e.g. 20. */
   minutes?: number;
+  /** The step's photos and videos, on this device (5262j). */
+  media?: RecipeMediaRef[];
 }
 
 /** The origin of a recipe taken in from outside — kept on the recipe, shown on its page. */
@@ -1025,8 +1037,16 @@ export interface Recipe {
   meals?: string[];
   /** Sorts — ids from Settings › Kochen › Sorten. */
   sorts?: string[];
-  /** Small JPEG data URL (re-encoded on the device, no metadata) — travels with the recipe. */
+  /**
+   * The title picture: small JPEG data URL (re-encoded on the device, no
+   * metadata) — travels with the recipe and is what the tile shows. When the
+   * first item of „Fotos und Videos" is a video, this is its still (5262j).
+   */
   photo?: string;
+  /** Set when the title item is a video: its id in the device's store (5262j). */
+  photoVideo?: string;
+  /** The further photos and videos after the title item, on this device only (5262j). */
+  media?: RecipeMediaRef[];
   /** For how many persons the amounts are written. Missing = 4. */
   servings?: number;
   /** Preparation, one step per entry. */

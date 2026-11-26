@@ -114,12 +114,31 @@ export function updateRecipe(
 
 /** Löschen — `false`, wenn es das Rezept nicht gibt oder die Löschung nicht abgelegt wurde. */
 export function removeRecipe(id: string): boolean {
+  const before = getRecipe(id);
   const done = cookingAct<CookingWritten>("recipes", { op: "remove", id: JSON.stringify(id) });
   if (!done.wrote) return false;
   notifyRecipesChanged();
   if (!done.ok) return false;
   syncRemove(POT_RECIPE, id);
+  // 5262j: its photos and videos on this device go with it (best effort — a leftover is only space).
+  if (before) void dropRecipeMedia(before);
   return true;
+}
+
+/** The ids of a recipe's media in the device's store (`recipe-media.ts`). */
+export function recipeMediaIds(r: Recipe): string[] {
+  return [
+    ...(r.photoVideo ? [r.photoVideo] : []),
+    ...(r.media ?? []).map((m) => m.id),
+    ...(r.stepDetails ?? []).flatMap((d) => (d.media ?? []).map((m) => m.id)),
+  ];
+}
+
+async function dropRecipeMedia(r: Recipe): Promise<void> {
+  const ids = recipeMediaIds(r);
+  if (ids.length === 0) return;
+  const { deleteRecipeMedia } = await import("@/app/lib/recipe-media");
+  await deleteRecipeMedia(ids).catch(() => {});
 }
 
 /** Frische Zutat-Zeile mit stabiler ID (für den Editor). */

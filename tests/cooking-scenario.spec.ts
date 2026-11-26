@@ -35,3 +35,30 @@ test('cooking: green on the app, and Kochen comes back as it was', async ({ page
   expect(result).toBe('green');
   expect(await state()).toEqual(before);
 });
+
+/** 5262: the scenario `connection.cooking-form` runs green and leaves no recipe behind. */
+test('cooking-form: green on the app, no recipe left', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  const ids = () => page.evaluate(async () => {
+    const { whenCards } = await import('/src/app/lib/core/app-core.ts');
+    await whenCards();
+    return (await import('/src/app/lib/recipes.ts')).loadRecipes().map((x) => x.id);
+  });
+  const before = await ids();
+  const result = await page.evaluate(async () => {
+    const { SCENARIO_CATALOG } = await import('/src/app/lib/testmode/catalog.ts');
+    const s = SCENARIO_CATALOG.find((x) => x.id === 'connection.cooking-form');
+    if (!s) return 'missing';
+    let at = '';
+    try {
+      await s.run({ role: 'test', signal: new AbortController().signal, step: async (name, fn) => { at = name; return fn(); } });
+      return 'green';
+    } catch (err) {
+      return `${at}: ${(err as Error).message}`;
+    }
+  });
+  expect(result).toBe('green');
+  expect(await ids()).toEqual(before);
+});
