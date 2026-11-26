@@ -37,15 +37,17 @@ export function AreaSettingsButton({ area, groupName, onOpen }: { area: string; 
 }
 
 /** The small head of a group card and of the group-tasks page's parts (4871). */
-export function SmallHead({ icon: Icon, label, count }: {
+export function SmallHead({ icon: Icon, label, count, showZero = false }: {
   icon: typeof ListTodo;
   label: string;
   /** Shown as „label · n"; 0 or none shows no number. */
   count?: number;
+  /** 5310p: „Kommend · 0" — the count stands at 0 too (CEO 5310o). */
+  showZero?: boolean;
 }) {
   return (
     <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
-      <Icon size={13} aria-hidden="true" /> {count ? `${label} · ${count}` : label}
+      <Icon size={13} aria-hidden="true" /> {count || (showZero && count === 0) ? `${label} · ${count}` : label}
     </h4>
   );
 }
@@ -382,7 +384,7 @@ export function GroupTasksPage({ open, coming, done, today, atOnce, stage, comin
         label={comingLabel}
         head={
           <div className="flex items-center justify-between gap-2">
-            <SmallHead icon={CalendarDays} label={comingLabel} count={shown.length} />
+            <SmallHead icon={CalendarDays} label={comingLabel} count={shown.length} showZero />
             <ComingFilterMenu filter={comingFilter} onChange={onComingFilter} />
           </div>
         }
