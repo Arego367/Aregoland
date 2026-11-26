@@ -375,6 +375,18 @@ async function readDeliveryRoute(roomId: string): Promise<DeliveryRoute> {
   }
 }
 
+/**
+ * 5285 — does the line to this pair room run direct now (ICE stands, the
+ * selected pair has no relay end)? The 1:1 call then starts with every
+ * candidate type instead of relay-only (call-path.ts). False when nothing is
+ * measurable, no line stands or no pair is selected. Never throws.
+ */
+export async function deliveryLineIsDirect(roomId: string): Promise<boolean> {
+  const route = await readDeliveryRoute(roomId);
+  if (!route.pair || (route.ice !== "connected" && route.ice !== "completed")) return false;
+  return !routeUsesRelay(route.pair);
+}
+
 const ICE_LABEL: Record<string, string> = {
   new: "noch nicht begonnen",
   checking: "sucht einen Weg",

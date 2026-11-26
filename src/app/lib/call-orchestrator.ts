@@ -35,6 +35,7 @@ import { deliveryTargetsFor } from "@/app/lib/delivery-pipeline";
 import { getPeerIdFromRoomId } from "@/app/lib/app-helpers";
 import { nativeSetCallAudioMode } from "@/app/lib/native/bridge";
 import { logCallDiag } from "@/app/lib/call-diagnostics";
+import { deliveryLineIsDirect } from "@/app/lib/delivery-diag";
 import type { CallSignal } from "@/app/lib/p2p-manager";
 
 type SendSignalFn = (signal: CallSignal) => Promise<boolean>;
@@ -339,6 +340,8 @@ export class CallOrchestrator {
   private createManager(roomId: string, peerDeviceId: string): CallManager {
     const m = new CallManager();
     if (this.localDeviceId) m.setDeviceIds(this.localDeviceId, peerDeviceId);
+    // 5285: a chat line that already runs direct lets the call start direct.
+    m.setChatLineProbe(() => deliveryLineIsDirect(roomId));
     m.onStateChange(() => this.recompute());
     m.onStreamsChange((local, remote, camUnavail) => {
       const effective = this.primaryRoom ?? this.provisionalRoom;

@@ -17,6 +17,8 @@
 //   4. a line that already runs direct makes no restart.
 //   5. without relay credentials: all candidate types from the start.
 //   6. a chat line that runs direct: the call starts with all types.
+//   7. deliveryLineIsDirect (the probe the orchestrator wires): direct only for a
+//      connected line whose selected pair has no relay end.
 //
 // Counter-check (tests/mutants/tests/call-relay-first.smoke.mjs.patch): let the ICE path promote again in call-manager.ts
 // (drop `&& lineSecured(pc)` in oniceconnectionstatechange) → 2 goes red;
@@ -221,6 +223,27 @@ console.log("\n── 6: the chat line runs direct ──");
   const { a, b, pcA, pcB } = await call({ probe: async () => true });
   ok(pcA?.config.iceTransportPolicy === "all" && pcB?.config.iceTransportPolicy === "all", `6: the call starts with all types (${pcA?.config.iceTransportPolicy}/${pcB?.config.iceTransportPolicy})`);
   a.hangup(); b.destroy(); a.destroy();
+}
+
+console.log("\n── 7: the chat line's way (deliveryLineIsDirect, 5285b) ──");
+{
+  const { registerDeliveryLineLookup, deliveryLineIsDirect } = await import("../src/app/lib/delivery-diag.ts");
+  const line = (local, remote, ice) => {
+    const pc = new FakePC({});
+    pc.route = { local, remote };
+    pc.iceConnectionState = ice;
+    return pc;
+  };
+  const lines = new Map([
+    ["direct", line("host", "srflx", "connected")],
+    ["relayed", line("relay", "host", "connected")],
+    ["checking", line("host", "host", "checking")],
+  ]);
+  registerDeliveryLineLookup((room) => lines.get(room) ?? null);
+  ok(await deliveryLineIsDirect("direct") === true, "7: a connected line on a direct pair is direct");
+  ok(await deliveryLineIsDirect("relayed") === false, "7: a line through the relay is not");
+  ok(await deliveryLineIsDirect("checking") === false, "7: a line still checking is not");
+  ok(await deliveryLineIsDirect("none") === false, "7: no line is not");
 }
 
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
