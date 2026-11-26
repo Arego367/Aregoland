@@ -7,7 +7,7 @@ import SettingsCard from "../SettingsCard";
 // rows are split by divide-y — no accordion, no section tiles, no explanation
 // sentences, no card inside a card. `aside` stands at the end of the head line
 // (e.g. „Zurücksetzen"). `id` lets a gear scroll straight to the group (4947f).
-export function Group({ id, title, aside, children }: { id?: string; title: string; aside?: ReactNode; children: ReactNode }) {
+export function Group({ id, title, aside, hint, children }: { id?: string; title: string; aside?: ReactNode; hint?: string; children: ReactNode }) {
   return (
     <section id={id} className={id ? "scroll-mt-4" : undefined}>
       <div className="flex items-center justify-between gap-3 px-2 mb-2">
@@ -15,6 +15,7 @@ export function Group({ id, title, aside, children }: { id?: string; title: stri
         {aside}
       </div>
       <SettingsCard padding="none" className="divide-y divide-line">{children}</SettingsCard>
+      {hint && <p className="text-xs text-fg-muted px-2 mt-2">{hint}</p>}
     </section>
   );
 }

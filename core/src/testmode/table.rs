@@ -115,6 +115,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.vault", "connection", &[], &["13", "13.1", "13.2", "13.3", "13.4", "13.5", "13.10", "13.12", "13.13", "13.*", "0.134"], &["write", "read", "code", "link", "generate", "edit", "card", "delete"], None),
     row("connection.pairing-guards", "connection", &[], &["2", "2.7.2", "2.7.19", "2.6.4a", "2.*"], &["code", "ack", "device-code", "inbox", "fingerprint"], None),
     row("connection.cooking", "connection", &[], &["14.*", "14.1", "14.2"], &["recipe", "plan", "rename", "settings", "share", "delete"], None),
+    // 5262: the form „Neues Rezept" — own units, amount as number and unit, note and minutes stored.
+    row("connection.cooking-form", "connection", &[], &["14.2"], &["units", "amount", "steps", "words"], None),
     // 4123 (card 11 11.31, 0.1.37): the timetable's subjects, the week that
     // switches by itself, the view that stays on the device, the time field's
     // places — local only, the test plan dropped at the end. 4316: a subject

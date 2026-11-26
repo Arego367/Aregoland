@@ -982,10 +982,22 @@ export interface RecipeIngredient {
   name: string;
   /** Laden (optional), z.B. „Rewe". Leer = „egal"-Fach in der späteren Einkaufsliste. */
   store?: string;
-  /** Menge als Freitext (optional), z.B. „500 g". Keine Rechnerei. */
+  /**
+   * Menge als Text (optional), z.B. „500 g": since 5262 the form writes it
+   * as number and unit („500 g", „2 Tasse") — still one text, so older
+   * recipes, other devices and `scaleAmount` read it as before.
+   */
   amount?: string;
+  /** A note on this ingredient, e.g. „fein gehackt" (5262). */
+  note?: string;
   /** kcal of this ingredient for the whole recipe — only kept while calorie counting is on (0.1.106). */
   kcal?: number;
+}
+
+/** What one step of a recipe carries beside its text (5262). */
+export interface RecipeStepDetail {
+  /** Minutes the step takes, e.g. 20. */
+  minutes?: number;
 }
 
 /** The origin of a recipe taken in from outside — kept on the recipe, shown on its page. */
@@ -1019,6 +1031,12 @@ export interface Recipe {
   servings?: number;
   /** Preparation, one step per entry. */
   steps?: string[];
+  /**
+   * What a step carries beside its text, by the step's place in `steps`
+   * (5262): the minutes it takes. Missing or shorter = nothing more. Kept
+   * beside `steps` so older readers keep reading plain texts.
+   */
+  stepDetails?: RecipeStepDetail[];
   /** The heart. */
   favorite?: boolean;
   /** Where it came from when it was not written by hand (link or open collection, 0.1.106). */

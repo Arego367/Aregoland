@@ -8254,10 +8254,46 @@
     "formShopAria": "Laden",
     "formAmountAria": "Menge",
     "formAmountPlaceholder": "Menge",
+    "formUnitAria": "Einheit",
+    "unitOwn": "eigene",
+    "unitNew": "+ Neue Einheit …",
+    "unitNewTitle": "Neue Einheit",
+    "unitNewPlaceholder": "z. B. Tasse",
+    "unitNewCreate": "Einheit anlegen",
+    "unit": {
+      "g": "g",
+      "kg": "kg",
+      "ml": "ml",
+      "l": "l",
+      "tsp": "TL",
+      "tbsp": "EL",
+      "pinch": "Prise",
+      "piece": "Stück",
+      "bunch": "Bund",
+      "pack": "Packung",
+      "can": "Dose"
+    },
+    "unitLong": {
+      "g": "Gramm",
+      "kg": "Kilogramm",
+      "ml": "Milliliter",
+      "l": "Liter",
+      "tsp": "Teelöffel",
+      "tbsp": "Esslöffel"
+    },
+    "formNoteAria": "Notiz zu {{name}}",
+    "formNotePlaceholder": "Notiz, z. B. fein gehackt",
     "formKcalAria": "kcal",
     "formKcalPlaceholder": "kcal",
     "formIngredientAdd": "Zutat",
-    "formStepsPlaceholder": "Ein Schritt pro Zeile",
+    "formStepsHint": "Jeder Schritt steht für sich. Bei „Jetzt kochen“ kommt einer nach dem anderen.",
+    "formStepPlaceholder": "Was ist zu tun?",
+    "formStepAria": "Schritt {{n}}",
+    "formStepRemove": "Schritt {{n}} entfernen",
+    "formStepAdd": "Schritt",
+    "formStepTime": "Zeit",
+    "formStepMinutes": "Min.",
+    "formStepTimeAria": "Zeit für Schritt {{n}} in Minuten",
     "formCreate": "Rezept anlegen",
     "filterTitle": "Filter",
     "filterHint": "Tippe einen Filter an — die Rezepte zeigen dann nur, was dazu passt.",
@@ -8348,6 +8384,9 @@
       "viewFavoritesFirst": "Favoriten zuerst",
       "shopsTitle": "Meine Läden",
       "shopAdd": "Laden hinzufügen",
+      "unitsTitle": "Meine Einheiten",
+      "unitAdd": "Einheit hinzufügen",
+      "unitsHint": "Stehen bei jeder Zutat zur Auswahl, neben g, ml, TL und den anderen.",
       "kcalTitle": "Kalorien",
       "kcalCount": "Kalorien zählen",
       "on": "an",
@@ -9214,6 +9253,15 @@
             "settings": "Kalorien-Schalter umlegen und zurück",
             "share": "Geteilte Mahlzeiten werden Zeitblöcke",
             "delete": "Essen und Rezept löschen"
+          }
+        },
+        "cooking-form": {
+          "title": "Kochen: Neues Rezept mit Einheit, Notiz und Zeit",
+          "steps": {
+            "units": "Eigene Einheiten lesen",
+            "amount": "Menge in Zahl und Einheit teilen",
+            "steps": "Notiz und Minuten ablegen und lesen",
+            "words": "Neue Texte da, alte weg"
           }
         },
         "world": {

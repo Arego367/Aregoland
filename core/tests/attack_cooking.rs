@@ -245,7 +245,7 @@ fn a_received_settings_value_cannot_smuggle_members() {
     let keys_of = |v: &Value| v.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
     let mut top = keys_of(&v);
     top.sort();
-    assert_eq!(top, ["allergens", "filters", "kcal", "mealBlocks", "meals", "shops", "sorts", "sources", "view"]);
+    assert_eq!(top, ["allergens", "filters", "kcal", "mealBlocks", "meals", "shops", "sorts", "sources", "units", "view"]);
     assert_eq!(v["kcal"], false);
     assert_eq!(v["meals"], json!([{ "id": "x", "name": "X" }]));
     assert_eq!(v["filters"][0]["origin"], "any");
@@ -253,4 +253,20 @@ fn a_received_settings_value_cannot_smuggle_members() {
     let mut view = keys_of(&v["view"]);
     view.sort();
     assert_eq!(view, ["favoritesFirst", "groupByMeal", "mode"]);
+}
+
+#[test]
+fn own_units_are_plain_words_unique_case_aside() {
+    let mut r = rig();
+    let value = r#"{"units":[" Tasse ","tasse","",7,{"a":1},"Becher"]}"#;
+    let d = r.m.act(Card::Cooking, json!({ "settings": { "op": "save", "value": value } })).unwrap();
+    assert_eq!(d["ok"], true);
+    let stored = String::from_utf8(r.store.inner.get(&keys::AREGOLAND_COOKING_SETTINGS).unwrap().unwrap()).unwrap();
+    let v: Value = serde_json::from_str(&stored).unwrap();
+    assert_eq!(v["units"], json!(["Tasse", "Becher"]));
+    let d = r.m.act(Card::Cooking, json!({ "settings": { "op": "save", "value": "{\"units\":\"none\"}" } })).unwrap();
+    assert_eq!(d["ok"], true);
+    let stored = String::from_utf8(r.store.inner.get(&keys::AREGOLAND_COOKING_SETTINGS).unwrap().unwrap()).unwrap();
+    let v: Value = serde_json::from_str(&stored).unwrap();
+    assert_eq!(v["units"], json!([]));
 }

@@ -28,7 +28,7 @@ import { Group, SwitchRow } from "./SettingsGroup";
 
 // Structure A (0.1.5, 0.1.61; Fassung 2, 4948f): seven groups, each a head and one
 // card; a gear or filter opens the page scrolled to its group (`initialSection`).
-export type CookingSettingsSection = "meals" | "sorts" | "allergens" | "view" | "sources" | "shops" | "kcal";
+export type CookingSettingsSection = "meals" | "sorts" | "allergens" | "view" | "sources" | "shops" | "units" | "kcal";
 
 interface CookingSettingsTabProps {
   onBack: () => void;
@@ -195,6 +195,8 @@ export default function CookingSettingsTab({ onBack, onOpenProfile, onOpenQRCode
     return next;
   };
   const groupId = (key: CookingSettingsSection) => `cooking-settings-${key}`;
+  // Units are plain words: the row id carries a prefix so it never meets a meal's or sort's id while editing.
+  const unitRowId = (unit: string) => `unit:${unit}`;
 
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
@@ -358,6 +360,39 @@ export default function CookingSettingsTab({ onBack, onOpenProfile, onOpenQRCode
               onAdd={(name) => {
                 if (settings.shops.some((s) => s.toLocaleLowerCase() === name.toLocaleLowerCase())) return true;
                 return change((s) => ({ ...s, shops: [...s.shops, name] }));
+              }}
+            />
+          </Group>
+
+          <Group id={groupId("units")} title={t("cooking.settings.unitsTitle")} hint={t("cooking.settings.unitsHint")}>
+            {settings.units.length > 0 && (
+              <SortableList items={settings.units.map(unitRowId)} onReorder={(a, b) => change((s) => ({ ...s, units: moveItem(s.units, a, b) }))}>
+                <ul className="divide-y divide-line">
+                  {settings.units.map((unit) => (
+                    <ListRow
+                      key={unit}
+                      row={{ id: unitRowId(unit), label: unit }}
+                      withTimes={false}
+                      editing={editing === unitRowId(unit)}
+                      onEdit={() => setEditing(unitRowId(unit))}
+                      onSave={(name) => {
+                        const next = name.trim();
+                        // A rename onto another own unit would make two of one: the store keeps them unique anyway.
+                        const ok = change((s) => ({ ...s, units: s.units.map((x) => (x === unit ? next : x)) }));
+                        if (ok) setEditing(null);
+                      }}
+                      onDelete={() => change((s) => ({ ...s, units: s.units.filter((x) => x !== unit) }))}
+                    />
+                  ))}
+                </ul>
+              </SortableList>
+            )}
+            <AddLine
+              label={t("cooking.settings.unitAdd")}
+              placeholder={t("cooking.unitNewPlaceholder")}
+              onAdd={(name) => {
+                if (settings.units.some((s) => s.toLocaleLowerCase() === name.toLocaleLowerCase())) return true;
+                return change((s) => ({ ...s, units: [...s.units, name] }));
               }}
             />
           </Group>

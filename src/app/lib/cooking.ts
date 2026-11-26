@@ -142,6 +142,26 @@ function formatAmount(n: number): string {
   return String(n).replace(".", ",");
 }
 
+/** The units every ingredient offers, in the form's order (5262); labels in `cooking.unit.<key>`. */
+export const RECIPE_UNIT_KEYS = ["g", "kg", "ml", "l", "tsp", "tbsp", "pinch", "piece", "bunch", "pack", "can"] as const;
+export type RecipeUnitKey = (typeof RECIPE_UNIT_KEYS)[number];
+
+/**
+ * An amount text split for the form (5262): the leading number („500",
+ * „1,5", „1/2") and the rest as the unit („g", „Dose (400 g)"). An amount
+ * without a leading number is all unit („eine Prise") — nothing is lost.
+ */
+export function splitAmount(amount: string | undefined): { number: string; unit: string } {
+  const m = /^\s*(\d+(?:[.,]\d+)?(?:\s*\/\s*\d+)?)\s*(.*)$/s.exec(amount ?? "");
+  if (!m) return { number: "", unit: (amount ?? "").trim() };
+  return { number: m[1].replace(/\s+/g, ""), unit: m[2].trim() };
+}
+
+/** Number and unit back into the one amount text („500 g"); both empty = no amount. */
+export function joinAmount(number: string, unit: string): string {
+  return [number.trim(), unit.trim()].filter(Boolean).join(" ");
+}
+
 export interface ShopGroup {
   /** The shop, or `""` for „Egal wo". */
   shop: string;
@@ -179,11 +199,6 @@ export function kcalPerServing(recipe: Recipe): number | null {
 /** How many recipes fit a filter — the count in the filter sheet and the editor. */
 export function countFitting(recipes: readonly Recipe[], filter: CookingFilter | null, mine: readonly AllergenKey[]): number {
   return recipes.filter((r) => recipeFits(r, filter, mine)).length;
-}
-
-/** Steps typed one per line → the stored list (empty lines dropped). */
-export function stepsFromText(text: string): string[] {
-  return text.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
 }
 
 /** `YYYY-MM-DD` shifted by whole days (local calendar). */

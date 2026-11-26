@@ -9,6 +9,9 @@
 //!  - `allergens` — which of the 14 EU allergens mark a recipe red.
 //!  - `view`      — tiles or list, grouped by meal, favourites first.
 //!  - `shops`     — Meine Läden, in the order recipe and shopping list follow.
+//!  - `units`     — Meine Einheiten (5262): own units an ingredient's amount
+//!                  may carry beside g, ml, TL and the others. Plain words,
+//!                  unique case aside, in the person's order; none by default.
 //!  - `kcal`      — calorie counting, off by default.
 //!  - `filters`   — the saved filters. „Alle Rezepte" is no entry either: it
 //!                  always stands (`ALL_RECIPES_FILTER_ID`).
@@ -138,6 +141,7 @@ pub fn defaults(recipes: &[Jv]) -> Result<JsObject<Jv>, CoreError> {
     o.set("allergens", Jv::Arr(Vec::new()));
     o.set("view", obj(vec![("mode", s("tiles")), ("groupByMeal", Jv::Bool(true)), ("favoritesFirst", Jv::Bool(true))]));
     o.set("shops", Jv::Arr(shops_of_recipes(recipes)?.into_iter().map(Jv::Str).collect()));
+    o.set("units", Jv::Arr(Vec::new()));
     o.set("kcal", Jv::Bool(false));
     o.set("filters", Jv::Arr(vec![Jv::Obj(favorites)]));
     o.set("mealBlocks", Jv::Bool(false));
@@ -288,16 +292,21 @@ pub fn normalize(raw: Option<&Jv>, recipes: &[Jv]) -> Result<Jv, CoreError> {
     let view = m("view").filter(|x| matches!(x, Jv::Obj(_) | Jv::Arr(_)));
     let vm = |k: &str| jsx::get(view, k);
     let base_view = base.get("view").cloned().expect("defaults have a view");
-    let mut shops: Vec<U16> = Vec::new();
-    if let Some(Jv::Arr(items)) = m("shops") {
-        for x in items {
-            if let Some(n) = clean_name(Some(x)) {
-                if !shops.iter().any(|o| same_folded(o, &n)) {
-                    shops.push(n);
+    let words = |key: &str| {
+        let mut out: Vec<U16> = Vec::new();
+        if let Some(Jv::Arr(items)) = m(key) {
+            for x in items {
+                if let Some(n) = clean_name(Some(x)) {
+                    if !out.iter().any(|o| same_folded(o, &n)) {
+                        out.push(n);
+                    }
                 }
             }
         }
-    }
+        out
+    };
+    let shops = words("shops");
+    let units = words("units");
     let mut allergens: Vec<Jv> = Vec::new();
     if let Some(Jv::Arr(items)) = m("allergens") {
         for x in items {
@@ -325,6 +334,7 @@ pub fn normalize(raw: Option<&Jv>, recipes: &[Jv]) -> Result<Jv, CoreError> {
         ]),
     );
     out.set("shops", match m("shops") { Some(Jv::Arr(_)) => Jv::Arr(shops.into_iter().map(Jv::Str).collect()), _ => base.get("shops").cloned().expect("shops") });
+    out.set("units", Jv::Arr(units.into_iter().map(Jv::Str).collect()));
     out.set("kcal", Jv::Bool(matches!(m("kcal"), Some(Jv::Bool(true)))));
     out.set("filters", match m("filters") { Some(Jv::Arr(items)) => unique(items, clean_filter), _ => base.get("filters").cloned().expect("filters") });
     out.set("mealBlocks", Jv::Bool(matches!(m("mealBlocks"), Some(Jv::Bool(true)))));

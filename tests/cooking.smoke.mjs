@@ -34,7 +34,7 @@ globalThis.dispatchEvent = (ev) => { for (const fn of listeners.get(ev.type) ?? 
 await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 
 const { allergensOfIngredient, allergensOfIngredients } = await import("../src/app/lib/allergens.ts");
-const { recipeFits, visibleRecipes, sectionsByMeal, scaleAmount, ingredientsByShop, kcalPerServing, stepsFromText, servingsOf } = await import("../src/app/lib/cooking.ts");
+const { recipeFits, visibleRecipes, sectionsByMeal, scaleAmount, ingredientsByShop, kcalPerServing, splitAmount, joinAmount, servingsOf } = await import("../src/app/lib/cooking.ts");
 const { addRecipe } = await import("../src/app/lib/recipes.ts");
 const { loadCookingSettings, normalizeCookingSettings, updateCookingSettings, emptyFilter } = await import("../src/app/lib/cooking-settings.ts");
 
@@ -99,7 +99,11 @@ ok(eq(groups.map((g) => g.shop), ["Edeka", "Aldi", "Kiosk", ""]), "shops in „M
 ok(kcalPerServing(r("k", { servings: 2, ingredients: [{ id: "1", name: "x", kcal: 1000 }, { id: "2", name: "y", kcal: 234 }] })) === 620, "kcal per serving, rounded to tens");
 ok(kcalPerServing(r("k", {})) === null, "no kcal → null");
 ok(servingsOf(r("s", {})) === 4 && servingsOf(r("s", { servings: 2 })) === 2, "servings default 4");
-ok(eq(stepsFromText("Schneiden.\n\n  Kochen. \n"), ["Schneiden.", "Kochen."]), "steps one per line");
+ok(eq(splitAmount("500 g"), { number: "500", unit: "g" }), "amount splits into number and unit");
+ok(eq(splitAmount("1,5 EL"), { number: "1,5", unit: "EL" }) && eq(splitAmount("1 / 2 Tasse"), { number: "1/2", unit: "Tasse" }), "decimal and fraction numbers split");
+ok(eq(splitAmount("eine Prise"), { number: "", unit: "eine Prise" }) && eq(splitAmount(undefined), { number: "", unit: "" }), "an amount without a number is all unit, nothing lost");
+ok(joinAmount("2", "Tasse") === "2 Tasse" && joinAmount("", "") === "" && joinAmount("3", "") === "3", "number and unit join into one amount text");
+ok(scaleAmount(joinAmount("2", "Tasse"), 2) === "4 Tassen", "a joined amount still scales with persons");
 
 console.log("settings");
 addRecipe({ name: "Alt", ingredients: [{ id: "x", name: "Brot", store: "Bäcker" }, { id: "y", name: "Wurst", store: "bäcker" }] });
@@ -108,6 +112,7 @@ ok(eq(s0.meals.map((m) => m.id), ["breakfast", "snack", "lunch", "dinner"]), "fa
 ok(s0.sorts.length === 7 && s0.filters.length === 1 && s0.filters[0].factory === "favorites", "factory sorts and „Favoriten\"");
 ok(eq(s0.shops, ["Bäcker"]), "shops seeded from existing recipes, once");
 ok(s0.kcal === false, "kcal off by default");
+ok(eq(s0.units, []), "no own units by default (5262)");
 ok(updateCookingSettings((s) => ({ ...s, filters: [...s.filters, { ...emptyFilter("all"), name: "x" }, { ...emptyFilter("n"), name: "Abends", meals: ["dinner"] }] })), "write goes through");
 const s1 = loadCookingSettings();
 ok(eq(s1.filters.map((x) => x.id), ["favorites", "n"]), "„all\" can never be stored as a filter");

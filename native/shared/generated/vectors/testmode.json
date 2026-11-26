@@ -26261,6 +26261,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.cooking-form",
+            "st": "reihe"
+          },
+          {
             "id": "connection.circle-core",
             "st": "reihe"
           },
@@ -27038,6 +27042,10 @@
           },
           {
             "id": "connection.cooking",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.cooking-form",
             "st": "reihe"
           },
           {
@@ -27845,6 +27853,10 @@
           },
           {
             "id": "connection.cooking",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.cooking-form",
             "st": "reihe"
           },
           {
@@ -28630,6 +28642,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.cooking-form",
+            "st": "reihe"
+          },
+          {
             "id": "connection.circle-core",
             "st": "reihe"
           },
@@ -29394,6 +29410,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.cooking-form",
+            "st": "reihe"
+          },
+          {
             "id": "connection.circle-core",
             "st": "reihe"
           },
@@ -29832,6 +29852,7 @@
           "connection.vault",
           "connection.pairing-guards",
           "connection.cooking",
+          "connection.cooking-form",
           "connection.circle-core",
           "connection.house-sync-core",
           "connection.cloud-core",
@@ -29989,6 +30010,7 @@
           "connection.vault",
           "connection.pairing-guards",
           "connection.cooking",
+          "connection.cooking-form",
           "connection.circle-core",
           "connection.house-sync-core",
           "connection.cloud-core",
@@ -30146,6 +30168,7 @@
           "connection.vault",
           "connection.pairing-guards",
           "connection.cooking",
+          "connection.cooking-form",
           "connection.circle-core",
           "connection.house-sync-core",
           "connection.cloud-core",
@@ -30314,6 +30337,7 @@
           "connection.vault",
           "connection.pairing-guards",
           "connection.cooking",
+          "connection.cooking-form",
           "connection.circle-core",
           "connection.house-sync-core",
           "connection.cloud-core",
@@ -30494,6 +30518,7 @@
           "connection.vault",
           "connection.pairing-guards",
           "connection.cooking",
+          "connection.cooking-form",
           "connection.circle-core",
           "connection.house-sync-core",
           "connection.cloud-core",
@@ -32680,6 +32705,20 @@
         "settings",
         "share",
         "delete"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.cooking-form",
+      "needs": [],
+      "sections": [
+        "14.2"
+      ],
+      "steps": [
+        "units",
+        "amount",
+        "steps",
+        "words"
       ]
     },
     {

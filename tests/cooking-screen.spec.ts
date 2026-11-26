@@ -10,7 +10,8 @@ import { test, expect, type Page } from '@playwright/test';
  *     „Favoriten"; a new filter is saved and applied; the main window shows no
  *     filter state, only the empty sentence names the filter
  *   - recipe page: persons stepper scales the amounts; delete asks twice
- *   - „+ Rezept": the name is required; saving opens the new recipe
+ *   - „+ Rezept": the name is required; saving opens the new recipe; amount
+ *     as number and unit, a note, steps each in a field with minutes (5262)
  *   - cooking mode: tick an ingredient, step forward, „Fertig gekocht"
  *   - the gear opens Settings › Kochen with Mahlzeiten open
  */
@@ -94,8 +95,25 @@ test.describe('Kochen', () => {
     await form.getByLabel('Name').fill('Linsensuppe');
     await form.getByRole('group', { name: 'Mahlzeit' }).getByRole('checkbox', { name: 'Mittagessen' }).click();
     await form.getByLabel('Zutat 1').fill('Linsen');
-    await form.getByLabel('Zubereitung').fill('Linsen waschen.\nKochen.');
+    // 5262: amount as number and unit, a note per ingredient, each step its own field (Enter starts the next).
+    await form.getByLabel('Menge').fill('250');
+    await form.getByRole('button', { name: 'Einheit' }).click();
+    await page.getByRole('menuitemradio', { name: /^g\b/ }).click();
+    await form.getByLabel('Notiz zu Linsen').fill('rote');
+    await form.getByLabel('Schritt 1', { exact: true }).fill('Linsen waschen.');
+    await form.getByLabel('Schritt 1', { exact: true }).press('Enter');
+    await expect(form.getByLabel('Schritt 2', { exact: true })).toBeFocused();
+    await page.keyboard.type('Kochen.');
+    await form.getByRole('button', { name: 'Zeit' }).last().click();
+    await expect(form.getByLabel('Zeit für Schritt 2 in Minuten')).toBeFocused();
+    await page.keyboard.type('20');
     await form.getByRole('button', { name: 'Rezept anlegen' }).click();
+    await expect(h.getByRole('heading', { name: 'Linsensuppe' }).first()).toBeVisible();
+    const stored = await page.evaluate(async () => (await import('/src/app/lib/recipes.ts')).loadRecipes());
+    const saved = stored.find((r: { name: string }) => r.name === 'Linsensuppe');
+    expect(saved.ingredients[0]).toMatchObject({ name: 'Linsen', amount: '250 g', note: 'rote' });
+    expect(saved.steps).toEqual(['Linsen waschen.', 'Kochen.']);
+    expect(saved.stepDetails).toEqual([{}, { minutes: 20 }]);
     await expect(h.getByRole('heading', { name: 'Linsensuppe' }).first()).toBeVisible();
     await expect(h.getByText('Linsen waschen.')).toBeVisible();
   });
@@ -144,7 +162,10 @@ test.describe('Kochen', () => {
     await h.getByRole('button', { name: 'Kochen einstellen' }).click();
     await expect(h.getByText('Zwischenmahlzeit')).toBeVisible();
     await expect(h.getByText('bleibt immer', { exact: true })).toBeVisible();
-    await h.getByRole('button', { name: /Kalorien/ }).click();
+    // Fassung 2 (4948f): the groups no longer fold — the switch stands open. 5262: „Meine Einheiten" right under „Meine Läden".
+    const heads = await h.getByRole('heading', { level: 3 }).allTextContents();
+    expect(heads.indexOf('Meine Einheiten')).toBe(heads.indexOf('Meine Läden') + 1);
+    await expect(h.getByText('Stehen bei jeder Zutat zur Auswahl, neben g, ml, TL und den anderen.')).toBeVisible();
     await h.getByRole('switch', { name: 'Kalorien zählen' }).click();
     await expect.poll(() => page.evaluate(async (m) => (await import(m)).settingsNow().kcal, MODUL)).toBe(true);
   });
@@ -242,7 +263,8 @@ test.describe('Kochen', () => {
     const form = page.getByRole('dialog', { name: 'Neues Rezept' }).or(page.getByRole('region', { name: 'Neues Rezept' }));
     await expect(form.getByLabel('Name')).toHaveValue('Linsensuppe');
     await expect(form.getByLabel('Zutat 1')).toHaveValue('Linsen');
-    await expect(form.getByLabel('Zubereitung')).toHaveValue('Linsen waschen.\nIn der Brühe kochen.');
+    await expect(form.getByLabel('Schritt 1', { exact: true })).toHaveValue('Linsen waschen.');
+    await expect(form.getByLabel('Schritt 2', { exact: true })).toHaveValue('In der Brühe kochen.');
   });
 
   test('Rezept: Teilen › In einer Gruppe anbieten', async ({ page }) => {

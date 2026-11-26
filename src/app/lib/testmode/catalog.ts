@@ -309,7 +309,8 @@ import { sendingSignOf } from '@/app/components/SendingSign';
 import type { SendingState } from '@/app/lib/sending-state';
 import { lastNestWakeTake, lastWakeDelivery } from '@/app/lib/wake-marks';
 import { giveUpCircleGroup } from '@/app/lib/sending-resend';
-import { addRecipe, findRecipeByName, loadRecipes, removeRecipe, updateRecipe } from '@/app/lib/recipes';
+import { addRecipe, findRecipeByName, getRecipe, loadRecipes, removeRecipe, updateRecipe } from '@/app/lib/recipes';
+import { joinAmount, scaleAmount, splitAmount } from '@/app/lib/cooking';
 import { addMeal, getMealsForDay, mealDisplayName, removeMeal } from '@/app/lib/meal-plan';
 import { loadCookingSettings, normalizeCookingSettings, updateCookingSettings } from '@/app/lib/cooking-settings';
 import { cleanMeals, suggestionBlocksPlan, type MealSuggestion } from '@/app/lib/meal-suggestions';
@@ -6309,6 +6310,72 @@ const cooking = scenarioOf({
 });
 
 /**
+ * 5262 (card 14.2): the form „Neues Rezept" as this device keeps what it
+ * writes. `units`: Meine Einheiten are plain words, unique case aside, none
+ * by default; `amount`: number and unit split and join into one amount text,
+ * an amount without a number loses nothing, a joined amount still scales;
+ * `steps`: a recipe with a note on an ingredient and the minutes of a step is
+ * stored and read back as written, the steps still plain texts; `words`: the
+ * new texts are there, „Ein Schritt pro Zeile" is gone. The recipe it writes
+ * is gone at the end (it travels and its delete follows, as in
+ * `connection.cooking`); the settings are only read.
+ */
+const cookingForm = scenarioOf({
+  id: 'connection.cooking-form',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    await whenCards();
+    let recipeId = '';
+    try {
+      await ctx.step('units', async () => {
+        const n = normalizeCookingSettings({ units: [' Tasse ', 'tasse', '', 7, 'Becher'] });
+        if (JSON.stringify(n.units) !== JSON.stringify(['Tasse', 'Becher'])) throw new Error(`own units read ${JSON.stringify(n.units)}`);
+        if (normalizeCookingSettings({}).units.length !== 0) throw new Error('the defaults carry own units');
+        if (!Array.isArray(loadCookingSettings().units)) throw new Error('the stored settings carry no list of units');
+      });
+      await ctx.step('amount', async () => {
+        const a = splitAmount('1,5 EL');
+        if (a.number !== '1,5' || a.unit !== 'EL') throw new Error(`„1,5 EL“ splits into ${JSON.stringify(a)}`);
+        const free = splitAmount('eine Prise');
+        if (free.number !== '' || free.unit !== 'eine Prise') throw new Error(`„eine Prise“ splits into ${JSON.stringify(free)}`);
+        if (joinAmount('2', 'Tasse') !== '2 Tasse' || joinAmount('', '') !== '') throw new Error('number and unit do not join into one text');
+        const scaled = scaleAmount(joinAmount('500', 'g'), 2);
+        if (scaled !== '1 kg') throw new Error(`„500 g“ for twice the persons reads „${scaled}“`);
+      });
+      await ctx.step('steps', async () => {
+        const r = addRecipe({
+          name: `Testlauf ${newNonce()}`,
+          ingredients: [{ id: 'i1', name: 'Linsen', amount: '250 g', note: 'rote' }],
+          steps: ['Waschen.', 'Kochen.'],
+          stepDetails: [{}, { minutes: 20 }],
+        });
+        if (!r) throw new Error('the recipe lies nowhere');
+        recipeId = r.id;
+        const back = getRecipe(recipeId);
+        if (back?.ingredients[0]?.note !== 'rote' || back.ingredients[0].amount !== '250 g') throw new Error(`the ingredient reads ${JSON.stringify(back?.ingredients[0])}`);
+        if (JSON.stringify(back.steps) !== JSON.stringify(['Waschen.', 'Kochen.'])) throw new Error(`the steps read ${JSON.stringify(back.steps)}`);
+        if (back.stepDetails?.[1]?.minutes !== 20) throw new Error(`the minutes read ${JSON.stringify(back.stepDetails)}`);
+        const cleared = updateRecipe(recipeId, { stepDetails: undefined });
+        if (cleared?.stepDetails !== undefined) throw new Error('an edit without minutes keeps the old ones');
+      });
+      await ctx.step('words', async () => {
+        for (const key of [
+          'cooking.formUnitAria', 'cooking.unitNew', 'cooking.unitNewTitle', 'cooking.unitNewCreate', 'cooking.unit.tsp', 'cooking.unitLong.g',
+          'cooking.formNotePlaceholder', 'cooking.formStepsHint', 'cooking.formStepPlaceholder', 'cooking.formStepTime', 'cooking.formStepMinutes',
+          'cooking.settings.unitsTitle', 'cooking.settings.unitsHint',
+        ]) {
+          const text = i18n.t(key);
+          if (!text || text === key) throw new Error(`kein Text für ${key}`);
+        }
+        if (i18n.exists('cooking.formStepsPlaceholder')) throw new Error('der weggefallene Text cooking.formStepsPlaceholder steht noch');
+      });
+    } finally {
+      if (recipeId) removeRecipe(recipeId);
+    }
+  },
+});
+
+/**
  * 3830c (card 11): the Kreis's part on this device's core (cards module,
  * 11.53). The tile's unread count (11.1) is the sum of the group rows the
  * Kreis list shows — never a hidden identity's; a „Neu" (11.51) noted for a
@@ -10413,6 +10480,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   vault,
   pairingGuards,
   cooking,
+  cookingForm,
   timetableSubjects,
   timetableChain,
   timetableCopy,

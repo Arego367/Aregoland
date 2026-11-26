@@ -7,6 +7,8 @@
  *  - `allergens` — which of the 14 EU allergens mark a recipe red.
  *  - `view`      — tiles or list, grouped by meal, favourites first.
  *  - `shops`     — Meine Läden, in the order recipe and shopping list follow.
+ *  - `units`     — Meine Einheiten (5262): own units beside g, ml, TL … that
+ *                  an ingredient's amount may carry.
  *  - `kcal`      — calorie counting, off by default.
  *  - `filters`   — the saved filters. „Alle Rezepte" is no entry either: it
  *                  always stands (`ALL_RECIPES_FILTER`).
@@ -75,6 +77,8 @@ export interface CookingSettings {
   allergens: AllergenKey[];
   view: CookingView;
   shops: string[];
+  /** Meine Einheiten — own units, plain words, in the person's order (5262). */
+  units: string[];
   kcal: boolean;
   filters: CookingFilter[];
   /** „Als Zeitblöcke in Alltag": every meal with times stands as a block „Essen" (`cooking-blocks.ts`). */

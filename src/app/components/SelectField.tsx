@@ -43,6 +43,12 @@ export interface SelectOption<V extends string | number> {
    * closed field never does.
    */
   description?: string;
+  /**
+   * 5262: a short word at the end of a menu row (look `menu` only), e.g.
+   * „Gramm" beside „g", „eigene" beside an own unit. The closed field never
+   * shows it.
+   */
+  aside?: string;
 }
 
 /**
@@ -217,6 +223,7 @@ function SelectItem<V extends string | number>({
         </span>
       )}
       <span className="font-medium flex-1 min-w-0">{option.label}</span>
+      {option.aside && <span className="text-xs opacity-70 shrink-0">{option.aside}</span>}
       {checked && (
         <span className="shrink-0">
           <Check size={16} aria-hidden="true" />
