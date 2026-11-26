@@ -28,7 +28,7 @@ use serde_json::Value;
 use crate::doors::DeliveryKind;
 use crate::js::js_str;
 use crate::transport::delivery::json::{self as dj, js, Json, Obj};
-use crate::transport::delivery::order::{self, OrderQueue, OwnIdentities, QueueSlot, RosterIntros};
+use crate::transport::delivery::order::{self, OrderQueue, OwnIdentities, QueuePlace, QueueSlot, RosterIntros};
 use crate::transport::delivery::SyncOut;
 use crate::transport::Millis;
 use crate::viewmodel::{Context, CoreError};
@@ -164,7 +164,11 @@ fn done(q: &mut OrderQueue, ret: String) -> String {
 }
 
 fn slots(o: &O) -> Result<Vec<QueueSlot>, CoreError> {
-    let Json::Arr(list) = parsed(o, "slots")? else { return Err(bad("slots")) };
+    slots_of(&parsed(o, "slots")?)
+}
+
+fn slots_of(v: &Json) -> Result<Vec<QueueSlot>, CoreError> {
+    let Json::Arr(list) = v else { return Err(bad("slots")) };
     list.iter()
         .map(|s| {
             Ok(QueueSlot {
@@ -174,6 +178,23 @@ fn slots(o: &O) -> Result<Vec<QueueSlot>, CoreError> {
                 order: s.field("order").cloned().unwrap_or(Json::Null),
                 tries_until: s.field("triesUntil").and_then(Json::num),
                 attempts: s.field("attempts").and_then(Json::num).unwrap_or(0.0),
+            })
+        })
+        .collect()
+}
+
+/// 5309: the lines of `qPlaceMany` — `[{target, family, queue, slots, shelfHolds}]`.
+fn places(o: &O) -> Result<Vec<QueuePlace>, CoreError> {
+    let Json::Arr(list) = parsed(o, "places")? else { return Err(bad("places")) };
+    list.iter()
+        .map(|p| {
+            let t = |k: &str| p.field(k).and_then(Json::str).map(str::to_string).ok_or_else(|| bad(k));
+            Ok(QueuePlace {
+                target: t("target")?,
+                family: t("family")?,
+                queue: t("queue")?,
+                slots: slots_of(p.field("slots").ok_or_else(|| bad("slots"))?)?,
+                shelf_holds: matches!(p.field("shelfHolds"), Some(Json::Bool(true))),
             })
         })
         .collect()
@@ -220,6 +241,14 @@ pub fn act(q: &mut OrderQueue, rosters: &mut RosterIntros, cx: &Context, op: &st
             only(o, &["me", "target", "family", "queue"])?;
             q.set_me(&me(o)?);
             list_text(&q.load_queue_orders(store, &text(o, "target")?, &text(o, "family")?, &text(o, "queue")?))
+        }
+        "qQueueOrdersMany" => {
+            // 5309: one queue's orders on many lines — one read for a post into a whole group.
+            only(o, &["me", "targets", "family", "queue"])?;
+            q.set_me(&me(o)?);
+            let (family, queue) = (text(o, "family")?, text(o, "queue")?);
+            let lists: Vec<String> = q.load_queue_orders_many(store, &texts(o, "targets")?, &family, &queue).iter().map(|l| list_text(l)).collect();
+            format!("[{}]", lists.join(","))
         }
         "qTargetsWithQueue" => {
             only(o, &["me", "family", "queue"])?;
@@ -289,6 +318,13 @@ pub fn act(q: &mut OrderQueue, rosters: &mut RosterIntros, cx: &Context, op: &st
             q.set_me(&me(o)?);
             let ok = q.place_queue_orders(store, &text(o, "target")?, &text(o, "family")?, &text(o, "queue")?, &slots(o)?, flag(o, "shelfHolds")?, now(o)?);
             ok.to_string()
+        }
+        "qPlaceMany" => {
+            // 5309: many lines laid with ONE write of the pot; the answer per line as one by one.
+            only(o, &["me", "now", "places"])?;
+            q.set_me(&me(o)?);
+            let held = q.place_many(store, &places(o)?, now(o)?);
+            format!("[{}]", held.iter().map(bool::to_string).collect::<Vec<_>>().join(","))
         }
         "qCarry" => {
             only(o, &["me", "now", "target", "ids", "carry"])?;

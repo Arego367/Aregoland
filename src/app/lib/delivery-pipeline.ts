@@ -2739,6 +2739,16 @@ export interface DeliveryWire {
    */
   park?(target: DeliveryTarget, ack: AckId): void | boolean | Promise<void | boolean>;
   /**
+   * 5309: ALL targets parked in one call — for a store that holds every line in
+   * ONE text (the circle queues in the travelling pot): one post into a group
+   * rewrote it whole once per offline member. The door then hands out one
+   * `parkMany` with every target and its id (after their `ensure`s and before
+   * any `send`) instead of one `park` each; the notes follow the parks. The
+   * answer is one yes or no per target, in that order — `false` as at
+   * {@link park}: nothing was parked for that one.
+   */
+  parkMany?(parks: ReadonlyArray<{ target: DeliveryTarget; ack: AckId }>): boolean[] | Promise<boolean[]>;
+  /**
    * Den vorgemerkten Eintrag dieses Ziels wieder wegnehmen — die Gegenseite von
    * {@link park}.
    *
@@ -3039,6 +3049,7 @@ type DoorStepJson =
   | { do: "mirror" }
   | { do: "ensure"; target: DoorTargetJson }
   | { do: "park"; target: DoorTargetJson; ack: AckId }
+  | { do: "parkMany"; targets: Array<{ target: DoorTargetJson; ack: AckId }> }
   | { do: "note"; target: DoorTargetJson; phase: DeliveryPhase }
   | { do: "send"; target: DoorTargetJson; ack: AckId; receipt: string | null; expect: ReceiptExpectation }
   | { do: "unpark"; target: DoorTargetJson; ack: AckId }
@@ -3153,7 +3164,7 @@ async function deliverToTargets(
     revoke: req.revoke === true,
     has: {
       ensure: !!wire.ensure, park: !!wire.park, unpark: !!wire.unpark, awaitSpread: !!wire.awaitSpread,
-      note: !!wire.note, wake: !!wire.wake, mirror: !!wire.mirror,
+      note: !!wire.note, wake: !!wire.wake, mirror: !!wire.mirror, parkMany: !!wire.parkMany,
     },
     now: Date.now(),
   });
@@ -3169,7 +3180,7 @@ async function deliverToTargets(
         for (const t of h.held) probe?.held(of(t), of(h.anchor));
       }
       const s = r.step;
-      let answer: boolean | string | null = null;
+      let answer: boolean | boolean[] | string | null = null;
       switch (s.do) {
         // The door asks for an id where it first needs one: the draw is ours.
         case "mint": answer = makeAckId(); break;
@@ -3178,6 +3189,11 @@ async function deliverToTargets(
           break;
         case "ensure": wire.ensure?.(of(s.target)); break;
         case "park": answer = (await wire.park?.(of(s.target), s.ack)) !== false; break;
+        case "parkMany": {
+          const parked = await wire.parkMany?.(s.targets.map((p) => ({ target: of(p.target), ack: p.ack })));
+          answer = s.targets.map((_, i) => parked?.[i] !== false);
+          break;
+        }
         case "note": wire.note?.(of(s.target), s.phase); break;
         case "send": answer = await send(s); break;
         case "sent": sent(s, rejectionsBefore); break;

@@ -326,7 +326,7 @@ fn how_value(h: &WakeInstruction) -> Value {
 
 fn has_of(list: &[Value]) -> WireHas {
     let h = |n: &str| list.iter().any(|x| x == n);
-    WireHas { ensure: h("ensure"), park: h("park"), unpark: h("unpark"), await_spread: h("awaitSpread"), note: h("note"), wake: h("wake"), mirror: h("mirror") }
+    WireHas { ensure: h("ensure"), park: h("park"), unpark: h("unpark"), await_spread: h("awaitSpread"), note: h("note"), wake: h("wake"), mirror: h("mirror"), park_many: h("parkMany") }
 }
 
 #[test]
@@ -412,6 +412,8 @@ fn every_door_makes_the_web_calls() {
                 DoorStep::Sent { .. } | DoorStep::Released { .. } => {}
                 // A door started with its ids given never asks for one.
                 DoorStep::Mint { .. } => panic!("{name}: asked for an id it was given"),
+                // 5309: the web's vectors name no wire that parks many.
+                DoorStep::ParkMany { .. } => panic!("{name}: parked many without parkMany"),
             }
         }
         assert!(door.take_holds().is_empty(), "{name}: no holds without a contact book");

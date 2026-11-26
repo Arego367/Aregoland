@@ -296,7 +296,7 @@ interface QueueDone<T> {
  * unchanged queue is not parsed again (each list a fresh array of the same
  * orders, as `readParsedList` handed them out).
  */
-const READS = new Set(["qAll", "qLoad", "qLoadOf", "qOfFamily", "qQueueOrders", "qPotState", "qIntros", "qTargets", "qRoomsOf", "qTargetsWithQueue"]);
+const READS = new Set(["qAll", "qLoad", "qLoadOf", "qOfFamily", "qQueueOrders", "qQueueOrdersMany", "qPotState", "qIntros", "qTargets", "qRoomsOf", "qTargetsWithQueue"]);
 const readCache = new Map<string, { text: string; done: QueueDone<unknown> }>();
 
 /** One action on the core's queue, and what it asks of the platform. */
@@ -495,6 +495,11 @@ export function loadQueueOrders(target: string, family: DeliveryFamily, queue: s
   return queueAct<DeliveryOrder[]>({ op: "qQueueOrders", target, family, queue });
 }
 
+/** 5309: {@link loadQueueOrders} for many targets at once — the pot read once. */
+export function loadQueueOrdersMany(targets: readonly string[], family: DeliveryFamily, queue: string): DeliveryOrder[][] {
+  return queueAct<DeliveryOrder[][]>({ op: "qQueueOrdersMany", targets: [...targets], family, queue });
+}
+
 /** Every target with an order of this queue. */
 export function targetsWithQueue(family: DeliveryFamily, queue: string): string[] {
   return queueAct<string[]>({ op: "qTargetsWithQueue", family, queue });
@@ -518,6 +523,29 @@ export function placeQueueOrders(
 /** {@link placeQueueOrders} with the slots as JSON text already (4454ai: the circle queues' slots come from the core). */
 export function placeQueueOrderSlots(target: string, family: DeliveryFamily, queue: string, slots: string, shelfHolds = false): boolean {
   return queueAct<boolean>({ op: "qPlace", now: Date.now(), target, family, queue, slots, shelfHolds });
+}
+
+/** One line of {@link placeQueueOrderSlotsMany}: a queue's whole list towards one target, its slots as JSON. */
+export interface QueuePlace {
+  target: string;
+  family: DeliveryFamily;
+  queue: string;
+  /** The slots as JSON text (what {@link placeQueueOrderSlots} takes). */
+  slots: string;
+  shelfHolds: boolean;
+}
+
+/**
+ * 5309: {@link placeQueueOrderSlots} for many lines with ONE write of the pot —
+ * the pot is one stored text, and one post into a group used to rewrite it
+ * whole once per offline member. The answer per line is the one the lines
+ * one by one would give (the core lays them one by one when the one write is
+ * refused at a full store).
+ */
+export function placeQueueOrderSlotsMany(places: readonly QueuePlace[]): boolean[] {
+  if (!places.length) return [];
+  const text = `[${places.map((p) => `{"target":${JSON.stringify(p.target)},"family":${JSON.stringify(p.family)},"queue":${JSON.stringify(p.queue)},"slots":${p.slots},"shelfHolds":${p.shelfHolds}}`).join(",")}]`;
+  return queueAct<boolean[]>({ op: "qPlaceMany", now: Date.now(), places: text });
 }
 
 /** Every waiting order of a family, over all targets. */

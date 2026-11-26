@@ -8,7 +8,7 @@ import { itemSpeaker } from "@/app/lib/identities/item-identity";
 import { getSigningKey } from "@/app/auth/identity";
 import { ownShareableName, ownShareableNameAs } from "@/app/lib/app-helpers";
 import { sendWakeup, type WakeupKind } from "@/app/lib/signal/push-wakeup";
-import { addMomentPending, removeMomentPending, inlineMomentMedia, momentSmallForWire, sendingGroupIdOfMoment, type Moment } from '@/app/lib/moments';
+import { addMomentPending, addMomentPendingMany, removeMomentPending, inlineMomentMedia, momentSmallForWire, sendingGroupIdOfMoment, type Moment } from '@/app/lib/moments';
 import { addPocketMoneyPending, removePocketMoneyPending, type PocketMoneyPending, type PocketMoneyConfig, type PocketMoneyEntry, type PocketMoneyRequest } from '@/app/lib/pocket-money';
 import { addFamilyRoundPending, removeFamilyRoundPending, type FamilyRound } from '@/app/lib/family-round';
 import type { PocketMoneyConfigMessage, PocketMoneyEntryMessage, PocketMoneyRequestMessage, FamilyRewardMessage, FamilyRoundMessage } from '@/app/lib/p2p-manager';
@@ -582,6 +582,8 @@ export function useCalendarSyncOutbox(opts: {
         // ganzen Schlüssel-Speicher. Beim Zustellen werden die Bytes erneut
         // angehängt (`flushPendingMoments`).
         park: (t, ack) => addMomentPending(t.roomId, { kind: 'post', momentId: detail.moment.id, moment: momentWithOwnNameGated(detail.moment, [t.deviceId], myDeviceId) }, ack),
+        // 5309: every offline line in ONE write of the pot, not one each.
+        parkMany: (ps) => addMomentPendingMany(ps.map(({ target: t, ack }) => ({ roomId: t.roomId, item: { kind: 'post', momentId: detail.moment.id, moment: momentWithOwnNameGated(detail.moment, [t.deviceId], myDeviceId) }, ack }))),
         unpark: (t) => { removeMomentPending(t.roomId, { kind: 'post', momentId: detail.moment.id, moment: detail.moment }); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
@@ -608,6 +610,7 @@ export function useCalendarSyncOutbox(opts: {
         // 3005ai: a moderator's name per recipient.
         send: (t, ack) => { const msg = momentRevokeWithOwnNameGated(detail.msg, [t.deviceId], myDeviceId); return manager.sendMomentRevoke(t.room, (ack ? { ...msg, _ob: ack } : msg), groupId); },
         park: (t, ack) => addMomentPending(t.roomId, { kind: 'revoke', momentId: detail.msg.momentId, msg: momentRevokeWithOwnNameGated(detail.msg, [t.deviceId], myDeviceId), groupId }, ack),
+        parkMany: (ps) => addMomentPendingMany(ps.map(({ target: t, ack }) => ({ roomId: t.roomId, item: { kind: 'revoke', momentId: detail.msg.momentId, msg: momentRevokeWithOwnNameGated(detail.msg, [t.deviceId], myDeviceId), groupId }, ack }))),
         unpark: (t) => { removeMomentPending(t.roomId, { kind: 'revoke', momentId: detail.msg.momentId, msg: detail.msg, groupId }); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
@@ -624,6 +627,7 @@ export function useCalendarSyncOutbox(opts: {
         // 3005ai: my name with the heart per recipient.
         send: (t, ack) => { const msg = withOwnNameField(detail.msg, 'name', [t.deviceId], detail.msg.deviceId); return manager.sendMomentReact(t.room, (ack ? { ...msg, _ob: ack } : msg), sendingGroupIdOfMoment(detail.msg.momentId)); },
         park: (t, ack) => addMomentPending(t.roomId, { kind: 'react', momentId: detail.msg.momentId, msg: withOwnNameField(detail.msg, 'name', [t.deviceId], detail.msg.deviceId) }, ack),
+        parkMany: (ps) => addMomentPendingMany(ps.map(({ target: t, ack }) => ({ roomId: t.roomId, item: { kind: 'react', momentId: detail.msg.momentId, msg: withOwnNameField(detail.msg, 'name', [t.deviceId], detail.msg.deviceId) }, ack }))),
         unpark: (t) => { removeMomentPending(t.roomId, { kind: 'react', momentId: detail.msg.momentId, msg: detail.msg }); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
@@ -640,6 +644,7 @@ export function useCalendarSyncOutbox(opts: {
         // 3005ai: my name with the comment per recipient.
         send: (t, ack) => { const msg = momentCommentWithOwnNameGated(detail.msg, [t.deviceId]); return manager.sendMomentComment(t.room, (ack ? { ...msg, _ob: ack } : msg), sendingGroupIdOfMoment(detail.msg.momentId)); },
         park: (t, ack) => addMomentPending(t.roomId, { kind: 'comment', momentId: detail.msg.momentId, msg: momentCommentWithOwnNameGated(detail.msg, [t.deviceId]) }, ack),
+        parkMany: (ps) => addMomentPendingMany(ps.map(({ target: t, ack }) => ({ roomId: t.roomId, item: { kind: 'comment', momentId: detail.msg.momentId, msg: momentCommentWithOwnNameGated(detail.msg, [t.deviceId]) }, ack }))),
         unpark: (t) => { removeMomentPending(t.roomId, { kind: 'comment', momentId: detail.msg.momentId, msg: detail.msg }); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });

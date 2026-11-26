@@ -317,6 +317,7 @@ fn run_hold(filed: bool, unpark_ok: bool, sibling_send_ok: bool) -> (Vec<String>
             DoorStep::Mirror => "mirror".into(),
             DoorStep::Ensure { target } => format!("ensure {}", target.device_id),
             DoorStep::Park { target, ack } => format!("park {} {}", target.device_id, ack.as_deref().unwrap_or("-")),
+            DoorStep::ParkMany { targets } => format!("park-many {}", targets.len()),
             DoorStep::Note { target, phase } => format!("note {} {}", target.device_id, if *phase == Phase::Sent { "sent" } else { "queued" }),
             DoorStep::Send { target, ack } => format!("send {} {}", target.device_id, ack.as_deref().unwrap_or("-")),
             DoorStep::Unpark { target, ack } => format!("unpark {} {}", target.device_id, ack.as_deref().unwrap_or("-")),

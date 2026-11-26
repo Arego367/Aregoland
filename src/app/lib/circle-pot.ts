@@ -40,8 +40,8 @@
  * `house` (queues `booking`, `absence`).
  */
 import {
-  loadOrdersOfFamily, loadQueueOrders, mayIDeliver, removeOrders, placeQueueOrderSlots, roomOfTarget, takeBrakeTurn, targetOfRoom,
-  targetsWithQueue, type DeliveryFamily,
+  loadOrdersOfFamily, loadQueueOrders, loadQueueOrdersMany, mayIDeliver, removeOrders, placeQueueOrderSlots, placeQueueOrderSlotsMany,
+  roomOfTarget, takeBrakeTurn, targetOfRoom, targetsWithQueue, type DeliveryFamily, type QueuePlace,
 } from "@/app/lib/delivery-queue";
 import { deliveryAsk } from "@/app/lib/core/delivery-core";
 import type { DeliveryKind } from "@/app/lib/delivery-pipeline";
@@ -88,6 +88,26 @@ export function loadCircleQueue<T>(roomId: string, queue: CirclePotQueue): T[] {
   return deliveryAsk<T[]>({ q: "circleItems", orders: JSON.stringify(orders) });
 }
 
+/** 5309: {@link loadCircleQueue} for many pair rooms — the pot read once. */
+export function loadCircleQueues<T>(roomIds: readonly string[], queue: CirclePotQueue): T[][] {
+  const targets = roomIds.map((r) => targetOfRoom(r));
+  const found = targets.filter((t): t is string => !!t);
+  const lists = found.length ? loadQueueOrdersMany(found, potOf(queue).family, queue) : [];
+  let k = 0;
+  return targets.map((t) => (t ? deliveryAsk<T[]>({ q: "circleItems", orders: JSON.stringify(lists[k++]) }) : []));
+}
+
+/** The slots of one queue's whole list, as the core lays them (fresh slot ids drawn here). */
+function slotsOf(queue: CirclePotQueue, kind: DeliveryKind | ((item: unknown) => DeliveryKind), items: readonly unknown[]): string {
+  const marks = deliveryAsk<Array<{ skip: true } | { mark: string | null }>>({ q: "circleMarks", items: JSON.stringify(items) });
+  const entries = items.filter((_, i) => !("skip" in marks[i]));
+  const kept = marks.filter((m): m is { mark: string | null } => !("skip" in m));
+  // The fresh slot ids are drawn here, for the items without a mark, in their order.
+  const fresh = kept.map((m) => (m.mark === null ? freshSlot() : null));
+  const kinds = entries.map((item) => (typeof kind === "function" ? kind(item) : kind));
+  return JSON.stringify(deliveryAsk<unknown[]>({ q: "circleSlots", queue, kinds, items: JSON.stringify(entries), fresh }));
+}
+
 /**
  * Write one circle queue's whole list on one pair room. `false`: nothing
  * stored — also for a room that is no pair room of this account (1409f).
@@ -105,15 +125,37 @@ export function writeCircleQueue(
     console.error(`[4348] ${queue}: "${roomId}" ist kein Paar-Raum dieses Kontos — nichts abgelegt`);
     return false;
   }
-  const marks = deliveryAsk<Array<{ skip: true } | { mark: string | null }>>({ q: "circleMarks", items: JSON.stringify(items) });
-  const entries = items.filter((_, i) => !("skip" in marks[i]));
-  const kept = marks.filter((m): m is { mark: string | null } => !("skip" in m));
-  // The fresh slot ids are drawn here, for the items without a mark, in their order.
-  const fresh = kept.map((m) => (m.mark === null ? freshSlot() : null));
-  const kinds = entries.map((item) => (typeof kind === "function" ? kind(item) : kind));
-  const slots = deliveryAsk<unknown[]>({ q: "circleSlots", queue, kinds, items: JSON.stringify(entries), fresh });
   const pot = potOf(queue);
-  return placeQueueOrderSlots(target, pot.family, queue, JSON.stringify(slots), pot.shelfHolds);
+  return placeQueueOrderSlots(target, pot.family, queue, slotsOf(queue, kind, items), pot.shelfHolds);
+}
+
+/**
+ * 5309: {@link writeCircleQueue} for many pair rooms with ONE write of the pot
+ * (one post into a group lays an entry on every offline member's line). The
+ * answer per line is the one the writes one by one would give — a room that is
+ * no pair room of this account is `false`, as there.
+ */
+export function writeCircleQueues(
+  queue: CirclePotQueue,
+  kind: DeliveryKind | ((item: unknown) => DeliveryKind),
+  lines: ReadonlyArray<{ roomId: string; items: readonly unknown[] }>,
+): boolean[] {
+  const pot = potOf(queue);
+  const places: QueuePlace[] = [];
+  const at: number[] = [];
+  const out = lines.map((line, i) => {
+    const target = targetOfRoom(line.roomId);
+    if (!target) {
+      console.error(`[4348] ${queue}: "${line.roomId}" ist kein Paar-Raum dieses Kontos — nichts abgelegt`);
+      return false;
+    }
+    at.push(i);
+    places.push({ target, family: pot.family, queue, slots: slotsOf(queue, kind, line.items), shelfHolds: pot.shelfHolds });
+    return true;
+  });
+  const held = placeQueueOrderSlotsMany(places);
+  at.forEach((i, k) => { out[i] = held[k] === true; });
+  return out;
 }
 
 

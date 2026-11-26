@@ -306,6 +306,32 @@ pub struct QueueSlot {
     pub attempts: f64,
 }
 
+/// One queue's whole list towards one target, for [`OrderQueue::place_many`] (5309).
+#[derive(Debug, Clone)]
+pub struct QueuePlace {
+    pub target: String,
+    pub family: String,
+    pub queue: String,
+    pub slots: Vec<QueueSlot>,
+    pub shelf_holds: bool,
+}
+
+/// What a queue's whole list changes on its line.
+struct LineDiff {
+    changed: Vec<(String, Obj)>,
+    added: Vec<Obj>,
+    removed: Vec<Obj>,
+    urgent: bool,
+}
+
+/// What one placement makes of the pot, before it is laid.
+struct PlacePlan {
+    list: Vec<Obj>,
+    travel: Vec<Obj>,
+    removed: Vec<Obj>,
+    urgent: bool,
+}
+
 /// 4332d: how long a packet sealed before its order was parked waits for it.
 pub const CARRY_WAIT_MS: Millis = 60_000;
 
@@ -382,22 +408,25 @@ impl OrderQueue {
     }
 
     fn read(&mut self, store: &dyn Store) -> Vec<Obj> {
+        self.read_view(store).to_vec()
+    }
+
+    /// [`Self::read`] without the copy (5309): the read-only queries look at
+    /// the list where it lies instead of cloning every order on every call.
+    fn read_view(&mut self, store: &dyn Store) -> &[Obj] {
         let stored = read_text(store, &keys::AREGOLAND_DELIVERY_QUEUE);
         if self.waiting.is_some() && stored != self.waiting_base {
             self.drop_waiting();
         }
+        if self.waiting.is_some() {
+            return self.waiting.as_deref().unwrap_or(&[]);
+        }
         let raw = stored.unwrap_or_default();
-        if let Some(w) = &self.waiting {
-            return w.clone();
+        if !matches!(&self.parsed, Some((r, _)) if *r == raw) {
+            let list = json::parse_list(&raw, &|o| is_str_field(o, "id") && is_str_field(o, "target"));
+            self.parsed = Some((raw, list));
         }
-        if let Some((r, list)) = &self.parsed {
-            if *r == raw {
-                return list.clone();
-            }
-        }
-        let list = json::parse_list(&raw, &|o| is_str_field(o, "id") && is_str_field(o, "target"));
-        self.parsed = Some((raw, list.clone()));
-        list
+        self.parsed.as_ref().map_or(&[], |(_, list)| list.as_slice())
     }
 
     /// `writeOrders`: `true` only when the store holds it.
@@ -477,7 +506,12 @@ impl OrderQueue {
         if target.is_empty() {
             return vec![];
         }
-        let mut list: Vec<Obj> = self.read(store).into_iter().filter(|o| get_str(o, "target") == Some(target)).collect();
+        Self::orders_of_target(self.read_view(store), target)
+    }
+
+    /// The orders of one target in `all`, oldest first (`loadOrders` on a list read once).
+    fn orders_of_target(all: &[Obj], target: &str) -> Vec<Obj> {
+        let mut list: Vec<Obj> = all.iter().filter(|o| get_str(o, "target") == Some(target)).cloned().collect();
         // Array.prototype.sort is stable; the comparator orders by queuedAt as JS strings.
         list.sort_by(|a, b| {
             let (x, y) = (get_str(a, "queuedAt"), get_str(b, "queuedAt"));
@@ -499,14 +533,14 @@ impl OrderQueue {
 
     /// `loadOrdersOfFamily`.
     pub fn load_orders_of_family(&mut self, store: &dyn Store, family: &str) -> Vec<Obj> {
-        self.read(store).into_iter().filter(|o| get_str(o, "family") == Some(family)).collect()
+        self.read_view(store).iter().filter(|o| get_str(o, "family") == Some(family)).cloned().collect()
     }
 
     /// `targetsWithOrders`.
     pub fn targets_with_orders(&mut self, store: &dyn Store) -> Vec<String> {
         let mut seen = Vec::<String>::new();
-        for o in self.read(store) {
-            if let Some(t) = get_str(&o, "target") {
+        for o in self.read_view(store) {
+            if let Some(t) = get_str(o, "target") {
                 if !t.is_empty() && !seen.iter().any(|x| x == t) {
                     seen.push(t.to_string());
                 }
@@ -650,11 +684,28 @@ impl OrderQueue {
         self.load_orders_of(store, target, family).into_iter().filter(|o| Self::queue_of(o).and_then(Json::str) == Some(queue)).collect()
     }
 
+    /// 5309: [`Self::load_queue_orders`] for many targets, the pot read ONCE.
+    pub fn load_queue_orders_many(&mut self, store: &dyn Store, targets: &[String], family: &str, queue: &str) -> Vec<Vec<Obj>> {
+        let all = self.read_view(store);
+        targets
+            .iter()
+            .map(|t| {
+                if t.is_empty() {
+                    return vec![];
+                }
+                Self::orders_of_target(all, t)
+                    .into_iter()
+                    .filter(|o| get_str(o, "family") == Some(family) && Self::queue_of(o).and_then(Json::str) == Some(queue))
+                    .collect()
+            })
+            .collect()
+    }
+
     /// `targetsWithQueue`: every target with an order of this queue.
     pub fn targets_with_queue(&mut self, store: &dyn Store, family: &str, queue: &str) -> Vec<String> {
         let mut seen: Vec<String> = Vec::new();
-        for o in self.read(store) {
-            if get_str(&o, "family") != Some(family) || Self::queue_of(&o).and_then(Json::str) != Some(queue) {
+        for o in self.read_view(store) {
+            if get_str(o, "family") != Some(family) || Self::queue_of(o).and_then(Json::str) != Some(queue) {
                 continue;
             }
             let t = get_str(&o, "target").unwrap_or("").to_string();
@@ -683,13 +734,30 @@ impl OrderQueue {
         if target.is_empty() {
             return false;
         }
-        let me = self.me.clone();
         let all = self.read(store);
-        let is_mine = |o: &Obj| get_str(o, "target") == Some(target) && get_str(o, "family") == Some(family) && Self::queue_of(o).and_then(Json::str) == Some(queue);
+        let Some(plan) = self.plan_queue_orders(&all, target, family, queue, slots, now) else { return true };
+        self.lay_plan(store, all, plan, shelf_holds, now)
+    }
+
+    /// What [`Self::place_queue_orders`] makes of `all` — `None`: nothing changes.
+    fn plan_queue_orders(&mut self, all: &[Obj], target: &str, family: &str, queue: &str, slots: &[QueueSlot], now: Millis) -> Option<PlacePlan> {
+        let mine: Vec<&Obj> = all.iter().filter(|o| Self::is_line(o, target, family, queue)).collect();
+        let diff = self.diff_queue_orders(&mine, target, family, slots, now)?;
+        Some(Self::assemble(all, vec![diff]))
+    }
+
+    /// Does this order lie on that queue's line?
+    fn is_line(o: &Obj, target: &str, family: &str, queue: &str) -> bool {
+        get_str(o, "target") == Some(target) && get_str(o, "family") == Some(family) && Self::queue_of(o).and_then(Json::str) == Some(queue)
+    }
+
+    /// What a queue's whole list changes on its line (`mine`: the line's orders in the pot's order) — `None`: nothing.
+    fn diff_queue_orders(&mut self, mine: &[&Obj], target: &str, family: &str, slots: &[QueueSlot], now: Millis) -> Option<LineDiff> {
+        let me = self.me.clone();
         // `new Map(… [receipt, o])`: the first place, the last value.
         let mut was: Vec<(Json, Obj)> = Vec::new();
         let mut by_receipt: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
-        for o in all.iter().filter(|o| is_mine(o)) {
+        for &o in mine {
             let r = get(o, "receipt").cloned().unwrap_or(Json::Null);
             let k = json::js::stringify(&r);
             match by_receipt.get(&k) {
@@ -795,10 +863,17 @@ impl OrderQueue {
         }
         let removed: Vec<Obj> = was.iter().map(|(_, o)| o.clone()).filter(|o| !get_str(o, "id").is_some_and(|id| kept.contains(id))).collect();
         if added.is_empty() && changed.is_empty() && removed.is_empty() {
-            return true;
+            return None;
         }
-        let gone: BTreeSet<String> = removed.iter().filter_map(|o| get_str(o, "id").map(str::to_string)).collect();
-        let changed_by_id: std::collections::HashMap<&str, &Obj> = changed.iter().map(|(k, c)| (k.as_str(), c)).collect();
+        Some(LineDiff { changed, added, removed, urgent })
+    }
+
+    /// The pot after the lines' changes, as laid one after the other: a removed
+    /// order goes, a changed one takes its place, the new ones go to the end in
+    /// the lines' order. The lines are distinct, so none touches another's orders.
+    fn assemble(all: &[Obj], diffs: Vec<LineDiff>) -> PlacePlan {
+        let gone: BTreeSet<String> = diffs.iter().flat_map(|d| d.removed.iter().filter_map(|o| get_str(o, "id").map(str::to_string))).collect();
+        let changed_by_id: std::collections::HashMap<&str, &Obj> = diffs.iter().flat_map(|d| d.changed.iter().map(|(k, c)| (k.as_str(), c))).collect();
         let mut list: Vec<Obj> = all
             .iter()
             .filter(|o| !get_str(o, "id").is_some_and(|id| gone.contains(id)))
@@ -807,8 +882,21 @@ impl OrderQueue {
                 changed_by_id.get(id).map_or_else(|| o.clone(), |c| (*c).clone())
             })
             .collect();
-        list.extend(added.iter().cloned());
-        let travel: Vec<Obj> = changed.iter().map(|(_, c)| c.clone()).chain(added.iter().cloned()).collect();
+        let (mut travel, mut removed, mut urgent) = (Vec::new(), Vec::new(), false);
+        for d in diffs {
+            list.extend(d.added.iter().cloned());
+            travel.extend(d.changed.into_iter().map(|(_, c)| c).chain(d.added));
+            removed.extend(d.removed);
+            urgent |= d.urgent;
+        }
+        PlacePlan { list, travel, removed, urgent }
+    }
+
+    /// Lay a planned list: held and not urgent → it waits with the attempts;
+    /// else now. `false`: nothing stored (on a shelf that does not hold, the
+    /// pot as it was goes back).
+    fn lay_plan(&mut self, store: &dyn Store, all: Vec<Obj>, plan: PlacePlan, shelf_holds: bool, now: Millis) -> bool {
+        let PlacePlan { list, travel, removed, urgent } = plan;
         if !urgent && self.holding {
             let ids: Vec<String> = travel.iter().filter_map(|o| get_str(o, "id").map(str::to_string)).collect();
             self.write_later(store, list, ids, Some(now));
@@ -828,10 +916,85 @@ impl OrderQueue {
                 Placement::Shelved => {}
             }
         }
+        self.note_removed(&removed);
+        true
+    }
+
+    fn note_removed(&mut self, removed: &[Obj]) {
         for o in removed.iter().filter(|o| order_travels(o)) {
             self.out.push(SyncOut::Remove { pot: POT_DELIVERY_ORDER, id: get_str(o, "id").unwrap_or("").to_string() });
         }
-        true
+    }
+
+    /// 5309: [`Self::place_queue_orders`] for many queues at once — one post
+    /// into a group lays its entry on every offline member's line, and the
+    /// pot is ONE stored text: one call per line rewrote it whole each time
+    /// (~70 ms per MiB lying there). Here every line is planned on the list
+    /// in memory and the pot is written ONCE.
+    ///
+    /// The answer per line is the one the calls one by one would have given:
+    /// when that one write is refused (the store is full), nothing of it
+    /// stays and the lines are laid one by one as before — those that still
+    /// fit are stored, the rest is refused (`false`), nothing waiting is
+    /// pushed out. A line named twice, or a target missing, goes one by one
+    /// from the start.
+    pub fn place_many(&mut self, store: &dyn Store, places: &[QueuePlace], now: Millis) -> Vec<bool> {
+        let one_by_one = |q: &mut Self| places.iter().map(|p| q.place_queue_orders(store, &p.target, &p.family, &p.queue, &p.slots, p.shelf_holds, now)).collect::<Vec<bool>>();
+        let line_key = |t: &str, f: &str, q: &str| format!("{t}\u{0}{f}\u{0}{q}");
+        let index: std::collections::HashMap<String, usize> = places.iter().enumerate().map(|(i, p)| (line_key(&p.target, &p.family, &p.queue), i)).collect();
+        if places.len() < 2 || index.len() != places.len() || places.iter().any(|p| p.target.is_empty()) {
+            return one_by_one(self);
+        }
+        let all = self.read(store);
+        // The queue times a refused write used never landed: the lines one by one take them again.
+        let clock = self.last_queued_ms;
+        // Each line's orders, found in one pass over the pot.
+        let mut mine: Vec<Vec<&Obj>> = vec![Vec::new(); places.len()];
+        for o in &all {
+            let (Some(t), Some(f), Some(q)) = (get_str(o, "target"), get_str(o, "family"), Self::queue_of(o).and_then(Json::str)) else { continue };
+            if let Some(&i) = index.get(&line_key(t, f, q)) {
+                mine[i].push(o);
+            }
+        }
+        let mut diffs = Vec::new();
+        for (p, line) in places.iter().zip(mine) {
+            if let Some(d) = self.diff_queue_orders(&line, &p.target, &p.family, &p.slots, now) {
+                diffs.push(d);
+            }
+        }
+        if diffs.is_empty() {
+            return vec![true; places.len()];
+        }
+        let plan = Self::assemble(&all, diffs);
+        let urgent = plan.urgent;
+        let shelf_holds = places.iter().all(|p| p.shelf_holds);
+        // A refused write must leave the waiting attempts as they were, for the lines one by one.
+        let kept = (self.waiting.clone(), self.waiting_base.clone(), self.waiting_me.clone(), self.to_travel.clone(), self.save_at);
+        if !urgent && self.holding {
+            self.lay_plan(store, all, plan, shelf_holds, now);
+            return vec![true; places.len()];
+        }
+        let PlacePlan { list, travel, removed, .. } = plan;
+        match self.place(store, list) {
+            Placement::Stored => {
+                for o in &travel {
+                    self.travel(o);
+                }
+            }
+            Placement::Shelved if shelf_holds => {}
+            Placement::Shelved => {
+                self.place(store, all);
+                self.last_queued_ms = clock;
+                return one_by_one(self);
+            }
+            Placement::Nowhere => {
+                (self.waiting, self.waiting_base, self.waiting_me, self.to_travel, self.save_at) = kept;
+                self.last_queued_ms = clock;
+                return one_by_one(self);
+            }
+        }
+        self.note_removed(&removed);
+        vec![true; places.len()]
     }
 
     /// `updateOrder`: change the payload of a waiting order.
@@ -1022,7 +1185,7 @@ impl OrderQueue {
     }
 
     fn write_brake_note(&mut self, store: &dyn Store, id: &str, seen: f64, now: Millis) {
-        let mut alive: BTreeSet<String> = self.read(store).iter().filter_map(|o| get_str(o, "id").map(str::to_string)).collect();
+        let mut alive: BTreeSet<String> = self.read_view(store).iter().filter_map(|o| get_str(o, "id").map(str::to_string)).collect();
         alive.insert(id.to_string());
         let mut next: Map = Self::brake_notes(store).into_iter().filter(|(k, _)| alive.contains(k)).collect();
         map_set(&mut next, id, Json::Obj(vec![("seen".into(), n(seen)), ("at".into(), n(now as f64))]));
@@ -1126,7 +1289,7 @@ impl OrderQueue {
 
     /// `deliveryOrderPot.readState`: the orders that travel.
     pub fn pot_state(&mut self, store: &dyn Store) -> Vec<Json> {
-        self.read(store).iter().filter(|o| order_travels(o)).map(json::to_json).collect()
+        self.read_view(store).iter().filter(|o| order_travels(o)).map(json::to_json).collect()
     }
 
     /// `deliveryOrderPot.applyUpsert`: a deletion note on an order is FINAL;

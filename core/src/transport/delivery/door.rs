@@ -72,10 +72,12 @@ pub struct WireHas {
     pub note: bool,
     pub wake: bool,
     pub mirror: bool,
+    /// 5309: the wire parks ALL targets in one call ([`DoorStep::ParkMany`]).
+    pub park_many: bool,
 }
 
 impl WireHas {
-    pub const ALL: WireHas = WireHas { ensure: true, park: true, unpark: true, await_spread: true, note: true, wake: true, mirror: true };
+    pub const ALL: WireHas = WireHas { ensure: true, park: true, unpark: true, await_spread: true, note: true, wake: true, mirror: true, park_many: false };
 }
 
 /// One thing the driver must do. Steps marked „answer" wait for [`Answer`];
@@ -87,6 +89,10 @@ pub enum DoorStep {
     Ensure { target: TargetInfo },
     /// answer `Ok(false)` = „nothing was parked here"; anything else parked.
     Park { target: TargetInfo, ack: Option<String> },
+    /// 5309 (wire `park_many`): park every target at once, each with its id —
+    /// a store holding all lines in one text is written once, not per line.
+    /// Answer with [`Door::give_parked`] (one yes or no per target, in order), then `Done`.
+    ParkMany { targets: Vec<(TargetInfo, Option<String>)> },
     Note { target: TargetInfo, phase: Phase },
     /// answer `Ok(true)` = the channel took the bytes (NOT: it arrived).
     Send { target: TargetInfo, ack: Option<String> },
@@ -299,6 +305,10 @@ enum Stage {
     Start,
     AwaitMirror,
     Prepare { i: usize, sub: u8 },
+    /// 5309: the one [`DoorStep::ParkMany`] was handed out.
+    AwaitParkMany,
+    /// 5309: the notes of every target, after the parks of [`DoorStep::ParkMany`].
+    Notes { i: usize, sub: u8 },
     Send { j: usize },
     Providing { j: usize },
     Wake { k: usize },
@@ -321,6 +331,8 @@ pub struct Door {
     holds: Vec<Hold>,
     /// The target a [`DoorStep::Mint`] asked an id for.
     asked: Option<usize>,
+    /// 5309: the answer to [`DoorStep::ParkMany`], per target.
+    parked_given: Option<Vec<bool>>,
 }
 
 impl Door {
@@ -436,6 +448,7 @@ impl Door {
             out: Outcome { targets, ..Outcome::default() },
             holds: Vec::new(),
             asked: None,
+            parked_given: None,
         })
     }
 
@@ -449,6 +462,16 @@ impl Door {
             }
             None => false,
         }
+    }
+
+    /// 5309: the answer to [`DoorStep::ParkMany`] — one yes (parked) or no per
+    /// target, in the order it named them; then [`Door::next`] goes on.
+    pub fn give_parked(&mut self, parked: Vec<bool>) -> bool {
+        if self.stage != Stage::AwaitParkMany || self.parked_given.is_some() {
+            return false;
+        }
+        self.parked_given = Some(parked);
+        true
     }
 
     /// The outcome so far (complete once [`DoorStep::Finished`] came).
@@ -479,11 +502,16 @@ impl Door {
                     self.stage = Stage::Prepare { i: 0, sub: 0 };
                 }
                 Stage::Prepare { i, sub } => {
+                    let parks = matches!(self.c.row.durability, Durability::BeforeSend { .. });
+                    let many = parks && self.c.has.park_many;
                     if i >= self.c.targets.len() {
+                        if many && !self.c.targets.is_empty() {
+                            self.stage = Stage::AwaitParkMany;
+                            return DoorStep::ParkMany { targets: (0..self.c.targets.len()).map(|t| (self.c.t(t), self.c.park_id(t))).collect() };
+                        }
                         self.stage = Stage::Send { j: 0 };
                         continue;
                     }
-                    let parks = matches!(self.c.row.durability, Durability::BeforeSend { .. });
                     match sub {
                         0 => {
                             self.stage = Stage::Prepare { i, sub: 1 };
@@ -497,11 +525,16 @@ impl Door {
                                 continue;
                             }
                             self.parked_before[i] = true;
-                            if self.c.has.park {
+                            if self.c.has.park || many {
                                 let needs_id = (PARK_ALWAYS_WITH_ID.contains(&self.c.kind) && waits_for_receipt(self.c.kind)) || self.c.clear[i] == Some(ClearRule::Ack);
                                 if needs_id && self.c.unminted(i) {
                                     self.asked = Some(i);
                                     return DoorStep::Mint { target: self.c.t(i) };
+                                }
+                                if many {
+                                    // Parked with the others at the end; the notes follow the parks.
+                                    self.stage = Stage::Prepare { i: i + 1, sub: 0 };
+                                    continue;
                                 }
                                 self.stage = Stage::Prepare { i, sub: 2 };
                                 return DoorStep::Park { target: self.c.t(i), ack: self.c.park_id(i) };
@@ -526,6 +559,34 @@ impl Door {
                             if self.c.history == Some(SendHistory::Upfront) && self.c.has.note {
                                 return DoorStep::Note { target: self.c.t(i), phase: Phase::Sent };
                             }
+                        }
+                    }
+                }
+                Stage::AwaitParkMany => {
+                    // Without a list (a driver that answered one yes or no): that answer for every target.
+                    let given = self.parked_given.take().unwrap_or_else(|| vec![answer.yes(); self.c.targets.len()]);
+                    for (t, yes) in self.c.targets.iter().zip(given.iter().chain(std::iter::repeat(&false))) {
+                        if *yes {
+                            self.out.parked_device_ids.push(t.device_id.clone());
+                        }
+                    }
+                    answer = Answer::Done;
+                    self.stage = Stage::Notes { i: 0, sub: 3 };
+                }
+                Stage::Notes { i, sub } => {
+                    if i >= self.c.targets.len() {
+                        self.stage = Stage::Send { j: 0 };
+                        continue;
+                    }
+                    if sub == 3 {
+                        self.stage = Stage::Notes { i, sub: 4 };
+                        if self.c.history.is_some() && self.c.has.note {
+                            return DoorStep::Note { target: self.c.t(i), phase: Phase::Queued };
+                        }
+                    } else {
+                        self.stage = Stage::Notes { i: i + 1, sub: 3 };
+                        if self.c.history == Some(SendHistory::Upfront) && self.c.has.note {
+                            return DoorStep::Note { target: self.c.t(i), phase: Phase::Sent };
                         }
                     }
                 }

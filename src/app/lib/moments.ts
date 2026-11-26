@@ -23,7 +23,7 @@ import type { MomentWire, MomentRevokeMessage, MomentReactMessage, MomentComment
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { registerSyncPot, syncUpsert, syncResend, syncRemove, definePot } from "@/app/lib/sync-engine";
 import { writeLocal, localWriteFailure, type LocalWriteFailure, localKey, localKeyFamily, listLocalKeys, dropLocal } from "@/app/lib/local-store";
-import { loadCircleQueue, writeCircleQueue, circleQueueRooms } from "@/app/lib/circle-pot";
+import { loadCircleQueue, loadCircleQueues, writeCircleQueue, writeCircleQueues, circleQueueRooms } from "@/app/lib/circle-pot";
 import { DELIVERY_QUEUE_STORAGE_KEY } from "@/app/lib/delivery-queue";
 import { circleAct, circleAsk, circleRead, jsonOrNull, registerCircleRule } from "@/app/lib/core/circle-core";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
@@ -2230,6 +2230,54 @@ export function addMomentPending(roomId: string, item: PendingMomentItem, ack: A
   const stored = next !== null && layQueue(roomId, next);
   if (stored) noteCircleParked(roomId, stamped);
   else announceCirclePending();
+  return stored;
+}
+
+/** One line's entry for {@link addMomentPendingMany}. */
+export interface MomentPark {
+  roomId: string;
+  item: PendingMomentItem;
+  ack?: AckId;
+}
+
+/**
+ * 5309: {@link addMomentPending} on many lines at once — one post into a group
+ * parks its entry on every offline member's line, and since 4348c all lines
+ * lie in ONE stored text: one call per line rewrote it whole each time (~70 ms
+ * per MiB lying there, ~35 s for 99 members near a full store, on the main
+ * thread). Here the pot is read once and written once.
+ *
+ * The rules are {@link addMomentPending}'s, and so is the answer per line:
+ * at a full store the lines that still fit wait, the rest is refused
+ * (`false`), nothing waiting is pushed out; a revoke always waits. A room
+ * named twice goes line by line.
+ */
+export function addMomentPendingMany(parks: readonly MomentPark[]): boolean[] {
+  const rooms = parks.map((p) => p.roomId);
+  if (parks.length < 2 || new Set(rooms).size !== rooms.length) {
+    return parks.map((p) => addMomentPending(p.roomId, p.item, p.ack ?? null));
+  }
+  const queues = loadCircleQueues<PendingMomentItem>(rooms, "moment");
+  const stamped = parks.map((p) => stampReceipt(p.item, "group-moment", p.ack ?? null, p.item.kind === "post" ? circleSending("moment", p.item.momentId) : undefined));
+  // What each line becomes — `null`: the core refused the entry before any write (its cap).
+  const next = parks.map((p, i): PendingMomentItem[] | null => {
+    if (p.item.kind === "revoke") {
+      const items = JSON.parse(feedRead<string>({ q: "pendingWithout", queue: jsonOrNull(queues[i]), id: jsonOrNull(p.item.momentId) })) as PendingMomentItem[];
+      items.push(stamped[i]);
+      return items;
+    }
+    return parsedOrNull<PendingMomentItem[]>(feedRead<string | null>({ q: "pendingAdd", queue: jsonOrNull(queues[i]), item: jsonOrNull(stamped[i]) }));
+  });
+  const laying = next.flatMap((items, i) => (items ? [{ i, roomId: rooms[i], items: items.map(forPot) }] : []));
+  const held = writeCircleQueues("moment", "group-moment", laying);
+  const stored = parks.map(() => false);
+  laying.forEach((l, k) => { stored[l.i] = held[k] === true; });
+  let announce = false;
+  parks.forEach((p, i) => {
+    if (p.item.kind !== "revoke" && stored[i]) noteCircleParked(rooms[i], stamped[i]);
+    else announce = true;
+  });
+  if (announce) announceCirclePending();
   return stored;
 }
 

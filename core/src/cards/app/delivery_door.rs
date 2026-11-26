@@ -14,7 +14,7 @@
 //! * `doorDrop` — a wire that threw ends the delivery (or the hold) here too.
 //!
 //! Every answer is `{step, holds?, outcome?}` as JSON text: the step to do
-//! (`do`: mirror, ensure, park, note, send, unpark, wake, awaitSpread — and
+//! (`do`: mirror, ensure, park, note, send, unpark, wake, awaitSpread, parkMany (5309) — and
 //! the probe's reports sent and released — or finished), the holds this step
 //! started (each to run at once), and at the end the outcome. The door keeps
 //! its state per page in the part; its send records are the part's spacing.
@@ -82,9 +82,18 @@ fn id(o: &O, k: &str) -> Result<u32, CoreError> {
     o.get(k).and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).ok_or_else(|| bad(k))
 }
 
+/// 5309: the answer to a `parkMany` — one yes or no per target, in order.
+fn parked_list(o: &O) -> Result<Option<Vec<bool>>, CoreError> {
+    match o.get("answer") {
+        Some(Value::Array(a)) => a.iter().map(|v| v.as_bool().ok_or_else(|| bad("answer"))).collect::<Result<Vec<_>, _>>().map(Some),
+        _ => Ok(None),
+    }
+}
+
 /// The answer to the last step: `null`, a yes or no — or the door id drawn for a `mint`.
 fn answer(o: &O) -> Result<(Answer, Option<String>), CoreError> {
     match o.get("answer") {
+        Some(Value::Array(_)) => Ok((Answer::Done, None)),
         None | Some(Value::Null) => Ok((Answer::Done, None)),
         Some(Value::Bool(b)) => Ok((Answer::Ok(*b), None)),
         Some(Value::String(id)) if !id.is_empty() => Ok((Answer::Done, Some(id.clone()))),
@@ -121,6 +130,10 @@ fn step_text(s: &DoorStep, kind: DeliveryKind, receipt_id: Option<&str>) -> Stri
         DoorStep::Mirror => "{\"do\":\"mirror\"}".into(),
         DoorStep::Ensure { target } => format!("{{\"do\":\"ensure\",\"target\":{}}}", target_text(target)),
         DoorStep::Park { target, ack } => format!("{{\"do\":\"park\",\"target\":{},\"ack\":{}}}", target_text(target), opt_text(ack.as_deref())),
+        DoorStep::ParkMany { targets } => format!(
+            "{{\"do\":\"parkMany\",\"targets\":[{}]}}",
+            targets.iter().map(|(t, ack)| format!("{{\"target\":{},\"ack\":{}}}", target_text(t), opt_text(ack.as_deref()))).collect::<Vec<_>>().join(",")
+        ),
         DoorStep::Note { target, phase } => format!(
             "{{\"do\":\"note\",\"target\":{},\"phase\":{}}}",
             target_text(target),
@@ -167,9 +180,14 @@ fn ids_text(ids: &[String]) -> String {
 
 impl Doors {
     /// Run the delivery `n` one step on and answer what the driver needs.
-    fn door_step(&mut self, n: u32, a: (Answer, Option<String>), at: Millis, spacing: &mut ResendSpacing) -> Result<String, CoreError> {
+    fn door_step(&mut self, n: u32, a: (Answer, Option<String>), parked: Option<Vec<bool>>, at: Millis, spacing: &mut ResendSpacing) -> Result<String, CoreError> {
         let (door, kind, receipt) = self.doors.get_mut(&n).ok_or_else(|| bad("no such delivery"))?;
         let (kind, receipt) = (*kind, receipt.clone());
+        if let Some(list) = parked {
+            if !door.give_parked(list) {
+                return Err(bad("a park list nobody asked for"));
+            }
+        }
         if let Some(id) = &a.1 {
             if !door.give_id(id) {
                 return Err(bad("an id nobody asked for"));
@@ -241,7 +259,7 @@ pub fn act(doors: &mut Doors, spacing: &mut ResendSpacing, what: &str, o: &O) ->
                 _ => return Err(bad("receiptId")),
             };
             let h = obj(o.get("has").ok_or_else(|| bad("has"))?)?;
-            only(h, &["ensure", "park", "unpark", "awaitSpread", "note", "wake", "mirror"], "has")?;
+            only(h, &["ensure", "park", "unpark", "awaitSpread", "note", "wake", "mirror", "parkMany"], "has")?;
             let has = WireHas {
                 ensure: flag(h, "ensure")?,
                 park: flag(h, "park")?,
@@ -250,6 +268,8 @@ pub fn act(doors: &mut Doors, spacing: &mut ResendSpacing, what: &str, o: &O) ->
                 note: flag(h, "note")?,
                 wake: flag(h, "wake")?,
                 mirror: flag(h, "mirror")?,
+                // 5309: optional — a caller without it parks one by one.
+                park_many: h.get("parkMany").and_then(Value::as_bool).unwrap_or(false),
             };
             let at = now(o)?;
             let is_same = |a: &str, b: &str| same.iter().any(|(x, y)| (x == a && y == b) || (x == b && y == a));
@@ -261,13 +281,13 @@ pub fn act(doors: &mut Doors, spacing: &mut ResendSpacing, what: &str, o: &O) ->
             doors.next += 1;
             let n = doors.next;
             doors.doors.insert(n, (door, kind, receipt));
-            let first = doors.door_step(n, (Answer::Done, None), at, spacing)?;
+            let first = doors.door_step(n, (Answer::Done, None), None, at, spacing)?;
             // `{"door":n,` in front of the first step's answer.
             format!("{{\"door\":{n},{}", &first[1..])
         }
         "doorNext" => {
             only(o, &["op", "door", "answer", "now"], "doorNext")?;
-            doors.door_step(id(o, "door")?, answer(o)?, now(o)?, spacing)?
+            doors.door_step(id(o, "door")?, answer(o)?, parked_list(o)?, now(o)?, spacing)?
         }
         "holdNext" => {
             only(o, &["op", "hold", "answer", "now"], "holdNext")?;
