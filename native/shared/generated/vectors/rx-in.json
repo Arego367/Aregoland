@@ -1,0 +1,560 @@
+{
+  "note": "the live line's inbound receipts (4931f): each receipt frame opened on the real manager and what it settled; alarms and spread waiters by their key on a played clock.",
+  "steps": [
+    {
+      "fn": "frame",
+      "name": "msg_ack [\"m1\"]",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000001",
+      "sent": "[]",
+      "t": "msg_ack",
+      "text": "[\"m1\"]",
+      "threw": null,
+      "took": "[{\"msgIds\":[\"m1\"],\"packetIds\":[],\"via\":\"ack\",\"spreads\":false}]"
+    },
+    {
+      "fn": "frame",
+      "name": "msg_ack [\"m1\",\"m2\"]",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000002",
+      "sent": "[]",
+      "t": "msg_ack",
+      "text": "[\"m1\",\"m2\"]",
+      "threw": null,
+      "took": "[{\"msgIds\":[\"m1\",\"m2\"],\"packetIds\":[],\"via\":\"ack\",\"spreads\":false}]"
+    },
+    {
+      "fn": "frame",
+      "name": "msg_ack []",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000003",
+      "sent": "[]",
+      "t": "msg_ack",
+      "text": "[]",
+      "threw": null,
+      "took": "[{\"msgIds\":[],\"packetIds\":[],\"via\":\"ack\",\"spreads\":false}]"
+    },
+    {
+      "fn": "frame",
+      "name": "msg_ack {\"ids\":[\"m1\"],\"spreads\":true}",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000004",
+      "sent": "[]",
+      "t": "msg_ack",
+      "text": "{\"ids\":[\"m1\"],\"spreads\":true}",
+      "threw": null,
+      "took": "[{\"msgIds\":[\"m1\"],\"packetIds\":[],\"via\":\"ack\",\"spreads\":true}]"
+    },
+    {
+      "fn": "frame",
+      "name": "msg_ack {\"ids\":[\"m1\"],\"spreads\":false}",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000005",
+      "sent": "[]",
+      "t": "msg_ack",
+      "text": "{\"ids\":[\"m1\"],\"spreads\":false}",
+      "threw": null,
+      "took": "[{\"msgIds\":[\"m1\"],\"packetIds\":[],\"via\":\"ack\",\"spreads\":false}]"
+    },
+    {
+      "fn": "frame",
+      "name": "msg_ack {\"ids\":[\"m1\"],\"spreads\":\"true\"}",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000006",
+      "sent": "[]",
+      "t": "msg_ack",
+      "text": "{\"ids\":[\"m1\"],\"spreads\":\"true\"}",
+      "threw": null,
+      "took": "[{\"msgIds\":[\"m1\"],\"packetIds\":[],\"via\":\"ack\",\"spreads\":false}]"
+    },
+    {
+      "fn": "frame",
+      "name": "msg_ack {\"ids\":[\"m1\"],\"spreads\":1}",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000007",
+      "sent": "[]",
+      "t": "msg_ack",
+      "text": "{\"ids\":[\"m1\"],\"spreads\":1}",
+      "threw": null,
+      "took": "[{\"msgIds\":[\"m1\"],\"packetIds\":[],\"via\":\"ack\",\"spreads\":false}]"
+    },
+    {
+      "fn": "frame",
+      "name": "msg_ack {\"ids\":[\"m1\"]}",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000008",
+      "sent": "[]",
+      "t": "msg_ack",
+      "text": "{\"ids\":[\"m1\"]}",
+      "threw": null,
+      "took": "[{\"msgIds\":[\"m1\"],\"packetIds\":[],\"via\":\"ack\",\"spreads\":false}]"
+    },
+    {
+      "fn": "frame",
+      "name": "msg_ack {\"ids\":\"m1\",\"spreads\":true}",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000009",
+      "sent": "[]",
+      "t": "msg_ack",
+      "text": "{\"ids\":\"m1\",\"spreads\":true}",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "msg_ack {\"spreads\":true}",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000010",
+      "sent": "[]",
+      "t": "msg_ack",
+      "text": "{\"spreads\":true}",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "msg_ack null",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000011",
+      "sent": "[]",
+      "t": "msg_ack",
+      "text": "null",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "msg_ack 5",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000012",
+      "sent": "[]",
+      "t": "msg_ack",
+      "text": "5",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "msg_ack \"m1\"",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000013",
+      "sent": "[]",
+      "t": "msg_ack",
+      "text": "\"m1\"",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "msg_ack {\"ids\":[],\"spreads\":true}",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000014",
+      "sent": "[]",
+      "t": "msg_ack",
+      "text": "{\"ids\":[],\"spreads\":true}",
+      "threw": null,
+      "took": "[{\"msgIds\":[],\"packetIds\":[],\"via\":\"ack\",\"spreads\":true}]"
+    },
+    {
+      "fn": "frame",
+      "name": "msg_ack {\"ids\":[\"m1\",7,null],\"spreads\":true}",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000015",
+      "sent": "[]",
+      "t": "msg_ack",
+      "text": "{\"ids\":[\"m1\",7,null],\"spreads\":true}",
+      "threw": null,
+      "took": "[{\"msgIds\":[\"m1\",7,null],\"packetIds\":[],\"via\":\"ack\",\"spreads\":true}]"
+    },
+    {
+      "fn": "frame",
+      "name": "msg_ack [1,{\"a\":1}]",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000016",
+      "sent": "[]",
+      "t": "msg_ack",
+      "text": "[1,{\"a\":1}]",
+      "threw": null,
+      "took": "[{\"msgIds\":[1,{\"a\":1}],\"packetIds\":[],\"via\":\"ack\",\"spreads\":false}]"
+    },
+    {
+      "fn": "frame",
+      "name": "msg_ack {\"ids\":[\"ü\",\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"],\"spreads\":true,\"extra\":1}",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000017",
+      "sent": "[]",
+      "t": "msg_ack",
+      "text": "{\"ids\":[\"ü\",\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"],\"spreads\":true,\"extra\":1}",
+      "threw": null,
+      "took": "[{\"msgIds\":[\"ü\",\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"],\"packetIds\":[],\"via\":\"ack\",\"spreads\":true}]"
+    },
+    {
+      "fn": "frame",
+      "name": "msg_ack that does not parse",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000018",
+      "sent": "[]",
+      "t": "msg_ack",
+      "text": "[kaputt",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "pkt_ack [\"o1\"]",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000019",
+      "sent": "[]",
+      "t": "pkt_ack",
+      "text": "[\"o1\"]",
+      "threw": null,
+      "took": "[{\"msgIds\":[],\"packetIds\":[\"o1\"],\"via\":\"ack\",\"spreads\":null}]"
+    },
+    {
+      "fn": "frame",
+      "name": "pkt_ack [\"o1\",\"o2\"]",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000020",
+      "sent": "[]",
+      "t": "pkt_ack",
+      "text": "[\"o1\",\"o2\"]",
+      "threw": null,
+      "took": "[{\"msgIds\":[],\"packetIds\":[\"o1\",\"o2\"],\"via\":\"ack\",\"spreads\":null}]"
+    },
+    {
+      "fn": "frame",
+      "name": "pkt_ack []",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000021",
+      "sent": "[]",
+      "t": "pkt_ack",
+      "text": "[]",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "pkt_ack {\"ids\":[\"o1\"]}",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000022",
+      "sent": "[]",
+      "t": "pkt_ack",
+      "text": "{\"ids\":[\"o1\"]}",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "pkt_ack null",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000023",
+      "sent": "[]",
+      "t": "pkt_ack",
+      "text": "null",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "pkt_ack \"o1\"",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000024",
+      "sent": "[]",
+      "t": "pkt_ack",
+      "text": "\"o1\"",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "pkt_ack [5,null]",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000025",
+      "sent": "[]",
+      "t": "pkt_ack",
+      "text": "[5,null]",
+      "threw": null,
+      "took": "[{\"msgIds\":[],\"packetIds\":[5,null],\"via\":\"ack\",\"spreads\":null}]"
+    },
+    {
+      "fn": "frame",
+      "name": "pkt_ack that does not parse",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000026",
+      "sent": "[]",
+      "t": "pkt_ack",
+      "text": "{",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "ask: a good ask",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000027",
+      "sent": "[{\"pid\":\"p1\",\"have\":[]}]",
+      "t": "delivery_have_request",
+      "text": "{\"_t\":\"delivery_have_request\",\"pid\":\"p1\",\"items\":[{\"k\":\"msg\",\"id\":\"m1\"}]}",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "ask: another inner type",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000028",
+      "sent": "[]",
+      "t": "delivery_have_request",
+      "text": "{\"_t\":\"group_msg\",\"pid\":\"p1\",\"items\":[{\"k\":\"msg\",\"id\":\"m1\"}]}",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "ask: no inner type",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000029",
+      "sent": "[]",
+      "t": "delivery_have_request",
+      "text": "{\"pid\":\"p1\",\"items\":[{\"k\":\"msg\",\"id\":\"m1\"}]}",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "ask: a pid of 64",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000030",
+      "sent": "[{\"pid\":\"pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\",\"have\":[]}]",
+      "t": "delivery_have_request",
+      "text": "{\"_t\":\"delivery_have_request\",\"pid\":\"pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\",\"items\":[{\"k\":\"msg\",\"id\":\"m1\"}]}",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "ask: a pid of 65",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000031",
+      "sent": "[]",
+      "t": "delivery_have_request",
+      "text": "{\"_t\":\"delivery_have_request\",\"pid\":\"ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\",\"items\":[{\"k\":\"msg\",\"id\":\"m1\"}]}",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "ask: an empty pid",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000032",
+      "sent": "[]",
+      "t": "delivery_have_request",
+      "text": "{\"_t\":\"delivery_have_request\",\"pid\":\"\",\"items\":[{\"k\":\"msg\",\"id\":\"m1\"}]}",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "ask: a number pid",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000033",
+      "sent": "[]",
+      "t": "delivery_have_request",
+      "text": "{\"_t\":\"delivery_have_request\",\"pid\":7,\"items\":[{\"k\":\"msg\",\"id\":\"m1\"}]}",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "ask: no items",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000034",
+      "sent": "[]",
+      "t": "delivery_have_request",
+      "text": "{\"_t\":\"delivery_have_request\",\"pid\":\"p1\"}",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "ask: empty items",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000035",
+      "sent": "[]",
+      "t": "delivery_have_request",
+      "text": "{\"_t\":\"delivery_have_request\",\"pid\":\"p1\",\"items\":[]}",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "ask: items of junk",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000036",
+      "sent": "[]",
+      "t": "delivery_have_request",
+      "text": "{\"_t\":\"delivery_have_request\",\"pid\":\"p1\",\"items\":[5,\"x\",null]}",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "ask: items null",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000037",
+      "sent": "[]",
+      "t": "delivery_have_request",
+      "text": "{\"_t\":\"delivery_have_request\",\"pid\":\"p1\",\"items\":null}",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "ask: on a group room",
+      "room": "group-abc",
+      "sent": "[]",
+      "t": "delivery_have_request",
+      "text": "{\"_t\":\"delivery_have_request\",\"pid\":\"p1\",\"items\":[{\"k\":\"msg\",\"id\":\"m1\"}]}",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "ask: null",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000038",
+      "sent": "[]",
+      "t": "delivery_have_request",
+      "text": "null",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "ask: an id acknowledged here",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000039",
+      "sent": "[{\"pid\":\"p3\",\"have\":[\"m1\"]}]",
+      "t": "delivery_have_request",
+      "text": "{\"_t\":\"delivery_have_request\",\"pid\":\"p3\",\"items\":[{\"k\":\"msg\",\"id\":\"m1\"},{\"k\":\"pkt\",\"id\":\"o4\"}]}",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "ask: once",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000040",
+      "sent": "[{\"pid\":\"p1\",\"have\":[]}]",
+      "t": "delivery_have_request",
+      "text": "{\"_t\":\"delivery_have_request\",\"pid\":\"p1\",\"items\":[{\"k\":\"msg\",\"id\":\"m1\"}]}",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "ask: again at once",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000040",
+      "sent": "[]",
+      "t": "delivery_have_request",
+      "text": "{\"_t\":\"delivery_have_request\",\"pid\":\"p2\",\"items\":[{\"k\":\"msg\",\"id\":\"m1\"}]}",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "answer: an answer",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000041",
+      "sent": "[]",
+      "t": "delivery_have",
+      "text": "{\"_t\":\"delivery_have\",\"pid\":\"p1\",\"have\":[\"m1\"]}",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "answer: another inner type",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000042",
+      "sent": "[]",
+      "t": "delivery_have",
+      "text": "{\"_t\":\"delivery_have_request\",\"pid\":\"p1\",\"have\":[\"m1\"]}",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "answer: no pid",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000043",
+      "sent": "[]",
+      "t": "delivery_have",
+      "text": "{\"_t\":\"delivery_have\",\"have\":[\"m1\"]}",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "answer: no have",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000044",
+      "sent": "[]",
+      "t": "delivery_have",
+      "text": "{\"_t\":\"delivery_have\",\"pid\":\"p1\"}",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "frame",
+      "name": "answer: null",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000045",
+      "sent": "[]",
+      "t": "delivery_have",
+      "text": "null",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "note",
+      "made": true,
+      "name": "answer: own ask made"
+    },
+    {
+      "fn": "frame",
+      "name": "answer: to my own ask",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000046",
+      "sent": "[]",
+      "t": "delivery_have",
+      "text": "{\"_t\":\"delivery_have\",\"pid\":\"ask-mvi28ao0-kb6mmb\",\"have\":[\"m9\"]}",
+      "threw": null,
+      "took": "[{\"msgIds\":[\"m9\"],\"packetIds\":[],\"via\":\"ask\",\"spreads\":null}]"
+    },
+    {
+      "fn": "frame",
+      "name": "answer: to my own ask, a packet and a foreign id",
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c00000000000000000000046",
+      "sent": "[]",
+      "t": "delivery_have",
+      "text": "{\"_t\":\"delivery_have\",\"pid\":\"ask-mvi28ao0-kb6mmb\",\"have\":[\"o9\",\"zz\"]}",
+      "threw": null,
+      "took": "[]"
+    },
+    {
+      "fn": "keys",
+      "log": "[[\"delivered\",\"a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2\",[\"m1\"]],[\"alarms\",[]],[\"waiters\",[]],[\"timers\",[]]]",
+      "name": "one alarm, its receipt"
+    },
+    {
+      "fn": "keys",
+      "log": "[[\"delivered\",\"a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2\",[\"m1\"]],[\"alarms\",[\"a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3|m1\"]],[\"waiters\",[]],[\"timers\",[6000]]]",
+      "name": "the same id on two lines"
+    },
+    {
+      "fn": "keys",
+      "log": "[[\"woken\",\"a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2\",\"m1\",\"b2b2b2b2b2b2b2b2b2b2b2b2\"],[\"alarms\",[]],[\"waiters\",[]],[\"timers\",[6000]]]",
+      "name": "an alarm rings"
+    },
+    {
+      "fn": "keys",
+      "log": "[[\"alarms\",[\"a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2|m1\"]],[\"waiters\",[]],[\"timers\",[30000]]]",
+      "name": "armed twice"
+    },
+    {
+      "fn": "keys",
+      "log": "[[\"alarms\",[]],[\"waiters\",[]],[\"timers\",[]]]",
+      "name": "no peer for the room"
+    },
+    {
+      "fn": "keys",
+      "log": "[[\"delivered\",\"a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2\",[\"m1\"]],[\"spread\",true],[\"alarms\",[]],[\"waiters\",[]],[\"timers\",[]]]",
+      "name": "a waiter and its spread receipt"
+    },
+    {
+      "fn": "keys",
+      "log": "[[\"delivered\",\"a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2\",[\"m1\"]],[\"spread\",false],[\"alarms\",[]],[\"waiters\",[]],[\"timers\",[]]]",
+      "name": "a waiter and a bare receipt"
+    },
+    {
+      "fn": "keys",
+      "log": "[[\"second\",false],[\"delivered\",\"a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2\",[\"m1\"]],[\"first\",true],[\"alarms\",[]],[\"waiters\",[]],[\"timers\",[]]]",
+      "name": "a second waiter on the key"
+    },
+    {
+      "fn": "keys",
+      "log": "[[\"delivered\",\"a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2\",[\"m1\"]],[\"other\",false],[\"alarms\",[]],[\"waiters\",[]],[\"timers\",[6000]]]",
+      "name": "a waiter on another line"
+    },
+    {
+      "fn": "keys",
+      "log": "[[\"packets\",\"a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2\",[\"o1\"]],[\"alarms\",[\"a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2|o1\"]],[\"waiters\",[]],[\"timers\",[6000]]]",
+      "name": "packets only"
+    },
+    {
+      "fn": "keys",
+      "log": "[[\"alarms\",[]],[\"waiters\",[]],[\"timers\",[]]]",
+      "name": "nothing"
+    },
+    {
+      "fn": "keys",
+      "log": "[[\"delivered\",\"a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2\",[\"x|y\"]],[\"alarms\",[]],[\"waiters\",[]],[\"timers\",[]]]",
+      "name": "an id with a bar"
+    }
+  ]
+}

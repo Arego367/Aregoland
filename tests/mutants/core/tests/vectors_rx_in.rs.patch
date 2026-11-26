@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/rx_in.rs
++++ b/core/src/cards/app/rx_in.rs
+@@ -59,7 +59,7 @@
+         "msgAck" => {
+             let Some(roh) = text() else { return Ok(Value::Null) };
+             let (ids, spreads) = match &roh {
+-                Jv::Arr(_) => (Some(roh.clone()), false),
++                Jv::Arr(_) => (Some(roh.clone()), true), // mutant 1818: a bare list claims the spread
+                 other => (other.get("ids").cloned(), other.get("spreads").is_some_and(|s| matches!(s, Jv::Bool(true)))),
+             };
+             match ids {

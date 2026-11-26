@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/rx_in.rs
++++ b/core/src/cards/app/rx_in.rs
+@@ -82,7 +82,7 @@
+                 _ => false,
+             };
+             match pid {
+-                Some(pid) if !pid.is_empty() && room && p.get("_t").is_some_and(|t| t.is_str("delivery_have_request")) => {
++                Some(pid) if !pid.is_empty() && room => { // mutant 1816: any inner type is an ask
+                     json!({ "pid": Jv::Str(pid).text(), "items": p.get("items").map(Jv::text) })
+                 }
+                 _ => Value::Null,

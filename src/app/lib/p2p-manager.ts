@@ -657,6 +657,16 @@ function rxAck<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { rxack: { q, a: JSON.stringify(a) } });
 }
 
+/* 4931f: the inbound receipts' rules (card App part `rxin`, `rx_in.rs`, card 0 0.134.8). */
+function rxIn<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { rxin: { q, a: JSON.stringify(a) } });
+}
+
+/** 1758: the key of one send to one target — the alarm, the spread waiter and the receipt share it. */
+function receiptKey(roomId: string, msgId: string): string {
+  return JSON.parse(rxIn<string>('key', { room: roomId, id: msgId })) as string;
+}
+
 /** 4136: the group-area envelope types, for the test mode's `group.areas-noncontact`. */
 export function groupAreaFrameTypes(): readonly string[] {
   return rxGate<string[]>('areaTypes', {});
@@ -3602,7 +3612,7 @@ export class P2PManager {
     // eigene Leitung — bei einem Schlüssel aus der blossen `msgId` hätte der
     // zweite Wecker den ersten gelöscht, und wer von beiden still blieb, wäre
     // nie geweckt worden. Eine Sendung, ein Ziel, ein Wecker.
-    const key = `${roomId}|${msgId}`;
+    const key = receiptKey(roomId, msgId);
     const existing = this.pendingDeliveryAcks.get(key);
     if (existing) clearTimeout(existing);
     const timer = setTimeout(() => {
@@ -3628,11 +3638,11 @@ export class P2PManager {
    * Zustand (**P9**).
    */
   awaitDeliverySpread(roomId: string, msgId: string, timeoutMs: number = DELIVERY_ACK_TIMEOUT_MS): Promise<boolean> {
-    const key = `${roomId}|${msgId}`;
+    const key = receiptKey(roomId, msgId);
     // Ein zweiter Warter auf denselben Schlüssel kann nicht entstehen: je Ziel
     // geht eine Sendung einmal hinaus. Käme er doch, gewänne der erste — der
-    // zweite bekäme sein `false` und hielte nichts zurück.
-    if (this.spreadWaiters.has(key)) return Promise.resolve(false);
+    // zweite bekäme sein `false` und hielte nichts zurück (the core's `spreadFirst`).
+    if (!rxIn<boolean>('spreadFirst', { waiting: this.spreadWaiters.has(key) })) return Promise.resolve(false);
     return new Promise<boolean>((resolve) => {
       const timer = setTimeout(() => {
         this.spreadWaiters.delete(key);
@@ -4236,7 +4246,7 @@ export class P2PManager {
   ): Promise<void> {
     if (msgIds.length) {
       for (const id of msgIds) {
-        const key = `${roomId}|${id}`; // 1758: derselbe Schlüssel wie beim Stellen
+        const key = receiptKey(roomId, id); // 1758: derselbe Schlüssel wie beim Stellen
         const t = this.pendingDeliveryAcks.get(key);
         if (t) { clearTimeout(t); this.pendingDeliveryAcks.delete(key); }
         this.settleSpread(key, spreads);
@@ -7329,17 +7339,16 @@ export class P2PManager {
           // fächert auf wie bisher (**P16** — der sichere Zustand ist der, bei
           // dem jedes Gerät seine Sendung bekommt).
           try {
-            const roh = JSON.parse(text) as unknown;
-            const ids = Array.isArray(roh) ? (roh as string[]) : ((roh as { ids?: unknown })?.ids as string[] | undefined);
-            const spreads = !Array.isArray(roh) && (roh as { spreads?: unknown })?.spreads === true;
-            if (Array.isArray(ids)) await this.takeReceipts(c.roomId, ids, [], 'ack', spreads);
+            // 4931f: both shapes are read by the core (`rx_in.rs`, `msgAck`).
+            const ack = rxIn<{ ids: string; spreads: boolean } | null>('msgAck', { text });
+            if (ack) await this.takeReceipts(c.roomId, JSON.parse(ack.ids) as string[], [], 'ack', ack.spreads);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'pkt_ack') {
           // 802 (4.77): generische Paket-Quittung (Aufgaben/Listen) — der Absender
           // räumt die quittierten Warteschlangen-Einträge (removeTaskPendingByAckIds).
           try {
-            const ids = JSON.parse(text) as string[];
-            if (Array.isArray(ids) && ids.length) await this.takeReceipts(c.roomId, [], ids, 'ack');
+            const ids = rxIn<string | null>('pktAck', { text });
+            if (ids !== null) await this.takeReceipts(c.roomId, [], JSON.parse(ids) as string[], 'ack');
           } catch { /* ignorieren */ }
         } else if (msg.t === 'delivery_have_request') {
           // 1816 (Card 0.69): „das habe ich für dich — hast du es schon?". Die
@@ -7354,21 +7363,21 @@ export class P2PManager {
           // (Befund der Sicherheits-Prüfung). Und höchstens eine Antwort je Raum
           // in kurzem Abstand — eine Frage-Serie bekommt keine Antwort-Serie.
           try {
-            const parsed = JSON.parse(text) as { _t?: unknown; pid?: unknown; items?: unknown };
-            const pid = typeof parsed?.pid === 'string' && parsed.pid.length <= 64 ? parsed.pid : null;
-            const items = parseHaveItems(parsed?.items);
-            if (parsed?._t === 'delivery_have_request' && pid && items.length && c.roomId.includes(':')
-                && shouldAnswerHaveRequest(c.roomId)) {
-              await this.sendDeliveryHave(c.roomId, pid, answerHaveItems(c.roomId, items));
+            // 4931f: the ask's shape is the core's (`rx_in.rs`, `haveRequest`).
+            const ask = rxIn<{ pid: string; items: string | null } | null>('haveRequest', { text, room: c.roomId });
+            const items = ask ? parseHaveItems(ask.items === null ? undefined : JSON.parse(ask.items)) : [];
+            if (ask && items.length && shouldAnswerHaveRequest(c.roomId)) {
+              await this.sendDeliveryHave(c.roomId, JSON.parse(ask.pid) as string, answerHaveItems(c.roomId, items));
             }
           } catch { /* ignorieren — der Fragende sendet nach */ }
         } else if (msg.t === 'delivery_have') {
           // 1816 (Card 0.69): die Antwort auf die eigene Frage. Geräumt wird über
           // denselben Weg wie eine Quittung, und NUR, wonach gefragt wurde.
           try {
-            const parsed = JSON.parse(text) as { _t?: unknown; pid?: unknown; have?: unknown };
-            if (parsed?._t !== 'delivery_have') return;
-            await applyHaveAnswer(c.roomId, parsed?.pid, parsed?.have, {
+            const answer = rxIn<{ pid: string | null; have: string | null } | null>('have', { text });
+            if (!answer) return;
+            const of = (t: string | null): unknown => (t === null ? undefined : JSON.parse(t));
+            await applyHaveAnswer(c.roomId, of(answer.pid), of(answer.have), {
               messages: (ids) => this.takeReceipts(c.roomId, ids, [], 'ask'),
               packets: (ids) => this.takeReceipts(c.roomId, [], ids, 'ask'),
             });
