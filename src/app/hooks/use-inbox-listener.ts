@@ -428,6 +428,15 @@ export function useInboxListener(args: InboxListenerArgs) {
     let currentWs: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let reconnectAttempt = 0;
+    // 5346: the inbox line's own liveness beat, the mux's (card 4.65): a zombie
+    // TCP socket stays OPEN for minutes and the server's ws.ping only cleans the
+    // server side — without a client check the line stayed dead, unseen, on a
+    // phone in the foreground (no visibilitychange), until TCP gave up.
+    const INBOX_PING_INTERVAL_MS = 15_000;
+    const INBOX_PONG_TIMEOUT_MS = 10_000;
+    let beatTimer: ReturnType<typeof setInterval> | null = null;
+    let pongTimer: ReturnType<typeof setTimeout> | null = null;
+    let pongPending = false;
     // 3644: a login without our own proof on a touch-free key is tried again
     // on a timer (`unprovenReloginDelay`), not only at foreground or line drop.
     let unprovenRelogins = 0;
@@ -4755,8 +4764,40 @@ export function useInboxListener(args: InboxListenerArgs) {
       reconnectTimer = setTimeout(connect, delay);
     };
 
+    const stopBeat = () => {
+      if (beatTimer !== null) { clearInterval(beatTimer); beatTimer = null; }
+      if (pongTimer !== null) { clearTimeout(pongTimer); pongTimer = null; }
+      pongPending = false;
+    };
+    // 5346: no answer to the ping in time → the line is dead though it looks
+    // open. Said in the `sync` probe, then a fresh line without backoff.
+    const killDeadLine = (ws: WebSocket, why: string) => {
+      if (unmounted || currentWs !== ws) return;
+      logDiag('sync', 'inbox line dead, reconnect', why);
+      reconnectAttempt = 0;
+      connect();
+    };
+    const startBeat = (ws: WebSocket) => {
+      stopBeat();
+      beatTimer = setInterval(() => {
+        if (unmounted || currentWs !== ws) { stopBeat(); return; }
+        if (ws.readyState !== WebSocket.OPEN || pongPending) return;
+        pongPending = true;
+        pongTimer = setTimeout(() => {
+          pongTimer = null;
+          if (pongPending) killDeadLine(ws, `no pong in ${INBOX_PONG_TIMEOUT_MS / 1000}s`);
+        }, INBOX_PONG_TIMEOUT_MS);
+        try { ws.send(JSON.stringify({ type: 'ping' })); } catch { killDeadLine(ws, 'ping send failed'); }
+      }, INBOX_PING_INTERVAL_MS);
+    };
+    const notePong = () => {
+      pongPending = false;
+      if (pongTimer !== null) { clearTimeout(pongTimer); pongTimer = null; }
+    };
+
     const connect = () => {
       if (unmounted) return;
+      stopBeat();
       if (reconnectTimer !== null) {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
@@ -4787,13 +4828,19 @@ export function useInboxListener(args: InboxListenerArgs) {
       const frameHex = createFrameKey();
       frameKeys.set(ws, { hex: frameHex, key: importFrameKey(frameHex) });
 
-      ws.onopen = () => { void handleOpen(ws).catch(() => {}); };
+      ws.onopen = () => {
+        if (currentWs === ws) startBeat(ws);
+        void handleOpen(ws).catch(() => {});
+      };
       // 1859: A frame that ends in the server's attestation is checked before it
       // is handled — the check is asynchronous (WebCrypto). Frames behind it wait
       // in `inOrder`, so the order in which frames arrive stays the order in
       // which they are handled; with nothing to check, nothing waits.
       let inOrder: Promise<void> | null = null;
       ws.onmessage = (e) => {
+        // 5346: any frame proves the line alive; the pong itself goes no further.
+        if (currentWs === ws) notePong();
+        if (typeof e.data === 'string' && e.data === '{"type":"pong"}') return;
         const attestedLooking = splitServerFrame(e.data) !== null;
         if (!attestedLooking && !inOrder) { handleMessage(ws, e); return; }
         const step = async () => {
@@ -4811,6 +4858,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         // darf beim Schließen KEINEN Reconnect planen — sonst kaskadieren die
         // Verbindungen und es entstehen doppelte Inbox-Sockets.
         if (currentWs === ws) {
+          stopBeat();
           currentWs = null;
           (window as any).__aregolandWs = null;
           scheduleReconnect();
@@ -5023,6 +5071,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
       }
+      stopBeat();
       if (currentWs) {
         try { currentWs.onclose = null; } catch { /* ignore */ }
         try { currentWs.close(); } catch { /* ignore */ }
