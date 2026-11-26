@@ -12,7 +12,11 @@
  * The relay only passes the encrypted media on (DTLS-SRTP end to end) and
  * keeps nothing (card 4, privacy S2P2).
  *
- * Pure helpers here; `call-manager.ts` builds the connection with them.
+ * Pure helpers here; `call-manager.ts` builds the connection with them, and
+ * (5286) `space-call-manager.ts` each line of a group call: a person who joins
+ * a running group call hears the others at once over the relay, and each of
+ * his lines finds its direct way on its own. The lines already running are
+ * not touched.
  */
 
 export type CallIcePolicy = 'relay' | 'all';
@@ -87,4 +91,14 @@ export function routeText(route: MediaRoute | null): string {
   if (!route) return 'kein gewähltes Paar';
   const how = routeIsRelayed(route) ? 'Relay' : 'direkt';
   return `${how}: lokal=${route.local}/${route.protocol} fern=${route.remote} rtt=${route.rtt ?? '?'}s`;
+}
+
+/** The connection's stats by id, or null (an engine without getStats, a closed line). */
+export async function readStats(pc: RTCPeerConnection): Promise<Map<string, Record<string, unknown>> | null> {
+  if (typeof pc.getStats !== 'function') return null;
+  try {
+    const out = new Map<string, Record<string, unknown>>();
+    (await pc.getStats()).forEach((r: Record<string, unknown>) => out.set(String(r.id), r));
+    return out;
+  } catch { return null; }
 }

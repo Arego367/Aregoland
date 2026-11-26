@@ -30,6 +30,7 @@ import { spaceAdmissionTicket } from '@/app/lib/space-admission';
 import { logDiag } from '@/app/lib/diagnostics';
 import { logCallDiag } from '@/app/lib/call-diagnostics';
 import { buildIceServers } from '@/app/lib/p2p-manager';
+import { callStart, readStats, routeIsRelayed, routeText, selectedRoute } from '@/app/lib/call-path';
 import type { LiveKitManager } from '@/app/lib/livekit-manager';
 import { signalingWsUrl } from '@/app/lib/server-base';
 import { keepSessionTokenOf } from '@/app/lib/identities/haus-identity';
@@ -286,7 +287,16 @@ interface MeshPeer {
    * a frame (WebKit on Linux, `frame-e2ee.ts`). DTLS-SRTP between the two stays.
    */
   plainFrames: boolean;
+  /** 5286: this line was built relay-only and has not yet been opened to all candidate types. */
+  relayStart: boolean;
+  /** 5286: this line's direct way was looked for once (on its secured line). */
+  directLooked: boolean;
+  /** 5286: this device made the line's first offer — it is the one that looks for the direct way. */
+  offerer: boolean;
 }
+
+/** 5286: how long after a line's direct-way restart its answer may take before the offer is rolled back. */
+const MESH_DIRECT_ANSWER_MS = 8_000;
 
 /** 5204: how long a muted microphone track may stay so before the call takes a fresh one. */
 const MIC_MUTE_GRACE_MS = 1_500;
@@ -1225,8 +1235,8 @@ export class SpaceCallManager {
   // ── Mesh: SDP Handling ────────────────────────────────────────────────
 
   private async createMeshOffer(peerId: string) {
-    const iceServers = await buildIceServers();
-    const pc = new RTCPeerConnection({ iceServers });
+    const { config, relay } = await this.meshConfig(peerId);
+    const pc = new RTCPeerConnection(config);
     const remoteStream = new MediaStream();
 
     const meshPeer: MeshPeer = {
@@ -1237,6 +1247,9 @@ export class SpaceCallManager {
       encryptWorkers: [],
       decryptWorkers: [],
       plainFrames: !this.ownFramesWork,
+      relayStart: relay,
+      directLooked: false,
+      offerer: true,
     };
     this.meshPeers.set(peerId, meshPeer);
 
@@ -1333,8 +1346,8 @@ export class SpaceCallManager {
       }
 
       // Incoming Offer — erstelle Answer
-      const iceServers = await buildIceServers();
-      const pc = new RTCPeerConnection({ iceServers });
+      const { config, relay } = await this.meshConfig(fromId);
+      const pc = new RTCPeerConnection(config);
       const remoteStream = new MediaStream();
 
       const meshPeer: MeshPeer = {
@@ -1345,6 +1358,9 @@ export class SpaceCallManager {
         encryptWorkers: [],
         decryptWorkers: [],
         plainFrames: !this.ownFramesWork || peerPlain,
+        relayStart: relay,
+        directLooked: false,
+        offerer: false,
       };
       this.meshPeers.set(fromId, meshPeer);
       this.setupMeshPcCallbacks(meshPeer);
@@ -1417,6 +1433,9 @@ export class SpaceCallManager {
       await pc.setLocalDescription({ type: 'rollback' });
       rolledBack = true;
     }
+    // 5286: the other end's direct-way restart may come before this end saw
+    // its own secured line — the answer must carry all candidate types.
+    this.openMeshPaths(peer);
     await pc.setRemoteDescription({ type: 'offer', sdp });
     for (const candidate of peer.pendingIce) {
       try { await pc.addIceCandidate(candidate); } catch { /* ok */ }
@@ -1454,10 +1473,79 @@ export class SpaceCallManager {
     this.emitParticipants();
   }
 
+  // ── 5286: each line relay first, its direct way in the running call ──
+
+  /**
+   * A new line's configuration (call-path.ts): relay-only whenever relay
+   * credentials are there, so a person who joins hears the others at once
+   * over the relay. Only lines that are built now get it — the lines already
+   * running in the call are never touched.
+   */
+  private async meshConfig(peerId: string): Promise<{ config: RTCConfiguration; relay: boolean }> {
+    const iceServers = await buildIceServers();
+    const start = callStart(iceServers, false);
+    logCallDiag('Haus-Anruf Leitungsweg beim Start', `an=${peerId.slice(0, 12)}… ${start.why}`);
+    return { config: { iceServers, iceTransportPolicy: start.policy }, relay: start.policy === 'relay' };
+  }
+
+  /** A relay-only line takes all candidate types from now on. Answers whether it does. */
+  private openMeshPaths(peer: MeshPeer): boolean {
+    if (!peer.relayStart) return true;
+    try {
+      peer.pc.setConfiguration({ ...peer.pc.getConfiguration(), iceTransportPolicy: 'all' });
+      peer.relayStart = false;
+      return true;
+    } catch (err) {
+      logCallDiag('Haus-Anruf Direktweg nicht freigegeben', `an=${peer.deviceId.slice(0, 12)}… ${String(err).slice(0, 80)}`);
+      return false;
+    }
+  }
+
+  /**
+   * One line's secured connection stands: both ends open it to all candidate
+   * types; the end that made its first offer, if the media runs through the
+   * relay, makes one ICE restart on this line alone. The media stays on the
+   * relay until a direct pair is writable and then moves over by itself,
+   * without a break. Each line does this on its own, so a joiner's lines go
+   * direct one by one; no direct way (strict NAT) — the line stays on the relay.
+   */
+  private async lookForDirectMesh(peer: MeshPeer): Promise<void> {
+    if (peer.directLooked || this.meshPeers.get(peer.deviceId) !== peer) return;
+    peer.directLooked = true;
+    const opened = this.openMeshPaths(peer);
+    if (!peer.offerer || !opened) return;
+    const stats = await readStats(peer.pc);
+    if (this.meshPeers.get(peer.deviceId) !== peer || !stats) return;
+    const route = selectedRoute(stats);
+    if (route && !routeIsRelayed(route)) return; // direct already
+    logCallDiag('Haus-Anruf Direktweg wird gesucht', `an=${peer.deviceId.slice(0, 12)}… ${routeText(route)}`);
+    this.queueSdpTask(peer.deviceId, async () => {
+      const { pc } = peer;
+      if (this.meshPeers.get(peer.deviceId) !== peer || pc.signalingState !== 'stable') return;
+      await this.sendMeshOffer(peer, { iceRestart: true });
+      const ours = pc.signalingState === 'have-local-offer' ? pc.localDescription?.sdp : undefined;
+      if (!ours) return;
+      setTimeout(() => {
+        if (this.meshPeers.get(peer.deviceId) !== peer) return;
+        // The answer never came: step back, so a later share is not held behind
+        // it; the line runs on over the relay.
+        if (pc.signalingState === 'have-local-offer' && pc.localDescription?.sdp === ours) {
+          logCallDiag('Haus-Anruf Direktweg-Antwort kam nicht', `an=${peer.deviceId.slice(0, 12)}… bleibt auf dem Relay`);
+          void pc.setLocalDescription({ type: 'rollback' }).catch(() => {});
+          return;
+        }
+        void readStats(pc).then((after) => {
+          if (!after || this.meshPeers.get(peer.deviceId) !== peer) return;
+          logCallDiag('Haus-Anruf Leitungsweg nach Direktweg-Suche', `an=${peer.deviceId.slice(0, 12)}… ${routeText(selectedRoute(after))}`);
+        });
+      }, MESH_DIRECT_ANSWER_MS);
+    });
+  }
+
   /** Create, seal and send a (re)negotiation offer on an established peer. */
-  private async sendMeshOffer(peer: MeshPeer): Promise<void> {
+  private async sendMeshOffer(peer: MeshPeer, options?: RTCOfferOptions): Promise<void> {
     if (peer.pc.signalingState === 'closed') return;
-    const offer = await peer.pc.createOffer();
+    const offer = await peer.pc.createOffer(options);
     await peer.pc.setLocalDescription(offer);
     const sealedSdp = await this.sealSdp(offer.sdp ?? '');
     if (!sealedSdp) {
@@ -1612,6 +1700,8 @@ export class SpaceCallManager {
       if (s === 'connected' || s === 'failed' || s === 'disconnected') {
         logCallDiag('Haus-Anruf Leitung zu Teilnehmer', `an=${deviceId.slice(0, 12)}… ${s}`);
       }
+      // 5286: this line stands (over the relay) — now it looks for its direct way.
+      if (s === 'connected') void this.lookForDirectMesh(meshPeer);
       if (s === 'disconnected' || s === 'failed') {
         // Peer-Verbindung verloren — aufraeumen
         this.terminatePeerWorkers(meshPeer);

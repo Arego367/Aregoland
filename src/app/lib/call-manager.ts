@@ -51,7 +51,7 @@ import { armHeldAwareTimer, HELD_GRACE_MS, lateText } from '@/app/lib/held-page-
 import { isScreenCaptureCancel, isScreenShareSupported, openScreenCapture } from '@/app/lib/screen-capture';
 import { loadFskLevel } from '@/app/lib/child-lock';
 import { logDiag } from '@/app/lib/diagnostics';
-import { callStart, routeIsRelayed, routeText, selectedRoute } from '@/app/lib/call-path';
+import { callStart, readStats, routeIsRelayed, routeText, selectedRoute } from '@/app/lib/call-path';
 
 // ── Typen ───────────────────────────────────────────────────────────────────
 
@@ -91,16 +91,6 @@ const CHAT_LINE_PROBE_MS = 300;
 function lineSecured(pc: RTCPeerConnection): boolean {
   if (typeof pc.connectionState === 'string') return pc.connectionState === 'connected';
   return pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed';
-}
-
-/** 5285 — the connection's stats by id, or null (an engine without getStats, a closed line). */
-async function readStats(pc: RTCPeerConnection): Promise<Map<string, Record<string, unknown>> | null> {
-  if (typeof pc.getStats !== 'function') return null;
-  try {
-    const out = new Map<string, Record<string, unknown>>();
-    (await pc.getStats()).forEach((r: Record<string, unknown>) => out.set(String(r.id), r));
-    return out;
-  } catch { return null; }
 }
 
 // ── Manager ─────────────────────────────────────────────────────────────────
