@@ -11,6 +11,9 @@ import {
   AudioLines,
   Award,
   BookImage,
+  Camera,
+  Mic,
+  Square,
   Lock,
   Search,
   SquareCheck,
@@ -133,6 +136,7 @@ import LiveRegion from "./LiveRegion";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { MOMENTS_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import { useDraft } from "@/app/hooks/use-draft";
+import { useVoiceCapture } from "@/app/hooks/use-voice-capture";
 import ContentLink from "@/app/components/ContentLink";
 import { MissingAttachmentNotice, StorageCheckNotice } from "@/app/components/MissingMediaNotice";
 import type { StorageReadFailure } from "@/app/lib/storage-read";
@@ -8464,12 +8468,38 @@ function MomentComposeSheet({
   // 5195: the two hidden pickers behind „Auswählen" — the menu taps them.
   const pickPhotoVideoRef = useRef<HTMLInputElement>(null);
   const pickAudioRef = useRef<HTMLInputElement>(null);
+  // 5196: the two hidden camera inputs behind „Aufnehmen" › Foto / Video — the
+  // phone opens its own camera for them (`capture`), then the shot comes back
+  // through `pickMedia` like a picked one.
+  const capturePhotoRef = useRef<HTMLInputElement>(null);
+  const captureVideoRef = useRef<HTMLInputElement>(null);
+  // „Aufnehmen" › Foto / Video only where the device has a camera app to open:
+  // a desktop takes `capture` as a plain file dialog, which would be „Auswählen"
+  // under another name. The desktop way to the camera comes in its own task.
+  const cameraAppHere = useMemo(() => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches, []);
+  const voice = useVoiceCapture();
   // Absage zum gewählten Bild/Video — im Blatt, wo ausgewählt wird (0.1.56).
   const [mediaError, setMediaError] = useState<string | null>(null);
   // Absage zum Teilen selbst — steht unter dem Teilen-Knopf (1381).
   const [shareError, setShareError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const canShare = !busy && (text.trim().length > 0 || !!photo || !!video || !!audio);
+  const canShare = !busy && !voice.recording && (text.trim().length > 0 || !!photo || !!video || !!audio);
+
+  // 5196: a finished voice message stands in the sheet as the moment's audio —
+  // to listen to, discard with the X, and only „Teilen" sends it (design 5194).
+  const startVoice = async () => {
+    setMediaError(null);
+    const refused = await voice.start();
+    if (refused) setMediaError(t("kreis.composeMicError"));
+  };
+  const stopVoice = async () => {
+    const dataUrl = await voice.stop();
+    if (!dataUrl) return;
+    setAudio(dataUrl);
+    setPhoto(undefined);
+    setVideo(undefined);
+    setCaptured(null);
+  };
 
   const pickMedia = async (picked: File | undefined) => {
     if (!picked) return;
@@ -8565,10 +8595,56 @@ function MomentComposeSheet({
               <Plus size={18} className="rotate-45" aria-hidden="true" />
             </button>
           </div>
+        ) : voice.recording ? (
+          // 5196 (design 5194): the chat's red recording line; the right button ends
+          // the recording instead of sending it, the X cancels and leaves nothing.
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={voice.cancel}
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center text-fg-muted hover:text-fg bg-surface-2 hover:bg-surface rounded-full transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              aria-label={t("chat.recording.cancel")}
+            >
+              <X size={20} aria-hidden="true" />
+            </button>
+            <div className="flex-1 bg-danger-soft rounded-2xl flex items-center min-h-[48px] border border-danger/30 px-4 gap-3">
+              <div className="w-2.5 h-2.5 rounded-full bg-danger animate-pulse shrink-0" aria-hidden="true" />
+              <span className="text-danger text-sm font-mono font-medium">
+                {Math.floor(voice.seconds / 60).toString().padStart(2, "0")}:{(voice.seconds % 60).toString().padStart(2, "0")}
+              </span>
+              <span className="text-danger text-xs">{t("chat.recording.running")}</span>
+            </div>
+            <Button variant="danger" size="icon" onClick={() => void stopVoice()} className="shadow-lg animate-pulse" aria-label={t("kreis.composeStopRecording")}>
+              <Square size={18} aria-hidden="true" />
+            </Button>
+          </div>
         ) : (
-          // 5195 (design 5194, Aras 5194e): „Auswählen" opens „Foto oder Video" and
-          // „Audiodatei". „Aufnehmen" beside it comes with the capture task.
+          // 5195/5196 (design 5194, Aras 5194e): two buttons side by side —
+          // „Aufnehmen" (Foto, Video, Sprachnachricht) and „Auswählen" (Foto oder
+          // Video, Audiodatei).
           <>
+            <div className="grid grid-cols-2 gap-2">
+            <AppMenu
+              align="start"
+              label={t("kreis.composeCapture")}
+              actions={[
+                ...(cameraAppHere
+                  ? [
+                      { id: "photo", label: t("kreis.composeCapturePhoto"), icon: Camera, onClick: () => capturePhotoRef.current?.click() },
+                      { id: "video", label: t("kreis.composeCaptureVideo"), icon: Video, onClick: () => captureVideoRef.current?.click() },
+                    ]
+                  : []),
+                { id: "voice", label: t("kreis.composeCaptureVoice"), icon: Mic, onClick: () => void startVoice() },
+              ]}
+              trigger={
+                <button
+                  type="button"
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-2xl border border-dashed border-line text-sm font-semibold text-accent hover:bg-surface-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  <Camera size={18} aria-hidden="true" /> {t("kreis.composeCapture")}
+                </button>
+              }
+            />
             <AppMenu
               align="start"
               label={t("kreis.composePick")}
@@ -8585,6 +8661,7 @@ function MomentComposeSheet({
                 </button>
               }
             />
+            </div>
             <input
               ref={pickPhotoVideoRef}
               type="file"
@@ -8598,6 +8675,26 @@ function MomentComposeSheet({
               ref={pickAudioRef}
               type="file"
               accept="audio/*"
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={(e) => { void pickMedia(e.target.files?.[0]); e.target.value = ""; }}
+            />
+            <input
+              ref={capturePhotoRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={(e) => { void pickMedia(e.target.files?.[0]); e.target.value = ""; }}
+            />
+            <input
+              ref={captureVideoRef}
+              type="file"
+              accept="video/*"
+              capture="environment"
               className="sr-only"
               tabIndex={-1}
               aria-hidden="true"

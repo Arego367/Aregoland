@@ -26733,6 +26733,13 @@
             "st": "nicht"
           },
           {
+            "id": "media.moment-capture",
+            "needs": [
+              "microphone"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "calendar.invite",
             "needs": [
               "partner"
@@ -27526,6 +27533,13 @@
             "st": "nicht"
           },
           {
+            "id": "media.moment-capture",
+            "needs": [
+              "microphone"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "calendar.invite",
             "needs": [
               "partner"
@@ -28300,6 +28314,13 @@
             "id": "house.call-questions",
             "needs": [
               "calls"
+            ],
+            "st": "nicht"
+          },
+          {
+            "id": "media.moment-capture",
+            "needs": [
+              "microphone"
             ],
             "st": "nicht"
           },
@@ -29095,6 +29116,13 @@
               "push"
             ],
             "st": "nicht"
+          },
+          {
+            "id": "media.moment-capture",
+            "needs": [
+              "microphone"
+            ],
+            "st": "nicht"
           }
         ]
       },
@@ -29591,6 +29619,10 @@
           },
           {
             "id": "media.moment-comment-emoji",
+            "st": "reihe"
+          },
+          {
+            "id": "media.moment-capture",
             "st": "reihe"
           },
           {
@@ -30638,6 +30670,7 @@
           "media.pictures",
           "media.moment-video-cellular",
           "media.moment-comment-emoji",
+          "media.moment-capture",
           "media.kreis-settings",
           "media.group-attachment",
           "media.phone-gallery",
@@ -33757,6 +33790,21 @@
       ],
       "steps": [
         "picker",
+        "words"
+      ]
+    },
+    {
+      "category": "media",
+      "id": "media.moment-capture",
+      "needs": [
+        "microphone"
+      ],
+      "sections": [
+        "11.9"
+      ],
+      "steps": [
+        "record",
+        "cancel",
         "words"
       ]
     },

@@ -1355,6 +1355,12 @@
     "timetableSymbolGuitar": "Gitarre",
     "timetableSymbolDrum": "Trommel",
     "timetableSymbolBasketball": "Basketball",
+    "composeCapture": "Aufnehmen",
+    "composeCapturePhoto": "Foto",
+    "composeCaptureVideo": "Video",
+    "composeCaptureVoice": "Sprachnachricht",
+    "composeStopRecording": "Aufnahme beenden",
+    "composeMicError": "Das Mikrofon ist nicht verfügbar. Bitte erlaube den Zugriff in den Browser-Einstellungen.",
     "composePick": "Auswählen",
     "composePickPhotoVideo": "Foto oder Video",
     "composePickAudio": "Audiodatei",
@@ -9981,6 +9987,14 @@
             "on-this-day": "An diesem Tag und Nie mehr zeigen",
             "hidden": "Ausgeblendete Personen und Zeiträume",
             "words": "Texte der Gruppen"
+          }
+        },
+        "moment-capture": {
+          "title": "Moment: Sprachnachricht aufnehmen",
+          "steps": {
+            "record": "Mikrofon öffnen und kurz aufnehmen",
+            "cancel": "Abgebrochene Aufnahme bleibt nicht",
+            "words": "Texte von Aufnehmen"
           }
         }
       },

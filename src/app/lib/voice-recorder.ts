@@ -1,0 +1,83 @@
+/**
+ * 5196: a voice recorder that sends nothing. It opens the microphone, records,
+ * and on `stop()` hands the recording back as a Blob — what becomes of it is
+ * the caller's (Kreis › „Moment teilen" keeps it in the sheet until „Teilen").
+ * The bytes stay in memory on this device; nothing is stored or sent here.
+ *
+ * `openVoiceRecorder()` answers `null` when the microphone could not be opened
+ * (refused, missing, taken by another app, or no MediaRecorder in this
+ * WebView), so the caller can say so plainly instead of nothing happening.
+ */
+import { logDiag } from "@/app/lib/diagnostics";
+
+/** Below this a recording is a slip of the finger, not a message (the chat's bound). */
+export const VOICE_MIN_BYTES = 1000;
+
+/** The recording type this WebView offers: Opus in WebM, else WebM, else MP4 (Safari). */
+export function voiceRecorderMime(): string {
+  if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") return "audio/webm";
+  if (MediaRecorder.isTypeSupported("audio/webm;codecs=opus")) return "audio/webm;codecs=opus";
+  if (MediaRecorder.isTypeSupported("audio/webm")) return "audio/webm";
+  return "audio/mp4";
+}
+
+export interface VoiceRecorder {
+  /** Ends the recording and lets the microphone go; `null` when it was too short. */
+  stop: () => Promise<Blob | null>;
+  /** Ends it, lets the microphone go and keeps nothing. */
+  cancel: () => void;
+}
+
+export async function openVoiceRecorder(): Promise<VoiceRecorder | null> {
+  if (typeof MediaRecorder === "undefined" || typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) return null;
+  let stream: MediaStream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch {
+    return null;
+  }
+  // 571 sensors probe: the microphone is on while this recorder lives.
+  logDiag("sensors", "mic on (moment voice)");
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    stream.getTracks().forEach((track) => track.stop());
+    logDiag("sensors", "mic off (moment voice)");
+  };
+  let recorder: MediaRecorder;
+  try {
+    recorder = new MediaRecorder(stream, { mimeType: voiceRecorderMime() });
+  } catch {
+    release();
+    return null;
+  }
+  const chunks: Blob[] = [];
+  recorder.ondataavailable = (e) => {
+    if (e.data.size > 0) chunks.push(e.data);
+  };
+  recorder.start(100);
+
+  return {
+    stop: async () => {
+      const mime = recorder.mimeType || voiceRecorderMime();
+      if (recorder.state !== "inactive") {
+        await new Promise<void>((resolve) => {
+          recorder.onstop = () => resolve();
+          recorder.stop();
+        });
+      }
+      release();
+      const blob = new Blob(chunks, { type: mime.split(";")[0] });
+      chunks.length = 0;
+      return blob.size < VOICE_MIN_BYTES ? null : blob;
+    },
+    cancel: () => {
+      recorder.ondataavailable = null;
+      recorder.onstop = null;
+      if (recorder.state !== "inactive") recorder.stop();
+      chunks.length = 0;
+      release();
+    },
+  };
+}

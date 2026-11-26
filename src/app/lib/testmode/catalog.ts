@@ -159,6 +159,8 @@ import { DONATION_IBAN, DONATION_RECIPIENT } from '@/app/lib/donation';
 import { applyFormat, setBoxTone } from '@/app/lib/diary-format';
 import { htmlToNotation } from '@/app/lib/paste-notation';
 import i18n, { knowsLanguage, localeSize } from '@/i18n/i18n';
+import { openVoiceRecorder } from '@/app/lib/voice-recorder';
+import { momentPickKind } from '@/app/lib/picked-file-type';
 import { LANGUAGES } from '@/app/lib/languages';
 import { computeStoragePressure, loadStorageLimit, measureKeyStore } from '@/app/lib/storage-limit';
 import { AUTO_FETCH_NONE, AUTO_FETCH_UNLIMITED, loadAutoFetchLimit, mayAutoFetch } from '@/app/lib/auto-fetch-limit';
@@ -773,6 +775,42 @@ const momentCommentEmoji = scenarioOf({
     });
     await ctx.step('words', async () => {
       for (const key of ['chat.emoji.insert', 'kreis.commentPlaceholder', 'kreis.commentSend']) {
+        const text = i18n.t(key);
+        if (!text || text === key) throw new Error(`no text for ${key}`);
+      }
+    });
+  },
+});
+
+/**
+ * 5196 (card 11 11.9): „Moment teilen" › „Aufnehmen" › Sprachnachricht on this
+ * device — the microphone opens, a short recording comes back as an audio the
+ * moment takes (`momentPickKind` says `audio`), and the microphone is let go
+ * again; a cancelled one keeps nothing. Needs the microphone capability; a
+ * refused permission is red with the sentence the sheet shows. Nothing is
+ * stored or sent: the recording stays in this step's memory.
+ */
+const momentCapture = scenarioOf({
+  id: 'media.moment-capture',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    await ctx.step('record', async () => {
+      const recorder = await openVoiceRecorder();
+      if (!recorder) throw new Error(`the microphone did not open: ${i18n.t('kreis.composeMicError')}`);
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      const blob = await recorder.stop();
+      if (!blob) throw new Error('1.5 s of recording came back too short (under 1000 bytes)');
+      if (momentPickKind(blob.type) !== 'audio') throw new Error(`the recording is ${blob.type || 'without a type'}, a moment does not take it as audio`);
+    });
+    await ctx.step('cancel', async () => {
+      const recorder = await openVoiceRecorder();
+      if (!recorder) throw new Error(`the microphone did not open: ${i18n.t('kreis.composeMicError')}`);
+      recorder.cancel();
+      const after = await recorder.stop();
+      if (after) throw new Error('a cancelled recording still handed back an audio');
+    });
+    await ctx.step('words', async () => {
+      for (const key of ['kreis.composeCapture', 'kreis.composeCapturePhoto', 'kreis.composeCaptureVideo', 'kreis.composeCaptureVoice', 'kreis.composeStopRecording', 'kreis.composeMicError', 'chat.recording.cancel', 'chat.recording.running']) {
         const text = i18n.t(key);
         if (!text || text === key) throw new Error(`no text for ${key}`);
       }
@@ -10801,6 +10839,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   pictures,
   momentVideoCellular,
   momentCommentEmoji,
+  momentCapture,
   kreisSettings,
   groupAttachment,
   phoneGallery,
