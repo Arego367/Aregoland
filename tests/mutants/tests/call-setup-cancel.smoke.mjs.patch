@@ -1,8 +1,8 @@
 --- a/src/app/lib/call-manager.ts
 +++ b/src/app/lib/call-manager.ts
-@@ -361,7 +361,7 @@
-       // 2. RTCPeerConnection erstellen (separater PC fuer Media)
-       const iceServers = await buildIceServers();
+@@ -741,7 +741,7 @@
+       // 5285: relay-only at the start (call-path.ts) — the direct way follows in the call.
+       const config = await this.callConfig(false);
        // cleanup() already stopped the adopted/acquired stream; nothing else to release.
 -      if (cancelled()) {
 +      if (false && cancelled()) {

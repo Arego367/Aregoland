@@ -51,6 +51,7 @@ import { armHeldAwareTimer, HELD_GRACE_MS, lateText } from '@/app/lib/held-page-
 import { isScreenCaptureCancel, isScreenShareSupported, openScreenCapture } from '@/app/lib/screen-capture';
 import { loadFskLevel } from '@/app/lib/child-lock';
 import { logDiag } from '@/app/lib/diagnostics';
+import { callStart, routeIsRelayed, routeText, selectedRoute } from '@/app/lib/call-path';
 
 // ── Typen ───────────────────────────────────────────────────────────────────
 
@@ -78,6 +79,29 @@ const PAIRS_READ_MS = 1_000;
 const MIC_MUTE_GRACE_MS = 1_500;
 /** 5219: fresh microphones per call at most. */
 const MIC_AGAIN_MAX = 3;
+/** 5285: how long after the direct-way restart the media path is read again for the trail. */
+const DIRECT_REPORT_MS = 8_000;
+/** 5285: how long the chat-line probe may take before the call starts over the relay. */
+const CHAT_LINE_PROBE_MS = 300;
+
+/**
+ * 5285 — the secured line stands (DTLS over the chosen pair: the media flows).
+ * An engine without `connectionState` has only the ICE path to go by.
+ */
+function lineSecured(pc: RTCPeerConnection): boolean {
+  if (typeof pc.connectionState === 'string') return pc.connectionState === 'connected';
+  return pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed';
+}
+
+/** 5285 — the connection's stats by id, or null (an engine without getStats, a closed line). */
+async function readStats(pc: RTCPeerConnection): Promise<Map<string, Record<string, unknown>> | null> {
+  if (typeof pc.getStats !== 'function') return null;
+  try {
+    const out = new Map<string, Record<string, unknown>>();
+    (await pc.getStats()).forEach((r: Record<string, unknown>) => out.set(String(r.id), r));
+    return out;
+  } catch { return null; }
+}
 
 // ── Manager ─────────────────────────────────────────────────────────────────
 
@@ -149,6 +173,15 @@ export class CallManager {
   private errorCb: ErrorCb | null = null;
   private peerRingingCb: PeerRingingCb | null = null;
   private remoteAcceptedCb: RemoteAcceptedCb | null = null;
+  /** 5285: this call's connection started relay-only (its policy is opened once the line stands). */
+  private relayStart = false;
+  /** 5285: the direct way was looked for on this call's line (once per call). */
+  private directLooked = false;
+  /** 5285: does the chat line to this device run direct now? (none: never) */
+  private chatLineDirect: (() => Promise<boolean>) | null = null;
+
+  /** 5285: how to ask whether the chat line to this call's device runs direct. */
+  setChatLineProbe(probe: (() => Promise<boolean>) | null) { this.chatLineDirect = probe; }
 
   // ── Callbacks registrieren ──────────────────────────────────────────────
 
@@ -529,6 +562,8 @@ export class CallManager {
         case 'yieldGlare':
           console.log('[CallManager] Glare-Resolution: Wir sind Callee (hoehere ID), eigenen Call abbrechen');
           this.ringingIce = [];
+          this.relayStart = false; // 5285
+          this.directLooked = false;
           this.clearOutgoing();
           this.media.cleanup();
           this.pc?.close();
@@ -703,14 +738,15 @@ export class CallManager {
       this.watchMic(stream.getAudioTracks()[0], myGen);
 
       // 2. RTCPeerConnection erstellen (separater PC fuer Media)
-      const iceServers = await buildIceServers();
+      // 5285: relay-only at the start (call-path.ts) — the direct way follows in the call.
+      const config = await this.callConfig(false);
       // cleanup() already stopped the adopted/acquired stream; nothing else to release.
       if (cancelled()) {
         logCallDiag('startCall abgebrochen', 'aufgelegt während TURN-Abruf');
         return;
       }
       this.act({ e: 'outgoingPc', gen: myGen });
-      const pc = new RTCPeerConnection({ iceServers });
+      const pc = new RTCPeerConnection(config);
       this.pc = pc;
       this.setupPcCallbacks(pc);
 
@@ -788,7 +824,8 @@ export class CallManager {
   private async setupIncoming(token: number, sdp: string): Promise<void> {
     try {
       // PC erstellen und Offer setzen — Media erst bei acceptCall()
-      const iceServers = await buildIceServers();
+      // 5285: relay-only at the start; the relay candidate is gathered while it rings.
+      const config = await this.callConfig(true);
       // In dieser Wartezeit kann der Anruf längst abgeräumt sein (Gegenseite legt
       // auf, Ablehnen, destroy(), Klingel-Frist) oder ein NEUES Offer einen neuen
       // Aufbau begonnen haben — die Maschine sagt, ob dieser Lauf noch zuständig
@@ -798,7 +835,7 @@ export class CallManager {
         logCallDiag('Offer-Aufbau abgebrochen', `nicht mehr zuständig (state=${this.getState()})`);
         return;
       }
-      const pc = new RTCPeerConnection({ iceServers });
+      const pc = new RTCPeerConnection(config);
       this.pc = pc;
       this.setupPcCallbacks(pc);
       await pc.setRemoteDescription({ type: 'offer', sdp });
@@ -820,6 +857,8 @@ export class CallManager {
   /** 454d — a renegotiation offer (the peer's ICE restart) on the running call. */
   private async renegotiate(sdp: string): Promise<void> {
     if (!this.pc) return;
+    // 5285: the caller looks for the direct way — our own candidates go with the answer.
+    this.openAllPaths(this.pc);
     try {
       // 4893: both sides offered at once (a camera switch here, one there) —
       // ours steps back, theirs is answered, ours is offered again after.
@@ -933,9 +972,9 @@ export class CallManager {
         // 538: vor der Answer getrickelte Kandidaten der Gegenseite nachschieben.
         await this.flushPendingIce();
         // 3425bh: the media line can come up WHILE the two awaits above run.
+        // 5285: the secured line, as for 'active' (lineSecured).
         const pcNow = this.pc;
-        const connected = !!pcNow && (pcNow.connectionState === 'connected'
-          || pcNow.iceConnectionState === 'connected' || pcNow.iceConnectionState === 'completed');
+        const connected = !!pcNow && lineSecured(pcNow);
         this.act({ e: 'answerApplied', gen: myGen, connected });
       } catch (err) {
         console.error('[CallManager] Answer verarbeiten FEHLER:', err);
@@ -1256,8 +1295,10 @@ export class CallManager {
       const s = pc.connectionState;
       console.log('[CallManager] PC connectionState:', s);
       logCallDiag('Verbindung (connectionState)', s);
-      if (s === 'connected') this.act({ e: 'mediaConnected' });
-      else if (s === 'failed') this.act({ e: 'mediaFailed' });
+      if (s === 'connected') {
+        this.act({ e: 'mediaConnected' });
+        void this.lookForDirect(pc);
+      } else if (s === 'failed') this.act({ e: 'mediaFailed' });
       else if (s === 'disconnected') {
         if (this.getState() !== 'idle' && this.getState() !== 'ended' && !this.timers.has('reconnect')) {
           console.log('[CallManager] Verbindung unterbrochen — Reconnect-Frist läuft');
@@ -1271,7 +1312,12 @@ export class CallManager {
       console.log('[CallManager] PC iceConnectionState:', ice);
       logCallDiag('Netzpfad (iceConnectionState)', ice);
       // 454d (Befund 2): nur Aufstufung; Abbau/Reconnect entscheidet connectionState.
-      if (ice === 'connected' || ice === 'completed') this.act({ e: 'mediaConnected' });
+      // 5285: only on an engine without connectionState. The ICE path alone stood
+      // on the callee before the caller even held the answer — the callee showed
+      // the running call while the caller still showed „connecting", and neither
+      // heard the other yet. Both now go 'active' with the secured line (DTLS),
+      // which stands on both ends within one round trip.
+      if ((ice === 'connected' || ice === 'completed') && lineSecured(pc)) this.act({ e: 'mediaConnected' });
     };
   }
 
@@ -1311,13 +1357,8 @@ export class CallManager {
     };
     void read().then((stats) => {
       if (!stats || stale()) return;
-      for (const r of stats.values()) {
-        if (r.type !== 'candidate-pair' || !(r.nominated || r.selected) || r.state !== 'succeeded') continue;
-        const local = stats.get(String(r.localCandidateId));
-        const remote = stats.get(String(r.remoteCandidateId));
-        logCallDiag('Medienweg', `lokal=${local?.candidateType ?? '?'}/${local?.protocol ?? '?'} fern=${remote?.candidateType ?? '?'} rtt=${r.currentRoundTripTime ?? '?'}s`);
-        break;
-      }
+      const route = selectedRoute(stats);
+      if (route) logCallDiag('Medienweg', routeText(route));
     });
     if (this.getCallType() !== 'video') return;
     setTimeout(() => {
@@ -1334,6 +1375,103 @@ export class CallManager {
         }
       });
     }, 10_000);
+  }
+
+  // ── 5285: relay first, the direct way in the running call ─────────────
+
+  /**
+   * The call connection's configuration (call-path.ts): relay-only when relay
+   * credentials are there and the chat line to this device does not already
+   * run direct. The callee pools one candidate set at once, so its relay
+   * allocation is made while it rings and the answer goes out with it.
+   */
+  private async callConfig(callee: boolean): Promise<RTCConfiguration> {
+    const [iceServers, chatDirect] = await Promise.all([buildIceServers(), this.probeChatLine()]);
+    const start = callStart(iceServers, chatDirect);
+    this.relayStart = start.policy === 'relay';
+    logCallDiag('Anruf-Weg beim Start', `${start.why}${this.peerTag}`);
+    const config: RTCConfiguration = { iceServers, iceTransportPolicy: start.policy };
+    if (callee) config.iceCandidatePoolSize = 1;
+    return config;
+  }
+
+  /** Does the chat line to this device run direct? At most CHAT_LINE_PROBE_MS; never throws. */
+  private async probeChatLine(): Promise<boolean> {
+    const probe = this.chatLineDirect;
+    if (!probe) return false;
+    try {
+      return await Promise.race([
+        probe(),
+        new Promise<boolean>((r) => setTimeout(() => r(false), CHAT_LINE_PROBE_MS)),
+      ]);
+    } catch { return false; }
+  }
+
+  /**
+   * A relay-only line takes all candidate types from now on: they go out with
+   * the next gathering (the direct-way restart). Answers whether the line
+   * takes all types now.
+   */
+  private openAllPaths(pc: RTCPeerConnection): boolean {
+    if (!this.relayStart) return true;
+    try {
+      pc.setConfiguration({ ...pc.getConfiguration(), iceTransportPolicy: 'all' });
+      this.relayStart = false;
+      return true;
+    } catch (err) {
+      logCallDiag('Direktweg nicht freigegeben', String(err).slice(0, 80));
+      return false;
+    }
+  }
+
+  /**
+   * The secured line stands: both ends open their line to all candidate
+   * types; the caller, if the media runs through the relay, looks for the
+   * direct way once — an ICE restart in the running call. The media stays on
+   * the relay pair until a direct pair is writable; then the line takes it
+   * over by itself, without a break. No direct way (strict NAT): it stays on
+   * the relay, the call runs on.
+   */
+  private async lookForDirect(pc: RTCPeerConnection): Promise<void> {
+    if (this.pc !== pc || this.directLooked) return;
+    this.directLooked = true;
+    const opened = this.openAllPaths(pc);
+    if (!this.machine.read().isCaller || !opened) return;
+    const myGen = this.machine.read().gen;
+    const stats = await readStats(pc);
+    if (this.pc !== pc || this.machine.read().gen !== myGen || this.getState() !== 'active') return;
+    const route = stats ? selectedRoute(stats) : null;
+    if (route && !routeIsRelayed(route)) return; // direct already
+    if (!route && !stats) return; // nothing to tell by — the line stays as it is
+    logCallDiag('Direktweg wird im Gespräch gesucht', routeText(route));
+    const restart = () => {
+      if (this.pc !== pc || this.machine.read().gen !== myGen) return;
+      void this.attemptIceRestart().then(() => {
+        const ours = pc.signalingState === 'have-local-offer' ? pc.localDescription?.sdp : undefined;
+        setTimeout(() => {
+          if (this.pc !== pc || this.machine.read().gen !== myGen) return;
+          // The restart's answer never came: step back, so a later camera switch
+          // is not held behind it; the media runs on over the relay.
+          if (ours && pc.signalingState === 'have-local-offer' && pc.localDescription?.sdp === ours) {
+            logCallDiag('Direktweg-Antwort kam nicht', 'bleibt auf dem Relay');
+            void pc.setLocalDescription({ type: 'rollback' }).catch(() => {});
+            return;
+          }
+          void readStats(pc).then((after) => {
+            if (!after || this.pc !== pc) return;
+            logCallDiag('Medienweg nach Direktweg-Suche', routeText(selectedRoute(after)));
+          });
+        }, DIRECT_REPORT_MS);
+      });
+    };
+    if (pc.signalingState === 'stable') { restart(); return; }
+    // A camera switch or share is mid-negotiation: once it settled.
+    const onChange = () => {
+      if (pc.signalingState !== 'stable' && this.pc === pc) return;
+      pc.removeEventListener('signalingstatechange', onChange);
+      restart();
+    };
+    pc.addEventListener('signalingstatechange', onChange);
   }
 
   /**
@@ -1380,6 +1518,8 @@ export class CallManager {
     this.iceTally.unsent = this.outgoing.filter((s) => s.action === 'ice').length;
     this.clearOutgoing();
     this.mediaReported = false; // 3426aa
+    this.relayStart = false; // 5285
+    this.directLooked = false;
 
     // 568 — Echo-Pre-Arm zurücknehmen: die beim Anruf-Start gesetzte native Telefonat-
     // Route wieder freigeben, damit der Telefonat-Modus nicht über den Anruf hinaus klebt

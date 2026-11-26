@@ -1,0 +1,11 @@
+--- a/src/app/lib/call-manager.ts
++++ b/src/app/lib/call-manager.ts
+@@ -1317,7 +1317,7 @@
+       // the running call while the caller still showed „connecting", and neither
+       // heard the other yet. Both now go 'active' with the secured line (DTLS),
+       // which stands on both ends within one round trip.
+-      if ((ice === 'connected' || ice === 'completed') && lineSecured(pc)) this.act({ e: 'mediaConnected' });
++      if (ice === 'connected' || ice === 'completed') this.act({ e: 'mediaConnected' });
+     };
+   }
+ 

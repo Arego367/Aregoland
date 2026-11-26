@@ -374,6 +374,9 @@ const CALL_KEY_EVENTS = [
   "Verbindung failed im Aufbau",
   // 3766: which path a line took, and the pairs of one that failed.
   "Medienweg",
+  // 5285: how the call started (relay first) and the direct-way search in the call.
+  "Anruf-Weg beim Start",
+  "Direktweg",
   ICE_PAIRS_EVENT,
   // 3766: an accept that stops before its answer — the microphone that never
   // came (3572) or the connection it waited for.
