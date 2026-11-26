@@ -802,7 +802,7 @@ const groupAttachment = scenarioOf({
     await ctx.step('queue', async () => {
       const room = 'testlauf-a:testlauf-b';
       try {
-        if (!addAttachmentPending(room, { attachmentId: id, groupId: 'testlauf-gruppe' })) throw new Error('the queue did not take the attachment');
+        if (!addAttachmentPending(room, { attachmentId: id, groupId: 'testlauf-gruppe' })) throw storeNotSaved('der Anhang in der Warteschlange', `aregoland_attachment_pending_${room}`);
         addAttachmentPending(room, { attachmentId: id, groupId: 'testlauf-gruppe' });
         const held = loadAttachmentPending(room).filter((x) => x.attachmentId === id).length;
         if (held !== 1) throw new Error(`the queue holds the attachment ${held} times`);
@@ -6295,7 +6295,7 @@ const cooking = scenarioOf({
     try {
       await ctx.step('recipe', async () => {
         const recipe = addRecipe({ name, ingredients: [], servings: 2 });
-        if (!recipe) throw new Error('the recipe lies nowhere');
+        if (!recipe) throw storeNotSaved('das Rezept', 'aregoland_recipes');
         recipeId = recipe.id;
         if (!loadRecipes().some((r) => r.id === recipeId)) throw new Error('the recipe does not read back');
         const found = findRecipeByName(loadRecipes(), `  ${name.toUpperCase()}  `);
@@ -6394,7 +6394,7 @@ const cookingForm = scenarioOf({
           steps: ['Waschen.', 'Kochen.'],
           stepDetails: [{}, { minutes: 20 }],
         });
-        if (!r) throw new Error('the recipe lies nowhere');
+        if (!r) throw storeNotSaved('das Rezept', 'aregoland_recipes');
         recipeId = r.id;
         const back = getRecipe(recipeId);
         if (back?.ingredients[0]?.note !== 'rote' || back.ingredients[0].amount !== '250 g') throw new Error(`the ingredient reads ${JSON.stringify(back?.ingredients[0])}`);
