@@ -85,17 +85,32 @@ const shut = async (page) => {
  * same way — Playwright's own handler would close the browser with no
  * visibilitychange, and the next run's start counted as a restart (card 0.130).
  */
+/**
+ * 5280: the close a signal began, while it runs. The command's own wait then
+ * throws („Target page … has been closed") and `fail` used to exit at once —
+ * before the page's hidden mark was stored and the context closed, with the
+ * profile lock removed, so the next run counted as a restart (P137's `text`
+ * runs, cut by `timeout` before their stay, raised „neustart" 24.11 and 25.11).
+ */
+let stopping = null;
 const shutOnSignal = (ctx) => {
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
     process.once(sig, async () => {
+      if (stopping) return;
       say(`stopped by ${sig} — closing the page first`);
-      for (const p of ctx.pages()) await p.close().catch(() => {});
-      await ctx.close().catch(() => {});
+      stopping = (async () => {
+        for (const p of ctx.pages()) await p.close().catch(() => {});
+        await ctx.close().catch(() => {});
+      })();
+      await stopping;
       process.exit(sig === 'SIGINT' ? 130 : 143);
     });
   }
 };
+/** While a signal's close runs, nobody else ends the process: it ends it itself. */
+const waitForStop = async () => { await stopping; return new Promise(() => {}); };
 const fail = async (page, why, code = 1) => {
+  if (stopping) return waitForStop();
   say(`FAILED: ${why}`);
   if (page) {
     try {
@@ -593,4 +608,4 @@ async function main() {
   }
 }
 
-main().catch((err) => { say(`FAILED: ${err?.message ?? err}`); process.exit(2); });
+main().catch((err) => { if (stopping) return waitForStop(); say(`FAILED: ${err?.message ?? err}`); process.exit(2); });
