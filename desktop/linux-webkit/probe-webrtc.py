@@ -14,6 +14,18 @@
 # GStreamer 1.24 the unpatched WebKit fed the encoded audio into a second
 # transceiver without an m-line and not one RTP packet left: "ok" only when
 # each side has received audio bytes from the other within 20 s.
+#
+# "ls" (5342): a 4 KB localStorage value overwritten a few times, as the app
+# does with its sealed entries, then a TRUNCATE checkpoint from outside the
+# page. Unpatched WebKit keeps a read transaction open after reading a value
+# above 1 KB, the checkpoint answers busy and the WAL grows without bound
+# (1.6 GB in eight days on the test VM): "ok" only when it passes.
+import glob
+import json
+import os
+import sqlite3
+import tempfile
+
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("WebKit2", "4.1")
@@ -23,6 +35,17 @@ FLOW = """
 const TOTAL = 8 * 1024 * 1024, CHUNK = 18700;
 const out = {pc: typeof RTCPeerConnection, dc: typeof RTCDataChannel,
   gum: typeof (navigator.mediaDevices && navigator.mediaDevices.getUserMedia)};
+// 5342 first: it needs no WebRTC, so a library without it still answers.
+out.ls = await (async () => {
+  try {
+    const big = 'y'.repeat(4096);
+    for (let i = 0; i < 4; i++) {
+      localStorage.setItem('probe-5342', big + i);
+      await new Promise(r => setTimeout(r, 700)); // past WebKit's 500 ms commit
+    }
+    return 'written';
+  } catch (e) { return 'localStorage: ' + e.name; }
+})();
 if (out.pc !== 'function') { out.flow = 'no RTCPeerConnection'; return JSON.stringify(out); }
 const a = new RTCPeerConnection(), b = new RTCPeerConnection();
 a.onicecandidate = e => e.candidate && b.addIceCandidate(e.candidate);
@@ -85,11 +108,31 @@ out.audio = await (async () => {
 return JSON.stringify(out);
 """
 
+# 5342: a profile of its own, so the localStorage file is known and fresh.
+DATA = tempfile.mkdtemp(prefix="probe-webkit-")
+
+
+def wal_check():
+    files = glob.glob(os.path.join(DATA, "**", "*.localstorage"), recursive=True)
+    if not files:
+        return "no localStorage file under " + DATA
+    try:
+        db = sqlite3.connect(files[0], timeout=0)
+        busy, log, done = db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+        db.close()
+    except sqlite3.Error as err:
+        return "sqlite: %s" % err
+    wal = files[0] + "-wal"
+    size = os.path.getsize(wal) if os.path.exists(wal) else 0
+    return "ok" if not busy and size == 0 else "busy %d, %d of %d frames, wal %d B" % (busy, done, log, size)
+
 settings = WebKit2.Settings()
 settings.set_property("enable-webrtc", True)
 settings.set_property("enable-media-stream", True)
 settings.set_property("enable-mock-capture-devices", True)  # 5133: a microphone without a sound card
-view = WebKit2.WebView(settings=settings)
+manager = WebKit2.WebsiteDataManager(base_data_directory=DATA, base_cache_directory=DATA)
+context = WebKit2.WebContext.new_with_website_data_manager(manager)
+view = WebKit2.WebView(web_context=context, settings=settings)
 # A real window (on xvfb's screen): in an offscreen one WebKit never asked
 # for the microphone and getUserMedia hung (5133, measured on the build server).
 window = Gtk.Window()
@@ -98,10 +141,23 @@ window.show_all()
 
 def done(webview, result, _data):
     try:
-        print(webview.call_async_javascript_function_finish(result).to_string())
+        out = json.loads(webview.call_async_javascript_function_finish(result).to_string())
     except Exception as err:  # noqa: BLE001 — the probe says what failed
         print('{"error": "%s"}' % err)
-    Gtk.main_quit()
+        Gtk.main_quit()
+        return
+    if out.get("ls") != "written":
+        print(json.dumps(out, separators=(",", ":")))
+        Gtk.main_quit()
+        return
+
+    def check():
+        out["ls"] = wal_check()
+        print(json.dumps(out, separators=(",", ":")))
+        Gtk.main_quit()
+        return False
+
+    GLib.timeout_add(1500, check)  # the last write committed, the page idle
 
 def loaded(webview, event):
     if event == WebKit2.LoadEvent.FINISHED:

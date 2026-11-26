@@ -37,7 +37,7 @@
 # webkit2gtk`, cmake, ninja, gperf, ruby, unifdef, clang, the GStreamer bad
 # plugin headers, libnice, libsrtp2.
 #
-# OUR PATCHES. Two fixes on top of Ubuntu's source, in the heredocs below.
+# OUR PATCHES. Three fixes on top of Ubuntu's source, in the heredocs below.
 #
 # `dc-buffered` (3425bb): WebKit's GStreamer data channel kept the page's
 # `bufferedAmount` by adding deltas, and two racing notifications applied one
@@ -62,6 +62,19 @@
 # inverted test picks it, and sets the real preferences again right after —
 # on 1.26+ it does nothing. The probe below sends audio both ways.
 #
+# `ls-wal` (5342): the Linux app's localStorage WAL grew without bound — 1.6 GB
+# after eight days on the test VM (26.11), ~200 MB a day, the database file
+# itself untouched since the app's start. WebKit's SQLiteStorageArea reads a
+# value above 1 KB (the size it keeps only on disk) through a cached statement
+# whose reset scope ends BEFORE step(); left on its row, the statement holds a
+# read transaction until the next such read, and every setItem/removeItem of
+# such a value starts with that read. So one read transaction stayed open from
+# the first overwrite until the app ended (shm: read mark 0, nBackfill 0), no
+# checkpoint could pass it, and the WAL could never start over. The patch
+# resets the statement once the value is copied. Upstream main has the same
+# code (checked 26.11). The probe overwrites a 4 KB value and then needs a
+# TRUNCATE checkpoint from outside to pass.
+#
 # USE_LIBRICE stays off: ICE runs through libnice (the GStreamer `nice`
 # plugin), as in every distribution build; librice is not packaged for
 # Ubuntu 24.04, and with WebRTC on its default would demand it (first run,
@@ -78,7 +91,7 @@ fail() { log "ERROR: $*" >&2; exit 1; }
 
 # What a finished build says in READY (`mark …`). A cache with another mark is
 # built again; cc-action's webkit-build button reads this line from main.
-BUILD_MARK='release dc-buffered pad-1.24'
+BUILD_MARK='release dc-buffered pad-1.24 ls-wal'
 
 VERSION="$(dpkg-query -W -f='${Version}' libwebkit2gtk-4.1-0)"
 [ -n "$VERSION" ] || fail "libwebkit2gtk-4.1-0 is not installed"
@@ -86,7 +99,7 @@ DEST="$CACHE/$VERSION"
 LIB="$DEST/usr/lib/$ARCH_DIR"
 
 # `release`: built with NDEBUG (3425aw); `dc-buffered`: our patch is in (3425bb);
-# `pad-1.24`: the second one is in (5133).
+# `pad-1.24`: the second one is in (5133); `ls-wal`: the third (5342).
 if [ "${1:-}" != "--force" ] && grep -qxF "mark $BUILD_MARK" "$DEST/READY" 2>/dev/null && [ "$(readlink "$CACHE/current" 2>/dev/null)" = "$VERSION" ]; then
 	log "up to date: $VERSION"
 	exit 0
@@ -213,6 +226,44 @@ patch -d "$SRC" -p1 --forward --no-backup-if-mismatch >"$WORK/patch-pad.log" 2>&
 PATCH
 log "patched (pad-1.24)"
 
+patch -d "$SRC" -p1 --forward --no-backup-if-mismatch >"$WORK/patch-ls.log" 2>&1 <<'PATCH' || { cat "$WORK/patch-ls.log"; fail "our ls-wal patch does not apply"; }
+--- a/Source/WebKit/NetworkProcess/storage/SQLiteStorageArea.cpp
++++ b/Source/WebKit/NetworkProcess/storage/SQLiteStorageArea.cpp
+@@ -125,7 +125,10 @@
+         return true;
+     }
+ 
+-    return !statement->columnInt(0);
++    // Aregoland 5342: no read transaction stays open behind this count.
++    bool empty = !statement->columnInt(0);
++    statement->reset();
++    return empty;
+ }
+ 
+ void SQLiteStorageArea::clear()
+@@ -291,8 +294,17 @@
+         }
+ 
+         result = statement->step();
+-        if (result == SQLITE_ROW)
+-            return statement->columnBlobAsString(0);
++        if (result == SQLITE_ROW) {
++            // Aregoland 5342: the scope that resets this cached statement ends
++            // before step(), so a statement left on a row kept its read
++            // transaction open until the next read of a large value - in an
++            // app that overwrites one, for the connection's whole life. No
++            // checkpoint could pass that reader and the WAL grew without
++            // bound (1.6 GB after eight days). Reset once the value is copied.
++            String value = statement->columnBlobAsString(0);
++            statement->reset();
++            return value;
++        }
+     }
+ 
+     if (result != SQLITE_DONE) {
+PATCH
+log "patched (ls-wal)"
+
 # Ubuntu's compiler flags (hardening, no LTO), without debug info — the
 # shipped library is stripped anyway, and the info would take ~10 GB here.
 export DEB_BUILD_MAINT_OPTIONS="hardening=+all optimize=-lto"
@@ -290,6 +341,8 @@ if command -v xvfb-run >/dev/null && python3 -c 'import gi' 2>/dev/null; then
 	case "$got" in *'"flow":"ok"'*) ;; *) fail "probe: the data channel stalls with our library" ;; esac
 	# Audio out of both ends of a line, the track added before the offer (5133).
 	case "$got" in *'"audio":"ok"'*) ;; *) fail "probe: no audio leaves a peer with our library" ;; esac
+	# A localStorage WAL that a checkpoint can empty again (5342, probe-webrtc.py).
+	case "$got" in *'"ls":"ok"'*) ;; *) fail "probe: the localStorage WAL cannot be checkpointed with our library" ;; esac
 else
 	log "probe skipped (no xvfb-run or python3-gi)"
 fi
