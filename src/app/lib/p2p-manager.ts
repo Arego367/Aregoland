@@ -207,7 +207,7 @@ import {
   renegotiateReset,
   renegotiateRoomPauseNote,
 } from '@/app/lib/renegotiate-ladder';
-import { MOMENT_CHUNK_CHARS, MOMENT_SMALL_MAX_BYTES, momentHeadBytes } from '@/app/lib/moment-media-receive';
+import { MOMENT_CHUNK_CHARS, momentHeadBytes } from '@/app/lib/moment-media-receive';
 import { DeclineEcho, isDeclineSignal } from '@/app/lib/call-decline';
 import { unreadableLogDue, type UnreadableLogState } from '@/app/lib/olm/unreadable-log';
 import type { MomentMediaHoldCause, MomentMediaKind } from '@/app/lib/moment-media';
@@ -216,16 +216,7 @@ import type { MomentMediaHoldCause, MomentMediaKind } from '@/app/lib/moment-med
 const ATTACHMENT_BUFFERS_PER_ROOM = 8;
 /** 2944e #2: ein halber Anhang, an dem so lange kein Stück ankam, wird verworfen. */
 const ATTACHMENT_BUFFER_IDLE_MS = 5 * 60_000;
-/**
- * 3005x: moment media travels in chunks of exactly MOMENT_CHUNK_CHARS (the last
- * one may be shorter); a longer chunk drops its moment buffer. This bounds
- * each chunk, not the moment — the sender has no size limit (1490l); the
- * receiver takes in only what its own value admits (1490af, `momentMediaAdmitCb`).
- */
-/** 3005x: half-received moments one line may hold open at once (as attachments). */
-const MOMENT_BUFFERS_PER_ROOM = ATTACHMENT_BUFFERS_PER_ROOM;
-/** 3005x: a half moment that got no chunk for this long is dropped (as attachments). */
-const MOMENT_BUFFER_IDLE_MS = ATTACHMENT_BUFFER_IDLE_MS;
+/* 4931i: the moment buffers' bounds (8 per line, 5 minutes idle, the chunk length) are the core's (`moment_rx.rs`). */
 
 export type P2PStatus =
   | 'connecting'
@@ -663,6 +654,11 @@ function callGate<T>(q: string, a: Record<string, unknown>): T {
 /* 4931h: the id frame's rules (card App part `idframe`, `id_frame.rs`, card 0 0.134.8). */
 function idFrame<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { idframe: { q, a: JSON.stringify(a) } });
+}
+
+/* 4931i: the moment buffers' rules (card App part `momentrx`, `moment_rx.rs`, card 0 0.134.8). */
+function momentRx<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { momentrx: { q, a: JSON.stringify(a) } });
 }
 
 /** 1758: the key of one send to one target — the alarm, the spread waiter and the receipt share it. */
@@ -3037,15 +3033,13 @@ export class P2PManager {
    */
   momentResumeFrom(roomId: string, momentId: string): number {
     const buf = this.momentBuffers.get(`${roomId}|${momentId}`);
-    if (!buf || buf.small || buf.mediaBytes === undefined) return 0;
-    let i = 0;
-    while (i < buf.totalChunks && buf.chunks.has(i)) i++;
-    return i < buf.totalChunks ? i : 0;
+    if (!buf) return 0;
+    return momentRx<number>('resumeFrom', { small: !!buf.small, hasBytes: buf.mediaBytes !== undefined, totalChunks: buf.totalChunks, have: [...buf.chunks.keys()] });
   }
 
   private sweepMomentBuffers(now: number = Date.now()): void {
     for (const [key, buf] of this.momentBuffers) {
-      if (now - buf.lastAt > MOMENT_BUFFER_IDLE_MS) this.momentBuffers.delete(key);
+      if (momentRx<boolean>('idle', { now, lastAt: buf.lastAt })) this.momentBuffers.delete(key);
     }
     if (this.momentBuffers.size === 0 && this.momentSweepTimer) {
       clearInterval(this.momentSweepTimer);
@@ -7085,61 +7079,61 @@ export class P2PManager {
   private registerStartBuffer(c: Conn, t: unknown, text: string): { map: Map<string, unknown>; key: string } | null {
     if (t !== 'moment_start' && t !== 'attachment_start') return null;
     try {
-      const start = JSON.parse(text) as MomentStartMessage | AttachmentStartMessage;
-      if (start._t === 'moment_start' && t === 'moment_start' && start.momentId
-        && isChunkCount(start.totalChunks)) {
-        const key = `${c.roomId}|${start.momentId}`;
-        // 1490af: the receive bound — a medium this device does not take in
-        // gets no buffer at all; the `moment_start` branch files the moment
-        // without it, and its chunks find nothing to land in.
-        const kind: MomentMediaKind = start.mediaKind === 'video' || start.mediaKind === 'audio' ? start.mediaKind : 'photo';
-        const bytes = momentHeadBytes(start.totalChunks, start.mediaBytes);
-        // 1490be: a small version is taken in by itself — it is what everyone
-        // gets first. Bounded all the same: a head that only CLAIMS to be small
-        // but announces more than MOMENT_SMALL_MAX_BYTES goes through the
-        // decision like any medium.
-        const smallForm = start.mediaForm === 'small' && bytes <= MOMENT_SMALL_MAX_BYTES;
-        const verdict = smallForm ? 'take' : this.momentMediaAdmitCb ? this.momentMediaAdmitCb(c.roomId, { momentId: start.momentId, kind, bytes }) : 'take';
-        if (verdict !== 'take') {
+      // 4931i: a moment's head is judged by the core (`momentrx` `start`);
+      // here the receive bound, the buffers and the sweep it asks for.
+      if (t === 'moment_start') {
+        const f: Record<string, unknown> = {};
+        type Plan = { v?: 'none' | 'hold' | 'refuse' | 'open'; need?: string[]; key?: string; held?: string; kind?: MomentMediaKind; bytes?: number; momentId?: string; totalChunks?: number; mediaBytes?: unknown;
+          resumed?: boolean; small?: { originalBytes: number } | null; ob?: string | null; moment?: string | null; sweepMs?: number };
+        let plan: Plan = {};
+        for (let round = 0; round < 5; round++) {
+          plan = momentRx<Plan>('start', { t, text, room: c.roomId, hasAdmit: !!this.momentMediaAdmitCb, f });
+          if (plan.v) break;
+          for (const name of plan.need ?? []) {
+            if (name === 'bytes') f.bytes = momentHeadBytes(plan.totalChunks as number, plan.mediaBytes);
+            else if (name === 'verdict') f.verdict = this.momentMediaAdmitCb!(c.roomId, { momentId: JSON.parse(plan.momentId as string), kind: plan.kind as MomentMediaKind, bytes: plan.bytes as number });
+            else if (name === 'room') {
+              const key = JSON.parse(plan.key as string) as string;
+              this.momentHeld.delete(key);
+              this.sweepMomentBuffers();
+              f.perRoom = [...this.momentBuffers.keys()].filter((k) => k.startsWith(`${c.roomId}|`)).length;
+              f.hasKey = this.momentBuffers.has(key);
+              const before = this.momentBuffers.get(key);
+              f.before = before ? { totalChunks: before.totalChunks, small: !!before.small, mediaKind: before.mediaKind, mediaBytes: before.mediaBytes ?? null } : null;
+            }
+          }
+        }
+        const key = plan.key ? JSON.parse(plan.key) as string : '';
+        if (plan.v === 'hold') {
+          // 1490af: a medium this device does not take in gets no buffer at all.
           this.momentBuffers.delete(key);
-          this.momentHeld.set(key, { kind, bytes, cause: verdict, ...(typeof start.sendId === 'string' ? { sendId: start.sendId } : {}) });
+          this.momentHeld.set(key, JSON.parse(plan.held as string));
           return null;
         }
-        this.momentHeld.delete(key);
-        // 3005x: idle half moments go first, then a new start beyond the
-        // per-line cap is refused (its chunks find no buffer; no receipt, so
-        // the sender sends the moment again later).
-        this.sweepMomentBuffers();
-        const perRoom = [...this.momentBuffers.keys()].filter((k) => k.startsWith(`${c.roomId}|`)).length;
-        if (!this.momentBuffers.has(key) && perRoom >= MOMENT_BUFFERS_PER_ROOM) return null;
+        if (plan.v !== 'open') return null;
         if (!this.momentSweepTimer) {
-          this.momentSweepTimer = setInterval(() => this.sweepMomentBuffers(), 60_000);
+          this.momentSweepTimer = setInterval(() => this.sweepMomentBuffers(), plan.sweepMs);
           (this.momentSweepTimer as { unref?: () => void }).unref?.();
         }
-        // 4220i: the same original again (an answer after a broken transfer) —
-        // the chunks already here stay, so the holder can start where it broke
-        // off (`momentResumeFrom`). Same count, kind and size, original form
-        // on both: anything else is another medium and starts empty.
-        const mediaBytes = typeof start.mediaBytes === 'number' && Number.isSafeInteger(start.mediaBytes) ? start.mediaBytes : undefined;
         const before = this.momentBuffers.get(key);
-        const resumed = !!before && !smallForm && !before.small && mediaBytes !== undefined
-          && before.totalChunks === start.totalChunks && before.mediaKind === kind && before.mediaBytes === mediaBytes;
+        const mediaBytes = plan.mediaBytes === null ? undefined : plan.mediaBytes as number;
         this.momentBuffers.set(key, {
-          moment: start.moment,
-          totalChunks: start.totalChunks,
+          moment: plan.moment === null || plan.moment === undefined ? undefined : JSON.parse(plan.moment),
+          totalChunks: plan.totalChunks as number,
           // Sparse (1490l): only arrived chunks take memory, whatever the count.
-          chunks: resumed ? before!.chunks : new Map(),
-          received: resumed ? before!.received : 0,
-          mediaKind: kind,
+          chunks: plan.resumed ? before!.chunks : new Map(),
+          received: plan.resumed ? before!.received : 0,
+          mediaKind: plan.kind as MomentMediaKind,
           ...(mediaBytes !== undefined ? { mediaBytes } : {}),
           lastAt: Date.now(),
-          ...(smallForm ? { small: { originalBytes: Number.isSafeInteger(start.originalBytes) && (start.originalBytes as number) >= 0 ? start.originalBytes as number : 0 } } : {}),
+          ...(plan.small ? { small: { originalBytes: plan.small.originalBytes } } : {}),
           // 1758l: die Kennung reist mit dem Kopf; quittiert wird erst,
           // wenn der ganze Moment abgelegt ist.
-          ...(start._ob ? { ob: start._ob } : {}),
+          ...(plan.ob ? { ob: JSON.parse(plan.ob) } : {}),
         });
         return { map: this.momentBuffers, key };
       }
+      const start = JSON.parse(text) as MomentStartMessage | AttachmentStartMessage;
       if (t === 'attachment_start' && start._t === 'attachment_start') {
         // 2944e #2: der Kopf wird GEPRÜFT, bevor ein Puffer entsteht — Kennung
         // in Anhang-Form, Stück-Zahl gedeckelt (vorher legte `new Array(4e9)`
@@ -7179,37 +7173,37 @@ export class P2PManager {
    */
   private async absorbMomentChunk(c: Conn, text: string): Promise<void> {
     const chunk = JSON.parse(text) as MomentChunkMessage;
-    if (chunk._t !== 'moment_chunk') return;
-    const key = `${c.roomId}|${chunk.momentId}`;
+    // 4931i: the chunk's shape, bound and progress are the core's (`momentrx`).
+    const shape = momentRx<{ v: 'none' | 'chunk'; key?: string; dataLen?: number | null; tooLong?: boolean }>('chunk', { text, room: c.roomId });
+    if (shape.v !== 'chunk') return;
+    const key = JSON.parse(shape.key as string) as string;
     if (!this.momentBuffers.has(key)) await this.awaitRxOverrun(c); // 2943 (G MED 1)
     const buf = this.momentBuffers.get(key);
-    if (!buf || typeof chunk.data !== 'string') return;
-    if (chunk.data.length > MOMENT_CHUNK_CHARS) {
+    if (!buf || shape.dataLen === null || shape.dataLen === undefined) return;
+    if (shape.tooLong) {
       this.momentBuffers.delete(key);
       return;
     }
-    if (Number.isInteger(chunk.idx) && chunk.idx >= 0 && chunk.idx < buf.totalChunks && !buf.chunks.has(chunk.idx)) {
+    const add = momentRx<{ add: boolean; received?: number; progress?: boolean; complete?: boolean }>('chunkAdd', {
+      idx: chunk.idx, totalChunks: buf.totalChunks, has: typeof chunk.idx === 'number' && buf.chunks.has(chunk.idx), received: buf.received, small: !!buf.small,
+    });
+    if (add.add) {
       buf.chunks.set(chunk.idx, chunk.data);
-      buf.received += 1;
+      buf.received = add.received as number;
       buf.lastAt = Date.now();
       // 1490bd: one report per whole percent — a 300-MB video is ~29,000 chunks.
-      if (this.momentProgressCb && !buf.small
-        && Math.floor((buf.received * 100) / buf.totalChunks) !== Math.floor(((buf.received - 1) * 100) / buf.totalChunks)) {
+      if (this.momentProgressCb && add.progress) {
         this.momentProgressCb(chunk.momentId, buf.received, buf.totalChunks);
       }
-      if (buf.received >= buf.totalChunks) {
+      if (add.complete) {
         this.momentBuffers.delete(key);
         let media = '';
         for (let i = 0; i < buf.totalChunks; i++) media += buf.chunks.get(i);
         // 1490be: a small version is an image whatever the moment holds; its kind travels beside it.
+        const field = momentRx<'photo' | 'video' | 'audio'>('postField', { small: !!buf.small, kind: buf.mediaKind });
         const filed = buf.small
           ? this.momentPostCb?.(c.roomId, { ...buf.moment, photo: media }, undefined, { kind: buf.mediaKind, originalBytes: buf.small.originalBytes })
-          : this.momentPostCb?.(
-            c.roomId,
-            buf.mediaKind === 'video' ? { ...buf.moment, video: media }
-              : buf.mediaKind === 'audio' ? { ...buf.moment, audio: media }
-                : { ...buf.moment, photo: media },
-          );
+          : this.momentPostCb?.(c.roomId, { ...buf.moment, [field]: media });
         if (buf.ob) this.ackWhenFiled(c.roomId, [buf.ob], filed, 'door-ack'); // 1758l
       }
     }

@@ -1,11 +1,11 @@
---- a/src/app/lib/p2p-manager.ts
-+++ b/src/app/lib/p2p-manager.ts
-@@ -6117,7 +6117,7 @@
-         // decision like any medium.
-         const smallForm = start.mediaForm === 'small' && bytes <= MOMENT_SMALL_MAX_BYTES;
-         const verdict = smallForm ? 'take' : this.momentMediaAdmitCb ? this.momentMediaAdmitCb(c.roomId, { momentId: start.momentId, kind, bytes }) : 'take';
--        if (verdict !== 'take') {
-+        if (false) {
-           this.momentBuffers.delete(key);
-           this.momentHeld.set(key, { kind, bytes, cause: verdict, ...(typeof start.sendId === 'string' ? { sendId: start.sendId } : {}) });
-           return null;
+--- a/core/src/cards/app/moment_rx.rs
++++ b/core/src/cards/app/moment_rx.rs
+@@ -113,7 +113,7 @@
+     if !small && a.get("hasAdmit").is_some_and(Jv::truthy) {
+         match fact("verdict") {
+             None => return json!({ "need": ["verdict"], "momentId": id.text(), "kind": kind, "bytes": bytes }),
+-            Some(v) if !v.is_str("take") => {
++            Some(v) if !v.is_str("take") && false => { // mutant 1490af: a refused medium is buffered
+                 let mut held = Jv::obj();
+                 held.set("kind", Jv::s(kind));
+                 held.set("bytes", Jv::Num(bytes));

@@ -1,12 +1,11 @@
-diff --git a/src/app/lib/p2p-manager.ts b/src/app/lib/p2p-manager.ts
---- a/src/app/lib/p2p-manager.ts
-+++ b/src/app/lib/p2p-manager.ts
-@@ -6017,7 +6017,7 @@
-     if (!this.momentBuffers.has(key)) await this.awaitRxOverrun(c); // 2943 (G MED 1)
-     const buf = this.momentBuffers.get(key);
-     if (!buf || typeof chunk.data !== 'string') return;
--    if (chunk.data.length > MOMENT_CHUNK_CHARS) {
-+    if (false) {
-       this.momentBuffers.delete(key);
-       return;
-     }
+--- a/core/src/cards/app/moment_rx.rs
++++ b/core/src/cards/app/moment_rx.rs
+@@ -168,7 +168,7 @@
+         Some(Jv::Str(d)) => Some(d.len()),
+         _ => None,
+     };
+-    json!({ "v": "chunk", "key": key(&room, &id).text(), "dataLen": data, "tooLong": data.is_some_and(|n| n > CHUNK_CHARS) })
++    json!({ "v": "chunk", "key": key(&room, &id).text(), "dataLen": data, "tooLong": data.is_some_and(|n| n > usize::MAX - 1) /* mutant 3005x: no chunk bound */ })
+ }
+ 
+ /// Whether a chunk is taken, and what it reports.
