@@ -806,6 +806,13 @@ export interface Task {
    */
   dueTime?: string;
   /**
+   * 5267x „Abwechselnd erledigen" (card 0.1.119): a group series taken in
+   * turns — `order` are the member device ids, the first one starts. Who is up
+   * follows from the done marks (the core's `turn`, members.rs); content of the
+   * task, travels in the task object.
+   */
+  turns?: { order: string[] };
+  /**
    * Zeitblock-Zuordnung: Verweis auf {@link TimeBlock.id}. Die Aufgabe gehört in
    * diesen Block — der TAG kommt aus `dueDate` (bzw. dem Vorkommen-Datum bei
    * `recurrence`); eine Aufgabe ohne Datum gehört in den Block am jeweils

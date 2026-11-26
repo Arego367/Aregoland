@@ -119,6 +119,8 @@ export interface TaskEditorPatch {
   timesPerDay?: number;
   /** 5267: the „Bis" time HH:MM with „Muss bis zu einer Uhrzeit erledigt sein" on (needs `dueDate`). */
   dueTime?: string;
+  /** 5267x: „Abwechselnd erledigen" — the order, the first one starts (only with a series). */
+  turns?: { order: string[] };
   /** Zeitblock-Zuordnung (5.58) — TimeBlock-ID oder `undefined` = kein Block. */
   timeBlockId?: string;
   /** Priorität 1–10 (803). Höher = wichtiger; 5 = neutral. */
@@ -475,6 +477,9 @@ export default function TaskEditorModal({
     clampTaskPriority(initial?.priority) !== TASK_PRIORITY_DEFAULT || !!initial?.priorityEscalation,
   );
   const [listOn, setListOn] = useState<boolean>(!!(initial?.listId ?? defaultListId));
+  // 5267x „Abwechselnd erledigen": the switch and who starts (the order follows the picked people).
+  const [turnsOn, setTurnsOn] = useState<boolean>(!!initial?.turns?.order?.length);
+  const [turnsFirst, setTurnsFirst] = useState<string>(initial?.turns?.order?.[0] ?? "");
   // Priorität 1–10 (803). Fehlendes Feld = neutraler Mittelwert 5.
   const [priority, setPriority] = useState<number>(clampTaskPriority(initial?.priority));
   // „mit Prio" (803): Opt-in — verpasste Fälligkeitstermine heben die Priorität.
@@ -553,6 +558,12 @@ export default function TaskEditorModal({
   const sharedMemberCount = (initial?.invitedMembers ?? [])
     .filter((m) => !isMine(m.deviceId)).length;
 
+  // 5267x: the people who take turns — me when I take part, then the picked ones;
+  // the order starts with „Wer fängt an".
+  const turnPeople = [...new Set([...(includeSelf && myDeviceId ? [myDeviceId] : []), ...memberIds])];
+  const turnStart = turnPeople.includes(turnsFirst) ? turnsFirst : turnPeople[0] ?? "";
+  const turnOrder = turnStart ? [...turnPeople.slice(turnPeople.indexOf(turnStart)), ...turnPeople.slice(0, turnPeople.indexOf(turnStart))] : [];
+  const turnsAvailable = !!groupId && !house && turnPeople.length >= 2;
   const canRecur = !!dueDate;
   const isRecurring = canRecur && (rruleLocked || repeat.on);
   const untilError = canRecur && !rruleLocked
@@ -724,6 +735,7 @@ export default function TaskEditorModal({
       allowMultiTap: house ? undefined : recurrence ? allowMultiTap : allowMultiTap || undefined,
       timesPerDay: allowMultiTap && !house ? Math.max(2, Math.round(timesPerDay)) : undefined,
       dueTime: dueTimeOn && dueDate && !house && /^\d{2}:\d{2}$/.test(dueTime) ? dueTime : undefined,
+      turns: recurrence && turnsOn && turnOrder.length >= 2 ? { order: turnOrder } : undefined,
       timeBlockId: (dependsOnAny && timeBlockOn && timeBlockId) || undefined,
       priority: priorityOn ? clampTaskPriority(priority) : TASK_PRIORITY_DEFAULT,
       priorityEscalation: recurrence && priorityOn && priorityEscalation ? true : undefined,
@@ -862,6 +874,7 @@ export default function TaskEditorModal({
     // 1187: `||` statt `??` (ein Kontakt ohne Namen liefert den leeren String).
     return c?.label || c?.displayName || resolvePeerLabel(id);
   };
+  const turnName = (id: string) => (myDeviceId && id === myDeviceId ? ownDisplayName() : memberName(id));
   const memberPersons = onePerPerson(memberIds, samePerson);
   // The picker rows that stand for a picked person — a stored id of a sibling
   // device marks its person's row (1967b).
@@ -996,6 +1009,36 @@ export default function TaskEditorModal({
             {/* „Für alle in der Gruppe sichtbar" / „… im Haus …" (4894) — only
                 the owner chooses. In a group who else sees it never travels;
                 a house task carries the switch. */}
+            {/* 5267x „Abwechselnd erledigen" — from two picked people, a group series. */}
+            {turnsAvailable && !readOnly && (
+              <>
+                <SettingRow
+                  title={t("day.turnsSwitch")}
+                  description={t("day.turnsSwitchHint")}
+                  checked={turnsOn}
+                  onChange={setTurnsOn}
+                />
+                {turnsOn && (isRecurring ? (
+                  <>
+                    <SelectField
+                      ariaLabel={t("day.turnsFirst")}
+                      label={t("day.turnsFirst")}
+                      value={turnStart}
+                      onChange={setTurnsFirst}
+                      options={turnPeople.map((id) => ({ value: id, label: turnName(id) }))}
+                    />
+                    <p className="text-xs text-fg-muted">
+                      {t("day.turnsAfter", {
+                        names: turnOrder.slice(1).map(turnName).join(t("day.turnsThen")),
+                        first: turnName(turnOrder[0]),
+                      })}
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-xs text-fg-muted">{t("day.turnsNeedRepeat")}</p>
+                ))}
+              </>
+            )}
             {(groupId || house) && !readOnly && (
               <SettingRow
                 title={t(house ? "day.taskVisibleHouse" : "day.taskVisibleGroup")}

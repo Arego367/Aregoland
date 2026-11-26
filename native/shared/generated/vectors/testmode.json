@@ -26437,6 +26437,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.task-turns",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.task-places",
             "st": "reihe"
           },
@@ -27222,6 +27226,10 @@
           },
           {
             "id": "calendar.task-deadline",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.task-turns",
             "st": "reihe"
           },
           {
@@ -28045,6 +28053,10 @@
           },
           {
             "id": "calendar.task-deadline",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.task-turns",
             "st": "reihe"
           },
           {
@@ -28838,6 +28850,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.task-turns",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.task-places",
             "st": "reihe"
           },
@@ -29610,6 +29626,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.task-turns",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.task-places",
             "st": "reihe"
           },
@@ -29924,6 +29944,7 @@
           "calendar.task-form-repeat",
           "calendar.times-per-day",
           "calendar.task-deadline",
+          "calendar.task-turns",
           "calendar.task-places",
           "calendar.task-window",
           "calendar.event-places",
@@ -30083,6 +30104,7 @@
           "calendar.task-form-repeat",
           "calendar.times-per-day",
           "calendar.task-deadline",
+          "calendar.task-turns",
           "calendar.task-places",
           "calendar.task-window",
           "calendar.event-places",
@@ -30250,6 +30272,7 @@
           "calendar.task-form-repeat",
           "calendar.times-per-day",
           "calendar.task-deadline",
+          "calendar.task-turns",
           "calendar.task-places",
           "calendar.task-window",
           "calendar.event-places",
@@ -30420,6 +30443,7 @@
           "calendar.task-form-repeat",
           "calendar.times-per-day",
           "calendar.task-deadline",
+          "calendar.task-turns",
           "calendar.task-places",
           "calendar.task-window",
           "calendar.event-places",
@@ -30602,6 +30626,7 @@
           "calendar.task-form-repeat",
           "calendar.times-per-day",
           "calendar.task-deadline",
+          "calendar.task-turns",
           "calendar.task-places",
           "calendar.task-window",
           "calendar.event-places",
@@ -34077,6 +34102,22 @@
       "steps": [
         "line",
         "notice",
+        "names"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.task-turns",
+      "needs": [],
+      "sections": [
+        "0.1.119",
+        "11.6",
+        "5.41"
+      ],
+      "steps": [
+        "first",
+        "passes",
+        "creator",
         "names"
       ]
     },

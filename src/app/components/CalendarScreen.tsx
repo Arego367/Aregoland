@@ -2300,6 +2300,7 @@ export default function CalendarScreen({
       allowMultiTap: patch.recurrence || patch.timesPerDay ? patch.allowMultiTap : undefined,
       timesPerDay: patch.timesPerDay,
       dueTime: patch.dueTime,
+      turns: patch.recurrence ? patch.turns : undefined,
       timeBlockId: patch.timeBlockId,
       priority: patch.priority,
       priorityEscalation: patch.recurrence ? patch.priorityEscalation : undefined,

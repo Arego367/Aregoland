@@ -638,6 +638,18 @@ export function taskDeadlinePassed(task: Task, now: Date = new Date()): boolean 
   return Number.isFinite(at) && now.getTime() >= at;
 }
 
+/**
+ * 5267x „Abwechselnd erledigen": who is up on `date` (an occurrence's day),
+ * who comes after, and whether the one up did that day — the core's `turn`
+ * (members.rs), computed from the done marks every member already holds.
+ * `null` for a task not taken in turns.
+ */
+export function taskTurn(task: Task, date: string): { up: string; next: string; done: boolean } | null {
+  if (!task.turns?.order?.length || !task.recurrence) return null;
+  const got = tasksAsk<{ up?: string; next?: string; done?: boolean } | null>("turn", { task, date });
+  return got?.up && got.next ? { up: got.up, next: got.next, done: got.done === true } : null;
+}
+
 export function effectiveTaskPriority(task: Task, today: string = todayIso()): number {
   return tasksAsk<number>("priority", { task, today });
 }

@@ -63,6 +63,70 @@ pub fn own_member_index(members: &[Jv], me: Option<&Jv>, own: &[Jv]) -> R<Option
     Ok(None)
 }
 
+/// 5267x „Abwechselnd erledigen" (card 0.1.119, Aras Q1097/Q1141/Q1142): the
+/// order of the people who take turns — `turns.order`, device ids of the
+/// task's members, the first one starts. Fewer than two: no turns.
+pub fn turn_order(task: Option<&Jv>) -> R<Vec<Jv>> {
+    let turns = get(task, "turns")?;
+    if !matches!(def(turns), Some(Jv::Obj(_))) {
+        return Ok(Vec::new());
+    }
+    let Some(Jv::Arr(order)) = def(get(turns, "order")?) else { return Ok(Vec::new()) };
+    let mut out: Vec<Jv> = Vec::new();
+    for id in order {
+        if matches!(id, Jv::Str(s) if !s.is_empty()) && !out.iter().any(|o| same_value_zero(o, id)) {
+            out.push(id.clone());
+        }
+    }
+    Ok(if out.len() >= 2 { out } else { Vec::new() })
+}
+
+/// 5267x: did `who` do the occurrence on `date` — their own done mark, or
+/// the creator's tick for them (an approval mark on their entry, Q1142)?
+fn turn_done(task: Option<&Jv>, who: &Jv, date: &Jv) -> R<bool> {
+    for m in member_list(get(task, "invitedMembers")?)? {
+        if !same(get(Some(&m), "deviceId")?, Some(who)) {
+            continue;
+        }
+        if member_on(Some(&m), Some(date))?.is_some_and(|s| s.is_str("done")) {
+            return Ok(true);
+        }
+        return Ok(truthy(opt_index(get(Some(&m), "approvedDates")?, &key_text(Some(date)))?.as_ref()));
+    }
+    Ok(false)
+}
+
+/// 5267x: who is up on `date` and who comes after — the turn passes on only
+/// when the one up did their occurrence (Q1097: „Erst wenn die Aufgabe
+/// erledigt ist, ist die nächste dran"), so a missed day keeps it with them.
+/// Every device computes it from the done marks it already holds; nothing
+/// is sent for it. `None` without turns, without a series or without a due
+/// date. A date between occurrences answers for the next one; `done` says
+/// whether the one up did the occurrence on `date` itself.
+pub fn turn(task: Option<&Jv>, date: Option<&Jv>) -> R<Option<Jv>> {
+    let order = turn_order(task)?;
+    let (rule, due) = (get(task, "recurrence")?, get(task, "dueDate")?);
+    if order.is_empty() || !truthy(rule) || !truthy(due) || !truthy(date) {
+        return Ok(None);
+    }
+    let n = order.len();
+    let mut i = 0usize;
+    let mut done = false;
+    let dates = super::rrule::expand(due, rule, due, date, None)?;
+    for d in dates.iter().take(5000) {
+        let up = &order[i % n];
+        if same_value_zero(d, date.unwrap_or(&Jv::Null)) {
+            // The day itself: is it done by the one up (the card shows it done)?
+            done = turn_done(task, up, d)?;
+            break;
+        }
+        if turn_done(task, up, d)? {
+            i += 1;
+        }
+    }
+    Ok(Some(obj(vec![("up", order[i % n].clone()), ("next", order[(i + 1) % n].clone()), ("done", Jv::Bool(done))])))
+}
+
 /// `memberStatusOn(member, date)`.
 pub fn member_on(member: Option<&Jv>, date: Option<&Jv>) -> R<Option<Jv>> {
     let occ = get(member, "occurrences")?;
@@ -561,7 +625,10 @@ impl<'a> Session<'a> {
         let approved = decision.is_some_and(|d| d.is_str("approved"));
         if truthy(get(Some(&master), "recurrence")?) {
             let prev = decided;
-            if !truthy(occ_date) || !truthy(opt_index(get(Some(&prev), "pendingApprovals")?, &occ_key)?.as_ref()) {
+            // 5267x: on a task taken in turns the creator's tick counts for the
+            // one up (Q1142) — an approval without a report before it.
+            let turns = !turn_order(Some(&master))?.is_empty();
+            if !truthy(occ_date) || (!turns && !truthy(opt_index(get(Some(&prev), "pendingApprovals")?, &occ_key)?.as_ref())) {
                 return Ok(None);
             }
             let mut pending = spread_or_empty(get(Some(&prev), "pendingApprovals")?);
@@ -604,7 +671,8 @@ impl<'a> Session<'a> {
         let mut all = self.load()?;
         let Some(idx) = position(&all, task_id)? else { return Ok(false) };
         let master = all[idx].clone();
-        if !truthy(get(Some(&master), "requiresApproval")?) {
+        // 5267x: the creator's tick on a task taken in turns travels the same way.
+        if !truthy(get(Some(&master), "requiresApproval")?) && turn_order(Some(&master))?.is_empty() {
             return Ok(false);
         }
         let by = get(Some(&master), "invitedBy")?.cloned();

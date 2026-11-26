@@ -82,6 +82,7 @@ import {
   isMultiTapTask,
   taskTicksNeeded,
   taskDeadlinePassed,
+  taskTurn,
   clearTaskOccurrence,
   snoozeTask,
   cancelTask,
@@ -141,7 +142,7 @@ import WeekPlanDialog, { WeekPlanImpulse } from "./WeekPlanDialog";
 import MealSuggestionCards from "./MealSuggestionCard";
 import { loadIdentity } from "@/app/auth/identity";
 import { contactPersonRows } from "@/app/lib/person-picker";
-import { resolveMemberName, resolveKnownMemberName, resolvePeerName, resolvePeerLabel, ownShareableName, ownShareableNameAs } from "@/app/lib/app-helpers";
+import { resolveMemberName, resolveKnownMemberName, resolvePeerName, resolvePeerLabel, ownShareableName, ownShareableNameAs, ownDisplayName } from "@/app/lib/app-helpers";
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { TaskPersonLine, TaskPhotoStrip } from "./TaskCardParts";
 import FixedTaskList from "./FixedTaskList";
@@ -960,7 +961,15 @@ export default function DayView({
       day,
       day,
     );
-    out.push(...recurring);
+    // 5267x (Aras Q1141): a task taken in turns stands in Alltag only for the
+    // one up — and for its creator; the others see it in „Gruppen-Aufgaben".
+    out.push(...recurring.filter((occ) => {
+      const id = parseTaskOccurrenceId(occ.id);
+      const master = id ? tasks.find((t) => t.id === id.masterId) : undefined;
+      if (!id || !master?.turns || !isContentLockedFor(master, myDeviceId)) return true;
+      const turn = taskTurn(master, id.date);
+      return !turn || isMineId(turn.up, myDeviceId, ownIds);
+    }));
 
     // Sortierung nach Priorität (803): Offene zuerst, absteigend nach der
     // EFFEKTIVEN Priorität (Basis + „mit Prio"-Steigerung, siehe
@@ -1121,6 +1130,7 @@ export default function DayView({
       allowMultiTap: patch.recurrence || patch.timesPerDay ? patch.allowMultiTap : undefined,
       timesPerDay: patch.timesPerDay,
       dueTime: patch.dueTime,
+      turns: patch.recurrence ? patch.turns : undefined,
       timeBlockId: patch.timeBlockId,
       priority: patch.priority,
       priorityEscalation: patch.recurrence ? patch.priorityEscalation : undefined,
@@ -3575,6 +3585,30 @@ export function useTaskCardActions({
     const masterId = occ ? occ.masterId : taskId;
     const master = tasks.find((t) => t.id === masterId);
     if (!master) return;
+    // 5267x (Aras Q1142): on a task taken in turns the creator's tick counts
+    // for the one up — an approval mark on their entry, sent to the task's people.
+    const turn = occ && master.turns ? taskTurn(master, occ.date) : null;
+    if (turn && occ && !isMineId(turn.up, myDeviceId, ownIds) && !isContentLockedFor(master, myDeviceId)) {
+      if (turn.done) return;
+      const updated = decideLocalApproval(master.id, turn.up, 'approved', occ.date);
+      refreshTasksAndLists();
+      if (!updated || !myDeviceId) return;
+      const recipients = new Set<string>();
+      for (const m of updated.invitedMembers ?? []) if (!isMineId(m.deviceId, myDeviceId, ownIds)) recipients.add(m.deviceId);
+      const msg: TaskApprovalDecisionMessage = {
+        _t: 'task_approval_decision',
+        taskId: updated.id,
+        senderDeviceId: updated.invitedBy ?? itemSpeakerOf(updated, myDeviceId),
+        memberDeviceId: turn.up,
+        decision: 'approved',
+        updatedAt: updated.invitedMembers?.find((m) => m.deviceId === turn.up)?.updatedAt ?? new Date().toISOString(),
+        date: occ.date,
+      };
+      window.dispatchEvent(new CustomEvent('aregoland-send-task-approval-decision', {
+        detail: { msg, recipientDeviceIds: [...recipients] },
+      }));
+      return;
+    }
     // Selbst-Deselektion (5.66): der Urheber, der NICHT mitmacht, hat keinen
     // eigenen Erledigungs-Status — ein Tap darf ihn nicht als Mitglied wieder
     // einfügen (setLocalMemberStatus legt sonst eine Zeile an). Nichts tun.
@@ -4273,6 +4307,10 @@ export function isFinishedForCard(item: Task, allTasks: Task[], myDeviceId: stri
   // 5267: with „Wie oft am Tag" the day is finished at its count; without
   // one a multi-tap habit stays on the card.
   if (isMultiTapTask(master) && taskTicksNeeded(master) <= 1) return false;
+  // 5267x: taken in turns, the day is finished when the one up did it (or the creator ticked it for them).
+  const occ = parseTaskOccurrenceId(item.id);
+  const turn = occ && master.turns ? taskTurn(master, occ.date) : null;
+  if (turn) return turn.done;
   return effectiveStatus(item, myDeviceId, own) === "done";
 }
 
@@ -4501,6 +4539,12 @@ export function TaskCard({
   // else nothing opens — the buttons below still work.
   const canEdit = !isContentLockedFor(master, myDeviceId);
   const photos = master.photos ?? [];
+  // 5267x (Aras Q1098/Q1141/Q1142): taken in turns — who is up and who after;
+  // only the one up and the creator have buttons.
+  const turn = occ && master.turns ? taskTurn(master, occ.date) : null;
+  const turnName = (id: string) =>
+    isMineId(id, myDeviceId, ownIds) ? ownDisplayName() : (master.invitedMembers?.find((m) => m.deviceId === id)?.name || resolvePeerLabel(id));
+  const turnBlocked = !!turn && !canEdit && !isMineId(turn.up, myDeviceId, ownIds);
   const head = (
     <>
       <span className="text-sm font-semibold text-fg flex items-center gap-1.5 flex-wrap">
@@ -4530,6 +4574,12 @@ export function TaskCard({
         {ownerAssignedOnly && <span>{t("day.taskAssignedByMe")}</span>}
         {viewOnly && <span>{t("day.taskViewOnly")}</span>}
       </span>
+      {turn && (
+        <span className="text-xs text-fg-muted flex flex-col">
+          <span className="font-semibold text-fg">{t("day.turnUp", { name: turnName(turn.up) })}</span>
+          <span>{t("day.turnNext", { name: turnName(turn.next) })}</span>
+        </span>
+      )}
       {/* 5267w: only the creator sees it, until a button changes the task. */}
       {canEdit && master.dueTime && taskDeadlinePassed(master) && (
         <span className="text-xs font-semibold text-warning">{t("day.taskDeadlineMissed", { time: formatClockStamp(master.dueTime) })}</span>
@@ -4603,7 +4653,7 @@ export function TaskCard({
         <p className="text-xs text-fg-muted mt-1">{t("day.subsDone", { done: doneSubs, total: subs.length })}</p>
       )}
 
-      {!ownerAssignedOnly && !viewOnly && !master.revoked && (
+      {(!ownerAssignedOnly || (!!turn && canEdit)) && !viewOnly && !master.revoked && !turnBlocked && (
         <div className="flex flex-wrap gap-1.5 mt-1.5">
           {ownPendingApproval ? (
             <Button variant="secondary" size="sm" onClick={() => onWithdrawReport(item.id)}>

@@ -287,6 +287,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calendar.times-per-day", "calendar", &[], &["5.34", "5.49", "0.1.119"], &["rule", "series", "one-off", "names"], None),
     // 5267w: „Muss bis zu einer Uhrzeit erledigt sein“ — the creator's line and notice at day + „Bis“, read only (example tasks, nothing scheduled).
     row("calendar.task-deadline", "calendar", &[], &["5.36", "0.1.119"], &["line", "notice", "names"], None),
+    // 5267x: „Abwechselnd erledigen“ — who is up from the done marks, a missed day keeps the turn, the creator's tick counts; example tasks only.
+    row("calendar.task-turns", "calendar", &[], &["0.1.119", "11.6", "5.41"], &["first", "passes", "creator", "names"], None),
     row("calendar.task-places", "calendar", &[], &["0.1.119"], &["defaults", "group", "house", "alltag"], None),
     // 4894u (P160): a house task's own list, time block and „Wartet auf …" stay on this device; the house task and another member's device get none.
     row("house.task-own", "house", &[], &["0.1.119"], &["fields", "own", "other"], None),

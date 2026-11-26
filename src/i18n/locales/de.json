@@ -8969,7 +8969,15 @@
     "editorSumDueTime": "bis {{time}}",
     "editorSumTimesPerDay": "{{n}}× am Tag",
     "editorSumDepends": "Hängt ab",
-    "taskDeadlineMissed": "Nicht bis {{time}} erledigt"
+    "taskDeadlineMissed": "Nicht bis {{time}} erledigt",
+    "turnsSwitch": "Abwechselnd erledigen",
+    "turnsSwitchHint": "Ist die Aufgabe erledigt, ist die nächste Person dran.",
+    "turnsFirst": "Wer fängt an",
+    "turnsAfter": "Danach {{names}}, dann wieder {{first}}.",
+    "turnsThen": ", dann ",
+    "turnsNeedRepeat": "Abwechseln braucht eine Wiederholung. Schalte sie unter „Weitere Angaben“ ein.",
+    "turnUp": "{{name}} ist dran",
+    "turnNext": "Danach: {{name}}"
   },
   "version": {
     "updateApplying": "Wird aktualisiert …",

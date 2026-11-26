@@ -39,7 +39,7 @@ const tasksLeft = (page: Page) => page.evaluate(async () => {
   return loadTasks().filter((t) => t.title.startsWith('Testlauf')).length;
 });
 
-for (const id of ['calendar.times-per-day', 'calendar.task-deadline']) {
+for (const id of ['calendar.times-per-day', 'calendar.task-deadline', 'calendar.task-turns']) {
   test(`${id}: green, nothing left behind`, async ({ page }) => {
     test.setTimeout(90_000);
     await open(page);

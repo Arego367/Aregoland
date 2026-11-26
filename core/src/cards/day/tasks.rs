@@ -1760,6 +1760,7 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
             Some(Jv::Num(super::members::own_member_index(&members, g("myDeviceId"), &super::members::own_of(g("own")))?.map_or(-1.0, |i| i as f64)))
         }
         "memberOn" => super::members::member_on(g("member"), g("date"))?,
+        "turn" => super::members::turn(g("task"), g("date"))?,
         "locked" => Some(Jv::Bool(super::members::locked(g("item"), g("myDeviceId"), &super::members::own_of(g("own")))?)),
         "includes" => Some(Jv::Bool(includes(g("items"), g("taskId"))?)),
         "doneEvents" => Some(list(s.done_events(g("rangeStart"), g("rangeEnd"))?)),
