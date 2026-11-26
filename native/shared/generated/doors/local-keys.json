@@ -1645,6 +1645,14 @@
       "declaredIn": "src/app/lib/device-sync.ts"
     },
     {
+      "name": "aregoland_device_sync_heal_wakes",
+      "family": false,
+      "reach": {
+        "stays": "transport"
+      },
+      "declaredIn": "src/app/lib/device-sync.ts"
+    },
+    {
       "name": "aregoland_device_sync_known_devices",
       "family": false,
       "reach": {
