@@ -260,6 +260,9 @@ pub const SCENARIOS: &[Row] = &[
     // 5184: „Ferien und Termine" — a Termin with school leaves the lessons, a
     // school-free one and Ferien free the day; the month sheet; edit keeps the id.
     row("family.timetable-month", "family", &[], &["11.31"], &["kinds", "month", "edit", "merge", "words", "gone"], None),
+    // 5185: school holidays of the state shipped with the app — free days, the
+    // month, „Doch Schule" for a whole span, a member's taken, copy, „Keine".
+    row("family.timetable-school-breaks", "family", &[], &["11.31"], &["data", "free", "school", "merge", "copy", "off", "words", "gone"], None),
     // 5265: photos at a subject — at most six, a removed one gone, a member's
     // taken, a copy into another group without them; local only.
     row("family.timetable-photos", "family", &[], &["11.31"], &["set", "remove", "merge", "copy", "words", "gone"], None),

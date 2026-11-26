@@ -49,6 +49,7 @@ import { useAttachmentDataUrl } from "@/app/hooks/use-chat-media";
 import { getEntriesBySpace } from "@/app/lib/timetable";
 import type { EventColor } from "@/app/lib/event-colors";
 import { GERMAN_STATES, publicHolidays } from "@/app/lib/german-holidays";
+import { schoolBreaks } from "@/app/data/german-school-holidays";
 import {
   applyTimetableFromSpace,
   freeOn,
@@ -66,6 +67,7 @@ import {
   anchoredWeek,
   cellKey,
   createTimetableFromDraft,
+  isSchoolBreakSchool,
   isSchoolDay,
   layChain,
   liveFreeDays,
@@ -80,6 +82,7 @@ import {
   setTimetableFreeDay,
   setTimetableHolidays,
   setTimetableLink,
+  setTimetableSchoolBreak,
   setTimetableSchoolDay,
   setTimetableSettings,
   setTimetableSlots,
@@ -193,6 +196,7 @@ function entwurf(groupId: string, me: string): TimetablePlan {
     subjects: [],
     freeDays: [],
     schoolDays: [],
+    schoolBreaks: [],
     links: [],
     holidayState: "",
     chainStart: v.head.start,
@@ -600,6 +604,7 @@ function ZeitenKarte({ head, rows, onChange }: {
 /** Ein Eintrag der Liste „Ferien und Termine": ein Feiertag des Landes oder ein eigener Eintrag. */
 type FreiZeile =
   | { art: "feiertag"; date: string; key: string; school: boolean }
+  | { art: "ferien"; from: string; to: string; key: string; school: boolean }
   | { art: "eigen"; day: TimetableFreeDay };
 
 type FreiTagSchreiben = (day: Omit<TimetableFreeDay, "updatedAt" | "removed"> | { id: string; removed: true }) => boolean;
@@ -682,15 +687,17 @@ function EintragForm({ day, onFreeDay, onDone }: {
 }
 
 /**
- * Ferien und Termine (4234, 5184): Feiertage von selbst (Bundesland, auf dem
- * Gerät gerechnet — kein Server), jeder einzeln „Frei" / „Doch Schule"; eigene
- * Ferien und Termine, ein Tipp öffnet sie zum Ändern.
+ * Ferien und Termine (4234, 5184, 5185): Feiertage und Schulferien von selbst
+ * (Bundesland; Feiertage auf dem Gerät gerechnet, Schulferien mit der App
+ * geliefert — kein Server), jeder einzeln „Frei" / „Doch Schule" (Schulferien
+ * für die ganze Spanne); eigene Ferien und Termine, ein Tipp öffnet sie zum Ändern.
  */
-function FreieTageKarte({ plan, today, onState, onSchool, onFreeDay }: {
+function FreieTageKarte({ plan, today, onState, onSchool, onSchoolBreak, onFreeDay }: {
   plan: TimetablePlan;
   today: string;
   onState: (state: string) => void;
   onSchool: (date: string, school: boolean) => void;
+  onSchoolBreak: (from: string, school: boolean) => void;
   onFreeDay: FreiTagSchreiben;
 }) {
   const { t } = useTranslation();
@@ -705,16 +712,19 @@ function FreieTageKarte({ plan, today, onState, onSchool, onFreeDay }: {
       for (const h of [...publicHolidays(state, y), ...publicHolidays(state, y + 1)]) {
         if (h.date >= today && h.date <= bisJahr) out.push({ art: "feiertag", date: h.date, key: h.key, school: isSchoolDay(plan, h.date) });
       }
+      for (const b of schoolBreaks(state)) {
+        if (b.to >= today && b.from <= bisJahr) out.push({ art: "ferien", from: b.from, to: b.to, key: b.key, school: isSchoolBreakSchool(plan, b.from) });
+      }
     }
     for (const d of liveFreeDays(plan)) if (d.to >= today) out.push({ art: "eigen", day: d });
-    const start = (z: FreiZeile) => (z.art === "feiertag" ? z.date : z.day.from);
+    const start = (z: FreiZeile) => (z.art === "feiertag" ? z.date : z.art === "ferien" ? z.from : z.day.from);
     return out.sort((a, b) => start(a).localeCompare(start(b)));
   }, [plan, state, today, bisJahr]);
 
   return (
     <div className="p-3 space-y-3">
       <SelectField<string>
-        label={t("kreis.timetableHolidaysAuto")}
+        label={t("kreis.timetableHolidaysSchoolAuto")}
         value={state}
         onChange={onState}
         options={[
@@ -722,16 +732,17 @@ function FreieTageKarte({ plan, today, onState, onSchool, onFreeDay }: {
           ...GERMAN_STATES.map((s) => ({ value: s, label: t(`kreis.timetableState${s}`) })),
         ]}
       />
+      {state && <p className="text-xs text-fg-muted">{t("kreis.timetableSchoolBreaksHint")}</p>}
       <p className="text-xs text-fg-muted">{t("kreis.timetableFreeDaysHint")}</p>
       {zeilen.length > 0 && (
         <ul className="rounded-xl border border-line bg-surface-2 overflow-hidden">
           {zeilen.map((z, i) => {
-            const key = z.art === "feiertag" ? `ph-${z.date}` : z.day.id;
+            const key = z.art === "feiertag" ? `ph-${z.date}` : z.art === "ferien" ? `sb-${z.from}` : z.day.id;
             const auf = offen === key;
-            const titel = z.art === "feiertag" ? t(`kreis.holiday${z.key}`) : z.day.name;
-            const art2 = z.art === "feiertag" ? t("kreis.timetableFreeKindPublic") : eintragArt(t, z.day);
-            const wann = z.art === "feiertag" ? datum(z.date) : spanne(z.day.from, z.day.to);
-            const durch = z.art === "feiertag" && z.school;
+            const titel = z.art === "feiertag" ? t(`kreis.holiday${z.key}`) : z.art === "ferien" ? t(`kreis.schoolBreak${z.key}`) : z.day.name;
+            const art2 = z.art === "feiertag" ? t("kreis.timetableFreeKindPublic") : z.art === "ferien" ? t("kreis.timetableFreeKindSchoolBreak") : eintragArt(t, z.day);
+            const wann = z.art === "feiertag" ? datum(z.date) : z.art === "ferien" ? spanne(z.from, z.to) : spanne(z.day.from, z.day.to);
+            const durch = z.art !== "eigen" && z.school;
             return (
               <li key={key} className={i ? "border-t border-line" : ""}>
                 <button
@@ -749,14 +760,14 @@ function FreieTageKarte({ plan, today, onState, onSchool, onFreeDay }: {
                 </button>
                 {auf && (
                   <div className="px-3 pb-3 pt-1 bg-surface">
-                    {z.art === "feiertag" ? (
+                    {z.art !== "eigen" ? (
                       <ChoicePills<"frei" | "schule">
                         options={[
                           { value: "frei", label: t("kreis.timetableFree") },
                           { value: "schule", label: t("kreis.timetableSchoolAnyway") },
                         ]}
                         value={z.school ? "schule" : "frei"}
-                        onChange={(v) => onSchool(z.date, v === "schule")}
+                        onChange={(v) => (z.art === "feiertag" ? onSchool(z.date, v === "schule") : onSchoolBreak(z.from, v === "schule"))}
                         ariaLabel={titel}
                         className="w-full *:flex-1"
                       />
@@ -1298,6 +1309,10 @@ export default function GroupTimetablePage({ open, plan, draft, plans, memberDev
                   onSchool={(date, school) => schreiben(
                     () => setTimetableSchoolDay(stand.id, date, school),
                     (p) => ({ ...p, schoolDays: [...(p.schoolDays ?? []).filter((d) => d.date !== date), { date, school, updatedAt: "" }] }),
+                  )}
+                  onSchoolBreak={(from, school) => schreiben(
+                    () => setTimetableSchoolBreak(stand.id, from, school),
+                    (p) => ({ ...p, schoolBreaks: [...(p.schoolBreaks ?? []).filter((d) => d.from !== from), { from, school, updatedAt: "" }] }),
                   )}
                   onFreeDay={(day) => schreiben(
                     () => setTimetableFreeDay(stand.id, day),

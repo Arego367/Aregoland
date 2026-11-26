@@ -227,6 +227,8 @@ import { deliveryKindOfPendingTask, isTaskInviteConsistent, pendingItemKey, type
 import { setTimetableEditors as setEditors5017 } from '@/app/lib/group-timetable';
 import { dayCells as dayCells5182, defaultTimetableDay, nextSchoolDay, schoolDayFrom } from '@/app/lib/group-timetable';
 import { timetableMonth as timetableMonth5184 } from '@/app/lib/group-timetable';
+import { setTimetableSchoolBreak as schoolBreak5185 } from '@/app/lib/group-timetable';
+import { schoolBreaks as schoolBreaks5185 } from '@/app/data/german-school-holidays';
 import { SUBJECT_PHOTOS_MAX as photosMax5265, timetableSubjects as subjects5265 } from '@/app/lib/group-timetable';
 import { anchoredWeek, applySyncedTimetablePlan, bringForDay, createTimetablePlan, createTimetablePlan as createPlan4123, loadTimetablePlans as loadPlans4123, setTimetableLesson as setLesson4123, setTimetableSubject, setTimetableView, subjectOf, timetableView, heutigerTag, heutigerTag as day4123, loadTimetablePlans, packedToday, setPacked, setTimetableLesson, type TimetablePlan } from '@/app/lib/group-timetable';
 import { createTimetableFromDraft as fromDraft4938, timetableCopyDraft as copyDraft4938 } from '@/app/lib/group-timetable';
@@ -1257,7 +1259,7 @@ const timetableMonth = scenarioOf({
         const day = (d: string) => days.find((x) => x.date === d);
         if (!day('2026-11-04')?.free || day('2026-11-04')?.event) throw new Error('the school-free Termin is not a free day on the sheet');
         if (day('2026-11-11')?.free || !day('2026-11-11')?.event) throw new Error('the Termin with school is not a dot on the sheet');
-        const names = entries.map((e) => ('own' in e ? e.own.name : e.publicHoliday.key));
+        const names = entries.map((e) => ('own' in e ? e.own.name : 'publicHoliday' in e ? e.publicHoliday.key : e.schoolBreak.key));
         if (names.join('|') !== 'Pädagogischer Tag|Weihnachtsbasar') throw new Error(`the month lists ${JSON.stringify(names)}`);
         if (timetableMonth5184(mine, '2026-12').entries.length !== 0) throw new Error('December lists entries it has not');
       });
@@ -1291,6 +1293,91 @@ const timetableMonth = scenarioOf({
     }
     await ctx.step('gone', async () => {
       if (loadTimetablePlans(groupId).length !== 0) throw new Error('the test plan is still stored');
+    });
+  },
+});
+
+/**
+ * 5185 (card 11 11.31): school holidays of the state, shipped with the app —
+ * one choice brings public holidays and school holidays; a day of the state's
+ * school holidays is free and stands in the month; „Doch Schule" holds for the
+ * whole span and leaves a public holiday inside it free; a member's
+ * „Doch Schule" is taken; a copy brings it along; „Keine" switches both off.
+ * A plan in a test group, dropped locally at the end; nothing is fetched,
+ * nothing leaves the device.
+ */
+const timetableSchoolBreaks = scenarioOf({
+  id: 'family.timetable-school-breaks',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    await whenCards();
+    const groupId = 'testlauf-stundenplan-5185';
+    const made: string[] = [];
+    const mine = () => loadTimetablePlans(groupId).find((p) => p.id === made[0]) ?? null;
+    try {
+      await ctx.step('data', async () => {
+        for (const st of ['BW', 'BY', 'BE', 'BB', 'HB', 'HH', 'HE', 'MV', 'NI', 'NW', 'RP', 'SL', 'SN', 'ST', 'SH', 'TH']) {
+          const list = schoolBreaks5185(st);
+          if (!list.some((b) => b.key === 'Summer' && b.from.startsWith('2027'))) throw new Error(`${st} has no summer holidays 2027`);
+          for (let i = 1; i < list.length; i++) if (list[i].from <= list[i - 1].to) throw new Error(`${st}: ${list[i].from} overlaps the span before`);
+        }
+        if (schoolBreaks5185('XX').length !== 0) throw new Error('an unknown state has school holidays');
+      });
+      await ctx.step('free', async () => {
+        const plan = createTimetablePlan(groupId, 'Testlauf', { deviceId: 'testlauf-a' });
+        if (!plan) throw new Error('the plan was not stored');
+        made.push(plan.id);
+        holidays4234(plan.id, 'NI');
+        const p = mine()!;
+        const f = freeOn4234(p, '2027-03-23');
+        if (!f || !('schoolBreak' in f) || f.schoolBreak.key !== 'Easter' || f.schoolBreak.from !== '2027-03-22') throw new Error(`a day of the Easter holidays reads as ${JSON.stringify(f)}`);
+        const good = freeOn4234(p, '2027-03-26');
+        if (!good || !('publicHoliday' in good)) throw new Error('Good Friday inside the holidays lost its name');
+        const { days, entries } = timetableMonth5184(p, '2027-03');
+        if (!days.find((d) => d.date === '2027-03-23')?.free) throw new Error('the holiday day is not green in the month');
+        if (!entries.some((e) => 'schoolBreak' in e && e.schoolBreak.key === 'Easter')) throw new Error('the Easter holidays are no row of the month');
+        if (!timetableMonth5184(p, '2027-04').entries.some((e) => 'schoolBreak' in e && e.schoolBreak.to === '2027-04-03')) throw new Error('a span reaching into April is no row there');
+      });
+      await ctx.step('school', async () => {
+        schoolBreak5185(made[0], '2027-03-22', true);
+        const p = mine()!;
+        if (freeOn4234(p, '2027-03-23') || freeOn4234(p, '2027-04-02')) throw new Error('„Doch Schule" left the span free');
+        const good = freeOn4234(p, '2027-03-26');
+        if (!good || !('publicHoliday' in good)) throw new Error('„Doch Schule" on the span took the public holiday');
+        if (timetableMonth5184(p, '2027-03').entries.some((e) => 'schoolBreak' in e)) throw new Error('a span on „Doch Schule" still stands in the month');
+        if (!freeOn4234(p, '2026-12-28')) throw new Error('„Doch Schule" reached another span');
+      });
+      await ctx.step('merge', async () => {
+        const open = setEditors5017(made[0], 'all', []);
+        if (!open) throw new Error('the plan was not opened to every member');
+        const theirs = { ...open, schoolBreaks: [...(open.schoolBreaks ?? []), { from: '2026-12-23', school: true, updatedAt: new Date().toISOString() }] };
+        circleAct<{ ok: boolean }>('groupTimetable', { op: 'merge', incoming: JSON.stringify(theirs), sender: 'testlauf-b' });
+        if (freeOn4234(mine()!, '2026-12-28')) throw new Error('a member\'s „Doch Schule" was not taken');
+      });
+      await ctx.step('copy', async () => {
+        const source = mine()!;
+        const draft = copyDraft4938(source, groupId, `${source.name} (Kopie)`, 'testlauf-a');
+        const copy = fromDraft4938(draft, draft.name, { deviceId: 'testlauf-a' });
+        if (!copy) throw new Error('the copy was not stored');
+        made.push(copy.id);
+        if (freeOn4234(copy, '2027-03-23') || !freeOn4234(copy, '2027-07-20')) throw new Error('the copy did not bring the school holidays with their „Doch Schule"');
+      });
+      await ctx.step('off', async () => {
+        holidays4234(made[0], '');
+        const p = mine()!;
+        if (freeOn4234(p, '2027-07-20') || freeOn4234(p, '2027-05-06')) throw new Error('„Keine" left a day of the state free');
+      });
+      await ctx.step('words', async () => {
+        for (const key of ['kreis.timetableHolidaysSchoolAuto', 'kreis.timetableSchoolBreaksHint', 'kreis.timetableFreeKindSchoolBreak', 'kreis.schoolBreakAutumn', 'kreis.schoolBreakChristmas', 'kreis.schoolBreakWinter', 'kreis.schoolBreakSpring', 'kreis.schoolBreakEaster', 'kreis.schoolBreakWhitsun', 'kreis.schoolBreakSummer']) {
+          const text = i18n.t(key);
+          if (!text || text === key) throw new Error(`kein Text für ${key}`);
+        }
+      });
+    } finally {
+      for (const id of made) circleAct('groupTimetable', { op: 'drop', id: JSON.stringify(id), day: heutigerTag() });
+    }
+    await ctx.step('gone', async () => {
+      if (loadTimetablePlans(groupId).length !== 0) throw new Error('the test plans are still stored');
     });
   },
 });
@@ -6657,10 +6744,11 @@ const timetableChain = scenarioOf({
       await ctx.step('free', async () => {
         holidays4234(planId, 'NI');
         const p = plan()!;
-        const f = freeOn4234(p, '2027-03-26');
-        if (!f || !('publicHoliday' in f) || f.publicHoliday.key !== 'GoodFriday') throw new Error(`Good Friday reads as ${JSON.stringify(f)}`);
-        schoolDay4234(planId, '2027-03-26', true);
-        if (freeOn4234(plan()!, '2027-03-26')) throw new Error('„Doch Schule" left the day free');
+        // Ascension: Good Friday 2027 lies in NI's Easter school holidays (5185).
+        const f = freeOn4234(p, '2027-05-06');
+        if (!f || !('publicHoliday' in f) || f.publicHoliday.key !== 'Ascension') throw new Error(`Ascension reads as ${JSON.stringify(f)}`);
+        schoolDay4234(planId, '2027-05-06', true);
+        if (freeOn4234(plan()!, '2027-05-06')) throw new Error('„Doch Schule" left the day free');
         freeDay4234(planId, { id: 'fd-testlauf', kind: 'holidays', name: 'Osterferien', from: '2027-03-29', to: '2027-04-09' });
         const own = freeOn4234(plan()!, '2027-04-01');
         if (!own || !('own' in own) || own.own.name !== 'Osterferien') throw new Error(`the own holidays read as ${JSON.stringify(own)}`);
@@ -10722,6 +10810,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   groupTimetable,
   timetableDay,
   timetableMonth,
+  timetableSchoolBreaks,
   timetablePhotos,
   groupAudienceScenario,
   groupCatchUpScenario,

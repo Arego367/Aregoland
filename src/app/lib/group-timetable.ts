@@ -57,6 +57,7 @@ import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sy
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { publicHolidays, type PublicHoliday } from "@/app/lib/german-holidays";
+import { schoolBreaks, type SchoolBreak } from "@/app/data/german-school-holidays";
 import { circleAct, circleAsk, circleRead, jsonOrNull } from "@/app/lib/core/circle-core";
 
 /** Woher der Plan kommt. Ein Plan, drei Quellen — umschaltbar, nichts geht weg. */
@@ -302,13 +303,15 @@ export interface TimetablePlan {
   chainStart?: string;
   lessonMinutes?: number;
   chainUpdatedAt?: string;
-  /** Wessen Feiertage das Gerät ausrechnet (Bundesland, „" = keine) — ein Stempel (4234). */
+  /** Wessen Feiertage (4234) und Schulferien (5185) der Plan kennt (Bundesland, „" = keine) — ein Stempel. */
   holidayState?: string;
   holidayStateUpdatedAt?: string;
   /** Eigene freie Tage (4234). */
   freeDays?: TimetableFreeDay[];
   /** Feiertage, an denen doch Schule ist (`school: true`), je Datum (4234). */
   schoolDays?: { date: string; school: boolean; updatedAt: string }[];
+  /** Schulferien des Bundeslands, die doch Schule sind (`school: true`), je Spanne nach ihrem ersten Tag (5185). */
+  schoolBreaks?: { from: string; school: boolean; updatedAt: string }[];
   /** Krank gemeldete Tage je Datum (4234) — reisen an alle in der Gruppe. */
   sickDays?: { date: string; sick: boolean; updatedAt: string }[];
   /** Links am Plan (4234). */
@@ -761,8 +764,8 @@ export function showTimetablePlan(groupId: string, planId: string | null): void 
 }
 
 
-/** Was an einem Tag frei ist: ein eigener freier Tag (Name) oder ein Feiertag des Bundeslands. */
-export type TimetableFreeOn = { own: TimetableFreeDay } | { publicHoliday: PublicHoliday };
+/** Was an einem Tag frei ist: ein eigener freier Tag (Name), ein Feiertag oder Schulferien (5185) des Bundeslands. */
+export type TimetableFreeOn = { own: TimetableFreeDay } | { publicHoliday: PublicHoliday } | { schoolBreak: SchoolBreak };
 
 /** Die eigenen freien Tage, die nicht entfernt sind, nach Beginn. */
 export function liveFreeDays(plan: TimetablePlan): TimetableFreeDay[] {
@@ -774,6 +777,11 @@ export function isSchoolDay(plan: TimetablePlan, date: string): boolean {
   return (plan.schoolDays ?? []).some((d) => d.date === date && d.school);
 }
 
+/** Sind diese Schulferien (nach ihrem ersten Tag) doch Schule — für die ganze Spanne (5185)? */
+export function isSchoolBreakSchool(plan: TimetablePlan, from: string): boolean {
+  return (plan.schoolBreaks ?? []).some((d) => d.from === from && d.school);
+}
+
 /** Macht dieser eigene Eintrag seine Tage schulfrei? Ein Termin mit Schule nicht (5184). */
 export function isFreeKind(d: TimetableFreeDay): boolean {
   return d.kind === "holidays" || d.kind === "holiday";
@@ -783,10 +791,14 @@ export function isFreeKind(d: TimetableFreeDay): boolean {
 export function freeOn(plan: TimetablePlan, date: string): TimetableFreeOn | null {
   const own = liveFreeDays(plan).find((d) => isFreeKind(d) && d.from <= date && date <= d.to);
   if (own) return { own };
-  if (!plan.holidayState || isSchoolDay(plan, date)) return null;
-  const year = Number(date.slice(0, 4));
-  const ph = publicHolidays(plan.holidayState, year).find((h) => h.date === date);
-  return ph ? { publicHoliday: ph } : null;
+  if (!plan.holidayState) return null;
+  if (!isSchoolDay(plan, date)) {
+    const year = Number(date.slice(0, 4));
+    const ph = publicHolidays(plan.holidayState, year).find((h) => h.date === date);
+    if (ph) return { publicHoliday: ph };
+  }
+  const sb = schoolBreaks(plan.holidayState).find((b) => b.from <= date && date <= b.to);
+  return sb && !isSchoolBreakSchool(plan, sb.from) ? { schoolBreak: sb } : null;
 }
 
 /** Ein Tag im Monatsblatt „Ferien und Termine" (5184). */
@@ -799,14 +811,14 @@ export interface TimetableMonthDay {
   event: boolean;
 }
 
-/** Ein Eintrag der Monatsliste: ein eigener Eintrag oder ein Feiertag des Bundeslands. */
-export type TimetableMonthEntry = { own: TimetableFreeDay } | { publicHoliday: PublicHoliday };
+/** Ein Eintrag der Monatsliste: ein eigener Eintrag, ein Feiertag oder Schulferien (5185) des Bundeslands. */
+export type TimetableMonthEntry = { own: TimetableFreeDay } | { publicHoliday: PublicHoliday } | { schoolBreak: SchoolBreak };
 
 /**
  * Das Monatsblatt eines Plans (5184): jeder Tag von `month` (`YYYY-MM`) mit
  * frei/Termin und die Einträge, die in den Monat fallen — die eigenen (auch
- * Termine mit Schule) und die Feiertage, die nicht „Doch Schule" sind — nach
- * Beginn. Nur zum Lesen; ändert nichts.
+ * Termine mit Schule), die Feiertage und Schulferien (5185), die nicht „Doch
+ * Schule" sind — nach Beginn. Nur zum Lesen; ändert nichts.
  */
 export function timetableMonth(plan: TimetablePlan, month: string): { days: TimetableMonthDay[]; entries: TimetableMonthEntry[] } {
   const y = Number(month.slice(0, 4));
@@ -829,8 +841,11 @@ export function timetableMonth(plan: TimetablePlan, month: string): { days: Time
     for (const h of publicHolidays(plan.holidayState, y)) {
       if (h.date >= first && h.date <= last && !isSchoolDay(plan, h.date)) entries.push({ publicHoliday: h });
     }
+    for (const b of schoolBreaks(plan.holidayState)) {
+      if (b.from <= last && b.to >= first && !isSchoolBreakSchool(plan, b.from)) entries.push({ schoolBreak: b });
+    }
   }
-  const start = (e: TimetableMonthEntry) => ("own" in e ? e.own.from : e.publicHoliday.date);
+  const start = (e: TimetableMonthEntry) => ("own" in e ? e.own.from : "publicHoliday" in e ? e.publicHoliday.date : e.schoolBreak.from);
   entries.sort((a, b) => start(a).localeCompare(start(b)));
   return { days, entries };
 }
@@ -1130,7 +1145,7 @@ export function createTimetablePlan(
  * 4938: „Duplizieren" — the draft „Stundenplan anlegen" opens with: name,
  * source and alternating weeks of `source`, and what the copy takes along —
  * subjects, the own times (chain head and rows), the own lessons, free days,
- * holiday state with its „Doch Schule" days, and the links. Nothing taken from
+ * holiday state with its „Doch Schule" days and school-holiday spans (5185), and the links. Nothing taken from
  * a house (`src: "space"`), no photo (neither the plan's nor a subject's,
  * 5265 — their blobs belong to this group), no sick days: those belong to the plan
  * they were set on. The draft is only a value; {@link createTimetableFromDraft}
@@ -1154,6 +1169,7 @@ export function timetableCopyDraft(source: TimetablePlan, targetGroupId: string,
     subjects: (source.subjects ?? []).filter((x) => !x.removed && x.name?.trim()).map(({ photos: _p, ...x }) => ({ ...x, updatedAt: "" })),
     freeDays: liveFreeDays(source).map((d) => ({ ...d, updatedAt: "" })),
     schoolDays: (source.schoolDays ?? []).map((d) => ({ ...d, updatedAt: "" })),
+    schoolBreaks: (source.schoolBreaks ?? []).map((d) => ({ ...d, updatedAt: "" })),
     links: liveLinks(source).map((l) => ({ ...l, updatedAt: "" })),
     holidayState: source.holidayState ?? "",
     chainStart: head.start,
@@ -1197,6 +1213,7 @@ export function createTimetableFromDraft(
   }
   if (draft.holidayState) weiter(setTimetableHolidays(id, draft.holidayState));
   for (const d of draft.schoolDays ?? []) weiter(setTimetableSchoolDay(id, d.date, d.school));
+  for (const d of draft.schoolBreaks ?? []) weiter(setTimetableSchoolBreak(id, d.from, d.school));
   for (const d of liveFreeDays(draft)) weiter(setTimetableFreeDay(id, { id: d.id, kind: d.kind, name: d.name, from: d.from, to: d.to }));
   for (const l of liveLinks(draft)) weiter(setTimetableLink(id, { id: l.id, name: l.name, url: l.url }));
   return neu;
@@ -1234,6 +1251,11 @@ export function setTimetableHolidays(planId: string, state: string): TimetablePl
 /** Einen Feiertag zum Schultag machen („Doch Schule") oder wieder frei (4234). */
 export function setTimetableSchoolDay(planId: string, date: string, school: boolean): TimetablePlan | null {
   return written(circleAct<string | null>("groupTimetable", { op: "schoolDay", planId, date, school }));
+}
+
+/** Schulferien des Bundeslands (nach ihrem ersten Tag) für die ganze Spanne zur Schule machen („Doch Schule") oder wieder frei (5185). */
+export function setTimetableSchoolBreak(planId: string, from: string, school: boolean): TimetablePlan | null {
+  return written(circleAct<string | null>("groupTimetable", { op: "schoolBreak", planId, from, school }));
 }
 
 /** „Heute krank" / „Doch zur Schule" (4234) — reist an alle in der Gruppe. */
@@ -1792,7 +1814,7 @@ function timetableStamp(plan: TimetablePlan): string {
   for (const f of plan?.subjects ?? []) if ((f?.updatedAt ?? "") > at) at = f.updatedAt ?? "";
   // 4234: the chain's head, the holidays' state and the lists by id / date.
   for (const cand of [plan?.chainUpdatedAt, plan?.holidayStateUpdatedAt]) if ((cand ?? "") > at) at = cand ?? "";
-  for (const list of [plan?.freeDays, plan?.schoolDays, plan?.sickDays, plan?.links]) {
+  for (const list of [plan?.freeDays, plan?.schoolDays, plan?.schoolBreaks, plan?.sickDays, plan?.links]) {
     for (const x of list ?? []) if ((x?.updatedAt ?? "") > at) at = x.updatedAt ?? "";
   }
   return at || plan?.createdAt || "";

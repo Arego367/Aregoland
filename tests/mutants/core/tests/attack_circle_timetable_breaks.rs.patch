@@ -1,0 +1,13 @@
+diff --git a/core/src/cards/circle/group_timetable.rs b/core/src/cards/circle/group_timetable.rs
+--- a/core/src/cards/circle/group_timetable.rs
++++ b/core/src/cards/circle/group_timetable.rs
+@@ -2269,7 +2269,8 @@
+     };
+     // 4234: only where one side has them, so a plan from before stays as it was.
+     let mut unions: Vec<(&str, Option<Jv>)> = Vec::new();
+-    for (k, by) in [("freeDays", "id"), ("schoolDays", "date"), ("schoolBreaks", "from"), ("sickDays", "date"), ("links", "id")] {
++    // mutant (5185): a member's „Doch Schule" for a span is not merged
++    for (k, by) in [("freeDays", "id"), ("schoolDays", "date"), ("sickDays", "date"), ("links", "id")] {
+         let u = if lf(k).is_some() || cf(k).is_some() { Some(Jv::Arr(union(ask, lf(k), cf(k), by)?)) } else { None };
+         unions.push((k, u));
+     }

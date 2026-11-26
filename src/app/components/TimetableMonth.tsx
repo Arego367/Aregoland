@@ -3,7 +3,8 @@
 // jeden in der Gruppe (5113: kein Tipp ändert etwas). Geändert wird auf der
 // Seite „Plan bearbeiten" › „Weitere Angaben" › „Ferien und Termine".
 //
-// Schulfrei (Ferien, Feiertag ohne „Doch Schule", schulfreier Termin) liegt
+// Schulfrei (Ferien, Feiertag oder Schulferien des Lands ohne „Doch Schule",
+// schulfreier Termin) liegt
 // grün, heute ist umrandet, ein Termin mit Schule ist ein Punkt. Der
 // Monatsname kommt aus Intl in der Sprache des Geräts.
 
@@ -38,6 +39,7 @@ function spanne(from: string, to: string): string {
 
 /** The second line of an entry — the same words as on the page „Plan bearbeiten". */
 export function entryKindLabel(t: TFunction, e: TimetableMonthEntry): string {
+  if ("schoolBreak" in e) return t("kreis.timetableFreeKindSchoolBreak");
   if (!("own" in e)) return t("kreis.timetableFreeKindPublic");
   if (e.own.kind === "holidays") return t("kreis.timetableFreeKindHolidays");
   return e.own.kind === "holiday" ? t("kreis.timetableFreeKindEventFree") : t("kreis.timetableFreeKindEvent");
@@ -108,9 +110,9 @@ export default function TimetableMonth({ plan, today }: { plan: TimetablePlan; t
       ) : (
         <ul className="rounded-xl border border-line bg-surface-2 overflow-hidden">
           {entries.map((e, i) => {
-            const key = "own" in e ? e.own.id : `ph-${e.publicHoliday.date}`;
-            const name = "own" in e ? e.own.name : t(`kreis.holiday${e.publicHoliday.key}`);
-            const wann = "own" in e ? spanne(e.own.from, e.own.to) : datum(e.publicHoliday.date);
+            const key = "own" in e ? e.own.id : "schoolBreak" in e ? `sb-${e.schoolBreak.from}` : `ph-${e.publicHoliday.date}`;
+            const name = "own" in e ? e.own.name : "schoolBreak" in e ? t(`kreis.schoolBreak${e.schoolBreak.key}`) : t(`kreis.holiday${e.publicHoliday.key}`);
+            const wann = "own" in e ? spanne(e.own.from, e.own.to) : "schoolBreak" in e ? spanne(e.schoolBreak.from, e.schoolBreak.to) : datum(e.publicHoliday.date);
             return (
               <li key={key} className={i ? "border-t border-line" : ""}>
                 <div className="w-full flex items-center gap-3 min-h-[44px] px-3 py-2 text-start">

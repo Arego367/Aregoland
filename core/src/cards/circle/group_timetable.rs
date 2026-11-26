@@ -119,6 +119,9 @@ const FREE_DAYS_MAX: usize = 100;
 const FREE_DAYS_RAW_MAX: usize = 4 * FREE_DAYS_MAX;
 /// Public holidays turned back into school days, kept per date.
 const SCHOOL_DAYS_MAX: usize = 200;
+/// School-holiday spans (5185) turned into school („Doch Schule") or free
+/// again, kept per span by its first day.
+const SCHOOL_BREAKS_MAX: usize = 100;
 /// Sick days, kept per date — the newest dates stay.
 const SICK_DAYS_MAX: usize = 60;
 // 5017: who may change a plan. `editMode` „creator" (also when it is
@@ -185,6 +188,10 @@ pub enum TimetableAction {
     /// `setTimetableSchoolDay(planId, date, school)` (4234): a public holiday
     /// that is a school day after all (or free again).
     SchoolDay { plan_id: String, date: String, school: bool, answers: Option<Value> },
+    /// `setTimetableSchoolBreak(planId, from, school)` (5185): a span of the
+    /// state's school holidays, by its first day, that is school after all
+    /// (or free again) — for the whole span.
+    SchoolBreak { plan_id: String, from: String, school: bool, answers: Option<Value> },
     /// `setTimetableSick(planId, date, sick)` (4234).
     Sick { plan_id: String, date: String, sick: bool, answers: Option<Value> },
     /// `setTimetableFreeDay(planId, day)` (4234, JSON text): an own free day
@@ -276,6 +283,7 @@ impl TimetableAction {
             "slots" => TimetableAction::Slots { plan_id: m.string("planId")?, slots: m.opt_string("slots")?, chain: m.opt_string("chain")?, answers: m.value("answers") },
             "holidays" => TimetableAction::Holidays { plan_id: m.string("planId")?, state: m.string("state")?, answers: m.value("answers") },
             "schoolDay" => TimetableAction::SchoolDay { plan_id: m.string("planId")?, date: m.string("date")?, school: m.bool("school")?, answers: m.value("answers") },
+            "schoolBreak" => TimetableAction::SchoolBreak { plan_id: m.string("planId")?, from: m.string("from")?, school: m.bool("school")?, answers: m.value("answers") },
             "sick" => TimetableAction::Sick { plan_id: m.string("planId")?, date: m.string("date")?, sick: m.bool("sick")?, answers: m.value("answers") },
             "freeDay" => TimetableAction::FreeDay { plan_id: m.string("planId")?, day: m.opt_string("day")?, answers: m.value("answers") },
             "link" => TimetableAction::Link { plan_id: m.string("planId")?, link: m.opt_string("link")?, answers: m.value("answers") },
@@ -476,6 +484,7 @@ fn out_of_bounds(inc: Option<&Jv>) -> bool {
         || live_of(f("links")) > LINKS_MAX
         || arr_len(f("links")) > LINKS_RAW_MAX
         || arr_len(f("schoolDays")) > SCHOOL_DAYS_MAX
+        || arr_len(f("schoolBreaks")) > SCHOOL_BREAKS_MAX
         || arr_len(f("sickDays")) > SICK_DAYS_MAX
 }
 
@@ -657,6 +666,7 @@ pub fn act(cx: &Context, a: TimetableAction) -> Result<Value, CoreError> {
         | TimetableAction::Slots { answers, .. }
         | TimetableAction::Holidays { answers, .. }
         | TimetableAction::SchoolDay { answers, .. }
+        | TimetableAction::SchoolBreak { answers, .. }
         | TimetableAction::Sick { answers, .. }
         | TimetableAction::FreeDay { answers, .. }
         | TimetableAction::Link { answers, .. }
@@ -735,9 +745,12 @@ pub fn act(cx: &Context, a: TimetableAction) -> Result<Value, CoreError> {
                 })
             }
             TimetableAction::SchoolDay { plan_id, date, school, .. } => {
-                day_mark(cx, ask, &plan_id, &date, "schoolDays", "school", school, SCHOOL_DAYS_MAX, now)
+                day_mark(cx, ask, &plan_id, &date, "schoolDays", "date", "school", school, SCHOOL_DAYS_MAX, now)
             }
-            TimetableAction::Sick { plan_id, date, sick, .. } => day_mark(cx, ask, &plan_id, &date, "sickDays", "sick", sick, SICK_DAYS_MAX, now),
+            TimetableAction::SchoolBreak { plan_id, from, school, .. } => {
+                day_mark(cx, ask, &plan_id, &from, "schoolBreaks", "from", "school", school, SCHOOL_BREAKS_MAX, now)
+            }
+            TimetableAction::Sick { plan_id, date, sick, .. } => day_mark(cx, ask, &plan_id, &date, "sickDays", "date", "sick", sick, SICK_DAYS_MAX, now),
             TimetableAction::FreeDay { plan_id, day, .. } => {
                 let day = area::value(day)?;
                 let at = iso_now(now);
@@ -1790,10 +1803,10 @@ fn upsert_piece(cx: &Context, ask: &mut Ask, plan_id: &str, key: &str, raw: Opti
     })
 }
 
-/// A mark per date (`schoolDays` / `sickDays`): set for `date`, the newest
-/// `max` dates kept.
+/// A mark per date (`schoolDays` / `sickDays`, by `date`; `schoolBreaks`,
+/// by `from`, 5185): set for `date`, the newest `max` dates kept.
 #[allow(clippy::too_many_arguments)]
-fn day_mark(cx: &Context, ask: &mut Ask, plan_id: &str, date: &str, key: &str, flag: &str, on: bool, max: usize, now: f64) -> Run<Value> {
+fn day_mark(cx: &Context, ask: &mut Ask, plan_id: &str, date: &str, key: &str, by: &str, flag: &str, on: bool, max: usize, now: f64) -> Run<Value> {
     let d = Jv::s(date);
     if !is_day(Some(&d)) {
         return Ok(Value::Null);
@@ -1801,16 +1814,16 @@ fn day_mark(cx: &Context, ask: &mut Ask, plan_id: &str, date: &str, key: &str, f
     let at = iso_now(now);
     mutate(cx, ask, plan_id, now, |_, p| {
         let mut out: Vec<Jv> = match jsx::get(Some(p), key) {
-            Some(Jv::Arr(a)) => a.iter().filter(|x| !jsx::same(jsx::get(Some(x), "date"), Some(&d))).cloned().collect(),
+            Some(Jv::Arr(a)) => a.iter().filter(|x| !jsx::same(jsx::get(Some(x), by), Some(&d))).cloned().collect(),
             _ => Vec::new(),
         };
         let mut x = Lit::new();
-        x.set("date", Some(d.clone()));
+        x.set(by, Some(d.clone()));
         x.set(flag, Some(Jv::Bool(on)));
         x.set("updatedAt", Some(at.clone()));
         out.push(x.done());
         // The newest dates stay.
-        out.sort_by_key(|a| lossy(&jsx::to_js_string(jsx::get(Some(a), "date"))));
+        out.sort_by_key(|a| lossy(&jsx::to_js_string(jsx::get(Some(a), by))));
         if out.len() > max {
             out.drain(..out.len() - max);
         }
@@ -1845,21 +1858,21 @@ fn sanitize_free_days(ask: &mut Ask, raw: Option<&Jv>, now: f64) -> Option<Vec<J
     Some(out)
 }
 
-/// `sanitizeDayMarks(raw, flag)` (4234): one mark per date, the first wins.
-fn sanitize_day_marks(ask: &mut Ask, raw: Option<&Jv>, flag: &str, now: f64) -> Option<Vec<Jv>> {
+/// `sanitizeDayMarks(raw, by, flag)` (4234): one mark per date (`by`), the first wins.
+fn sanitize_day_marks(ask: &mut Ask, raw: Option<&Jv>, by: &str, flag: &str, now: f64) -> Option<Vec<Jv>> {
     let Some(Jv::Arr(items)) = raw else { return None };
     let mut out: Vec<Jv> = Vec::new();
     for d in items {
         let f = |k: &str| jsx::get(Some(d), k);
-        let ok = is_day(f("date"))
+        let ok = is_day(f(by))
             && matches!(f(flag), Some(Jv::Bool(_)))
             && stamp::acceptable(ask, f("updatedAt"), now)
-            && !out.iter().any(|x| jsx::same(jsx::get(Some(x), "date"), f("date")));
+            && !out.iter().any(|x| jsx::same(jsx::get(Some(x), by), f(by)));
         if !ok {
             continue;
         }
         let mut x = Lit::new();
-        x.set("date", f("date").cloned());
+        x.set(by, f(by).cloned());
         x.set(flag, f(flag).cloned());
         x.set("updatedAt", f("updatedAt").cloned());
         out.push(x.done());
@@ -2137,8 +2150,9 @@ fn merge(cx: &Context, ask: &mut Ask, raw: Option<&Jv>, sender: Option<&Jv>, now
     clean.set("holidayState", if state_ok { f("holidayState").cloned() } else { None });
     clean.set("holidayStateUpdatedAt", if state_ok { f("holidayStateUpdatedAt").cloned() } else { None });
     clean.set("freeDays", sanitize_free_days(ask, f("freeDays"), now).map(Jv::Arr));
-    clean.set("schoolDays", sanitize_day_marks(ask, f("schoolDays"), "school", now).map(Jv::Arr));
-    clean.set("sickDays", sanitize_day_marks(ask, f("sickDays"), "sick", now).map(Jv::Arr));
+    clean.set("schoolDays", sanitize_day_marks(ask, f("schoolDays"), "date", "school", now).map(Jv::Arr));
+    clean.set("schoolBreaks", sanitize_day_marks(ask, f("schoolBreaks"), "from", "school", now).map(Jv::Arr));
+    clean.set("sickDays", sanitize_day_marks(ask, f("sickDays"), "date", "sick", now).map(Jv::Arr));
     clean.set("links", sanitize_links(ask, f("links"), now).map(Jv::Arr));
     // 5017: who may change it — taken only whole, with an acceptable stamp.
     let edit_ok = stamp::acceptable(ask, f("editUpdatedAt"), now) && f("editMode").is_some_and(|v| EDIT_MODES.iter().any(|m| v.is_str(m)));
@@ -2255,7 +2269,7 @@ fn merge(cx: &Context, ask: &mut Ask, raw: Option<&Jv>, sender: Option<&Jv>, now
     };
     // 4234: only where one side has them, so a plan from before stays as it was.
     let mut unions: Vec<(&str, Option<Jv>)> = Vec::new();
-    for (k, by) in [("freeDays", "id"), ("schoolDays", "date"), ("sickDays", "date"), ("links", "id")] {
+    for (k, by) in [("freeDays", "id"), ("schoolDays", "date"), ("schoolBreaks", "from"), ("sickDays", "date"), ("links", "id")] {
         let u = if lf(k).is_some() || cf(k).is_some() { Some(Jv::Arr(union(ask, lf(k), cf(k), by)?)) } else { None };
         unions.push((k, u));
     }

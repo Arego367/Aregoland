@@ -537,9 +537,10 @@ function tagPlus(iso: string, n: number): string {
   return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
 }
 
-/** Der Name eines freien Tages: der eigene Name, ein Feiertag in der Sprache des Lesers. */
+/** Der Name eines freien Tages: der eigene Name, ein Feiertag oder Schulferien (5185) in der Sprache des Lesers. */
 function freiName(t: TFunction, f: TimetableFreeOn): string {
-  return "own" in f ? f.own.name : t(`kreis.holiday${f.publicHoliday.key}`);
+  if ("own" in f) return f.own.name;
+  return "schoolBreak" in f ? t(`kreis.schoolBreak${f.schoolBreak.key}`) : t(`kreis.holiday${f.publicHoliday.key}`);
 }
 
 export default function GroupTimetableSection({ groupId, groupName, plans, canEdit: mayAdd, mayChange, onHide, onOpenPage }: {
