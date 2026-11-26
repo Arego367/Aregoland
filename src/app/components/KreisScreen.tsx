@@ -8555,6 +8555,7 @@ function MomentComposeSheet({
     }
   };
 
+  // delete-confirm-ok: the red button in this sheet ends a voice recording (design 5194); it deletes nothing and asks nothing.
   return (
     <AdaptiveSheet open onClose={onClose} ariaLabel={t("kreis.composeTitle", { circle: circleLabel })}>
       <div className="space-y-3">
