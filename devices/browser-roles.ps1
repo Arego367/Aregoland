@@ -19,6 +19,8 @@
 #       longest, if that is $RenewHours or more (5085) - at most one per call,
 #       so the three keep apart by an hour. `install` lays it as the hourly
 #       task KZ-Browser-Renew; each renewal is a line in C:\kz\browser-renew.log.
+#       It opens the page as `#testwelt=1&erneuert=<ms>`, the time it ended the
+#       old browser, so the page does not count the renewal as a restart (5272).
 #
 # Why renew (5085): a page that reloads onto every new build stays in the same
 # renderer process for days. That process grows with every reload (chrome-laptop
@@ -132,9 +134,11 @@ switch ($args[0]) {
 		if (-not $old.Count) { "renew: none has run $RenewHours h"; break }
 		$b = $old[0].B
 		$line = "$(Get-Date -Format s) $($b.Role): ran since $($old[0].At.ToString('s')), biggest process $(BiggestMB $b) MB - renewed"
+		# 5272: the fresh page learns when its browser was ended (erneuert=<ms>) - a renewal is no restart (metrics.ts).
+		$ended = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
 		foreach ($p in (Running $b)) { Stop-Process -Id $p.ProcessId -ErrorAction SilentlyContinue }
 		Start-Sleep -Seconds 5
-		Launch $b "$Dev#testwelt=1"
+		Launch $b "$Dev#testwelt=1&erneuert=$ended"
 		Add-Content -Path $RenewLog -Value $line -Encoding ASCII
 		$line
 	}

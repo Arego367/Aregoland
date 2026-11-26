@@ -15,8 +15,11 @@ import { isTestMode, noteArrival, testCallsSilent, TEST_MODE_EVENT } from '@/app
 import { startSetupDrive, wishFromHash } from '@/app/lib/testmode/setup-drive';
 import { hasChosenLanguage, setLanguage } from '@/i18n/i18n';
 import { loadTestCoreRetrying } from '@/app/lib/testmode/testmode-core';
+import { noteRenewal } from '@/app/lib/testmode/metrics';
 
 export async function startTestMode(): Promise<void> {
+  // 5272: a browser member opened again by its daily renewal says so in the fragment — read before it goes.
+  noteRenewal(location.hash);
   // 3642bl: the test mode's rules run in the core's test module (only this
   // bundle carries it) — loaded before anything of the test mode asks them.
   // A failed load does not hold the start: the first question tries again and

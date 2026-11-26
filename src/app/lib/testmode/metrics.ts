@@ -104,7 +104,31 @@ export function countStart(build: string, startedAt: number = Date.now(), renewa
  */
 function killedRunAt(): number | null {
   const at = (globalThis as { __aregolandKilledRunAt?: unknown }).__aregolandKilledRunAt;
-  return typeof at === 'number' && Number.isFinite(at) ? at : null;
+  return typeof at === 'number' && Number.isFinite(at) ? at : renewedAt;
+}
+
+/**
+ * 5272: devices/browser-roles.ps1 `renew` ends a browser member that ran 24 h
+ * (5085) and opens it again as `#testwelt=1&erneuert=<ms>`: the time it ended
+ * the old browser. That hard stop leaves no `hiddenAt` either, so every daily
+ * renewal counted as a restart (chrome-laptop's neustart alarm, 24.11). The
+ * time is the closed time for {@link countStart}, as a killed script run's is;
+ * only when recent — an old fragment must not hide a real restart.
+ */
+export const RENEWED_MAX_AGE_MS = 10 * 60_000;
+
+export function renewedAtFromHash(hash: string, now: number = Date.now()): number | null {
+  const m = /(?:^#?|&)erneuert=(\d{10,16})(?:&|$)/.exec(hash);
+  if (!m) return null;
+  const at = Number(m[1]);
+  return at <= now && now - at <= RENEWED_MAX_AGE_MS ? at : null;
+}
+
+/** Read before the arrival mark leaves the address (test-start.ts); taken over by `killedRunAt`. */
+let renewedAt: number | null = null;
+
+export function noteRenewal(hash: string, now: number = Date.now()): void {
+  renewedAt = renewedAtFromHash(hash, now) ?? renewedAt;
 }
 
 /** The shell's renewal count this page started with (4681), kept beside the count. */

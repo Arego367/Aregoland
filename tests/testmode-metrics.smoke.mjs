@@ -53,6 +53,16 @@ markHidden('b4', 2, 300_000);
 ok(countStart('b4', 300_500, null, 100_000) === 3, "the page's own hiddenAt wins over the driver's time");
 ok(countStart('b5', 400_000, null, 100_000) === 1, 'a new build starts at 1, killed run or not');
 
+// 5272: browser-roles.ps1 renew opens the page as #testwelt=1&erneuert=<ms>, the time it ended the old browser.
+const { renewedAtFromHash, RENEWED_MAX_AGE_MS } = await import('../src/app/lib/testmode/metrics.ts');
+const T = 1_795_500_000_000;
+ok(renewedAtFromHash(`#testwelt=1&erneuert=${T}`, T + 6_000) === T, 'the renewal time is read from the fragment');
+ok(renewedAtFromHash(`#testwelt=1&erneuert=${T}`, T + RENEWED_MAX_AGE_MS + 1) === null, 'an old renewal fragment is no closed time');
+ok(renewedAtFromHash(`#testwelt=1&erneuert=${T + 1_000}`, T) === null, 'a renewal time in the future is refused');
+ok(renewedAtFromHash('#testwelt=1', T) === null && renewedAtFromHash(`#testwelt=1&erneuert=${T}x`, T) === null, 'no or a broken figure is no renewal');
+ok(countStart('b6', T - 60_000) === 1 && countStart('b6', T + 6_000, null, renewedAtFromHash(`#testwelt=1&erneuert=${T}`, T + 6_000)) === 1, 'a start after the daily browser renewal is no restart (5272)');
+ok(countStart('b6', T + 70_000, null, null) === 2, 'a reload after it still counts');
+
 console.log('\n— the window —');
 const w = new Window(0, true);
 w.lateness(30); w.longTask(80); w.longTask(250);
