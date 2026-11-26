@@ -101,5 +101,41 @@ ok(!revokeAnswerDue(now - REVOKE_ANSWER_MS - 1, now), 'an older revocation is an
 ok(!revokeAnswerDue(now - 3 * 24 * 3_600_000, now), 'a revocation of days ago is answered no more');
 ok(!revokeAnswerDue(undefined, now) && !revokeAnswerDue(Number.NaN, now), 'a revocation without a time counts as old');
 
+// 5369: a revoked test invitation past its answer is deleted — every round of
+// calendar.invite left one on each partner for good (kind2: 247,681 characters
+// plus 1,273 answer records in the sending ledger, the store full). A few per
+// minute, so the old stock drains without stalling the page; a person's stays.
+const ci = await import('../src/app/lib/calendar-invitations.ts');
+const { REVOKED_DELETE_BATCH, resetRevokedDelete } = restarted;
+const longAgo = Date.now() - 3 * 24 * 3_600_000;
+const oldIds = Array.from({ length: REVOKED_DELETE_BATCH + 3 }, (_, i) => `ev-old-${i}`);
+const revoke = (eventId, title, at, organizer = PARTNER) => {
+  ci.addInvitation({ eventId, title, date: '2026-11-10', startTime: '12:00', duration: '30min', organizerDeviceId: organizer, organizerName: 'freund' });
+  ci.applyRemoteCalendarCancel(eventId, 'deleted', at);
+};
+oldIds.forEach((id, i) => revoke(id, testText('calendar.invite', `old${String(i).padStart(5, '0')}`), longAgo));
+revoke('ev-fresh', testText('calendar.invite', 'fresh123'), Date.now());
+revoke('ev-person-old', 'Grillen am Samstag', longAgo);
+revoke('ev-stranger-old', testText('calendar.invite', 'strg1234'), longAgo, 'stranger-dev');
+const stored = () => new Set(loadInvitations().map((i) => i.eventId));
+ok(oldIds.every((id) => stored().has(id)), 'the revoked invitations stand before the pass');
+resetRevokedDelete();
+const stopDelete = restarted.startPartnerHalf();
+await settle();
+const afterFirst = stored();
+const goneFirst = oldIds.filter((id) => !afterFirst.has(id));
+ok(goneFirst.length === REVOKED_DELETE_BATCH, `one batch of old revoked test invitations goes (${goneFirst.length} of ${oldIds.length})`);
+ok(afterFirst.has('ev-fresh'), 'a revocation still waited for stays');
+ok(afterFirst.has('ev-person-old'), 'a person\'s revoked invitation stays');
+ok(afterFirst.has('ev-stranger-old'), 'a test invitation of no partner stays');
+window.dispatchEvent(new CustomEvent('aregoland-calendar-invitations-changed'));
+await settle();
+ok(oldIds.filter((id) => !stored().has(id)).length === REVOKED_DELETE_BATCH, 'no second batch within the minute');
+resetRevokedDelete();
+window.dispatchEvent(new CustomEvent('aregoland-calendar-invitations-changed'));
+await settle();
+ok(oldIds.every((id) => !stored().has(id)), 'the next batch takes the rest');
+stopDelete();
+
 console.log(failed ? `\n${failed} failed` : '\nall green');
 process.exit(failed ? 1 : 0);

@@ -7,7 +7,8 @@
  *     picture `testlauf-<scenario>-<nonce>.png` (3461bl) → answered with
  *     `[Testlauf-Quittung] <nonce>`, once per nonce;
  *   * an invitation from a partner whose title is a test text (3461bm) →
- *     accepted; once it is called off → the receipt `<nonce>c`. One the
+ *     accepted; once it is called off → the receipt `<nonce>c`, and once that
+ *     answer is past, the invitation is deleted as „Löschen" would (5369). One the
  *     consent gate holds for „Annehmen" (share-consent.ts) is accepted there,
  *     as a person would tap it (3483);
  *   * a call from a partner that announced it with `calls.accept` /
@@ -25,7 +26,7 @@
 import { contactRequestEntryId, loadContactRequests } from '@/app/lib/contact-requests';
 import { answerContactRequest } from '@/app/lib/contact-request-notice';
 import { CHATS_CHANGED_EVENT } from '@/app/lib/chats';
-import { answerInvitation, loadInvitations } from '@/app/lib/calendar-invitations';
+import { answerInvitation, deleteRevokedInvitation, loadInvitations } from '@/app/lib/calendar-invitations';
 import { cardsReady, whenCards } from '@/app/lib/core/app-core';
 import { acceptPendingShare, loadPendingShares, PENDING_SHARES_EVENT } from '@/app/lib/share-consent';
 import { getTestBridge, TEST_INCOMING_CALL_EVENT } from '@/app/lib/testmode/app-bridge';
@@ -846,6 +847,27 @@ export function revokeAnswerDue(revokedAt: unknown, now: number): boolean {
   return typeof revokedAt === 'number' && Number.isFinite(revokedAt) && now - revokedAt <= REVOKE_ANSWER_MS;
 }
 
+/**
+ * 5369: a revoked test invitation is deleted once its answer is past — as a
+ * person's „Löschen" (`deleteRevokedInvitation`, with the tombstone against a
+ * late invite). Until then every round of calendar.invite left one on every
+ * partner for good, and the sending ledger kept its answer record as long as
+ * it stood (`sending-sweep.ts`): on kind2 (26.11) 247,681 characters of
+ * invitations and 1,273 answer records helped fill WebKit's 5 MiB store.
+ * Each delete is a write of the whole store, so at most this many go per
+ * {@link REVOKED_DELETE_EVERY_MS}: the stock of old ones drains over about an
+ * hour instead of stalling the page at start (4362's 4.1 s). Only a partner's
+ * test invitation (a test text title) — a person's are never touched.
+ */
+export const REVOKED_DELETE_BATCH = 25;
+export const REVOKED_DELETE_EVERY_MS = 60_000;
+let lastRevokedDelete = 0;
+
+/** Only for checks: forget when the last batch went. */
+export function resetRevokedDelete(): void {
+  lastRevokedDelete = 0;
+}
+
 async function answerInvitations(): Promise<void> {
   const ids = await partnerIds();
   // 4098: the invitations are card 5's, in the core's cards module.
@@ -871,13 +893,19 @@ async function answerInvitations(): Promise<void> {
     }
     return mine.has(receiptText(key));
   };
+  const now = Date.now();
+  const past: string[] = [];
   for (const inv of loadInvitations()) {
     if (!ids.has(inv.organizerDeviceId)) continue;
     const t = readTestText(inv.title);
     if (!t) continue;
     if (inv.revoked) {
       const key = `${t.nonce}c`;
-      if (answered.has(key) || !revokeAnswerDue(inv.revoked.at, Date.now())) continue;
+      if (!revokeAnswerDue(inv.revoked.at, now)) {
+        past.push(inv.eventId);
+        continue;
+      }
+      if (answered.has(key)) continue;
       answered.add(key);
       if (receiptSent(inv.organizerDeviceId, key)) continue;
       await sendText(inv.organizerDeviceId, receiptText(key)).catch(() => answered.delete(key));
@@ -885,6 +913,10 @@ async function answerInvitations(): Promise<void> {
       answered.add(`${t.nonce}a`);
       if (!answerInvitation(inv.eventId, 'accepted')) answered.delete(`${t.nonce}a`);
     }
+  }
+  if (past.length && now - lastRevokedDelete >= REVOKED_DELETE_EVERY_MS) {
+    lastRevokedDelete = now;
+    for (const eventId of past.slice(0, REVOKED_DELETE_BATCH)) deleteRevokedInvitation(eventId);
   }
 }
 
