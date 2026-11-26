@@ -1112,9 +1112,9 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			if ($procId) { Say "  process still there ($procId) - Android keeps it while a service runs" } else { Say '  process gone' }
 		}
 		'close-cold' {
-			# 4929aj (card 0 P146): `close` as a restart check needs it — the app
+			# 4929aj (card 0 P146): `close` as a restart check needs it - the app
 			# really ended. On the Galaxy a running service keeps the process after
-			# HOME + `am kill` (run 20261124-094737-14468: „process still there"),
+			# HOME + `am kill` (run 20261124-094737-14468: "process still there"),
 			# and the next `launch` only brought the running page back. Here a
 			# process that stays is ended with `run-as <pkg> kill -9` (a debuggable
 			# build: the test app), and its pid is kept for `pid-new` after `launch`.
@@ -1266,11 +1266,11 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			# run 20261114-075333-23620) - a 'Testlauf' text lower down there is
 			# no Testlauf screen, and its row has no arrow to tap.
 			# 4929ao: the band alone missed it - above the page the test app shows
-			# its „Testumgebung" banner, and on the Galaxy (2340 px) the title
+			# its "Testumgebung" banner, and on the Galaxy (2340 px) the title
 			# stood at y 634, under a 20 % band of 468 (run
-			# 20261124-122800-15116: „no Testlauf overlay" with the page on
+			# 20261124-122800-15116: "no Testlauf overlay" with the page on
 			# screen). So the title counts where its own row holds the back arrow
-			# (a chat's „Testlauf" text has none), in the upper 40 %.
+			# (a chat's "Testlauf" text has none), in the upper 40 %.
 			$band = [int]((Screen-Size)[1] * 0.4)
 			$standing = {
 				$t = Find-Node 'Testlauf' $false $true
@@ -1709,19 +1709,40 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			# may carry no expand button the dump names. Two ways open it: its
 			# expand button, or a slow swipe down on the bundle's line (the newest
 			# standing notice's title).
+			$countTapped = $false
 			for ($ex = 1; $ex -le 3 -and -not $node; $ex++) {
 				$expand = @(Ui-Nodes | Where-Object { $_.vis -and $_.click -and ("$($_.desc) $($_.text)" -match '(?i)\b(Erweitern|Ausklappen|Expand|Mehr anzeigen|Show more)\b') })
 				if ($expand.Count -gt 0) {
 					foreach ($e in $expand) { Adb shell input tap $e.x $e.y | Out-Null; Start-Sleep -Milliseconds 900 }
 					Say "  opened $($expand.Count) bundle(s) by their expand button to find '$($n.title)'"
 				} else {
-					$newest = Msg-Notices | Sort-Object { $_.t } -Descending | Select-Object -First 1
-					$line = $null
-					if ($newest) { $line = Find-Node $newest.title $false $true }
-					if (-not $line) { break }
-					Adb shell input swipe $line.x $line.y $line.x ($line.y + 500) 600 | Out-Null
-					Start-Sleep -Milliseconds 1200
-					Say "  swiped the bundle '$($newest.title)' open to find '$($n.title)'"
+					# 5281: One UI folds the app's notices under the group's top line,
+					# which may be another of the app's notices (the fetch notice
+					# 'Aregoland holt Neues ab' with 5 children, 4929, 24.11) - not a
+					# message notice. Its line: the newest of ALL the app's standing
+					# notices the shade shows. The group opens by its count (a bare
+					# number at the line's right, about 971,428 on the Galaxy); without
+					# one (or its tap did not unfold it), by a slow swipe down on the line.
+					$gline = $null; $gTitle = ''
+					foreach ($cand in @(Shade | Where-Object { $_.title } | Sort-Object { $_.t } -Descending)) {
+						$gline = Find-Node $cand.title $false $true
+						if ($gline) { $gTitle = $cand.title; break }
+					}
+					if (-not $gline) { break }
+					$count = @(Ui-Nodes | Where-Object {
+						$_.vis -and ("$($_.text)" -match '^\d{1,3}$' -or "$($_.desc)" -match '^\d{1,3}(\s+\S+)?$') -and
+						[math]::Abs($_.y - $gline.y) -le 160 -and $_.x -gt $gline.x
+					} | Sort-Object { [math]::Abs($_.y - $gline.y) } | Select-Object -First 1)
+					if ($count.Count -gt 0 -and -not $countTapped) {
+						$countTapped = $true
+						Adb shell input tap $count[0].x $count[0].y | Out-Null
+						Start-Sleep -Milliseconds 1200
+						Say "  opened the group '$gTitle' by its count '$($count[0].text)$($count[0].desc)' at $($count[0].x),$($count[0].y) to find '$($n.title)'"
+					} else {
+						Adb shell input swipe $gline.x $gline.y $gline.x ($gline.y + 500) 600 | Out-Null
+						Start-Sleep -Milliseconds 1200
+						Say "  swiped the group '$gTitle' open to find '$($n.title)'"
+					}
 				}
 				if ($n.text) { $node = Find-Node $n.text $true $true }
 				if (-not $node) { $node = Find-Node $n.title $false $true }

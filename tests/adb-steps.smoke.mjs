@@ -47,6 +47,12 @@ for (const f of files) {
 const close = runner.slice(runner.indexOf("'close' {"), runner.indexOf("'lock' {"));
 ok(/am kill \$script:pkg/.test(close) && !/force-stop/.test(close), "close kills like a swipe, never force-stop");
 ok(!/[^\x00-\x7F]/.test(runner), "the runner is ASCII");
+// 5281: One UI folds the app's notices under another notice of the app (the
+// fetch notice) - open-notice finds the group's line among ALL the app's
+// notices and taps its count once before it swipes the line.
+const openNotice = runner.slice(runner.indexOf("'open-notice' {"), runner.indexOf("# Several notices of the app stand as one stack"));
+ok(/foreach \(\$cand in @\(Shade \|/.test(openNotice), "open-notice looks for the group's line among all the app's notices");
+ok(/\$count\.Count -gt 0 -and -not \$countTapped/.test(openNotice) && /input swipe \$gline/.test(openNotice), "open-notice taps the group's count once, else swipes the line");
 
 console.log(`adb-steps.smoke: ${pass} ok, ${fail} fail`);
 process.exit(fail === 0 ? 0 : 1);

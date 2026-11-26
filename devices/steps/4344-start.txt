@@ -1,4 +1,5 @@
 # 4344: does the real app close right after start? Whole device log around a cold start.
+# adb-steps devices/steps/4344-start.txt a=<serial> apkg=<package, e.g. eu.aregoland.app.test>
 pkg {apkg}
 on {a}
 logcat-start
