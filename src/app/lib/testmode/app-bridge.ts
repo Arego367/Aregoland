@@ -52,6 +52,12 @@ export interface TestGroupCallNow {
 export interface TestGroupCallMedia {
   /** The mesh line to it is connected (`isPeerConnected`). */
   line: boolean;
+  /**
+   * 5345: that line's connectionState (`peerLineState`), null when no mesh
+   * line to it exists at all — a red then says whether the line was never
+   * built or dropped, or stands half open.
+   */
+  lineState?: string | null;
   /** Its stream carries a live audio track. */
   track: boolean;
   /** Audio bytes received from it so far; null without a line or report. */

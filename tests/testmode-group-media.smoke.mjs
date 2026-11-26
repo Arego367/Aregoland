@@ -2,7 +2,8 @@
 // side's audio to the peer stands, „sendet nichts" and this side's send state
 // come FIRST — the caller's red is cut at its end, where it stood before (5204:
 // kind heard nothing from the iPhone, and the iPhone's reason was cut off).
-// Changing byte counts alone are no news for the deaf report.
+// Changing byte counts alone are no news for the deaf report. 5345: a line
+// that is not connected says its state, or that none stands.
 //
 // Runs as:  npx tsx tests/testmode-group-media.smoke.mjs
 
@@ -66,6 +67,21 @@ const state = 'stumm q0 ohneFS sr';
     { line: true, track: true, bytes: 10, sent: 9 },
   ]), 'p', noWait);
   ok(!m.ok && m.text === 'Audio-Bytes stehen (10); sendet 5→9 B', `without sent part from an old bridge: ${m.text}`);
+}
+{
+  // 5345: freund's line to grosseltern stood „connected" in the trail and was gone 30 s later.
+  const gone = await groupMediaCheck(group([
+    { line: false, lineState: null, track: false, bytes: null, sent: null },
+    { line: false, lineState: null, track: false, bytes: null, sent: null },
+  ]), 'p', noWait);
+  ok(gone.text.includes('Leitung nicht verbunden (keine Leitung)'), `no line at all is named: ${gone.text}`);
+  const half = await groupMediaCheck(group([
+    { line: false, lineState: 'connecting', track: false, bytes: null },
+    { line: false, lineState: 'connecting', track: false, bytes: null },
+  ]), 'p', noWait);
+  ok(half.text === 'Leitung nicht verbunden (connecting), keine Audio-Spur, kein Audio-Empfang gemeldet', `a half-open line names its state: ${half.text}`);
+  const old = await groupMediaCheck(group([{ line: false, track: false, bytes: null }, { line: false, track: false, bytes: null }]), 'p', noWait);
+  ok(old.text === 'Leitung nicht verbunden, keine Audio-Spur, kein Audio-Empfang gemeldet', `an old bridge without lineState: ${old.text}`);
 }
 ok(sendStands(1, undefined) === null, 'no sent read at all (old bridge): no lead');
 ok(sendStands(5, 5) === 'sendet nichts (5 B)', 'standing bytes');

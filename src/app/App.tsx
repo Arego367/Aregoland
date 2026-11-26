@@ -4321,6 +4321,7 @@ export default function App() {
       const stream = groupCallParticipants.find((p) => p.deviceId === id)?.stream;
       return {
         line: mgr.isPeerConnected(id),
+        lineState: mgr.peerLineState(id),
         track: !!stream?.getAudioTracks().some((t) => t.readyState === "live"),
         bytes: await mgr.peerAudioBytesReceived(id),
         sent: await mgr.peerAudioBytesSent(id),

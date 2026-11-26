@@ -422,6 +422,11 @@ export class SpaceCallManager {
     return this.meshPeers.get(deviceId)?.pc.connectionState === 'connected';
   }
 
+  /** 5345: the mesh line's connectionState to this participant, null when none stands. */
+  peerLineState(deviceId: string): string | null {
+    return this.meshPeers.get(deviceId)?.pc.connectionState ?? null;
+  }
+
   /**
    * 5021: the audio bytes received from this participant so far (its
    * inbound-rtp reports), null without a mesh line or before any audio
@@ -658,6 +663,8 @@ export class SpaceCallManager {
         case 'peerGone': {
           const peer = this.meshPeers.get(cmd.id);
           if (peer) {
+            // 5345: a line closed here leaves no state change behind — say it.
+            logCallDiag('Haus-Anruf Teilnehmer gegangen, Leitung zu', `an=${cmd.id.slice(0, 12)}…`);
             this.terminatePeerWorkers(peer);
             peer.pc.close();
             this.meshPeers.delete(cmd.id);
@@ -1258,6 +1265,7 @@ export class SpaceCallManager {
       // Halb aufgebauten Peer entfernen — ein haengender Eintrag wuerde den
       // Neuaufbau blockieren (handleJoined ueberspringt vorhandene meshPeers).
       console.warn('[SpaceCallManager] Offer nicht gesendet — Call-Sender-Key fehlt (fail-closed)');
+      logCallDiag('Haus-Anruf Angebot ohne Schlüssel, Leitung verworfen', `an=${peerId.slice(0, 12)}…`);
       this.terminatePeerWorkers(meshPeer);
       try { pc.close(); } catch { /* ok */ }
       this.meshPeers.delete(peerId);
@@ -1306,12 +1314,15 @@ export class SpaceCallManager {
           // Not a renegotiation of THIS connection (the other side started a
           // fresh one, e.g. after its own restart): fall through and replace it.
           console.warn('[SpaceCallManager] Renegotiation fehlgeschlagen — Verbindung wird neu aufgebaut', err);
+          logCallDiag('Haus-Anruf Nachverhandlung gescheitert', `von=${fromId.slice(0, 12)}… ${err instanceof Error ? err.name : 'Fehler'}`);
         }
       }
       // A half-built entry (no remote description yet) is replaced — closed
       // first, and with its callbacks detached, so its later 'failed' cannot
       // delete the new entry.
       if (existing) {
+        // 5345: a replaced line leaves no state change behind (its callbacks go first) — say it here.
+        logCallDiag('Haus-Anruf Leitung ersetzt', `an=${fromId.slice(0, 12)}… war=${existing.pc.connectionState}/${existing.pc.signalingState} plan=${plan}`);
         existing.pc.onconnectionstatechange = null;
         existing.pc.onicecandidate = null;
         existing.pc.ontrack = null;
@@ -1361,9 +1372,12 @@ export class SpaceCallManager {
       const sealedSdp = await this.sealSdp(answer.sdp ?? '');
       if (!sealedSdp) {
         console.warn('[SpaceCallManager] Answer nicht gesendet — Call-Sender-Key fehlt (fail-closed)');
+        logCallDiag('Haus-Anruf Antwort ohne Schlüssel, Leitung verworfen', `an=${fromId.slice(0, 12)}…`);
         this.terminatePeerWorkers(meshPeer);
         try { pc.close(); } catch { /* ok */ }
         this.meshPeers.delete(fromId);
+        // 5345: the tile of the dropped line goes with it.
+        this.emitParticipants();
         return;
       }
       this.wsSend(houseSdpFrame(this.spaceId, fromId, 'answer', sealedSdp));

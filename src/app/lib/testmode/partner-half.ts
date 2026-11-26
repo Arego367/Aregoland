@@ -308,7 +308,8 @@ export async function groupMediaCheck(
   const second = await group.media(peer);
   if (!second) return { ok: false, text: 'kein Gruppen-Anruf mehr' };
   const missing: string[] = [];
-  if (!second.line) missing.push('Leitung nicht verbunden');
+  // 5345: freund's line to grosseltern stood „connected" in the trail and was gone 30 s later — say which.
+  if (!second.line) missing.push(second.lineState === undefined ? 'Leitung nicht verbunden' : `Leitung nicht verbunden (${second.lineState ?? 'keine Leitung'})`);
   if (!second.track) missing.push('keine Audio-Spur');
   const rising = first.bytes !== null && second.bytes !== null && second.bytes > first.bytes;
   if (!rising) missing.push(second.bytes === null ? 'kein Audio-Empfang gemeldet' : `Audio-Bytes stehen (${second.bytes})`);
