@@ -9902,7 +9902,7 @@ const world = scenarioOf({
     try {
       await ctx.step('filter', async () => {
         const saved = saveFilter({ ...base, id: filterId, name: `Testlauf ${nonce}`, broadcasters: [], categories: [], shows: [], hideKeywords: [], contentTypes: [], fskOverride: undefined, createdAt: at, updatedAt: at });
-        if (!saved) throw new Error('the filter lies nowhere');
+        if (!saved) throw storeNotSaved('der Welt-Filter', 'aregoland_world_filters');
         const found = listFilters().find((f) => f.id === filterId);
         if (!found || found.name !== `Testlauf ${nonce}`) throw new Error('the filter does not read back');
       });
@@ -9939,7 +9939,7 @@ const world = scenarioOf({
       });
       await ctx.step('list', async () => {
         const made = saveList({ ...buildForLaterList(), builtin: undefined, id: listId, name: `Testlauf ${nonce}`, itemIds: [], itemAddedAt: {}, itemRemovedAt: {}, createdAt: at, updatedAt: at });
-        if (!made) throw new Error('the list lies nowhere');
+        if (!made) throw storeNotSaved('die Welt-Liste', 'aregoland_world_lists');
         if (!addItemToList(listId, itemId)) throw new Error('the item was not taken');
         if (!listLists().find((l) => l.id === listId)?.itemIds.includes(itemId)) throw new Error('the item does not read back in the list');
         if (!removeItemFromList(listId, itemId)) throw new Error('the item was not given back');
