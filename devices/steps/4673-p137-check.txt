@@ -61,9 +61,13 @@ tap Menschen|People
 # the row itself („Chat mit <name> öffnen"); the name alone is the avatar, which opens the contact details
 tap~ Chat mit {toB}
 wait~ Kontakt-Details|contact details 30
-close
+# 5281d: `close` left the process alive on the Galaxy (a running service keeps it,
+# 4929aj) and `launch` only brought the running chat back - close-cold ends it,
+# pid-new proves the cold start (as in 4872-start-after-restart.txt)
+close-cold
 sleep 3
 launch
+pid-new
 sleep 10
 leave-testlauf
 sleep 5
