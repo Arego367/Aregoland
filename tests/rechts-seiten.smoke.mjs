@@ -185,37 +185,22 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services and Open-Meteo i
   pruefe(!/EU-gehostet/.test(d.weather.sourceNote), 'the weather footer no longer claims Open-Meteo is EU-hosted');
 }
 
-// ── Our own presences on the platforms (3631) ───────────────────────────────
-// CC posts for Aregoland on six platforms and reads their figures, and the
-// Meta app names aregoland.de/datenschutz as its privacy URL — yet neither
-// version named the presences, nor Meta's joint controllership for the page
-// insights (Art. 26 GDPR, CJEU C-210/16). The section stands word for word on
-// the static page (its links stripped), every provider and its transfer basis
-// in every language.
+// ── No section on our presences on the platforms (5214) ──────────────────────
+// 3631 added „Aregoland in sozialen Netzwerken" (the six presences, their
+// figures, Meta's and later Google's joint controllership). Aras removed it
+// (5214x „Beides entfernen"): it is gone from the app in every language and
+// from the static page, and CC no longer reads YouTube's figures.
 {
-  const html = readFileSync('public/datenschutz.html', 'utf-8').replace(/<a [^>]*>|<\/a>/g, '').replace(/\s+/g, ' ');
-  const de = JSON.parse(readFileSync(`${ordner}/de.json`, 'utf-8')).spaces;
-  const teile = ['Title', 'P1', 'P2', 'P3', 'P4', 'Li1', 'Li2', 'Li3', 'Li4', 'Li5', 'Li6'].map((n) => `officialPrivacyS7Social${n}`);
-  const fehlt = teile.filter((k) => typeof de[k] !== 'string' || !html.includes(de[k]));
-  pruefe(fehlt.length === 0, `datenschutz.html carries the social-media section word for word${fehlt.length ? ' — not: ' + fehlt.join(', ') : ''}`);
-  pruefe(['Art. 26', 'Meta Platforms Ireland', 'Google Ireland Limited', 'YouTube-Kanals', 'zwei Jahre'].every((w) => (de.officialPrivacyS7SocialP2 + de.officialPrivacyS7SocialP3).includes(w)),
-    'the section names the joint controllership with Meta (Art. 26) and with Google for YouTube (5214), and the two years');
-  const ohne = [];
+  const html = readFileSync('public/datenschutz.html', 'utf-8');
+  pruefe(!/sozialen Netzwerken|page_controller_addendum/.test(html), 'datenschutz.html no longer carries the social-media section');
+  const mit = [];
   for (const name of sprachen) {
     const s = JSON.parse(readFileSync(`${ordner}/${name}`, 'utf-8')).spaces ?? {};
-    const lose = [
-      ['officialPrivacyS7SocialP1', ['Bluesky', 'Facebook', 'Instagram', 'Threads', 'TikTok', 'YouTube', 'IP']],
-      ['officialPrivacyS7SocialP3', ['26', 'Meta Platforms Ireland', 'page_controller_addendum', 'YouTube', 'Google Ireland Limited']],
-      ['officialPrivacyS7SocialLi1', ['Bluesky Social, PBC', 'bsky.social/about/support/privacy-policy']],
-      ['officialPrivacyS7SocialLi2', ['Meta Platforms Ireland', 'facebook.com/privacy/policy', 'Data Privacy Framework']],
-      ['officialPrivacyS7SocialLi3', ['privacycenter.instagram.com/policy']],
-      ['officialPrivacyS7SocialLi4', ['help.instagram.com/515230437301944']],
-      ['officialPrivacyS7SocialLi5', ['TikTok Technology Limited', 'tiktok.com/legal/page/eea/privacy-policy/de']],
-      ['officialPrivacyS7SocialLi6', ['Google Ireland', 'policies.google.com/privacy', 'Data Privacy Framework']],
-    ].filter(([k, namen]) => !namen.every((n) => (s[k] ?? '').includes(n))).map(([k]) => k);
-    if (lose.length) ohne.push(`${name}: ${lose.join(', ')}`);
+    if (Object.keys(s).some((k) => k.startsWith('officialPrivacyS7Social'))) mit.push(name);
   }
-  pruefe(ohne.length === 0, `the social-media section names every platform, provider, policy and transfer basis in all 27 languages${ohne.length ? ' — not in ' + ohne.join('; ') : ''}`);
+  pruefe(mit.length === 0, `no language keeps a key of the social-media section${mit.length ? ' — still in ' + mit.join(', ') : ''}`);
+  const komp = readFileSync('src/app/components/PrivacyPolicy.tsx', 'utf-8');
+  pruefe(!komp.includes('officialPrivacyS7Social'), 'the app statement no longer shows the social-media section');
 }
 
 // ── What lies readable on our server is named (3398b) ───────────────────────
