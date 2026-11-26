@@ -150,3 +150,26 @@ test('with „Wie oft am Tag" 3 the card stays at 2 and is done at 3', async ({ 
     else await expect(counter).toHaveCount(0);
   }
 });
+
+// 5267w (card 5 5.36): a task with „Muss bis zu einer Uhrzeit erledigt sein"
+// whose day + „Bis" passed undone shows its creator the warning line — the
+// card stays with its buttons; nothing ends by itself.
+test('„Muss bis …" passed undone: the creator sees „Nicht bis 08:00 erledigt"', async ({ page }) => {
+  const yesterday = new Date(Date.now() - 86_400_000);
+  const day = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, '0')}-${String(yesterday.getDate()).padStart(2, '0')}`;
+  for (const [status, shown] of [['open', true], ['done', false]] as const) {
+    await page.goto('/');
+    await page.evaluate(
+      async ({ d, s }) => {
+        const m = await import('/tests/multi-tap-counter.mount.ts');
+        const today = new Date();
+        const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+        await m.mountCounter(iso, 0, false, { recurrence: undefined, allowMultiTap: false, dueDate: d, dueTime: '08:00', status: s, completedDates: undefined });
+      },
+      { d: day, s: status },
+    );
+    const line = page.getByText('Nicht bis 08:00 erledigt');
+    if (shown) await expect(line).toBeVisible();
+    else await expect(line).toHaveCount(0);
+  }
+});

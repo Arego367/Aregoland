@@ -54,7 +54,9 @@ export type ReminderText =
   | { k: 'birthday'; name: string; date: string; age?: number }
   | { k: 'block'; name: string; time: string }
   | { k: 'nudge'; taskId: string; title: string; createdAt: string; day: string }
-  | { k: 'task'; title: string; description?: string; date: string };
+  | { k: 'task'; title: string; description?: string; date: string }
+  /** 5267w: the creator's notice when „Muss bis …" passed undone. */
+  | { k: 'taskDue'; title: string; time: string; date: string };
 
 export interface StoredReminder {
   eventId: string;

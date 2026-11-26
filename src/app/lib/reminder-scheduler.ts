@@ -433,6 +433,16 @@ export async function cancelTaskReminder(taskId: string): Promise<void> {
 }
 
 /**
+ * 5267w: what the planner WOULD put for these tasks — read only, nothing is
+ * scheduled (the test mode's `calendar.task-deadline` reads the creator's
+ * „not done in time" notice from it).
+ */
+export async function previewTaskReminders(tasks: Task[]): Promise<PlanChange["put"]> {
+  await cardsFirst();
+  return plan("planTaskReminders", { tasks, ...mine(), parses: stampParses(tasks) }).put ?? [];
+}
+
+/**
  * Re-schedule echte Reminder für alle Tasks in EINEM Zug — alles unter
  * `task-rem:` wird ersetzt, auch Einträge gelöschter Aufgaben.
  */

@@ -612,6 +612,32 @@ export function isMultiTapTask(master: Task): boolean {
   return !!master.recurrence || taskTicksNeeded(master) > 1;
 }
 
+/**
+ * 5267w „Muss bis zu einer Uhrzeit erledigt sein" (card 0.1.119, Aras
+ * 5267ai/am): a one-off task whose due day + „Bis" passed while it is not
+ * done by those who do it (moved with „Verschieben": its new day). Only the
+ * creator's card shows it („Nicht bis {Uhrzeit} erledigt"); nothing ends by
+ * itself. The same rule as the core's `task_deadline` (reminders.rs), which
+ * plans the creator's notice; a series gets the notice only (Q1111).
+ */
+export function taskDeadlinePassed(task: Task, now: Date = new Date()): boolean {
+  const bis = task.dueTime;
+  if (!bis || !task.dueDate || task.recurrence || task.cancelledAt) return false;
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(bis)) return false;
+  const members = task.invitedMembers ?? [];
+  const done = members.length > 0 ? members.every((m) => m.status === "done") : task.status === "done";
+  if (done) return false;
+  let day = task.dueDate;
+  if (task.status === "snoozed" && task.snoozedUntil) {
+    const moved = task.snoozedUntil.slice(0, 10);
+    if (moved > day) day = moved;
+  }
+  const [y, m, d] = day.split("-").map(Number);
+  const [h, mi] = bis.split(":").map(Number);
+  const at = new Date(y, m - 1, d, h, mi).getTime();
+  return Number.isFinite(at) && now.getTime() >= at;
+}
+
 export function effectiveTaskPriority(task: Task, today: string = todayIso()): number {
   return tasksAsk<number>("priority", { task, today });
 }

@@ -107,6 +107,11 @@ export function renderReminderText(msg: ReminderText): { title: string; body: st
       const at = Number.isFinite(y) && Number.isFinite(m) && Number.isFinite(d) ? new Date(y, m - 1, d, 11) : new Date();
       return getTaskNudgeCopy({ id: msg.taskId, title: msg.title, createdAt: msg.createdAt }, msg.day, at);
     }
+    case "taskDue":
+      return {
+        title: t("day.reminderText.taskDueTitle", { title: msg.title, time: formatClockStamp(msg.time) }),
+        body: dayLabel(msg.date),
+      };
     case "task":
       return {
         title: t("day.reminderText.taskTitle", { title: msg.title }),

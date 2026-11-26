@@ -872,21 +872,151 @@ impl<'a> Planner<'a> {
         }
     }
 
-    /// `buildTaskReminders(task)`: every row, each occurrence at its time.
+    /// `buildTaskReminders(task)`: every row, each occurrence at its time —
+    /// and, since 5267w, the creator's „not done in time" notice.
     fn task_reminders(&self, task: Option<&Jv>) -> R<Vec<Jv>> {
+        let mut out = self.task_deadline(task)?;
         let rows = Self::reminder_rows(task)?;
         // Without a due date only a row on its own day can remind (as before:
         // nothing else is read of such a task).
         let own_day = |r: &Jv| matches!(def(r.get("onDate")), Some(Jv::Str(t)) if !t.is_empty());
         if rows.is_empty() || (!truthy(get(task, "dueDate")?) && !rows.iter().any(own_day)) {
-            return Ok(Vec::new());
+            return Ok(out);
         }
-        let Some(mine) = taking_part(self.my_status(task, None)?) else { return Ok(Vec::new()) };
-        let mut out = Vec::new();
+        let Some(mine) = taking_part(self.my_status(task, None)?) else { return Ok(out) };
         for (i, row) in rows.iter().enumerate() {
             out.extend(self.task_row(task, Some(row), i, &mine)?);
         }
         Ok(out)
+    }
+
+    /// 5267w (card 5 5.36): did I make this task? An own task carries no
+    /// `invitedBy`; a shared one names its creator's device — this one or
+    /// one of my own (`own`).
+    fn i_created(&self, task: Option<&Jv>) -> R<bool> {
+        let by = get(task, "invitedBy")?;
+        if !truthy(by) {
+            return Ok(true);
+        }
+        if same(by, self.arg("me")) {
+            return Ok(true);
+        }
+        if let Some(Jv::Arr(own)) = self.arg("own") {
+            for o in own {
+                if same(by, Some(o)) {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
+
+    /// 5267w: is the task (or its occurrence on `date`) done by the people
+    /// who do it? An own task by its own state; a shared one once every
+    /// member who does it is done (a creator who only hands it out is no
+    /// member, 5.65).
+    fn done_by_doers(&self, task: Option<&Jv>, date: Option<&Jv>) -> R<bool> {
+        let members = match def(get(task, "invitedMembers")?) {
+            Some(Jv::Arr(a)) if !a.is_empty() => a.clone(),
+            _ => {
+                if let Some(d) = date {
+                    let count = opt_index(get(task, "completedDates")?, &String::from_utf16_lossy(&text(Some(d))))?;
+                    return super::tasks::day_done(task, count.as_ref());
+                }
+                return Ok(strict_is(get(task, "status")?, "done"));
+            }
+        };
+        for m in &members {
+            let st = member_on(Some(m), date)?;
+            if !strict_is(st.as_ref(), "done") {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// 5267w „Muss bis zu einer Uhrzeit erledigt sein" (card 0.1.119, Aras
+    /// 5267ai/am): the creator's one notice at the due day + „Bis“ while
+    /// the task is not done by then — „„{Titel}“ wurde bis {Uhrzeit} nicht
+    /// erledigt.“. Nothing ends by itself: the task stays open for everybody.
+    /// A moved task (snoozed to a later day) counts from that day; a series
+    /// notices each occurrence on its own day (Q1111: notice only). Its key
+    /// stays under the task's `task-rem:` prefix, so every replan of the task
+    /// replaces or clears it with the reminders.
+    fn task_deadline(&self, task: Option<&Jv>) -> R<Vec<Jv>> {
+        let mut out = Vec::new();
+        let Some(Jv::Str(bis)) = def(get(task, "dueTime")?).cloned() else { return Ok(out) };
+        let hhmm = String::from_utf16_lossy(&bis);
+        let minute = match (hhmm.len(), hhmm.split_once(':')) {
+            (5, Some((h, m))) => match (h.parse::<u32>(), m.parse::<u32>()) {
+                (Ok(h), Ok(m)) if h < 24 && m < 60 => f64::from(h * 60 + m),
+                _ => return Ok(out),
+            },
+            _ => return Ok(out),
+        };
+        let due = get(task, "dueDate")?;
+        if !truthy(due) || truthy(get(task, "cancelledAt")?) || !self.i_created(task)? {
+            return Ok(out);
+        }
+        let (from, to) = self.today_and(TASK_HORIZON_DAYS);
+        let at = |date: Option<&Jv>| -> R<f64> {
+            let mut d = parse_date(&self.zone, date)?;
+            d.set_hours(0.0, minute);
+            Ok(d.t)
+        };
+        let recurrence = get(task, "recurrence")?;
+        if truthy(recurrence) {
+            if strict_is(get(task, "status")?, "done") {
+                return Ok(out);
+            }
+            let cancelled = get(task, "cancelledDates")?;
+            let snoozed = get(task, "snoozedDates")?;
+            for date in rrule::expand(due, recurrence, Some(&Jv::Str(from)), Some(&Jv::Str(to)), None)? {
+                let key = String::from_utf16_lossy(&text(Some(&date)));
+                if truthy(opt_index(cancelled, &key)?.as_ref()) || truthy(opt_index(snoozed, &key)?.as_ref()) {
+                    continue;
+                }
+                if self.done_by_doers(task, Some(&date))? {
+                    continue;
+                }
+                let fire = at(Some(&date))?;
+                if fire.is_finite() && fire > self.now {
+                    out.push(self.deadline_entry(task, &date, &bis, fire)?);
+                }
+            }
+            return Ok(out);
+        }
+        if self.done_by_doers(task, None)? {
+            return Ok(out);
+        }
+        // Moved with „Verschieben“: the deadline is the new day + „Bis“.
+        let mut day = due.cloned().unwrap_or(Jv::Null);
+        let until = get(task, "snoozedUntil")?;
+        if strict_is(get(task, "status")?, "snoozed") && truthy(until) {
+            let u = text(until);
+            let d = Jv::Str(u.iter().take(10).copied().collect());
+            if gt(Some(&d), Some(&day)) {
+                day = d;
+            }
+        }
+        if gt(Some(&day), Some(&Jv::Str(to))) {
+            return Ok(out);
+        }
+        let fire = at(Some(&day))?;
+        if fire.is_finite() && fire > self.now {
+            out.push(self.deadline_entry(task, &day, &bis, fire)?);
+        }
+        Ok(out)
+    }
+
+    fn deadline_entry(&self, task: Option<&Jv>, date: &Jv, bis: &[u16], fire: f64) -> R<Jv> {
+        let msg = obj(vec![
+            ("k", Jv::s("taskDue")),
+            ("title", or_undef(get(task, "title")?.cloned())),
+            ("time", Jv::Str(bis.to_vec())),
+            ("date", date.clone()),
+        ]);
+        Ok(entry(s_of(&[&u16s("task-rem:"), &text(get(task, "id")?), &u16s(":"), &text(Some(date)), &u16s(":due")]), fire, msg))
     }
 
     /// One reminder row of a task.

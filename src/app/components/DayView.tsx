@@ -21,7 +21,7 @@
 
 import { itemSpeakerOf } from "@/app/lib/identities/item-identity";
 import { hausDeviceId } from "@/app/lib/identities/haus-identity";
-import { appLocale, clockStamp } from "@/app/lib/clock-format";
+import { appLocale, clockStamp, formatClockStamp } from "@/app/lib/clock-format";
 import { loadCalendarEvents, inMyCalendar } from "@/app/lib/calendar-events-store";
 import { dayTasksShownText, logShownOnce } from "@/app/lib/day-shown-diag";
 import { birthdayDateInYear } from "@/app/lib/calendar-birthdays";
@@ -81,6 +81,7 @@ import {
   unmarkTaskDone,
   isMultiTapTask,
   taskTicksNeeded,
+  taskDeadlinePassed,
   clearTaskOccurrence,
   snoozeTask,
   cancelTask,
@@ -784,23 +785,7 @@ export default function DayView({
 
   /** Sendet `task_invite` an alle frischen Mitglieder (1108d). */
   const dispatchTaskInvites = useCallback(
-    (task: Task, freshMemberIds: string[]) => {
-      if (freshMemberIds.length === 0 || !myDeviceId) return;
-      // 3301 (H5c): as the own identity the task belongs to (a profile's: the profile).
-      const me = itemSpeakerOf(task, myDeviceId);
-      if (!me) return;
-      const msg: TaskInviteMessage = {
-        _t: 'task_invite',
-        taskId: task.id,
-        senderDeviceId: me,
-        senderName: me === myDeviceId ? myName : ownShareableNameAs(me),
-        task,
-        members: task.invitedMembers ?? [],
-      };
-      window.dispatchEvent(new CustomEvent('aregoland-send-task-invite', {
-        detail: { msg, recipientDeviceIds: freshMemberIds },
-      }));
-    },
+    (task: Task, freshMemberIds: string[]) => sendTaskContent(task, freshMemberIds, myDeviceId, myName),
     [myDeviceId, myName],
   );
 
@@ -3464,6 +3449,28 @@ export function useTaskApprovalActions({
  * shared task goes to its members and owner from here, as it always did from
  * Alltag. `onReport` is asked when a confirmation task needs its report sheet.
  */
+/**
+ * The task's content to its people (1108d) — a new task, or an edit; the
+ * receivers merge by `updatedAt`. 3301 (H5c): sent as the own identity the
+ * task belongs to (a profile's: the profile).
+ */
+function sendTaskContent(task: Task, recipientDeviceIds: string[], myDeviceId: string, myName: ShareableName): void {
+  if (recipientDeviceIds.length === 0 || !myDeviceId) return;
+  const me = itemSpeakerOf(task, myDeviceId);
+  if (!me) return;
+  const msg: TaskInviteMessage = {
+    _t: 'task_invite',
+    taskId: task.id,
+    senderDeviceId: me,
+    senderName: me === myDeviceId ? myName : ownShareableNameAs(me),
+    task,
+    members: task.invitedMembers ?? [],
+  };
+  window.dispatchEvent(new CustomEvent('aregoland-send-task-invite', {
+    detail: { msg, recipientDeviceIds },
+  }));
+}
+
 export function useTaskCardActions({
   tasks,
   taskLists,
@@ -3686,6 +3693,21 @@ export function useTaskCardActions({
     const master = tasks.find((t) => t.id === masterId);
     // Same as the tick (5.66): the owner who deselected themselves has no own
     // status to snooze — setLocalMemberStatus would add them back (P8-2).
+    // 5267w (Aras 5267am): a task with „Muss bis …" its creator moves is moved
+    // for everybody — the new day becomes its due day, open again, with the
+    // same „Bis"; it travels as an edit of the task.
+    if (master && !occ && !master.recurrence && master.dueTime && master.dueDate && !isContentLockedFor(master, myDeviceId)) {
+      const moved = updateTask(master.id, { dueDate: untilDay, status: 'open', snoozedUntil: undefined });
+      refreshTasksAndLists();
+      if (moved) {
+        const reached = [
+          ...(moved.invitedMembers ?? []).map((m) => m.deviceId).filter((id) => !isMineId(id, myDeviceId, ownIds)),
+          ...taskViewerTargets(moved, myDeviceId),
+        ];
+        sendTaskContent(moved, [...new Set(reached)], myDeviceId, myName);
+      }
+      return;
+    }
     if (master && ownerNotParticipating(master, myDeviceId, ownIds)) return;
     if (taskViewOnly(master)) return; // 4115t: a viewer snoozes nothing
     if (master && isInvitedTask(master) && myDeviceId) {
@@ -4508,6 +4530,10 @@ export function TaskCard({
         {ownerAssignedOnly && <span>{t("day.taskAssignedByMe")}</span>}
         {viewOnly && <span>{t("day.taskViewOnly")}</span>}
       </span>
+      {/* 5267w: only the creator sees it, until a button changes the task. */}
+      {canEdit && master.dueTime && taskDeadlinePassed(master) && (
+        <span className="text-xs font-semibold text-warning">{t("day.taskDeadlineMissed", { time: formatClockStamp(master.dueTime) })}</span>
+      )}
     </>
   );
 

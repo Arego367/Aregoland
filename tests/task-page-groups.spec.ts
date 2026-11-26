@@ -77,7 +77,7 @@ test('a due date brings „Muss bis zu einer Uhrzeit erledigt sein" with „Bis"
   await page.getByRole('button', { name: /^Weitere Angaben/ }).click();
   await page.getByRole('switch', { name: 'Muss bis zu einer Uhrzeit erledigt sein' }).click();
   await expect(page.getByRole('textbox', { name: 'Bis' })).toHaveValue('18:00');
-  await expect(page.getByText('Danach ist sie vorbei.', { exact: false })).toBeVisible();
+  await expect(page.getByText('bekommt die Person, die sie angelegt hat, eine Mitteilung', { exact: false })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Weitere Angaben/ })).toContainText('bis 18:00');
   await page.getByRole('button', { name: 'Aufgabe erstellen' }).click();
   const saved = await page.evaluate(() => (window as unknown as { taskSaved: { dueTime?: string; priority?: number }[] }).taskSaved);

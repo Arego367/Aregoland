@@ -8674,7 +8674,8 @@
       "birthdayTitle": "Geburtstag: {{name}}",
       "birthdayAge": "{{date}} — {{age}}. Geburtstag",
       "blockTitle": "Zeitblock: {{name}}",
-      "taskTitle": "Aufgabe: {{title}}"
+      "taskTitle": "Aufgabe: {{title}}",
+      "taskDueTitle": "„{{title}}“ wurde bis {{time}} nicht erledigt."
     },
     "widget": {
       "title": "Heute",
@@ -8939,7 +8940,7 @@
     "ownEventsHeading": "Eigene Termine",
     "editorDueTimeSwitch": "Muss bis zu einer Uhrzeit erledigt sein",
     "editorDueTimeField": "Bis",
-    "editorDueTimeHint": "Danach ist sie vorbei. Wer sie angelegt hat, wird gefragt, ob sie auf einen anderen Tag verschoben wird.",
+    "editorDueTimeHint": "Ist sie bis dahin nicht erledigt, bekommt die Person, die sie angelegt hat, eine Mitteilung und entscheidet, wie es weitergeht.",
     "editorPriorityRises": "Wird wichtiger, wenn sie liegen bleibt",
     "editorPriorityRisesHint": "Mit jedem verpassten Mal eine Stufe höher, bis sie erledigt ist.",
     "editorMultiDay": "Mehrmals am Tag erledigen",
@@ -8955,7 +8956,8 @@
     "editorSumRepeat": "Wiederholung",
     "editorSumDueTime": "bis {{time}}",
     "editorSumTimesPerDay": "{{n}}× am Tag",
-    "editorSumDepends": "Hängt ab"
+    "editorSumDepends": "Hängt ab",
+    "taskDeadlineMissed": "Nicht bis {{time}} erledigt"
   },
   "version": {
     "updateApplying": "Wird aktualisiert …",
