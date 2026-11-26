@@ -55,7 +55,9 @@ export default function ListRow({
         "transition-colors hover:bg-surface disabled:opacity-60 disabled:cursor-not-allowed",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:-outline-offset-2",
         divider && "border-b border-line last:border-0",
-        current && "bg-surface-2",
+        // 5303h (P147): the pointer stays on the row it just opened — its hover
+        // (the card's own white) must not take the shade away.
+        current && "bg-surface-2 hover:bg-surface-2",
         className,
       )}
     >

@@ -56,6 +56,22 @@ test('two columns on a wide window, drag, hide, remember', async ({ page }) => {
   await page.getByRole('button', { name: 'Erscheinungsbild' }).click();
   await expect(columns(page)).toHaveCount(2);
   await expect(page.locator(`${HOST} [aria-current="true"]`)).toHaveText(/Erscheinungsbild/);
+  // 5303h (P147): shaded while the pointer still rests on it — not the card's own colour.
+  const shade = async (sel: string) => page.locator(`${HOST} ${sel}`).first().evaluate((el) => {
+    let node: Element | null = el.parentElement;
+    let under = 'rgba(0, 0, 0, 0)';
+    while (node && under === 'rgba(0, 0, 0, 0)') { under = getComputedStyle(node).backgroundColor; node = node.parentElement; }
+    return { own: getComputedStyle(el).backgroundColor, under };
+  });
+  await page.locator(`${HOST} [aria-current="true"]`).hover();
+  for (const dark of [false, true]) {
+    await page.evaluate((d) => document.documentElement.classList.toggle('dark', d), dark);
+    await page.waitForTimeout(400); // transition-colors
+    const open = await shade('[aria-current="true"]');
+    if (process.env.SHADE_LOG) console.log('shade', dark, JSON.stringify(open));
+    expect(open.own).not.toBe('rgba(0, 0, 0, 0)');
+    expect(open.own).not.toBe(open.under);
+  }
   await expect(page.locator(`${HOST} [data-app-menu="header"]`)).toHaveCount(1);
   await expect(page.locator(`${HOST} [data-column="page"] [data-app-menu="header"]`)).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Spalte ausblenden' })).toHaveCount(1);
