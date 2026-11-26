@@ -396,10 +396,16 @@ const contacts = scenarioOf({
         askedAt.set(p.deviceId, now);
       }
     });
+    // 5346e: a script role is asked, but not waited for — its browser is off
+    // between device checks (`connection.pair-rooms`, `partnerContact` leave it
+    // out too); the request waits in the outbox until its script runs, and the
+    // script's own `setup` waits for the contact. elternteil sat red 13 days on
+    // skript-kind's silence here.
+    const awaited = list.filter((p) => !isScriptRole(p.role));
     await ctx.step('mutual', async () => {
       try {
         await waitFor(
-          () => list.every((p) => isContact(p.deviceId)),
+          () => awaited.every((p) => isContact(p.deviceId)),
           ['aregoland-contacts-changed', ...CHAT_EVENTS],
           90_000,
           ctx.signal,
@@ -408,7 +414,7 @@ const contacts = scenarioOf({
       } catch (err) {
         if (ctx.signal.aborted) throw err;
         // 3461eu: which half of each pair is missing, read when the wait ends.
-        const open = list.filter((p) => !loadContacts().some((c) => c.deviceId === p.deviceId));
+        const open = awaited.filter((p) => !loadContacts().some((c) => c.deviceId === p.deviceId));
         throw new Error(`kein Kontakt mit ${open.map((p) => `${p.role} (${pairHalf(p.deviceId)})`).join(', ')} (90 s gewartet)`);
       }
     });
