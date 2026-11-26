@@ -50,10 +50,14 @@ export function contactLineKey(store) {
 //     server (which passes the knock) nor anyone else can tie a ref to a person;
 //   * it asks this Nest (sealed, POST /nest/line/keys) for the keys of its refs;
 //     the Nest makes a fresh random key for a ref it does not know and keeps
-//     the register `contact_line_refs` {ref: {key, at, devices}} in the account
-//     store — `devices` = the contact's device ids as my device knows them, so
-//     the Nest knows under which key to knock when it brings one of them
-//     something (it learns nothing new: it sees those ids as targets anyway);
+//     the register `contact_line_refs` {ref: {key, at}} in the account store;
+//     my device names with each call the contact's device ids, so the Nest knows
+//     under which key to knock when it brings one of them something — 5293:
+//     those ids it keeps in MEMORY only, never on its disk (whoever holds the
+//     disk would read every contact's devices, grouped per contact). After a
+//     start the Nest names a fresh `lineBoot` in the sealed mail answer, and my
+//     device hands the ids again at its next mail round; until then a delivery
+//     knocks under the key the device knocked on last (`peers`);
 //   * the card my device hands to ONE contact carries only that contact's key
 //     (the line part's form is unchanged); the contact's knock names the key's
 //     id, kid = b64url(sha256('aregoland/nest-line-kid/v1|' + key))[0..22]
@@ -79,17 +83,54 @@ export const LINE_DEVICES_PER_REF = 64;
 
 const newLineKey = () => randomBytes(32).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
-/** The register `{ref: {key, at, devices}}` — only well-formed rows. */
-export function lineRefs(store) {
+// 5293: the device ids per ref, in memory only — per account store, so a
+// fresh store (another account, a test) starts empty. `lineBoot` tells my
+// devices that this memory began anew.
+const heldDevices = new WeakMap();
+const boots = new WeakMap();
+const DEVICE_HEX_RE = /^[0-9A-F]{8,80}$/;
+
+function held(store) {
+  let m = heldDevices.get(store);
+  if (!m) { m = new Map(); heldDevices.set(store, m); }
+  return m;
+}
+
+/** 5293: the id of this Nest's device memory — new at every start; my device hands the ids again when it changes. */
+export function lineBoot(store) {
+  if (!store || typeof store !== 'object') return null;
+  let b = boots.get(store);
+  if (!b) { b = randomBytes(12).toString('base64url'); boots.set(store, b); }
+  return b;
+}
+
+/** The register on disk `{ref: {key, at}}` — only well-formed rows. 5293: device ids a register from before kept are moved into memory and wiped from the disk. */
+function readRegister(store) {
   let raw = null;
   try { raw = JSON.parse(store?.get?.(CONTACT_LINE_REFS) || '{}'); } catch { raw = null; }
   const out = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  let plain = false;
+  const mem = store && typeof store === 'object' ? held(store) : null;
   for (const [ref, row] of Object.entries(raw)) {
     if (!LINE_REF_RE.test(ref) || !row || !LINE_KEY_RE.test(String(row.key ?? ''))) continue;
-    const devices = Array.isArray(row.devices) ? row.devices.filter((d) => typeof d === 'string' && /^[0-9A-F]{8,80}$/.test(d)).slice(0, LINE_DEVICES_PER_REF) : [];
-    out[ref] = { key: row.key, at: String(row.at ?? ''), devices };
+    if (row.devices !== undefined) {
+      plain = true;
+      const devices = Array.isArray(row.devices) ? row.devices.filter((d) => typeof d === 'string' && DEVICE_HEX_RE.test(d)).slice(0, LINE_DEVICES_PER_REF) : [];
+      if (mem && devices.length && !mem.has(ref)) mem.set(ref, devices);
+    }
+    out[ref] = { key: row.key, at: String(row.at ?? '') };
   }
+  if (plain && store?.set) store.set(CONTACT_LINE_REFS, JSON.stringify(out));
+  return out;
+}
+
+/** The register `{ref: {key, at, devices}}` — `devices` from memory (5293), never from the disk. */
+export function lineRefs(store) {
+  const reg = readRegister(store);
+  const mem = store && typeof store === 'object' ? held(store) : null;
+  const out = {};
+  for (const [ref, row] of Object.entries(reg)) out[ref] = { ...row, devices: mem?.get(ref) ?? [] };
   return out;
 }
 
@@ -127,7 +168,8 @@ export function lineRegistered(store) {
 /**
  * The keys of `refs` — a fresh one for a ref not yet known. `{ keys, made, full }`;
  * a ref beyond MAX_LINE_REFS gets no key (`full` counts them). `devices`
- * `{ref: [deviceId]}` = that contact's devices now (replaces the ones before).
+ * `{ref: [deviceId]}` = that contact's devices now (replaces the ones before;
+ * 5293: kept in memory only).
  * `end` = from now on the shared key opens no line (it stays so).
  */
 export function lineKeysFor(store, refs, now = Date.now(), { end = false, devices = null } = {}) {
@@ -135,24 +177,25 @@ export function lineKeysFor(store, refs, now = Date.now(), { end = false, device
   let made = 0;
   let full = 0;
   if (!store?.get || !store?.set || !Array.isArray(refs)) return { keys, made, full };
-  const reg = lineRefs(store);
+  const reg = readRegister(store);
+  const mem = held(store);
   const at = new Date(now).toISOString();
-  let moved = false;
   for (const ref of refs.slice(0, LINE_REFS_PER_CALL)) {
     if (typeof ref !== 'string' || !LINE_REF_RE.test(ref)) continue;
     if (!reg[ref]) {
       if (Object.keys(reg).length >= MAX_LINE_REFS) { full++; continue; }
-      reg[ref] = { key: newLineKey(), at, devices: [] };
+      reg[ref] = { key: newLineKey(), at };
       made++;
     }
     const named = devices && typeof devices === 'object' ? devices[ref] : undefined;
     if (Array.isArray(named)) {
-      const next = [...new Set(named.filter((d) => typeof d === 'string').map(idHex).filter((d) => /^[0-9A-F]{8,80}$/.test(d)))].slice(0, LINE_DEVICES_PER_REF);
-      if (next.join(',') !== reg[ref].devices.join(',')) { reg[ref].devices = next; moved = true; }
+      const next = [...new Set(named.filter((d) => typeof d === 'string').map(idHex).filter((d) => DEVICE_HEX_RE.test(d)))].slice(0, LINE_DEVICES_PER_REF);
+      if (next.length) mem.set(ref, next);
+      else mem.delete(ref);
     }
     keys[ref] = reg[ref].key;
   }
-  if (made || moved) store.set(CONTACT_LINE_REFS, JSON.stringify(reg));
+  if (made) store.set(CONTACT_LINE_REFS, JSON.stringify(reg));
   if (end && !lineRegistered(store)) store.set(CONTACT_LINE_REGISTERED, at);
   return { keys, made, full };
 }
@@ -160,10 +203,13 @@ export function lineKeysFor(store, refs, now = Date.now(), { end = false, device
 /** Forgets the keys of `refs`. Answers how many were known. */
 export function dropLineRefs(store, refs) {
   if (!store?.get || !store?.set || !Array.isArray(refs)) return 0;
-  const reg = lineRefs(store);
+  const reg = readRegister(store);
+  const mem = held(store);
   let n = 0;
   for (const ref of refs.slice(0, LINE_REFS_PER_CALL)) {
-    if (typeof ref === 'string' && reg[ref]) { delete reg[ref]; n++; }
+    if (typeof ref !== 'string') continue;
+    mem.delete(ref);
+    if (reg[ref]) { delete reg[ref]; n++; }
   }
   if (n) store.set(CONTACT_LINE_REFS, JSON.stringify(reg));
   return n;
@@ -665,6 +711,8 @@ export function createContactLine({
 }) {
   const lineKey = contactLineKey(store);
   if (!lineKey) return null;
+  // 5293: a register from before still holding device ids loses them on the disk now (memory keeps them).
+  lineRefs(store);
   // 5146: one LANE per key — '' = the shared key (only until my devices
   // registered their contacts), else a contact's ref. A lane is a mesh of its
   // own (channel and seal from its key); one engine serves all of them, so the

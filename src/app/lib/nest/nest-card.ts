@@ -228,6 +228,10 @@ export async function signOwnNestLine(
 
 // ── 5146: one line key per contact ──────────────────────────────────────────
 //
+// 5293: my Nest keeps the device ids in memory only, never on its disk; the
+// mail answer names its `lineBoot`, and when that changed (my Nest started
+// anew) this round hands them again — the doors' devices with them.
+//
 // My Nest no longer hands one line key to all my contacts (finding 8 of 5120,
 // Aras Q985): each contact gets a key of its own, so a removed contact loses
 // its line and contacts cannot read each other's line traffic. My device names
@@ -247,7 +251,7 @@ interface OwnLines {
   /** Per contact anchor (bare upper-case hex). */
   parts: Record<string, OwnLinePart>;
   /** What was asked last and when — the round asks again only when it changed, or after LINE_KEYS_AGAIN_MS. */
-  asked?: { sum: string; at: number };
+  asked?: { sum: string; at: number; boot?: string };
   /** 5146g: my Nest took `end` — it opens no line under the shared key any more, so the shared part stays home. */
   ended?: boolean;
   /** 5146j: door keys per target device (bare hex) — for house members who hold no card of mine. */
@@ -330,6 +334,8 @@ export function nestCardFor(anchor: string | null): NestCard | null {
  * signs a line part for each key it did not sign yet. `shared` = my Nest's
  * shared key from the same round. `houseDevices` = every device of every
  * member of the houses I am in (5217: a door for any other device is dropped).
+ * `lineBoot` = my Nest's device memory (5293): when it is not the one asked
+ * under last, the ids are handed again whatever the sum.
  * Answers how many parts were signed, or -1 when nothing was asked.
  */
 export async function keepContactLines(
@@ -340,6 +346,7 @@ export async function keepContactLines(
   contacts: Record<string, string[]>,
   now: number = Date.now(),
   houseDevices: readonly string[] | null = null,
+  lineBoot: string | null = null,
 ): Promise<number> {
   await whenCards();
   if (!getAccountPublicKeyJwk() || !ask<boolean>("lineKey", { key: shared })) return -1;
@@ -359,7 +366,9 @@ export async function keepContactLines(
   // that device could still knock my Nest and lay mail in its mailbox.
   const inHouse = houseDevices ? new Set(houseDevices.map(anchorHex)) : null;
   const doorsGone = inHouse ? Object.entries(own.doors ?? {}).filter(([hex]) => !inHouse.has(hex)) : [];
-  if (!doorsGone.length && own.asked && own.asked.sum === sum && now - own.asked.at < LINE_KEYS_AGAIN_MS) return -1;
+  const boot = typeof lineBoot === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(lineBoot) ? lineBoot : undefined;
+  const sameBoot = !boot || own.asked?.boot === boot;
+  if (!doorsGone.length && sameBoot && own.asked && own.asked.sum === sum && now - own.asked.at < LINE_KEYS_AGAIN_MS) return -1;
   const { nestFetch } = await import("@/app/lib/nest/nest-auth");
   const { sealPiece, openPiece } = await import("@/app/lib/nest/nest-byte-crypto");
   const post = async (path: string, payload: unknown): Promise<Response> => nestFetch(`${base}${path}`, {
@@ -388,14 +397,17 @@ export async function keepContactLines(
     writeOwnLines(own);
   }
   const keys: Record<string, string> = {};
-  const refs = [...new Set(refOf.values())];
+  // 5293: the doors' refs ride along with their one device each — my Nest knows them from memory only.
+  const doorOf = new Map(Object.entries(own.doors ?? {}).map(([hex, d]) => [d.ref, hex]));
+  for (const [ref, hex] of doorOf) if (!devices[ref]) devices[ref] = [hex];
+  const refs = [...new Set([...refOf.values(), ...doorOf.keys()])];
   // 5146g: every call says `end` — from now on my Nest opens no line under the
   // shared key (CEO 5146c Q1 A); one call even without any contact.
   for (let i = 0; i === 0 || i < refs.length; i += LINE_REFS_PER_CALL) {
     const batch = refs.slice(i, i + LINE_REFS_PER_CALL);
     const res = await post("/nest/line/keys", { refs: batch, devices: Object.fromEntries(batch.map((r) => [r, devices[r] ?? []])), end: true });
     // A Nest from before 5146 knows no such door: the shared key stays on the card, asked again in LINE_KEYS_AGAIN_MS.
-    if (res.status === 404) { writeOwnLines({ ...own, asked: { sum, at: now } }); return -1; }
+    if (res.status === 404) { writeOwnLines({ ...own, asked: { sum, at: now, boot } }); return -1; }
     if (!res.ok) return -1;
     const plain = await openPiece(material.key, new Uint8Array(await res.arrayBuffer()));
     if (!plain) return -1;
@@ -415,7 +427,13 @@ export async function keepContactLines(
     parts[a] = { key, at, sig, ref };
     signed++;
   }
-  writeOwnLines({ ...own, nestId, parts, asked: { sum, at: now }, ended: true });
+  const doors = { ...(own.doors ?? {}) };
+  for (const [ref, hex] of doorOf) {
+    const key = keys[ref];
+    const d = doors[hex];
+    if (d && key && key !== d.key && ask<boolean>("lineKey", { key })) doors[hex] = { ref, key, at: now };
+  }
+  writeOwnLines({ ...own, nestId, parts, asked: { sum, at: now, boot }, ended: true, ...(Object.keys(doors).length ? { doors } : {}) });
   return signed;
 }
 

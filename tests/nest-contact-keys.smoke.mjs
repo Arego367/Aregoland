@@ -166,6 +166,18 @@ const dora = await person('Dora');
 await takeNestMail(ep, material, [nestId]);
 ok(keyCalls.length === 2 && card.ownLinePartFor(dora.id)?.key === line.lineRefs(nstore)[refOf(dora.id)]?.key, '[core] a new contact is asked for at the next round');
 ok(card.ownLinePartFor(ben.id)?.at === benPart.at, '[core] …Ben\'s part is not signed anew');
+// 5293: my Nest keeps the device ids in memory only; a new boot has them handed again.
+{
+  const askedBoot = () => JSON.parse(store.get('aregoland_own_nest_card')).lines?.asked?.boot;
+  ok(askedBoot() === line.lineBoot(nstore), '[core] 5293: the round notes the boot my Nest named in its mail answer');
+  const n0 = keyCalls.length;
+  const { nestLineContacts } = await import('../src/app/lib/device-roster-share.ts');
+  await card.keepContactLines(ep.url, material, nestId, shared, nestLineContacts(), Date.now(), null, line.lineBoot(nstore));
+  ok(keyCalls.length === n0, '[core] 5293: the same boot asks nothing again');
+  await card.keepContactLines(ep.url, material, nestId, shared, nestLineContacts(), Date.now(), null, 'started-anew-0001');
+  ok(keyCalls.length === n0 + 1 && line.lineRefOfDevice(nstore, cara.id) === caraRef, '[core] 5293: a new boot (my Nest started anew) hands every contact\'s devices again');
+  await card.keepContactLines(ep.url, material, nestId, shared, nestLineContacts(), Date.now(), null, line.lineBoot(nstore));
+}
 
 // ── the knocks ─────────────────────────────────────────────────────────────
 const held = card.contactNestOf('AC-ARAS-0000-0000-0001');

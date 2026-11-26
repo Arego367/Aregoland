@@ -204,6 +204,17 @@ const toCara = randomBytes(5000);
 // My device named Cara's devices with her ref; the order names only the target device.
 nest.lineKeysFor(nstore, [B], Date.now(), { devices: { [B]: [CARA, 'AC-1234-5678-9ABC'] } });
 ok(nest.lineRefOfDevice(nstore, CARA) === B && nest.lineRefOfDevice(nstore, BEN) === null, '[core] the Nest knows under which ref a device was named');
+// 5293: those ids never reach the disk — the register there is {ref: {key, at}}.
+{
+  const disk = JSON.parse(nstore.get(nest.CONTACT_LINE_REFS) || '{}');
+  ok(Object.values(disk).every((r) => !('devices' in r)) && !JSON.stringify(disk).includes(nest.lineRefs(nstore)[B].devices[0]), '[core] 5293: the Nest keeps no contact device id on its disk');
+  const fresh = { m: new Map([[nest.CONTACT_LINE_REFS, JSON.stringify({ [B]: { key: 'k'.repeat(43), at: '', devices: [CARA.replace(/^AC-/i, '').replace(/-/g, '').toUpperCase()] } })]]), get(k) { return this.m.get(k) ?? null; }, set(k, v) { this.m.set(k, v); } };
+  ok(nest.lineRefOfDevice(fresh, CARA) === B && !fresh.get(nest.CONTACT_LINE_REFS).includes('devices'), '[core] 5293: a register from before keeps its ids in memory and loses them on the disk');
+  const other = { m: new Map([[nest.CONTACT_LINE_REFS, fresh.get(nest.CONTACT_LINE_REFS)]]), get(k) { return this.m.get(k) ?? null; }, set(k, v) { this.m.set(k, v); } };
+  ok(nest.lineRefOfDevice(other, CARA) === null && nest.lineBoot(other) && nest.lineBoot(other) === nest.lineBoot(other) && nest.lineBoot(other) !== nest.lineBoot(fresh), '[core] 5293: after a start the ids are gone and the boot is new — my device hands them again');
+  nest.dropLineRefs(fresh, [B]);
+  ok(nest.lineRefOfDevice(fresh, CARA) === null, '[core] 5293: a dropped ref forgets its devices in memory too');
+}
 const rd = await contactLine.deliver(CARA, caraKeys.publicKeyJwk, { id: 'carry-0000001', head: 'c', body: bodyOf(toCara) });
 ok(rd.ok && Buffer.compare(cara.got.at(-1)?.bytes ?? Buffer.alloc(0), toCara) === 0, '[core] the Nest delivers to Cara on her line');
 ok(knocksAt.cara.length > 0 && knocksAt.cara.every((k) => k.v === 2 && k.kid === kidB), '[core] …its knock is v2 under Cara\'s key id');

@@ -144,7 +144,7 @@ import { join } from 'path';
 import { createUploadManager, PIECE_MAX_BYTES } from './nest-uploads.js';
 import { deriveNestByteMaterial, tokenMatches, signatureMatches, decryptUploadBody, encryptResponseBody, SIGNATURE_WINDOW_MS, sealedKey, sealEnvelope, openEnvelope } from './nest-byte-crypto.js';
 import { runHandler } from './nest-line-http.js';
-import { contactLineKey, lineKeysFor, dropLineRefs, lineRegistered, LINE_REFS_PER_CALL } from './nest-contact-line.js';
+import { contactLineKey, lineBoot, lineKeysFor, dropLineRefs, lineRegistered, LINE_REFS_PER_CALL } from './nest-contact-line.js';
 import { checkMailKey } from './nest-mail-seal.js';
 import { parseStorageLimit } from './storage-quota.js';
 import { createRotationDoor, HANDOVER_MAX_BYTES } from './nest-rotation.js';
@@ -1145,6 +1145,9 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
         const answer = {
           ok: true,
           nest: own ? { id: account?.deviceId ?? '', jwk: { kty: own.kty, crv: own.crv, x: own.x, y: own.y }, ...(line ? { line } : {}) } : null,
+          // 5293: this Nest keeps the contacts' device ids in memory only — a new
+          // `lineBoot` (after a start) has my device hand them again this round.
+          ...(line ? { lineBoot: lineBoot(store) } : {}),
           items,
           more: mailStore.list(items.length ? items[items.length - 1].seq : since, 1, opts).length > 0,
           // 5145: the account's mail key (public half + the wrapped private
