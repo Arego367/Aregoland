@@ -631,10 +631,6 @@ const CALL_WAKE_PONG_TIMEOUT_MS = 2_000;
 const MAX_BUFFERED_CHUNKS = 10_000;
 /** 3309: relayed introductions held per room while the ECDH key is missing. */
 const MAX_PENDING_ID_RELAY = 4;
-/** 3721: how much of a sealed call frame tells it from another (its random tail). */
-const CALL_FRAME_TAIL = 48;
-/** 3721: how long a relay copy waits for its data-channel twin before it counts as lost. */
-const CALL_FRAME_TWIN_MS = 3_000;
 
 /** 2943 (G MED 1): upper bound for one frame handler before the next frame is taken. */
 const RX_STEP_MAX_MS = 15_000;
@@ -660,6 +656,11 @@ function rxAck<T>(q: string, a: Record<string, unknown>): T {
 /* 4931f: the inbound receipts' rules (card App part `rxin`, `rx_in.rs`, card 0 0.134.8). */
 function rxIn<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { rxin: { q, a: JSON.stringify(a) } });
+}
+
+/* 4931g: the call gate and its dedupe (card App part `callgate`, `call_gate.rs`, card 0 0.134.8). */
+function callGate<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { callgate: { q, a: JSON.stringify(a) } });
 }
 
 /** 1758: the key of one send to one target — the alarm, the spread waiter and the receipt share it. */
@@ -5423,8 +5424,9 @@ export class P2PManager {
     // Anruf-Schnellstart: fehlt die In-Memory-Session noch (frische Conn, WebRTC
     // lief nie), die persistierte Session nachladen, statt das Signal zu blocken.
     if (!c.signalSession) await this.ensureSignalSessionLoaded(c);
-    const transport: 'signal' | 'ecdh' | null =
-      c.signalSession ? 'signal' : (c.sessionKey ? 'ecdh' : null);
+    // 4931g: the way is the core's (`sendWay`) — the proven session, never the ECDH line.
+    const way = callGate<'signal' | 'ecdh' | 'none'>('sendWay', { session: !!c.signalSession, key: !!c.sessionKey });
+    const transport: 'signal' | 'ecdh' | null = way === 'none' ? null : way;
     if (!transport) {
       console.warn('[P2P] sendCallSignal BLOCKED — keine Pair-Session:', signal.action);
       this.noteCallSendHeld(roomId, signal, 'keine Sitzung');
@@ -5481,19 +5483,21 @@ export class P2PManager {
     // Empfänger ab (isNewCallSignal), die Reihenfolge bleibt erhalten.
     // 3721: without the relay only the data channel carries it — the one that can
     // stand „open" while dead (448au/ay). Said in the call trail; none at all as well.
-    if (!relayed) this.noteCallSendHeld(roomId, signal, direct ? 'nur direkt, Notweg-Raum nicht verbunden' : 'kein Weg offen');
-    return relayed || direct;
+    const done = callGate<{ ok: boolean; held: string | null }>('sendDone', { relayed, direct });
+    if (done.held !== null) this.noteCallSendHeld(roomId, signal, done.held);
+    return done.ok;
   }
 
   private callSendNotes = new Map<string, number>();
 
   /** 3721: why a call signal did not leave on the relay — once per room, action and reason in 10 s. */
   private noteCallSendHeld(roomId: string, signal: CallSignal, why: string): void {
-    const key = `${roomId}|${signal.action}|${why}`;
+    const key = JSON.parse(callGate<string>('heldKey', { room: roomId, action: signal.action, why })) as string;
     const now = Date.now();
-    if (now - (this.callSendNotes.get(key) ?? 0) < 10_000) return;
+    const held = callGate<{ note: boolean; evict?: boolean }>('held', { now, last: this.callSendNotes.get(key) ?? null, size: this.callSendNotes.size, known: this.callSendNotes.has(key) });
+    if (!held.note) return;
     this.callSendNotes.set(key, now);
-    if (this.callSendNotes.size > 64) this.callSendNotes.delete(this.callSendNotes.keys().next().value as string);
+    if (held.evict) this.callSendNotes.delete(this.callSendNotes.keys().next().value as string);
     logCallDiag('Anruf-Signal nicht über den Notweg', `${signal.action}: ${why} an=${diagShortId(this.peerForRoom(roomId) ?? '')}`);
   }
 
@@ -5503,11 +5507,12 @@ export class P2PManager {
    * DataChannel, Notweg-Relay und Sende-Wiederholungen gemeinsam ab.
    */
   private noteCallFrameOpened(roomId: string, raw: unknown): void {
-    if (typeof raw !== 'string') return;
+    const kept = callGate<{ tail: string; shift: boolean } | null>('opened', { raw: typeof raw === 'string' ? raw : null, count: this.openedCallFrames.get(roomId)?.length ?? 0 });
+    if (!kept) return;
     let opened = this.openedCallFrames.get(roomId);
     if (!opened) { opened = []; this.openedCallFrames.set(roomId, opened); }
-    opened.push(raw.slice(-CALL_FRAME_TAIL));
-    if (opened.length > 64) opened.shift();
+    opened.push(JSON.parse(kept.tail) as string);
+    if (kept.shift) opened.shift();
   }
 
   /**
@@ -5518,29 +5523,31 @@ export class P2PManager {
    * while the callee had long accepted, and nothing named the hop.
    */
   private noteCallFrameUnopened(c: Conn, raw: string, err: unknown): void {
-    const tail = raw.slice(-CALL_FRAME_TAIL);
-    const why = err instanceof Error ? (err.name !== 'Error' ? err.name : err.message) : String(err);
+    const isError = err instanceof Error;
+    const u = callGate<{ tail: string; why: string; waitMs: number }>('unopened', {
+      raw, isError, name: isError ? err.name : null, message: isError ? err.message : null, text: isError ? null : String(err),
+    });
+    const tail = JSON.parse(u.tail) as string;
+    const why = JSON.parse(u.why) as string;
     setTimeout(() => {
       if (this.openedCallFrames.get(c.roomId)?.includes(tail)) return;
       const n = (this.unopenedCallFrames.get(c.roomId) ?? 0) + 1;
       this.unopenedCallFrames.set(c.roomId, n);
-      // The first three in full, then every tenth — a broken session loses all of them.
-      if (n > 3 && n % 10 !== 0) return;
+      // The first three in full, then every tenth — a broken session loses all of them (the core's `unopenedLog`).
+      if (!callGate<boolean>('unopenedLog', { n })) return;
       logCallDiag('Anruf-Signal nicht entsiegelt (Notweg)',
-        `${why.slice(0, 60)} von=${diagShortId(this.peerForRoom(c.roomId) ?? '')} ×${n}`);
-    }, CALL_FRAME_TWIN_MS);
+        `${why} von=${diagShortId(this.peerForRoom(c.roomId) ?? '')} ×${n}`);
+    }, u.waitMs);
   }
 
-  private isNewCallSignal(roomId: string, nonce: string | undefined): boolean {
-    if (!nonce) return true; // alter Client ohne Nonce → nicht deduplizieren
+  /** 448bs: the seen nonces of a room, as the core's plan says (`inbound`: add, the oldest giving way). */
+  private burnCallNonce(roomId: string, nonce: string, evict: boolean): void {
     let seen = this.seenCallNonces.get(roomId);
     if (!seen) { seen = new Set(); this.seenCallNonces.set(roomId, seen); }
-    if (seen.has(nonce)) return false;
     seen.add(nonce);
-    // Begrenzen — ein Anruf trägt ~15 Signale; 128 deckt mehrere Anrufe hintereinander.
-    if (seen.size > 128) seen.delete(seen.values().next().value as string);
-    return true;
+    if (evict) seen.delete(seen.values().next().value as string);
   }
+
 
   /**
    * 454g/454cn — Eingehendes Anruf-Signal an den Handler geben, mit fail-closed.
@@ -5569,17 +5576,30 @@ export class P2PManager {
     // 550q, der Service Worker seit 1654 (native-call-gate.ts →
     // `computeCallContactsPayload`). Diese Zeile hier deckt die SIGNALE ab, nicht
     // den Weckruf davor.
-    try {
-      const me = ownIdentityForRoom(c.roomId);
-      if (me?.deviceId && c.roomId.includes(':')) {
-        const peerId = c.roomId.split(':').find((p) => p !== me.deviceId);
-        if (peerId && shouldDropIncomingFrom(peerId, me.deviceId)) {
-          console.warn('[P2P] eingehender Anruf verworfen — nicht erlaubter Kontakt (454ar)');
-          return;
-        }
+    // 4931g: the order — the calls rule, the unproven offer, the dedupe — is the
+    // core's (`inbound`); here are read the facts it asks for.
+    const f: Record<string, unknown> = {};
+    let me: string | null = null;
+    try { me = ownIdentityForRoom(c.roomId)?.deviceId ?? null; } catch { f.threw = true; }
+    let plan: { v?: 'drop' | 'unproven' | 'twin' | 'deliver'; need?: string[]; peer?: string; add?: boolean; evict?: boolean; stopEcho?: boolean } = {};
+    for (let round = 0; round < 4; round++) {
+      plan = callGate<typeof plan>('inbound', {
+        room: c.roomId, me, action: signal.action, session: !!c.signalSession, nonce: signal.nonce ?? null, restart: !!signal.restart, f,
+      });
+      if (plan.v) break;
+      for (const name of plan.need ?? []) {
+        if (name === 'dropFrom') {
+          // defensive — bei Fehler weiter, nicht versehentlich blockieren
+          try { f.dropFrom = shouldDropIncomingFrom(plan.peer ?? '', me); } catch { f.threw = true; }
+        } else if (name === 'seen') f.seen = this.seenCallNonces.get(c.roomId)?.has(signal.nonce ?? '') ?? false;
+        else if (name === 'size') f.size = this.seenCallNonces.get(c.roomId)?.size ?? 0;
       }
-    } catch { /* defensive — bei Fehler weiter, nicht versehentlich blockieren */ }
-    if (signal.action === 'offer' && !c.signalSession) {
+    }
+    if (plan.v === 'drop') {
+      console.warn('[P2P] eingehender Anruf verworfen — nicht erlaubter Kontakt (454ar)');
+      return;
+    }
+    if (plan.v === 'unproven') {
       // 666d: fail-closed — Offer auf noch ungeprüfter ECDH-Leitung verwerfen, ABER
       // den Nonce NICHT als gesehen markieren. Der Anrufer wiederholt das Offer alle
       // 2s mit demselben Nonce (538af). Würde es hier gebrannt, verwürfe isNewCallSignal
@@ -5593,9 +5613,10 @@ export class P2PManager {
     // 448bs/666d: Anruf-Signal-Dedup ERST nach dem fail-closed-Gate — nur tatsächlich
     // zugestellte Signale brennen ihren Nonce. Deckt beide Transporte (direkter
     // DataChannel + Notweg-Relay) gemeinsam ab, da dies der einzige Dispatch-Pfad ist.
-    if (!this.isNewCallSignal(c.roomId, signal.nonce)) return;
+    if (plan.v !== 'deliver') return;
+    if (plan.add && signal.nonce) this.burnCallNonce(c.roomId, signal.nonce, !!plan.evict);
     // 4881: a new call from the peer — our copies of an earlier decline stop.
-    if (signal.action === 'offer' && !signal.restart) this.declineEcho.stop(c.roomId);
+    if (plan.stopEcho) this.declineEcho.stop(c.roomId);
     this.callSignalCb?.(c.roomId, signal);
   }
 

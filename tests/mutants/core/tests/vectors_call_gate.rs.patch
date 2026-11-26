@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/call_gate.rs
++++ b/core/src/cards/app/call_gate.rs
+@@ -96,7 +96,7 @@
+     }
+     let offer = a.get("action").is_some_and(|x| x.is_str("offer"));
+     // 666d: an offer before the proven session is dropped, its nonce not burnt.
+-    if offer && !truthy(a, "session") {
++    if offer && !truthy(a, "session") && false { // mutant 666d: an unproven offer rings
+         return json!({ "v": "unproven" });
+     }
+     // 448bs: the dedupe, only for what is delivered.

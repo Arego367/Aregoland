@@ -53,8 +53,11 @@ const p2p = readFileSync('src/app/lib/p2p-manager.ts', 'utf8');
 const send = p2p.slice(p2p.indexOf('async sendCallSignal('), p2p.indexOf('async sendCallSignal(') + 900);
 ok(/!signal\.nonce && isDeclineSignal\(signal\)[\s\S]{0,120}declineEcho\.start\(roomId, signal\)/.test(send), 'sendCallSignal starts the copies on a fresh decline [core]');
 ok(/signal\.action === 'offer'\) this\.declineEcho\.stop\(roomId\)/.test(send), 'our own offer stops them');
-const disp = p2p.slice(p2p.indexOf('private dispatchCallSignal('), p2p.indexOf('private dispatchCallSignal(') + 4000);
-ok(/isNewCallSignal[\s\S]{0,200}signal\.action === 'offer' && !signal\.restart\) this\.declineEcho\.stop\(c\.roomId\)/.test(disp), 'the peer\'s new offer stops them');
+const disp = p2p.slice(p2p.indexOf('private dispatchCallSignal('), p2p.indexOf('private dispatchCallSignal(') + 6000);
+// 4931g: which offer ends the copies is the core's (`call_gate.rs`, `inbound` → `stopEcho`: an offer that is no restart).
+ok(/plan\.v !== 'deliver'\) return;[\s\S]{0,200}if \(plan\.stopEcho\) this\.declineEcho\.stop\(c\.roomId\)/.test(disp), 'the peer\'s new offer stops them');
+const gate = readFileSync('core/src/cards/app/call_gate.rs', 'utf8');
+ok(/"stopEcho": offer && !truthy\(a, "restart"\)/.test(gate), 'only a new offer, no restart, stops them [core]');
 
 console.log(failed ? `\n${failed} failed` : '\nall green');
 process.exit(failed ? 1 : 0);
