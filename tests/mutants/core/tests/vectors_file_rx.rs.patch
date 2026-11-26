@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/file_rx.rs
++++ b/core/src/cards/app/file_rx.rs
+@@ -217,7 +217,7 @@
+                 return Ok(json!({ "add": false }));
+             }
+             let received = num(a.get("received")).unwrap_or(0.0) + 1.0;
+-            json!({ "add": true, "received": received, "complete": Some(received) == num(a.get("totalChunks")) })
++            json!({ "add": true, "received": received, "complete": Some(received + 1.0) == num(a.get("totalChunks")) }) // mutant 879: a buffered file is never whole
+         }
+         "filed" => filed(&a),
+         "streamStart" => stream_start(&a),

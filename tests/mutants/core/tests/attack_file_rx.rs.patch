@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/file_rx.rs
++++ b/core/src/cards/app/file_rx.rs
+@@ -67,7 +67,7 @@
+ 
+ /// `isSaneChunkCount(n)`: a whole number 1…10,000.
+ fn sane_count(v: Option<&Jv>) -> Option<f64> {
+-    num(v).filter(|n| whole(*n) && *n > 0.0 && *n <= MAX_BUFFERED_CHUNKS)
++    num(v).filter(|n| whole(*n) && *n > 0.0) // mutant 2912w: no ceiling on a buffered count
+ }
+ 
+ /// `${room}|${id}`.

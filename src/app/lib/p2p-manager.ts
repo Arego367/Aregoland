@@ -606,15 +606,7 @@ const CALL_WAKE_PONG_TIMEOUT_MS = 2_000;
 
 // ── Interner Verbindungstyp ──────────────────────────────────────────────────
 
-/**
- * 2912w: upper bound for a chunk count a peer may announce for a transfer that
- * is buffered in memory (attachments, legacy files). Moment media is not
- * bounded (1490l): its buffer is sparse and grows only with chunks that
- * really arrive (`isChunkCount`). 10 000 wire
- * chunks of 14 000 base64 chars ≈ 100 MB raw — far above every real sender,
- * low enough that `new Array(n)` cannot take the tab down.
- */
-const MAX_BUFFERED_CHUNKS = 10_000;
+/* 4931v: the upper bound of a buffered (legacy) file's chunk count, 10,000, is the core's (`file_rx.rs`). */
 
 /** 2943 (G MED 1): upper bound for one frame handler before the next frame is taken. */
 const RX_STEP_MAX_MS = 15_000;
@@ -655,6 +647,16 @@ function idFrame<T>(q: string, a: Record<string, unknown>): T {
 /* 4931i: the moment buffers' rules (card App part `momentrx`, `moment_rx.rs`, card 0 0.134.8). */
 function momentRx<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { momentrx: { q, a: JSON.stringify(a) } });
+}
+/** 4931v: the file transfer rules on the core (card App part `filerx`, `file_rx.rs`). */
+function fileRx<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { filerx: { q, a: JSON.stringify(a) } });
+}
+/** 4931v: the message a whole file becomes (`filerx` `filed`); a mime that is no text throws, as before. */
+function fileFiled(a: { fileName: unknown; fileMime: unknown; room: string; stream: boolean; groupId?: unknown }): { text: string; type: 'image' | 'audio' | 'file'; dataPrefix: string; ack: boolean; group: boolean } {
+  const r = fileRx<{ throws?: boolean; text: string; type: 'image' | 'audio' | 'file'; dataPrefix: string; ack: boolean; group: boolean }>('filed', a);
+  if (r.throws) throw new TypeError('fileMime is no text');
+  return { ...r, text: JSON.parse(r.text) as string, dataPrefix: JSON.parse(r.dataPrefix) as string };
 }
 /** 4931u: the attachment buffers' rules on the core (card App part `attachrx`). */
 function attachRx<T>(q: string, a: Record<string, unknown>): T {
@@ -718,10 +720,7 @@ function isChunkCount(n: unknown, allowZero = false): n is number {
   return typeof n === 'number' && Number.isSafeInteger(n) && (allowZero ? n >= 0 : n > 0);
 }
 
-/** 2912w: a peer-announced chunk count we are willing to allocate for. */
-function isSaneChunkCount(n: unknown, allowZero = false): n is number {
-  return typeof n === 'number' && Number.isInteger(n) && (allowZero ? n >= 0 : n > 0) && n <= MAX_BUFFERED_CHUNKS;
-}
+/* 4931v: a peer-announced buffered chunk count (1…10,000) is the core's (`file_rx.rs`). */
 
 interface Conn {
   roomId: string;
@@ -2300,9 +2299,7 @@ export const PAIR_REFUSED_EVENT = 'aregoland-pair-refused';
  * failed from this event.
  */
 export const FILE_REFUSED_EVENT = 'aregoland-file-refused';
-const FILE_REFUSALS: readonly IncomingRefusal[] = ['invalid', 'too_large', 'no_storage'];
-/** 2943 (I MED 4): bound of the in-memory refusal memory (oldest goes first). */
-const MAX_REFUSED_FILES = 500;
+/* 4931v: the refusal memory's bound (500, the oldest goes first) and the three reasons are the core's (`file_rx.rs`). */
 function emitPairRefused(roomId: string): void {
   try {
     window.dispatchEvent(new CustomEvent(PAIR_REFUSED_EVENT, { detail: { roomId } }));
@@ -2445,7 +2442,7 @@ export class P2PManager {
   /** 2943 (I MED 4): the receiver refused my file — remember, stop waiting, tell the app. */
   private takeFileRefusal(roomId: string, msgId: string, reason: IncomingRefusal): void {
     const key = `${roomId}|${msgId}`;
-    if (this.refusedFiles.size >= MAX_REFUSED_FILES && !this.refusedFiles.has(key)) {
+    if (fileRx<{ evictOldest: boolean }>('refuse', { size: this.refusedFiles.size, has: this.refusedFiles.has(key) }).evictOldest) {
       const oldest = this.refusedFiles.keys().next().value;
       if (oldest !== undefined) this.refusedFiles.delete(oldest);
     }
@@ -6886,12 +6883,13 @@ export class P2PManager {
    */
   private async beginStreamingFile(c: Conn, parsed: any): Promise<void> {
     const key = `${c.roomId}|${parsed.chunkId}`;
-    // 2912w: the announced count must match the announced size (and be a
-    // whole number) — the disk store sizes its bookkeeping by it.
-    if (typeof parsed.chunkId !== 'string' || !Number.isFinite(parsed.size)) return;
-    const expected = chunkCountForSize(parsed.size);
-    if (parsed.totalChunks !== undefined && parsed.totalChunks !== expected) return;
-    const totalChunks = expected;
+    // 2912w / 4931v: a text id, a finite size and a count that is none or the
+    // size's — the disk store sizes its bookkeeping by it (`filerx` `streamStart`).
+    const head = { chunkId: parsed.chunkId, size: parsed.size, totalChunks: parsed.totalChunks };
+    let plan = fileRx<{ v?: 'none' | 'open'; need?: string[]; totalChunks?: number }>('streamStart', head);
+    if (plan.need) plan = fileRx('streamStart', { ...head, f: { expected: chunkCountForSize(parsed.size) } });
+    if (plan.v !== 'open') return;
+    const totalChunks = plan.totalChunks as number;
     // SYNCHRON vor jedem await eintragen: die ersten Stücke können dicht hinter
     // dem Kopf ankommen und müssen den Strom-Modus schon sehen.
     this.streamingFiles.set(key, {
@@ -6930,7 +6928,7 @@ export class P2PManager {
       if (err instanceof IncomingRefusedError) this.announceFileEndAfter(c.roomId, parsed.chunkId);
       if (err instanceof IncomingRefusedError && this.isEncryptionReady(c)) {
         try {
-          const reply = JSON.stringify({ _t: 'file_resume', chunkId: parsed.chunkId, fromIdx: -1, refused: err.reason });
+          const reply = fileRx<string>('resumeReply', { chunkId: parsed.chunkId, refused: err.reason });
           c.channel.send(await this.encryptForConn(c, reply, 'file:resume'));
         } catch { /* best effort — the sender then retries and is refused again */ }
       }
@@ -6938,22 +6936,25 @@ export class P2PManager {
     }
     if (this.isEncryptionReady(c)) {
       try {
-        const reply = JSON.stringify({ _t: 'file_resume', chunkId: parsed.chunkId, fromIdx });
+        const reply = fileRx<string>('resumeReply', { chunkId: parsed.chunkId, fromIdx });
         c.channel.send(await this.encryptForConn(c, reply, 'file:resume'));
       } catch { /* ohne Antwort fängt der Absender bei 0 an — nur langsamer */ }
     }
-    // 3522: a resume starts where the last try stopped.
-    if (fromIdx > 0) this.announceFileProgress(c.roomId, parsed.chunkId, Math.min(fromIdx, totalChunks));
-    // Alles schon da (letzter Anlauf scheiterte erst beim Zusammensetzen):
-    // sofort abschließen, der Absender schickt nichts mehr.
-    if (fromIdx >= totalChunks) await this.completeStreamingFile(c, parsed.chunkId);
+    // 3522: a resume starts where the last try stopped; everything already
+    // here (the last try failed only at assembling) completes at once.
+    const resumed = fileRx<{ progress: number | null; complete: boolean }>('streamResumed', { fromIdx, totalChunks });
+    if (resumed.progress !== null) this.announceFileProgress(c.roomId, parsed.chunkId, resumed.progress);
+    if (resumed.complete) await this.completeStreamingFile(c, parsed.chunkId);
   }
 
   /** 879: Ein Stück einer großen Datei — direkt in den Stück-Speicher. */
   private async takeStreamingChunk(c: Conn, parsed: any): Promise<void> {
     const key = `${c.roomId}|${parsed.chunkId}`;
     const entry = this.streamingFiles.get(key);
-    if (!entry || typeof parsed.data !== 'string' || !Number.isInteger(parsed.idx)) return;
+    if (!entry) return;
+    // 4931v: text data and a whole index (`filerx` `streamChunk`).
+    const take = fileRx<{ take: boolean; progress: number | null }>('streamChunk', { dataIsText: typeof parsed.data === 'string', idx: parsed.idx, totalChunks: entry.totalChunks });
+    if (!take.take) return;
     let ok = false;
     try {
       ok = await appendIncomingChunk(key, parsed.idx, base64ToBytes(parsed.data));
@@ -6964,7 +6965,7 @@ export class P2PManager {
       this.streamingFiles.delete(key);
       return;
     }
-    this.announceFileProgress(c.roomId, parsed.chunkId, Math.min(parsed.idx + 1, entry.totalChunks));
+    this.announceFileProgress(c.roomId, parsed.chunkId, take.progress as number);
     if (isIncomingComplete(key)) await this.completeStreamingFile(c, parsed.chunkId);
   }
 
@@ -6989,11 +6990,12 @@ export class P2PManager {
       return;
     }
     const ts = clockStamp();
-    const isAudio = entry.fileMime?.startsWith('audio/') || /^voice\./i.test(entry.fileName ?? '');
+    // 4931v: text, kind, group and receipt are the core's (`filerx` `filed`).
+    const shape = fileFiled({ fileName: entry.fileName, fileMime: entry.fileMime, room: entry.roomId, stream: true, groupId: entry.groupId });
     const base = {
-      text: isAudio ? 'Sprachnachricht' : (entry.fileName || 'Datei'),
+      text: shape.text,
       timestamp: ts,
-      type: (entry.fileMime?.startsWith('image/') ? 'image' : isAudio ? 'audio' : 'file') as 'image' | 'audio' | 'file',
+      type: shape.type,
       // Die Bytes reisen als Blob weiter, NICHT als DataURL: eine Zeichenkette
       // daraus zu bauen wäre genau die Grenze, die hier fällt.
       fileBlob: blob,
@@ -7002,10 +7004,10 @@ export class P2PManager {
       senderMsgId: chunkId,
       sentAt: entry.sentAt,
     };
-    if (entry.groupId) {
+    if (shape.group) {
       const handledGroup = this.groupMessageCb?.(entry.roomId, {
         ...base,
-        groupId: entry.groupId,
+        groupId: entry.groupId as string, // `shape.group`: a group id is there
         senderDeviceId: entry.senderDeviceId ?? '',
         senderName: entry.senderName ?? NO_NAME,
         groupMeta: entry.groupMeta,
@@ -7015,7 +7017,7 @@ export class P2PManager {
       // `msg_ack`-Kanal, auf die chunkId (= msgId). Ohne sie räumte der
       // Absender das Foto aus seiner Warteschlange, sobald der Kanal die Bytes
       // genommen hatte. 1844: erst, wenn sie wirklich abgelegt ist.
-      if (entry.roomId.includes(':')) {
+      if (shape.ack) {
         this.ackWhenFiled(entry.roomId, [chunkId], handledGroup, 'message-ack');
       }
       this.releaseIncomingAfter(key, handledGroup);
@@ -7028,7 +7030,7 @@ export class P2PManager {
     // 802 (4.77): Datei quittieren — der Absender räumt sie aus seiner Outbox.
     // 1844: erst, wenn der Empfangs-Handler sie abgelegt hat. Der Medien-Speicher
     // schreibt die Bytes asynchron; bis dahin gibt es nichts zu quittieren.
-    if (c.roomId.includes(':')) {
+    if (shape.ack) {
       this.ackWhenFiled(entry.roomId, [chunkId], handled, 'message-ack');
     }
   }
@@ -7955,47 +7957,44 @@ export class P2PManager {
             }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'file') {
-          // Chunked File-Transfer
+          // Chunked File-Transfer — 4931v: what a frame is, the counts and the
+          // message a whole file becomes are the core's (`filerx`).
           try {
             const parsed = JSON.parse(text);
-            // 879: Der Wiederaufnahme-Punkt der Gegenseite auf unser `file_start`.
-            if (parsed._t === 'file_resume') {
-              // 2943 (I MED 4): the receiver refused the file for good.
-              if (typeof parsed.chunkId === 'string' && parsed.chunkId && FILE_REFUSALS.includes(parsed.refused)) {
-                this.takeFileRefusal(c.roomId, parsed.chunkId, parsed.refused as IncomingRefusal);
-                return;
-              }
-              const waiter = this.fileResumeWaiters.get(`${c.roomId}|${parsed.chunkId}`);
-              if (waiter && Number.isInteger(parsed.fromIdx) && parsed.fromIdx >= 0) waiter(parsed.fromIdx);
+            type Frame = { v?: 'none' | 'refused' | 'resume' | 'stream' | 'streamChunk' | 'start' | 'chunk'; need?: string[]; key?: string; chunkId?: string; reason?: IncomingRefusal; fromIdx?: number | null; group?: boolean; totalChunks?: number };
+            let frame = fileRx<Frame>('frame', { text, room: c.roomId });
+            if (frame.need) frame = fileRx<Frame>('frame', { text, room: c.roomId, f: { streaming: this.streamingFiles.has(JSON.parse(frame.key as string) as string) } });
+            const key = frame.key ? JSON.parse(frame.key) as string : '';
+            // 879: der Wiederaufnahme-Punkt der Gegenseite auf unser `file_start`;
+            // 2943 (I MED 4): or the receiver refused the file for good.
+            if (frame.v === 'refused') {
+              this.takeFileRefusal(c.roomId, JSON.parse(frame.chunkId as string) as string, frame.reason as IncomingRefusal);
+              return;
+            }
+            if (frame.v === 'resume') {
+              const waiter = this.fileResumeWaiters.get(key);
+              if (waiter && frame.fromIdx !== null && frame.fromIdx !== undefined) waiter(frame.fromIdx);
               return;
             }
             // 879: Strom-Modus — der Absender hat `size` mitgeschickt, also kann
             // er fortsetzen. Die Stücke wandern sofort auf die Platte statt sich
             // im Arbeitsspeicher zu sammeln; damit gibt es keine Größen-Grenze
             // mehr. Ohne `size` bleibt es beim bisherigen Weg (alter Absender).
-            if (
-              (parsed._t === 'file_start' || parsed._t === 'group_file_start') &&
-              typeof parsed.size === 'number' && parsed.size >= 0
-            ) {
+            if (frame.v === 'stream') {
               await this.beginStreamingFile(c, parsed);
               return;
             }
-            if (
-              (parsed._t === 'file_chunk' || parsed._t === 'group_file_chunk') &&
-              this.streamingFiles.has(`${c.roomId}|${parsed.chunkId}`)
-            ) {
+            if (frame.v === 'streamChunk') {
               await this.takeStreamingChunk(c, parsed);
               return;
             }
-            // 2943 (G MED 8): legacy buffered starts — the peer-set count is
-            // bounded before an array of that size is allocated.
-            if ((parsed._t === 'group_file_start' || parsed._t === 'file_start') && !isSaneChunkCount(parsed.totalChunks)) return;
-            if (parsed._t === 'group_file_start') {
-              if (!isSaneChunkCount(parsed.totalChunks)) return; // 2912w
+            // 2943 (G MED 8) / 2912w: legacy buffered starts — the peer-set count
+            // is bounded (by the core) before an array of that size is allocated.
+            if (frame.v === 'start' && frame.group) {
               if (!this.groupFileBuffers) this.groupFileBuffers = new Map();
-              this.groupFileBuffers.set(`${c.roomId}|${parsed.chunkId}`, {
+              this.groupFileBuffers.set(key, {
                 fileName: parsed.fileName, fileMime: parsed.fileMime,
-                totalChunks: parsed.totalChunks, chunks: new Array(parsed.totalChunks).fill(null),
+                totalChunks: frame.totalChunks as number, chunks: new Array(frame.totalChunks as number).fill(null),
                 received: 0, roomId: c.roomId,
                 groupId: parsed.groupId,
                 senderDeviceId: parsed.senderDeviceId,
@@ -8004,22 +8003,23 @@ export class P2PManager {
                 members: parsed.members,
                 sentAt: readSentAt(parsed.at) ?? undefined,
               });
-              this.announceFileStart(c.roomId, parsed, parsed.totalChunks);
-            } else if (parsed._t === 'group_file_chunk') {
-              const buf = this.groupFileBuffers?.get(`${c.roomId}|${parsed.chunkId}`);
-              if (buf && buf.chunks[parsed.idx] === null) {
+              this.announceFileStart(c.roomId, parsed, frame.totalChunks as number);
+            } else if (frame.v === 'chunk' && frame.group) {
+              const buf = this.groupFileBuffers?.get(key);
+              const add = buf ? fileRx<{ add: boolean; received?: number; complete?: boolean }>('chunkAdd', { empty: buf.chunks[parsed.idx] === null, received: buf.received, totalChunks: buf.totalChunks }) : null;
+              if (buf && add?.add) {
                 buf.chunks[parsed.idx] = parsed.data;
-                buf.received++;
+                buf.received = add.received as number;
                 this.announceFileProgress(c.roomId, parsed.chunkId, buf.received);
-                if (buf.received === buf.totalChunks) {
+                if (add.complete) {
                   const fileData = buf.chunks.join('');
                   const ts = clockStamp();
-                  const isAudio = buf.fileMime?.startsWith('audio/') || /^voice\./i.test(buf.fileName ?? '');
+                  const shape = fileFiled({ fileName: buf.fileName, fileMime: buf.fileMime, room: c.roomId, stream: false });
                   const handledGroupFile = this.groupMessageCb?.(buf.roomId, {
-                    text: isAudio ? 'Sprachnachricht' : (buf.fileName ?? 'Datei'),
+                    text: shape.text,
                     timestamp: ts,
-                    type: buf.fileMime?.startsWith('image/') ? 'image' : isAudio ? 'audio' : 'file',
-                    fileData: `data:${buf.fileMime};base64,${fileData}`,
+                    type: shape.type,
+                    fileData: shape.dataPrefix + fileData,
                     fileName: buf.fileName,
                     fileMime: buf.fileMime,
                     senderMsgId: parsed.chunkId,
@@ -8033,40 +8033,40 @@ export class P2PManager {
                   // 1758: auch der gepufferte Alt-Weg quittiert — sonst haengt
                   // die Zusage an der Fassung des ABSENDERS (nur wer `size`
                   // mitschickt, laeuft in den Strom-Modus daneben).
-                  if (c.roomId.includes(':')) {
+                  if (shape.ack) {
                     this.ackWhenFiled(buf.roomId, [parsed.chunkId], handledGroupFile, 'message-ack');
                   }
                   this.announceFileEndAfter(c.roomId, parsed.chunkId, handledGroupFile);
-                  this.groupFileBuffers!.delete(`${c.roomId}|${parsed.chunkId}`);
+                  this.groupFileBuffers!.delete(key);
                 }
               }
-            } else if (parsed._t === 'file_start') {
+            } else if (frame.v === 'start') {
               // Neuen Transfer starten
-              if (!isSaneChunkCount(parsed.totalChunks)) return; // 2912w
               if (!this.fileBuffers) this.fileBuffers = new Map();
-              this.fileBuffers.set(`${c.roomId}|${parsed.chunkId}`, { // 2912w: per line, like the group map
+              this.fileBuffers.set(key, { // 2912w: per line, like the group map
                 fileName: parsed.fileName, fileMime: parsed.fileMime,
-                totalChunks: parsed.totalChunks, chunks: new Array(parsed.totalChunks).fill(null),
+                totalChunks: frame.totalChunks as number, chunks: new Array(frame.totalChunks as number).fill(null),
                 received: 0, roomId: c.roomId,
                 sentAt: readSentAt(parsed.at) ?? undefined,
               });
-              this.announceFileStart(c.roomId, parsed, parsed.totalChunks);
-            } else if (parsed._t === 'file_chunk') {
-              const buf = this.fileBuffers?.get(`${c.roomId}|${parsed.chunkId}`);
-              if (buf && buf.chunks[parsed.idx] === null) {
+              this.announceFileStart(c.roomId, parsed, frame.totalChunks as number);
+            } else if (frame.v === 'chunk') {
+              const buf = this.fileBuffers?.get(key);
+              const add = buf ? fileRx<{ add: boolean; received?: number; complete?: boolean }>('chunkAdd', { empty: buf.chunks[parsed.idx] === null, received: buf.received, totalChunks: buf.totalChunks }) : null;
+              if (buf && add?.add) {
                 buf.chunks[parsed.idx] = parsed.data;
-                buf.received++;
+                buf.received = add.received as number;
                 this.announceFileProgress(c.roomId, parsed.chunkId, buf.received);
                 // Alle Chunks empfangen → zusammensetzen
-                if (buf.received === buf.totalChunks) {
+                if (add.complete) {
                   const fileData = buf.chunks.join('');
                   const ts = clockStamp();
-                  const isAudio = buf.fileMime?.startsWith('audio/') || /^voice\./i.test(buf.fileName ?? '');
+                  const shape = fileFiled({ fileName: buf.fileName, fileMime: buf.fileMime, room: c.roomId, stream: false });
                   const handled = this.messageCb?.(buf.roomId, {
-                    text: isAudio ? 'Sprachnachricht' : (buf.fileName ?? 'Datei'),
+                    text: shape.text,
                     timestamp: ts,
-                    type: buf.fileMime?.startsWith('image/') ? 'image' : isAudio ? 'audio' : 'file',
-                    fileData: `data:${buf.fileMime};base64,${fileData}`,
+                    type: shape.type,
+                    fileData: shape.dataPrefix + fileData,
                     fileName: buf.fileName,
                     fileMime: buf.fileMime,
                     senderMsgId: parsed.chunkId,
@@ -8075,11 +8075,11 @@ export class P2PManager {
                   // 802 (4.77): 1:1-Datei quittieren — über denselben `msg_ack`-Kanal
                   // wie Text (ID = chunkId = msgId). Der Absender räumt daraufhin die
                   // Datei aus seiner Outbox (onDeliveryAck → removePendingFiles).
-                  if (c.roomId.includes(':')) {
+                  if (shape.ack) {
                     this.ackWhenFiled(buf.roomId, [parsed.chunkId], handled, 'message-ack');
                   }
                   this.announceFileEndAfter(c.roomId, parsed.chunkId, handled);
-                  this.fileBuffers!.delete(`${c.roomId}|${parsed.chunkId}`);
+                  this.fileBuffers!.delete(key);
                 }
               }
             }
