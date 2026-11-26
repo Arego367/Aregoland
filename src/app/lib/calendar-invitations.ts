@@ -25,6 +25,7 @@ import {
   broadcastInvitationAdd,
   broadcastInvitationStatus,
   broadcastInvitationRemove,
+  broadcastInvitationRemoveMany,
   broadcastEventUpsert,
   POT_INVITATION,
 } from "@/app/lib/calendar-sync";
@@ -312,6 +313,28 @@ export function keepRevokedInvitation(eventId: string): void {
 export function deleteRevokedInvitation(eventId: string): void {
   if (!askDay<boolean>("invitations", "revoked", { eventId })) return;
   removeInvitation(eventId);
+}
+
+/**
+ * 5373: „Löschen" on many revoked invitations at once — one write of the
+ * store, one change event and one write of the deletion notes. One by one,
+ * the 25 a minute of 5369 (`partner-half.ts`) wrote the whole store 25 times
+ * in a row with every listener behind each: on freund (Windows, 26.11) 22.4M
+ * characters of invitations and 2,036 reads of the delivery queue in one
+ * minute, the page still for 5.4 s. Only revoked ones go; the rest stays as it
+ * stood (the loader's list, as `remove` in the core saves it too).
+ */
+export function deleteRevokedInvitations(eventIds: readonly string[]): string[] {
+  const wanted = new Set(eventIds);
+  if (!wanted.size) return [];
+  const list = loadInvitations();
+  const gone = list.filter((i) => wanted.has(i.eventId) && !!i.revoked).map((i) => i.eventId);
+  if (!gone.length) return [];
+  const goneSet = new Set(gone);
+  actDay("invitations", "save", { list: list.filter((i) => !goneSet.has(i.eventId)) });
+  notifyChange();
+  broadcastInvitationRemoveMany(gone);
+  return gone;
 }
 
 /** Convert received invitations to CalendarEvents for display */

@@ -26,7 +26,7 @@
 import { contactRequestEntryId, loadContactRequests } from '@/app/lib/contact-requests';
 import { answerContactRequest } from '@/app/lib/contact-request-notice';
 import { CHATS_CHANGED_EVENT } from '@/app/lib/chats';
-import { answerInvitation, deleteRevokedInvitation, loadInvitations } from '@/app/lib/calendar-invitations';
+import { answerInvitation, deleteRevokedInvitations, loadInvitations } from '@/app/lib/calendar-invitations';
 import { cardsReady, whenCards } from '@/app/lib/core/app-core';
 import { acceptPendingShare, loadPendingShares, PENDING_SHARES_EVENT } from '@/app/lib/share-consent';
 import { getTestBridge, TEST_INCOMING_CALL_EVENT } from '@/app/lib/testmode/app-bridge';
@@ -854,7 +854,8 @@ export function revokeAnswerDue(revokedAt: unknown, now: number): boolean {
  * partner for good, and the sending ledger kept its answer record as long as
  * it stood (`sending-sweep.ts`): on kind2 (26.11) 247,681 characters of
  * invitations and 1,273 answer records helped fill WebKit's 5 MiB store.
- * Each delete is a write of the whole store, so at most this many go per
+ * The batch goes in one write of the store (5373: one by one it stalled
+ * freund's page for 5.4 s), and at most this many go per
  * {@link REVOKED_DELETE_EVERY_MS}: the stock of old ones drains over about an
  * hour instead of stalling the page at start (4362's 4.1 s). Only a partner's
  * test invitation (a test text title) — a person's are never touched.
@@ -916,7 +917,8 @@ async function answerInvitations(): Promise<void> {
   }
   if (past.length && now - lastRevokedDelete >= REVOKED_DELETE_EVERY_MS) {
     lastRevokedDelete = now;
-    for (const eventId of past.slice(0, REVOKED_DELETE_BATCH)) deleteRevokedInvitation(eventId);
+    // 5373: one write for the whole batch, never one per invitation.
+    deleteRevokedInvitations(past.slice(0, REVOKED_DELETE_BATCH));
   }
 }
 

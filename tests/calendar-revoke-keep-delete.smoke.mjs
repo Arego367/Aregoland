@@ -39,7 +39,7 @@ globalThis.dispatchEvent = () => true;
 await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const {
   loadInvitations, addInvitation, handleCalendarInviteCancel,
-  keepRevokedInvitation, deleteRevokedInvitation,
+  keepRevokedInvitation, deleteRevokedInvitation, deleteRevokedInvitations,
 } = await import("../src/app/lib/calendar-invitations.ts");
 const { loadCalendarEvents } = await import("../src/app/lib/calendar-events-store.ts");
 const { POT_INVITATION, initCalendarSync } = await import("../src/app/lib/calendar-sync.ts");
@@ -137,6 +137,20 @@ ok(!inv(), "Nach 'Loeschen' ist die Einladung weg");
 ok(tombstonedAt(POT_INVITATION, "E1") > 0, "Tombstone auf der Einladung gesetzt");
 addInvitation({ eventId: "E1", title: "Team-Meeting", date: "2026-06-05", startTime: "10:00", duration: "1h", organizerDeviceId: "A1", organizerName: "Alice" });
 ok(!inv(), "Ein nachzuegelnder Invite belebt die geloeschte Einladung nicht wieder");
+
+// ── 5373: Loeschen von vielen in einem Zug — nur zurueckgezogene, je mit Tombstone ─
+{
+  const seed = (eventId) => addInvitation({ eventId, title: "Team-Meeting", date: "2026-06-05", startTime: "10:00", duration: "1h", organizerDeviceId: "A1", organizerName: "Alice" });
+  ["M1", "M2", "M3"].forEach(seed);
+  handleCalendarInviteCancel({ ...cancelDeleted, eventId: "M1" }, "A1");
+  handleCalendarInviteCancel({ ...cancelDeleted, eventId: "M2" }, "A1");
+  const gone = deleteRevokedInvitations(["M1", "M2", "M3", "fehlt"]);
+  const ids = new Set(loadInvitations().map((i) => i.eventId));
+  ok(gone.join(",") === "M1,M2", "Viele loeschen nimmt nur die zurueckgezogenen (" + gone.join(",") + ")");
+  ok(!ids.has("M1") && !ids.has("M2") && ids.has("M3"), "Die nicht zurueckgezogene Einladung bleibt");
+  ok(tombstonedAt(POT_INVITATION, "M1") > 0 && tombstonedAt(POT_INVITATION, "M2") > 0, "Jede geloeschte hat ihren Tombstone");
+  ok(!(tombstonedAt(POT_INVITATION, "M3") > 0), "Die gebliebene hat keinen");
+}
 
 // ── 2076bf: die Absage einer Einladung, die noch auf „Annehmen" wartet ──────
 // Gemessen am Tester: die Einladung lag im Zustimmungs-Stapel (gehalten, nicht

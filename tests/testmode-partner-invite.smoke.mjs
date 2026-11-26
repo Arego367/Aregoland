@@ -20,8 +20,10 @@ globalThis.window = globalThis;
 globalThis.addEventListener = bus.addEventListener.bind(bus);
 globalThis.removeEventListener = bus.removeEventListener.bind(bus);
 const sent = [];
+let invitationChanges = 0;
 globalThis.dispatchEvent = (e) => {
   if (e.type === 'aregoland-send-calendar-rsvp') sent.push(e.detail);
+  if (e.type === 'aregoland-calendar-invitations-changed') invitationChanges += 1;
   return bus.dispatchEvent(e);
 };
 globalThis.location = { protocol: 'https:', host: 'localhost', hostname: 'localhost', href: 'https://localhost/', origin: 'https://localhost' };
@@ -120,11 +122,16 @@ revoke('ev-stranger-old', testText('calendar.invite', 'strg1234'), longAgo, 'str
 const stored = () => new Set(loadInvitations().map((i) => i.eventId));
 ok(oldIds.every((id) => stored().has(id)), 'the revoked invitations stand before the pass');
 resetRevokedDelete();
+const changesBefore = invitationChanges;
 const stopDelete = restarted.startPartnerHalf();
 await settle();
 const afterFirst = stored();
 const goneFirst = oldIds.filter((id) => !afterFirst.has(id));
 ok(goneFirst.length === REVOKED_DELETE_BATCH, `one batch of old revoked test invitations goes (${goneFirst.length} of ${oldIds.length})`);
+// 5373: one by one the batch was 25 writes of the whole store, each with every
+// listener behind it (freund: the page still for 5.4 s) — now it is one.
+ok(invitationChanges - changesBefore === 1, `the batch is one change of the store (${invitationChanges - changesBefore})`);
+ok(ci.deleteRevokedInvitations(['ev-fresh-not-there']).length === 0 && ci.deleteRevokedInvitations([]).length === 0, 'nothing to delete writes nothing');
 ok(afterFirst.has('ev-fresh'), 'a revocation still waited for stays');
 ok(afterFirst.has('ev-person-old'), 'a person\'s revoked invitation stays');
 ok(afterFirst.has('ev-stranger-old'), 'a test invitation of no partner stays');

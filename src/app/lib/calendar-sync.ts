@@ -37,7 +37,7 @@ import type {
   BlockTypeDef,
 } from "@/app/types";
 import { BLOCK_TYPES_KEY } from "@/app/lib/block-types";
-import { registerSyncPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
+import { registerSyncPot, syncUpsert, syncRemove, syncRemoveMany, definePot } from "@/app/lib/sync-engine";
 import { logDiag } from "@/app/lib/diagnostics";
 import { INVITATIONS_KEY, loadInvitations, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import {
@@ -284,6 +284,11 @@ export function broadcastInvitationStatus(eventId: string, status: InviteStatus,
 
 export function broadcastInvitationRemove(eventId: string): void {
   syncRemove(POT_INVITATION, eventId);
+}
+
+/** 5373: many removed invitations, their deletion notes in one write. */
+export function broadcastInvitationRemoveMany(eventIds: readonly string[]): void {
+  if (eventIds.length) syncRemoveMany(POT_INVITATION, eventIds);
 }
 
 // ── Registrierung am Verteiler (idempotent) ──────────────────────────────────
