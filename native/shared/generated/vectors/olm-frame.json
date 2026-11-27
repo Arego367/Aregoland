@@ -1,0 +1,107 @@
+{
+  "note": "the live line's Olm frame type (4931aj): Bob's real manager decrypts real Olm frames; the grants, notes and repair questions at the core's door, the line's own steps standing in.",
+  "steps": [
+    {
+      "calls": "[\"flush\"]",
+      "door": "[[\"grant\",\"alice\",null],[\"peerOpened\",\"alice\",null]]",
+      "line": "{\"olm\":true,\"proven\":true,\"restartAt\":false}",
+      "name": "a pre-key message opens the line",
+      "ret": "read hallo",
+      "type": 0
+    },
+    {
+      "calls": "[]",
+      "door": "[[\"grant\",\"alice\",null],[\"peerOpened\",\"alice\",null]]",
+      "line": "{\"olm\":true,\"proven\":true,\"restartAt\":false}",
+      "name": "a second pre-key message on the open line",
+      "ret": "read noch einmal",
+      "type": 0
+    },
+    {
+      "calls": "[]",
+      "door": "[]",
+      "line": "{\"olm\":true,\"proven\":true,\"restartAt\":false}",
+      "name": "a normal message",
+      "ret": "read normal",
+      "type": 1
+    },
+    {
+      "calls": "[\"flush\"]",
+      "door": "[]",
+      "line": "{\"olm\":true,\"proven\":true,\"restartAt\":false}",
+      "name": "a normal message on a fresh line",
+      "ret": "read neu",
+      "type": 1
+    },
+    {
+      "calls": "[\"chooseOlm\",\"introduction\"]",
+      "door": "[[\"repair\",\"f0f0f0f0f0f0f0f0f0f0f0f0\",null]]",
+      "line": "{\"olm\":false,\"proven\":false,\"restartAt\":true}",
+      "name": "a normal message no session opens",
+      "ret": "threw OlmNoSessionError",
+      "type": 1
+    },
+    {
+      "calls": "[]",
+      "door": "[]",
+      "line": "{\"olm\":false,\"proven\":false,\"restartAt\":true}",
+      "name": "the same again within the minute",
+      "ret": "threw OlmNoSessionError",
+      "type": 1
+    },
+    {
+      "calls": "[\"flush\"]",
+      "door": "[[\"grant\",\"f0f0f0f0f0f0f0f0f0f0f0f0\",null],[\"peerOpened\",\"f0f0f0f0f0f0f0f0f0f0f0f0\",null]]",
+      "line": "{\"olm\":true,\"proven\":true,\"restartAt\":false}",
+      "name": "a pre-key message of an unbound sender",
+      "ret": "read ich bin Alice",
+      "type": 0
+    },
+    {
+      "calls": "[]",
+      "door": "[[\"grant\",\"f0f0f0f0f0f0f0f0f0f0f0f0\",null]]",
+      "line": "{\"olm\":false,\"proven\":false,\"restartAt\":false}",
+      "name": "a pre-key message that is no Olm",
+      "ret": "threw Error",
+      "type": 0
+    },
+    {
+      "calls": "[]",
+      "door": "[]",
+      "line": "{\"olm\":false,\"proven\":false,\"restartAt\":false}",
+      "name": "another type",
+      "ret": "threw Error",
+      "type": 2
+    },
+    {
+      "calls": "[\"chooseOlm\",\"introduction\",\"flush\"]",
+      "chosen": true,
+      "name": "bundle: a line not on Olm",
+      "onOlm": false
+    },
+    {
+      "calls": "[]",
+      "chosen": true,
+      "name": "bundle: a line already on Olm",
+      "onOlm": true
+    },
+    {
+      "calls": "[\"chooseOlm\"]",
+      "chosen": false,
+      "name": "bundle: the Olm choice says no",
+      "onOlm": false
+    },
+    {
+      "calls": "[]",
+      "chosen": true,
+      "name": "bundle: a bundle without Olm keys",
+      "onOlm": false
+    },
+    {
+      "calls": "[]",
+      "chosen": true,
+      "name": "bundle: a bundle that is no object",
+      "onOlm": false
+    }
+  ]
+}

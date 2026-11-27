@@ -24,7 +24,17 @@
 //! * **a relayed introduction without a key** (`relayHold`, 3309): held, at
 //!   most 4 per line, until the key is there;
 //! * **the Olm reintroduction** (`reintro`, `restart`, 4703p/4703s): at most
-//!   once a minute per line.
+//!   once a minute per line;
+//! * **the Olm message type the peer chose** (`olmType`, `olmFailed`,
+//!   `olmRead`, 1852/5034c/4703s/4931aj): a pre-key message (type 0) grants
+//!   the peer's first use before it is read and notes that the peer opened
+//!   a session once it was; of the frames that are not read, a stale key
+//!   sends the introduction again, a normal message (type 1) no session of
+//!   ours opens may start the repair, and both a missing session and an
+//!   untrusted sender are logged; a read frame flushes what waited the first
+//!   time on the line or when the peer started over;
+//! * **a verified bundle with Olm keys** (`bundleOlm`, 3534e): moves a line
+//!   that is not on Olm yet to Olm.
 
 use serde_json::{json, Value};
 
@@ -170,6 +180,14 @@ pub fn query(v: &Value) -> Result<Value, CoreError> {
             let at = num(&a, "at").filter(|t| *t != 0.0);
             json!(at.is_none_or(|t| num(&a, "now").unwrap_or(0.0) - t >= REINTRO_EVERY_MS))
         }
+        "olmType" => json!({ "preKey": matches!(a.get("type"), Some(Jv::Num(n)) if *n == 0.0) }),
+        "olmFailed" => {
+            let e = |k: &str| a.get("error").is_some_and(|x| x.is_str(k));
+            let normal = matches!(a.get("type"), Some(Jv::Num(n)) if *n == 1.0);
+            json!({ "reintroduce": e("stale"), "repair": e("noSession") && normal, "log": e("noSession") || e("untrusted") })
+        }
+        "olmRead" => json!({ "flush": truthy(&a, "converged") || truthy(&a, "restarted") }),
+        "bundleOlm" => json!({ "choose": truthy(&a, "verifiedOlm") && !truthy(&a, "onOlm") }),
         "restart" => {
             let at = num(&a, "at").filter(|t| *t != 0.0);
             json!(at.is_none_or(|t| num(&a, "now").unwrap_or(0.0) - t >= REINTRO_EVERY_MS))

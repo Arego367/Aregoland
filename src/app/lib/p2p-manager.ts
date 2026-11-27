@@ -3161,13 +3161,19 @@ export class P2PManager {
     }
     const identityId = this.olmIdentityOf(c);
     const olm = await import('@/app/lib/olm/sessions');
-    if (type === 0) olm.allowOlmFirstUseFor(peer, identityId);
+    // 4931aj: what the peer's chosen message type grants and starts is the core's (`idframe`).
+    const kind = idFrame<{ preKey: boolean }>('olmType', { type });
+    if (kind.preKey) olm.allowOlmFirstUseFor(peer, identityId);
     let plain: Uint8Array;
     const info: { restarted?: boolean } = {};
     try {
       plain = await olm.olmDecrypt(peer, { type, body }, identityId, null, info);
     } catch (err) {
-      if (err instanceof olm.OlmStaleKeyError) {
+      const failed = idFrame<{ reintroduce: boolean; repair: boolean; log: boolean }>('olmFailed', {
+        type,
+        error: err instanceof olm.OlmStaleKeyError ? 'stale' : err instanceof olm.OlmNoSessionError ? 'noSession' : err instanceof olm.OlmUntrustedError ? 'untrusted' : 'other',
+      });
+      if (failed.reintroduce) {
         logDiag('connection', 'olm stale fallback key — introduction sent again', `room=${diagShortId(c.roomId)}`);
         void this.sendIdHandshake(c);
       }
@@ -3182,7 +3188,7 @@ export class P2PManager {
       // again on Olm: it opens (or carries on) our session to it as a pre-key
       // message, and the peer's next frames go on that newest session. At
       // most once per OLM_REINTRO_EVERY_MS per line.
-      if (err instanceof olm.OlmNoSessionError && type === 1) {
+      if (failed.repair) {
         const now = Date.now();
         if (idFrame<boolean>('restart', { at: c.olmRestartAt ?? null, now })) {
           c.olmRestartAt = now;
@@ -3210,7 +3216,7 @@ export class P2PManager {
           })().catch(() => {});
         }
       }
-      if (err instanceof olm.OlmNoSessionError || err instanceof olm.OlmUntrustedError) {
+      if (failed.log) {
         // 4887c: by time, not by count — see unreadable-log.ts.
         const logSt = (c.olmUnreadable ??= {});
         if (unreadableLogDue(logSt, Date.now())) {
@@ -3223,13 +3229,13 @@ export class P2PManager {
       throw err;
     }
     c.signalProven = true; // 2943 (G MED 8): a checked frame came on this channel
-    if (type === 0) olm.notePeerOpenedSession(identityId, peer, Date.now()); // 5034c
+    if (kind.preKey) olm.notePeerOpenedSession(identityId, peer, Date.now()); // 5034c
     const converged = !c.signalSession;
     if (!c.signalSession) c.signalSession = { olm: true, peer, identityId };
     // 4703s: the peer opened a new session beside ours — it lost the old one,
     // and what we sent on it since is lost there. Resend the unacknowledged at
     // once (the 'connected' flush), now on the newest session.
-    if (converged || info.restarted) {
+    if (idFrame<{ flush: boolean }>('olmRead', { converged, restarted: !!info.restarted }).flush) {
       if (info.restarted) logDiag('connection', 'peer started a new Olm session — unacknowledged resent', `room=${diagShortId(c.roomId)}`);
       this.flushAfterSignalConverged(c.roomId); // 454br
     }
@@ -6839,7 +6845,8 @@ export class P2PManager {
             //
             // 3534e: a bundle with Olm keys moves the line to Olm. Both sides
             // may open an Olm session; Olm keeps several per peer.
-            if (verified?.olm && !isOlmLine(c.signalSession)) {
+            // 4931aj: whether the verified bundle moves the line is the core's (`idframe` `bundleOlm`).
+            if (idFrame<{ choose: boolean }>('bundleOlm', { verifiedOlm: !!verified?.olm, onOlm: isOlmLine(c.signalSession) }).choose) {
               if (await this.chooseOlm(c, info.deviceId)) {
                 console.debug(`[P2P] Olm-Leitung aus Live-Bundle gewählt (${c.roomId})`);
                 void this.sendIdHandshake(c);

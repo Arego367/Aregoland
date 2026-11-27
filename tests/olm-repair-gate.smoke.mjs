@@ -39,7 +39,8 @@ const src = readFileSync(new URL('../src/app/lib/p2p-manager.ts', import.meta.ur
 const fresh = src.indexOf('await olm.olmStartFresh(peer, identityId)');
 const gate = src.indexOf('olm.olmRepairFor(identityId, peer, now)');
 ok(gate > 0 && fresh > gate && fresh - gate < 1_500, 'decryptOlm asks the gate right before olmStartFresh');
-ok(/if \(type === 0\) olm\.notePeerOpenedSession\(identityId, peer, Date\.now\(\)\)/.test(src), 'a pre-key frame of the peer that opened is noted');
+// 4931aj: which frame is a pre-key message is the core's (`idframe` `olmType`).
+ok(/if \(kind\.preKey\) olm\.notePeerOpenedSession\(identityId, peer, Date\.now\(\)\)/.test(src), 'a pre-key frame of the peer that opened is noted');
 
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
 console.log('olm-repair-gate: all green');
