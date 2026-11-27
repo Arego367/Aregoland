@@ -4,7 +4,7 @@ import { TaskCard, useTaskCardActions, useTaskApprovalActions, useOwnIds, isFini
 import { TaskApprovalReportDialog, TaskApprovalDecideDialog } from "./TaskApprovalDialogs";
 import { comingFilterOf, EVENT_STAGE_DEFAULT, loadTaskPlaces, setGroupComingFilter, setGroupEventPlace, setGroupTaskPlace, TASK_PLACES_EVENT, TASKS_AT_ONCE_DEFAULT } from "@/app/lib/task-places";
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
-import { isValidElement, lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { isValidElement, lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "@/i18n/react";
 import {
   Archive,
@@ -42,6 +42,7 @@ import {
   Play,
   Plus,
   Settings2,
+  SlidersHorizontal,
   ChevronDown,
   ShieldAlert,
   ShieldCheck,
@@ -54,6 +55,9 @@ import {
   Wallet,
 } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
+import CollapsibleSection from "./CollapsibleSection";
+import { FormGroup } from "./FormGroup";
+import PeoplePart, { type PersonRow } from "./PeoplePart";
 import AppMenu from "./AppMenu";
 import VoicePlayer from "./VoicePlayer";
 import ColumnFrame, { type ColumnLevel } from "./ColumnFrame";
@@ -1363,11 +1367,13 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     onInitialOpenKidsConsumed?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialOpenKids]);
-  const [composeGroup, setComposeGroup] = useState<PersistedChat | null>(null);
+  // 5358 (0.1.105): „Neuer Moment" — the page of its own that „Moment teilen"
+  // opens in place of the group window; the id of the group it shares in.
+  const [momentPageGroupId, setMomentPageGroupId] = useState<string | null>(null);
   /**
-   * Whom a moment of this group goes to: the people chosen in „Moment
-   * zuweisen" (4115t), without a pick all members. The composer's „Geht an"
-   * and the send read this one list, so what is shown is what is sent (4395e).
+   * Whom a moment of this group goes to: the people chosen under „Für wen"
+   * on „Neuer Moment" (4115t, 5358), without a pick all members. The page's
+   * list and the send read this one list, so what is shown is what is sent (4395e).
    */
   const momentPersonsFor = (groupId: string, assigned?: readonly string[] | null): AvatarPerson[] => {
     const everyone = groupMemberPersonsById[groupId] ?? [];
@@ -1384,8 +1390,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     photo?: string,
     video?: string,
     keepSmall?: boolean,
-    extra?: Parameters<ComponentProps<typeof MomentComposeSheet>["onShare"]>[4],
-    /** 4115t: the people chosen in „Moment zuweisen“; without it, all members. */
+    extra?: MomentShareExtra,
+    /** 4115t/5358: the people chosen under „Für wen“; without it, all members. */
     assigned?: string[],
   ): Promise<string | null> => {
     const persons = momentPersonsFor(group.id, assigned);
@@ -1503,9 +1509,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // einer Gruppe wählt der Nutzer die Mitglieder (Default = alle, abwählbar). Die
   // Auswahl wird zu Geräte-Ids expandiert und als Eingeladene übergeben.
   const [assignTarget, setAssignTarget] = useState<{ chat: PersistedChat; kind: AssignKind } | null>(null);
-  // 4115t: whom a moment of this group goes to — chosen in „Moment zuweisen“
-  // before the composer opens (Aras 4115m: everybody ticked by default).
-  const [momentAssigned, setMomentAssigned] = useState<string[] | null>(null);
   // 4115t: the audience a new Pinnwand entry, poll, „Wer bringt was" list or
   // „Essen" offer is stored with — `undefined` = the whole group.
   const [composeAudience, setComposeAudience] = useState<string[] | undefined>(undefined);
@@ -1553,13 +1556,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     // Die Gruppen-Kennung reist mit: aus ihr baut sich der Kreis nach dem
     // Anlegen wieder so auf, wie der Nutzer ihn verlassen hat.
     const groupId = assignTarget.chat.id;
-    if (assignTarget.kind === "moment") {
-      // The composer opens with the chosen people; they alone get the moment.
-      setMomentAssigned(memberIds);
-      setComposeGroup(assignTarget.chat);
-      setAssignTarget(null);
-      return;
-    }
     if (assignTarget.kind === "pinboard" || assignTarget.kind === "poll" || assignTarget.kind === "bring" || assignTarget.kind === "food") {
       const audience = audienceFor(groupId, memberIds);
       const chat = assignTarget.chat;
@@ -2298,6 +2294,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const pendingTimetablePage = useRef<TimetablePageOpen | null>(null);
   useEffect(() => {
     setMomentsWindowOpen(false);
+    setMomentPageGroupId(null);
     const next = pendingTimetablePage.current;
     pendingTimetablePage.current = null;
     setTimetablePage(next && next.groupId === openGroupId ? next : null);
@@ -2447,7 +2444,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             olderOnly={gMoments.length === 0 && groupArchive?.groupId === chat.id && groupArchive.moments.length > 0}
             onOpenMoment={(m) => openMoment(m, false)}
             onOpenAll={() => setMomentsWindowOpen(true)}
-            canShare={contribute} onShare={() => setAssignTarget({ chat, kind: "moment" })}
+            canShare={contribute} onShare={() => setMomentPageGroupId(chat.id)}
             onHide={() => setAreaPage({ groupId: chat.id, area: "moments" })} groupName={chat.name} />,
         );
       } else if (area === "pinboard") {
@@ -2690,7 +2687,12 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       />
     );
   };
-  const windowHeader = openGroup && areaPageOpen
+  // 5358: „Neuer Moment" of the open group — it stands over whatever else the
+  // group had open as its third level, and back returns there.
+  const momentPageOpen = !!openGroup && momentPageGroupId === openGroup.id;
+  const windowHeader = openGroup && momentPageOpen
+    ? { title: t("kreis.momentNewTitle"), onBack: () => setMomentPageGroupId(null) }
+    : openGroup && areaPageOpen
     ? {
         title: areaPageOpen.area === "tasks" ? t("kreis.areaGroupTasks") : t("kreis.areaPageTitle", { area: areaLabelOf(areaPageOpen.area), name: openGroup.name }),
         onBack: () => setAreaPage(null),
@@ -3279,7 +3281,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       id: "group",
       title: openGroup.name,
       // „Zurück" closes this level and all to its right (0.1.120).
-      node: kreisPage(kreisHeader(openGroup.name, () => { setAreaPage(null); setTimetablePage(null); setMomentsWindowOpen(false); setOpenGroupId(null); }), (
+      node: kreisPage(kreisHeader(openGroup.name, () => { setAreaPage(null); setTimetablePage(null); setMomentsWindowOpen(false); setMomentPageGroupId(null); setOpenGroupId(null); }), (
       <div key={`group-${openGroup.id}`} className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-3 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-2xl mx-auto space-y-3 pb-8">
           {renderGroupWindow(openGroup)}
@@ -3288,7 +3290,21 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
       )),
     });
-    const third = areaPageOpen ? (
+    const third = momentPageOpen && identity ? (
+      <MomentComposePage
+        key={`moment-${openGroup.id}`}
+        circleId={openGroup.id}
+        circleLabel={openGroup.name}
+        members={groupMemberPersonsById[openGroup.id] ?? []}
+        onShare={async (text, photo, video, keepSmall, extra, assigned) => {
+          const failed = await postMomentIn(openGroup, text, photo, video, keepSmall, extra, assigned);
+          if (failed) return failed;
+          setMomentPageGroupId(null);
+          return null;
+        }}
+      />
+
+    ) : areaPageOpen ? (
       <div key={`area-${openGroup.id}-${areaPageOpen.area}`} className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-3 ${SCREEN_BODY_TOP}`}>
         <div className="pb-8">{renderAreaPage(openGroup, areaPageOpen.area)}</div>
       </div>
@@ -3800,26 +3816,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         }}
       />
 
-
-      {/* Moment in einer Gruppe teilen (R5): Empfänger = genau die Mitglieder
-          dieser Gruppe (Personen als recipients, ihre Geräte als Fanout-Ziele).
-          Gleiche Momente-Mechanik wie Familien-Momente, nur die Runde ist die
-          Gruppe. */}
-      {identity && composeGroup && (
-        <MomentComposeSheet
-          circleId={composeGroup.id}
-          circleLabel={composeGroup.name}
-          members={momentPersonsFor(composeGroup.id, momentAssigned)}
-          onClose={() => { setComposeGroup(null); setMomentAssigned(null); }}
-          onShare={async (text, photo, video, keepSmall, extra) => {
-            const failed = await postMomentIn(composeGroup, text, photo, video, keepSmall, extra, momentAssigned ?? undefined);
-            if (failed) return failed;
-            setComposeGroup(null);
-            setMomentAssigned(null);
-            return null;
-          }}
-        />
-      )}
 
       {/* „Gruppe erstellen" aus dem Kopf-Menü — Gruppe OHNE Kreis-Zuordnung
           (Kreis = Social-Ecke für eigene Gruppen, Aras 609cu). Announce +
@@ -5471,7 +5467,7 @@ function GroupCostSection({ groupId, myDeviceId, ownDeviceIds, canAdd, readOnly,
  * know „Ich selbst“ — for a moment or an entry I post, I am its author anyway.
  */
 // 4699: „Termin zuweisen" is gone — „+ Termin" opens „Neuer Termin" right away.
-type AssignKind = "task" | "list" | "moment" | "pinboard" | "poll" | "bring" | "food";
+type AssignKind = "task" | "list" | "pinboard" | "poll" | "bring" | "food";
 const ASSIGN_KNOWS_SELF: ReadonlySet<AssignKind> = new Set(["task", "list"]);
 
 function AssignMembersSheet({ target, members, onClose, onConfirm }: {
@@ -8422,28 +8418,41 @@ function MomentCommentInput({ onSend }: { onSend: (text: string) => boolean | Pr
   );
 }
 
-/** Moment-teilen-Sheet: Text + optionales Foto (komprimiert) + sichtbare Empfänger. */
-function MomentComposeSheet({
+/**
+ * „Neuer Moment" (5358, card 0.1.105 / 11.8): the page „Moment teilen" opens in
+ * place of the group window, built like „Neue Aufgabe" — „Was" (text, Aufnehmen,
+ * Auswählen, the preview), „Für wen" (the group's members, all ticked), the
+ * closed card „Weitere Angaben" and „Teilen" pinned at the bottom. The page
+ * draws the body and the bottom bar; its head is the Kreis level's head.
+ * Recipients are exactly the chosen members of this group (R5): persons as
+ * recipients, their devices as fan-out targets.
+ */
+function MomentComposePage({
   circleId,
   circleLabel,
   members,
-  onClose,
   onShare,
 }: {
   /** Kreis, für den geschrieben wird — hält den Entwurf an der richtigen Runde. */
   circleId: string;
   circleLabel: string;
+  /** Every member of the group but me — the rows of „Für wen". */
   members: AvatarPerson[];
-  onClose: () => void;
   /**
    * Teilen. Gibt die ABSAGE zurück, wenn nichts abgelegt wurde (`null` = ging
-   * durch, 1381) — dann bleibt das Blatt offen und der Entwurf steht noch da.
-   * Ein zugegangenes Blatt könnte den Grund nur einem Toast mitgeben, und der
-   * ist weg, bevor der Mensch das nächste Mal hinschaut (0.1.56).
+   * durch, 1381) — dann bleibt die Seite offen und der Entwurf steht noch da.
+   * Ein Toast nach dem Schließen wäre weg, bevor der Mensch das nächste Mal
+   * hinschaut (0.1.56). `assigned` = the ticked members under „Für wen".
    */
-  onShare: (text: string, photo?: string, video?: string, keepSmall?: boolean, extra?: MomentShareExtra) => Promise<string | null>;
+  onShare: (text: string, photo: string | undefined, video: string | undefined, keepSmall: boolean, extra: MomentShareExtra, assigned: string[]) => Promise<string | null>;
 }) {
   const { t, i18n } = useTranslation();
+  // 5358 (was „Moment zuweisen", 4115t): whom the moment goes to — every member
+  // ticked by default (Aras 4115m), no row for me (I am the author).
+  const peopleRows: PersonRow[] = useMemo(() => members.map((m) => ({ value: m.id, label: m.name, short: m.name })), [members]);
+  const [picked, setPicked] = useState<string[]>(() => members.map((m) => m.id));
+  // „Weitere Angaben" stands closed until opened, as on „Neue Aufgabe".
+  const [moreOpen, setMoreOpen] = useState(false);
   // 1490bu: when and where the picked photo was taken — read before its metadata goes (3405).
   const [captured, setCaptured] = useState<PhotoCaptureInfo | null>(null);
   // „Ort mitschicken" for this moment — its default from Einstellungen › Kreis › Teilen (off unless set there).
@@ -8490,7 +8499,8 @@ function MomentComposeSheet({
   // from the FileReader's progress. `null` while the metadata strip runs: that
   // part is not measured, so the bar runs indeterminate instead of a made-up number.
   const [readPercent, setReadPercent] = useState<number | null>(null);
-  const canShare = !busy && !voice.recording && (text.trim().length > 0 || !!photo || !!video || !!audio);
+  // 5358: nobody ticked under „Für wen" — nothing to share to.
+  const canShare = !busy && !voice.recording && picked.length > 0 && (text.trim().length > 0 || !!photo || !!video || !!audio);
 
   // 5196: a finished voice message stands in the sheet as the moment's audio —
   // to listen to, discard with the X, and only „Teilen" sends it (design 5194).
@@ -8569,11 +8579,13 @@ function MomentComposeSheet({
     }
   };
 
-  // delete-confirm-ok: the red button in this sheet ends a voice recording (design 5194); it deletes nothing and asks nothing.
+  // delete-confirm-ok: the red button on this page ends a voice recording (design 5194); it deletes nothing and asks nothing.
   return (
-    <AdaptiveSheet open onClose={onClose} ariaLabel={t("kreis.composeTitle", { circle: circleLabel })}>
-      <div className="space-y-3">
-        <DialogTitle className="text-base font-bold text-fg">{t("kreis.composeTitle", { circle: circleLabel })}</DialogTitle>
+    <div className="flex-1 min-h-0 flex flex-col" data-moment-page="">
+    <div className={`flex-1 min-h-0 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
+      <div className="max-w-lg mx-auto space-y-3">
+        {/* ── Was: the text, Aufnehmen / Auswählen, the preview ── */}
+        <FormGroup title={t("day.taskGroupWhat")}>
         <TextField
           form="multiline"
           value={text}
@@ -8717,15 +8729,28 @@ function MomentComposeSheet({
             />
           </>
         )}
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-fg-muted shrink-0">{t("kreis.composeRecipients")}</span>
-          <span className="flex -space-x-2" aria-hidden="true">
-            {members.slice(0, 6).map((m) => (
-              <PersonAvatar key={m.id} entry={m} size="sm" ring />
-            ))}
-          </span>
-          <span className="text-xs text-fg-muted truncate">{t("kreis.memberCount", { count: members.length })}</span>
-        </div>
+        {/* Die Absage zum gewählten Bild/Video steht dort, wo ausgewählt wird,
+            und bleibt bis zur nächsten Wahl. Der Bereich steht immer (1745),
+            sonst bleibt sie stumm. */}
+        <InlineError>{mediaError}</InlineError>
+        </FormGroup>
+
+        {/* ── Für wen (5358): the group's members as on „Neue Aufgabe"; it
+            replaces „Moment zuweisen" and the „Geht an:" row. ── */}
+        <FormGroup title={t("day.taskGroupFor")}>
+          <p className="text-xs text-fg-muted">{t("day.peopleFromGroup", { name: circleLabel })}</p>
+          <PeoplePart rows={peopleRows} picked={picked} onChange={setPicked} placeName={circleLabel} readOnly={false} />
+        </FormGroup>
+
+        {/* ── Weitere Angaben (5358): everything else of the old sheet, closed by default ── */}
+        <CollapsibleSection
+          variant="card"
+          title={t("calendar.form.more")}
+          leading={<SectionTile icon={SlidersHorizontal} tone="indigo" />}
+          isOpen={moreOpen}
+          onToggle={() => setMoreOpen((v) => !v)}
+        >
+          <div className="p-3 space-y-3">
         {/* 1490be (0.1.105): alle bekommen zuerst die kleine Fassung; „Bleibt
             klein" heißt, das Original gibt es danach nirgends mehr — darum die
             Rückfrage vor dem Einschalten, nicht danach. */}
@@ -8802,10 +8827,13 @@ function MomentComposeSheet({
             setLabelSheet(null);
           }}
         />
-        {/* Die Absage zum gewählten Bild/Video steht im Blatt, unter der
-            Stelle, an der ausgewählt wird, und bleibt bis zur nächsten Wahl.
-            Der Bereich steht immer (1745), sonst bleibt sie stumm. */}
-        <InlineError>{mediaError}</InlineError>
+          </div>
+        </CollapsibleSection>
+      </div>
+    </div>
+    {/* The one main action stays in sight, outside the scrolling page, as on „Neue Aufgabe". */}
+    <div className={`shrink-0 border-t border-line bg-background ${SCREEN_EDGE} py-3`}>
+      <div className="max-w-lg mx-auto space-y-2">
         <Button
           block
           disabled={!canShare}
@@ -8824,7 +8852,7 @@ function MomentComposeSheet({
               ...(album ? { album } : {}),
               ...(tags.length ? { tags } : {}),
               ...(giveOffered && giveTags && (album || tags.length) ? { giveTags: [...(album ? [album] : []), ...tags] } : {}),
-            })
+            }, picked)
               .then((failed) => {
                 if (failed) { setShareError(failed); return; }
                 // Erst jetzt: der Entwurf ist verzichtbar, wenn der Moment liegt.
@@ -8857,7 +8885,8 @@ function MomentComposeSheet({
         {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
         <InlineError id="moment-share-error">{shareError}</InlineError>
       </div>
-    </AdaptiveSheet>
+    </div>
+    </div>
   );
 }
 

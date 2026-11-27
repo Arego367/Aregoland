@@ -546,7 +546,8 @@ async function main() {
       const stay = Number(opt('stay', '600'));
       page = await ensureMomentGroup(page, group, to);
       await page.getByRole('button', { name: 'Moment teilen' }).first().click();
-      const sheet = page.getByRole('dialog', { name: new RegExp(`Moment an .* teilen`) });
+      // 5358: „Moment teilen" opens the page „Neuer Moment" (no sheet any more).
+      const sheet = page.locator('[data-moment-page]');
       await sheet.waitFor({ timeout: 30_000 });
       const file = `kz3892-${Date.now().toString(36)}.webm`;
       say(`  recording ${file} (about ${mb} MB) in the page …`);

@@ -78,15 +78,17 @@ test('1490be: „Bleibt klein“ asks before, and only the small version is kept
   await oeffne(page, 'size', false);
   const host = page.locator('#tmp-1490af');
   await host.getByRole('button', { name: 'Moment teilen' }).click();
-  // 4115t: „Moment zuweisen“ comes first — everybody ticked, „Anlegen“.
-  await page.getByRole('dialog', { name: 'Moment zuweisen' }).getByRole('button', { name: 'Anlegen' }).click();
+  // 5358: „Moment teilen“ opens the page „Neuer Moment“ — everybody ticked under „Für wen“.
+  await expect(page.locator('[data-moment-page]')).toBeVisible();
   // A real photo: the small version is made in this browser.
   const png = await page.evaluate(() => {
     const cv = document.createElement('canvas'); cv.width = 1600; cv.height = 1200;
     const cx = cv.getContext('2d')!; cx.fillStyle = '#36c'; cx.fillRect(0, 0, 1600, 1200);
     return cv.toDataURL('image/png').split(',')[1];
   });
-  await page.locator('input[type="file"]').setInputFiles({ name: 'see.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await page.locator('input[type="file"][accept="image/*,video/*"]').setInputFiles({ name: 'see.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  // 5358: they stand in the closed card „Weitere Angaben“.
+  await page.getByRole('button', { name: /Weitere Angaben/ }).click();
   await expect(page.getByText('Alle bekommen zuerst eine kleine Fassung. Das Original holt sich, wer es sehen will.')).toBeVisible();
   await page.getByRole('switch', { name: 'Bleibt klein' }).click();
   await expect(page.getByText('Original löschen?')).toBeVisible();
@@ -121,14 +123,16 @@ test('1490bf: with the default from Einstellungen › Kreis, „Bleibt klein“ 
   await page.evaluate(() => localStorage.setItem('aregoland_moments_keep_small_default', '1'));
   const host = page.locator('#tmp-1490af');
   await host.getByRole('button', { name: 'Moment teilen' }).click();
-  // 4115t: „Moment zuweisen“ comes first — everybody ticked, „Anlegen“.
-  await page.getByRole('dialog', { name: 'Moment zuweisen' }).getByRole('button', { name: 'Anlegen' }).click();
+  // 5358: „Moment teilen“ opens the page „Neuer Moment“ — everybody ticked under „Für wen“.
+  await expect(page.locator('[data-moment-page]')).toBeVisible();
   const png = await page.evaluate(() => {
     const cv = document.createElement('canvas'); cv.width = 400; cv.height = 300;
     const cx = cv.getContext('2d')!; cx.fillStyle = '#3a3'; cx.fillRect(0, 0, 400, 300);
     return cv.toDataURL('image/png').split(',')[1];
   });
-  await page.locator('input[type="file"]').setInputFiles({ name: 'wiese.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await page.locator('input[type="file"][accept="image/*,video/*"]').setInputFiles({ name: 'wiese.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  // 5358: they stand in the closed card „Weitere Angaben“.
+  await page.getByRole('button', { name: /Weitere Angaben/ }).click();
   await expect(page.getByRole('switch', { name: 'Bleibt klein' })).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByText('Original löschen?')).toHaveCount(0);
 });
@@ -178,8 +182,8 @@ test('1490bu: date and place from the photo, „Ort mitschicken“, album and ta
   await oeffne(page, 'size', false);
   const host = page.locator('#tmp-1490af');
   await host.getByRole('button', { name: 'Moment teilen' }).click();
-  // 4115t: „Moment zuweisen“ comes first — everybody ticked, „Anlegen“.
-  await page.getByRole('dialog', { name: 'Moment zuweisen' }).getByRole('button', { name: 'Anlegen' }).click();
+  // 5358: „Moment teilen“ opens the page „Neuer Moment“ — everybody ticked under „Für wen“.
+  await expect(page.locator('[data-moment-page]')).toBeVisible();
   const jpg = Buffer.from(await page.evaluate(() => {
     const cv = document.createElement('canvas'); cv.width = 640; cv.height = 480;
     const cx = cv.getContext('2d')!; cx.fillStyle = '#c63'; cx.fillRect(0, 0, 640, 480);
@@ -187,8 +191,10 @@ test('1490bu: date and place from the photo, „Ort mitschicken“, album and ta
   }), 'base64');
   // The camera's EXIF goes right behind the start of the JPEG.
   const withExif = Buffer.concat([jpg.subarray(0, 2), cameraExifApp1(), jpg.subarray(2)]);
-  await page.locator('input[type="file"]').setInputFiles({ name: 'harz.jpg', mimeType: 'image/jpeg', buffer: withExif });
+  await page.locator('input[type="file"][accept="image/*,video/*"]').setInputFiles({ name: 'harz.jpg', mimeType: 'image/jpeg', buffer: withExif });
 
+  // 5358: they stand in the closed card „Weitere Angaben“.
+  await page.getByRole('button', { name: /Weitere Angaben/ }).click();
   const place = page.getByRole('switch', { name: 'Ort mitschicken' });
   await expect(place).toHaveAttribute('aria-checked', 'false');
   // 3444: the hint names the place as it would go — 3 places (≈ 100 m).
@@ -252,9 +258,10 @@ test('1490bv: with „Meine Stichwörter mitgeben“ the share sheet offers the 
   await page.evaluate(() => localStorage.setItem('aregoland_moments_tags_give', '1'));
   const host = page.locator('#tmp-1490af');
   await host.getByRole('button', { name: 'Moment teilen' }).click();
-  // 4115t: „Moment zuweisen“ comes first — everybody ticked, „Anlegen“.
-  await page.getByRole('dialog', { name: 'Moment zuweisen' }).getByRole('button', { name: 'Anlegen' }).click();
-  await page.getByRole('dialog').getByRole('textbox').first().fill('Kegelabend');
+  // 5358: „Moment teilen“ opens the page „Neuer Moment“ — everybody ticked under „Für wen“.
+  await expect(page.locator('[data-moment-page]')).toBeVisible();
+  await page.locator('[data-moment-page]').getByRole('textbox').first().fill('Kegelabend');
+  await page.getByRole('button', { name: /Weitere Angaben/ }).click();
   await expect(page.getByRole('switch', { name: 'Stichwörter mitgeben' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Stichwort', exact: true }).click();
   const tagSheet = page.getByRole('dialog').last();
@@ -325,25 +332,29 @@ test('3892: a video that lies here keeps the play sign on its tile', async ({ pa
   await expect(tile.locator('svg.lucide-download')).toHaveCount(0);
 });
 
-test('4115t: „Moment zuweisen“ — only the ticked members get the moment', async ({ page }) => {
+test('4115t/5358: „Für wen“ on „Neuer Moment“ — only the ticked members get the moment', async ({ page }) => {
   await oeffne(page, 'size', false);
   const host = page.locator('#tmp-1490af');
   await host.getByRole('button', { name: 'Moment teilen' }).click();
-  const assign = page.getByRole('dialog', { name: 'Moment zuweisen' });
-  // Everybody starts ticked; there is no „Ich selbst“ row for a moment.
-  await expect(assign.getByRole('checkbox', { name: 'Ben' })).toHaveAttribute('aria-checked', 'true');
-  await expect(assign.getByRole('checkbox', { name: 'Cara' })).toHaveAttribute('aria-checked', 'true');
-  await expect(assign.getByRole('checkbox', { name: 'Ich selbst' })).toHaveCount(0);
-  await assign.getByRole('checkbox', { name: 'Cara' }).click();
-  await assign.getByRole('button', { name: 'Anlegen' }).click();
-  // 4395e: the composer's „Geht an“ names the pick, not the whole group.
-  await expect(page.getByText('1 Mitglied', { exact: true })).toBeVisible();
-  await expect(page.getByText('2 Mitglieder', { exact: true })).toHaveCount(0);
-  await page.getByRole('dialog').getByRole('textbox').first().fill('Nur für Ben');
-  await page.getByRole('button', { name: 'Teilen', exact: true }).click();
+  const moment = page.locator('[data-moment-page]');
+  await expect(page.getByRole('heading', { name: 'Neuer Moment' })).toBeVisible();
+  // Everybody starts ticked; there is no row for me on a moment.
+  await expect(moment.getByText('Alle aus Kegelclub')).toBeVisible();
+  await moment.getByRole('button', { name: 'Ändern' }).click();
+  await expect(moment.getByRole('checkbox', { name: 'Ben' })).toHaveAttribute('aria-checked', 'true');
+  await expect(moment.getByRole('checkbox', { name: 'Cara' })).toHaveAttribute('aria-checked', 'true');
+  await expect(moment.getByRole('checkbox', { name: /Ich/ })).toHaveCount(0);
+  await moment.getByRole('checkbox', { name: 'Cara' }).click();
+  await moment.getByRole('button', { name: 'Fertig' }).click();
+  // 4395e: the line names the pick, not the whole group.
+  await expect(moment.getByText('Ben · 1 von 2')).toBeVisible();
+  await moment.getByRole('textbox').first().fill('Nur für Ben');
+  await moment.getByRole('button', { name: 'Teilen', exact: true }).click();
+  // After the share the page closes back to the group.
+  await expect(moment).toHaveCount(0);
   await expect.poll(async () => page.evaluate(() => {
     const feed = JSON.parse(localStorage.getItem('aregoland_moments') ?? '[]');
     const mine = feed.find((m: { text: string }) => m.text === 'Nur für Ben');
     return mine ? JSON.stringify((mine.recipients ?? []).map((r: { deviceId: string }) => r.deviceId)) : 'none';
-  })).toBe('["BEN-HANDY"]');
+})).toBe('["BEN-HANDY"]');
 });
