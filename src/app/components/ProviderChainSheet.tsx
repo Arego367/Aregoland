@@ -188,12 +188,13 @@ export function ProviderChainSheet({
   }, [desktopRoot, myDeviceId, t]);
 
   // Beim Öffnen Chain kopieren — der Nutzer bearbeitet eine lokale Version.
+  // 5392: while the chain is not loaded (or failed to load) the sheet shows
+  // nothing — never the folder opened before, which a save would write here.
   useEffect(() => {
-    if (open && chain) {
-      setEntries(chain.map((e) => ({ ...e, config: { ...(e.config || {}) } })));
-      setAddOpen(false);
-      setEditingIdx(null);
-    }
+    if (!open) return;
+    setEntries(chain ? chain.map((e) => ({ ...e, config: { ...(e.config || {}) } })) : []);
+    setAddOpen(false);
+    setEditingIdx(null);
   }, [open, chain]);
 
   useEffect(() => {
