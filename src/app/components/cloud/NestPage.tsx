@@ -94,6 +94,7 @@ export type NestDeviceState =
   | { kind: "unauthorized" }
   | { kind: "refused" }
   | { kind: "blocked" }
+  | { kind: "notNest" }
   | { kind: "unreachable" };
 
 /** How often the Nest page reads its numbers again while folder rounds announce (4239aj). */
@@ -158,6 +159,7 @@ function stateLine(state: NestDeviceState, t: (k: string, o?: Record<string, unk
     case "unauthorized": return t("settings.nestKeyMissingTitle");
     case "refused": return t("settings.nestSettingsRefused");
     case "blocked": return t("settings.nestSettingsBlocked");
+    case "notNest": return t("settings.nestSettingsNotNest");
     case "unreachable": return t("settings.nestSettingsUnreachable");
     case "ok": {
       const s = state.settings;
@@ -614,10 +616,11 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
                   tone="warning"
                   icon={<TriangleAlert size={20} aria-hidden="true" />}
                   title={state.kind === "blocked" ? t("settings.nestSettingsBlocked")
-                    : state.kind === "refused" ? t("settings.nestSettingsRefused") : t("settings.nestSettingsUnreachable")}
+                    : state.kind === "refused" ? t("settings.nestSettingsRefused")
+                      : state.kind === "notNest" ? t("settings.nestSettingsNotNest") : t("settings.nestSettingsUnreachable")}
                   description={state.kind === "blocked" ? t("settings.nestSettingsBlockedHint", { url: endpoint.url })
                     : state.kind === "refused" ? t("settings.nestSettingsRefusedHint", { url: endpoint.url })
-                      : t("settings.nestSettingsUnreachableHint")}
+                      : state.kind === "notNest" ? undefined : t("settings.nestSettingsUnreachableHint")}
                 />
               )}
               {/* 4225av: not answering now — when it last did (nest-seen.ts). */}

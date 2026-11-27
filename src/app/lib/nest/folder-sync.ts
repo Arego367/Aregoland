@@ -26,6 +26,7 @@ import { CoreCard, queryCard, whenCards } from "@/app/lib/core/app-core";
 import { localKey, localKeyFamily, readLocal, writeLocal } from "@/app/lib/local-store";
 import { sha256HexOfBlob } from "@/app/lib/sha256-stream";
 import { getNestByteTransport, type NestFolderEntry } from "@/app/lib/nest/nest-byte-transport";
+import { nestAnswersNotNest } from "@/app/lib/nest/nest-auth";
 
 export type FolderSyncMode = "keep" | "nestOnly";
 
@@ -133,6 +134,8 @@ export interface FolderRoundResult {
   ok: boolean;
   /** Nest not reachable (nothing was changed). */
   unreachable?: boolean;
+  /** 5316: the address answers, but is no Nest (any more) — the sealed door said 404. */
+  notNest?: boolean;
   uploaded: number;
   downloaded: number;
   deletedHere: number;
@@ -169,7 +172,7 @@ export async function syncFolderOnce(folder: SyncedFolder, shell: FolderShell, d
 
   // 2. The Nest's list.
   const nest = await t.folderEntries(url, folder.id);
-  if (!nest) return { ...out, unreachable: true };
+  if (!nest) return { ...out, unreachable: true, notNest: nestAnswersNotNest(url) };
 
   // 3. Proof for what could go („Nur im Nest" only — nothing else drops).
   const proved: string[] = [];

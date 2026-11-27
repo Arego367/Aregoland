@@ -123,7 +123,7 @@ export function syncFolderSoon(id: string): void {
     })).finally(() => clearInterval(live));
     setStatus(id, { running: false, last, lastAt: Date.now() });
     // 4237r: counts only, never a path or a name (probe „cloud", off by default).
-    logDiag("cloud", "folder-round", `ok=${last.ok ? 1 : 0} unreachable=${last.unreachable ? 1 : 0} up=${last.uploaded} down=${last.downloaded} delHere=${last.deletedHere} delNest=${last.deletedInNest} dropped=${last.dropped} failed=${last.failed.length} refused=${last.refused.length}`);
+    logDiag("cloud", "folder-round", `ok=${last.ok ? 1 : 0} unreachable=${last.unreachable ? 1 : 0} notNest=${last.notNest ? 1 : 0} up=${last.uploaded} down=${last.downloaded} delHere=${last.deletedHere} delNest=${last.deletedInNest} dropped=${last.dropped} failed=${last.failed.length} refused=${last.refused.length}`);
     afterRound(id, last.ok, (ms) => setTimeout(() => { retryTimers.delete(id); syncFolderSoon(id); }, ms));
     await measure(f);
   });

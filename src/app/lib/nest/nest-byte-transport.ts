@@ -1604,7 +1604,7 @@ export class NestByteTransport {
    * out its unreachable backoff (`nest-auth.ts`).
    */
   async fetchNestSettingsState(url: string, opts: { force?: boolean } = {}): Promise<
-    { kind: "ok"; settings: NestSettings } | { kind: "unauthorized" } | { kind: "refused" } | { kind: "unreachable" }
+    { kind: "ok"; settings: NestSettings } | { kind: "unauthorized" } | { kind: "refused" } | { kind: "notNest" } | { kind: "unreachable" }
   > {
     const mat = await this.ensureMaterial();
     if (!mat) return { kind: "unreachable" };
@@ -1612,6 +1612,8 @@ export class NestByteTransport {
       const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/settings", {
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
       }, mat.authToken, opts);
+      // 5316: the address answers, but not as a Nest (no sealed door, no settings).
+      if (res.status === 404) return { kind: "notNest" };
       if (!cardsReady()) await whenCards(); // 5200e: reading the answer is the core's
       let error: unknown = undefined;
       if (res.status === 401) {

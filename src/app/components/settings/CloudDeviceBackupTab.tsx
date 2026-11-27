@@ -1650,7 +1650,8 @@ function NestDeviceRow({ endpoint, onOpen }: { endpoint: NestDeviceEndpoint; onO
   const stateText = state.kind === 'loading' ? t('settings.nestSettingsChecking')
     : state.kind === 'unauthorized' ? t('settings.nestKeyMissingTitle')
       : state.kind === 'refused' ? t('settings.nestSettingsRefused')
-        : state.kind === 'blocked' ? t('settings.nestSettingsBlocked') : t('settings.nestSettingsUnreachable');
+        : state.kind === 'blocked' ? t('settings.nestSettingsBlocked')
+          : state.kind === 'notNest' ? t('settings.nestSettingsNotNest') : t('settings.nestSettingsUnreachable');
   const line = state.kind === 'ok'
     ? [t('settings.deviceOnline'), t('settings.deviceArtNest'), state.settings.version ? t('cloud.nestPage.version', { v: state.settings.version }) : null].filter(Boolean).join(' · ')
     : state.kind === 'loading' ? stateText

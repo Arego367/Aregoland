@@ -216,7 +216,8 @@ export async function nestFetch(
   try {
     const res = await signedFetch(url, init, authToken);
     log(act({ op: "reachable", origin, now: Date.now() }));
-    noteNestAnswer(url, Date.now(), "address"); // 4220bb: any answer = the Nest runs
+    // 4220bb: any answer = the Nest runs — 5316: not one from something that is no Nest.
+    if (!notNestOrigins.has(origin)) noteNestAnswer(url, Date.now(), "address");
     return res;
   } catch (err) {
     if (isUnreachableFailure(err, init.signal)) {
@@ -357,6 +358,27 @@ export class NestSealedAnswerError extends Error {
 }
 
 /**
+ * 5316: origins whose sealed door answered 404 — something answers at this
+ * address, but it is no Nest (any more): another device took the address, or
+ * the Nest program is gone. Kept until the door answers anything else, so the
+ * card can say so instead of „Nicht erreichbar", and the diag line names it
+ * once per change (never the address).
+ */
+const notNestOrigins = new Set<string>();
+
+function noteSealedDoor(origin: string, status: number): void {
+  const notNest = status === 404;
+  if (notNest === notNestOrigins.has(origin)) return;
+  if (notNest) notNestOrigins.add(origin); else notNestOrigins.delete(origin);
+  logDiag("sync", "nest-not-nest", notNest ? "door=sealed status=404" : "door=sealed answers again");
+}
+
+/** 5316: did this Nest's address last answer „no sealed door here" (404)? */
+export function nestAnswersNotNest(url: string): boolean {
+  try { return notNestOrigins.has(new URL(url).origin); } catch { return false; }
+}
+
+/**
  * 4308: the request inside the envelope. A non-200 answer is the door's own
  * (a clear 401 when the envelope did not open — the hand-over below runs on
  * it —, 429, 413) and comes back as it is; a 200 carries the sealed answer.
@@ -375,6 +397,7 @@ async function sealedFetch(url: string, init: RequestInit, authToken: string, au
     body: envelope as BlobPart as BodyInit,
     signal: init.signal,
   });
+  noteSealedDoor(u.origin, res.status);
   if (res.status !== 200) return res;
   const opened = await openEnvelope(authToken, new Uint8Array(await res.arrayBuffer()));
   if (!opened) throw new NestSealedAnswerError();

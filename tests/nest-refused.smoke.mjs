@@ -14,6 +14,10 @@
 //   2. Nothing answers (every request throws) → `unreachable`.
 //   3. A healthy Nest → `ok`, and no `no-cors` check at all.
 //   4. A Nest that answers 500 → `unreachable` (an answer, not a refusal), no check.
+//   5. (5316) Something else answers at the address: `POST /nest/sealed` → 404
+//      → `notNest` ("Diese Adresse antwortet, ist aber kein Nest (mehr)"),
+//      remembered for the folder round's diag line, and cleared once the
+//      address answers as a Nest again.
 //
 // Run:  npx tsx tests/nest-refused.smoke.mjs
 
@@ -51,7 +55,7 @@ const json = (status, body) => new Response(JSON.stringify(body), { status, head
 // 5130: every Nest request goes sealed — the stand-in sits behind the Nest's door.
 const { sealedDoor } = await import("../scripts/native-shared/vectors/nest-sealed-door.ts");
 const { deriveNestByteMaterial: daemonMaterial } = await import("../daemon/nest/nest-byte-crypto.js");
-globalThis.fetch = sealedDoor(() => daemonMaterial(store.aregoland_account_secret).authToken, async (input, init = {}) => {
+const door = sealedDoor(() => daemonMaterial(store.aregoland_account_secret).authToken, async (input, init = {}) => {
   const url = new URL(typeof input === "string" ? input : input.url);
   const headers = init.headers ?? {};
   calls.push({ origin: url.origin, path: url.pathname, mode: init.mode ?? "cors", auth: headers.Authorization ?? headers.authorization ?? null });
@@ -69,6 +73,15 @@ globalThis.fetch = sealedDoor(() => daemonMaterial(store.aregoland_account_secre
   }
   return json(404, { ok: false, error: "not_found" });
 });
+// 5316: a device that is no Nest has no sealed door at all.
+globalThis.fetch = async (input, init) => {
+  const url = new URL(typeof input === "string" ? input : input.url);
+  if (nests.get(url.origin) === "notnest") {
+    calls.push({ origin: url.origin, path: url.pathname, mode: init?.mode ?? "cors", auth: null });
+    return json(404, { ok: false, error: "not_found" });
+  }
+  return door(input, init);
+};
 
 const { getNestByteTransport } = await import("../src/app/lib/nest/nest-byte-transport.ts");
 const transport = getNestByteTransport();
@@ -102,6 +115,19 @@ const noCors = (o) => calls.filter((c) => c.origin === o && c.mode === "no-cors"
   const r = await transport.fetchNestSettingsState(o, { force: true });
   ok(r.kind === "unreachable", "4 500 → unreachable", r.kind);
   ok(noCors(o).length === 0, "4 no no-cors check on a readable answer");
+}
+
+{
+  const { nestAnswersNotNest } = await import("../src/app/lib/nest/nest-auth.ts");
+  const o = "http://192.168.178.60:8765";
+  nests.set(o, "notnest");
+  const r = await transport.fetchNestSettingsState(o, { force: true });
+  ok(r.kind === "notNest", "5 sealed door answers 404 → notNest", r.kind);
+  ok(nestAnswersNotNest(o), "5 the address is remembered as no Nest");
+  ok(noCors(o).length === 0, "5 no no-cors check on a readable answer");
+  nests.set(o, "ok");
+  const back = await transport.fetchNestSettingsState(o, { force: true });
+  ok(back.kind === "ok" && !nestAnswersNotNest(o), "5 a Nest at the address again → ok, no longer remembered", back.kind);
 }
 
 console.log(failed ? `\nnest-refused.smoke: ${failed} FAILED` : "\nnest-refused.smoke: all green");
