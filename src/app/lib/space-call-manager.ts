@@ -297,6 +297,28 @@ interface MeshPeer {
   shakyTimer?: ReturnType<typeof setTimeout>;
 }
 
+/**
+ * 5395: what an encrypt worker told of its sender transform (`e2ee-worker.ts`
+ * `tell`), or `error` when the worker itself failed (its script did not load
+ * or threw). Absent: it said nothing yet.
+ */
+type EncryptWorkerState = 'run' | 'nokey' | 'sent' | 'error';
+
+/**
+ * 5395: the short mark after `v<n>` in `peerAudioSendState` — nothing when the
+ * worker sent a frame; `!` it failed, `-` its transform never started, `0`
+ * started but no frame came, `k-` frames came and were dropped for a missing key.
+ */
+export function encryptWorkerMark(state: EncryptWorkerState | undefined): string {
+  switch (state) {
+    case 'sent': return '';
+    case 'error': return '!';
+    case 'nokey': return 'k-';
+    case 'run': return '0';
+    default: return '-';
+  }
+}
+
 /** 5382: how long a mesh line may stand 'disconnected' before it counts as lost (the 1:1 call's grace). */
 const MESH_SHAKY_GRACE_MS = 15_000; // as call-machine.ts RECONNECT_GRACE_MS
 
@@ -340,6 +362,9 @@ export class SpaceCallManager {
 
   // Mesh-Modus
   private meshPeers = new Map<string, MeshPeer>();
+  /** 5395: the encrypt worker on each sender, and what it told (`encryptWorkerMark`). */
+  private encryptWorkerOf = new WeakMap<RTCRtpSender, Worker>();
+  private encryptWorkerState = new WeakMap<Worker, EncryptWorkerState>();
   /** 5382: a line's grace while it stands 'disconnected' (a field, so a test can shorten it). */
   private meshShakyGraceMs = MESH_SHAKY_GRACE_MS;
 
@@ -497,7 +522,10 @@ export class SpaceCallManager {
       const s = t.sender.track;
       // `aus` is the test devices' rule (5144: every call starts with the microphone off), so it never hides `stumm`.
       const track = !s ? 'keine' : s.readyState !== 'live' ? 'ende' : s.muted ? (s.enabled ? 'stumm' : 'aus+stumm') : s.enabled ? 'laut' : 'aus';
-      lines.push(`${track}|${dirs[t.currentDirection ?? t.direction] ?? '?'}`);
+      // 5395: what this line's encrypt worker did — none attached: no mark.
+      const worker = this.encryptWorkerOf.get(t.sender);
+      const mark = worker ? encryptWorkerMark(this.encryptWorkerState.get(worker)) : '';
+      lines.push(`${track}|${dirs[t.currentDirection ?? t.direction] ?? '?'}|${mark}`);
     }
     let samples: number | null = null;
     try {
@@ -508,7 +536,7 @@ export class SpaceCallManager {
     const q = samples === null ? 'q?' : `q${Math.round(samples)}`;
     const frames = peer.plainFrames ? 'ohneFS' : `v${peer.encryptWorkers.length}`;
     if (!lines.length) return `keine Audio-Zeile ${q} ${frames}`;
-    return lines.map((l) => { const [track, dir] = l.split('|'); return `${track} ${q} ${frames} ${dir}`; }).join(', ');
+    return lines.map((l) => { const [track, dir, mark] = l.split('|'); return `${track} ${q} ${frames}${peer.plainFrames ? '' : mark} ${dir}`; }).join(', ');
   }
 
   getParticipants(): SpaceCallParticipant[] {
@@ -1804,6 +1832,16 @@ export class SpaceCallManager {
       new URL('./e2ee-worker.ts', import.meta.url),
       { type: 'module' },
     );
+    // 5395: the worker says what its transform did; a worker that fails says so in the call diagnostics.
+    this.encryptWorkerOf.set(sender, worker);
+    worker.onmessage = (e: MessageEvent) => {
+      const d = e.data as { type?: string; state?: EncryptWorkerState } | null;
+      if (d?.type === 'state' && d.state && this.encryptWorkerState.get(worker) !== 'error') this.encryptWorkerState.set(worker, d.state);
+    };
+    worker.onerror = (e: ErrorEvent) => {
+      this.encryptWorkerState.set(worker, 'error');
+      logCallDiag('Haus-Anruf Verschlüsselungs-Worker fehlgeschlagen', `an=${meshPeer.deviceId.slice(0, 12)}… ${sender.track?.kind ?? '?'} ${(e.message || 'ohne Meldung').slice(0, 80)}`);
+    };
     if (ownKey) worker.postMessage({ type: 'setKey', keyData: ownKey });
     sender.transform = new RTCRtpScriptTransform(worker, { operation: 'encrypt' });
     meshPeer.encryptWorkers.push(worker);

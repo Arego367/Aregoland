@@ -20,6 +20,20 @@ let frameCounter = 0;
  */
 let plain = false;
 
+/**
+ * 5395: what this worker's sender transform did so far, told to the page once
+ * per change — `run` (the transform started, no frame yet), `nokey` (frames
+ * came and were dropped: no key), `sent` (a frame went out). The page names it
+ * in the media check (`peerAudioSendState`): freund sent edge-laptop 0 B with
+ * one encrypt worker standing, and nothing said whether that worker saw a frame.
+ */
+let told = '';
+function tell(state: 'run' | 'nokey' | 'sent'): void {
+  if (told === state || told === 'sent') return;
+  told = state;
+  (self as unknown as { postMessage: (m: unknown) => void }).postMessage({ type: 'state', state });
+}
+
 function generateIV(): Uint8Array {
   const iv = new Uint8Array(IV_LENGTH);
   // Deterministische IV-Basis aus Counter + Zufallskomponente
@@ -36,9 +50,11 @@ async function encryptFrame(
 ) {
   if (plain) {
     controller.enqueue(frame);
+    tell('sent');
     return;
   }
   if (!encryptKey) {
+    tell('nokey');
     // Fail-closed: ohne Key wird NICHT im Klartext gesendet — der Frame wird
     // verworfen, bis `setKey` den Call-Sender-Key nachschiebt (kurze
     // Schwarzblende statt stiller Krypto-Abschwaechung). Der Worker haengt
@@ -61,6 +77,7 @@ async function encryptFrame(
 
     frame.data = result;
     controller.enqueue(frame);
+    tell('sent');
   } catch (e) {
     // Fail-closed: bei Verschluesselungs-Fehler droppen, nie Klartext senden.
     console.error('[E2EE Worker] Encrypt error — Frame verworfen:', e);
@@ -106,6 +123,7 @@ async function decryptFrame(
 (self as unknown as { onrtctransform: (event: { transformer: { readable: ReadableStream; writable: WritableStream; options: { operation: string } } }) => void }).onrtctransform = (event) => {
   const { readable, writable, options } = event.transformer;
   const operation = options.operation;
+  if (operation === 'encrypt') tell('run');
 
   const transform =
     operation === 'encrypt'
