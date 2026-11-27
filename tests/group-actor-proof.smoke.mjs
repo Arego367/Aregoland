@@ -789,11 +789,12 @@ warnPoint(
   ok(!!handleFrame.node, "stage: the manager's handleFrame (the queued receive step) is cut out");
   const enqueueRx = cut(P2P, "enqueueRx");
   ok(!!enqueueRx.node, "stage: the manager's receive queue (enqueueRx) is cut out");
-  // 4931aa: the packet table is the core's (`packetrx`); its local helper stands in the cut scope.
+  // 4931aa/4931ad: the packet table and the signals are the core's (`packetrx`, `signalrx`); their local helpers stand in the cut scope.
   const { CoreCard: Card, queryCard: askCore } = await import("../src/app/lib/core/app-core.ts");
   const recvScope = {
     ...(await importsFor(P2P, ["absorbGroupActorProof"])),
     packetRx: (q, a) => askCore(Card.App, { packetrx: { q, a: JSON.stringify(a) } }),
+    signalRx: (q, a) => askCore(Card.App, { signalrx: { q, a: JSON.stringify(a) } }), // 4931ad
     c: { roomId: "raum-anna", sessionKey: {}, signalSession: null, destroyed: false },
   };
   useWorld("annaTablet");

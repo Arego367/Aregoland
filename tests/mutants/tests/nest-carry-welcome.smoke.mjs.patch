@@ -1,11 +1,11 @@
 --- a/src/app/lib/p2p-manager.ts
 +++ b/src/app/lib/p2p-manager.ts
-@@ -7811,7 +7811,7 @@
-             if (inner?.v === 1 && typeof inner.welcome === 'string' && inner.spaceId) {
-               const taken = this.mlsWelcomeCb?.(c.roomId, inner);
-               // 4354m: from the Nest it counts as filed only once the house took it.
--              this.nestIngestVerdicts?.push(Promise.resolve(taken).then((v) => v === true).catch(() => false));
-+              void taken; // mutant 4354m: the welcome's verdict is not handed to the Nest ingest
-             }
-           } catch { /* ignorieren */ }
-         } else if (msg.t === 'profile_share') {
+@@ -7293,7 +7293,7 @@
+         ack(neverFiled(SLOT_REQUEST_GONE_WHY));
+       } else if (s.v === 'welcome') {
+         const taken = this.mlsWelcomeCb?.(c.roomId, JSON.parse(text) as MlsWelcomeInner);
+-        this.nestIngestVerdicts?.push(Promise.resolve(taken).then((v) => v === true).catch(() => false));
++        void taken; // mutant 4354m: the welcome's verdict is not handed to the Nest ingest
+       } else if (s.v === 'profile') {
+         this.profileShareCb?.(c.roomId, JSON.parse(text) as ProfileShareMessage);
+       } else if (s.v === 'roster') {

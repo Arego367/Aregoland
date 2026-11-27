@@ -1,0 +1,117 @@
+//! The live line's chat and house signals (4931ad), moved into the core from
+//! `src/app/lib/p2p-manager.ts` (the special branches of `handleFrame`;
+//! 380a/1039b/3300g/4349/4354m). Asked as card App part `signalrx`, question
+//! `signal` — for an envelope type of these:
+//!
+//! * `msg_edit` needs a text message id and a text, `msg_delete` a text
+//!   message id; malformed, they are acknowledged as never filed (the sender
+//!   stops), the receipt id a text that is set (4349);
+//! * `chat_clear` counts even with an old sender's body; its receipt id
+//!   likewise;
+//! * `slot_request`, `slot_response`, `slot_withdraw` are gone (3300g): any
+//!   text receipt id is acknowledged as never filed;
+//! * `mls_welcome` (380a) needs version 1, a welcome text and a house id;
+//!   from a Nest it counts as filed only once the house took it (4354m);
+//! * `profile_share` needs its sender and a profile, a deletion or an avatar
+//!   chunk; `device_roster` its sender, a device list and a stamp.
+//!
+//! Like the web's branches, edits, deletions and clears do not look at the
+//! inner type. Any other envelope type is `other`. The handlers, the receipt
+//! and the never-filed reasons stay on the web.
+
+use serde_json::{json, Value};
+
+use crate::jsv::jv::{lossy, Jv};
+use crate::jsv::wire::Members;
+use crate::viewmodel::CoreError;
+
+fn bad(why: String) -> CoreError {
+    CoreError::Format(format!("signalrx: {why}"))
+}
+
+fn args(m: &mut Members) -> Result<Jv, CoreError> {
+    let a = m.string("a").map_err(bad)?;
+    match Jv::parse(&a) {
+        Some(v @ Jv::Obj(_)) => Ok(v),
+        _ => Err(bad("the arguments are no object".into())),
+    }
+}
+
+fn text_set(v: Option<&Jv>) -> bool {
+    matches!(v, Some(Jv::Str(s)) if !s.is_empty())
+}
+
+fn truthy(p: &Jv, k: &str) -> bool {
+    p.get(k).is_some_and(Jv::truthy)
+}
+
+/// A text receipt id that is set, as JSON text.
+fn ob(p: Option<&Jv>) -> Value {
+    match p.and_then(|p| p.get("_ob")) {
+        Some(o @ Jv::Str(s)) if !s.is_empty() => json!(o.text()),
+        _ => Value::Null,
+    }
+}
+
+fn signal(a: &Jv) -> Value {
+    let t = a.get("t");
+    let is = |k: &str| t.is_some_and(|t| t.is_str(k));
+    let ignore = json!({ "v": "ignore" });
+    let parsed = match a.get("text") {
+        Some(Jv::Str(s)) => Jv::parse(&lossy(s)),
+        _ => None,
+    };
+    // `edit?._ob`: null and any value have none; only an object has fields.
+    let obj = parsed.as_ref().filter(|p| matches!(p, Jv::Obj(_)));
+    if is("msg_edit") || is("msg_delete") {
+        // Text that is no JSON throws on the web: nothing, not even a receipt.
+        if parsed.is_none() {
+            return ignore;
+        }
+        let id = obj.is_some_and(|o| text_set(o.get("msgId")));
+        let valid = id && (is("msg_delete") || obj.is_some_and(|o| text_set(o.get("text"))));
+        return json!({ "v": if is("msg_edit") { "edit" } else { "delete" }, "valid": valid, "ob": ob(obj) });
+    }
+    if is("chat_clear") {
+        // An old sender's body (no JSON) still counts as a clear.
+        return json!({ "v": "clear", "ob": ob(obj) });
+    }
+    if is("slot_request") || is("slot_response") || is("slot_withdraw") {
+        // `packet._ob` of null throws; any text receipt id, even an empty one, is answered.
+        let Some(p) = parsed.as_ref().filter(|p| !matches!(p, Jv::Null)) else { return ignore };
+        return match p.get("_ob") {
+            Some(o @ Jv::Str(_)) if matches!(p, Jv::Obj(_)) => json!({ "v": "slotGone", "ob": o.text() }),
+            _ => ignore,
+        };
+    }
+    if is("mls_welcome") {
+        let ok = obj.is_some_and(|o| {
+            matches!(o.get("v"), Some(Jv::Num(n)) if *n == 1.0) && matches!(o.get("welcome"), Some(Jv::Str(_))) && truthy(o, "spaceId")
+        });
+        return json!({ "v": if ok { "welcome" } else { "ignore" } });
+    }
+    if is("profile_share") {
+        let ok = obj.is_some_and(|o| {
+            o.get("_t").is_some_and(|x| x.is_str("profile_share")) && truthy(o, "senderDeviceId") && (truthy(o, "profile") || truthy(o, "deleted") || truthy(o, "avatarChunk"))
+        });
+        return json!({ "v": if ok { "profile" } else { "ignore" } });
+    }
+    if is("device_roster") {
+        let ok = obj.is_some_and(|o| {
+            o.get("_t").is_some_and(|x| x.is_str("device_roster")) && truthy(o, "senderDeviceId") && matches!(o.get("devices"), Some(Jv::Arr(_))) && truthy(o, "updatedAt")
+        });
+        return json!({ "v": if ok { "roster" } else { "ignore" } });
+    }
+    json!({ "v": "other" })
+}
+
+/// `{"signalrx": {"q": "signal", "a": "<arguments as JSON text>"}}`.
+pub fn query(v: &Value) -> Result<Value, CoreError> {
+    let (q, mut m) = Members::tagged(v.clone(), "q", "signal question").map_err(bad)?;
+    let a = args(&mut m)?;
+    m.done().map_err(bad)?;
+    match q.as_str() {
+        "signal" => Ok(signal(&a)),
+        other => Err(bad(format!("no question `{other}`"))),
+    }
+}

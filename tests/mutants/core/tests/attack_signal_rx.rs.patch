@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/signal_rx.rs
++++ b/core/src/cards/app/signal_rx.rs
+@@ -86,7 +86,7 @@
+     }
+     if is("mls_welcome") {
+         let ok = obj.is_some_and(|o| {
+-            matches!(o.get("v"), Some(Jv::Num(n)) if *n == 1.0) && matches!(o.get("welcome"), Some(Jv::Str(_))) && truthy(o, "spaceId")
++            matches!(o.get("welcome"), Some(Jv::Str(_))) && truthy(o, "spaceId") // mutant 380a: any version of a welcome is joined
+         });
+         return json!({ "v": if ok { "welcome" } else { "ignore" } });
+     }

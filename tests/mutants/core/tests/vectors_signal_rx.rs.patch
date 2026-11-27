@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/signal_rx.rs
++++ b/core/src/cards/app/signal_rx.rs
+@@ -69,7 +69,7 @@
+             return ignore;
+         }
+         let id = obj.is_some_and(|o| text_set(o.get("msgId")));
+-        let valid = id && (is("msg_delete") || obj.is_some_and(|o| text_set(o.get("text"))));
++        let valid = id; // mutant 4349: an edit without a text reaches its handler
+         return json!({ "v": if is("msg_edit") { "edit" } else { "delete" }, "valid": valid, "ob": ob(obj) });
+     }
+     if is("chat_clear") {

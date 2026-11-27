@@ -647,6 +647,11 @@ function idFrame<T>(q: string, a: Record<string, unknown>): T {
 function momentRx<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { momentrx: { q, a: JSON.stringify(a) } });
 }
+/** 4931ad: the live line's chat and house signals on the core (card App part `signalrx`, `signal_rx.rs`). */
+function signalRx<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { signalrx: { q, a: JSON.stringify(a) } });
+}
+type Signal = { v: 'other' | 'ignore' | 'edit' | 'delete' | 'clear' | 'slotGone' | 'welcome' | 'profile' | 'roster'; valid?: boolean; ob?: string | null };
 /** 4931aa: the live line's packet table on the core (card App part `packetrx`, `packet_rx.rs`). */
 function packetRx<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { packetrx: { q, a: JSON.stringify(a) } });
@@ -7270,6 +7275,34 @@ export class P2PManager {
    * (blocked, unknown sender) and the same handlers below.
    */
   /**
+   * 4931ad: a chat or house signal as the core judged it — the handler, the
+   * receipt (never filed for a malformed edit or deletion and for the gone
+   * slot packets, 3300g/4349) and, for an MLS welcome from a Nest, its
+   * verdict once the house took it (4354m).
+   */
+  private takeSignal(c: Conn, text: string, s: Signal): void {
+    try {
+      const ack = (filed: ReceiptResult | undefined) => { if (s.ob) this.ackWhenFiled(c.roomId, [JSON.parse(s.ob) as string], filed as ReceiptResult, 'door-ack'); };
+      if (s.v === 'edit' || s.v === 'delete') {
+        const p = JSON.parse(text) as Partial<ChatEditMessage>;
+        ack(!s.valid ? neverFiled(CHAT_SIGNAL_MALFORMED_WHY)
+          : s.v === 'edit' ? this.messageEditCb?.(c.roomId, p.msgId as string, p.text as string) : this.messageDeleteCb?.(c.roomId, p.msgId as string));
+      } else if (s.v === 'clear') {
+        ack(this.chatClearCb?.(c.roomId));
+      } else if (s.v === 'slotGone') {
+        ack(neverFiled(SLOT_REQUEST_GONE_WHY));
+      } else if (s.v === 'welcome') {
+        const taken = this.mlsWelcomeCb?.(c.roomId, JSON.parse(text) as MlsWelcomeInner);
+        this.nestIngestVerdicts?.push(Promise.resolve(taken).then((v) => v === true).catch(() => false));
+      } else if (s.v === 'profile') {
+        this.profileShareCb?.(c.roomId, JSON.parse(text) as ProfileShareMessage);
+      } else if (s.v === 'roster') {
+        this.deviceRosterCb?.(c.roomId, JSON.parse(text) as DeviceRosterMessage);
+      }
+    } catch { /* ignorieren — ohne Quittung kommt es wieder */ }
+  }
+
+  /**
    * 4931aa: a packet of the table — to the handler the core named, its
    * receipt id (split off for the kinds that carry it apart) acknowledged
    * once the handler filed it (1844).
@@ -7352,9 +7385,14 @@ export class P2PManager {
         // 4931aa: the uniform packets — which envelope types, the inner type and
         // needed field, the handler and the receipt id's form — are the core's
         // (`packetrx`); everything else goes on to the branches below.
+        const signal = signalRx<Signal>('signal', { t: msg.t, text });
         const packet = packetRx<{ v: 'other' | 'ignore' | 'take'; handler?: string; ob?: string | null; split?: boolean }>('packet', { t: msg.t, text });
         if (packet.v !== 'other') {
           if (packet.v === 'take') this.takePacket(c, text, packet as { handler: string; ob: string | null; split: boolean });
+        } else if (signal.v !== 'other') {
+          // 4931ad: edits, deletions, clears, the gone slot packets, MLS welcomes,
+          // profile shares and rosters — what each needs is the core's (`signalrx`).
+          this.takeSignal(c, text, signal);
         } else if (msg.t === 'id') {
           await this.processIdFrame(c, text);
         } else if (msg.t === 'call') {
@@ -7438,44 +7476,6 @@ export class P2PManager {
             const { maxSeq } = JSON.parse(text) as { maxSeq: number };
             if (typeof maxSeq === 'number') this.deliveryStateCb?.(c.roomId, maxSeq);
           } catch { /* ignorieren */ }
-        } else if (msg.t === 'msg_edit') {
-          // 4349: quittiert wird das Urteil des Handlers, nicht sein Aufruf (1844).
-          try {
-            const edit = JSON.parse(text) as Partial<ChatEditMessage>;
-            const ob = typeof edit?._ob === 'string' && edit._ob ? edit._ob : null;
-            const filed = typeof edit?.msgId === 'string' && edit.msgId && typeof edit.text === 'string' && edit.text
-              ? this.messageEditCb?.(c.roomId, edit.msgId, edit.text)
-              : neverFiled(CHAT_SIGNAL_MALFORMED_WHY);
-            if (ob) this.ackWhenFiled(c.roomId, [ob], filed, 'door-ack');
-          } catch { /* ignorieren — ohne Quittung kommt es wieder */ }
-        } else if (msg.t === 'msg_delete') {
-          try {
-            const del = JSON.parse(text) as Partial<ChatDeleteMessage>;
-            const ob = typeof del?._ob === 'string' && del._ob ? del._ob : null;
-            const filed = typeof del?.msgId === 'string' && del.msgId
-              ? this.messageDeleteCb?.(c.roomId, del.msgId)
-              : neverFiled(CHAT_SIGNAL_MALFORMED_WHY);
-            if (ob) this.ackWhenFiled(c.roomId, [ob], filed, 'door-ack');
-          } catch { /* ignorieren — ohne Quittung kommt es wieder */ }
-        } else if (msg.t === 'chat_clear') {
-          let ob: string | null = null;
-          try {
-            const clear = JSON.parse(text) as Partial<ChatClearMessage> | null;
-            ob = typeof clear?._ob === 'string' && clear._ob ? clear._ob : null;
-          } catch { /* an old sender's body — the clear still counts */ }
-          const filed = this.chatClearCb?.(c.roomId);
-          if (ob) this.ackWhenFiled(c.roomId, [ob], filed, 'door-ack');
-        } else if (msg.t === 'slot_request' || msg.t === 'slot_response' || msg.t === 'slot_withdraw') {
-          // 3300g: „Termin anfragen" is gone (5.33). An older client may still
-          // send these packets; they are dropped here — never shown as chat
-          // text — and receipted as „never filed", so the sender's outbox
-          // stops retrying instead of sending them for a week.
-          try {
-            const packet = JSON.parse(text) as { _ob?: unknown };
-            if (typeof packet._ob === 'string') {
-              this.ackWhenFiled(c.roomId, [packet._ob], neverFiled(SLOT_REQUEST_GONE_WHY), 'door-ack');
-            }
-          } catch { /* ignorieren */ }
         } else if (msg.t === 'moment_start') {
           try {
             const start = JSON.parse(text) as MomentStartMessage;
@@ -7526,31 +7526,7 @@ export class P2PManager {
           // Rückgebaute Sorte (Aras 1039b): ein noch nicht aktualisiertes Gerät
           // kann diesen Umschlag weiter schicken. Still verwerfen — nur nicht
           // durchfallen lassen, sonst landete er als roher Text im Chat.
-        } else if (msg.t === 'mls_welcome') {
-          // 380a: direkt P2P zugestelltes MLS-Welcome — Empfänger tritt der
-          // Gruppe bei (handleIncomingWelcome → joinFromWelcome via Callback).
-          try {
-            const inner = JSON.parse(text) as MlsWelcomeInner;
-            if (inner?.v === 1 && typeof inner.welcome === 'string' && inner.spaceId) {
-              const taken = this.mlsWelcomeCb?.(c.roomId, inner);
-              // 4354m: from the Nest it counts as filed only once the house took it.
-              this.nestIngestVerdicts?.push(Promise.resolve(taken).then((v) => v === true).catch(() => false));
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'profile_share') {
-          try {
-            const share = JSON.parse(text) as ProfileShareMessage;
-            if (share._t === 'profile_share' && share.senderDeviceId && (share.profile || share.deleted || share.avatarChunk)) {
-              this.profileShareCb?.(c.roomId, share);
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'device_roster') {
-          try {
-            const roster = JSON.parse(text) as DeviceRosterMessage;
-            if (roster._t === 'device_roster' && roster.senderDeviceId && Array.isArray(roster.devices) && roster.updatedAt) {
-              this.deviceRosterCb?.(c.roomId, roster);
-            }
-          } catch { /* ignorieren */ }        } else if (msg.t === 'file') {
+        } else if (msg.t === 'file') {
           // Chunked File-Transfer — 4931v: what a frame is, the counts and the
           // message a whole file becomes are the core's (`filerx`).
           try {
