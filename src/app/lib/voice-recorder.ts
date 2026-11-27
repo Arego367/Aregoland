@@ -28,7 +28,12 @@ export interface VoiceRecorder {
   cancel: () => void;
 }
 
-export async function openVoiceRecorder(): Promise<VoiceRecorder | null> {
+/**
+ * `minBytes` is the bound below which `stop()` answers `null` — the chat's
+ * bound for people; the test step lowers it to 1 because a test bench's
+ * virtual microphone is silent and yields under 1000 bytes in 1.5 s (5376).
+ */
+export async function openVoiceRecorder(minBytes: number = VOICE_MIN_BYTES): Promise<VoiceRecorder | null> {
   if (typeof MediaRecorder === "undefined" || typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) return null;
   let stream: MediaStream;
   try {
@@ -70,7 +75,7 @@ export async function openVoiceRecorder(): Promise<VoiceRecorder | null> {
       release();
       const blob = new Blob(chunks, { type: mime.split(";")[0] });
       chunks.length = 0;
-      return blob.size < VOICE_MIN_BYTES ? null : blob;
+      return blob.size < minBytes ? null : blob;
     },
     cancel: () => {
       recorder.ondataavailable = null;

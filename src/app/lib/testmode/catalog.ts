@@ -795,11 +795,14 @@ const momentCapture = scenarioOf({
   timeoutMs: 20_000,
   async run(ctx) {
     await ctx.step('record', async () => {
-      const recorder = await openVoiceRecorder();
+      // 5376: the test benches' microphones are virtual and silent (Linux VM:
+      // „KZ Testmikrofon", a null source) — 1.5 s of silence is under the
+      // chat's 1000-byte bound there, so this step only asks for bytes at all.
+      const recorder = await openVoiceRecorder(1);
       if (!recorder) throw new Error(`the microphone did not open: ${i18n.t('kreis.composeMicError')}`);
       await new Promise((resolve) => setTimeout(resolve, 1_500));
       const blob = await recorder.stop();
-      if (!blob) throw new Error('1.5 s of recording came back too short (under 1000 bytes)');
+      if (!blob) throw new Error('1.5 s of recording handed back no bytes at all');
       if (momentPickKind(blob.type) !== 'audio') throw new Error(`the recording is ${blob.type || 'without a type'}, a moment does not take it as audio`);
     });
     await ctx.step('cancel', async () => {
