@@ -2825,18 +2825,21 @@ export class P2PManager {
   onFileEnd(cb: FileEndCb) { this.fileEndCb = cb; }
   /** Tell the receiver a file head arrived — never lets its error into the transfer. */
   private announceFileStart(roomId: string, parsed: any, totalChunks: number, received = 0): void {
-    if (typeof parsed.chunkId !== 'string' || !parsed.chunkId) return;
+    // 4931ah: which head is announced and with which fields is the core's (`filerx` `head`).
+    const head = fileRx<{ v: 'none' | 'start'; info?: string }>('head', { head: parsed });
+    if (head.v !== 'start') return;
+    const info = JSON.parse(head.info as string) as { chunkId: string; groupId?: string; senderDeviceId?: string; fileName?: string; fileMime?: string; size?: number };
     try {
       this.fileStartCb?.(roomId, {
-        chunkId: parsed.chunkId,
-        groupId: typeof parsed.groupId === 'string' ? parsed.groupId : undefined,
-        senderDeviceId: typeof parsed.senderDeviceId === 'string' ? parsed.senderDeviceId : undefined,
-        fileName: typeof parsed.fileName === 'string' ? parsed.fileName : undefined,
-        fileMime: typeof parsed.fileMime === 'string' ? parsed.fileMime : undefined,
-        size: typeof parsed.size === 'number' && Number.isFinite(parsed.size) ? parsed.size : undefined,
+        chunkId: info.chunkId,
+        groupId: info.groupId,
+        senderDeviceId: info.senderDeviceId,
+        fileName: info.fileName,
+        fileMime: info.fileMime,
+        size: info.size,
         totalChunks,
       });
-      if (received > 0) this.fileProgressCb?.(roomId, parsed.chunkId, received);
+      if (received > 0) this.fileProgressCb?.(roomId, info.chunkId, received);
     } catch { /* the transfer goes on either way */ }
   }
   private announceFileProgress(roomId: string, chunkId: string, received: number): void {
@@ -7567,9 +7570,11 @@ export class P2PManager {
               this.announceFileStart(c.roomId, parsed, frame.totalChunks as number);
             } else if (frame.v === 'chunk' && frame.group) {
               const buf = this.groupFileBuffers?.get(key);
-              const add = buf ? fileRx<{ add: boolean; received?: number; complete?: boolean }>('chunkAdd', { empty: buf.chunks[parsed.idx] === null, received: buf.received, totalChunks: buf.totalChunks }) : null;
+              // 4931ah: the slot the index names (as an array index reads it) is the core's (`filerx` `slot`).
+              const slot = buf ? fileRx<{ slot: number | null }>('slot', { idx: parsed.idx, length: buf.chunks.length }).slot : null;
+              const add = buf ? fileRx<{ add: boolean; received?: number; complete?: boolean }>('chunkAdd', { empty: slot !== null && buf.chunks[slot] === null, received: buf.received, totalChunks: buf.totalChunks }) : null;
               if (buf && add?.add) {
-                buf.chunks[parsed.idx] = parsed.data;
+                buf.chunks[slot as number] = parsed.data;
                 buf.received = add.received as number;
                 this.announceFileProgress(c.roomId, parsed.chunkId, buf.received);
                 if (add.complete) {
@@ -7613,9 +7618,11 @@ export class P2PManager {
               this.announceFileStart(c.roomId, parsed, frame.totalChunks as number);
             } else if (frame.v === 'chunk') {
               const buf = this.fileBuffers?.get(key);
-              const add = buf ? fileRx<{ add: boolean; received?: number; complete?: boolean }>('chunkAdd', { empty: buf.chunks[parsed.idx] === null, received: buf.received, totalChunks: buf.totalChunks }) : null;
+              // 4931ah: the slot the index names (as an array index reads it) is the core's (`filerx` `slot`).
+              const slot = buf ? fileRx<{ slot: number | null }>('slot', { idx: parsed.idx, length: buf.chunks.length }).slot : null;
+              const add = buf ? fileRx<{ add: boolean; received?: number; complete?: boolean }>('chunkAdd', { empty: slot !== null && buf.chunks[slot] === null, received: buf.received, totalChunks: buf.totalChunks }) : null;
               if (buf && add?.add) {
-                buf.chunks[parsed.idx] = parsed.data;
+                buf.chunks[slot as number] = parsed.data;
                 buf.received = add.received as number;
                 this.announceFileProgress(c.roomId, parsed.chunkId, buf.received);
                 // Alle Chunks empfangen → zusammensetzen

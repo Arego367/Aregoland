@@ -1,0 +1,280 @@
+{
+  "note": "the live line's file head announcement and buffered chunk slots (4931ah): heads through the real announceFileStart, chunks through the real handleFrame after a buffered head of 3.",
+  "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+  "steps": [
+    {
+      "head": "{\"_t\":\"file_start\",\"chunkId\":\"f1\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"size\":3}",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"f1\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"size\":3,\"totalChunks\":4}]]",
+      "name": "head: whole"
+    },
+    {
+      "head": "{\"_t\":\"file_start\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"size\":3}",
+      "log": "[]",
+      "name": "head: no id"
+    },
+    {
+      "head": "{\"_t\":\"file_start\",\"chunkId\":\"\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"size\":3}",
+      "log": "[]",
+      "name": "head: an empty id"
+    },
+    {
+      "head": "{\"_t\":\"file_start\",\"chunkId\":5,\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"size\":3}",
+      "log": "[]",
+      "name": "head: a numeric id"
+    },
+    {
+      "head": "{\"_t\":\"file_start\",\"chunkId\":\"f1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"size\":3}",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"f1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"size\":3,\"totalChunks\":4}]]",
+      "name": "head: no group"
+    },
+    {
+      "head": "{\"_t\":\"file_start\",\"chunkId\":\"f1\",\"groupId\":7,\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"size\":3}",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"f1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"size\":3,\"totalChunks\":4}]]",
+      "name": "head: a numeric group"
+    },
+    {
+      "head": "{\"_t\":\"file_start\",\"chunkId\":\"f1\",\"groupId\":\"g1\",\"senderDeviceId\":{\"a\":1},\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"size\":3}",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"f1\",\"groupId\":\"g1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"size\":3,\"totalChunks\":4}]]",
+      "name": "head: a sender that is no text"
+    },
+    {
+      "head": "{\"_t\":\"file_start\",\"chunkId\":\"f1\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"fileName\":7,\"fileMime\":\"text/plain\",\"size\":3}",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"f1\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"fileMime\":\"text/plain\",\"size\":3,\"totalChunks\":4}]]",
+      "name": "head: a name that is no text"
+    },
+    {
+      "head": "{\"_t\":\"file_start\",\"chunkId\":\"f1\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"fileName\":\"a.txt\",\"fileMime\":[\"x\"],\"size\":3}",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"f1\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"fileName\":\"a.txt\",\"size\":3,\"totalChunks\":4}]]",
+      "name": "head: a mime that is no text"
+    },
+    {
+      "head": "{\"_t\":\"file_start\",\"chunkId\":\"f1\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"fileName\":\"\",\"fileMime\":\"\",\"size\":3}",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"f1\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"fileName\":\"\",\"fileMime\":\"\",\"size\":3,\"totalChunks\":4}]]",
+      "name": "head: an empty name and mime"
+    },
+    {
+      "head": "{\"_t\":\"file_start\",\"chunkId\":\"f1\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"size\":\"3\"}",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"f1\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"totalChunks\":4}]]",
+      "name": "head: a size as text"
+    },
+    {
+      "head": "{\"_t\":\"file_start\",\"chunkId\":\"f1\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"size\":-3}",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"f1\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"size\":-3,\"totalChunks\":4}]]",
+      "name": "head: a negative size"
+    },
+    {
+      "head": "{\"_t\":\"file_start\",\"chunkId\":\"f1\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"size\":2.5}",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"f1\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"size\":2.5,\"totalChunks\":4}]]",
+      "name": "head: a fraction size"
+    },
+    {
+      "head": "{\"_t\":\"file_start\",\"chunkId\":\"f1\",\"size\":null}",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"f1\",\"totalChunks\":4}]]",
+      "name": "head: an endless size"
+    },
+    {
+      "head": "{\"_t\":\"file_start\",\"chunkId\":\"f1\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\"}",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"f1\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"totalChunks\":4}]]",
+      "name": "head: no size"
+    },
+    {
+      "head": "{\"_t\":\"file_start\",\"chunkId\":\"f1\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"fileName\":\"a\\ud800.txt\",\"fileMime\":\"text/plain\",\"size\":3}",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"f1\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"fileName\":\"a\\ud800.txt\",\"fileMime\":\"text/plain\",\"size\":3,\"totalChunks\":4}]]",
+      "name": "head: a lone surrogate in the name"
+    },
+    {
+      "head": "{\"chunkId\":\"f1\"}",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"f1\",\"totalChunks\":4}]]",
+      "name": "head: only an id"
+    },
+    {
+      "head": "{\"_t\":\"file_start\",\"chunkId\":\"f1\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"size\":3}",
+      "log": "[]",
+      "name": "head: a throwing handler"
+    },
+    {
+      "chunk": "{\"_t\":\"file_chunk\",\"chunkId\":\"c1\",\"idx\":0,\"data\":\"QQ\"}",
+      "extra": "[]",
+      "filled": "[0]",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"totalChunks\":3}],[\"progress\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"c1\",1]]",
+      "name": "slot: 0",
+      "received": 1
+    },
+    {
+      "chunk": "{\"_t\":\"file_chunk\",\"chunkId\":\"c1\",\"idx\":2,\"data\":\"QQ\"}",
+      "extra": "[]",
+      "filled": "[2]",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"totalChunks\":3}],[\"progress\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"c1\",1]]",
+      "name": "slot: 2",
+      "received": 1
+    },
+    {
+      "chunk": "{\"_t\":\"file_chunk\",\"chunkId\":\"c1\",\"idx\":3,\"data\":\"QQ\"}",
+      "extra": "[]",
+      "filled": "[]",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"totalChunks\":3}]]",
+      "name": "slot: 3 (outside)",
+      "received": 0
+    },
+    {
+      "chunk": "{\"_t\":\"file_chunk\",\"chunkId\":\"c1\",\"idx\":-1,\"data\":\"QQ\"}",
+      "extra": "[]",
+      "filled": "[]",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"totalChunks\":3}]]",
+      "name": "slot: -1",
+      "received": 0
+    },
+    {
+      "chunk": "{\"_t\":\"file_chunk\",\"chunkId\":\"c1\",\"idx\":-0,\"data\":\"QQ\"}",
+      "extra": "[]",
+      "filled": "[0]",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"totalChunks\":3}],[\"progress\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"c1\",1]]",
+      "name": "slot: -0",
+      "received": 1
+    },
+    {
+      "chunk": "{\"_t\":\"file_chunk\",\"chunkId\":\"c1\",\"idx\":1.0,\"data\":\"QQ\"}",
+      "extra": "[]",
+      "filled": "[1]",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"totalChunks\":3}],[\"progress\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"c1\",1]]",
+      "name": "slot: 1.0",
+      "received": 1
+    },
+    {
+      "chunk": "{\"_t\":\"file_chunk\",\"chunkId\":\"c1\",\"idx\":1.5,\"data\":\"QQ\"}",
+      "extra": "[]",
+      "filled": "[]",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"totalChunks\":3}]]",
+      "name": "slot: 1.5",
+      "received": 0
+    },
+    {
+      "chunk": "{\"_t\":\"file_chunk\",\"chunkId\":\"c1\",\"idx\":1e0,\"data\":\"QQ\"}",
+      "extra": "[]",
+      "filled": "[1]",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"totalChunks\":3}],[\"progress\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"c1\",1]]",
+      "name": "slot: 1e0",
+      "received": 1
+    },
+    {
+      "chunk": "{\"_t\":\"file_chunk\",\"chunkId\":\"c1\",\"idx\":\"1\",\"data\":\"QQ\"}",
+      "extra": "[]",
+      "filled": "[1]",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"totalChunks\":3}],[\"progress\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"c1\",1]]",
+      "name": "slot: \"1\"",
+      "received": 1
+    },
+    {
+      "chunk": "{\"_t\":\"file_chunk\",\"chunkId\":\"c1\",\"idx\":\"01\",\"data\":\"QQ\"}",
+      "extra": "[]",
+      "filled": "[]",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"totalChunks\":3}]]",
+      "name": "slot: \"01\"",
+      "received": 0
+    },
+    {
+      "chunk": "{\"_t\":\"file_chunk\",\"chunkId\":\"c1\",\"idx\":\"1.0\",\"data\":\"QQ\"}",
+      "extra": "[]",
+      "filled": "[]",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"totalChunks\":3}]]",
+      "name": "slot: \"1.0\"",
+      "received": 0
+    },
+    {
+      "chunk": "{\"_t\":\"file_chunk\",\"chunkId\":\"c1\",\"idx\":\" 1\",\"data\":\"QQ\"}",
+      "extra": "[]",
+      "filled": "[]",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"totalChunks\":3}]]",
+      "name": "slot: \" 1\"",
+      "received": 0
+    },
+    {
+      "chunk": "{\"_t\":\"file_chunk\",\"chunkId\":\"c1\",\"idx\":\"-0\",\"data\":\"QQ\"}",
+      "extra": "[]",
+      "filled": "[]",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"totalChunks\":3}]]",
+      "name": "slot: \"-0\"",
+      "received": 0
+    },
+    {
+      "chunk": "{\"_t\":\"file_chunk\",\"chunkId\":\"c1\",\"idx\":\"0x1\",\"data\":\"QQ\"}",
+      "extra": "[]",
+      "filled": "[]",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"totalChunks\":3}]]",
+      "name": "slot: \"0x1\"",
+      "received": 0
+    },
+    {
+      "chunk": "{\"_t\":\"file_chunk\",\"chunkId\":\"c1\",\"idx\":\"3\",\"data\":\"QQ\"}",
+      "extra": "[]",
+      "filled": "[]",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"totalChunks\":3}]]",
+      "name": "slot: \"3\"",
+      "received": 0
+    },
+    {
+      "chunk": "{\"_t\":\"file_chunk\",\"chunkId\":\"c1\",\"idx\":true,\"data\":\"QQ\"}",
+      "extra": "[]",
+      "filled": "[]",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"totalChunks\":3}]]",
+      "name": "slot: true",
+      "received": 0
+    },
+    {
+      "chunk": "{\"_t\":\"file_chunk\",\"chunkId\":\"c1\",\"idx\":null,\"data\":\"QQ\"}",
+      "extra": "[]",
+      "filled": "[]",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"totalChunks\":3}]]",
+      "name": "slot: null",
+      "received": 0
+    },
+    {
+      "chunk": "{\"_t\":\"file_chunk\",\"chunkId\":\"c1\",\"idx\":[1],\"data\":\"QQ\"}",
+      "extra": "[]",
+      "filled": "[1]",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"totalChunks\":3}],[\"progress\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"c1\",1]]",
+      "name": "slot: [1]",
+      "received": 1
+    },
+    {
+      "chunk": "{\"_t\":\"file_chunk\",\"chunkId\":\"c1\",\"idx\":{},\"data\":\"QQ\"}",
+      "extra": "[]",
+      "filled": "[]",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"totalChunks\":3}]]",
+      "name": "slot: {}",
+      "received": 0
+    },
+    {
+      "chunk": "{\"_t\":\"file_chunk\",\"chunkId\":\"c1\",\"data\":\"QQ\"}",
+      "extra": "[]",
+      "filled": "[]",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"totalChunks\":3}]]",
+      "name": "slot: none",
+      "received": 0
+    },
+    {
+      "chunk": "{\"_t\":\"file_chunk\",\"chunkId\":\"c1\",\"idx\":4294967296,\"data\":\"QQ\"}",
+      "extra": "[]",
+      "filled": "[]",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"totalChunks\":3}]]",
+      "name": "slot: a huge number",
+      "received": 0
+    },
+    {
+      "chunk": "{\"_t\":\"file_chunk\",\"chunkId\":\"c1\",\"idx\":\"length\",\"data\":\"QQ\"}",
+      "extra": "[]",
+      "filled": "[]",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"totalChunks\":3}]]",
+      "name": "slot: \"length\"",
+      "received": 0
+    },
+    {
+      "chunk": null,
+      "extra": "null",
+      "filled": "null",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"totalChunks\":2}],[\"progress\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"c1\",1],[\"progress\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"c1\",2],[\"file\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"data:text/plain;base64,QQ5\"]]",
+      "name": "slot: a filled slot and data that is no text",
+      "received": null
+    }
+  ]
+}

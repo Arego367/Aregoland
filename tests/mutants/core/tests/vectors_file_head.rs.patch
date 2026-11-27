@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/file_rx.rs
++++ b/core/src/cards/app/file_rx.rs
+@@ -226,7 +226,7 @@
+     let mut o = Jv::obj();
+     o.set("chunkId", id.clone());
+     for k in ["groupId", "senderDeviceId", "fileName", "fileMime"] {
+-        if let Some(v @ Jv::Str(_)) = get(k) {
++        if let Some(v) = get(k) { // mutant 3522: fields that are no text reach the bubble
+             o.set(k, v.clone());
+         }
+     }

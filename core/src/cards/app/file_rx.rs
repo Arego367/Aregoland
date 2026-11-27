@@ -23,7 +23,14 @@
 //!   a text id, a finite size, a count that is none or the size's; the reply
 //!   with the resume point or the refusal; where a resume stands;
 //! * **a streamed chunk** (`streamChunk`): text data and a whole index;
-//! * **the refused files** (`refuse`): at most 500, the oldest goes first.
+//! * **the refused files** (`refuse`): at most 500, the oldest goes first;
+//! * **a file head's announcement** (`head`, 3522, 4931ah): only with a
+//!   non-empty text id; group, sender, name and mime only as texts, the size
+//!   only as a finite number;
+//! * **a buffered chunk's slot** (`slot`, 4931ah): the slot `String(idx)`
+//!   names when that is the canonical text of a whole number inside the
+//!   count — as an array index reads it (`-0`, `1.0`, `1e0`, `"1"` and `[1]`
+//!   name slot 0 or 1; `"01"`, `"-0"`, `"1.0"` none).
 //!
 //! The buffers, the streaming entries, the chunk store, the resume waiters,
 //! the refused files and the handlers stay on the web.
@@ -205,6 +212,41 @@ fn resume_reply(a: &Jv) -> Value {
     json!(Jv::Obj(o).text())
 }
 
+/// 3522: what a file head announces (`announceFileStart`), or none.
+fn head(a: &Jv) -> Value {
+    let h = a.get("head");
+    let get = |k: &str| h.and_then(|h| match h {
+        Jv::Obj(_) => h.get(k),
+        _ => None,
+    });
+    let Some(id @ Jv::Str(s)) = get("chunkId") else { return json!({ "v": "none" }) };
+    if s.is_empty() {
+        return json!({ "v": "none" });
+    }
+    let mut o = Jv::obj();
+    o.set("chunkId", id.clone());
+    for k in ["groupId", "senderDeviceId", "fileName", "fileMime"] {
+        if let Some(v @ Jv::Str(_)) = get(k) {
+            o.set(k, v.clone());
+        }
+    }
+    if let Some(n @ Jv::Num(x)) = get("size") {
+        if x.is_finite() {
+            o.set("size", n.clone());
+        }
+    }
+    json!({ "v": "start", "info": Jv::Obj(o).text() })
+}
+
+/// The slot a buffered chunk's index names, as `chunks[idx]` reads it.
+fn slot(a: &Jv) -> Value {
+    let len = num(a.get("length")).unwrap_or(0.0);
+    // `ToPropertyKey(idx)`: the index's text; an array slot only for the canonical text of a whole number.
+    let key = String::from_utf16_lossy(&to_str(a.get("idx")));
+    let slot = key.parse::<u64>().ok().filter(|i| i.to_string() == key && (*i as f64) < len);
+    json!({ "slot": slot })
+}
+
 /// `{"filerx": {"q": "…", "a": "<arguments as JSON text>"}}`.
 pub fn query(v: &Value) -> Result<Value, CoreError> {
     let (q, mut m) = Members::tagged(v.clone(), "q", "file transfer question").map_err(bad)?;
@@ -233,6 +275,8 @@ pub fn query(v: &Value) -> Result<Value, CoreError> {
             let total = num(a.get("totalChunks")).unwrap_or(0.0);
             json!({ "take": take, "progress": idx.map(|i| (i + 1.0).min(total)) })
         }
+        "head" => head(&a),
+        "slot" => slot(&a),
         "refuse" => json!({ "evictOldest": num(a.get("size")).unwrap_or(0.0) >= MAX_REFUSED_FILES && !a.get("has").is_some_and(Jv::truthy) }),
         other => return Err(bad(format!("no question `{other}`"))),
     })
