@@ -26389,6 +26389,10 @@
             "st": "reihe"
           },
           {
+            "id": "media.moment-audio",
+            "st": "reihe"
+          },
+          {
             "id": "media.moment-comment-emoji",
             "st": "reihe"
           },
@@ -27189,6 +27193,10 @@
           },
           {
             "id": "media.moment-video-cellular",
+            "st": "reihe"
+          },
+          {
+            "id": "media.moment-audio",
             "st": "reihe"
           },
           {
@@ -28023,6 +28031,10 @@
           },
           {
             "id": "media.moment-video-cellular",
+            "st": "reihe"
+          },
+          {
+            "id": "media.moment-audio",
             "st": "reihe"
           },
           {
@@ -28831,6 +28843,10 @@
             "st": "reihe"
           },
           {
+            "id": "media.moment-audio",
+            "st": "reihe"
+          },
+          {
             "id": "media.moment-comment-emoji",
             "st": "reihe"
           },
@@ -29618,6 +29634,10 @@
             "st": "reihe"
           },
           {
+            "id": "media.moment-audio",
+            "st": "reihe"
+          },
+          {
             "id": "media.moment-comment-emoji",
             "st": "reihe"
           },
@@ -29984,6 +30004,7 @@
           "connection.module-gear",
           "chat.background-fetch",
           "media.moment-video-cellular",
+          "media.moment-audio",
           "media.moment-comment-emoji",
           "media.kreis-settings",
           "media.group-attachment",
@@ -30145,6 +30166,7 @@
           "connection.module-gear",
           "chat.background-fetch",
           "media.moment-video-cellular",
+          "media.moment-audio",
           "media.moment-comment-emoji",
           "media.kreis-settings",
           "media.group-attachment",
@@ -30313,6 +30335,7 @@
           "media.picture",
           "media.pictures",
           "media.moment-video-cellular",
+          "media.moment-audio",
           "media.moment-comment-emoji",
           "media.kreis-settings",
           "media.group-attachment",
@@ -30485,6 +30508,7 @@
           "media.picture",
           "media.pictures",
           "media.moment-video-cellular",
+          "media.moment-audio",
           "media.moment-comment-emoji",
           "media.kreis-settings",
           "media.group-attachment",
@@ -30669,6 +30693,7 @@
           "media.picture",
           "media.pictures",
           "media.moment-video-cellular",
+          "media.moment-audio",
           "media.moment-comment-emoji",
           "media.moment-capture",
           "media.kreis-settings",
@@ -33778,6 +33803,21 @@
       ],
       "steps": [
         "rule",
+        "words"
+      ]
+    },
+    {
+      "category": "media",
+      "id": "media.moment-audio",
+      "needs": [],
+      "sections": [
+        "11.9"
+      ],
+      "steps": [
+        "pick",
+        "strip",
+        "length",
+        "receive",
         "words"
       ]
     },

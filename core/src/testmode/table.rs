@@ -226,6 +226,8 @@ pub const SCENARIOS: &[Row] = &[
     row("media.picture", "media", &["partner"], &["4.72", "4.126"], &["partner", "send", "receipt"], None),
     row("media.pictures", "media", &["partner"], &["4.72"], &["partner", "send", "receipt"], None),
     row("media.moment-video-cellular", "media", &[], &["11.9"], &["rule", "words"], None),
+    // 5230: an audio in a moment (11.9, P125) — a voice file without a type known by its ending, a PDF refused, the Opus place stripped, a WAV's length read as a tile reads it, the receive rule; built in memory, nothing stored or sent.
+    row("media.moment-audio", "media", &[], &["11.9"], &["pick", "strip", "length", "receive", "words"], None),
     // 4118: the smiley in the moment comment line — the chat's picker loads.
     row("media.moment-comment-emoji", "media", &[], &["11.9"], &["picker", "words"], None),
     // 5196: „Moment teilen" › „Aufnehmen" › Sprachnachricht — the microphone opens, a short recording is an audio a moment takes, a cancelled one keeps nothing.
