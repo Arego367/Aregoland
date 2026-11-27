@@ -217,8 +217,8 @@ class PhotoPickerChromeClient private constructor(
         private const val TAG = "AregolandPhotoPicker"
         private const val DAY_MS = 24L * 60 * 60 * 1000
         private val nextKey = AtomicInteger()
-        /** Main thread only. */
-        private val launchers = HashMap<String, ActivityResultLauncher<Intent>>()
+        /** Main thread only. Photo picker and camera take an Intent, the CAMERA ask a String (5364). */
+        private val launchers = HashMap<String, ActivityResultLauncher<*>>()
 
         /**
          * The system photo picker: built in from Android 13; on Android 11 and 12
