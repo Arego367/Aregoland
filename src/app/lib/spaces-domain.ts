@@ -2549,62 +2549,57 @@ export const ROLE_COLORS: Record<SpaceRole, { bg: string; text: string }> = {
   guest: { bg: "bg-surface-2", text: "text-fg-muted" },
 };
 
-// 1171a: Sichtbarkeits-Helper für Vorraum-Logik.
-// Gäste sehen einen Inhalt nur, wenn er explizit als `public` markiert ist.
-// Founder/Admin sehen immer alles. Andere Custom-Rollen sehen den Inhalt,
-// wenn er public ist oder ihre Rolle in `readRoles` steht (sonst — bei
-// Posts/Tasks ohne readRoles — default sichtbar).
-// 187i: akzeptiert eine einzelne Rolle ODER eine Rollen-Liste (multi-role).
-// Bei einer Liste gilt „sieht, wenn IRGENDEINE Rolle es darf". Für eine einzelne
-// Rolle verhält es sich exakt wie zuvor (Abwärtskompatibilität aller Aufrufer).
+type SightRole = SpaceRole | string | readonly (SpaceRole | string)[] | undefined;
+
+/**
+ * 5328: The sight rules as the core reads them (`role` one role or a list, the
+ * subject sliced to the fields the rule reads, `null`/`undefined` crossing as
+ * themselves so the core throws where the code did).
+ */
+function sightAsk(op: string, role: SightRole, key: "content" | "channel", subject: unknown): boolean {
+  return houseSyncValue<boolean>(op, { role: houseText(role), [key]: houseText(subject) });
+}
+
+/**
+ * Who sees content (posts, tasks; 1171a/187i, on card 6's core since 5328,
+ * `core/src/cards/house/sync/members.rs`): founder and admin see all, `public`
+ * is for everyone, a plain guest sees nothing else, any other role by
+ * `readRoles` — and all where that is empty. A role list sees when any of its
+ * roles may.
+ */
 export function canSeeContent(
-  role: SpaceRole | string | readonly (SpaceRole | string)[] | undefined,
+  role: SightRole,
   content: { public?: boolean; readRoles?: readonly (SpaceRole | string)[] },
 ): boolean {
-  const roles = role == null ? [] : (Array.isArray(role) ? role : [role as SpaceRole | string]);
-  if (roles.length === 0) return false;
-  if (roles.includes("founder") || roles.includes("admin")) return true;
-  if (content.public === true) return true;
-  const nonGuest = roles.filter(r => r !== "guest");
-  if (nonGuest.length === 0) return false; // reines Gast-Mitglied
-  if (content.readRoles && content.readRoles.length > 0) {
-    return nonGuest.some(r => content.readRoles!.includes(r));
-  }
-  return true;
+  const c = content as { public?: unknown; readRoles?: unknown } | null | undefined;
+  return sightAsk("canSeeContent", role, "content", c == null ? c : { public: c.public, readRoles: c.readRoles });
 }
 
-// 1173b: Strikte Sicht-Permission für Kanäle — Privacy by Design.
-// Im Gegensatz zu `canSeeContent` gibt es KEINEN Auto-Bypass für
-// Founder/Admin: wer keine Rolle in `readRoles` hat, sieht den Kanal
-// nicht. Global-Kanäle (`isGlobal: true`) sind für alle sichtbar,
-// `public: true` öffnet den Kanal für Gäste (Vorraum-Sicht).
+/**
+ * Who sees a chat (1173b/187i, core since 5328): global and public chats for
+ * everyone, any other only by `readRoles` — no founder/admin bypass, an empty
+ * list is nobody.
+ */
 export function canSeeChannel(
-  role: SpaceRole | string | readonly (SpaceRole | string)[] | undefined,
+  role: SightRole,
   channel: { public?: boolean; isGlobal?: boolean; readRoles?: readonly (SpaceRole | string)[] },
 ): boolean {
-  // 187i: einzelne Rolle ODER Rollen-Liste (multi-role, „lesen, wenn eine Rolle darf").
-  const roles = role == null ? [] : (Array.isArray(role) ? role : [role as SpaceRole | string]);
-  if (roles.length === 0) return false;
-  if (channel.isGlobal === true) return true;
-  if (channel.public === true) return true;
-  if (!channel.readRoles || channel.readRoles.length === 0) return false;
-  return roles.some(r => channel.readRoles!.includes(r));
+  const c = channel as { public?: unknown; isGlobal?: unknown; readRoles?: unknown } | null | undefined;
+  return sightAsk("canSeeChannel", role, "channel", c == null ? c : { public: c.public, isGlobal: c.isGlobal, readRoles: c.readRoles });
 }
 
-// 182c: Schreib-Grenze als echte Prüfung, nicht nur UI. Spiegelt canSeeChannel
-// für die Schreib-Seite — wird beim Senden (UI-Sperre) UND beim Empfang
-// (processIncomingMsg verwirft Nachrichten von Absendern ohne Schreibrecht)
-// genutzt. Custom-Rollen greifen über ihren Namen (member.role kann ein
-// Custom-Rollen-Name sein), built-in über founder/admin/guest.
+/**
+ * Who writes in a chat (182c/187i, core since 5328): only by `writeRoles`, an
+ * empty or missing list lets nobody write. Read when sending (the lock in the
+ * screen) and when receiving (processIncomingMsg drops a sender without the
+ * right). Custom roles by their name.
+ */
 export function canWriteChannel(
-  role: SpaceRole | string | readonly (SpaceRole | string)[] | undefined,
+  role: SightRole,
   channel: { writeRoles?: readonly (SpaceRole | string)[] },
 ): boolean {
-  // 187i: einzelne Rolle ODER Rollen-Liste (multi-role, „schreiben, wenn eine Rolle darf").
-  const roles = role == null ? [] : (Array.isArray(role) ? role : [role as SpaceRole | string]);
-  if (roles.length === 0) return false;
-  if (!channel.writeRoles || channel.writeRoles.length === 0) return false;
-  return roles.some(r => channel.writeRoles!.includes(r));
+  const c = channel as { writeRoles?: unknown } | null | undefined;
+  return sightAsk("canWriteChannel", role, "channel", c == null ? c : { writeRoles: c.writeRoles });
 }
 
 // 182k (Weg C, Teil 1): Lese-Allowlist je beschränktem Kanal für die server-

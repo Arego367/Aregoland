@@ -6,7 +6,9 @@
 //! the roster (`applyFounderHandover`), a custom role renamed or removed
 //! across a house (`renameRoleInSpace`, `removeRoleFromSpace`), and who sees
 //! the settings tile or may switch a feature (`memberSeesAnySettings`,
-//! `canToggleFeature`).
+//! `canToggleFeature`), and who sees a house's content and chats and who
+//! writes in a chat (`canSeeContent`, `canSeeChannel`, `canWriteChannel`,
+//! 5328 — the same rules the sync filters read).
 //!
 //! The rules in words:
 //!
@@ -28,6 +30,13 @@
 //!   with at least one section picked.
 //! * A feature switch is for the founder (by id) and for founder and admin
 //!   (by `role`).
+//! * Content (posts, tasks): founder and admin see all, `public` is for
+//!   everyone, a plain guest sees nothing else, any other role by
+//!   `readRoles` and all where that is empty.
+//! * A chat is seen when global or public, else only by `readRoles` (empty
+//!   = nobody, no founder/admin bypass); written in only by `writeRoles`
+//!   (empty = nobody). A role argument is one role or a list of them
+//!   (any of them may), `null`/none is no role.
 //!
 //! The lines drawn: the web sends a member's `role`/`roles` (and `deviceId`
 //! where it is read) and not the whole member; a changed member is answered
@@ -106,6 +115,16 @@ fn dispatch(op: &str, m: &mut Members) -> Run<Option<Value>> {
         "canToggleFeature" => {
             let (sp, mm) = (arg(m, "space")?, arg(m, "member")?);
             text(Jv::Bool(can_toggle_feature(sp.as_ref(), mm.as_ref())?))
+        }
+        "canSeeContent" | "canSeeChannel" | "canWriteChannel" => {
+            let role = arg(m, "role")?;
+            let subject = arg(m, if op == "canSeeContent" { "content" } else { "channel" })?.unwrap_or(Jv::Null);
+            let rule = match op {
+                "canSeeContent" => mb::can_see_content,
+                "canSeeChannel" => mb::can_see_channel,
+                _ => mb::can_write_channel,
+            };
+            text(Jv::Bool(rule(role.as_ref(), &subject)?))
         }
         _ => return Ok(None),
     }))

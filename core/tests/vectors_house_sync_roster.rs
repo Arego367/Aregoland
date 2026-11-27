@@ -6,7 +6,8 @@
 //! byte for byte — the reward ledgers, the old sender's replacement, the
 //! tombstone list, a removed sibling device, the device ids of a member
 //! and of a house (5307), the member behind a device id (5326), a member's
-//! roles (5327), the union merge.
+//! roles (5327), who sees content and chats and who writes (5328), the
+//! union merge.
 
 mod house_sync_rig;
 
@@ -43,6 +44,9 @@ fn call(st: &Value) -> (&'static str, Vec<(&'static str, &'static str)>) {
         "removeRoleAll" => ("removeRoleFromSpace", vec![("space", "space"), ("name", "name")]),
         "seesSettings" => ("memberSeesAnySettings", vec![("member", "member"), ("customRoles", "customRoles")]),
         "toggleFeature" => ("canToggleFeature", vec![("space", "space"), ("member", "member")]),
+        "seeContent" => ("canSeeContent", vec![("role", "role"), ("content", "content")]),
+        "seeChannel" => ("canSeeChannel", vec![("role", "role"), ("channel", "channel")]),
+        "writeChannel" => ("canWriteChannel", vec![("role", "role"), ("channel", "channel")]),
         "narrow" => ("narrowMemberDevices", vec![("member", "member"), ("removedDeviceIds", "removedDeviceIds")]),
         "roster" => ("mergeSpaceRoster", vec![("local", "local"), ("incoming", "incoming"), ("founderId", "founderId"), ("selfDeviceId", "selfDeviceId"), ("opts", "opts")]),
         other => panic!("no op {other}"),

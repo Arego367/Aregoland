@@ -263,7 +263,7 @@ pub fn primary_role(roles: &Jv) -> R<Jv> {
     }
 }
 
-/// The `role` argument of `canSeeContent`/`canSeeChannel` as its list:
+/// The `role` argument of `canSeeContent`/`canSeeChannel`/`canWriteChannel` as its list:
 /// `null`/`undefined` none, a list itself, anything else alone.
 fn roles_arg(role: Option<&Jv>) -> Vec<Jv> {
     match role {
@@ -327,7 +327,35 @@ pub fn can_see_channel(role: Option<&Jv>, channel: &Jv) -> R<bool> {
     if matches!(dot(Some(channel), "public")?, Some(Jv::Bool(true))) {
         return Ok(true);
     }
+    // `readRoles` read as the content rule reads it (`length > 0`): a
+    // `readRoles` without a length is nobody. The web's own copy went on to
+    // `includes` and threw there; since 5328 the web asks this rule and
+    // answers `false` too — a sync filter never throws on such a chat.
     Ok(read_roles_hit(channel, &roles)?.unwrap_or(false))
+}
+
+/// `!list || list.length === 0 ? false : roles.some(r => list.includes(r))`.
+fn listed_in(list: Option<Jv>, roles: &[Jv]) -> R<bool> {
+    if !truthy(list.as_ref()) || length_is_zero(list.as_ref())? {
+        return Ok(false);
+    }
+    let list = list.unwrap();
+    for r in roles {
+        if includes(&list, Some(r))? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// `canWriteChannel(role, channel)` (182c/187i): only by `writeRoles` — an
+/// empty or missing list lets nobody write, no founder/admin bypass.
+pub fn can_write_channel(role: Option<&Jv>, channel: &Jv) -> R<bool> {
+    let roles = roles_arg(role);
+    if roles.is_empty() {
+        return Ok(false);
+    }
+    listed_in(dot(Some(channel), "writeRoles")?, &roles)
 }
 
 /// `String(v)`.

@@ -13,7 +13,9 @@
  * (`memberRoleList`, `memberHasRole`, `addMemberRole`, `removeMemberRole`,
  * `setMemberRole`, `rolesDroppedBySet`, `assignNeedsConfirm`,
  * `applyFounderHandover`, `renameRoleInSpace`, `removeRoleFromSpace`,
- * `memberSeesAnySettings`, `canToggleFeature`, 5327) —
+ * `memberSeesAnySettings`, `canToggleFeature`, 5327), who sees content and
+ * channels and who writes (`canSeeContent`, `canSeeChannel`,
+ * `canWriteChannel`, 5328) —
  * written by the web app's own functions in `spaces-domain.ts`.
  *
  * Same harness as `people.ts`: every step is one web function with its
@@ -25,7 +27,10 @@
  * use). Since 4007a these functions are adapters over the core, so writing
  * this file runs the core — the committed file is the web app's behaviour
  * from before the switch, which the core must keep
- * (`core/tests/vectors_house_sync_roster.rs`).
+ * (`core/tests/vectors_house_sync_roster.rs`). One known exception (5328):
+ * `canSeeChannel` with a `readRoles` that has no length (a number) threw on
+ * the web and answers `false` on the core, which the sync filters had read
+ * that way since 4007i — the web took the core's answer for those 16 steps.
  */
 import { type Scenario, type Step, T0, MIN, DAY, j, play, problemsOf, text, throws, withRig } from './people';
 
@@ -526,6 +531,39 @@ const ROLES: Scenario = {
   ],
 };
 
+// ── who sees content and channels, who writes (5328) ───────────────────────
+
+const SIGHT_ROLES: unknown[] = [
+  'founder', 'admin', 'guest', 'Kind', 'Kin', '', 5, {}, null, undefined,
+  ['guest', 'Kind'], ['guest'], [], ['Trainer', 'Kind'], ['admin', 'guest'], ['founder'], [null], [5], ['guest', 'guest'],
+];
+const CONTENTS: unknown[] = [
+  {}, { public: true }, { public: 'yes' }, { public: false, readRoles: ['Kind'] }, { readRoles: [] }, { readRoles: ['Kind'] },
+  { readRoles: ['Trainer'] }, { readRoles: ['guest'] }, { public: true, readRoles: ['x'] }, { readRoles: 'Kinder' },
+  { readRoles: 5 }, { readRoles: null }, { readRoles: { length: 1 } }, { id: 'p1', text: 'Post', badge: 'event', readRoles: ['Kind', 'Trainer'] },
+  'ab', null, undefined,
+];
+const SIGHT_CHANNELS: unknown[] = [
+  { isGlobal: true }, { isGlobal: 'yes', readRoles: [] }, { public: true }, { public: 1, readRoles: ['Kind'] },
+  { readRoles: ['Kind'] }, { readRoles: ['admin'] }, { readRoles: ['founder'] }, { readRoles: ['guest'] }, { readRoles: [] }, {},
+  { readRoles: 'Kinder' }, { readRoles: 5 }, { readRoles: null }, { readRoles: { length: 1 } },
+  ch('c-kind', ['Kind', 'guest'], ['Kind']), 'ab', null, undefined,
+];
+const WRITE_CHANNELS: unknown[] = [
+  { writeRoles: ['Kind'] }, { writeRoles: ['admin', 'Kind'] }, { writeRoles: ['founder'] }, { writeRoles: [] }, {},
+  { writeRoles: null }, { writeRoles: 'Kinder' }, { writeRoles: 5 }, { writeRoles: { length: 1 } }, { writeRoles: { length: 0 } },
+  ch('c-both', ['Kind', 'Trainer'], ['Trainer', 'Kind']), { isGlobal: true, public: true, readRoles: ['Kind'] }, 'ab', null, undefined,
+];
+
+const SIGHT: Scenario = {
+  name: 'who sees content and channels, who writes (canSeeContent, canSeeChannel, canWriteChannel)',
+  steps: [
+    ...SIGHT_ROLES.flatMap((role) => CONTENTS.map((content) => step('seeContent', { role, content }))),
+    ...SIGHT_ROLES.flatMap((role) => SIGHT_CHANNELS.map((channel) => step('seeChannel', { role, channel }))),
+    ...SIGHT_ROLES.flatMap((role) => WRITE_CHANNELS.map((channel) => step('writeChannel', { role, channel }))),
+  ],
+};
+
 // ── the union merge with tombstones ────────────────────────────────────────
 
 const tomb = (deviceId: string, removedAt: string) => ({ deviceId, removedAt });
@@ -638,7 +676,7 @@ const ROSTER: Scenario = {
   ],
 };
 
-export const SCENARIOS = [AWARDS, MEMBERS, REMOVED, NARROW, DEVICES, LOOKUP, ROLES, ROSTER];
+export const SCENARIOS = [AWARDS, MEMBERS, REMOVED, NARROW, DEVICES, LOOKUP, ROLES, SIGHT, ROSTER];
 
 const val = (t: unknown): unknown => (t === undefined ? undefined : JSON.parse(t as string));
 
@@ -691,6 +729,9 @@ async function rigOps() {
         case 'removeRoleAll': return done(text(D.removeRoleFromSpace(val(a.space) as never, val(a.name) as never)));
         case 'seesSettings': return done(text(D.memberSeesAnySettings(val(a.member) as never, val(a.customRoles) as never)));
         case 'toggleFeature': return done(text(D.canToggleFeature(val(a.space) as never, val(a.member) as never)));
+        case 'seeContent': return done(text(D.canSeeContent(val(a.role) as never, val(a.content) as never)));
+        case 'seeChannel': return done(text(D.canSeeChannel(val(a.role) as never, val(a.channel) as never)));
+        case 'writeChannel': return done(text(D.canWriteChannel(val(a.role) as never, val(a.channel) as never)));
         case 'narrow': return done(text(D.narrowMemberDevices(val(a.member) as never, new Set(val(a.removedDeviceIds) as string[]))));
         case 'roster': return done(text(D.mergeSpaceRoster(val(a.local) as never, val(a.incoming) as never, val(a.founderId) as never, val(a.selfDeviceId) as never, val(a.opts) as never)));
         default: throw new Error(`people vectors: no op ${st.op}`);
