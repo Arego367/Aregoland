@@ -28,10 +28,12 @@ let plain = false;
  * one encrypt worker standing, and nothing said whether that worker saw a frame.
  */
 let told = '';
+/** 5395: the worker's scope, taken once at load — a stand-in `self` (vector generation) may go after it. */
+const scope = self as unknown as { postMessage?: (m: unknown) => void };
 function tell(state: 'run' | 'nokey' | 'sent'): void {
   if (told === state || told === 'sent') return;
   told = state;
-  (self as unknown as { postMessage: (m: unknown) => void }).postMessage({ type: 'state', state });
+  scope.postMessage?.({ type: 'state', state });
 }
 
 function generateIV(): Uint8Array {
