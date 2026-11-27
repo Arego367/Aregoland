@@ -1,11 +1,11 @@
---- a/src/app/lib/spaces-domain.ts
-+++ b/src/app/lib/spaces-domain.ts
-@@ -1323,7 +1323,7 @@
- 
- /** 3399: what goes onto the web — the web flag, and only with the guest flag. */
- export function isEventOnWeb(p: Pick<SpacePost, "public" | "webPublic">): boolean {
--  return p.public === true && p.webPublic === true;
-+  return p.public === true; /* mutant 3399: the guest flag puts the event on the web again */
+--- a/core/src/cards/house/sync/features.rs
++++ b/core/src/cards/house/sync/features.rs
+@@ -177,7 +177,7 @@
+ /// `p.public === true && p.webPublic === true`.
+ fn on_web(post: Option<&Jv>) -> R<bool> {
+     let yes = |v: Option<&Jv>| matches!(v, Some(Jv::Bool(true)));
+-    Ok(yes(pjs::prop(post, "public")?) && yes(pjs::prop(post, "webPublic")?))
++    Ok(yes(pjs::prop(post, "public")?)) // mutant 3399: the guest flag puts the event on the web again
  }
  
- export function loadSpaces(): Space[] {
+ /// `normalizeFskLevels(space.fskLevels) ?? fskLevelsFromFloor(space.fsk ?? 18)`.

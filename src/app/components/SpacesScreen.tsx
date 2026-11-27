@@ -307,7 +307,7 @@ import {
   INVITABLE_ROLES,
   ROLE_ORDER,
   ROLE_COLORS,
-  OFFERED_TEMPLATES,
+  offeredTemplates,
   migrateEventWebPublic,
   isEventOnWeb,
   // Types
@@ -10076,7 +10076,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         {renderHeader(t('spaces.chooseTemplate'), () => { setExpandedTemplate(null); setView("newMenu"); })}
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-3">
-            {[...OFFERED_TEMPLATES].sort((a, b) => a.id === "custom" ? -1 : b.id === "custom" ? 1 : 0).map((tmpl) => {
+            {offeredTemplates().sort((a, b) => a.id === "custom" ? -1 : b.id === "custom" ? 1 : 0).map((tmpl) => {
               const isExpanded = expandedTemplate === tmpl.id;
               const isCustom = tmpl.id === "custom";
               const tile = (

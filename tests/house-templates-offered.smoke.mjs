@@ -1,5 +1,6 @@
 // 3306 — houses are for organisations; family and friends belong in the
-// circle. The template picker offers OFFERED_TEMPLATES, which leaves out
+// circle. The template picker offers offeredTemplates() (the core's list,
+// 5329), which leaves out
 // „family"; TEMPLATES keeps it so a house made from it earlier keeps its look
 // and defaults (getTemplate).
 //
@@ -10,8 +11,8 @@ import { code } from "./harness/source-reader.mjs";
 let failed = 0;
 const ok = (cond, label) => { console.log((cond ? "  ok  " : "  XX  ") + label); if (!cond) failed++; };
 
-const { TEMPLATES, OFFERED_TEMPLATES, getTemplate } = await import("../src/app/lib/spaces-domain.ts");
-const offered = OFFERED_TEMPLATES.map((t) => t.id);
+const { TEMPLATES, offeredTemplates, getTemplate } = await import("../src/app/lib/spaces-domain.ts");
+const offered = offeredTemplates().map((t) => t.id);
 
 ok(!offered.includes("family"), "the picker does not offer „family“");
 ok(offered.length === TEMPLATES.length - 1 && TEMPLATES.every((t) => t.id === "family" || offered.includes(t.id)),
@@ -20,7 +21,7 @@ ok(offered.includes("custom"), "„custom“ is still offered");
 ok(getTemplate("family").id === "family", "an existing family house still resolves its template");
 
 const src = code("src/app/components/SpacesScreen.tsx");
-ok(/\[\.\.\.OFFERED_TEMPLATES\]\.sort\(/.test(src), "the picker lists OFFERED_TEMPLATES");
+ok(/offeredTemplates\(\)\.sort\(/.test(src), "the picker lists offeredTemplates()");
 ok(!/\[\.\.\.TEMPLATES\]\.sort\(/.test(src), "the picker no longer lists all TEMPLATES");
 
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }

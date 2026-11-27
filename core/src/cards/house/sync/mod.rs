@@ -19,6 +19,10 @@
 //! * `roles` — a member's roles: read, given, taken, set, the founder
 //!   handed over, a custom role renamed or removed across a house, who sees
 //!   the settings tile or switches a feature (5327).
+//! * `features` — a house's features and templates: the wake wish, the high
+//!   role, an event on the web, the FSK levels, a feature set from keys,
+//!   the templates with their features and roles, the global chat, whether
+//!   a feature switched off hides content (5329).
 //! * `small` — the house's small rules beside the sync (4459d): the list
 //!   showing's ladder, the standing from the server, the library's expiry,
 //!   shelf and sweep, the anchor recheck's plan.
@@ -31,6 +35,7 @@
 
 pub mod ask;
 pub mod audience;
+pub mod features;
 pub mod members;
 pub mod merges;
 pub mod mirror;
@@ -76,7 +81,7 @@ pub fn query(cx: &Context, op: &str, m: &mut Members) -> R<Value> {
                     Some(r) => r,
                     None => match rooms::run(op, m).or_else(|| roles::run(op, m)) {
                         Some(r) => r,
-                        None => match small::run(&mut ask, op, m) {
+                        None => match features::run(cx, &mut ask, op, m).or_else(|| small::run(&mut ask, op, m)) {
                             Some(r) => r,
                             None => match mirror::run(&mut ask, op, m) {
                                 Some(r) => r,

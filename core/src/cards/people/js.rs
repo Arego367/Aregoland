@@ -21,7 +21,7 @@ pub fn type_err() -> CoreError {
 
 /// The names every plain object answers through its prototype: `k in obj`
 /// is true for them although the stored object does not hold them.
-const OBJECT_PROTOTYPE: [&str; 12] = [
+pub(crate) const OBJECT_PROTOTYPE: [&str; 12] = [
     "constructor", "__defineGetter__", "__defineSetter__", "hasOwnProperty", "__lookupGetter__", "__lookupSetter__",
     "isPrototypeOf", "propertyIsEnumerable", "toString", "valueOf", "__proto__", "toLocaleString",
 ];

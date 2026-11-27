@@ -45897,6 +45897,6162 @@
       ]
     },
     {
+      "name": "a house's features and templates (memberWakePref, isHighRole, isEventOnWeb, spaceFskLevels, featuresFromKeys, featuresWithProtection, getTemplate, offered templates, templateCustomRoles, createGlobalChannel, featureHasContent)",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"wake\":\"all\"}",
+          "now": 1792584000000,
+          "op": "wakePref",
+          "ret": "\"all\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"wake\":\"mentions\"}",
+          "now": 1792584000000,
+          "op": "wakePref",
+          "ret": "\"mentions\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"wake\":\"muted\"}",
+          "now": 1792584000000,
+          "op": "wakePref",
+          "ret": "\"muted\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"wake\":\"Muted\"}",
+          "now": 1792584000000,
+          "op": "wakePref",
+          "ret": "\"mentions\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"wake\":\"x\"}",
+          "now": 1792584000000,
+          "op": "wakePref",
+          "ret": "\"mentions\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"wake\":\"\"}",
+          "now": 1792584000000,
+          "op": "wakePref",
+          "ret": "\"mentions\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"wake\":null}",
+          "now": 1792584000000,
+          "op": "wakePref",
+          "ret": "\"mentions\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"wake\":5}",
+          "now": 1792584000000,
+          "op": "wakePref",
+          "ret": "\"mentions\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"wake\":[\"muted\"]}",
+          "now": 1792584000000,
+          "op": "wakePref",
+          "ret": "\"mentions\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{}",
+          "now": 1792584000000,
+          "op": "wakePref",
+          "ret": "\"mentions\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-kind\",\"displayName\":\"Kind\",\"role\":\"guest\",\"roles\":[\"guest\",\"Kind\"],\"joinedAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-19T12:00:00.000Z\",\"points\":12,\"streak\":3,\"lastTaskDoneDay\":\"2026-10-20\",\"rewardAwards\":[{\"id\":\"t1\",\"points\":5,\"day\":\"2026-10-20\"},{\"id\":\"t2\",\"points\":7,\"day\":\"2026-10-20\"}],\"memberDevices\":{\"accountId\":\"acc\",\"proof\":\"sig\",\"devices\":[{\"deviceId\":\"dev-kind\",\"label\":\"dev-kind\"},{\"deviceId\":\"dev-kind-tablet\",\"label\":\"dev-kind-tablet\"}]},\"signalBundle\":{\"k\":\"kb\"},\"deviceBundles\":{\"dev-kind-tablet\":{\"k\":\"k2b\"}},\"lastSeen\":\"2026-10-20T12:00:00.000Z\",\"wake\":\"muted\",\"wakeAt\":\"2026-10-19T12:00:00.000Z\",\"alId\":\"AL-KIND\",\"alIdAt\":\"2026-10-19T12:00:00.000Z\"}",
+          "now": 1792584000000,
+          "op": "wakePref",
+          "ret": "\"muted\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "{\"deviceId\":\"dev-gast\",\"displayName\":\"Gast\",\"role\":\"guest\",\"roles\":[\"guest\"],\"joinedAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-19T12:00:00.000Z\"}",
+          "now": 1792584000000,
+          "op": "wakePref",
+          "ret": "\"mentions\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "null",
+          "now": 1792584000000,
+          "op": "wakePref",
+          "ret": "\"mentions\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "wakePref",
+          "ret": "\"mentions\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "\"ab\"",
+          "now": 1792584000000,
+          "op": "wakePref",
+          "ret": "\"mentions\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "\"muted\"",
+          "now": 1792584000000,
+          "op": "wakePref",
+          "ret": "\"mentions\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "5",
+          "now": 1792584000000,
+          "op": "wakePref",
+          "ret": "\"mentions\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "[]",
+          "now": 1792584000000,
+          "op": "wakePref",
+          "ret": "\"mentions\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "member": "[\"muted\"]",
+          "now": 1792584000000,
+          "op": "wakePref",
+          "ret": "\"mentions\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "highRole",
+          "ret": "true",
+          "role": "\"admin\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "highRole",
+          "ret": "false",
+          "role": "\"founder\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "highRole",
+          "ret": "false",
+          "role": "\"guest\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "highRole",
+          "ret": "false",
+          "role": "\"Admin\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "highRole",
+          "ret": "false",
+          "role": "\"admin \""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "highRole",
+          "ret": "false",
+          "role": "\"Kind\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "highRole",
+          "ret": "false",
+          "role": "\"\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "highRole",
+          "ret": "false",
+          "role": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "highRole",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "highRole",
+          "ret": "false",
+          "role": "5"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "highRole",
+          "ret": "false",
+          "role": "[\"admin\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "highRole",
+          "ret": "false",
+          "role": "{}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "onWeb",
+          "post": "{\"public\":true,\"webPublic\":true}",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "onWeb",
+          "post": "{\"public\":true}",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "onWeb",
+          "post": "{\"webPublic\":true}",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "onWeb",
+          "post": "{\"public\":true,\"webPublic\":false}",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "onWeb",
+          "post": "{\"public\":\"true\",\"webPublic\":true}",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "onWeb",
+          "post": "{\"public\":true,\"webPublic\":1}",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "onWeb",
+          "post": "{\"public\":1,\"webPublic\":1}",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "onWeb",
+          "post": "{\"public\":false,\"webPublic\":true}",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "onWeb",
+          "post": "{}",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "onWeb",
+          "post": "{\"id\":\"p1\",\"badge\":\"event\",\"text\":\"Fest\",\"public\":true,\"webPublic\":true,\"readRoles\":[\"Kind\"]}",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "onWeb",
+          "post": "null",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "onWeb",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "onWeb",
+          "post": "\"ab\"",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "onWeb",
+          "post": "5",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "onWeb",
+          "post": "[]",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": "[18]",
+          "space": "{}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": "[0,6,12,16,18]",
+          "space": "{\"fsk\":0}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": "[6,12,16,18]",
+          "space": "{\"fsk\":6}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": "[12,16,18]",
+          "space": "{\"fsk\":12}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": "[16,18]",
+          "space": "{\"fsk\":14}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": "[16,18]",
+          "space": "{\"fsk\":16}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": "[18]",
+          "space": "{\"fsk\":18}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": "[]",
+          "space": "{\"fsk\":21}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": "[12,16,18]",
+          "space": "{\"fsk\":7}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": "[0,6,12,16,18]",
+          "space": "{\"fsk\":-1}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": "[]",
+          "space": "{\"fsk\":99}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": {
+            "throws": "Error"
+          },
+          "space": "{\"fsk\":\"12\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": {
+            "throws": "Error"
+          },
+          "space": "{\"fsk\":12.5}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": "[18]",
+          "space": "{\"fsk\":null}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": {
+            "throws": "Error"
+          },
+          "space": "{\"fsk\":true}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": "[0,6,12]",
+          "space": "{\"fskLevels\":[0,6,12]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": "[18]",
+          "space": "{\"fskLevels\":[18],\"fsk\":0}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": "[0,12]",
+          "space": "{\"fskLevels\":[12,0,12]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": "[18]",
+          "space": "{\"fskLevels\":[]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": "[16,18]",
+          "space": "{\"fskLevels\":[],\"fsk\":16}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": "[18]",
+          "space": "{\"fskLevels\":[14,21]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": "[6,12,16,18]",
+          "space": "{\"fskLevels\":\"12\",\"fsk\":6}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": "[12,16,18]",
+          "space": "{\"fskLevels\":12}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": "[18]",
+          "space": "{\"fskLevels\":14}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": "[0,12]",
+          "space": "{\"fskLevels\":[\"12\",\"x\",99,null]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": "[6,12,16,18]",
+          "space": "{\"fskLevels\":null,\"fsk\":6}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": "[12,16,18]",
+          "space": "{\"fskLevels\":{},\"fsk\":12}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": "[18]",
+          "space": "{\"fskLevels\":[true]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "space": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": "[18]",
+          "space": "\"ab\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": "[18]",
+          "space": "5"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "fskLevels",
+          "ret": "[18]",
+          "space": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "keys": "[]",
+          "now": 1792584000000,
+          "op": "fromKeys",
+          "ret": "{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":false,\"publicVisibility\":false,\"wishes\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "keys": "[\"rooms\"]",
+          "now": 1792584000000,
+          "op": "fromKeys",
+          "ret": "{\"channels\":true,\"rooms\":true,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":false,\"publicVisibility\":false,\"wishes\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "keys": "[\"fsk\",\"rooms\",\"fsk\"]",
+          "now": 1792584000000,
+          "op": "fromKeys",
+          "ret": "{\"channels\":true,\"rooms\":true,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "keys": "[\"wishes\"]",
+          "now": 1792584000000,
+          "op": "fromKeys",
+          "ret": "{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":false,\"publicVisibility\":false,\"wishes\":true}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "keys": "[\"channels\"]",
+          "now": 1792584000000,
+          "op": "fromKeys",
+          "ret": "{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":false,\"publicVisibility\":false,\"wishes\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "keys": "[\"customRoles\",\"publicVisibility\"]",
+          "now": 1792584000000,
+          "op": "fromKeys",
+          "ret": "{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":false,\"publicVisibility\":true,\"wishes\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "keys": "[\"x\"]",
+          "now": 1792584000000,
+          "op": "fromKeys",
+          "ret": "{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":false,\"publicVisibility\":false,\"wishes\":false,\"x\":true}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "keys": "[\"rooms\",\"x\",\"tasks\"]",
+          "now": 1792584000000,
+          "op": "fromKeys",
+          "ret": "{\"channels\":true,\"rooms\":true,\"tasks\":true,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":false,\"publicVisibility\":false,\"wishes\":false,\"x\":true}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "keys": "[\"5\"]",
+          "now": 1792584000000,
+          "op": "fromKeys",
+          "ret": "{\"5\":true,\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":false,\"publicVisibility\":false,\"wishes\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "keys": "[5]",
+          "now": 1792584000000,
+          "op": "fromKeys",
+          "ret": "{\"5\":true,\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":false,\"publicVisibility\":false,\"wishes\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "keys": "[null]",
+          "now": 1792584000000,
+          "op": "fromKeys",
+          "ret": "{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":false,\"publicVisibility\":false,\"wishes\":false,\"null\":true}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "keys": "[\"__proto__\"]",
+          "now": 1792584000000,
+          "op": "fromKeys",
+          "ret": "{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":false,\"publicVisibility\":false,\"wishes\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "keys": "[\"\",\"news\"]",
+          "now": 1792584000000,
+          "op": "fromKeys",
+          "ret": "{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":true,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":false,\"publicVisibility\":false,\"wishes\":false,\"\":true}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "keys": "[\"rooms\",\"tasks\",\"events\",\"news\",\"timetable\",\"absence\",\"fsk\",\"publicVisibility\",\"wishes\"]",
+          "now": 1792584000000,
+          "op": "fromKeys",
+          "ret": "{\"channels\":true,\"rooms\":true,\"tasks\":true,\"events\":true,\"news\":true,\"timetable\":true,\"absence\":true,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":true,\"wishes\":true}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "keys": "[]",
+          "now": 1792584000000,
+          "op": "withProtection",
+          "ret": "{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "keys": "[\"rooms\"]",
+          "now": 1792584000000,
+          "op": "withProtection",
+          "ret": "{\"channels\":true,\"rooms\":true,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "keys": "[\"fsk\",\"rooms\",\"fsk\"]",
+          "now": 1792584000000,
+          "op": "withProtection",
+          "ret": "{\"channels\":true,\"rooms\":true,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "keys": "[\"wishes\"]",
+          "now": 1792584000000,
+          "op": "withProtection",
+          "ret": "{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":true}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "keys": "[\"channels\"]",
+          "now": 1792584000000,
+          "op": "withProtection",
+          "ret": "{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "keys": "[\"customRoles\",\"publicVisibility\"]",
+          "now": 1792584000000,
+          "op": "withProtection",
+          "ret": "{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":true,\"wishes\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "keys": "[\"x\"]",
+          "now": 1792584000000,
+          "op": "withProtection",
+          "ret": "{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false,\"x\":true}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "keys": "[\"rooms\",\"x\",\"tasks\"]",
+          "now": 1792584000000,
+          "op": "withProtection",
+          "ret": "{\"channels\":true,\"rooms\":true,\"tasks\":true,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false,\"x\":true}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "keys": "[\"5\"]",
+          "now": 1792584000000,
+          "op": "withProtection",
+          "ret": "{\"5\":true,\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "keys": "[5]",
+          "now": 1792584000000,
+          "op": "withProtection",
+          "ret": "{\"5\":true,\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "keys": "[null]",
+          "now": 1792584000000,
+          "op": "withProtection",
+          "ret": "{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false,\"null\":true}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "keys": "[\"__proto__\"]",
+          "now": 1792584000000,
+          "op": "withProtection",
+          "ret": "{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "keys": "[\"\",\"news\"]",
+          "now": 1792584000000,
+          "op": "withProtection",
+          "ret": "{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":true,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false,\"\":true}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "keys": "[\"rooms\",\"tasks\",\"events\",\"news\",\"timetable\",\"absence\",\"fsk\",\"publicVisibility\",\"wishes\"]",
+          "now": 1792584000000,
+          "op": "withProtection",
+          "ret": "{\"channels\":true,\"rooms\":true,\"tasks\":true,\"events\":true,\"news\":true,\"timetable\":true,\"absence\":true,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":true,\"wishes\":true}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "template",
+          "ret": "{\"id\":\"family\",\"defaultFeatures\":{\"channels\":true,\"rooms\":true,\"tasks\":true,\"events\":true,\"news\":true,\"timetable\":false,\"absence\":true,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false}}",
+          "template": "\"family\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "template",
+          "ret": "{\"id\":\"school\",\"defaultFeatures\":{\"channels\":true,\"rooms\":true,\"tasks\":true,\"events\":true,\"news\":true,\"timetable\":true,\"absence\":true,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false}}",
+          "template": "\"school\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "template",
+          "ret": "{\"id\":\"club\",\"defaultFeatures\":{\"channels\":true,\"rooms\":true,\"tasks\":true,\"events\":true,\"news\":true,\"timetable\":false,\"absence\":true,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false}}",
+          "template": "\"club\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "template",
+          "ret": "{\"id\":\"work\",\"defaultFeatures\":{\"channels\":true,\"rooms\":true,\"tasks\":true,\"events\":false,\"news\":true,\"timetable\":false,\"absence\":true,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false}}",
+          "template": "\"work\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "template",
+          "ret": "{\"id\":\"government\",\"defaultFeatures\":{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":true,\"news\":true,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":true,\"wishes\":false}}",
+          "template": "\"government\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "template",
+          "ret": "{\"id\":\"community\",\"defaultFeatures\":{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":true,\"news\":true,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":true,\"wishes\":false}}",
+          "template": "\"community\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "template",
+          "ret": "{\"id\":\"custom\",\"defaultFeatures\":{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false}}",
+          "template": "\"custom\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "template",
+          "ret": "{\"id\":\"custom\",\"defaultFeatures\":{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false}}",
+          "template": "\"Family\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "template",
+          "ret": "{\"id\":\"custom\",\"defaultFeatures\":{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false}}",
+          "template": "\"x\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "template",
+          "ret": "{\"id\":\"custom\",\"defaultFeatures\":{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false}}",
+          "template": "\"\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "template",
+          "ret": "{\"id\":\"custom\",\"defaultFeatures\":{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false}}",
+          "template": "\"toString\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "template",
+          "ret": "{\"id\":\"custom\",\"defaultFeatures\":{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false}}",
+          "template": "\"__proto__\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "template",
+          "ret": "{\"id\":\"custom\",\"defaultFeatures\":{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false}}",
+          "template": "\"constructor\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "template",
+          "ret": "{\"id\":\"custom\",\"defaultFeatures\":{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false}}",
+          "template": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "template",
+          "ret": "{\"id\":\"custom\",\"defaultFeatures\":{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "template",
+          "ret": "{\"id\":\"custom\",\"defaultFeatures\":{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false}}",
+          "template": "5"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "offered",
+          "ret": "[{\"id\":\"school\",\"defaultFeatures\":{\"channels\":true,\"rooms\":true,\"tasks\":true,\"events\":true,\"news\":true,\"timetable\":true,\"absence\":true,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false}},{\"id\":\"club\",\"defaultFeatures\":{\"channels\":true,\"rooms\":true,\"tasks\":true,\"events\":true,\"news\":true,\"timetable\":false,\"absence\":true,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false}},{\"id\":\"work\",\"defaultFeatures\":{\"channels\":true,\"rooms\":true,\"tasks\":true,\"events\":false,\"news\":true,\"timetable\":false,\"absence\":true,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false}},{\"id\":\"government\",\"defaultFeatures\":{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":true,\"news\":true,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":true,\"wishes\":false}},{\"id\":\"community\",\"defaultFeatures\":{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":true,\"news\":true,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":true,\"wishes\":false}},{\"id\":\"custom\",\"defaultFeatures\":{\"channels\":true,\"rooms\":false,\"tasks\":false,\"events\":false,\"news\":false,\"timetable\":false,\"absence\":false,\"customRoles\":true,\"fsk\":true,\"publicVisibility\":false,\"wishes\":false}}]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "names": "{\"templateRole_teacher\":\"Template role teacher\",\"templateRole_parent\":\"Template role parent\",\"templateRole_pupil\":\"Template role pupil\",\"templateRole_coach\":\"Template role coach\",\"templateRole_member\":\"Template role member\",\"templateRole_lead\":\"Template role lead\",\"templateRole_staff\":\"Template role staff\"}",
+          "now": 1792584000000,
+          "op": "templateRoles",
+          "ret": "[]",
+          "template": "\"family\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "names": "{\"templateRole_teacher\":\"Template role teacher\",\"templateRole_parent\":\"Template role parent\",\"templateRole_pupil\":\"Template role pupil\",\"templateRole_coach\":\"Template role coach\",\"templateRole_member\":\"Template role member\",\"templateRole_lead\":\"Template role lead\",\"templateRole_staff\":\"Template role staff\"}",
+          "now": 1792584000000,
+          "op": "templateRoles",
+          "ret": "[{\"id\":\"id-0\",\"name\":\"Template role teacher\",\"color\":\"blue\",\"permissions\":{\"inviteMembers\":false,\"removeMembers\":false,\"manageChats\":false,\"postNews\":true,\"createEvents\":true,\"reactNews\":true,\"viewSettings\":false,\"visibleSettingsSections\":[],\"manageSchedule\":true,\"reportAbsence\":true,\"viewAbsenceDetails\":true,\"manageBookingSlots\":true,\"moderateCalls\":true,\"manageRoles\":false,\"moderateBlocks\":false,\"moderateWishes\":false}},{\"id\":\"id-1\",\"name\":\"Template role parent\",\"color\":\"green\",\"permissions\":{\"inviteMembers\":false,\"removeMembers\":false,\"manageChats\":false,\"postNews\":false,\"createEvents\":false,\"reactNews\":true,\"viewSettings\":false,\"visibleSettingsSections\":[],\"manageSchedule\":false,\"reportAbsence\":true,\"viewAbsenceDetails\":false,\"manageBookingSlots\":false,\"moderateCalls\":false,\"manageRoles\":false,\"moderateBlocks\":false,\"moderateWishes\":false}},{\"id\":\"id-2\",\"name\":\"Template role pupil\",\"color\":\"amber\",\"permissions\":{\"inviteMembers\":false,\"removeMembers\":false,\"manageChats\":false,\"postNews\":false,\"createEvents\":false,\"reactNews\":true,\"viewSettings\":false,\"visibleSettingsSections\":[],\"manageSchedule\":false,\"reportAbsence\":false,\"viewAbsenceDetails\":false,\"manageBookingSlots\":false,\"moderateCalls\":false,\"manageRoles\":false,\"moderateBlocks\":false,\"moderateWishes\":false}}]",
+          "template": "\"school\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "names": "{\"templateRole_teacher\":\"Template role teacher\",\"templateRole_parent\":\"Template role parent\",\"templateRole_pupil\":\"Template role pupil\",\"templateRole_coach\":\"Template role coach\",\"templateRole_member\":\"Template role member\",\"templateRole_lead\":\"Template role lead\",\"templateRole_staff\":\"Template role staff\"}",
+          "now": 1792584000000,
+          "op": "templateRoles",
+          "ret": "[{\"id\":\"id-0\",\"name\":\"Template role coach\",\"color\":\"blue\",\"permissions\":{\"inviteMembers\":false,\"removeMembers\":false,\"manageChats\":false,\"postNews\":true,\"createEvents\":true,\"reactNews\":true,\"viewSettings\":false,\"visibleSettingsSections\":[],\"manageSchedule\":true,\"reportAbsence\":true,\"viewAbsenceDetails\":true,\"manageBookingSlots\":false,\"moderateCalls\":true,\"manageRoles\":false,\"moderateBlocks\":false,\"moderateWishes\":false}},{\"id\":\"id-1\",\"name\":\"Template role member\",\"color\":\"green\",\"permissions\":{\"inviteMembers\":false,\"removeMembers\":false,\"manageChats\":false,\"postNews\":false,\"createEvents\":false,\"reactNews\":true,\"viewSettings\":false,\"visibleSettingsSections\":[],\"manageSchedule\":false,\"reportAbsence\":true,\"viewAbsenceDetails\":false,\"manageBookingSlots\":false,\"moderateCalls\":false,\"manageRoles\":false,\"moderateBlocks\":false,\"moderateWishes\":false}}]",
+          "template": "\"club\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "names": "{\"templateRole_teacher\":\"Template role teacher\",\"templateRole_parent\":\"Template role parent\",\"templateRole_pupil\":\"Template role pupil\",\"templateRole_coach\":\"Template role coach\",\"templateRole_member\":\"Template role member\",\"templateRole_lead\":\"Template role lead\",\"templateRole_staff\":\"Template role staff\"}",
+          "now": 1792584000000,
+          "op": "templateRoles",
+          "ret": "[{\"id\":\"id-0\",\"name\":\"Template role lead\",\"color\":\"indigo\",\"permissions\":{\"inviteMembers\":true,\"removeMembers\":false,\"manageChats\":false,\"postNews\":true,\"createEvents\":true,\"reactNews\":true,\"viewSettings\":false,\"visibleSettingsSections\":[],\"manageSchedule\":true,\"reportAbsence\":true,\"viewAbsenceDetails\":true,\"manageBookingSlots\":false,\"moderateCalls\":true,\"manageRoles\":false,\"moderateBlocks\":false,\"moderateWishes\":false}},{\"id\":\"id-1\",\"name\":\"Template role staff\",\"color\":\"teal\",\"permissions\":{\"inviteMembers\":false,\"removeMembers\":false,\"manageChats\":false,\"postNews\":false,\"createEvents\":false,\"reactNews\":true,\"viewSettings\":false,\"visibleSettingsSections\":[],\"manageSchedule\":false,\"reportAbsence\":true,\"viewAbsenceDetails\":false,\"manageBookingSlots\":false,\"moderateCalls\":false,\"manageRoles\":false,\"moderateBlocks\":false,\"moderateWishes\":false}}]",
+          "template": "\"work\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "names": "{\"templateRole_teacher\":\"Template role teacher\",\"templateRole_parent\":\"Template role parent\",\"templateRole_pupil\":\"Template role pupil\",\"templateRole_coach\":\"Template role coach\",\"templateRole_member\":\"Template role member\",\"templateRole_lead\":\"Template role lead\",\"templateRole_staff\":\"Template role staff\"}",
+          "now": 1792584000000,
+          "op": "templateRoles",
+          "ret": "[]",
+          "template": "\"government\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "names": "{\"templateRole_teacher\":\"Template role teacher\",\"templateRole_parent\":\"Template role parent\",\"templateRole_pupil\":\"Template role pupil\",\"templateRole_coach\":\"Template role coach\",\"templateRole_member\":\"Template role member\",\"templateRole_lead\":\"Template role lead\",\"templateRole_staff\":\"Template role staff\"}",
+          "now": 1792584000000,
+          "op": "templateRoles",
+          "ret": "[]",
+          "template": "\"community\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "names": "{\"templateRole_teacher\":\"Template role teacher\",\"templateRole_parent\":\"Template role parent\",\"templateRole_pupil\":\"Template role pupil\",\"templateRole_coach\":\"Template role coach\",\"templateRole_member\":\"Template role member\",\"templateRole_lead\":\"Template role lead\",\"templateRole_staff\":\"Template role staff\"}",
+          "now": 1792584000000,
+          "op": "templateRoles",
+          "ret": "[]",
+          "template": "\"custom\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "names": "{\"templateRole_teacher\":\"Template role teacher\",\"templateRole_parent\":\"Template role parent\",\"templateRole_pupil\":\"Template role pupil\",\"templateRole_coach\":\"Template role coach\",\"templateRole_member\":\"Template role member\",\"templateRole_lead\":\"Template role lead\",\"templateRole_staff\":\"Template role staff\"}",
+          "now": 1792584000000,
+          "op": "templateRoles",
+          "ret": "[]",
+          "template": "\"Family\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "names": "{\"templateRole_teacher\":\"Template role teacher\",\"templateRole_parent\":\"Template role parent\",\"templateRole_pupil\":\"Template role pupil\",\"templateRole_coach\":\"Template role coach\",\"templateRole_member\":\"Template role member\",\"templateRole_lead\":\"Template role lead\",\"templateRole_staff\":\"Template role staff\"}",
+          "now": 1792584000000,
+          "op": "templateRoles",
+          "ret": "[]",
+          "template": "\"x\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "names": "{\"templateRole_teacher\":\"Template role teacher\",\"templateRole_parent\":\"Template role parent\",\"templateRole_pupil\":\"Template role pupil\",\"templateRole_coach\":\"Template role coach\",\"templateRole_member\":\"Template role member\",\"templateRole_lead\":\"Template role lead\",\"templateRole_staff\":\"Template role staff\"}",
+          "now": 1792584000000,
+          "op": "templateRoles",
+          "ret": "[]",
+          "template": "\"\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "templateRoles",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "template": "\"toString\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "templateRoles",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "template": "\"__proto__\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "templateRoles",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "template": "\"constructor\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "names": "{\"templateRole_teacher\":\"Template role teacher\",\"templateRole_parent\":\"Template role parent\",\"templateRole_pupil\":\"Template role pupil\",\"templateRole_coach\":\"Template role coach\",\"templateRole_member\":\"Template role member\",\"templateRole_lead\":\"Template role lead\",\"templateRole_staff\":\"Template role staff\"}",
+          "now": 1792584000000,
+          "op": "templateRoles",
+          "ret": "[]",
+          "template": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "names": "{\"templateRole_teacher\":\"Template role teacher\",\"templateRole_parent\":\"Template role parent\",\"templateRole_pupil\":\"Template role pupil\",\"templateRole_coach\":\"Template role coach\",\"templateRole_member\":\"Template role member\",\"templateRole_lead\":\"Template role lead\",\"templateRole_staff\":\"Template role staff\"}",
+          "now": 1792584000000,
+          "op": "templateRoles",
+          "ret": "[]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "names": "{\"templateRole_teacher\":\"Template role teacher\",\"templateRole_parent\":\"Template role parent\",\"templateRole_pupil\":\"Template role pupil\",\"templateRole_coach\":\"Template role coach\",\"templateRole_member\":\"Template role member\",\"templateRole_lead\":\"Template role lead\",\"templateRole_staff\":\"Template role staff\"}",
+          "now": 1792584000000,
+          "op": "templateRoles",
+          "ret": "[]",
+          "template": "5"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "globalChannel",
+          "ret": "{\"id\":\"ch-global-s1\",\"spaceId\":\"s1\",\"name\":\"Global\",\"isGlobal\":true,\"readRoles\":[\"founder\",\"admin\",\"guest\"],\"writeRoles\":[\"founder\",\"admin\"],\"public\":true,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"unreadCount\":0}",
+          "spaceId": "\"s1\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "globalChannel",
+          "ret": "{\"id\":\"ch-global-space-ab12\",\"spaceId\":\"space-ab12\",\"name\":\"Global\",\"isGlobal\":true,\"readRoles\":[\"founder\",\"admin\",\"guest\"],\"writeRoles\":[\"founder\",\"admin\"],\"public\":true,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"unreadCount\":0}",
+          "spaceId": "\"space-ab12\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "globalChannel",
+          "ret": "{\"id\":\"ch-global-\",\"spaceId\":\"\",\"name\":\"Global\",\"isGlobal\":true,\"readRoles\":[\"founder\",\"admin\",\"guest\"],\"writeRoles\":[\"founder\",\"admin\"],\"public\":true,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"unreadCount\":0}",
+          "spaceId": "\"\""
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "globalChannel",
+          "ret": "{\"id\":\"ch-global-5\",\"spaceId\":5,\"name\":\"Global\",\"isGlobal\":true,\"readRoles\":[\"founder\",\"admin\",\"guest\"],\"writeRoles\":[\"founder\",\"admin\"],\"public\":true,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"unreadCount\":0}",
+          "spaceId": "5"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "globalChannel",
+          "ret": "{\"id\":\"ch-global-0\",\"spaceId\":0,\"name\":\"Global\",\"isGlobal\":true,\"readRoles\":[\"founder\",\"admin\",\"guest\"],\"writeRoles\":[\"founder\",\"admin\"],\"public\":true,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"unreadCount\":0}",
+          "spaceId": "0"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "globalChannel",
+          "ret": "{\"id\":\"ch-global-null\",\"spaceId\":null,\"name\":\"Global\",\"isGlobal\":true,\"readRoles\":[\"founder\",\"admin\",\"guest\"],\"writeRoles\":[\"founder\",\"admin\"],\"public\":true,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"unreadCount\":0}",
+          "spaceId": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "globalChannel",
+          "ret": "{\"id\":\"ch-global-undefined\",\"name\":\"Global\",\"isGlobal\":true,\"readRoles\":[\"founder\",\"admin\",\"guest\"],\"writeRoles\":[\"founder\",\"admin\"],\"public\":true,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"unreadCount\":0}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "globalChannel",
+          "ret": "{\"id\":\"ch-global-true\",\"spaceId\":true,\"name\":\"Global\",\"isGlobal\":true,\"readRoles\":[\"founder\",\"admin\",\"guest\"],\"writeRoles\":[\"founder\",\"admin\"],\"public\":true,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"unreadCount\":0}",
+          "spaceId": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "globalChannel",
+          "ret": "{\"id\":\"ch-global-a,b\",\"spaceId\":[\"a\",\"b\"],\"name\":\"Global\",\"isGlobal\":true,\"readRoles\":[\"founder\",\"admin\",\"guest\"],\"writeRoles\":[\"founder\",\"admin\"],\"public\":true,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"unreadCount\":0}",
+          "spaceId": "[\"a\",\"b\"]"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "globalChannel",
+          "ret": "{\"id\":\"ch-global-[object Object]\",\"spaceId\":{},\"name\":\"Global\",\"isGlobal\":true,\"readRoles\":[\"founder\",\"admin\",\"guest\"],\"writeRoles\":[\"founder\",\"admin\"],\"public\":true,\"createdAt\":\"2026-10-21T12:00:00.000Z\",\"unreadCount\":0}",
+          "spaceId": "{}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"channels\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"id\":\"s1\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"customRoles\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"id\":\"s1\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"id\":\"s1\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"tasks\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"id\":\"s1\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"events\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"id\":\"s1\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"news\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"id\":\"s1\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"timetable\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"id\":\"s1\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"absence\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"id\":\"s1\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"fsk\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"id\":\"s1\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"publicVisibility\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"id\":\"s1\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"wishes\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"id\":\"s1\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"x\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"id\":\"s1\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"id\":\"s1\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"Rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"id\":\"s1\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "null",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"id\":\"s1\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"id\":\"s1\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"channels\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"id\":\"s1\",\"rooms\":[{\"id\":\"r1\",\"name\":\"r1\",\"channels\":[{\"id\":\"r1-c\",\"name\":\"r1-c\",\"readRoles\":[\"Kind\"],\"writeRoles\":[\"Kind\"]}]}],\"posts\":[{\"id\":\"p1\",\"badge\":\"event\"}],\"fsk\":18,\"visibility\":\"public\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"customRoles\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"id\":\"s1\",\"rooms\":[{\"id\":\"r1\",\"name\":\"r1\",\"channels\":[{\"id\":\"r1-c\",\"name\":\"r1-c\",\"readRoles\":[\"Kind\"],\"writeRoles\":[\"Kind\"]}]}],\"posts\":[{\"id\":\"p1\",\"badge\":\"event\"}],\"fsk\":18,\"visibility\":\"public\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "true",
+          "space": "{\"id\":\"s1\",\"rooms\":[{\"id\":\"r1\",\"name\":\"r1\",\"channels\":[{\"id\":\"r1-c\",\"name\":\"r1-c\",\"readRoles\":[\"Kind\"],\"writeRoles\":[\"Kind\"]}]}],\"posts\":[{\"id\":\"p1\",\"badge\":\"event\"}],\"fsk\":18,\"visibility\":\"public\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"tasks\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"id\":\"s1\",\"rooms\":[{\"id\":\"r1\",\"name\":\"r1\",\"channels\":[{\"id\":\"r1-c\",\"name\":\"r1-c\",\"readRoles\":[\"Kind\"],\"writeRoles\":[\"Kind\"]}]}],\"posts\":[{\"id\":\"p1\",\"badge\":\"event\"}],\"fsk\":18,\"visibility\":\"public\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"events\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "true",
+          "space": "{\"id\":\"s1\",\"rooms\":[{\"id\":\"r1\",\"name\":\"r1\",\"channels\":[{\"id\":\"r1-c\",\"name\":\"r1-c\",\"readRoles\":[\"Kind\"],\"writeRoles\":[\"Kind\"]}]}],\"posts\":[{\"id\":\"p1\",\"badge\":\"event\"}],\"fsk\":18,\"visibility\":\"public\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"news\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"id\":\"s1\",\"rooms\":[{\"id\":\"r1\",\"name\":\"r1\",\"channels\":[{\"id\":\"r1-c\",\"name\":\"r1-c\",\"readRoles\":[\"Kind\"],\"writeRoles\":[\"Kind\"]}]}],\"posts\":[{\"id\":\"p1\",\"badge\":\"event\"}],\"fsk\":18,\"visibility\":\"public\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"timetable\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"id\":\"s1\",\"rooms\":[{\"id\":\"r1\",\"name\":\"r1\",\"channels\":[{\"id\":\"r1-c\",\"name\":\"r1-c\",\"readRoles\":[\"Kind\"],\"writeRoles\":[\"Kind\"]}]}],\"posts\":[{\"id\":\"p1\",\"badge\":\"event\"}],\"fsk\":18,\"visibility\":\"public\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"absence\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"id\":\"s1\",\"rooms\":[{\"id\":\"r1\",\"name\":\"r1\",\"channels\":[{\"id\":\"r1-c\",\"name\":\"r1-c\",\"readRoles\":[\"Kind\"],\"writeRoles\":[\"Kind\"]}]}],\"posts\":[{\"id\":\"p1\",\"badge\":\"event\"}],\"fsk\":18,\"visibility\":\"public\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"fsk\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"id\":\"s1\",\"rooms\":[{\"id\":\"r1\",\"name\":\"r1\",\"channels\":[{\"id\":\"r1-c\",\"name\":\"r1-c\",\"readRoles\":[\"Kind\"],\"writeRoles\":[\"Kind\"]}]}],\"posts\":[{\"id\":\"p1\",\"badge\":\"event\"}],\"fsk\":18,\"visibility\":\"public\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"publicVisibility\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "true",
+          "space": "{\"id\":\"s1\",\"rooms\":[{\"id\":\"r1\",\"name\":\"r1\",\"channels\":[{\"id\":\"r1-c\",\"name\":\"r1-c\",\"readRoles\":[\"Kind\"],\"writeRoles\":[\"Kind\"]}]}],\"posts\":[{\"id\":\"p1\",\"badge\":\"event\"}],\"fsk\":18,\"visibility\":\"public\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"wishes\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"id\":\"s1\",\"rooms\":[{\"id\":\"r1\",\"name\":\"r1\",\"channels\":[{\"id\":\"r1-c\",\"name\":\"r1-c\",\"readRoles\":[\"Kind\"],\"writeRoles\":[\"Kind\"]}]}],\"posts\":[{\"id\":\"p1\",\"badge\":\"event\"}],\"fsk\":18,\"visibility\":\"public\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"x\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"id\":\"s1\",\"rooms\":[{\"id\":\"r1\",\"name\":\"r1\",\"channels\":[{\"id\":\"r1-c\",\"name\":\"r1-c\",\"readRoles\":[\"Kind\"],\"writeRoles\":[\"Kind\"]}]}],\"posts\":[{\"id\":\"p1\",\"badge\":\"event\"}],\"fsk\":18,\"visibility\":\"public\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"id\":\"s1\",\"rooms\":[{\"id\":\"r1\",\"name\":\"r1\",\"channels\":[{\"id\":\"r1-c\",\"name\":\"r1-c\",\"readRoles\":[\"Kind\"],\"writeRoles\":[\"Kind\"]}]}],\"posts\":[{\"id\":\"p1\",\"badge\":\"event\"}],\"fsk\":18,\"visibility\":\"public\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"Rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"id\":\"s1\",\"rooms\":[{\"id\":\"r1\",\"name\":\"r1\",\"channels\":[{\"id\":\"r1-c\",\"name\":\"r1-c\",\"readRoles\":[\"Kind\"],\"writeRoles\":[\"Kind\"]}]}],\"posts\":[{\"id\":\"p1\",\"badge\":\"event\"}],\"fsk\":18,\"visibility\":\"public\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "null",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"id\":\"s1\",\"rooms\":[{\"id\":\"r1\",\"name\":\"r1\",\"channels\":[{\"id\":\"r1-c\",\"name\":\"r1-c\",\"readRoles\":[\"Kind\"],\"writeRoles\":[\"Kind\"]}]}],\"posts\":[{\"id\":\"p1\",\"badge\":\"event\"}],\"fsk\":18,\"visibility\":\"public\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"id\":\"s1\",\"rooms\":[{\"id\":\"r1\",\"name\":\"r1\",\"channels\":[{\"id\":\"r1-c\",\"name\":\"r1-c\",\"readRoles\":[\"Kind\"],\"writeRoles\":[\"Kind\"]}]}],\"posts\":[{\"id\":\"p1\",\"badge\":\"event\"}],\"fsk\":18,\"visibility\":\"public\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"channels\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"id\":\"s2\",\"rooms\":[],\"posts\":[{\"id\":\"p2\",\"badge\":\"news\"}],\"fskLevels\":[0,6,12],\"visibility\":\"private\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"customRoles\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"id\":\"s2\",\"rooms\":[],\"posts\":[{\"id\":\"p2\",\"badge\":\"news\"}],\"fskLevels\":[0,6,12],\"visibility\":\"private\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"id\":\"s2\",\"rooms\":[],\"posts\":[{\"id\":\"p2\",\"badge\":\"news\"}],\"fskLevels\":[0,6,12],\"visibility\":\"private\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"tasks\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"id\":\"s2\",\"rooms\":[],\"posts\":[{\"id\":\"p2\",\"badge\":\"news\"}],\"fskLevels\":[0,6,12],\"visibility\":\"private\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"events\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"id\":\"s2\",\"rooms\":[],\"posts\":[{\"id\":\"p2\",\"badge\":\"news\"}],\"fskLevels\":[0,6,12],\"visibility\":\"private\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"news\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "true",
+          "space": "{\"id\":\"s2\",\"rooms\":[],\"posts\":[{\"id\":\"p2\",\"badge\":\"news\"}],\"fskLevels\":[0,6,12],\"visibility\":\"private\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"timetable\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"id\":\"s2\",\"rooms\":[],\"posts\":[{\"id\":\"p2\",\"badge\":\"news\"}],\"fskLevels\":[0,6,12],\"visibility\":\"private\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"absence\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"id\":\"s2\",\"rooms\":[],\"posts\":[{\"id\":\"p2\",\"badge\":\"news\"}],\"fskLevels\":[0,6,12],\"visibility\":\"private\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"fsk\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "true",
+          "space": "{\"id\":\"s2\",\"rooms\":[],\"posts\":[{\"id\":\"p2\",\"badge\":\"news\"}],\"fskLevels\":[0,6,12],\"visibility\":\"private\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"publicVisibility\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"id\":\"s2\",\"rooms\":[],\"posts\":[{\"id\":\"p2\",\"badge\":\"news\"}],\"fskLevels\":[0,6,12],\"visibility\":\"private\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"wishes\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"id\":\"s2\",\"rooms\":[],\"posts\":[{\"id\":\"p2\",\"badge\":\"news\"}],\"fskLevels\":[0,6,12],\"visibility\":\"private\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"x\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"id\":\"s2\",\"rooms\":[],\"posts\":[{\"id\":\"p2\",\"badge\":\"news\"}],\"fskLevels\":[0,6,12],\"visibility\":\"private\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"id\":\"s2\",\"rooms\":[],\"posts\":[{\"id\":\"p2\",\"badge\":\"news\"}],\"fskLevels\":[0,6,12],\"visibility\":\"private\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"Rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"id\":\"s2\",\"rooms\":[],\"posts\":[{\"id\":\"p2\",\"badge\":\"news\"}],\"fskLevels\":[0,6,12],\"visibility\":\"private\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "null",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"id\":\"s2\",\"rooms\":[],\"posts\":[{\"id\":\"p2\",\"badge\":\"news\"}],\"fskLevels\":[0,6,12],\"visibility\":\"private\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"id\":\"s2\",\"rooms\":[],\"posts\":[{\"id\":\"p2\",\"badge\":\"news\"}],\"fskLevels\":[0,6,12],\"visibility\":\"private\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"channels\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"posts\":[{\"badge\":\"announcement\"},{}],\"fsk\":12}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"customRoles\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"posts\":[{\"badge\":\"announcement\"},{}],\"fsk\":12}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"posts\":[{\"badge\":\"announcement\"},{}],\"fsk\":12}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"tasks\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"posts\":[{\"badge\":\"announcement\"},{}],\"fsk\":12}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"events\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"posts\":[{\"badge\":\"announcement\"},{}],\"fsk\":12}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"news\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "true",
+          "space": "{\"posts\":[{\"badge\":\"announcement\"},{}],\"fsk\":12}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"timetable\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"posts\":[{\"badge\":\"announcement\"},{}],\"fsk\":12}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"absence\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"posts\":[{\"badge\":\"announcement\"},{}],\"fsk\":12}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"fsk\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "true",
+          "space": "{\"posts\":[{\"badge\":\"announcement\"},{}],\"fsk\":12}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"publicVisibility\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"posts\":[{\"badge\":\"announcement\"},{}],\"fsk\":12}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"wishes\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"posts\":[{\"badge\":\"announcement\"},{}],\"fsk\":12}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"x\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"posts\":[{\"badge\":\"announcement\"},{}],\"fsk\":12}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"posts\":[{\"badge\":\"announcement\"},{}],\"fsk\":12}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"Rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"posts\":[{\"badge\":\"announcement\"},{}],\"fsk\":12}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "null",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"posts\":[{\"badge\":\"announcement\"},{}],\"fsk\":12}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"posts\":[{\"badge\":\"announcement\"},{}],\"fsk\":12}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"channels\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":\"ab\",\"posts\":[null]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"customRoles\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":\"ab\",\"posts\":[null]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "true",
+          "space": "{\"rooms\":\"ab\",\"posts\":[null]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"tasks\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":\"ab\",\"posts\":[null]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"events\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "space": "{\"rooms\":\"ab\",\"posts\":[null]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"news\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "space": "{\"rooms\":\"ab\",\"posts\":[null]}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"timetable\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":\"ab\",\"posts\":[null]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"absence\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":\"ab\",\"posts\":[null]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"fsk\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":\"ab\",\"posts\":[null]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"publicVisibility\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":\"ab\",\"posts\":[null]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"wishes\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":\"ab\",\"posts\":[null]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"x\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":\"ab\",\"posts\":[null]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":\"ab\",\"posts\":[null]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"Rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":\"ab\",\"posts\":[null]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "null",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":\"ab\",\"posts\":[null]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":\"ab\",\"posts\":[null]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"channels\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":5,\"posts\":\"ab\",\"fsk\":\"12\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"customRoles\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":5,\"posts\":\"ab\",\"fsk\":\"12\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":5,\"posts\":\"ab\",\"fsk\":\"12\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"tasks\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":5,\"posts\":\"ab\",\"fsk\":\"12\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"events\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "space": "{\"rooms\":5,\"posts\":\"ab\",\"fsk\":\"12\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"news\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "space": "{\"rooms\":5,\"posts\":\"ab\",\"fsk\":\"12\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"timetable\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":5,\"posts\":\"ab\",\"fsk\":\"12\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"absence\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":5,\"posts\":\"ab\",\"fsk\":\"12\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"fsk\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": {
+            "throws": "Error"
+          },
+          "space": "{\"rooms\":5,\"posts\":\"ab\",\"fsk\":\"12\"}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"publicVisibility\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":5,\"posts\":\"ab\",\"fsk\":\"12\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"wishes\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":5,\"posts\":\"ab\",\"fsk\":\"12\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"x\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":5,\"posts\":\"ab\",\"fsk\":\"12\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":5,\"posts\":\"ab\",\"fsk\":\"12\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"Rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":5,\"posts\":\"ab\",\"fsk\":\"12\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "null",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":5,\"posts\":\"ab\",\"fsk\":\"12\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":5,\"posts\":\"ab\",\"fsk\":\"12\"}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"channels\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":null,\"posts\":null,\"fskLevels\":[18],\"visibility\":null}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"customRoles\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":null,\"posts\":null,\"fskLevels\":[18],\"visibility\":null}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":null,\"posts\":null,\"fskLevels\":[18],\"visibility\":null}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"tasks\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":null,\"posts\":null,\"fskLevels\":[18],\"visibility\":null}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"events\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":null,\"posts\":null,\"fskLevels\":[18],\"visibility\":null}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"news\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":null,\"posts\":null,\"fskLevels\":[18],\"visibility\":null}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"timetable\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":null,\"posts\":null,\"fskLevels\":[18],\"visibility\":null}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"absence\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":null,\"posts\":null,\"fskLevels\":[18],\"visibility\":null}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"fsk\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":null,\"posts\":null,\"fskLevels\":[18],\"visibility\":null}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"publicVisibility\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":null,\"posts\":null,\"fskLevels\":[18],\"visibility\":null}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"wishes\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":null,\"posts\":null,\"fskLevels\":[18],\"visibility\":null}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"x\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":null,\"posts\":null,\"fskLevels\":[18],\"visibility\":null}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":null,\"posts\":null,\"fskLevels\":[18],\"visibility\":null}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"Rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":null,\"posts\":null,\"fskLevels\":[18],\"visibility\":null}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "null",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":null,\"posts\":null,\"fskLevels\":[18],\"visibility\":null}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":null,\"posts\":null,\"fskLevels\":[18],\"visibility\":null}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"channels\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"posts\":[{\"badge\":\"Event\"},5,\"x\",[],{\"badge\":\"news \"}],\"visibility\":\"PUBLIC\",\"fsk\":0}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"customRoles\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"posts\":[{\"badge\":\"Event\"},5,\"x\",[],{\"badge\":\"news \"}],\"visibility\":\"PUBLIC\",\"fsk\":0}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"posts\":[{\"badge\":\"Event\"},5,\"x\",[],{\"badge\":\"news \"}],\"visibility\":\"PUBLIC\",\"fsk\":0}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"tasks\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"posts\":[{\"badge\":\"Event\"},5,\"x\",[],{\"badge\":\"news \"}],\"visibility\":\"PUBLIC\",\"fsk\":0}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"events\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"posts\":[{\"badge\":\"Event\"},5,\"x\",[],{\"badge\":\"news \"}],\"visibility\":\"PUBLIC\",\"fsk\":0}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"news\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"posts\":[{\"badge\":\"Event\"},5,\"x\",[],{\"badge\":\"news \"}],\"visibility\":\"PUBLIC\",\"fsk\":0}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"timetable\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"posts\":[{\"badge\":\"Event\"},5,\"x\",[],{\"badge\":\"news \"}],\"visibility\":\"PUBLIC\",\"fsk\":0}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"absence\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"posts\":[{\"badge\":\"Event\"},5,\"x\",[],{\"badge\":\"news \"}],\"visibility\":\"PUBLIC\",\"fsk\":0}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"fsk\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "true",
+          "space": "{\"posts\":[{\"badge\":\"Event\"},5,\"x\",[],{\"badge\":\"news \"}],\"visibility\":\"PUBLIC\",\"fsk\":0}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"publicVisibility\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"posts\":[{\"badge\":\"Event\"},5,\"x\",[],{\"badge\":\"news \"}],\"visibility\":\"PUBLIC\",\"fsk\":0}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"wishes\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"posts\":[{\"badge\":\"Event\"},5,\"x\",[],{\"badge\":\"news \"}],\"visibility\":\"PUBLIC\",\"fsk\":0}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"x\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"posts\":[{\"badge\":\"Event\"},5,\"x\",[],{\"badge\":\"news \"}],\"visibility\":\"PUBLIC\",\"fsk\":0}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"posts\":[{\"badge\":\"Event\"},5,\"x\",[],{\"badge\":\"news \"}],\"visibility\":\"PUBLIC\",\"fsk\":0}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"Rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"posts\":[{\"badge\":\"Event\"},5,\"x\",[],{\"badge\":\"news \"}],\"visibility\":\"PUBLIC\",\"fsk\":0}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "null",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"posts\":[{\"badge\":\"Event\"},5,\"x\",[],{\"badge\":\"news \"}],\"visibility\":\"PUBLIC\",\"fsk\":0}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"posts\":[{\"badge\":\"Event\"},5,\"x\",[],{\"badge\":\"news \"}],\"visibility\":\"PUBLIC\",\"fsk\":0}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"channels\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":{\"length\":2},\"posts\":{}}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"customRoles\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":{\"length\":2},\"posts\":{}}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "true",
+          "space": "{\"rooms\":{\"length\":2},\"posts\":{}}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"tasks\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":{\"length\":2},\"posts\":{}}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"events\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "space": "{\"rooms\":{\"length\":2},\"posts\":{}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"news\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "space": "{\"rooms\":{\"length\":2},\"posts\":{}}"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"timetable\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":{\"length\":2},\"posts\":{}}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"absence\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":{\"length\":2},\"posts\":{}}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"fsk\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":{\"length\":2},\"posts\":{}}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"publicVisibility\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":{\"length\":2},\"posts\":{}}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"wishes\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":{\"length\":2},\"posts\":{}}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"x\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":{\"length\":2},\"posts\":{}}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":{\"length\":2},\"posts\":{}}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"Rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":{\"length\":2},\"posts\":{}}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "null",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":{\"length\":2},\"posts\":{}}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":{\"length\":2},\"posts\":{}}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"channels\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":{\"length\":0},\"posts\":[],\"visibility\":\"listed\",\"fskLevels\":[16,18]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"customRoles\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":{\"length\":0},\"posts\":[],\"visibility\":\"listed\",\"fskLevels\":[16,18]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":{\"length\":0},\"posts\":[],\"visibility\":\"listed\",\"fskLevels\":[16,18]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"tasks\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":{\"length\":0},\"posts\":[],\"visibility\":\"listed\",\"fskLevels\":[16,18]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"events\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":{\"length\":0},\"posts\":[],\"visibility\":\"listed\",\"fskLevels\":[16,18]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"news\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":{\"length\":0},\"posts\":[],\"visibility\":\"listed\",\"fskLevels\":[16,18]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"timetable\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":{\"length\":0},\"posts\":[],\"visibility\":\"listed\",\"fskLevels\":[16,18]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"absence\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":{\"length\":0},\"posts\":[],\"visibility\":\"listed\",\"fskLevels\":[16,18]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"fsk\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "true",
+          "space": "{\"rooms\":{\"length\":0},\"posts\":[],\"visibility\":\"listed\",\"fskLevels\":[16,18]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"publicVisibility\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":{\"length\":0},\"posts\":[],\"visibility\":\"listed\",\"fskLevels\":[16,18]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"wishes\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":{\"length\":0},\"posts\":[],\"visibility\":\"listed\",\"fskLevels\":[16,18]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"x\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":{\"length\":0},\"posts\":[],\"visibility\":\"listed\",\"fskLevels\":[16,18]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":{\"length\":0},\"posts\":[],\"visibility\":\"listed\",\"fskLevels\":[16,18]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"Rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":{\"length\":0},\"posts\":[],\"visibility\":\"listed\",\"fskLevels\":[16,18]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "null",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":{\"length\":0},\"posts\":[],\"visibility\":\"listed\",\"fskLevels\":[16,18]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":{\"length\":0},\"posts\":[],\"visibility\":\"listed\",\"fskLevels\":[16,18]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"channels\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":[null,null],\"fskLevels\":[]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"customRoles\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":[null,null],\"fskLevels\":[]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "true",
+          "space": "{\"rooms\":[null,null],\"fskLevels\":[]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"tasks\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":[null,null],\"fskLevels\":[]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"events\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":[null,null],\"fskLevels\":[]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"news\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":[null,null],\"fskLevels\":[]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"timetable\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":[null,null],\"fskLevels\":[]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"absence\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":[null,null],\"fskLevels\":[]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"fsk\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":[null,null],\"fskLevels\":[]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"publicVisibility\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":[null,null],\"fskLevels\":[]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"wishes\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "{\"rooms\":[null,null],\"fskLevels\":[]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"x\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":[null,null],\"fskLevels\":[]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":[null,null],\"fskLevels\":[]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"Rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":[null,null],\"fskLevels\":[]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "null",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":[null,null],\"fskLevels\":[]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "{\"rooms\":[null,null],\"fskLevels\":[]}",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"channels\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "null",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"customRoles\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "null",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "space": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"tasks\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "space": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"events\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "space": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"news\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "space": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"timetable\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "space": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"absence\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "space": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"fsk\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "space": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"publicVisibility\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "space": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"wishes\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "space": "null"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"x\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "null",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "null",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"Rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "null",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "null",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "null",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "null",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"channels\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"customRoles\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"tasks\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"events\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"news\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"timetable\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"absence\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"fsk\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"publicVisibility\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"wishes\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": {
+            "throws": "TypeError"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"x\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"Rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "null",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"channels\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "\"ab\"",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"customRoles\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "\"ab\"",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "\"ab\"",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"tasks\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "\"ab\"",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"events\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "\"ab\"",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"news\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "\"ab\"",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"timetable\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "\"ab\"",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"absence\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "\"ab\"",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"fsk\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "\"ab\"",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"publicVisibility\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "\"ab\"",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"wishes\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "\"ab\"",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"x\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "\"ab\"",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "\"ab\"",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"Rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "\"ab\"",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "null",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "\"ab\"",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "\"ab\"",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"channels\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "5",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"customRoles\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "5",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "5",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"tasks\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "5",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"events\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "5",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"news\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "5",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"timetable\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "5",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"absence\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "5",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"fsk\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "5",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"publicVisibility\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "5",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"wishes\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "5",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"x\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "5",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "5",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"Rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "5",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "null",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "5",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "5",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"channels\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "[]",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"customRoles\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "[]",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "[]",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"tasks\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "[]",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"events\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "[]",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"news\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "[]",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"timetable\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "[]",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"absence\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "[]",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"fsk\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "[]",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"publicVisibility\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "[]",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"wishes\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": "false",
+          "space": "[]",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"x\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "[]",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "[]",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "\"Rooms\"",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "[]",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "key": "null",
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "[]",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "now": 1792584000000,
+          "op": "hasContent",
+          "ret": null,
+          "space": "[]",
+          "web": {
+            "absences": "0",
+            "roomTasks": "0",
+            "timetable": "0",
+            "wishes": "false"
+          }
+        }
+      ]
+    },
+    {
       "name": "the union merge with tombstones (mergeSpaceRoster)",
       "steps": [
         {

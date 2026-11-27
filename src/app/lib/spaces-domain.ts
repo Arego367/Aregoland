@@ -22,7 +22,7 @@ import i18n from "@/i18n/i18n";
 import { isDeviceId } from "@/app/auth/crypto";
 import { loadIdentity } from "@/app/auth/identity";
 import { resolveKnownMemberName, localContactNickname } from "@/app/lib/app-helpers";
-import { fskLevelsFromFloor, normalizeFskLevels, type SpaceFskLevel } from "@/app/auth/fsk";
+import { type SpaceFskLevel } from "@/app/auth/fsk";
 import type { FounderGoneAction } from "@/app/lib/space-founder-gone";
 import type { RoomTaskAward, ChildScheduleConfig, CalendarEvent, EventReminder } from "@/app/types";
 import { localGuardiansOfChild } from "@/app/lib/space-child-guardians";
@@ -124,7 +124,8 @@ export function mayWake(pref: SpaceWakePref, cls: SpaceWakeClass): boolean {
  * lauter stellen.
  */
 export function memberWakePref(member: Pick<SpaceMember, "wake"> | undefined): SpaceWakePref {
-  return normalizeSpaceWakePref(member?.wake);
+  // 5329: card 6's rule on the core (`sync/features.rs`); only the wish crosses.
+  return houseSyncValue<SpaceWakePref>("memberWakePref", { member: houseText(isRecord(member) ? { wake: member.wake } : member) });
 }
 
 export interface SpaceMember {
@@ -1326,7 +1327,18 @@ export function normalizeMemberRoles<M extends SpaceMember>(member: M): M {
  * roher `space.fskLevels`-Zugriff steht, der für den Normalfall `undefined` ist.
  */
 export function spaceFskLevels(space: Pick<Space, "fsk" | "fskLevels">): SpaceFskLevel[] {
-  return normalizeFskLevels(space.fskLevels) ?? fskLevelsFromFloor(space.fsk ?? 18);
+  // 5329: card 6's rule on the core (`sync/features.rs`).
+  return houseSyncValue<SpaceFskLevel[]>("spaceFskLevels", { space: fskRefText(space) });
+}
+
+/** 5329: what a house's FSK rule reads — `fsk` and `fskLevels`. */
+function fskRefText(space: unknown): string | undefined {
+  return houseText(isRecord(space) ? { fsk: space.fsk, fskLevels: space.fskLevels } : space);
+}
+
+/** `typeof v === "object" && v !== null` (arrays included). */
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null;
 }
 
 /**
@@ -1343,7 +1355,8 @@ export function migrateEventWebPublic(posts: SpacePost[], visibility: Space["vis
 
 /** 3399: what goes onto the web — the web flag, and only with the guest flag. */
 export function isEventOnWeb(p: Pick<SpacePost, "public" | "webPublic">): boolean {
-  return p.public === true && p.webPublic === true;
+  // 5329: card 6's rule on the core (`sync/features.rs`); only the two flags cross.
+  return houseSyncValue<boolean>("isEventOnWeb", { post: houseText(isRecord(p) ? { public: p.public, webPublic: p.webPublic } : p) });
 }
 
 export function loadSpaces(): Space[] {
@@ -1394,50 +1407,36 @@ export const CREATION_ONLY_FEATURES: ReadonlySet<keyof SpaceFeatures> = new Set(
  * immer in der DB — das hier ist nur die Schwelle für die Sicherheitsabfrage.
  */
 export function featureHasContent(space: Space, key: keyof SpaceFeatures): boolean {
-  switch (key) {
-    case "channels":
-    case "customRoles":
-      // 3382cg: legacy keys, no switch — nothing to hide.
-      return false;
-    case "rooms":
-      return (space.rooms ?? []).length > 0;
-    case "tasks":
-      return loadRoomTasks(space.id).length > 0;
-    case "events":
-      return (space.posts ?? []).some(p => p.badge === "event");
-    case "news":
-      return (space.posts ?? []).some(p => p.badge === "news" || p.badge === "announcement");
-    case "timetable":
-      return getEntriesBySpace(space.id).length > 0;
-    case "absence":
-      return getAbsencesBySpace(space.id).length > 0;
-    case "fsk":
-      // 1140: „benutzt" heißt, dass das Haus mehr als nur FSK 18 trägt — als
-      // Menge gelesen, damit ein freigegebenes Kinder-Haus ({0,6,12}) hier
-      // nicht als ungenutzt durchfällt.
-      return spaceFskLevels(space).some(l => l !== 18);
-    case "publicVisibility":
-      return (space.visibility ?? "private") === "public";
-    case "wishes":
-      return spaceHasWishes(space.id);
-  }
+  // 5329: card 6's rule on the core (`sync/features.rs`). It reads the
+  // house's rooms (their number), posts (their badge), FSK set and
+  // visibility; the stores outside card 6 are asked with the house's id.
+  return houseSyncValue<boolean>("featureHasContent", { space: contentRefText(space), key: houseText(key) }, {
+    roomTasks: (id: string) => loadRoomTasks(id).length,
+    timetable: (id: string) => getEntriesBySpace(id).length,
+    absences: (id: string) => getAbsencesBySpace(id).length,
+    wishes: (id: string) => spaceHasWishes(id),
+  });
+}
+
+/** 5329: what `featureHasContent` reads of a house. */
+function contentRefText(space: unknown): string | undefined {
+  if (!isRecord(space)) return houseText(space);
+  const { rooms, posts } = space;
+  return houseText({
+    id: space.id,
+    rooms: Array.isArray(rooms) ? rooms.map(() => null) : rooms,
+    posts: Array.isArray(posts) ? posts.map((p) => (isRecord(p) ? { badge: p.badge } : p)) : posts,
+    fsk: space.fsk,
+    fskLevels: space.fskLevels,
+    visibility: space.visibility,
+  });
 }
 
 export function createGlobalChannel(spaceId: string): SpaceChannel {
-  return {
-    id: `ch-global-${spaceId}`,
-    spaceId,
-    name: "Global",
-    isGlobal: true,
-    readRoles: ["founder", "admin", "guest"],
-    writeRoles: ["founder", "admin"],
-    // 1171a: Vorraum-Default — der globale Chat ist die Willkommens-Sicht
-    // für neue Gäste. Gründer/Admin können weitere Kanäle gezielt
-    // öffentlich schalten.
-    public: true,
-    createdAt: new Date().toISOString(),
-    unreadCount: 0,
-  };
+  // 5329: card 6's rule on the core (`sync/features.rs`): `ch-global-<id>`,
+  // read by founder, admin and guest, written by founder and admin, public
+  // (1171a — the global chat is the welcome view for new guests), now.
+  return houseSyncValue<SpaceChannel>("createGlobalChannel", { spaceId: houseText(spaceId) });
 }
 
 /**
@@ -2808,31 +2807,35 @@ export const INVITABLE_ROLES: { role: SpaceRole; descKey: string }[] = [
   { role: "guest", descKey: "roleDesc_guest" },
 ];
 
-export function isHighRole(r: SpaceRole) { return r === "admin"; }
+export function isHighRole(r: SpaceRole): boolean {
+  // 5329: card 6's rule on the core (`sync/features.rs`).
+  return houseSyncValue<boolean>("isHighRole", { role: houseText(r) });
+}
 
 // ── Template Definitions ──
 
-// Aufgabe 1170a: Helper, der ALL_FEATURES_OFF nimmt und einzelne Keys auf
-// true schaltet. Hält die Vorlagen-Defaults kompakt und gut lesbar.
+// Aufgabe 1170a/1266 (5329: card 6's rules on the core, `sync/features.rs`):
+// every feature off, the legacy keys on (3382cg — an older peer still shows
+// them as switches and should see the truth), the named keys on; with
+// protection `fsk` too — the strictest defaults of Aras' protection path,
+// `fsk` is a required feature every template carries.
 export function featuresFromKeys(...keys: Exclude<keyof SpaceFeatures, LegacyFeatureKey>[]): SpaceFeatures {
-  const f: SpaceFeatures = { ...ALL_FEATURES_OFF };
-  // 3382cg: the legacy keys always go out as on — an older peer still shows
-  // them as switches and should see the truth (the feature is there).
-  for (const k of LEGACY_FEATURE_KEYS) f[k] = true;
-  for (const k of keys) f[k] = true;
-  return f;
+  return houseSyncValue<SpaceFeatures>("featuresFromKeys", { keys: houseText(keys) });
 }
 
-// 1266: Vorlagen-Defaults sind die strengsten verfügbaren Werte (Linie C aus
-// Aras' Schutz-Pfad). `fsk` ist Pflicht-Feature (jedes Template trägt es immer
-// mit, der Häkchen-Schritt zeigt es nicht als Toggle). Die Vorlagen-spezifischen
-// Features bleiben sonst wie 1170a.
 export function featuresWithProtection(...keys: Exclude<keyof SpaceFeatures, LegacyFeatureKey>[]): SpaceFeatures {
-  return featuresFromKeys("fsk", ...keys);
+  return houseSyncValue<SpaceFeatures>("featuresWithProtection", { keys: houseText(keys) });
+}
+
+/** 5329: a template's default features, from the core (a fresh set each read). */
+function templateFeatures(id: SpaceTemplate): SpaceFeatures {
+  return houseSyncValue<SpaceFeatures>("templateFeatures", { template: houseText(id) });
 }
 
 // 2996r: family, school, club and work start with „Räume" on — the house cloud
 // lives inside a room, and with „Räume" off there is no way to make one (2956am).
+// 5329: the picker's look stays here; the defaults are the core's
+// (`templateFeatures`), read when asked.
 export const TEMPLATES: {
   id: SpaceTemplate;
   icon: typeof Home;
@@ -2842,31 +2845,31 @@ export const TEMPLATES: {
 }[] = [
   {
     id: "family", icon: Home, color: "text-icon-pink", gradient: "from-pink-600 to-rose-500",
-    defaultFeatures: featuresWithProtection("rooms", "tasks", "events", "absence", "news"),
+    get defaultFeatures() { return templateFeatures(this.id); },
   },
   {
     id: "school", icon: School, color: "text-accent", gradient: "from-blue-600 to-cyan-500",
-    defaultFeatures: featuresWithProtection("rooms", "timetable", "tasks", "events", "news", "absence"),
+    get defaultFeatures() { return templateFeatures(this.id); },
   },
   {
     id: "club", icon: Heart, color: "text-warning", gradient: "from-orange-600 to-amber-500",
-    defaultFeatures: featuresWithProtection("rooms", "events", "tasks", "news", "absence"),
+    get defaultFeatures() { return templateFeatures(this.id); },
   },
   {
     id: "work", icon: Briefcase, color: "text-icon-indigo", gradient: "from-indigo-600 to-violet-500",
-    defaultFeatures: featuresWithProtection("rooms", "tasks", "news", "absence"),
+    get defaultFeatures() { return templateFeatures(this.id); },
   },
   {
     id: "government", icon: Landmark, color: "text-icon-green", gradient: "from-emerald-600 to-teal-500",
-    defaultFeatures: featuresWithProtection("news", "events", "publicVisibility"),
+    get defaultFeatures() { return templateFeatures(this.id); },
   },
   {
     id: "community", icon: Globe, color: "text-icon-violet", gradient: "from-purple-600 to-fuchsia-500",
-    defaultFeatures: featuresWithProtection("news", "events", "publicVisibility"),
+    get defaultFeatures() { return templateFeatures(this.id); },
   },
   {
     id: "custom", icon: Wrench, color: "text-fg-muted", gradient: "from-gray-600 to-gray-500",
-    defaultFeatures: featuresWithProtection(),
+    get defaultFeatures() { return templateFeatures(this.id); },
   },
 ];
 
@@ -2876,41 +2879,24 @@ export const TEMPLATES: {
 // Gemeinde, Community, Benutzerdefiniert) start with the built-in roles only.
 // The names are the founder's language at founding time; after that they are
 // the house's own role names like any the founder types (renamable, 181c).
-type TemplateRoleRight = Exclude<keyof CustomRole["permissions"], "visibleSettingsSections">;
-const TEMPLATE_ROLES: Partial<Record<SpaceTemplate, { nameKey: string; color: string; rights: TemplateRoleRight[] }[]>> = {
-  school: [
-    { nameKey: "templateRole_teacher", color: "blue", rights: ["postNews", "createEvents", "reactNews", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots", "moderateCalls"] },
-    { nameKey: "templateRole_parent", color: "green", rights: ["reactNews", "reportAbsence"] },
-    { nameKey: "templateRole_pupil", color: "amber", rights: ["reactNews"] },
-  ],
-  club: [
-    { nameKey: "templateRole_coach", color: "blue", rights: ["postNews", "createEvents", "reactNews", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "moderateCalls"] },
-    { nameKey: "templateRole_member", color: "green", rights: ["reactNews", "reportAbsence"] },
-  ],
-  work: [
-    { nameKey: "templateRole_lead", color: "indigo", rights: ["inviteMembers", "postNews", "createEvents", "reactNews", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "moderateCalls"] },
-    { nameKey: "templateRole_staff", color: "teal", rights: ["reactNews", "reportAbsence"] },
-  ],
-};
+// 5329: which roles, their colours and rights are the core's
+// (`templateRoles`); the name's text and the id are the web's.
 
 /** 4680b: the roles a new house of this template starts with (none for most). */
 export function templateCustomRoles(template: SpaceTemplate, newId: () => string): CustomRole[] {
-  return (TEMPLATE_ROLES[template] ?? []).map(spec => {
-    const permissions: CustomRole["permissions"] = {
-      inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, reactNews: false,
-      viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false,
-      manageBookingSlots: false, moderateCalls: false, manageRoles: false, moderateBlocks: false, moderateWishes: false,
-    };
-    for (const r of spec.rights) permissions[r] = true;
-    return { id: newId(), name: i18n.t(`spaces.${spec.nameKey}`), color: spec.color, permissions };
-  });
+  const specs = houseSyncValue<{ nameKey: string; color: string; permissions: CustomRole["permissions"] }[]>("templateRoles", { template: houseText(template) });
+  return specs.map(spec => ({ id: newId(), name: i18n.t(`spaces.${spec.nameKey}`), color: spec.color, permissions: spec.permissions }));
 }
 
 // 3306: houses are for organisations — family and friends belong in the
 // circle. „family" stays in TEMPLATES only so houses made from it before keep
-// their look and defaults; the picker offers this list.
-export const OFFERED_TEMPLATES = TEMPLATES.filter((t) => t.id !== "family");
+// their look and defaults; the picker offers the core's list.
+export function offeredTemplates(): typeof TEMPLATES {
+  const ids = houseSyncValue<SpaceTemplate[]>("offeredTemplates", {});
+  return ids.map((id) => getTemplate(id));
+}
 
 export function getTemplate(id: SpaceTemplate) {
-  return TEMPLATES.find(t => t.id === id) ?? TEMPLATES[TEMPLATES.length - 1];
+  const at = houseSyncValue<SpaceTemplate>("templateOf", { template: houseText(id) });
+  return TEMPLATES.find(t => t.id === at) ?? TEMPLATES[TEMPLATES.length - 1];
 }

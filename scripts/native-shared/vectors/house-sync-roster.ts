@@ -15,7 +15,12 @@
  * `applyFounderHandover`, `renameRoleInSpace`, `removeRoleFromSpace`,
  * `memberSeesAnySettings`, `canToggleFeature`, 5327), who sees content and
  * channels and who writes (`canSeeContent`, `canSeeChannel`,
- * `canWriteChannel`, 5328) —
+ * `canWriteChannel`, 5328), a house's features and templates
+ * (`memberWakePref`, `isHighRole`, `isEventOnWeb`, `spaceFskLevels`,
+ * `featuresFromKeys`, `featuresWithProtection`, `getTemplate` with its
+ * `defaultFeatures`, the offered templates, `templateCustomRoles`,
+ * `createGlobalChannel`, `featureHasContent`, 5329 — the stores outside
+ * card 6 it reads are the step's `web`, a template role's names its `names`) —
  * written by the web app's own functions in `spaces-domain.ts`.
  *
  * Same harness as `people.ts`: every step is one web function with its
@@ -564,6 +569,69 @@ const SIGHT: Scenario = {
   ],
 };
 
+// ── a house's features and templates (5329) ───────────────────────────────
+
+const WAKE_MEMBERS: unknown[] = [
+  { wake: 'all' }, { wake: 'mentions' }, { wake: 'muted' }, { wake: 'Muted' }, { wake: 'x' }, { wake: '' }, { wake: null }, { wake: 5 },
+  { wake: ['muted'] }, {}, KIND, GAST, null, undefined, 'ab', 'muted', 5, [], ['muted'],
+];
+const HIGH_ROLES: unknown[] = ['admin', 'founder', 'guest', 'Admin', 'admin ', 'Kind', '', null, undefined, 5, ['admin'], {}];
+const WEB_POSTS: unknown[] = [
+  { public: true, webPublic: true }, { public: true }, { webPublic: true }, { public: true, webPublic: false }, { public: 'true', webPublic: true },
+  { public: true, webPublic: 1 }, { public: 1, webPublic: 1 }, { public: false, webPublic: true }, {},
+  { id: 'p1', badge: 'event', text: 'Fest', public: true, webPublic: true, readRoles: ['Kind'] }, null, undefined, 'ab', 5, [],
+];
+const FSK_SPACES: unknown[] = [
+  {}, { fsk: 0 }, { fsk: 6 }, { fsk: 12 }, { fsk: 14 }, { fsk: 16 }, { fsk: 18 }, { fsk: 21 }, { fsk: 7 }, { fsk: -1 }, { fsk: 99 },
+  { fsk: '12' }, { fsk: 12.5 }, { fsk: null }, { fsk: true }, { fskLevels: [0, 6, 12] }, { fskLevels: [18], fsk: 0 }, { fskLevels: [12, 0, 12] },
+  { fskLevels: [] }, { fskLevels: [], fsk: 16 }, { fskLevels: [14, 21] }, { fskLevels: '12', fsk: 6 }, { fskLevels: 12 }, { fskLevels: 14 },
+  { fskLevels: ['12', 'x', 99, null] }, { fskLevels: null, fsk: 6 }, { fskLevels: {}, fsk: 12 }, { fskLevels: [true] },
+  null, undefined, 'ab', 5, [],
+];
+const FEATURE_KEY_LISTS: unknown[][] = [
+  [], ['rooms'], ['fsk', 'rooms', 'fsk'], ['wishes'], ['channels'], ['customRoles', 'publicVisibility'], ['x'], ['rooms', 'x', 'tasks'],
+  ['5'], [5], [null], ['__proto__'], ['', 'news'],
+  ['rooms', 'tasks', 'events', 'news', 'timetable', 'absence', 'fsk', 'publicVisibility', 'wishes'],
+];
+const TEMPLATE_IDS: unknown[] = ['family', 'school', 'club', 'work', 'government', 'community', 'custom', 'Family', 'x', '', 'toString', '__proto__', 'constructor', null, undefined, 5];
+const GLOBAL_IDS: unknown[] = ['s1', 'space-ab12', '', 5, 0, null, undefined, true, ['a', 'b'], {}];
+const room = (id: string) => ({ id, name: id, channels: [ch(`${id}-c`, ['Kind'], ['Kind'])] });
+const CONTENT_SPACES: unknown[] = [
+  { id: 's1' },
+  { id: 's1', rooms: [room('r1')], posts: [{ id: 'p1', badge: 'event' }], fsk: 18, visibility: 'public' },
+  { id: 's2', rooms: [], posts: [{ id: 'p2', badge: 'news' }], fskLevels: [0, 6, 12], visibility: 'private' },
+  { posts: [{ badge: 'announcement' }, {}], fsk: 12 },
+  { rooms: 'ab', posts: [null] },
+  { rooms: 5, posts: 'ab', fsk: '12' },
+  { rooms: null, posts: null, fskLevels: [18], visibility: null },
+  { posts: [{ badge: 'Event' }, 5, 'x', [], { badge: 'news ' }], visibility: 'PUBLIC', fsk: 0 },
+  { rooms: { length: 2 }, posts: {} },
+  { rooms: { length: 0 }, posts: [], visibility: 'listed', fskLevels: [16, 18] },
+  { rooms: [null, null], fskLevels: [] },
+  null, undefined, 'ab', 5, [],
+];
+const CONTENT_KEYS: unknown[] = [
+  'channels', 'customRoles', 'rooms', 'tasks', 'events', 'news', 'timetable', 'absence', 'fsk', 'publicVisibility', 'wishes',
+  'x', '', 'Rooms', null, undefined,
+];
+
+const FEATURES: Scenario = {
+  name: "a house's features and templates (memberWakePref, isHighRole, isEventOnWeb, spaceFskLevels, featuresFromKeys, featuresWithProtection, getTemplate, offered templates, templateCustomRoles, createGlobalChannel, featureHasContent)",
+  steps: [
+    ...WAKE_MEMBERS.map((member) => step('wakePref', { member })),
+    ...HIGH_ROLES.map((role) => step('highRole', { role })),
+    ...WEB_POSTS.map((post) => step('onWeb', { post })),
+    ...FSK_SPACES.map((space) => step('fskLevels', { space })),
+    ...FEATURE_KEY_LISTS.map((keys) => step('fromKeys', { keys })),
+    ...FEATURE_KEY_LISTS.map((keys) => step('withProtection', { keys })),
+    ...TEMPLATE_IDS.map((template) => step('template', { template })),
+    step('offered', {}),
+    ...TEMPLATE_IDS.map((template) => step('templateRoles', { template })),
+    ...GLOBAL_IDS.map((spaceId) => step('globalChannel', { spaceId })),
+    ...CONTENT_SPACES.flatMap((space) => CONTENT_KEYS.map((key) => step('hasContent', { space, key }))),
+  ],
+};
+
 // ── the union merge with tombstones ────────────────────────────────────────
 
 const tomb = (deviceId: string, removedAt: string) => ({ deviceId, removedAt });
@@ -676,7 +744,7 @@ const ROSTER: Scenario = {
   ],
 };
 
-export const SCENARIOS = [AWARDS, MEMBERS, REMOVED, NARROW, DEVICES, LOOKUP, ROLES, SIGHT, ROSTER];
+export const SCENARIOS = [AWARDS, MEMBERS, REMOVED, NARROW, DEVICES, LOOKUP, ROLES, SIGHT, FEATURES, ROSTER];
 
 const val = (t: unknown): unknown => (t === undefined ? undefined : JSON.parse(t as string));
 
@@ -688,8 +756,25 @@ function coreReadsItself(s: string): boolean {
   return mo >= 1 && mo <= 12 && d >= 1 && d <= 31 && h <= 23 && mi <= 59 && se <= 59;
 }
 
+/** The template roles' name keys (their texts stay on the web, 4680b). */
+const TEMPLATE_ROLE_KEYS = ['templateRole_teacher', 'templateRole_parent', 'templateRole_pupil', 'templateRole_coach', 'templateRole_member', 'templateRole_lead', 'templateRole_staff'];
+type Templates = { id: string; defaultFeatures: unknown }[];
+const OFFERED = (D: Record<string, unknown>): Templates => (typeof D.offeredTemplates === 'function' ? (D.offeredTemplates as () => Templates)() : (D.OFFERED_TEMPLATES as Templates));
+let i18n: { t: (k: string) => string };
+let loadRoomTasks: (id: string) => unknown[];
+let getEntriesBySpace: (id: string) => unknown[];
+let getAbsencesBySpace: (id: string) => unknown[];
+let spaceHasWishes: (id: string) => boolean;
+
 async function rigOps() {
   const D = await import('../../../src/app/lib/spaces-domain');
+  // The stores `featureHasContent` reads live in the cards module.
+  await (await import('../../../src/app/lib/core/app-core')).whenCards();
+  i18n = (await import('../../../src/i18n/i18n')).default as never;
+  ({ loadRoomTasks } = await import('../../../src/app/lib/room-tasks') as never);
+  ({ getEntriesBySpace } = await import('../../../src/app/lib/timetable') as never);
+  ({ getAbsencesBySpace } = await import('../../../src/app/lib/member-absence') as never);
+  ({ spaceHasWishes } = await import('../../../src/app/lib/space-wishes') as never);
   return async (st: Step): Promise<{ ret: unknown; extra?: Record<string, unknown> }> => {
     const a = st as Record<string, unknown>;
     const dates: Record<string, number | null> = {};
@@ -732,6 +817,30 @@ async function rigOps() {
         case 'seeContent': return done(text(D.canSeeContent(val(a.role) as never, val(a.content) as never)));
         case 'seeChannel': return done(text(D.canSeeChannel(val(a.role) as never, val(a.channel) as never)));
         case 'writeChannel': return done(text(D.canWriteChannel(val(a.role) as never, val(a.channel) as never)));
+        case 'wakePref': return done(text(D.memberWakePref(val(a.member) as never)));
+        case 'highRole': return done(text(D.isHighRole(val(a.role) as never)));
+        case 'onWeb': return done(text(D.isEventOnWeb(val(a.post) as never)));
+        case 'fskLevels': return done(text(D.spaceFskLevels(val(a.space) as never)));
+        case 'fromKeys': return done(text(D.featuresFromKeys(...(val(a.keys) as never[]))));
+        case 'withProtection': return done(text(D.featuresWithProtection(...(val(a.keys) as never[]))));
+        case 'template': {
+          const t = D.getTemplate(val(a.template) as never);
+          return done(text({ id: t.id, defaultFeatures: t.defaultFeatures }));
+        }
+        case 'offered': return done(text(OFFERED(D as unknown as Record<string, unknown>).map((t) => ({ id: t.id, defaultFeatures: t.defaultFeatures }))));
+        case 'templateRoles': {
+          let n = 0;
+          const names = Object.fromEntries(TEMPLATE_ROLE_KEYS.map((k) => [k, i18n.t(`spaces.${k}`)]));
+          return { ...done(text(D.templateCustomRoles(val(a.template) as never, () => `id-${n++}`))), extra: { names: j(names) } };
+        }
+        case 'globalChannel': return done(text(D.createGlobalChannel(val(a.spaceId) as never)));
+        case 'hasContent': {
+          const sp = val(a.space) as { id?: string } | null | undefined;
+          // The stores outside card 6 the rule reads (web input, 5329): what they hold for this house.
+          const id = sp && typeof sp === 'object' ? sp.id : undefined;
+          const web = { roomTasks: j(loadRoomTasks(id as never).length), timetable: j(getEntriesBySpace(id as never).length), absences: j(getAbsencesBySpace(id as never).length), wishes: j(spaceHasWishes(id as never)) };
+          return { ...done(text(D.featureHasContent(val(a.space) as never, val(a.key) as never))), extra: { web } };
+        }
         case 'narrow': return done(text(D.narrowMemberDevices(val(a.member) as never, new Set(val(a.removedDeviceIds) as string[]))));
         case 'roster': return done(text(D.mergeSpaceRoster(val(a.local) as never, val(a.incoming) as never, val(a.founderId) as never, val(a.selfDeviceId) as never, val(a.opts) as never)));
         default: throw new Error(`people vectors: no op ${st.op}`);
