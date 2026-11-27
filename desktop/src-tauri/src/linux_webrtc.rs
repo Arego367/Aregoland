@@ -60,6 +60,23 @@
 //! The store app keeps its process: a person reloading by itself once a day
 //! could lose what they were typing.
 //!
+//! WHOSE AGE (5375). The age is the page's own process's, kept by the shell
+//! itself: the clock starts with the shell and starts again whenever the web
+//! process ends (any reason — a fresh one is started for the reload). It is
+//! not read from the processes below the shell: on kind2 an idle sibling
+//! WebKitWebProcess ran for 5 days beside the page's own, ending the page's
+//! process never ended it, and the oldest-process reading renewed the fresh
+//! page every `RENEW_SPACING` — 200 reloads in the middle of the test loop
+//! since 20.11.
+//!
+//! A HUNG PAGE (5375). On kind2 the page's process froze 13 s into a group
+//! call (main thread asleep, render threads busy, no log line for hours) and
+//! nothing ended it — the renewals wait while a call runs. Once a minute the
+//! shell asks the page for a trivial script; a page that has not answered for
+//! `HANG_BOUND` is ended and loaded anew, in a call too (the call is gone
+//! anyway). It is logged with WebKit's own `is-web-process-responsive` and,
+//! like a crash, not counted as a renewal: the start after it stays a restart.
+//!
 //! COUNTED (4681). Each renewal is counted (`renewals`, the test app's
 //! `webRenewals` figure), so the page that starts after it knows it was the
 //! shell's own renewal and not a restart (testmode/metrics.ts `countStart`).
@@ -72,6 +89,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 use tauri::Manager;
+use webkit2gtk::gio;
 use webkit2gtk::glib;
 use webkit2gtk::glib::prelude::*;
 use webkit2gtk::{
@@ -101,6 +119,11 @@ const OPEN_FILES_BOUND: usize = 6000;
 #[cfg(test_app)]
 const AGE_BOUND: Duration = Duration::from_secs(24 * 60 * 60);
 
+/// How long the page may leave the shell's probe script unanswered before
+/// its process counts as hung and is ended (5375). The test loop's longest
+/// measured busy stretch was 19 s (5199).
+const HANG_BOUND: Duration = Duration::from_secs(3 * 60);
+
 /// The shortest time between two renewals — a fresh process that is already
 /// above the bound (a page that opens files without end) is not renewed every
 /// minute.
@@ -114,39 +137,12 @@ fn parent_of(pid: u32) -> Option<u32> {
     rest.split_whitespace().nth(1)?.parse().ok()
 }
 
-/// How long `pid` has been running, from its start time in /proc/<pid>/stat
-/// (field 22, clock ticks since boot) and /proc/uptime.
-#[cfg(test_app)]
-fn age_of(pid: u32) -> Option<Duration> {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    let rest = &stat[stat.rfind(')')? + 1..];
-    // after the command: state is field 3, start time is field 22
-    let start_ticks: u64 = rest.split_whitespace().nth(19)?.parse().ok()?;
-    // SAFETY: sysconf only reads a system constant.
-    let ticks = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
-    if ticks <= 0 {
-        return None;
-    }
-    let uptime: f64 = std::fs::read_to_string("/proc/uptime").ok()?.split_whitespace().next()?.parse().ok()?;
-    let started = start_ticks as f64 / ticks as f64;
-    Some(Duration::from_secs_f64((uptime - started).max(0.0)))
-}
-
-/// What the minute tick reads of the web processes below this shell.
-struct WebProcesses {
-    open_files: usize,
-    /// the oldest one's running time
-    #[cfg_attr(not(test_app), allow(dead_code))]
-    oldest: Option<Duration>,
-}
-
 /// The open files of WebKit's web processes started below this shell (their
-/// name is cut to 15 characters by the kernel: „WebKitWebProce"), and how
-/// long the oldest of them runs.
-fn web_processes() -> WebProcesses {
+/// name is cut to 15 characters by the kernel: „WebKitWebProce").
+fn web_open_files() -> usize {
     let me = std::process::id();
-    let mut seen = WebProcesses { open_files: 0, oldest: None };
-    let Ok(dir) = std::fs::read_dir("/proc") else { return seen };
+    let mut open_files = 0;
+    let Ok(dir) = std::fs::read_dir("/proc") else { return open_files };
     for entry in dir.flatten() {
         let Some(pid) = entry.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else { continue };
         let is_web = std::fs::read_to_string(format!("/proc/{pid}/comm")).map_or(false, |c| c.starts_with("WebKitWebProce"));
@@ -164,16 +160,27 @@ fn web_processes() -> WebProcesses {
             }
         }
         if ours {
-            seen.open_files += std::fs::read_dir(format!("/proc/{pid}/fd")).map_or(0, |d| d.count());
-            #[cfg(test_app)]
-            {
-                if let Some(age) = age_of(pid) {
-                    seen.oldest = Some(seen.oldest.map_or(age, |o| o.max(age)));
-                }
-            }
+            open_files += std::fs::read_dir(format!("/proc/{pid}/fd")).map_or(0, |d| d.count());
         }
     }
-    seen
+    open_files
+}
+
+/// Why the page's web process is renewed, if it is: `open` files below the
+/// shell, `page_age` the page's own process's running time (5375: never the
+/// oldest process below the shell), `age_bound` the test app's bound.
+fn renewal_reason(open: usize, page_age: Duration, age_bound: Option<Duration>) -> Option<String> {
+    if open > OPEN_FILES_BOUND {
+        return Some(format!("holds {open} open files (bound {OPEN_FILES_BOUND})"));
+    }
+    let bound = age_bound?;
+    (page_age > bound).then(|| format!("runs {} h with {open} open files (bound {} h)", page_age.as_secs() / 3600, bound.as_secs() / 3600))
+}
+
+/// Whether the probe sent at `sent` and still unanswered at `now` means a
+/// hung page (5375).
+fn hung(sent: Option<Instant>, now: Instant) -> bool {
+    sent.is_some_and(|t| now.saturating_duration_since(t) >= HANG_BOUND)
 }
 
 pub fn raise_open_files() {
@@ -221,7 +228,15 @@ pub fn enable<R: tauri::Runtime>(app: &tauri::App<R>) {
         // kind2's window stayed empty for hours).
         let last = Rc::new(Cell::new(None::<Instant>));
         let pending = Rc::new(Cell::new(false));
+        // 5375: since when the page's own web process runs, and the hang
+        // probe still waiting for its answer — both start anew with a fresh
+        // process.
+        let page_since = Rc::new(Cell::new(Instant::now()));
+        let probe_sent = Rc::new(Cell::new(None::<Instant>));
+        let (since, probe) = (page_since.clone(), probe_sent.clone());
         view.connect_web_process_terminated(move |view, reason| {
+            since.set(Instant::now());
+            probe.set(None);
             let why = match reason {
                 WebProcessTerminationReason::Crashed => "crashed",
                 WebProcessTerminationReason::ExceededMemoryLimit => "exceeded its memory limit",
@@ -255,6 +270,28 @@ pub fn enable<R: tauri::Runtime>(app: &tauri::App<R>) {
         let renewed = Cell::new(None::<Instant>);
         glib::timeout_add_local(OPEN_FILES_TICK, move || {
             let Some(view) = weak.upgrade() else { return glib::ControlFlow::Break };
+            // 5375: a hung page is ended in a call too (see the top)
+            let now = Instant::now();
+            if hung(probe_sent.get(), now) {
+                let waited = now.saturating_duration_since(probe_sent.get().unwrap_or(now)).as_secs();
+                eprintln!(
+                    "[aregoland] web process hung - no answer for {waited} s (responsive {}) - ending it",
+                    view.is_web_process_responsive()
+                );
+                probe_sent.set(None);
+                view.terminate_web_process();
+                return glib::ControlFlow::Continue;
+            }
+            if probe_sent.get().is_none() {
+                probe_sent.set(Some(now));
+                let answered = probe_sent.clone();
+                view.run_javascript("1", None::<&gio::Cancellable>, move |_| {
+                    // an error (a reload in between) is an answer too
+                    if answered.get() == Some(now) {
+                        answered.set(None);
+                    }
+                });
+            }
             if renewed.get().is_some_and(|t| t.elapsed() < RENEW_SPACING) {
                 return glib::ControlFlow::Continue;
             }
@@ -264,22 +301,12 @@ pub fn enable<R: tauri::Runtime>(app: &tauri::App<R>) {
                 || view.microphone_capture_state() != MediaCaptureState::None
                 || view.display_capture_state() != MediaCaptureState::None;
             if !in_call {
-                let seen = web_processes();
-                let open = seen.open_files;
-                let mut why = None;
-                if open > OPEN_FILES_BOUND {
-                    why = Some(format!("holds {open} open files (bound {OPEN_FILES_BOUND})"));
-                }
                 // 5091: the test app also renews a process older than a day
                 #[cfg(test_app)]
-                {
-                    if why.is_none() {
-                        if let Some(age) = seen.oldest.filter(|a| *a > AGE_BOUND) {
-                            why = Some(format!("runs {} h with {open} open files (bound {} h)", age.as_secs() / 3600, AGE_BOUND.as_secs() / 3600));
-                        }
-                    }
-                }
-                if let Some(why) = why {
+                let age_bound = Some(AGE_BOUND);
+                #[cfg(not(test_app))]
+                let age_bound = None;
+                if let Some(why) = renewal_reason(web_open_files(), page_since.get().elapsed(), age_bound) {
                     eprintln!("[aregoland] web process {why} - ending it");
                     renewed.set(Some(Instant::now()));
                     RENEWALS.fetch_add(1, Ordering::SeqCst);
@@ -291,5 +318,38 @@ pub fn enable<R: tauri::Runtime>(app: &tauri::App<R>) {
     });
     if let Err(err) = result {
         eprintln!("[aregoland] WebRTC: {err}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+
+    #[test]
+    fn fresh_page_is_not_renewed_whatever_runs_beside_it() {
+        // 5375: a 5-day idle sibling no longer counts — only the page's own age goes in
+        assert_eq!(renewal_reason(120, Duration::from_secs(40 * 60), Some(DAY)), None);
+    }
+
+    #[test]
+    fn page_older_than_a_day_is_renewed_in_the_test_app() {
+        let why = renewal_reason(120, DAY + Duration::from_secs(3600), Some(DAY)).unwrap();
+        assert!(why.starts_with("runs 25 h"), "{why}");
+        assert_eq!(renewal_reason(120, 5 * DAY, None), None, "the store app keeps its process");
+    }
+
+    #[test]
+    fn too_many_open_files_renews_at_any_age() {
+        assert!(renewal_reason(OPEN_FILES_BOUND + 1, Duration::ZERO, None).unwrap().starts_with("holds"));
+    }
+
+    #[test]
+    fn hang_only_after_the_bound() {
+        let now = Instant::now() + HANG_BOUND + HANG_BOUND;
+        assert!(!hung(None, now));
+        assert!(!hung(Some(now - Duration::from_secs(60)), now));
+        assert!(hung(Some(now - HANG_BOUND), now));
     }
 }
