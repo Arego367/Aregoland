@@ -251,6 +251,7 @@ function openEntryBytes(v: OpenVault, storedKey: string, bytes: Uint8Array | nul
 // piece, so the AEAD over the whole still decides whether the entry is read.
 // A write puts the new parts first, then the head, then removes the old parts:
 // an interrupted write leaves parts no head names, never a head without parts.
+// Only a store too full for both goes over the old parts in place (5405).
 
 interface PartsHead { tag: string; count: number }
 
@@ -314,6 +315,11 @@ function removeParts(raw: RawStorage, storedKey: string, head: PartsHead | null)
  * Store sealed bytes under `storedKey`, in one value or in parts. Throws like
  * the plain store when the quota is full; what this write put down is taken
  * back then, and the entry before stays as it was.
+ *
+ * 5405: fresh parts lie next to the old ones until the head moves, so an
+ * overwrite needs the room of both. When the store refuses that and the old
+ * entry lies in parts too, the write goes over the old parts in place instead
+ * (`putOverOldParts`) — the same room a plain overwrite needs.
  */
 function putSealed(raw: RawStorage, storedKey: string, bytes: Uint8Array): void {
   const old = parseHead(raw.get(storedKey));
@@ -335,10 +341,53 @@ function putSealed(raw: RawStorage, storedKey: string, bytes: Uint8Array): void 
       raw.set(storedKey, headValue(tagBytes, count));
     } catch (error) {
       removeParts(raw, storedKey, { tag, count: written });
-      throw error;
+      if (!old || !isQuotaError(error)) throw error;
+      putOverOldParts(raw, storedKey, bytes, old, tagBytesOf(old.tag), count);
+      return;
     }
   }
   removeParts(raw, storedKey, old);
+}
+
+/**
+ * Write `bytes` over the old entry's own parts and tag (5405), for a store too
+ * full for fresh parts beside them. A refused setItem leaves its key as it
+ * was, so the writes that need more room go first: the parts the old entry
+ * does not have, then the old last part (the only old one that may be
+ * shorter). Until the first old part is replaced, a refusal takes back what
+ * was put down and the entry before stays readable; after it every write is
+ * the same size or smaller, then the head, then the old parts beyond the new
+ * count go.
+ */
+function putOverOldParts(raw: RawStorage, storedKey: string, bytes: Uint8Array, old: PartsHead, tagBytes: Uint8Array, count: number): void {
+  const chunk = (n: number) => bytesToDense(bytes.subarray(n * PART_BYTES, (n + 1) * PART_BYTES));
+  const added: number[] = [];
+  for (let n = old.count; n < count; n++) added.push(n);
+  const order = [...added];
+  if (old.count - 1 < count) order.push(old.count - 1);
+  for (let n = 0; n < Math.min(count, old.count - 1); n++) order.push(n);
+  let replaced = false;
+  try {
+    for (const n of order) {
+      raw.set(partKey(storedKey, old.tag, n), chunk(n));
+      if (n < old.count) replaced = true;
+    }
+    raw.set(storedKey, headValue(tagBytes, count));
+  } catch (error) {
+    if (!replaced) {
+      for (const n of added) { try { raw.remove(partKey(storedKey, old.tag, n)); } catch { /* the sweep takes it */ } }
+    }
+    throw error;
+  }
+  for (let n = count; n < old.count; n++) {
+    try { raw.remove(partKey(storedKey, old.tag, n)); } catch { /* the sweep takes it */ }
+  }
+}
+
+function tagBytesOf(hex: string): Uint8Array {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return out;
 }
 
 function removeSealed(raw: RawStorage, storedKey: string): void {

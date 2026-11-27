@@ -15,6 +15,7 @@
 //   always one value (no parts)     -> red: no raw value above 512
 //   old parts not removed           -> red: overwrite leaves no old parts
 //   orphan sweep off                -> red: orphan part dropped
+//   no in-place overwrite (5405)    -> red: same-size overwrite fits a nearly full store
 // Shipped: tests/mutants/tests/vault-parts.smoke.mjs.patch (always one value).
 //
 // Runs as:  npx tsx tests/vault-parts.smoke.mjs
@@ -108,6 +109,34 @@ ok(!!bigStored, 'the mirror reads the big entry whole');
   ok(threw, 'a write that does not fit throws QuotaExceededError');
   ok(first.s.getItem('aregoland_big') === BIG, 'the value before reads on');
   ok(parts().length === p0, `the refused write left no part (${parts().length} = ${p0})`);
+}
+
+// 4b. 5405: a store too full for fresh parts beside the old ones still takes
+// an overwrite that fits where the old one lay (kind2: 259,880 characters
+// with ~230,000 free), over the old parts in place.
+{
+  const p0 = parts().length;
+  const same = BIG.replace('item-2', 'item-Y');
+  quota = size() + 2000;
+  let threw = null;
+  try { first.s.setItem('aregoland_big', same); } catch (e) { threw = e; }
+  ok(threw === null, `a same-size overwrite fits a nearly full store (${threw?.name ?? 'stored'})`);
+  ok(first.s.getItem('aregoland_big') === same, 'it reads back');
+  ok(parts().length === p0, `the old parts were written over, none added (${parts().length} = ${p0})`);
+  const grown = same + 'x'.repeat(800);
+  quota = size() + 2000;
+  threw = null;
+  try { first.s.setItem('aregoland_big', grown); } catch (e) { threw = e; }
+  ok(threw === null && first.s.getItem('aregoland_big') === grown, 'a slightly longer overwrite fits too');
+  quota = size() + 100;
+  threw = null;
+  try { first.s.setItem('aregoland_big', BIGGER); } catch (e) { threw = e; }
+  ok(threw?.name === 'QuotaExceededError', 'what does not fit even in place still throws');
+  ok(first.s.getItem('aregoland_big') === grown, 'and the value before reads on');
+  quota = Infinity;
+  const again = await boot();
+  ok(again.r.unreadable === 0 && again.s.getItem('aregoland_big') === grown, 'the next start reads the in-place entry');
+  first.s.setItem('aregoland_big', BIG);
 }
 
 // 5. The next start reads every entry back.
