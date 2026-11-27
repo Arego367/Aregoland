@@ -1160,8 +1160,28 @@ export function primaryRole(roles: readonly (SpaceRole | string)[]): SpaceRole |
  * Nie ein leeres Array für ein Mitglied mit gesetzter `role`.
  */
 export function memberRoleList(member: Pick<SpaceMember, "role" | "roles">): (SpaceRole | string)[] {
-  if (member.roles && member.roles.length > 0) return member.roles;
-  return member.role ? [member.role] : [];
+  // 5327: card 6's rule on the core (`sync/roles.rs`, `members.rs` `role_list`).
+  return houseSyncValue<(SpaceRole | string)[]>("memberRoleList", { member: roleRefText(member) });
+}
+
+/**
+ * 5327: What the core's role rules read of a member — its `role` and
+ * `roles` (and `deviceId` where `withId`) and nothing else, so a crossing
+ * carries no proofs and bundles. Anything that is no object crosses as it is.
+ */
+function roleRefText(member: unknown, withId = false): string | undefined {
+  return houseText(roleRef(member, withId));
+}
+
+function roleRef(member: unknown, withId: boolean): unknown {
+  if (!member || typeof member !== "object" || Array.isArray(member)) return member;
+  const m = member as { deviceId?: unknown; role?: unknown; roles?: unknown };
+  return withId ? { deviceId: m.deviceId, role: m.role, roles: m.roles } : { role: m.role, roles: m.roles };
+}
+
+/** 5327: A member list as the core's role rules read it (`roleRef` each). */
+function roleRefs(members: unknown, withId = false): unknown {
+  return Array.isArray(members) ? Array.from(members, (m) => roleRef(m, withId)) : members;
 }
 
 /**
@@ -1176,24 +1196,27 @@ export function memberSeesAnySettings(
   member: Pick<SpaceMember, "role" | "roles"> | undefined,
   customRoles: CustomRole[] | undefined,
 ): boolean {
-  if (!member) return false;
-  const roles = memberRoleList(member);
-  if (roles.includes("founder") || roles.includes("admin")) return true;
-  const mine = (customRoles ?? []).filter(cr => roles.includes(cr.name));
-  return mine.some(cr => cr.permissions.inviteMembers || cr.permissions.manageChats || cr.permissions.manageRoles
-    || (cr.permissions.viewSettings && (cr.permissions.visibleSettingsSections ?? []).length > 0));
+  // 5327: card 6's rule on the core (`sync/roles.rs`).
+  return houseSyncValue<boolean>("memberSeesAnySettings", { member: roleRefText(member), customRoles: houseText(customRoles) });
 }
 
 /** Trägt das Mitglied die Rolle? Prüft die ganze Rollen-Liste (multi-role). */
 export function memberHasRole(member: Pick<SpaceMember, "role" | "roles">, roleId: SpaceRole | string): boolean {
-  return memberRoleList(member).includes(roleId);
+  // 5327: card 6's rule on the core (`members.rs` `has_role`).
+  return houseSyncValue<boolean>("memberHasRole", { member: roleRefText(member), roleId: houseText(roleId) });
+}
+
+/** 5327: A role change of the core (`{roles, role}`) spread onto the caller's own member. */
+function withRoles<M>(member: M, op: string, roleId: unknown, send = true): M {
+  const args: Record<string, string | undefined> = { roleId: houseText(roleId) };
+  if (send) args.member = roleRefText(member);
+  return { ...member, ...houseSyncValue<object>(op, args) };
 }
 
 /** Rolle hinzufügen (idempotent). Leitet die Primär-`role` neu ab. */
 export function addMemberRole<M extends SpaceMember>(member: M, roleId: SpaceRole | string): M {
-  const roles = memberRoleList(member);
-  const next = roles.includes(roleId) ? roles : [...roles, roleId];
-  return { ...member, roles: next, role: primaryRole(next) as SpaceRole };
+  // 5327: card 6's rule on the core (`sync/roles.rs`).
+  return withRoles(member, "addMemberRole", roleId);
 }
 
 /**
@@ -1202,9 +1225,8 @@ export function addMemberRole<M extends SpaceMember>(member: M, roleId: SpaceRol
  * damit unsichtbar zu werden.
  */
 export function removeMemberRole<M extends SpaceMember>(member: M, roleId: SpaceRole | string): M {
-  const next = memberRoleList(member).filter(r => r !== roleId);
-  const finalRoles = next.length > 0 ? next : ["guest"];
-  return { ...member, roles: finalRoles, role: primaryRole(finalRoles) as SpaceRole };
+  // 5327: card 6's rule on the core (`sync/roles.rs`).
+  return withRoles(member, "removeMemberRole", roleId);
 }
 
 /**
@@ -1225,8 +1247,8 @@ export function removeMemberRole<M extends SpaceMember>(member: M, roleId: Space
  * Regel wie `removeMemberRole`).
  */
 export function setMemberRole<M extends SpaceMember>(member: M, roleId: SpaceRole | string): M {
-  const roles: (SpaceRole | string)[] = [roleId || "guest"];
-  return { ...member, roles, role: primaryRole(roles) as SpaceRole };
+  // 5327: card 6's rule on the core (`sync/roles.rs`); the member is not read.
+  return withRoles(member, "setMemberRole", roleId, false);
 }
 
 /**
@@ -1237,7 +1259,8 @@ export function rolesDroppedBySet(
   member: Pick<SpaceMember, "role" | "roles">,
   roleId: SpaceRole | string,
 ): (SpaceRole | string)[] {
-  return memberRoleList(member).filter(r => r !== roleId);
+  // 5327: card 6's rule on the core (`sync/roles.rs`).
+  return houseSyncValue<(SpaceRole | string)[]>("rolesDroppedBySet", { member: roleRefText(member), roleId: houseText(roleId) });
 }
 
 /**
@@ -1254,7 +1277,8 @@ export function assignNeedsConfirm(
   member: Pick<SpaceMember, "role" | "roles">,
   roleId: SpaceRole | string,
 ): boolean {
-  return memberRoleList(member).length > 1 && rolesDroppedBySet(member, roleId).length > 0;
+  // 5327: card 6's rule on the core (`sync/roles.rs`).
+  return houseSyncValue<boolean>("assignNeedsConfirm", { member: roleRefText(member), roleId: houseText(roleId) });
 }
 
 /**
@@ -1276,17 +1300,10 @@ export function applyFounderHandover<M extends SpaceMember>(
   members: readonly M[],
   args: { newFounderId: string; oldFounderId?: string; stamp?: string },
 ): M[] {
-  const { newFounderId, oldFounderId, stamp } = args;
-  const stamped = stamp ? { updatedAt: stamp } : {};
-  return members.map(m => {
-    if (m.deviceId === newFounderId) {
-      return { ...m, role: "founder" as SpaceRole, roles: ["founder"], ...stamped };
-    }
-    if (oldFounderId && m.deviceId === oldFounderId && memberHasRole(m, "founder")) {
-      return { ...m, role: "admin" as SpaceRole, roles: ["admin"], ...stamped };
-    }
-    return m;
-  });
+  // 5327: card 6's rule on the core (`sync/roles.rs`): per member its
+  // changes, `null` for one left as it is (the caller's own object).
+  const changes = houseSyncValue<(object | null)[]>("applyFounderHandover", { members: houseText(roleRefs(members, true)), args: houseText(args) });
+  return members.map((m, i) => (changes[i] ? { ...m, ...changes[i] } : m));
 }
 
 /**
@@ -1344,9 +1361,10 @@ export function loadSpaces(): Space[] {
  * Founder und Admin dürfen Features an/aus schalten, alle anderen nicht.
  */
 export function canToggleFeature(space: Pick<Space, "founderId">, member: Pick<SpaceMember, "deviceId" | "role">): boolean {
-  if (!member) return false;
-  if (space.founderId && member.deviceId === space.founderId) return true;
-  return member.role === "founder" || member.role === "admin";
+  // 5327: card 6's rule on the core (`sync/roles.rs`).
+  const sp = space && typeof space === "object" && !Array.isArray(space) ? houseText({ founderId: space.founderId }) : houseText(space);
+  const mm = member && typeof member === "object" && !Array.isArray(member) ? houseText({ deviceId: member.deviceId, role: member.role }) : houseText(member);
+  return houseSyncValue<boolean>("canToggleFeature", { space: sp, member: mm });
 }
 
 // Aufgabe 1170b/c: gemeinsame Anzeige-Gruppen der togglebaren Features.
@@ -2696,57 +2714,44 @@ export function computeModerateAcl(
 // nicht über ihre id. Wird eine Rolle umbenannt oder gelöscht, müssen alle
 // diese Referenzen mitgezogen werden — sonst verwaisen Mitglieder still und
 // in den Kanal-Listen bleiben tote Rollen-Namen stehen.
+// 5327: card 6's rules on the core (`sync/roles.rs`).
 
-/** Hilfsfunktion: ersetzt (oder entfernt bei `to === null`) einen Rollen-Namen
- *  in einer Kanal-Rollen-Liste, ohne Duplikate zu erzeugen. */
-function remapRoleInList(list: (SpaceRole | string)[], from: string, to: string | null): (SpaceRole | string)[] {
-  const out: (SpaceRole | string)[] = [];
-  for (const r of list) {
-    const next = r === from ? to : r;
-    if (next !== null && !out.includes(next)) out.push(next);
-  }
-  return out;
+/**
+ * 5327: The parts of a house the core's rename and removal read — the
+ * members' roles, the chats, every room's chats; anything that is no object
+ * or list crosses as it is.
+ */
+function roleSpaceText(space: unknown): string | undefined {
+  if (!space || typeof space !== "object" || Array.isArray(space)) return houseText(space);
+  const s = space as { members?: unknown; channels?: unknown; rooms?: unknown };
+  const rooms = Array.isArray(s.rooms)
+    ? s.rooms.map((rm: unknown) => (rm && typeof rm === "object" && !Array.isArray(rm) ? { channels: (rm as { channels?: unknown }).channels } : rm))
+    : s.rooms;
+  return houseText({ members: roleRefs(s.members), channels: s.channels, rooms });
 }
 
-function remapChannelRoles(ch: SpaceChannel, from: string, to: string | null): SpaceChannel {
-  return { ...ch, readRoles: remapRoleInList(ch.readRoles, from, to), writeRoles: remapRoleInList(ch.writeRoles, from, to) };
+/** 5327: The core's answer for a house spread onto the caller's own house. */
+function withSpaceRoles(space: Space, changes: { members: (object | null)[]; channels: SpaceChannel[]; rooms: SpaceChannel[][] }): Space {
+  return {
+    ...space,
+    members: space.members.map((m, i) => (changes.members[i] ? { ...m, ...changes.members[i] } : m)),
+    channels: changes.channels,
+    rooms: (space.rooms ?? []).map((rm, i) => ({ ...rm, channels: changes.rooms[i] })),
+  };
 }
 
 /** Benennt eine Custom-Rolle space-weit um: Mitglieder, Kanäle des Hauses und
  *  Kanäle in allen (verschachtelten) Räumen tragen danach den neuen Namen. */
 export function renameRoleInSpace(space: Space, oldName: string, newName: string): Space {
-  if (oldName === newName) return space;
-  return {
-    ...space,
-    // 187i: in der ganzen Rollen-Liste umbenennen, Primär-`role` neu ableiten.
-    members: space.members.map(m => {
-      const roles = memberRoleList(m);
-      if (!roles.includes(oldName)) return m;
-      const next = Array.from(new Set(roles.map(r => (r === oldName ? newName : r))));
-      return { ...m, roles: next, role: primaryRole(next) as SpaceRole };
-    }),
-    channels: space.channels.map(ch => remapChannelRoles(ch, oldName, newName)),
-    rooms: (space.rooms ?? []).map(rm => ({ ...rm, channels: rm.channels.map(ch => remapChannelRoles(ch, oldName, newName)) })),
-  };
+  // `null`: the same name — the caller's own house.
+  const changes = houseSyncValue<Parameters<typeof withSpaceRoles>[1] | undefined>("renameRoleInSpace", { space: roleSpaceText(space), oldName: houseText(oldName), newName: houseText(newName) });
+  return changes === undefined ? space : withSpaceRoles(space, changes);
 }
 
 /** Entfernt eine Custom-Rolle space-weit: betroffene Mitglieder fallen auf
  *  „guest" zurück, der Name wird aus allen Kanal-Rollen-Listen gestrichen. */
 export function removeRoleFromSpace(space: Space, name: string): Space {
-  return {
-    ...space,
-    // 187i: nur die gelöschte Rolle aus der Liste streichen — andere Rollen des
-    // Mitglieds bleiben erhalten. Wer dadurch rollenlos würde, fällt auf "guest".
-    members: space.members.map(m => {
-      const roles = memberRoleList(m);
-      if (!roles.includes(name)) return m;
-      const next = roles.filter(r => r !== name);
-      const finalRoles = next.length > 0 ? next : ["guest"];
-      return { ...m, roles: finalRoles, role: primaryRole(finalRoles) as SpaceRole };
-    }),
-    channels: space.channels.map(ch => remapChannelRoles(ch, name, null)),
-    rooms: (space.rooms ?? []).map(rm => ({ ...rm, channels: rm.channels.map(ch => remapChannelRoles(ch, name, null)) })),
-  };
+  return withSpaceRoles(space, houseSyncValue("removeRoleFromSpace", { space: roleSpaceText(space), name: houseText(name) }));
 }
 
 export const BANNER_PRESETS = [

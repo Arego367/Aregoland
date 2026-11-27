@@ -5,8 +5,8 @@
 //! way the adapters in `spaces-domain.ts` call it and gives the same answer,
 //! byte for byte — the reward ledgers, the old sender's replacement, the
 //! tombstone list, a removed sibling device, the device ids of a member
-//! and of a house (5307), the member behind a device id (5326), the union
-//! merge.
+//! and of a house (5307), the member behind a device id (5326), a member's
+//! roles (5327), the union merge.
 
 mod house_sync_rig;
 
@@ -31,6 +31,18 @@ fn call(st: &Value) -> (&'static str, Vec<(&'static str, &'static str)>) {
         "samePerson" => ("isSameSpacePerson", vec![("members", "members"), ("a", "a"), ("b", "b")]),
         "countAbsent" => ("countAbsentPeople", vec![("absences", "absences"), ("members", "members")]),
         "awaitsFounder" => ("spaceAwaitsFounder", vec![("space", "space"), ("myDeviceId", "myDeviceId")]),
+        "roleList" => ("memberRoleList", vec![("member", "member")]),
+        "hasRole" => ("memberHasRole", vec![("member", "member"), ("roleId", "roleId")]),
+        "addRole" => ("addMemberRole", vec![("member", "member"), ("roleId", "roleId")]),
+        "removeRole" => ("removeMemberRole", vec![("member", "member"), ("roleId", "roleId")]),
+        "setRole" => ("setMemberRole", vec![("roleId", "roleId")]),
+        "dropped" => ("rolesDroppedBySet", vec![("member", "member"), ("roleId", "roleId")]),
+        "needsConfirm" => ("assignNeedsConfirm", vec![("member", "member"), ("roleId", "roleId")]),
+        "handover" => ("applyFounderHandover", vec![("members", "members"), ("args", "args")]),
+        "renameRole" => ("renameRoleInSpace", vec![("space", "space"), ("oldName", "oldName"), ("newName", "newName")]),
+        "removeRoleAll" => ("removeRoleFromSpace", vec![("space", "space"), ("name", "name")]),
+        "seesSettings" => ("memberSeesAnySettings", vec![("member", "member"), ("customRoles", "customRoles")]),
+        "toggleFeature" => ("canToggleFeature", vec![("space", "space"), ("member", "member")]),
         "narrow" => ("narrowMemberDevices", vec![("member", "member"), ("removedDeviceIds", "removedDeviceIds")]),
         "roster" => ("mergeSpaceRoster", vec![("local", "local"), ("incoming", "incoming"), ("founderId", "founderId"), ("selfDeviceId", "selfDeviceId"), ("opts", "opts")]),
         other => panic!("no op {other}"),
@@ -62,15 +74,63 @@ fn as_web(st: &Value, got: Value) -> Value {
             other => other,
         },
         "narrow" if got.is_null() => st.get("member").cloned().unwrap_or(Value::Null),
+        // 5327: a member's changes spread onto the caller's own member.
+        "addRole" | "removeRole" | "setRole" => match got {
+            Value::String(p) => Value::String(spread(&parsed(st, "member"), &serde_json::from_str(&p).unwrap()).to_string()),
+            other => other,
+        },
+        "handover" => match got {
+            Value::String(p) => {
+                let patches: Value = serde_json::from_str(&p).unwrap();
+                let members = parsed(st, "members");
+                let out: Vec<Value> = members.as_array().unwrap().iter().zip(patches.as_array().unwrap())
+                    .map(|(m, p)| if p.is_null() { m.clone() } else { spread(m, p) })
+                    .collect();
+                Value::String(Value::Array(out).to_string())
+            }
+            other => other,
+        },
+        // A house's changes: the members' changes, its chats, every room's chats.
+        "renameRole" | "removeRoleAll" => match got {
+            Value::Null => st.get("space").cloned().unwrap_or(Value::Null),
+            Value::String(p) => {
+                let p: Value = serde_json::from_str(&p).unwrap();
+                let space = parsed(st, "space");
+                let members: Vec<Value> = space["members"].as_array().unwrap().iter().zip(p["members"].as_array().unwrap())
+                    .map(|(m, c)| if c.is_null() { m.clone() } else { spread(m, c) })
+                    .collect();
+                let rooms: Vec<Value> = space.get("rooms").and_then(Value::as_array).cloned().unwrap_or_default().iter()
+                    .zip(p["rooms"].as_array().unwrap())
+                    .map(|(rm, chs)| spread(rm, &json!({ "channels": chs })))
+                    .collect();
+                let out = spread(&space, &json!({ "members": members, "channels": p["channels"], "rooms": rooms }));
+                Value::String(out.to_string())
+            }
+            other => other,
+        },
         _ => got,
     }
+}
+
+/// A step's JSON-text argument as its value.
+fn parsed(st: &Value, k: &str) -> Value {
+    serde_json::from_str(st[k].as_str().unwrap()).unwrap()
+}
+
+/// `{...base, ...patch}` for an object or `null` base.
+fn spread(base: &Value, patch: &Value) -> Value {
+    let mut o = base.as_object().cloned().unwrap_or_default();
+    for (k, v) in patch.as_object().unwrap() {
+        o.insert(k.clone(), v.clone());
+    }
+    Value::Object(o)
 }
 
 /// The answer as the web wrote it: a found member is compared as JSON (the
 /// test re-serialises the caller's member, the web wrote it in its own order).
 fn same_answer(st: &Value, got: &Value) -> bool {
     match (st["op"].as_str(), got, &st["ret"]) {
-        (Some("find"), Value::String(g), Value::String(w)) => {
+        (Some("find" | "addRole" | "removeRole" | "setRole" | "handover" | "renameRole" | "removeRoleAll"), Value::String(g), Value::String(w)) => {
             serde_json::from_str::<Value>(g).ok() == serde_json::from_str::<Value>(w).ok()
         }
         _ => got == &st["ret"],
@@ -95,7 +155,7 @@ fn house_sync_roster_vectors() {
         }
     }
     assert!(bad.is_empty(), "{} of {n} steps differ:\n{}", bad.len(), bad.join("\n"));
-    assert!(n > 840, "only {n} steps");
+    assert!(n > 2850, "only {n} steps");
 }
 
 /// A stamp beyond ISO is asked of the web, once.

@@ -16,6 +16,9 @@
 //!   and which channels and rooms a received sync may delete here.
 //! * `roster` — the reward ledgers, the roster merge with its removal
 //!   tombstones.
+//! * `roles` — a member's roles: read, given, taken, set, the founder
+//!   handed over, a custom role renamed or removed across a house, who sees
+//!   the settings tile or switches a feature (5327).
 //! * `small` — the house's small rules beside the sync (4459d): the list
 //!   showing's ladder, the standing from the server, the library's expiry,
 //!   shelf and sweep, the anchor recheck's plan.
@@ -32,6 +35,7 @@ pub mod members;
 pub mod merges;
 pub mod mirror;
 pub mod payload;
+pub mod roles;
 pub mod roster;
 pub mod rooms;
 pub mod small;
@@ -70,7 +74,7 @@ pub fn query(cx: &Context, op: &str, m: &mut Members) -> R<Value> {
                 Some(r) => r,
                 None => match roster::run(cx, &mut ask, op, m) {
                     Some(r) => r,
-                    None => match rooms::run(op, m) {
+                    None => match rooms::run(op, m).or_else(|| roles::run(op, m)) {
                         Some(r) => r,
                         None => match small::run(&mut ask, op, m) {
                             Some(r) => r,

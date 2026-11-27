@@ -9,7 +9,11 @@
  * the device ids of a member and of a house (`memberDeviceIds`,
  * `spaceMemberDeviceIds`, `memberHasDevice`, 5307), the member behind a
  * device id (`findSpaceMember`, `isSpaceMemberDevice`, `isSameSpacePerson`,
- * `countAbsentPeople`, `spaceAwaitsFounder`, 5326) —
+ * `countAbsentPeople`, `spaceAwaitsFounder`, 5326), a member's roles
+ * (`memberRoleList`, `memberHasRole`, `addMemberRole`, `removeMemberRole`,
+ * `setMemberRole`, `rolesDroppedBySet`, `assignNeedsConfirm`,
+ * `applyFounderHandover`, `renameRoleInSpace`, `removeRoleFromSpace`,
+ * `memberSeesAnySettings`, `canToggleFeature`, 5327) —
  * written by the web app's own functions in `spaces-domain.ts`.
  *
  * Same harness as `people.ts`: every step is one web function with its
@@ -400,6 +404,128 @@ const LOOKUP: Scenario = {
   ],
 };
 
+// ── a member's roles (5327) ────────────────────────────────────────────────
+
+const ROLE_MEMBERS: unknown[] = [
+  FOUNDER, ADMIN, KIND, GAST,
+  { deviceId: X, role: 'admin' },
+  { deviceId: X, role: 'admin', roles: [] },
+  { deviceId: X, roles: ['Kind', 'Kind', 'guest'] },
+  { deviceId: X, roles: ['Trainer', 'admin', 'Kind'] },
+  { deviceId: X, role: 'member', roles: ['member'] },
+  { deviceId: X, role: '', roles: null },
+  { deviceId: X },
+  { deviceId: X, roles: [5, null, 'guest'] },
+  { deviceId: X, role: 5 },
+  { role: 'guest', roles: ['guest'], displayName: 'ohne Id' },
+  {},
+];
+/** Shapes only the reading rules meet (a spread of them would be the JS spread of a primitive). */
+const ODD_ROLE_MEMBERS: unknown[] = [{ deviceId: X, roles: 'ab' }, null, undefined, 'ab', 5, [], ['admin']];
+const ROLE_IDS: unknown[] = ['founder', 'admin', 'guest', 'Kind', 'Trainer', 'member', '', undefined, null, 5, 'a'];
+
+const perm = (p: Record<string, unknown>) => ({ id: 'r-kind', name: 'Kind', permissions: p });
+const CUSTOM_ROLES: unknown[] = [
+  [perm({ inviteMembers: true })],
+  [perm({ manageChats: true })],
+  [perm({ manageRoles: 1 })],
+  [perm({ viewSettings: true, visibleSettingsSections: [] })],
+  [perm({ viewSettings: true, visibleSettingsSections: ['members'] })],
+  [perm({ viewSettings: true })],
+  [perm({ viewSettings: false, visibleSettingsSections: ['members'] })],
+  [perm({ viewSettings: true, visibleSettingsSections: 'ab' })],
+  [perm({ viewSettings: true, visibleSettingsSections: 5 })],
+  [perm({})],
+  [{ id: 'r-tr', name: 'Trainer', permissions: { inviteMembers: true } }, perm({})],
+  [{ name: 'Kind' }],
+  [{ name: 'Fehlt' }],
+  [null],
+  [],
+  null,
+  undefined,
+  'ab',
+];
+
+const HANDOVERS: unknown[] = [
+  { newFounderId: A, oldFounderId: F, stamp: NOW },
+  { newFounderId: A, oldFounderId: F },
+  { newFounderId: A },
+  { newFounderId: A2, oldFounderId: F2 },
+  { newFounderId: A, oldFounderId: G, stamp: NOW },
+  { newFounderId: F, oldFounderId: F, stamp: NOW },
+  { newFounderId: A, oldFounderId: F, stamp: '' },
+  { newFounderId: A, oldFounderId: F, stamp: 5 },
+  { newFounderId: X, oldFounderId: '' },
+  {},
+  null,
+  undefined,
+];
+const HANDOVER_LISTS: unknown[] = [
+  LOCAL,
+  [{ ...FOUNDER, roles: ['founder', 'Kind'] }, { deviceId: A, role: 'guest' }, { deviceId: F, role: 'admin', roles: ['admin'] }],
+  [{ deviceId: F, role: 'founder' }, { role: 'founder', roles: ['founder'] }],
+  [],
+  [null],
+  null,
+  'ab',
+];
+
+const ch = (id: string, readRoles: unknown, writeRoles: unknown, extra: Record<string, unknown> = {}) => ({ id, name: id, readRoles, writeRoles, ...extra });
+const ROLE_SPACE = {
+  id: 'space-1', name: 'Haus', founderId: F,
+  members: [FOUNDER, KIND, { deviceId: X, role: 'Trainer', roles: ['Trainer', 'Kind'] }, { deviceId: N, role: 'Kind', roles: ['Kind'] }, GAST],
+  channels: [ch('c-all', [], [], { isGlobal: true }), ch('c-kind', ['Kind', 'guest'], ['Kind']), ch('c-both', ['Kind', 'Trainer'], ['Trainer', 'Kind', 'Kind'])],
+  rooms: [{ id: 'r1', name: 'Raum', channels: [ch('r1-c', ['Kind'], ['admin', 'Kind'])] }, { id: 'r2', name: 'Leer', channels: [] }],
+  posts: [{ id: 'p1', text: 'bleibt' }],
+};
+const ROLE_SPACES: unknown[] = [
+  ROLE_SPACE,
+  { ...ROLE_SPACE, rooms: undefined },
+  { ...ROLE_SPACE, rooms: null },
+  { ...ROLE_SPACE, channels: [ch('c-str', 'Kind', ['Kind'])] },
+  { ...ROLE_SPACE, channels: [ch('c-odd', [5, null, 'Kind', 'Trainer'], [])] },
+  { members: [], channels: [] },
+  { members: [] },
+  {},
+  { ...ROLE_SPACE, members: 'ab' },
+  { ...ROLE_SPACE, members: [null] },
+  { ...ROLE_SPACE, channels: [null] },
+  { ...ROLE_SPACE, channels: [{ id: 'c-none' }] },
+  { ...ROLE_SPACE, rooms: [null] },
+  { ...ROLE_SPACE, rooms: [{ id: 'r-none' }] },
+  { ...ROLE_SPACE, rooms: 'ab' },
+  null,
+];
+const RENAMES: [unknown, unknown][] = [
+  ['Kind', 'Trainer'], ['Kind', 'Kinder'], ['Kind', 'Kind'], ['Trainer', 'Kind'], ['guest', 'Gast'], ['Fehlt', 'Neu'],
+  ['Kind', null], ['Kind', undefined], [undefined, undefined], ['Kind', 5],
+];
+const REMOVES: unknown[] = ['Kind', 'Trainer', 'guest', 'founder', 'Fehlt', '', null, undefined];
+
+const TOGGLE_SPACES: unknown[] = [{ founderId: F }, { founderId: '' }, {}, null, undefined, 'ab', []];
+const TOGGLE_MEMBERS: unknown[] = [
+  { deviceId: F, role: 'guest' }, { deviceId: A, role: 'admin' }, { deviceId: G, role: 'guest' }, { deviceId: G, role: 'founder' },
+  { deviceId: G, roles: ['admin'] }, { role: 'guest' }, {}, null, undefined, 'ab', 0,
+];
+
+const ROLES: Scenario = {
+  name: 'a member\'s roles (memberRoleList, memberHasRole, addMemberRole, removeMemberRole, setMemberRole, rolesDroppedBySet, assignNeedsConfirm, applyFounderHandover, renameRoleInSpace, removeRoleFromSpace, memberSeesAnySettings, canToggleFeature)',
+  steps: [
+    ...[...ROLE_MEMBERS, ...ODD_ROLE_MEMBERS].map((member) => step('roleList', { member })),
+    ...[...ROLE_MEMBERS, ...ODD_ROLE_MEMBERS].flatMap((member) => ROLE_IDS.map((roleId) => step('hasRole', { member, roleId }))),
+    ...[...ROLE_MEMBERS, null].flatMap((member) => ROLE_IDS.map((roleId) => step('addRole', { member, roleId }))),
+    ...[...ROLE_MEMBERS, null].flatMap((member) => ROLE_IDS.map((roleId) => step('removeRole', { member, roleId }))),
+    ...[...ROLE_MEMBERS.slice(0, 5), null].flatMap((member) => ROLE_IDS.map((roleId) => step('setRole', { member, roleId }))),
+    ...[...ROLE_MEMBERS, ...ODD_ROLE_MEMBERS].flatMap((member) => ROLE_IDS.map((roleId) => step('dropped', { member, roleId }))),
+    ...[...ROLE_MEMBERS, ...ODD_ROLE_MEMBERS].flatMap((member) => ROLE_IDS.map((roleId) => step('needsConfirm', { member, roleId }))),
+    ...HANDOVER_LISTS.flatMap((members) => HANDOVERS.map((args) => step('handover', { members, args }))),
+    ...ROLE_SPACES.flatMap((space) => RENAMES.map(([oldName, newName]) => step('renameRole', { space, oldName, newName }))),
+    ...ROLE_SPACES.flatMap((space) => REMOVES.map((name) => step('removeRoleAll', { space, name }))),
+    ...[...ROLE_MEMBERS, ...ODD_ROLE_MEMBERS].flatMap((member) => CUSTOM_ROLES.map((customRoles) => step('seesSettings', { member, customRoles }))),
+    ...TOGGLE_SPACES.flatMap((space) => TOGGLE_MEMBERS.map((member) => step('toggleFeature', { space, member }))),
+  ],
+};
+
 // ── the union merge with tombstones ────────────────────────────────────────
 
 const tomb = (deviceId: string, removedAt: string) => ({ deviceId, removedAt });
@@ -512,7 +638,7 @@ const ROSTER: Scenario = {
   ],
 };
 
-export const SCENARIOS = [AWARDS, MEMBERS, REMOVED, NARROW, DEVICES, LOOKUP, ROSTER];
+export const SCENARIOS = [AWARDS, MEMBERS, REMOVED, NARROW, DEVICES, LOOKUP, ROLES, ROSTER];
 
 const val = (t: unknown): unknown => (t === undefined ? undefined : JSON.parse(t as string));
 
@@ -553,6 +679,18 @@ async function rigOps() {
         case 'samePerson': return done(text(D.isSameSpacePerson(val(a.members) as never, val(a.a) as never, val(a.b) as never)));
         case 'countAbsent': return done(text(D.countAbsentPeople(val(a.absences) as never, val(a.members) as never)));
         case 'awaitsFounder': return done(text(D.spaceAwaitsFounder(val(a.space) as never, val(a.myDeviceId) as never)));
+        case 'roleList': return done(text(D.memberRoleList(val(a.member) as never)));
+        case 'hasRole': return done(text(D.memberHasRole(val(a.member) as never, val(a.roleId) as never)));
+        case 'addRole': return done(text(D.addMemberRole(val(a.member) as never, val(a.roleId) as never)));
+        case 'removeRole': return done(text(D.removeMemberRole(val(a.member) as never, val(a.roleId) as never)));
+        case 'setRole': return done(text(D.setMemberRole(val(a.member) as never, val(a.roleId) as never)));
+        case 'dropped': return done(text(D.rolesDroppedBySet(val(a.member) as never, val(a.roleId) as never)));
+        case 'needsConfirm': return done(text(D.assignNeedsConfirm(val(a.member) as never, val(a.roleId) as never)));
+        case 'handover': return done(text(D.applyFounderHandover(val(a.members) as never, val(a.args) as never)));
+        case 'renameRole': return done(text(D.renameRoleInSpace(val(a.space) as never, val(a.oldName) as never, val(a.newName) as never)));
+        case 'removeRoleAll': return done(text(D.removeRoleFromSpace(val(a.space) as never, val(a.name) as never)));
+        case 'seesSettings': return done(text(D.memberSeesAnySettings(val(a.member) as never, val(a.customRoles) as never)));
+        case 'toggleFeature': return done(text(D.canToggleFeature(val(a.space) as never, val(a.member) as never)));
         case 'narrow': return done(text(D.narrowMemberDevices(val(a.member) as never, new Set(val(a.removedDeviceIds) as string[]))));
         case 'roster': return done(text(D.mergeSpaceRoster(val(a.local) as never, val(a.incoming) as never, val(a.founderId) as never, val(a.selfDeviceId) as never, val(a.opts) as never)));
         default: throw new Error(`people vectors: no op ${st.op}`);
@@ -598,5 +736,7 @@ export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<str
     ['no malformed list threw', (s) => throws(s)],
     ['no tombstone removed a member', (s) => s.op === 'roster' && typeof s.ret === 'string' && !s.ret.includes(`"deviceId":"${G}","displayName"`) && s.ret.includes(`"removedMembers":[{"deviceId":"${G}"`)],
     ['no award was merged', (s) => s.op === 'awardsOnly' && typeof s.ret === 'string' && s.ret.endsWith('"changed":true}')],
+    ['no role was renamed', (s) => s.op === 'renameRole' && typeof s.ret === 'string' && s.ret.includes('"Kinder"')],
+    ['no founder was handed over', (s) => s.op === 'handover' && typeof s.ret === 'string' && s.ret.includes(`"deviceId":"${A}","displayName":"Admin","role":"founder","roles":["founder"]`)],
   ]);
 }
