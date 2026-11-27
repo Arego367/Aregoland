@@ -1521,15 +1521,17 @@ export class SpaceCallManager {
     logCallDiag('Haus-Anruf Direktweg wird gesucht', `an=${peer.deviceId.slice(0, 12)}… ${routeText(route)}`);
     this.queueSdpTask(peer.deviceId, async () => {
       const { pc } = peer;
-      if (this.meshPeers.get(peer.deviceId) !== peer || pc.signalingState !== 'stable') return;
+      // Read fresh each time: the state changes across the awaits below.
+      const state = (): RTCSignalingState => pc.signalingState;
+      if (this.meshPeers.get(peer.deviceId) !== peer || state() !== 'stable') return;
       await this.sendMeshOffer(peer, { iceRestart: true });
-      const ours = pc.signalingState === 'have-local-offer' ? pc.localDescription?.sdp : undefined;
+      const ours = state() === 'have-local-offer' ? pc.localDescription?.sdp : undefined;
       if (!ours) return;
       setTimeout(() => {
         if (this.meshPeers.get(peer.deviceId) !== peer) return;
         // The answer never came: step back, so a later share is not held behind
         // it; the line runs on over the relay.
-        if (pc.signalingState === 'have-local-offer' && pc.localDescription?.sdp === ours) {
+        if (state() === 'have-local-offer' && pc.localDescription?.sdp === ours) {
           logCallDiag('Haus-Anruf Direktweg-Antwort kam nicht', `an=${peer.deviceId.slice(0, 12)}… bleibt auf dem Relay`);
           void pc.setLocalDescription({ type: 'rollback' }).catch(() => {});
           return;
