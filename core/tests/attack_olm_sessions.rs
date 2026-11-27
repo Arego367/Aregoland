@@ -88,3 +88,59 @@ fn long_input_reads_in_bounded_time() {
     assert_eq!(ask(&m, "isText", json!({ "m": { "t": "olm", "type": 1, "body": long } })), json!(true));
     assert!(t.elapsed() < Duration::from_secs(3), "took {:?}", t.elapsed());
 }
+
+fn grant(m: &mut AppModel, a: Value) {
+    m.act(Card::App, json!({ "olm": { "op": "grant", "a": a.to_string() } })).unwrap();
+}
+
+fn spend(m: &mut AppModel, a: Value) {
+    m.act(Card::App, json!({ "olm": { "op": "spend", "a": a.to_string() } })).unwrap();
+}
+
+fn admits(m: &AppModel, id: Value, peer: &str, now: u64) -> Value {
+    ask(m, "firstUse", json!({ "id": id, "peer": peer, "now": now }))
+}
+
+#[test]
+fn a_first_use_grant_names_one_peer_one_device_and_runs_out() {
+    // 5306 (2943 C4): only the granted name or its device-1 address, only before it runs out.
+    let mut m = core();
+    let ttl = ask(&m, "firstUseMs", json!({})).as_u64().unwrap();
+    assert_eq!(ttl, 30_000);
+    grant(&mut m, json!({ "id": null, "peer": "AC-DAVE", "now": 1_000 }));
+    assert_eq!(admits(&m, Value::Null, "AC-DAVE", 1_000), json!(true));
+    assert_eq!(admits(&m, Value::Null, "AC-DAVE.1", 1_000), json!(true));
+    for other in ["AC-DAVE.2", "AC-DAVE.1x", "AC-CAROL", "AC-CAROL.1", "AC-DAV", ""] {
+        assert_eq!(admits(&m, Value::Null, other, 1_000), json!(false), "{other}");
+    }
+    assert_eq!(admits(&m, Value::Null, "AC-DAVE.10", 1_000), json!(false), "device 10 is not device 1");
+    assert_eq!(admits(&m, json!("alice"), "AC-DAVE", 1_000), json!(false), "another identity holds no grant");
+    assert_eq!(admits(&m, Value::Null, "AC-DAVE", 1_000 + ttl - 1), json!(true));
+    assert_eq!(admits(&m, Value::Null, "AC-DAVE", 1_000 + ttl), json!(false), "the grant ran out");
+}
+
+#[test]
+fn a_grant_is_spent_once_and_an_empty_name_grants_nothing() {
+    let mut m = core();
+    grant(&mut m, json!({ "id": "x", "peer": "AC-ERIN.1", "now": 0 }));
+    assert_eq!(admits(&m, json!("x"), "AC-ERIN", 0), json!(true), "a grant on name.1 is the name's");
+    spend(&mut m, json!({ "id": "x", "peer": "AC-ERIN.1" }));
+    assert_eq!(admits(&m, json!("x"), "AC-ERIN", 0), json!(false), "spent by the session it allowed");
+    spend(&mut m, json!({ "id": "nobody", "peer": "AC-ERIN" }));
+    for empty in ["", ".1"] {
+        grant(&mut m, json!({ "id": null, "peer": empty, "now": 0 }));
+    }
+    assert_eq!(admits(&m, Value::Null, "", 0), json!(false), "an empty name grants nothing");
+    assert_eq!(admits(&m, Value::Null, ".1", 0), json!(true), "a leading dot is part of the name");
+}
+
+#[test]
+fn a_new_grant_drops_the_run_out_ones_of_its_identity() {
+    let mut m = core();
+    grant(&mut m, json!({ "id": null, "peer": "AC-OLD", "now": 0 }));
+    grant(&mut m, json!({ "id": "y", "peer": "AC-KEPT", "now": 0 }));
+    grant(&mut m, json!({ "id": null, "peer": "AC-NEW", "now": 60_000 }));
+    assert_eq!(admits(&m, Value::Null, "AC-OLD", 0), json!(false), "pruned: a clock gone back does not bring it back");
+    assert_eq!(admits(&m, json!("y"), "AC-KEPT", 0), json!(true), "another identity's grants stay");
+    assert_eq!(admits(&m, Value::Null, "AC-NEW", 60_000), json!(true));
+}

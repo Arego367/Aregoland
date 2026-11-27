@@ -34,7 +34,6 @@
 import { loadOlm, OLM_NORMAL, OLM_PRE_KEY, type OlmAccount, type OlmSession } from './index';
 import { OLM_STORES, olmDbName, olmDelete, olmGet, olmPut, type OlmAccountRecord, type OlmPeerSessions } from './store';
 import { getLearnedBundle } from '@/app/lib/signal/peer-bundle-store';
-import { FIRST_USE_TTL_MS, addressNameOf, firstUseAdmits, pruneFirstUse, type FirstUseGrants } from '@/app/lib/signal/first-use';
 import { identityFor } from '@/app/lib/identities/resolver';
 import { bytesToBase64 } from '@/app/lib/wire-frame';
 import { CoreCard, actCard, queryCard } from '@/app/lib/core/app-core';
@@ -43,9 +42,9 @@ import { CoreCard, actCard, queryCard } from '@/app/lib/core/app-core';
  * 4930c: the decisions of this module are the core's (card App part `olm`,
  * `core/src/cards/app/olm_rules.rs`, card 0 0.134.8): the trust rule, the
  * re-anchor, which session encrypts, a message's kind, a stale fallback key,
- * the restart, the sessions kept, the repair gate and the text envelope's
- * form. Here stay the vodozemac calls, the pickles and their store, the
- * per-peer chain and the first-use grants (`signal/first-use.ts`).
+ * the restart, the sessions kept, the repair gate, the first-use grants (5306)
+ * and the text envelope's form. Here stay the vodozemac calls, the pickles
+ * and their store and the per-peer chain.
  */
 function olmAsk<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { olm: { q, a: JSON.stringify(a) } });
@@ -188,20 +187,22 @@ async function dropSessions(id: Pick<OlmIdentity, 'dbName'>, peer: string): Prom
 
 // ── trust (2943's rule, for Olm identity keys) ──────────────────────────────
 
-const firstUse = new Map<string, FirstUseGrants>();
-
 /**
  * The live P2P path may admit ONE peer whose bundle is unknown for a first,
- * unbound identity key — single use, `FIRST_USE_TTL_MS` (2943 C4, `first-use.ts`).
+ * unbound identity key — single use, for the core's `olmFirstUseMs()` (2943
+ * C4; the grants and their rule are the core's since 5306, kept per identity).
  */
-export function allowOlmFirstUseFor(peer: string, identityId: string | null = identityFor()): void {
-  const name = addressNameOf(peer);
-  if (!name) return;
-  let grants = firstUse.get(memoKey(identityId));
-  if (!grants) { grants = new Map(); firstUse.set(memoKey(identityId), grants); }
-  pruneFirstUse(grants);
-  grants.set(name, Date.now() + FIRST_USE_TTL_MS);
+export function allowOlmFirstUseFor(peer: string, identityId: string | null = identityFor(), now = Date.now()): void {
+  olmAct('grant', { id: identityId ?? null, peer, now });
 }
+
+/** Whether a live first-use grant covers this address: the granted peer's bare name or its device-1 address. */
+export function olmFirstUseAdmits(peer: string, identityId: string | null = identityFor(), now = Date.now()): boolean {
+  return olmAsk<boolean>('firstUse', { id: identityId ?? null, peer, now });
+}
+
+/** How long a first-use grant stands (the core's value). */
+export const olmFirstUseMs = (): number => olmAsk<number>('firstUseMs', {});
 
 /**
  * The trust rule, pure for the smoke test — the Signal store's
@@ -444,8 +445,7 @@ export async function olmDecrypt(
     const senderKey = olm.preKeyIdentityKey(message.body);
     const bundleKey = trustedKey ?? (await bundleOlmKey(peer))?.identityKey ?? null;
     const bound = (await olmGet<string>(id.dbName, OLM_STORES.trusted, peer)) ?? null;
-    const grants = firstUse.get(memoKey(identityId)) ?? new Map();
-    if (!decideOlmTrust(senderKey, bundleKey, bound, firstUseAdmits(grants, peer))) {
+    if (!decideOlmTrust(senderKey, bundleKey, bound, olmFirstUseAdmits(peer, identityId))) {
       throw new OlmUntrustedError(peer);
     }
     let inbound;
@@ -458,7 +458,7 @@ export async function olmDecrypt(
       if (olmAsk<string>('inboundError', { text }) === 'stale') throw new OlmStaleKeyError(peer, text);
       throw err;
     }
-    grants.delete(addressNameOf(peer)); // a grant is spent by the session it allowed
+    olmAct('spend', { id: identityId ?? null, peer }); // a grant is spent by the session it allowed
     const plain = inbound.plaintext;
     const session = inbound.takeSession();
     inbound.free();

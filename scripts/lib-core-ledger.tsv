@@ -253,7 +253,6 @@ src/app/lib/shopping-list-place.ts	GLUE	0	platform: flag
 src/app/lib/short-code-crypto.ts	GLUE	0	platform: crypto
 src/app/lib/signal/base-url.ts	GLUE	0	platform: URL
 src/app/lib/signal/call-room-token.ts	GLUE	0	platform: blinding crypto
-src/app/lib/signal/first-use.ts	LOGIC	25	to move: first-use trust grant TTL
 src/app/lib/signal/guardian-targets.ts	MIXED	40	to move: guardian target overrides, verbund folding
 src/app/lib/signal/identity-scope.ts	GLUE	0	platform: db naming
 src/app/lib/signal/identity-sweep.ts	GLUE	0	platform: db cleanup

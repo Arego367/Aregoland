@@ -6,7 +6,12 @@
 //! * **trust** (2943's rule for Olm identity keys): the key in a first,
 //!   pre-key message must be the one the peer's account-signed bundle carries;
 //!   without a bundle only a key bound before counts; without either only a
-//!   live first-use grant (the grant's own rule is `signal/first-use.ts`);
+//!   live first-use grant;
+//! * **the first-use grants** (2943 C4, 5306): the live P2P path may admit ONE
+//!   peer whose bundle is unknown for a first, unbound identity key — per own
+//!   identity, the peer's bare name, for [`FIRST_USE_TTL_MS`]; a grant admits
+//!   only that name or its device-1 address (the only device id this app
+//!   uses), only before it runs out, and the session it allowed spends it;
 //! * **anchor**: a bundle key equal to the bound one changes nothing; a first
 //!   key is bound; another key re-anchors — the old sessions go first;
 //! * **which session encrypts**: the newest standing one, else a new one from
@@ -42,14 +47,53 @@ use crate::viewmodel::CoreError;
 pub const SESSIONS_KEPT: f64 = 5.0;
 /// `OLM_PEER_NEW_SESSION_KEEP_MS`: how long a session the peer opened is safe from our fresh start.
 pub const PEER_NEW_SESSION_KEEP_MS: f64 = 60_000.0;
+/// `FIRST_USE_TTL_MS` (2943 C4): how long a first-use grant for a live pair-room peer stands.
+pub const FIRST_USE_TTL_MS: f64 = 30_000.0;
 /// vodozemac's own message types.
 pub const PRE_KEY: f64 = 0.0;
 pub const NORMAL: f64 = 1.0;
 
-/// The repair gate's memory: own identity + peer → when the peer last opened a session on us.
+/// The repair gate's memory: own identity + peer → when the peer last opened
+/// a session on us; and the first-use grants: own identity → peer name → until.
 #[derive(Debug, Default)]
 pub struct OlmRules {
     peer_new_at: HashMap<Vec<u16>, f64>,
+    first_use: HashMap<Vec<u16>, HashMap<Vec<u16>, f64>>,
+}
+
+/// `identityId ?? ''` — the scope a grant is kept under.
+fn scope_of(id: Option<&Jv>) -> Vec<u16> {
+    match id {
+        None | Some(Jv::Null) => Vec::new(),
+        Some(v) => to_str(Some(v)),
+    }
+}
+
+const DOT: u16 = b'.' as u16;
+
+fn all_digits(s: &[u16]) -> bool {
+    !s.is_empty() && s.iter().all(|&c| (0x30..=0x39).contains(&c))
+}
+
+/// `addressNameOf`: `deviceId.1` → `deviceId` (libsignal's encoded address);
+/// a bare name stays. The device suffix is the digits after the last dot, the
+/// dot not at the start.
+pub fn address_name_of(a: &[u16]) -> &[u16] {
+    match a.iter().rposition(|&c| c == DOT) {
+        Some(dot) if dot > 0 && all_digits(&a[dot + 1..]) => &a[..dot],
+        _ => a,
+    }
+}
+
+/// Whether the address names a device other than 1 (`name.2`): never admitted.
+fn other_device(a: &[u16]) -> bool {
+    match a.iter().rposition(|&c| c == DOT) {
+        Some(dot) if dot > 0 => {
+            let suffix = &a[dot + 1..];
+            all_digits(suffix) && suffix != [b'1' as u16]
+        }
+        _ => false,
+    }
 }
 
 fn key_of(id: Option<&Jv>, peer: Option<&Jv>) -> Vec<u16> {
@@ -129,7 +173,7 @@ pub fn inbound_error(text: &[u16]) -> &'static str {
 
 /// Whether the decision may be asked by this module.
 pub fn asks(q: &str) -> bool {
-    matches!(q, "trust" | "isText" | "repair" | "anchor" | "encPlan" | "kind" | "inboundError" | "restarted" | "usable" | "kept" | "keepMs")
+    matches!(q, "trust" | "isText" | "repair" | "firstUse" | "firstUseMs" | "anchor" | "encPlan" | "kind" | "inboundError" | "restarted" | "usable" | "kept" | "keepMs")
 }
 
 fn args(m: &mut Members) -> Result<Jv, CoreError> {
@@ -155,6 +199,43 @@ impl OlmRules {
         self.peer_new_at.insert(key_of(id, peer), now);
     }
 
+    /// `allowOlmFirstUseFor(peer, identityId)`: the grant for the peer's bare
+    /// name, until `now + FIRST_USE_TTL_MS`; the identity's run-out grants go
+    /// first; an empty name grants nothing.
+    pub fn grant(&mut self, id: Option<&Jv>, peer: Option<&Jv>, now: f64) {
+        let peer = to_str(peer);
+        let name = address_name_of(&peer);
+        if name.is_empty() {
+            return;
+        }
+        let grants = self.first_use.entry(scope_of(id)).or_default();
+        grants.retain(|_, until| *until > now);
+        grants.insert(name.to_vec(), now + FIRST_USE_TTL_MS);
+    }
+
+    /// `firstUseAdmits`: a live grant for this address — the bare name or its
+    /// device-1 address, before the grant ran out.
+    pub fn admits(&self, id: Option<&Jv>, peer: Option<&Jv>, now: f64) -> bool {
+        let peer = to_str(peer);
+        if other_device(&peer) {
+            return false;
+        }
+        let name = address_name_of(&peer);
+        matches!(self.first_use.get(&scope_of(id)).and_then(|g| g.get(name)), Some(&until) if until > now)
+    }
+
+    /// The grant is spent by the session it allowed.
+    pub fn spend(&mut self, id: Option<&Jv>, peer: Option<&Jv>) {
+        let peer = to_str(peer);
+        let scope = scope_of(id);
+        if let Some(grants) = self.first_use.get_mut(&scope) {
+            grants.remove(address_name_of(&peer));
+            if grants.is_empty() {
+                self.first_use.remove(&scope);
+            }
+        }
+    }
+
     pub fn query(&self, v: &Value) -> Result<Value, CoreError> {
         let (q, mut m) = Members::tagged(v.clone(), "q", "olm question").map_err(bad)?;
         let a = args(&mut m)?;
@@ -165,6 +246,8 @@ impl OlmRules {
             }
             "isText" => json!(is_text(a.get("m"))),
             "repair" => json!(self.repair(a.get("id"), a.get("peer"), to_num(a.get("now")))),
+            "firstUse" => json!(self.admits(a.get("id"), a.get("peer"), to_num(a.get("now")))),
+            "firstUseMs" => json!(FIRST_USE_TTL_MS as u64),
             "anchor" => json!(anchor(a.get("before"), a.get("key"))),
             "encPlan" => json!(enc_plan(a.get("bundle").is_some_and(Jv::truthy), to_num(a.get("sessions")))),
             "kind" => json!(kind(a.get("type"))),
@@ -186,6 +269,8 @@ impl OlmRules {
         match op.as_str() {
             "peerOpened" => self.note(a.get("id"), a.get("peer"), to_num(a.get("now"))),
             "repairReset" => self.peer_new_at.clear(),
+            "grant" => self.grant(a.get("id"), a.get("peer"), to_num(a.get("now"))),
+            "spend" => self.spend(a.get("id"), a.get("peer")),
             other => return Err(bad(format!("olm: no action `{other}`"))),
         }
         Ok(Value::Null)
