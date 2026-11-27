@@ -2949,7 +2949,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     inviteCode?: string;
     /** 2945ak: the house lies above this account's level — the way in is the guardian (server `needsGuardian`). */
     needsGuardian?: boolean;
+    /** 5386: opened from „Häuser entdecken“ — the row's mark answers the join there, so the sheet closes on success. */
+    fromDiscover?: true;
   } | null>(null);
+  // 5386 (card 0.1.12): the join went out from a short code, link or QR — no
+  // row with the mark is on screen, so the sheet stays open with a quiet
+  // confirmation ('request' = at the house, 'guardian' = at the guardians).
+  const [joinSent, setJoinSent] = useState<'request' | 'guardian' | null>(null);
   const [joinFullNameInput, setJoinFullNameInput] = useState("");
   // 3301 (U3): which own identity joins (sheet Profile-3217 ways 2/3).
   const [joinChoice, setJoinChoice] = useState<JoinChoice>(INITIAL_JOIN_CHOICE);
@@ -3812,9 +3818,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     && (loadJoinAlwaysMain() || joinChoiceExists(!!getEudiHash() && getDeviceTrust()));
 
   const openJoinDialog = useCallback((info: {
-    spaceId: string; spaceName: string; founderId: string; requirement?: JoinIdentityRequirement; inviteCode?: string; needsGuardian?: boolean;
+    spaceId: string; spaceName: string; founderId: string; requirement?: JoinIdentityRequirement; inviteCode?: string; needsGuardian?: boolean; fromDiscover?: true;
   }) => {
     setJoinFullNameInput("");
+    setJoinSent(null);
     setPendingJoin({
       spaceId: info.spaceId,
       spaceName: info.spaceName,
@@ -3822,6 +3829,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       requirement: info.requirement ?? 'displayName',
       ...(info.inviteCode ? { inviteCode: info.inviteCode } : {}),
       ...(info.needsGuardian ? { needsGuardian: true } : {}),
+      ...(info.fromDiscover ? { fromDiscover: true as const } : {}),
     });
   }, []);
 
@@ -3939,6 +3947,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // Kein Erfolgs-Toast: die Zeile des Hauses trägt ab jetzt „Warte auf
       // Verwalter" (`joinWishes`, das Speichern feuert sein Ereignis selbst) —
       // dieser geänderte Zustand IST die Rückmeldung, und er bleibt stehen.
+      // 5386: that row exists only in „Häuser entdecken“ — from a code, link
+      // or QR the sheet stays open and says it (card 0.1.12).
+      if (!pendingJoin.fromDiscover) { setJoinSent('guardian'); return; }
       setPendingJoin(null);
       setJoinFullNameInput("");
       return;
@@ -3966,6 +3977,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       setJoinRequestSent(prev => new Set([...prev, spaceId]));
       // Kein Erfolgs-Toast: die Zeile des Hauses trägt jetzt die Anfrage-Marke
       // („Anfrage läuft", aus `joinRequestSent`/`pendingRequests`).
+      // 5386: that row exists only in „Häuser entdecken“ — from a code, link
+      // or QR the sheet stays open and says it (card 0.1.12).
+      if (!pendingJoin.fromDiscover) { setJoinSent('request'); return; }
       setPendingJoin(null);
       setJoinFullNameInput("");
     } else {
@@ -8973,7 +8987,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const joinName = !asProfile ? ownDisplayName()
       : pick === "neu" ? (joinChoice.nick.trim() || "—")
       : (getIdentity(pick ?? "")?.nickname ?? "");
-    const close = () => { if (!joinSubmitting) { setPendingJoin(null); setJoinFullNameInput(""); setJoinError(null); } };
+    // 5386 (card 0.1.12): after a sent join the code field is emptied, so the
+    // invite page does not offer the same code again.
+    const close = () => {
+      if (joinSubmitting) return;
+      if (joinSent) setScanInput("");
+      setPendingJoin(null); setJoinSent(null); setJoinFullNameInput(""); setJoinError(null);
+    };
     return (
       <AdaptiveSheet open onClose={close} size="md" className="space-y-4">
         <DialogTitle className="flex items-center gap-2 text-sm font-bold text-fg">
@@ -8981,6 +9001,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           {t('spaces.joinConfirmTitle', { name: pendingJoin.spaceName })}
         </DialogTitle>
 
+        {!joinSent && (<>
         {choiceShown && (
           <JoinProfileChoice
             choice={joinChoice}
@@ -9029,7 +9050,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         )}
 
         <p className="text-[11px] text-fg-muted leading-relaxed">{t('spaces.joinConsentNote')}</p>
+        </>)}
 
+        {/* 5386 (0.1.12/0.1.64): the quiet confirmation stands where the
+            refusal would, in a region that is there beforehand. */}
+        <LiveRegion tone="polite">
+          {joinSent && (
+            <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+              <p>{t(joinSent === 'guardian' ? 'spaces.joinSentGuardianConfirm' : 'spaces.joinSentConfirm', { name: pendingJoin.spaceName })}</p>
+            </NoticeBox>
+          )}
+        </LiveRegion>
+        {joinSent ? (
+          <Button block onClick={close}>{t('common.close')}</Button>
+        ) : (
         <div className="flex gap-2">
           <Button variant="ghost" size="md" className="flex-1" onClick={close} disabled={joinSubmitting}>
             {t('common.cancel')}
@@ -9045,6 +9079,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             {t('spaces.joinConfirmButton')}
           </Button>
         </div>
+        )}
         {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
         <InlineError id="join-absage">{joinError}</InlineError>
       </AdaptiveSheet>
@@ -9874,6 +9909,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 spaceName: ps.name,
                                 founderId: ps.gruender_id,
                                 requirement: ps.join_identity,
+                                fromDiscover: true,
                               });
                             }}
                           >
