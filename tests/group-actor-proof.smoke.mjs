@@ -795,6 +795,8 @@ warnPoint(
     ...(await importsFor(P2P, ["absorbGroupActorProof"])),
     packetRx: (q, a) => askCore(Card.App, { packetrx: { q, a: JSON.stringify(a) } }),
     signalRx: (q, a) => askCore(Card.App, { signalrx: { q, a: JSON.stringify(a) } }), // 4931ad
+    // 4931ae: the last deciding branches; an id frame is `other` there, as here.
+    restFrame: (c, t, text) => askCore(Card.App, { restrx: { q: "frame", a: JSON.stringify({ t, text, room: c.roomId }) } }),
     c: { roomId: "raum-anna", sessionKey: {}, signalSession: null, destroyed: false },
   };
   useWorld("annaTablet");

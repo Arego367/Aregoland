@@ -647,6 +647,18 @@ function idFrame<T>(q: string, a: Record<string, unknown>): T {
 function momentRx<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { momentrx: { q, a: JSON.stringify(a) } });
 }
+/** 4931ae: the live line's last deciding branches on the core (card App part `restrx`, `rest_rx.rs`). */
+type Rest = { v: 'other' | 'ignore' | 'drop' | 'stateRequest' | 'state' | 'post' | 'buffered' | 'held' | 'hold' | 'mediaRequest'; since?: number | null; maxSeq?: number; ob?: string | null; hold?: boolean; heldKey?: string };
+function restFrame(c: { roomId: string }, t: unknown, text: string, heldOf: (key: string) => unknown, sendRoomOf: (id: string) => string | null): Rest {
+  const ask = (f?: Record<string, unknown>) => queryCard<Rest & { need?: string[]; key?: string; sendId?: string }>(CoreCard.App, { restrx: { q: 'frame', a: JSON.stringify({ t, text, room: c.roomId, ...(f ? { f } : {}) }) } });
+  const first = ask();
+  if (!first.need) return first;
+  if (first.need.includes('held')) {
+    const key = JSON.parse(first.key as string) as string;
+    return { ...ask({ held: heldOf(key) }), heldKey: key };
+  }
+  return ask({ sendRoom: sendRoomOf(JSON.parse(first.sendId as string) as string) });
+}
 /** 4931ad: the live line's chat and house signals on the core (card App part `signalrx`, `signal_rx.rs`). */
 function signalRx<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { signalrx: { q, a: JSON.stringify(a) } });
@@ -724,13 +736,7 @@ function senderVerdict(roomId: string, me: string | null | undefined): SenderVer
   return 'pass';
 }
 
-/**
- * 1490l: a chunk count for a SPARSE buffer — nothing is allocated from it, so
- * it needs a form but no ceiling (moment media has no size limit).
- */
-function isChunkCount(n: unknown, allowZero = false): n is number {
-  return typeof n === 'number' && Number.isSafeInteger(n) && (allowZero ? n >= 0 : n > 0);
-}
+/* 4931ae: a moment head's chunk count (a safe whole number from 0) is the core's (`rest_rx.rs`). */
 
 /* 4931v: a peer-announced buffered chunk count (1…10,000) is the core's (`file_rx.rs`). */
 
@@ -7275,6 +7281,40 @@ export class P2PManager {
    * (blocked, unknown sender) and the same handlers below.
    */
   /**
+   * 4931ae: one of the line's last deciding frames as the core judged it —
+   * the delivery state handlers, a moment filed at once or without its held
+   * medium (acknowledged, the hold sent back, 1490af), a hold of my send, a
+   * media request; a dropped or buffered frame does nothing here.
+   */
+  private takeRest(c: Conn, text: string, r: Rest): void {
+    try {
+      if (r.v === 'stateRequest') {
+        this.deliveryStateRequestCb?.(c.roomId, r.since ?? null);
+      } else if (r.v === 'state') {
+        this.deliveryStateCb?.(c.roomId, r.maxSeq as number);
+      } else if (r.v === 'post' || r.v === 'held') {
+        const start = JSON.parse(text) as MomentStartMessage;
+        let filed: ReceiptResult | undefined;
+        if (r.v === 'held') {
+          const key = r.heldKey as string;
+          const { sendId, ...why } = this.momentHeld.get(key)!;
+          this.momentHeld.delete(key);
+          filed = this.momentPostCb?.(c.roomId, start.moment, why);
+          if (r.ob) this.ackWhenFiled(c.roomId, [JSON.parse(r.ob) as string], filed as ReceiptResult, 'door-ack');
+          if (r.hold) void this.sendMomentMediaHold(c.roomId, { _t: 'moment_media_hold', momentId: start.momentId, sendId: sendId as string });
+        } else {
+          filed = this.momentPostCb?.(c.roomId, start.moment);
+          if (r.ob) this.ackWhenFiled(c.roomId, [JSON.parse(r.ob) as string], filed as ReceiptResult, 'door-ack');
+        }
+      } else if (r.v === 'hold') {
+        this.momentSendsHeld.add((JSON.parse(text) as MomentMediaHoldMessage).sendId);
+      } else if (r.v === 'mediaRequest') {
+        this.momentMediaRequestCb?.(c.roomId, JSON.parse(text) as MomentMediaRequestMessage);
+      }
+    } catch { /* ignorieren */ }
+  }
+
+  /**
    * 4931ad: a chat or house signal as the core judged it — the handler, the
    * receipt (never filed for a malformed edit or deletion and for the gone
    * slot packets, 3300g/4349) and, for an MLS welcome from a Nest, its
@@ -7385,10 +7425,15 @@ export class P2PManager {
         // 4931aa: the uniform packets — which envelope types, the inner type and
         // needed field, the handler and the receipt id's form — are the core's
         // (`packetrx`); everything else goes on to the branches below.
+        const rest = restFrame(c, msg.t, text, (key) => this.momentHeld.get(key) ?? null, (id) => this.momentSends.get(id) ?? null);
         const signal = signalRx<Signal>('signal', { t: msg.t, text });
         const packet = packetRx<{ v: 'other' | 'ignore' | 'take'; handler?: string; ob?: string | null; split?: boolean }>('packet', { t: msg.t, text });
         if (packet.v !== 'other') {
           if (packet.v === 'take') this.takePacket(c, text, packet as { handler: string; ob: string | null; split: boolean });
+        } else if (rest.v !== 'other') {
+          // 4931ae: delivery state, moment heads, holds of my sends, media
+          // requests and the retired family_group — the core's (`restrx`).
+          this.takeRest(c, text, rest);
         } else if (signal.v !== 'other') {
           // 4931ad: edits, deletions, clears, the gone slot packets, MLS welcomes,
           // profile shares and rosters — what each needs is the core's (`signalrx`).
@@ -7462,59 +7507,9 @@ export class P2PManager {
               packets: (ids) => this.takeReceipts(c.roomId, [], ids, 'ask'),
             });
           } catch { /* ignorieren — ohne gültige Antwort läuft die Uhr ab */ }
-        } else if (msg.t === 'delivery_state_request') {
-          // 802 (4.77): „was kam seit X?" — der Handler baut das Delta, rekonstruiert
-          // die fehlenden Pakete aus den Domänen-Stores und liefert sie nach.
-          try {
-            const { since } = JSON.parse(text) as { since: number | null };
-            this.deliveryStateRequestCb?.(c.roomId, typeof since === 'number' ? since : null);
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'delivery_state') {
-          // 802 (4.77): gemeldeter Stand der Gegenseite — der Handler rückt den
-          // eigenen Peer-Cursor vor (nur monoton aufwärts).
-          try {
-            const { maxSeq } = JSON.parse(text) as { maxSeq: number };
-            if (typeof maxSeq === 'number') this.deliveryStateCb?.(c.roomId, maxSeq);
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'moment_start') {
-          try {
-            const start = JSON.parse(text) as MomentStartMessage;
-            if (start._t === 'moment_start' && start.momentId && isChunkCount(start.totalChunks, true)) {
-              const heldKey = `${c.roomId}|${start.momentId}`;
-              const held = start.totalChunks > 0 ? this.momentHeld.get(heldKey) : undefined;
-              if (held) {
-                // 1490af: filed WITHOUT its medium, and acknowledged — the
-                // moment lies here; the bytes wait for the person's yes.
-                this.momentHeld.delete(heldKey);
-                const { sendId, ...why } = held;
-                const filed = this.momentPostCb?.(c.roomId, start.moment, why);
-                if (start._ob) this.ackWhenFiled(c.roomId, [start._ob], filed, 'door-ack');
-                if (sendId) void this.sendMomentMediaHold(c.roomId, { _t: 'moment_media_hold', momentId: start.momentId, sendId });
-              } else if (start.totalChunks <= 0) {
-                // 1758l: quittiert wird das Urteil des Handlers (1844).
-                const filed = this.momentPostCb?.(c.roomId, start.moment);
-                if (start._ob) this.ackWhenFiled(c.roomId, [start._ob], filed, 'door-ack');
-              }
-              // totalChunks > 0: the buffer was registered right after the
-              // actor proof (`registerStartBuffer`, 2943 G MED 1, 3004 L3).
-            }
-          } catch { /* ignorieren */ }
         } else if (msg.t === 'moment_chunk') {
           try {
             await this.absorbMomentChunk(c, text);
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'moment_media_hold') {
-          try {
-            const hold = JSON.parse(text) as MomentMediaHoldMessage;
-            // Only a transfer of mine that runs on THIS line can be stopped.
-            if (hold._t === 'moment_media_hold' && typeof hold.sendId === 'string' && this.momentSends.get(hold.sendId) === c.roomId) {
-              this.momentSendsHeld.add(hold.sendId);
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'moment_media_request') {
-          try {
-            const req = JSON.parse(text) as MomentMediaRequestMessage;
-            if (req._t === 'moment_media_request' && typeof req.momentId === 'string' && req.momentId) this.momentMediaRequestCb?.(c.roomId, req);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'attachment_start') {
           // 2943 (G MED 1, 3004 L3): registered right after the actor proof (`registerStartBuffer`).
@@ -7522,10 +7517,6 @@ export class P2PManager {
           try {
             await this.absorbAttachmentChunk(c, text);
           } catch { /* ignorieren */ }
-        } else if (msg.t === 'family_group') {
-          // Rückgebaute Sorte (Aras 1039b): ein noch nicht aktualisiertes Gerät
-          // kann diesen Umschlag weiter schicken. Still verwerfen — nur nicht
-          // durchfallen lassen, sonst landete er als roher Text im Chat.
         } else if (msg.t === 'file') {
           // Chunked File-Transfer — 4931v: what a frame is, the counts and the
           // message a whole file becomes are the core's (`filerx`).

@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/rest_rx.rs
++++ b/core/src/cards/app/rest_rx.rs
+@@ -111,7 +111,7 @@
+     if !held.truthy() {
+         return json!({ "v": "buffered" });
+     }
+-    json!({ "v": "held", "ob": ob, "hold": held.get("sendId").is_some_and(Jv::truthy) })
++    json!({ "v": "held", "ob": ob, "hold": false }) // mutant 1490af: the hold is never sent back
+ }
+ 
+ /// `{"restrx": {"q": "frame", "a": "<arguments as JSON text>"}}`.
