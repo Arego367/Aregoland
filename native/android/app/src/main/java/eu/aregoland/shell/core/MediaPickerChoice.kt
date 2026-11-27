@@ -10,13 +10,20 @@ package eu.aregoland.shell.core
  * Pure — no Android class — so `MediaPickerChoiceCheck` runs it on the plain
  * JVM; MainActivity builds the intent from the answer.
  */
-enum class MediaPickerChoice(val mimeType: String?) {
+enum class MediaPickerChoice(val mimeType: String?, val capture: CaptureKind?) {
     /** The document picker (ACTION_GET_CONTENT from createIntent()). */
-    DOCUMENTS(null),
-    IMAGES("image/*"),
-    VIDEOS("video/*"),
+    DOCUMENTS(null, null),
+    IMAGES("image/*", CaptureKind.PHOTO),
+    VIDEOS("video/*", CaptureKind.VIDEO),
     /** The photo picker without a type: it then offers both. */
-    IMAGES_AND_VIDEOS(null);
+    IMAGES_AND_VIDEOS(null, null);
+
+    /**
+     * 5364: what an input with `capture` opens — the camera for a photo
+     * (accept only images) or for a video (accept only videos); null keeps the
+     * picker (a mixed or a document accept list has no one camera mode).
+     */
+    fun captureFor(captureEnabled: Boolean): CaptureKind? = if (captureEnabled) capture else null
 
     companion object {
         /** An accept entry may carry several types (`"image/png, image/jpeg"`). */
@@ -31,4 +38,10 @@ enum class MediaPickerChoice(val mimeType: String?) {
             }
         }
     }
+}
+
+/** 5364: the camera mode of a capture input (MediaStore.ACTION_IMAGE_CAPTURE / ACTION_VIDEO_CAPTURE). */
+enum class CaptureKind(val fileSuffix: String) {
+    PHOTO(".jpg"),
+    VIDEO(".mp4"),
 }

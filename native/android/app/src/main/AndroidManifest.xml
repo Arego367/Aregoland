@@ -60,5 +60,17 @@
             android:name=".ScreenShareService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
+        <!-- 5364: an input with `capture` opens the camera; the camera app
+             writes the photo or video into the cache through this provider
+             (res/xml/shell_capture_paths.xml), only for the one Uri granted. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.capture"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shell_capture_paths" />
+        </provider>
     </application>
 </manifest>

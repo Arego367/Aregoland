@@ -15,6 +15,8 @@ package eu.aregoland.shell.core
  *    `*` / `*`, an extension like `.png`), keeps the document picker.
  *  - comma lists inside one entry, blanks, case and empty entries are read
  *    the way the page sends them.
+ *  - 5364: with `capture`, only images open the photo camera and only videos
+ *    the video camera; a mixed or document list, or no `capture`, keeps the picker.
  *
  * Run: `gradle -p native/android :app:checkMediaPickerChoice`
  * (native/android/build-shell.sh runs it before `assembleDebug`).
@@ -25,6 +27,16 @@ object MediaPickerChoiceCheck {
 
     private fun check(what: String, accept: Array<String>, expected: MediaPickerChoice) {
         val actual = MediaPickerChoice.of(accept)
+        if (actual == expected) {
+            println("OK $what")
+        } else {
+            System.err.println("X $what\n  expected: $expected\n  got:      $actual")
+            failures++
+        }
+    }
+
+    private fun checkCapture(what: String, accept: Array<String>, captureEnabled: Boolean, expected: CaptureKind?) {
+        val actual = MediaPickerChoice.of(accept).captureFor(captureEnabled)
         if (actual == expected) {
             println("OK $what")
         } else {
@@ -58,6 +70,16 @@ object MediaPickerChoiceCheck {
         } else {
             println("OK the photo picker types are image/*, video/* and none for both")
         }
+
+        // 5364: an input with `capture` opens the camera.
+        checkCapture("capture with image/* opens the photo camera", arrayOf("image/*"), true, CaptureKind.PHOTO)
+        checkCapture("capture with video/* opens the video camera", arrayOf("video/*"), true, CaptureKind.VIDEO)
+        checkCapture("capture with image types opens the photo camera", arrayOf("image/png, image/jpeg"), true, CaptureKind.PHOTO)
+        checkCapture("without capture image/* keeps the picker", arrayOf("image/*"), false, null)
+        checkCapture("without capture video/* keeps the picker", arrayOf("video/*"), false, null)
+        checkCapture("capture with images and videos keeps the picker", arrayOf("image/*", "video/*"), true, null)
+        checkCapture("capture with a PDF keeps the document picker", arrayOf("application/pdf"), true, null)
+        checkCapture("capture without an accept list keeps the document picker", arrayOf(), true, null)
 
         if (failures > 0) {
             System.err.println("$failures check(s) failed")

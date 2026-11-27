@@ -312,6 +312,17 @@ warnPoint(/:app:checkNativeHttpGuard :app:checkMediaPickerChoice assembleStoreDe
 warnPoint(/mainClass\.set\("eu\.aregoland\.shell\.core\.MediaPickerChoiceCheck"\)/.test(gradle)
   && /MediaPickerChoice\.of\(acceptTypes\)/.test(read('native/android/app/src/main/java/eu/aregoland/shell/MainActivity.kt')),
   'the file chooser picks its picker through MediaPickerChoice, which the shell build checks before the APK (3346)');
+{
+  // 5364: an input with `capture` opens the camera, its file in the cache behind a FileProvider.
+  const activity = read('native/android/app/src/main/java/eu/aregoland/shell/MainActivity.kt');
+  const paths = read('native/android/app/src/main/res/xml/shell_capture_paths.xml');
+  warnPoint(/\.captureFor\(fileChooserParams\.isCaptureEnabled\)/.test(activity)
+    && /MediaStore\.ACTION_IMAGE_CAPTURE/.test(activity) && /MediaStore\.ACTION_VIDEO_CAPTURE/.test(activity)
+    && /askPermissions\(arrayOf\(android\.Manifest\.permission\.CAMERA\)\)/.test(activity)
+    && /androidx\.core\.content\.FileProvider"[\s\S]*?android:authorities="\$\{applicationId\}\.capture"[\s\S]*?android:exported="false"/.test(manifest)
+    && /<cache-path name="capture" path="capture\/" \/>/.test(paths) && !/<(files|external)-path/.test(paths),
+    'a capture input opens the camera after CAMERA is granted, writing only into the cache through a private FileProvider (5364)');
+}
 // 3653d: the test world is an app of its own — the Kotlin shell's flavor
 // `devapp`, the Apple target AregolandTest. Nothing filters commands any more
 // (the system keeps the two apps apart), and only the test build answers get_world.
