@@ -71,7 +71,8 @@ const mgr = src("lib/p2p-manager.ts");
 ok(/_t: 'msg', id: msgId, text,[^\n]*\.\.\.\(re \? \{ re \} : \{\}\)/.test(mgr), "send() legt re ins msg-Paket");
 ok(/\.\.\.\(args\.re \? \{ re: args\.re \} : \{\}\),\s*\}, args\.groupId\);/.test(mgr), "sendGroupText() legt re ins group_msg-Paket");
 ok(/const reply = readWireReply\(parsed\.re\);\s*if \(reply\) incoming\.reply = reply;/.test(mgr), "1:1-Empfang liest re");
-ok(/parsed\._t === 'group_msg'[\s\S]{0,1200}?reply: readWireReply\(parsed\.re\) \?\? undefined,/.test(mgr), "Kreis-Empfang liest re");
+// 4931j: the group branch is the core's verdict (`chatrx` `fallback` → `group`).
+ok(/kind\.v === 'group'[\s\S]{0,1200}?reply: readWireReply\(parsed\.re\) \?\? undefined,/.test(mgr), "Kreis-Empfang liest re");
 const hook = src("hooks/use-p2p-handlers.ts");
 ok(hook.includes("manager.send(raum, item.text, item.msgId, item.sentAt, item.reply, item.callback)"), "Outbox-Flush schickt das Zitat");
 ok(hook.includes("re: item.reply,"), "Kreis-Flush schickt das Zitat");

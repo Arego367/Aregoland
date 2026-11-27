@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/chat_rx.rs
++++ b/core/src/cards/app/chat_rx.rs
+@@ -48,7 +48,7 @@
+ fn fallback(a: &Jv) -> Value {
+     let raw = a.get("text");
+     // The web's `catch`: a cut control packet is never shown, anything else is text.
+-    let thrown = || json!({ "v": if looks_internal(raw) { "drop" } else { "plain" } });
++    let thrown = || json!({ "v": "plain" }); // mutant 539a: a cut control packet is shown as chat
+     let Some(Jv::Str(text)) = raw else { return thrown() };
+     let Some(p) = Jv::parse(&lossy(text)) else { return thrown() };
+     // `parsed?._t`: only an object has a type (a list or a value has none).

@@ -90,7 +90,8 @@ ok(/kind: 'text',[\s\S]{0,200}?\.\.\.\(readSentAt\(args\.sentAt\) !== null \? \{
 ok(/_t: 'file_start', chunkId, fileName, fileMime, totalChunks, size: blob\.size,\s*\.\.\.\(readSentAt\(sentAt\) !== null \? \{ at: sentAt \} : \{\}\),/.test(mgr), "sendFile() legt `at` auf file_start");
 ok(/_t: 'group_file_start',[\s\S]{0,400}?\.\.\.\(readSentAt\(args\.sentAt\) !== null \? \{ at: args\.sentAt \} : \{\}\),/.test(mgr), "sendGroupFile() legt `at` auf group_file_start");
 ok(!/_t: '(group_)?file_chunk'[^}]*\bat\b/.test(mgr), "Datei-Stücke tragen kein `at`");
-ok(/parsed\._t === 'group_msg'[\s\S]{0,900}?sentAt: readSentAt\(parsed\.at\) \?\? undefined,/.test(mgr), "Kreis-Empfang reicht `at` als sentAt weiter");
+// 4931j: the group branch is the core's verdict (`chatrx` `fallback` → `group`).
+ok(/kind\.v === 'group'[\s\S]{0,900}?sentAt: readSentAt\(parsed\.at\) \?\? undefined,/.test(mgr), "Kreis-Empfang reicht `at` als sentAt weiter");
 ok((mgr.match(/sentAt: readSentAt\(parsed\.at\) \?\? undefined,/g) ?? []).length === 4, "Datei-Köpfe (Strom, Kreis-Puffer, 1:1-Puffer) und group_msg lesen `at`");
 ok(/senderMsgId: chunkId,\s*sentAt: entry\.sentAt,/.test(mgr), "fertige Strom-Datei meldet die Sendezeit");
 ok((mgr.match(/sentAt: buf\.sentAt,/g) ?? []).length === 2, "gepufferte Dateien (1:1, Kreis) melden die Sendezeit");

@@ -1,0 +1,447 @@
+{
+  "note": "the live line's chat fallback (4931j): each step one opened frame through the real manager's handleFrame, what reached the handlers and the receipts.",
+  "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+  "steps": [
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"Hallo du\",\"timestamp\":\"string\"}]]",
+      "name": "text: plain text",
+      "t": "\"msg\"",
+      "text": "Hallo du",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"{kaputt\",\"timestamp\":\"string\"}]]",
+      "name": "text: broken JSON",
+      "t": "\"msg\"",
+      "text": "{kaputt",
+      "threw": null
+    },
+    {
+      "log": "[]",
+      "name": "text: a cut roster",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"device_roster\",\"senderDeviceId\":\"x",
+      "threw": null
+    },
+    {
+      "log": "[]",
+      "name": "text: a cut receipt",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"pkt_ack\",\"ids\":[",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"null\",\"timestamp\":\"string\"}]]",
+      "name": "text: null",
+      "t": "\"msg\"",
+      "text": "null",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"5\",\"timestamp\":\"string\"}]]",
+      "name": "text: a number",
+      "t": "\"msg\"",
+      "text": "5",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"\\\"Hallo\\\"\",\"timestamp\":\"string\"}]]",
+      "name": "text: a text",
+      "t": "\"msg\"",
+      "text": "\"Hallo\"",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"[1,2]\",\"timestamp\":\"string\"}]]",
+      "name": "text: a list",
+      "t": "\"msg\"",
+      "text": "[1,2]",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"{}\",\"timestamp\":\"string\"}]]",
+      "name": "text: an empty object",
+      "t": "\"msg\"",
+      "text": "{}",
+      "threw": null
+    },
+    {
+      "log": "[]",
+      "name": "text: a quote of a control word",
+      "t": "\"msg\"",
+      "text": "Ich schrieb \"_t\":\"device_roster\" ab",
+      "threw": null
+    },
+    {
+      "log": "[[\"roster\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"_t\":\"device_roster\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"devices\":[{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\"}],\"updatedAt\":5}]]",
+      "name": "control: a roster",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"device_roster\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"devices\":[{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\"}],\"updatedAt\":5}",
+      "threw": null
+    },
+    {
+      "log": "[]",
+      "name": "control: a roster without sender",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"device_roster\",\"senderDeviceId\":\"\",\"devices\":[{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\"}],\"updatedAt\":5}",
+      "threw": null
+    },
+    {
+      "log": "[]",
+      "name": "control: a roster whose list is no list",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"device_roster\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"devices\":{\"a\":1},\"updatedAt\":5}",
+      "threw": null
+    },
+    {
+      "log": "[]",
+      "name": "control: a roster without stamp",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"device_roster\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"devices\":[{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\"}],\"updatedAt\":0}",
+      "threw": null
+    },
+    {
+      "log": "[[\"roster\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"_t\":\"device_roster\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"devices\":[],\"updatedAt\":5}]]",
+      "name": "control: a roster with an empty list",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"device_roster\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"devices\":[],\"updatedAt\":5}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"{\\\"_t\\\":\\\"id\\\",\\\"x\\\":1}\",\"timestamp\":\"string\"}]]",
+      "name": "control: id",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"id\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "log": "[]",
+      "name": "control: pkt_ack",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"pkt_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"{\\\"_t\\\":\\\"msg_ack\\\",\\\"x\\\":1}\",\"timestamp\":\"string\"}]]",
+      "name": "control: msg_ack",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg_ack\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "log": "[]",
+      "name": "control: delivery_have",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"delivery_have\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "log": "[]",
+      "name": "control: group_call_key",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"group_call_key\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"{\\\"_t\\\":\\\"call\\\",\\\"x\\\":1}\",\"timestamp\":\"string\"}]]",
+      "name": "control: call",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"call\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "log": "[]",
+      "name": "control: file_start",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"file_start\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "log": "[]",
+      "name": "control: moment_chunk",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"moment_chunk\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "log": "[]",
+      "name": "control: calendar_invite",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"calendar_invite\",\"x\":1}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"a.txt\",\"timestamp\":\"string\",\"type\":\"file\",\"fileData\":\"data:text/plain;base64,QQ\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\"}]]",
+      "name": "file: a file",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"file\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"fileData\":\"data:text/plain;base64,QQ\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"a.txt\",\"timestamp\":\"string\",\"type\":\"image\",\"fileData\":\"data:text/plain;base64,QQ\",\"fileName\":\"a.txt\",\"fileMime\":\"image/png\"}]]",
+      "name": "file: an image",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"file\",\"fileName\":\"a.txt\",\"fileMime\":\"image/png\",\"fileData\":\"data:text/plain;base64,QQ\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"Sprachnachricht\",\"timestamp\":\"string\",\"type\":\"audio\",\"fileData\":\"data:text/plain;base64,QQ\",\"fileName\":\"a.txt\",\"fileMime\":\"audio/ogg\"}]]",
+      "name": "file: an audio",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"file\",\"fileName\":\"a.txt\",\"fileMime\":\"audio/ogg\",\"fileData\":\"data:text/plain;base64,QQ\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"Sprachnachricht\",\"timestamp\":\"string\",\"type\":\"audio\",\"fileData\":\"data:text/plain;base64,QQ\",\"fileName\":\"VOICE.webm\",\"fileMime\":\"\"}]]",
+      "name": "file: a voice name",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"file\",\"fileName\":\"VOICE.webm\",\"fileMime\":\"\",\"fileData\":\"data:text/plain;base64,QQ\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"Datei\",\"timestamp\":\"string\",\"type\":\"file\",\"fileData\":\"data:text/plain;base64,QQ\",\"fileMime\":\"text/plain\"}]]",
+      "name": "file: no name",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"file\",\"fileMime\":\"text/plain\",\"fileData\":\"data:text/plain;base64,QQ\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"\",\"timestamp\":\"string\",\"type\":\"file\",\"fileData\":\"data:text/plain;base64,QQ\",\"fileName\":\"\",\"fileMime\":\"text/plain\"}]]",
+      "name": "file: an empty name",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"file\",\"fileName\":\"\",\"fileMime\":\"text/plain\",\"fileData\":\"data:text/plain;base64,QQ\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":7,\"timestamp\":\"string\",\"type\":\"file\",\"fileData\":\"data:text/plain;base64,QQ\",\"fileName\":7,\"fileMime\":\"text/plain\"}]]",
+      "name": "file: a name that is no text",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"file\",\"fileName\":7,\"fileMime\":\"text/plain\",\"fileData\":\"data:text/plain;base64,QQ\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"{\\\"_t\\\":\\\"file\\\",\\\"fileName\\\":\\\"a.txt\\\",\\\"fileMime\\\":5,\\\"fileData\\\":\\\"data:text/plain;base64,QQ\\\"}\",\"timestamp\":\"string\"}]]",
+      "name": "file: a mime that is no text",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"file\",\"fileName\":\"a.txt\",\"fileMime\":5,\"fileData\":\"data:text/plain;base64,QQ\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"a.txt\",\"timestamp\":\"string\",\"type\":\"file\",\"fileData\":\"data:text/plain;base64,QQ\",\"fileName\":\"a.txt\"}]]",
+      "name": "file: no mime",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"file\",\"fileName\":\"a.txt\",\"fileData\":\"data:text/plain;base64,QQ\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"a.txt\",\"timestamp\":\"string\",\"type\":\"file\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\"}]]",
+      "name": "file: no data",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"file\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"group\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"Hallo Gruppe\",\"timestamp\":\"string\",\"senderMsgId\":\"g-m1\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"senderName\":\"Pia\"}],[\"ack\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"g-m1\"],\"message-ack\"]]",
+      "name": "group: a group text",
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"group_msg\",\"id\":\"g-m1\",\"groupId\":\"g1\",\"text\":\"Hallo Gruppe\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"senderName\":\"Pia\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"{\\\"_t\\\":\\\"group_msg\\\",\\\"id\\\":\\\"\\\",\\\"groupId\\\":\\\"g1\\\",\\\"text\\\":\\\"Hallo Gruppe\\\",\\\"senderDeviceId\\\":\\\"c1c1c1c1c1c1c1c1c1c1c1c1\\\",\\\"senderName\\\":\\\"Pia\\\"}\",\"timestamp\":\"string\"}]]",
+      "name": "group: no id",
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"group_msg\",\"id\":\"\",\"groupId\":\"g1\",\"text\":\"Hallo Gruppe\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"senderName\":\"Pia\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"{\\\"_t\\\":\\\"group_msg\\\",\\\"id\\\":\\\"g-m1\\\",\\\"text\\\":\\\"Hallo Gruppe\\\",\\\"senderDeviceId\\\":\\\"c1c1c1c1c1c1c1c1c1c1c1c1\\\",\\\"senderName\\\":\\\"Pia\\\"}\",\"timestamp\":\"string\"}]]",
+      "name": "group: no group",
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"group_msg\",\"id\":\"g-m1\",\"text\":\"Hallo Gruppe\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"senderName\":\"Pia\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"group\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"Hallo Gruppe\",\"timestamp\":\"string\",\"senderMsgId\":\"g-m1\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"senderName\":\"Pia\",\"sentAt\":1800000000000}],[\"ack\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"g-m1\"],\"message-ack\"]]",
+      "name": "group: a send time",
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"group_msg\",\"id\":\"g-m1\",\"groupId\":\"g1\",\"text\":\"Hallo Gruppe\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"senderName\":\"Pia\",\"at\":1800000000000}",
+      "threw": null
+    },
+    {
+      "log": "[[\"group\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"Hallo Gruppe\",\"timestamp\":\"string\",\"senderMsgId\":\"g-m1\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"senderName\":\"Pia\"}],[\"ack\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"g-m1\"],\"message-ack\"]]",
+      "name": "group: a send time that is no number",
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"group_msg\",\"id\":\"g-m1\",\"groupId\":\"g1\",\"text\":\"Hallo Gruppe\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"senderName\":\"Pia\",\"at\":\"gestern\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"group\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"Hallo Gruppe\",\"timestamp\":\"string\",\"senderMsgId\":\"g-m1\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"senderName\":\"Pia\"}],[\"ack\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"g-m1\"],\"message-ack\"]]",
+      "name": "group: a quote",
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"group_msg\",\"id\":\"g-m1\",\"groupId\":\"g1\",\"text\":\"Hallo Gruppe\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"senderName\":\"Pia\",\"re\":{\"id\":\"m0\",\"text\":\"vorher\",\"who\":\"Pia\"}}",
+      "threw": null
+    },
+    {
+      "log": "[[\"group\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"Hallo Gruppe\",\"timestamp\":\"string\",\"senderMsgId\":\"g-m1\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"senderName\":\"Pia\"}],[\"ack\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"g-m1\"],\"message-ack\"]]",
+      "name": "group: a broken quote",
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"group_msg\",\"id\":\"g-m1\",\"groupId\":\"g1\",\"text\":\"Hallo Gruppe\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"senderName\":\"Pia\",\"re\":5}",
+      "threw": null
+    },
+    {
+      "log": "[[\"group\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"Hallo Gruppe\",\"timestamp\":\"string\",\"senderMsgId\":\"g-m1\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"senderName\":\"Pia\",\"groupMeta\":{\"name\":\"G\"},\"members\":[{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\"}]}],[\"ack\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"g-m1\"],\"message-ack\"]]",
+      "name": "group: members and meta",
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"group_msg\",\"id\":\"g-m1\",\"groupId\":\"g1\",\"text\":\"Hallo Gruppe\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"senderName\":\"Pia\",\"members\":[{\"deviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\"}],\"groupMeta\":{\"name\":\"G\"}}",
+      "threw": null
+    },
+    {
+      "log": "[[\"group\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"timestamp\":\"string\",\"senderMsgId\":\"g-m1\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"senderName\":\"Pia\"}],[\"ack\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"g-m1\"],\"message-ack\"]]",
+      "name": "group: no text",
+      "t": "\"group_msg\"",
+      "text": "{\"_t\":\"group_msg\",\"id\":\"g-m1\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"senderName\":\"Pia\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"group\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"Hallo Gruppe\",\"timestamp\":\"string\",\"senderMsgId\":\"g-m1\",\"groupId\":\"g1\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"senderName\":\"Pia\"}],[\"ack\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"g-m1\"],\"message-ack\"]]",
+      "name": "group: under the msg envelope",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"group_msg\",\"id\":\"g-m1\",\"groupId\":\"g1\",\"text\":\"Hallo Gruppe\",\"senderDeviceId\":\"c1c1c1c1c1c1c1c1c1c1c1c1\",\"senderName\":\"Pia\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"Hallo\",\"timestamp\":\"string\",\"senderMsgId\":\"m1\"}],[\"ack\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"m1\"],\"message-ack\"]]",
+      "name": "msg: a text",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"{\\\"_t\\\":\\\"msg\\\",\\\"text\\\":\\\"Hallo\\\"}\",\"timestamp\":\"string\"}]]",
+      "name": "msg: no id",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\",\"text\":\"Hallo\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"{\\\"_t\\\":\\\"msg\\\",\\\"id\\\":\\\"\\\",\\\"text\\\":\\\"Hallo\\\"}\",\"timestamp\":\"string\"}]]",
+      "name": "msg: an empty id",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\",\"id\":\"\",\"text\":\"Hallo\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"Hallo\",\"timestamp\":\"string\",\"senderMsgId\":\"m1\",\"sentAt\":1800000000000}],[\"ack\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"m1\"],\"message-ack\"]]",
+      "name": "msg: a send time",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\",\"at\":1800000000000}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"Hallo\",\"timestamp\":\"string\",\"senderMsgId\":\"m1\"}],[\"ack\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"m1\"],\"message-ack\"]]",
+      "name": "msg: a send time that is no number",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\",\"at\":\"1\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"Hallo\",\"timestamp\":\"string\",\"senderMsgId\":\"m1\"}],[\"ack\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"m1\"],\"message-ack\"]]",
+      "name": "msg: a quote",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\",\"re\":{\"id\":\"m0\",\"text\":\"vorher\",\"who\":\"Pia\"}}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"Hallo\",\"timestamp\":\"string\",\"senderMsgId\":\"m1\"}],[\"ack\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"m1\"],\"message-ack\"]]",
+      "name": "msg: a broken quote",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\",\"re\":\"x\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"Hallo\",\"timestamp\":\"string\",\"senderMsgId\":\"m1\",\"callback\":true}],[\"ack\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"m1\"],\"message-ack\"]]",
+      "name": "msg: a call-back",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\",\"cb\":1}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"Hallo\",\"timestamp\":\"string\",\"senderMsgId\":\"m1\"}],[\"ack\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"m1\"],\"message-ack\"]]",
+      "name": "msg: a call-back that is true",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\",\"cb\":true}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"Hallo\",\"timestamp\":\"string\",\"senderMsgId\":\"m1\",\"type\":\"task_discussion_marker\",\"relatedTaskId\":\"t1\",\"relatedTaskTitle\":\"Einkauf\"}],[\"ack\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"m1\"],\"message-ack\"]]",
+      "name": "msg: a container comment",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\",\"relatedTaskId\":\"t1\",\"relatedTaskTitle\":\"Einkauf\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"Hallo\",\"timestamp\":\"string\",\"senderMsgId\":\"m1\"}],[\"ack\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"m1\"],\"message-ack\"]]",
+      "name": "msg: an empty container id",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\",\"relatedTaskId\":\"\",\"relatedTaskTitle\":\"Einkauf\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"Hallo\",\"timestamp\":\"string\",\"senderMsgId\":\"m1\",\"type\":\"task_discussion_marker\",\"relatedTaskId\":\"t1\"}],[\"ack\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"m1\"],\"message-ack\"]]",
+      "name": "msg: a container comment without title",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\",\"relatedTaskId\":\"t1\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"timestamp\":\"string\",\"senderMsgId\":\"m1\"}],[\"ack\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"m1\"],\"message-ack\"]]",
+      "name": "msg: no text",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\",\"id\":\"m1\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":5,\"timestamp\":\"string\",\"senderMsgId\":\"m1\"}],[\"ack\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"m1\"],\"message-ack\"]]",
+      "name": "msg: a text that is no text",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":5}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"{\\\"_t\\\":\\\"hallo\\\",\\\"id\\\":\\\"m1\\\",\\\"text\\\":\\\"x\\\"}\",\"timestamp\":\"string\"}]]",
+      "name": "msg: another inner type",
+      "t": "\"msg\"",
+      "text": "{\"_t\":\"hallo\",\"id\":\"m1\",\"text\":\"x\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"{\\\"id\\\":\\\"m1\\\",\\\"text\\\":\\\"x\\\"}\",\"timestamp\":\"string\"}]]",
+      "name": "msg: no inner type",
+      "t": "\"msg\"",
+      "text": "{\"id\":\"m1\",\"text\":\"x\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"Hallo\",\"timestamp\":\"string\",\"senderMsgId\":\"m1\"}],[\"ack\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"m1\"],\"message-ack\"]]",
+      "name": "envelope: null",
+      "t": null,
+      "text": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"Hallo\",\"timestamp\":\"string\",\"senderMsgId\":\"m1\"}],[\"ack\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"m1\"],\"message-ack\"]]",
+      "name": "envelope: \"whatever\"",
+      "t": "\"whatever\"",
+      "text": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\"}",
+      "threw": null
+    },
+    {
+      "log": "[[\"message\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",{\"text\":\"Hallo\",\"timestamp\":\"string\",\"senderMsgId\":\"m1\"}],[\"ack\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"m1\"],\"message-ack\"]]",
+      "name": "envelope: 5",
+      "t": "5",
+      "text": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\"}",
+      "threw": null
+    }
+  ]
+}

@@ -168,7 +168,6 @@ import type { SharedBirthday } from '@/app/lib/birthday';
 import type { AccountDevice } from '@/app/lib/account-devices';
 import { absorbAccountKeySuccessions, type AccountKeySuccession } from '@/app/lib/account-key-lineage';
 import type { MlsWelcomeInner } from '@/app/lib/mls/welcome';
-import { isInternalControlType, looksLikeInternalControlText } from '@/app/lib/internal-control-types';
 import {
   RESUME_MIN_BYTES,
   base64StringToBlob,
@@ -8085,103 +8084,73 @@ export class P2PManager {
             }
           } catch { /* ignorieren */ }
         } else {
-          // Reguläre Chat-Nachricht oder Datei
+          // Reguläre Chat-Nachricht oder Datei — 4931j: what the frame becomes
+          // is the core's (`chatrx` `fallback`): a control packet that lost its
+          // envelope is never shown (507b/539a), a roster is lifted to its own
+          // handler, an inline file, a group text, a 1:1 text, else plain text.
           const ts = clockStamp();
-          try {
-            const parsed = JSON.parse(text);
-            // 507b: Sicherheitsnetz gegen geleakte Steuerpakete. Hat das Paket
-            // unterwegs seinen Envelope-Typ verloren (Transport-Race um 503/506)
-            // und landet hier im Chat-Fallback, darf ein internes `_t`-Steuerpaket
-            // NIE als rohes JSON in der Unterhaltung erscheinen.
-            if (isInternalControlType(parsed?._t)) {
-              // device_roster nachträglich auf den richtigen Kanal heben, damit der
-              // Multi-Device-Abgleich trotz verlorenem Envelope-Typ greift.
-              if (
-                parsed._t === 'device_roster' && parsed.senderDeviceId &&
-                Array.isArray(parsed.devices) && parsed.updatedAt
-              ) {
-                this.deviceRosterCb?.(c.roomId, parsed as DeviceRosterMessage);
-              }
-              // Alle übrigen Steuerpakete still verwerfen — nie als Chat rendern.
-              return;
-            }
-            if (parsed._t === 'file') {
-              const isAudio = parsed.fileMime?.startsWith('audio/') || /^voice\./i.test(parsed.fileName ?? '');
-              this.messageCb?.(c.roomId, {
-                text: isAudio ? 'Sprachnachricht' : (parsed.fileName ?? 'Datei'),
-                timestamp: ts,
-                type: parsed.fileMime?.startsWith('image/') ? 'image' : isAudio ? 'audio' : 'file',
-                fileData: parsed.fileData,
-                fileName: parsed.fileName,
-                fileMime: parsed.fileMime,
-              });
-            } else if (parsed._t === 'group_msg' && parsed.id && parsed.groupId) {
-              // 1188: Gruppen-Fanout-Text-Nachricht. Empfänger schreibt in den
-              // Gruppen-Verlauf statt in den 1:1-Verlauf.
-              const handledGroup = this.groupMessageCb?.(c.roomId, {
-                text: parsed.text,
-                timestamp: ts,
-                senderMsgId: parsed.id,
-                groupId: parsed.groupId,
-                senderDeviceId: parsed.senderDeviceId,
-                senderName: parsed.senderName,
-                groupMeta: parsed.groupMeta,
-                members: parsed.members,
-                // The sender's send time — clamped by the handler, as for `msg`.
-                sentAt: readSentAt(parsed.at) ?? undefined,
-                reply: readWireReply(parsed.re) ?? undefined,
-              });
-              // 1758: DIE KREIS-QUITTUNG. Bis hierher echote dieser Zweig
-              // NICHTS zurück (gemessen 1758a) — der Absender räumte seinen
-              // Warteschlangen-Eintrag darum auf den eigenen Sende-Erfolg hin,
-              // und der sagt nur, dass der Datenkanal die Bytes genommen hat.
-              // Es ist dieselbe Quittung wie beim 1:1-Text, auf dieselbe Kennung
-              // (`msg_ack` auf die msgId); der Absender findet damit den Eintrag
-              // im Paar-Raum dieses Mitglieds, und genau dieses eine Mitglied
-              // ist es, für das sie etwas beweist. Ein Kreis-Text an fünf
-              // Mitglieder hat fünf Einträge und bekommt fünf Quittungen.
-              // 1844: erst, wenn der Empfangs-Handler sie abgelegt hat.
-              this.ackWhenFiled(c.roomId, [parsed.id], handledGroup, 'message-ack');
-            } else if (parsed._t === 'msg' && parsed.id) {
-              // Nachricht mit Sender-ID → für Lesebestätigungen.
-              // 1155d: optionale relatedTaskId/relatedTaskTitle markieren die
-              // Nachricht als Container-Diskussions-Kommentar.
-              const incoming: P2PIncomingMessage = {
-                text: parsed.text,
-                timestamp: ts,
-                senderMsgId: parsed.id,
-              };
-              // The sender's send time — the handler clamps it against this
-              // device's clock and the chat's previous message.
-              const sentAt = readSentAt(parsed.at);
-              if (sentAt !== null) incoming.sentAt = sentAt;
-              const reply = readWireReply(parsed.re);
-              if (reply) incoming.reply = reply;
-              if (parsed.cb === 1) incoming.callback = true;
-              if (parsed.relatedTaskId) {
-                incoming.type = 'task_discussion_marker';
-                incoming.relatedTaskId = parsed.relatedTaskId;
-                incoming.relatedTaskTitle = parsed.relatedTaskTitle;
-              }
-              const handled = this.messageCb?.(c.roomId, incoming);
-              // 448ag: Automatische Empfangs-Quittung zurück an den Absender —
-              // beweist, dass diese (lebende) Gegenseite die Nachricht hat, sodass
-              // der Absender seinen Weck-Push-Timer löscht. 1844: sie geht erst
-              // hinaus, wenn der Handler die Nachricht abgelegt hat — er ist
-              // `async` und hat vor dem Verlaufs-Schreiber ein `await`.
-              this.ackWhenFiled(c.roomId, [parsed.id], handled, 'message-ack');
-            } else {
-              this.messageCb?.(c.roomId, { text, timestamp: ts });
-            }
-          } catch {
-            // 539a: Auch ein NICHT (mehr) sauber parsebares internes Steuerpaket
-            // (abgeschnittenes/fragmentiertes Frame, verlorener Envelope-Typ) darf
-            // nie als rohes `{"_t":"device_roster",…}` in der Unterhaltung landen.
-            // Das Objekt-Netz oben greift nur bei gültigem JSON; dieser String-
-            // Marker fängt den Rest ab, bevor er als Chat gerendert wird.
-            if (looksLikeInternalControlText(text)) return;
-            // Kein JSON → normaler Text
+          const kind = queryCard<{ v: 'drop' | 'roster' | 'file' | 'group' | 'msg' | 'plain'; text?: string; type?: 'image' | 'audio' | 'file'; callback?: boolean; task?: boolean }>(
+            CoreCard.App, { chatrx: { q: 'fallback', a: JSON.stringify({ text }) } });
+          if (kind.v === 'drop') return;
+          if (kind.v === 'plain') {
             this.messageCb?.(c.roomId, { text, timestamp: ts });
+            return;
+          }
+          const parsed = JSON.parse(text);
+          if (kind.v === 'roster') {
+            this.deviceRosterCb?.(c.roomId, parsed as DeviceRosterMessage);
+          } else if (kind.v === 'file') {
+            this.messageCb?.(c.roomId, {
+              text: JSON.parse(kind.text as string) as string,
+              timestamp: ts,
+              type: kind.type,
+              fileData: parsed.fileData,
+              fileName: parsed.fileName,
+              fileMime: parsed.fileMime,
+            });
+          } else if (kind.v === 'group') {
+            // 1188: Gruppen-Fanout-Text-Nachricht. Empfänger schreibt in den
+            // Gruppen-Verlauf statt in den 1:1-Verlauf.
+            const handledGroup = this.groupMessageCb?.(c.roomId, {
+              text: parsed.text,
+              timestamp: ts,
+              senderMsgId: parsed.id,
+              groupId: parsed.groupId,
+              senderDeviceId: parsed.senderDeviceId,
+              senderName: parsed.senderName,
+              groupMeta: parsed.groupMeta,
+              members: parsed.members,
+              // The sender's send time — clamped by the handler, as for `msg`.
+              sentAt: readSentAt(parsed.at) ?? undefined,
+              reply: readWireReply(parsed.re) ?? undefined,
+            });
+            // 1758: DIE KREIS-QUITTUNG — dieselbe Quittung wie beim 1:1-Text,
+            // auf dieselbe Kennung (`msg_ack` auf die msgId), für genau dieses
+            // eine Mitglied. 1844: erst, wenn der Empfangs-Handler sie abgelegt hat.
+            this.ackWhenFiled(c.roomId, [parsed.id], handledGroup, 'message-ack');
+          } else {
+            // Nachricht mit Sender-ID → für Lesebestätigungen; 1155d: eine
+            // Container-Kennung macht sie zum Container-Diskussions-Kommentar.
+            const incoming: P2PIncomingMessage = {
+              text: parsed.text,
+              timestamp: ts,
+              senderMsgId: parsed.id,
+            };
+            // The sender's send time — the handler clamps it against this
+            // device's clock and the chat's previous message.
+            const sentAt = readSentAt(parsed.at);
+            if (sentAt !== null) incoming.sentAt = sentAt;
+            const reply = readWireReply(parsed.re);
+            if (reply) incoming.reply = reply;
+            if (kind.callback) incoming.callback = true;
+            if (kind.task) {
+              incoming.type = 'task_discussion_marker';
+              incoming.relatedTaskId = parsed.relatedTaskId;
+              incoming.relatedTaskTitle = parsed.relatedTaskTitle;
+            }
+            const handled = this.messageCb?.(c.roomId, incoming);
+            // 448ag/1844: the receipt goes once the handler has filed the message.
+            this.ackWhenFiled(c.roomId, [parsed.id], handled, 'message-ack');
           }
         }
       } catch { /* Entschlüsselungsfehler → verwerfen */ }

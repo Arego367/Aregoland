@@ -144,7 +144,7 @@ fn starts(v: Option<&Jv>, p: &str) -> bool {
 }
 
 /// The message a whole file becomes.
-fn filed(a: &Jv) -> Value {
+pub(crate) fn filed(a: &Jv) -> Value {
     let mime = a.get("fileMime");
     // `fileMime?.startsWith(…)`: a mime that is no text throws.
     if mime.is_some_and(|m| !matches!(m, Jv::Null | Jv::Str(_))) {
