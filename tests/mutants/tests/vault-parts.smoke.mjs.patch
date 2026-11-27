@@ -1,0 +1,11 @@
+--- a/src/app/lib/vault/local-vault.ts
++++ b/src/app/lib/vault/local-vault.ts
+@@ -313,7 +313,7 @@
+  */
+ function putSealed(raw: RawStorage, storedKey: string, bytes: Uint8Array): void {
+   const old = parseHead(raw.get(storedKey));
+-  if (bytes.length <= PART_BYTES) {
++  if (true || bytes.length <= PART_BYTES) {
+     raw.set(storedKey, bytesToDense(bytes));
+   } else {
+     let tagBytes: Uint8Array;

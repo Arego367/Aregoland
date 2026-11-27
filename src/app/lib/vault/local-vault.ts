@@ -44,6 +44,31 @@ const ENTRY_OVERHEAD = 2 + NONCE_BYTES + TAG_BYTES + 4;
 const STORED_NAME_LENGTH = VAULT_ENTRY_PREFIX.length + denseLength(16);
 const LOCK_NAME = 'aregoland-vault';
 
+/**
+ * No raw value the vault writes is longer than this (5393). Apple's WebKit
+ * (Mac app, Safari, iPhone) keeps a localStorage value of at most 1 KB in
+ * memory and reads a longer one from disk on every overwrite or removal —
+ * through a cached statement left on its row, so the read transaction never
+ * ends and the database's WAL is never checkpointed (card 4.126 `ls-wal`; the
+ * Mac test app's WAL stood at 2.45 GB after 16 h). Dense characters are
+ * U+0800 and up, a 16-bit string, 2 bytes each: 512 characters are 1 KB.
+ */
+export const MAX_RAW_CHARS = 512;
+/** Sealed bytes one raw value holds: `denseLength(958)` is 512. */
+const PART_BYTES = 958;
+/** First byte of a head: the sealed entry lies in parts. */
+const PARTS_HEAD = 2;
+const PARTS_TAG_BYTES = 4;
+/** format + tag + u32le part count */
+const HEAD_BYTES = 1 + PARTS_TAG_BYTES + 4;
+/** A part's stored name: `<stored name>.<8 hex tag>.<n>`, without the digits of n. */
+const PART_NAME_BASE_LENGTH = STORED_NAME_LENGTH + 1 + PARTS_TAG_BYTES * 2 + 1;
+/**
+ * Parts no head names are dropped this long after the opening, once more
+ * unnamed then: another tab may be writing them right now, its head comes last.
+ */
+const ORPHAN_SWEEP_DELAY_MS = 10_000;
+
 export type VaultOpenFailure =
   /** The header is there but not readable. */
   | 'header_unreadable'
@@ -165,7 +190,7 @@ function entryAad(flags: number, storedKey: string): Uint8Array {
   return aad;
 }
 
-function sealEntry(v: OpenVault, storedKey: string, name: string, value: string): string {
+function sealEntry(v: OpenVault, storedKey: string, name: string, value: string): Uint8Array {
   const flags = isWellFormed(value) ? 0 : FLAG_UTF16;
   const nameBytes = utf16Bytes(name);
   let plain: Uint8Array;
@@ -187,11 +212,14 @@ function sealEntry(v: OpenVault, storedKey: string, name: string, value: string)
   out[1] = flags;
   out.set(nonce, 2);
   out.set(sealed, 2 + NONCE_BYTES);
-  return bytesToDense(out);
+  return out;
 }
 
 function openEntry(v: OpenVault, storedKey: string, storedValue: string): { name: string; value: string } | null {
-  const bytes = denseToBytes(storedValue);
+  return openEntryBytes(v, storedKey, denseToBytes(storedValue));
+}
+
+function openEntryBytes(v: OpenVault, storedKey: string, bytes: Uint8Array | null): { name: string; value: string } | null {
   if (!bytes || bytes.length < ENTRY_OVERHEAD || bytes[0] !== FORMAT) return null;
   const flags = bytes[1];
   if (flags & ~FLAG_UTF16) return null;
@@ -214,6 +242,141 @@ function openEntry(v: OpenVault, storedKey: string, storedValue: string): { name
   return { name, value };
 }
 
+// ── Parts: a sealed entry above MAX_RAW_CHARS (5393) ─────────────────────────
+//
+// A sealed entry whose dense form is longer than MAX_RAW_CHARS lies as a head
+// under its stored name (format PARTS_HEAD, a fresh tag, the part count) and
+// its sealed bytes cut into parts of PART_BYTES, each its own dense value
+// under `<stored name>.<tag>.<n>`. The sealed bytes are the same as in one
+// piece, so the AEAD over the whole still decides whether the entry is read.
+// A write puts the new parts first, then the head, then removes the old parts:
+// an interrupted write leaves parts no head names, never a head without parts.
+
+interface PartsHead { tag: string; count: number }
+
+/** Is `rawKey` a part of a sealed entry (no dense character is a dot)? */
+function isPartKey(rawKey: string): boolean {
+  return rawKey.length > STORED_NAME_LENGTH && rawKey.startsWith(VAULT_ENTRY_PREFIX) && rawKey.charCodeAt(STORED_NAME_LENGTH) === 0x2e;
+}
+
+function partKey(storedKey: string, tag: string, n: number): string {
+  return `${storedKey}.${tag}.${n}`;
+}
+
+function parseHead(value: string | null): PartsHead | null {
+  if (value === null || value.length > denseLength(HEAD_BYTES)) return null;
+  const b = denseToBytes(value);
+  if (!b || b.length !== HEAD_BYTES || b[0] !== PARTS_HEAD) return null;
+  const count = new DataView(b.buffer, b.byteOffset + 1 + PARTS_TAG_BYTES, 4).getUint32(0, true);
+  if (count < 1) return null;
+  return { tag: bytesToHex(b.subarray(1, 1 + PARTS_TAG_BYTES)), count };
+}
+
+function headValue(tag: Uint8Array, count: number): string {
+  const b = new Uint8Array(HEAD_BYTES);
+  b[0] = PARTS_HEAD;
+  b.set(tag, 1);
+  new DataView(b.buffer, 1 + PARTS_TAG_BYTES, 4).setUint32(0, count, true);
+  return bytesToDense(b);
+}
+
+/** The sealed bytes under `storedKey` whose raw value is `value`; `null` when absent, not dense or a part is missing. */
+function readSealedBytes(raw: RawStorage, storedKey: string, value: string | null): Uint8Array | null {
+  if (value === null) return null;
+  const head = parseHead(value);
+  if (!head) return denseToBytes(value);
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  for (let n = 0; n < head.count; n++) {
+    const chunk = denseToBytes(raw.get(partKey(storedKey, head.tag, n)) ?? '');
+    if (!chunk) return null;
+    chunks.push(chunk);
+    length += chunk.length;
+  }
+  const out = new Uint8Array(length);
+  let o = 0;
+  for (const c of chunks) { out.set(c, o); o += c.length; }
+  return out;
+}
+
+function removeParts(raw: RawStorage, storedKey: string, head: PartsHead | null): void {
+  if (!head) return;
+  for (let n = 0; n < head.count; n++) {
+    try { raw.remove(partKey(storedKey, head.tag, n)); } catch { /* the sweep takes it */ }
+  }
+}
+
+/**
+ * Store sealed bytes under `storedKey`, in one value or in parts. Throws like
+ * the plain store when the quota is full; what this write put down is taken
+ * back then, and the entry before stays as it was.
+ */
+function putSealed(raw: RawStorage, storedKey: string, bytes: Uint8Array): void {
+  const old = parseHead(raw.get(storedKey));
+  if (bytes.length <= PART_BYTES) {
+    raw.set(storedKey, bytesToDense(bytes));
+  } else {
+    let tagBytes: Uint8Array;
+    let tag: string;
+    do {
+      tagBytes = crypto.getRandomValues(new Uint8Array(PARTS_TAG_BYTES));
+      tag = bytesToHex(tagBytes);
+    } while (old && old.tag === tag);
+    const count = Math.ceil(bytes.length / PART_BYTES);
+    let written = 0;
+    try {
+      for (; written < count; written++) {
+        raw.set(partKey(storedKey, tag, written), bytesToDense(bytes.subarray(written * PART_BYTES, (written + 1) * PART_BYTES)));
+      }
+      raw.set(storedKey, headValue(tagBytes, count));
+    } catch (error) {
+      removeParts(raw, storedKey, { tag, count: written });
+      throw error;
+    }
+  }
+  removeParts(raw, storedKey, old);
+}
+
+function removeSealed(raw: RawStorage, storedKey: string): void {
+  const old = parseHead(raw.get(storedKey));
+  raw.remove(storedKey);
+  removeParts(raw, storedKey, old);
+}
+
+/**
+ * Drop the parts no head names. A part is kept while its stored name holds a
+ * value the vault cannot place (a newer format): kept, never deleted (P16).
+ * Returns how many such orphans lie there (with `drop`: were removed).
+ */
+function sweepOrphanParts(raw: RawStorage, drop: boolean): number {
+  const heads = new Map<string, PartsHead | 'keep' | null>();
+  let orphans = 0;
+  for (const k of raw.keys()) {
+    if (!isPartKey(k)) continue;
+    const storedKey = k.slice(0, STORED_NAME_LENGTH);
+    let head = heads.get(storedKey);
+    if (head === undefined) {
+      const value = raw.get(storedKey);
+      head = parseHead(value);
+      if (!head && value !== null) {
+        const b = denseToBytes(value);
+        if (!b || b[0] !== FORMAT) head = 'keep';
+      }
+      heads.set(storedKey, head);
+    }
+    if (head === 'keep') continue;
+    if (head) {
+      const rest = k.slice(STORED_NAME_LENGTH + 1);
+      const dot = rest.indexOf('.');
+      const n = Number(rest.slice(dot + 1));
+      if (dot > 0 && rest.slice(0, dot) === head.tag && Number.isInteger(n) && n >= 0 && n < head.count && partKey(storedKey, head.tag, n) === k) continue;
+    }
+    orphans++;
+    if (drop) { try { raw.remove(k); } catch { /* next start */ } }
+  }
+  return orphans;
+}
+
 // ── Public reading of the state ──────────────────────────────────────────────
 
 /** Is the vault open in this page? */
@@ -229,7 +392,15 @@ export function isVaultOpen(): boolean {
 export function localStoreCost(name: string, value: string): number {
   if (!vault || isPlainKey(name)) return name.length + value.length;
   const valueBytes = isWellFormed(value) ? utf8Length(value) : value.length * 2;
-  return STORED_NAME_LENGTH + denseLength(ENTRY_OVERHEAD + name.length * 2 + valueBytes);
+  const bytes = ENTRY_OVERHEAD + name.length * 2 + valueBytes;
+  if (bytes <= PART_BYTES) return STORED_NAME_LENGTH + denseLength(bytes);
+  const count = Math.ceil(bytes / PART_BYTES);
+  let chars = STORED_NAME_LENGTH + denseLength(HEAD_BYTES);
+  for (let n = 0; n < count; n++) {
+    const chunk = n < count - 1 ? PART_BYTES : bytes - n * PART_BYTES;
+    chars += PART_NAME_BASE_LENGTH + String(n).length + denseLength(chunk);
+  }
+  return chars;
 }
 
 // ── Raw access for the native mirror ─────────────────────────────────────────
@@ -239,14 +410,25 @@ export function isVaultRawKey(rawKey: string): boolean {
   return rawKey === VAULT_HEADER_KEY || rawKey.startsWith(VAULT_ENTRY_PREFIX) || isPlainKey(rawKey);
 }
 
-/** Every stored name the vault owns right now. */
+/**
+ * Every stored name the vault owns right now, an entry in parts once, by its
+ * head's name (5393: the native mirror keeps a sealed entry whole).
+ */
 export function vaultRawKeys(): string[] {
-  return vault ? vault.raw.keys().filter(isVaultRawKey) : [];
+  return vault ? vault.raw.keys().filter((k) => isVaultRawKey(k) && !isPartKey(k)) : [];
 }
 
-/** The stored (sealed) value under a stored name. */
+/**
+ * The stored (sealed) value under a stored name — an entry in parts as one
+ * dense value, the form it had before 5393 and the opening takes back apart.
+ * `null` for a part.
+ */
 export function vaultRawGet(rawKey: string): string | null {
-  return vault ? vault.raw.get(rawKey) : null;
+  if (!vault || isPartKey(rawKey)) return null;
+  const value = vault.raw.get(rawKey);
+  if (!rawKey.startsWith(VAULT_ENTRY_PREFIX) || !parseHead(value)) return value;
+  const bytes = readSealedBytes(vault.raw, rawKey, value);
+  return bytes ? bytesToDense(bytes) : null;
 }
 
 /**
@@ -542,23 +724,31 @@ async function openLocked(store: Storage, raced = false): Promise<VaultOpenResul
   // Sealed copies left by an interrupted move come back first.
   for (const [rawKey, rawValue] of await transitEntries()) {
     if (raw.get(rawKey) === null && openEntry(v, rawKey, rawValue)) {
-      try { raw.set(rawKey, rawValue); } catch { continue; }
+      try { putSealed(raw, rawKey, denseToBytes(rawValue)!); } catch { continue; }
     }
     if (raw.get(rawKey) !== null) await transitDelete(rawKey);
     else transitHeld.add(rawKey);
   }
 
   const plaintext: string[] = [];
+  /** Entries still in one value above MAX_RAW_CHARS (written before 5393). */
+  const whole: Array<[string, Uint8Array]> = [];
   let unreadable = 0;
   for (const k of raw.keys()) {
     if (k === VAULT_HEADER_KEY) continue;
     if (isPlainKey(k)) {
       const value = raw.get(k);
       if (value !== null) v.view.set(k, value);
+    } else if (isPartKey(k)) {
+      continue; // read through its head
     } else if (k.startsWith(VAULT_ENTRY_PREFIX)) {
       const value = raw.get(k);
-      const entry = value === null ? null : openEntry(v, k, value);
-      if (entry) v.view.set(entry.name, entry.value);
+      const bytes = readSealedBytes(raw, k, value);
+      const entry = openEntryBytes(v, k, bytes);
+      if (entry) {
+        v.view.set(entry.name, entry.value);
+        if (value!.length > MAX_RAW_CHARS) whole.push([k, bytes!]);
+      }
       // Unreadable sealed entries are kept, never deleted: they may come from
       // a newer format, and deleting is not ours to decide (P16).
       else unreadable++;
@@ -582,6 +772,16 @@ async function openLocked(store: Storage, raced = false): Promise<VaultOpenResul
     for (const k of plaintext) {
       try { raw.remove(k); notAccepted++; } catch { /* nothing to do */ }
     }
+  }
+
+  // 5393: an entry still in one long value goes into parts once. Reading it
+  // here cost one more stuck read in Apple's WebKit; the WAL empties at the
+  // next start. One that does not fit now stays whole and readable.
+  for (const [k, bytes] of whole) {
+    try { putSealed(raw, k, bytes); } catch { /* next start */ }
+  }
+  if (sweepOrphanParts(raw, false) > 0) {
+    setTimeout(() => { if (vault === v) sweepOrphanParts(raw, true); }, ORPHAN_SWEEP_DELAY_MS);
   }
 
   install(v);
@@ -620,7 +820,7 @@ async function writeFreshHeader(v: OpenVault): Promise<{ moved: FreshMove | null
   for (const [name, value] of candidates) {
     const storedKey = storedKeyFor(v, name);
     const sealed = sealEntry(v, storedKey, name, value);
-    if (!(await transitPut(storedKey, sealed))) return null;
+    if (!(await transitPut(storedKey, bytesToDense(sealed)))) return null;
     v.raw.remove(name);
     try {
       v.raw.set(VAULT_HEADER_KEY, text);
@@ -631,7 +831,7 @@ async function writeFreshHeader(v: OpenVault): Promise<{ moved: FreshMove | null
     // Written into the header's store the sealed value lies next to its twin in
     // transit until it is placed; the next boot places it if this does not.
     try {
-      v.raw.set(storedKey, sealed);
+      putSealed(v.raw, storedKey, sealed);
       await transitDelete(storedKey);
     } catch { /* transit keeps it */ }
     return { moved: { name, value, storedKey } };
@@ -647,16 +847,16 @@ async function writeFreshHeader(v: OpenVault): Promise<{ moved: FreshMove | null
  */
 async function undoFreshMove(v: OpenVault, moved: FreshMove): Promise<void> {
   if (v.raw.get(moved.name) === null) {
-    const sealed = v.raw.get(moved.storedKey);
-    try { v.raw.remove(moved.storedKey); } catch { /* nothing to free */ }
+    const sealed = readSealedBytes(v.raw, moved.storedKey, v.raw.get(moved.storedKey));
+    try { removeSealed(v.raw, moved.storedKey); } catch { /* nothing to free */ }
     try {
       v.raw.set(moved.name, moved.value);
     } catch {
-      if (sealed !== null) { try { v.raw.set(moved.storedKey, sealed); } catch { /* transit holds it */ } }
+      if (sealed !== null) { try { putSealed(v.raw, moved.storedKey, sealed); } catch { /* transit holds it */ } }
       return;
     }
   } else {
-    try { v.raw.remove(moved.storedKey); } catch { /* nothing to remove */ }
+    try { removeSealed(v.raw, moved.storedKey); } catch { /* nothing to remove */ }
   }
   await transitDelete(moved.storedKey);
 }
@@ -683,13 +883,13 @@ async function migratePlaintext(v: OpenVault, names: string[]): Promise<number> 
     const sealed = sealEntry(v, storedKey, name, value);
     let placed = false;
     try {
-      v.raw.set(storedKey, sealed);
+      putSealed(v.raw, storedKey, sealed);
       placed = true;
     } catch (error) {
-      if (isQuotaError(error) && (await transitPut(storedKey, sealed))) {
+      if (isQuotaError(error) && (await transitPut(storedKey, bytesToDense(sealed)))) {
         v.raw.remove(name);
         try {
-          v.raw.set(storedKey, sealed);
+          putSealed(v.raw, storedKey, sealed);
           placed = true;
         } catch {
           try { v.raw.set(name, value); } catch { /* the transit copy holds it */ }
@@ -860,7 +1060,7 @@ function install(v: OpenVault): void {
       rawName = storedKeyFor(v, name);
       // Throws exactly like the plain store when the quota is full; the view
       // is only changed after the sealed value is stored.
-      rawSet.call(target, rawName, sealEntry(v, rawName, name, text));
+      putSealed(v.raw, rawName, sealEntry(v, rawName, name, text));
       dropUnmoved(name, rawName);
     }
     if (!v.view.has(name)) v.keysCache = null;
@@ -873,15 +1073,18 @@ function install(v: OpenVault): void {
     const name = String(key);
     if (reserved(name)) return;
     const rawName = isPlainKey(name) ? name : storedKeyFor(v, name);
-    rawRemove.call(target, rawName);
-    if (!isPlainKey(name)) dropUnmoved(name, rawName);
+    if (isPlainKey(name)) rawRemove.call(target, rawName);
+    else {
+      removeSealed(v.raw, rawName);
+      dropUnmoved(name, rawName);
+    }
     if (v.view.delete(name)) v.keysCache = null;
     notifyRaw(rawName, name);
   };
 
   proto.clear = function clear(this: Storage): void {
     if (this !== target) return rawClear.call(this);
-    const before = v.raw.keys().filter(isVaultRawKey);
+    const before = v.raw.keys().filter((k) => isVaultRawKey(k) && !isPartKey(k));
     rawClear.call(target);
     void transitClear();
     v.view.clear();
@@ -910,6 +1113,8 @@ function install(v: OpenVault): void {
   // Other tabs: their writes arrive with stored names and sealed values. This
   // listener is registered before any app listener and hands the app the real
   // name and values instead.
+  /** Heads that arrived before all their parts had (5393). */
+  const pendingHeads = new Set<string>();
   storageListener = (event: StorageEvent) => {
     if (!event.isTrusted || event.storageArea !== target) return;
     event.stopImmediatePropagation();
@@ -923,12 +1128,12 @@ function install(v: OpenVault): void {
         if (isPlainKey(k)) {
           const value = v.raw.get(k);
           if (value !== null) v.view.set(k, value);
-        } else if (k.startsWith(VAULT_ENTRY_PREFIX)) {
-          const value = v.raw.get(k);
-          const entry = value === null ? null : openEntry(v, k, value);
+        } else if (k.startsWith(VAULT_ENTRY_PREFIX) && !isPartKey(k)) {
+          const entry = openEntryBytes(v, k, readSealedBytes(v.raw, k, v.raw.get(k)));
           if (entry) v.view.set(entry.name, entry.value);
         }
       }
+      pendingHeads.clear();
       forward(null, null, null);
       return;
     }
@@ -945,14 +1150,26 @@ function install(v: OpenVault): void {
       return;
     }
     if (!event.key.startsWith(VAULT_ENTRY_PREFIX)) return; // not written through a vault
-    let name = v.nameByStored.get(event.key);
+    let storedKey = event.key;
+    if (isPartKey(storedKey)) {
+      // Parts come before their head; only a head that arrived ahead of its
+      // parts is read again once they are there.
+      storedKey = storedKey.slice(0, STORED_NAME_LENGTH);
+      if (event.newValue === null || !pendingHeads.has(storedKey)) return;
+    }
+    let name = v.nameByStored.get(storedKey);
     let value: string | null = null;
-    if (event.newValue !== null) {
-      const entry = openEntry(v, event.key, event.newValue);
-      if (!entry) return;
+    const current = storedKey === event.key ? event.newValue : v.raw.get(storedKey);
+    if (current !== null) {
+      const entry = openEntryBytes(v, storedKey, readSealedBytes(v.raw, storedKey, current));
+      if (!entry) {
+        if (parseHead(current)) pendingHeads.add(storedKey);
+        return;
+      }
+      pendingHeads.delete(storedKey);
       name = entry.name;
       value = entry.value;
-    }
+    } else pendingHeads.delete(storedKey);
     if (name === undefined) return;
     const old = v.view.get(name) ?? null;
     if (value === null) v.view.delete(name);

@@ -66,8 +66,9 @@ function makeStorageClass() {
     setItem(k, v) {
       k = String(k); v = String(v);
       // Full: a sealed copy of the big entry does not fit, everything small does.
-      // (Sealed values are packed, ~1600 chars for the 3000 here.)
-      if (tight && k.startsWith('av1.') && v.length > 1000) {
+      // (Sealed values are packed, ~1600 chars for the 3000 here; since 5393 the
+      // vault lays them down in parts of at most 512, under `av1.<name>.<tag>.<n>`.)
+      if (tight && k.startsWith('av1.') && (v.length > 1000 || k.length > 14)) {
         throw new DOMException('full', 'QuotaExceededError');
       }
       truth.set(k, v);
