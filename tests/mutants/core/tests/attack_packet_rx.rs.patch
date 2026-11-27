@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/packet_rx.rs
++++ b/core/src/cards/app/packet_rx.rs
+@@ -106,7 +106,7 @@
+     let Some(Jv::Str(text)) = a.get("text") else { return ignore };
+     // `JSON.parse(text)` and `p._t === t` (null throws, a list or value has no type).
+     let Some(p @ Jv::Obj(_)) = Jv::parse(&lossy(text)) else { return ignore };
+-    if !p.get("_t").is_some_and(|x| x.is_str(t)) || need.is_some_and(|n| !p.get(n).is_some_and(Jv::truthy)) {
++    if need.is_some_and(|n| !p.get(n).is_some_and(Jv::truthy)) {
+         return ignore;
+     }
+     let ob = p.get("_ob");

@@ -647,6 +647,10 @@ function idFrame<T>(q: string, a: Record<string, unknown>): T {
 function momentRx<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { momentrx: { q, a: JSON.stringify(a) } });
 }
+/** 4931aa: the live line's packet table on the core (card App part `packetrx`, `packet_rx.rs`). */
+function packetRx<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { packetrx: { q, a: JSON.stringify(a) } });
+}
 /** 4931z: what a device takes back from its Nest (card App part `nestin`, `nest_in.rs`). */
 function nestIn<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { nestin: { q, a: JSON.stringify(a) } });
@@ -7265,6 +7269,25 @@ export class P2PManager {
    * ({@link ingestFromNest}). Either way it goes through the same checks
    * (blocked, unknown sender) and the same handlers below.
    */
+  /**
+   * 4931aa: a packet of the table — to the handler the core named, its
+   * receipt id (split off for the kinds that carry it apart) acknowledged
+   * once the handler filed it (1844).
+   */
+  private takePacket(c: Conn, text: string, p: { handler: string; ob: string | null; split: boolean }): void {
+    try {
+      const parsed = JSON.parse(text) as Record<string, unknown>;
+      let packet: Record<string, unknown> = parsed;
+      if (p.split) {
+        const { _ob: _receipt, ...rest } = parsed;
+        packet = rest;
+      }
+      const handler = (this as unknown as Record<string, ((roomId: string, packet: unknown) => ReceiptResult | void) | null | undefined>)[p.handler];
+      const filed = handler?.call(this, c.roomId, packet);
+      if (p.ob !== null) this.ackWhenFiled(c.roomId, [JSON.parse(p.ob) as string], filed as ReceiptResult, 'door-ack');
+    } catch { /* ignorieren */ }
+  }
+
   private async handleFrame(c: Conn, data: any, opened?: OpenedLineFrame): Promise<void> {
       if (c.destroyed) return;
       if (!opened && !c.sessionKey && !c.signalSession) return;
@@ -7326,7 +7349,13 @@ export class P2PManager {
         // the head is refused as before.
         this.registerStartBuffer(c, msg.t, text);
 
-        if (msg.t === 'id') {
+        // 4931aa: the uniform packets — which envelope types, the inner type and
+        // needed field, the handler and the receipt id's form — are the core's
+        // (`packetrx`); everything else goes on to the branches below.
+        const packet = packetRx<{ v: 'other' | 'ignore' | 'take'; handler?: string; ob?: string | null; split?: boolean }>('packet', { t: msg.t, text });
+        if (packet.v !== 'other') {
+          if (packet.v === 'take') this.takePacket(c, text, packet as { handler: string; ob: string | null; split: boolean });
+        } else if (msg.t === 'id') {
           await this.processIdFrame(c, text);
         } else if (msg.t === 'call') {
           this.noteCallFrameOpened(c.roomId, data);
@@ -7436,51 +7465,6 @@ export class P2PManager {
           } catch { /* an old sender's body — the clear still counts */ }
           const filed = this.chatClearCb?.(c.roomId);
           if (ob) this.ackWhenFiled(c.roomId, [ob], filed, 'door-ack');
-        } else if (msg.t === 'calendar_invite') {
-          try {
-            const invite = JSON.parse(text) as CalendarInviteMessage;
-            if (invite._t === 'calendar_invite') {
-              // 1844: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
-              const filed = this.calendarInviteCb?.(c.roomId, invite);
-              if (invite._ob) this.ackWhenFiled(c.roomId, [invite._ob], filed, 'door-ack'); // 1645a
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'calendar_invite_cancel') {
-          try {
-            const cancel = JSON.parse(text) as CalendarInviteCancelMessage;
-            if (cancel._t === 'calendar_invite_cancel') {
-              // 1844: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
-              const filed = this.calendarInviteCancelCb?.(c.roomId, cancel);
-              if (cancel._ob) this.ackWhenFiled(c.roomId, [cancel._ob], filed, 'door-ack'); // 1645a
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'calendar_rsvp') {
-          try {
-            const rsvp = JSON.parse(text) as CalendarRsvpMessage;
-            if (rsvp._t === 'calendar_rsvp') {
-              // 1740: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
-              const filed = this.calendarRsvpCb?.(c.roomId, rsvp);
-              if (rsvp._ob) this.ackWhenFiled(c.roomId, [rsvp._ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'calendar_proposal') {
-          try {
-            const proposal = JSON.parse(text) as CalendarProposalMessage;
-            if (proposal._t === 'calendar_proposal') {
-              // 1975: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
-              const filed = this.calendarProposalCb?.(c.roomId, proposal);
-              if (proposal._ob) this.ackWhenFiled(c.roomId, [proposal._ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'calendar_proposal_response') {
-          try {
-            const response = JSON.parse(text) as CalendarProposalResponseMessage;
-            if (response._t === 'calendar_proposal_response') {
-              // 1975: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
-              const filed = this.calendarProposalResponseCb?.(c.roomId, response);
-              if (response._ob) this.ackWhenFiled(c.roomId, [response._ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
         } else if (msg.t === 'slot_request' || msg.t === 'slot_response' || msg.t === 'slot_withdraw') {
           // 3300g: „Termin anfragen" is gone (5.33). An older client may still
           // send these packets; they are dropped here — never shown as chat
@@ -7490,34 +7474,6 @@ export class P2PManager {
             const packet = JSON.parse(text) as { _ob?: unknown };
             if (typeof packet._ob === 'string') {
               this.ackWhenFiled(c.roomId, [packet._ob], neverFiled(SLOT_REQUEST_GONE_WHY), 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'event_alternative_proposal') {
-          try {
-            const altMsg = JSON.parse(text) as EventAlternativeProposalMessage;
-            if (altMsg._t === 'event_alternative_proposal') {
-              // 1975: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
-              const filed = this.eventAlternativeProposalCb?.(c.roomId, altMsg);
-              if (altMsg._ob) this.ackWhenFiled(c.roomId, [altMsg._ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'booking_relay') {
-          try {
-            const relay = JSON.parse(text) as BookingRelayP2PMessage;
-            if (relay._t === 'booking_relay') {
-              // 4350a: the receipt id is no part of the Haus message; acknowledged once the handler took it in.
-              const { _ob: ob, ...rest } = relay;
-              const filed = this.bookingRelayCb?.(c.roomId, rest);
-              if (typeof ob === 'string' && ob) this.ackWhenFiled(c.roomId, [ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'absence_relay') {
-          try {
-            const relay = JSON.parse(text) as AbsenceRelayP2PMessage;
-            if (relay._t === 'absence_relay') {
-              const { _ob: ob, ...rest } = relay;
-              const filed = this.absenceRelayCb?.(c.roomId, rest);
-              if (typeof ob === 'string' && ob) this.ackWhenFiled(c.roomId, [ob], filed, 'door-ack');
             }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'moment_start') {
@@ -7566,316 +7522,10 @@ export class P2PManager {
           try {
             await this.absorbAttachmentChunk(c, text);
           } catch { /* ignorieren */ }
-        } else if (msg.t === 'moment_revoke') {
-          try {
-            const revoke = JSON.parse(text) as MomentRevokeMessage;
-            if (revoke._t === 'moment_revoke') {
-              // 1758l: quittiert wird das Urteil des Handlers, nicht sein Aufruf (1844).
-              const filed = this.momentRevokeCb?.(c.roomId, revoke);
-              if (revoke._ob) this.ackWhenFiled(c.roomId, [revoke._ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'moment_react') {
-          try {
-            const react = JSON.parse(text) as MomentReactMessage;
-            if (react._t === 'moment_react') {
-              // 1758l: quittiert wird das Urteil des Handlers, nicht sein Aufruf (1844).
-              const filed = this.momentReactCb?.(c.roomId, react);
-              if (react._ob) this.ackWhenFiled(c.roomId, [react._ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'moment_comment') {
-          try {
-            const comment = JSON.parse(text) as MomentCommentMessage;
-            if (comment._t === 'moment_comment') {
-              // 1758l: quittiert wird das Urteil des Handlers, nicht sein Aufruf (1844).
-              const filed = this.momentCommentCb?.(c.roomId, comment);
-              if (comment._ob) this.ackWhenFiled(c.roomId, [comment._ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'group_call_ring') {
-          try {
-            const ring = JSON.parse(text) as GroupCallRingMessage;
-            if (ring._t === 'group_call_ring') this.groupCallRingCb?.(c.roomId, ring);
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'group_call_cancel') {
-          try {
-            const cancel = JSON.parse(text) as GroupCallCancelMessage;
-            if (cancel._t === 'group_call_cancel') this.groupCallCancelCb?.(c.roomId, cancel);
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'group_call_live') {
-          try {
-            const live = JSON.parse(text) as GroupCallLiveMessage;
-            if (live._t === 'group_call_live') this.groupCallLiveCb?.(c.roomId, live);
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'group_call_key') {
-          try {
-            const key = JSON.parse(text) as GroupCallKeyMessage;
-            if (key._t === 'group_call_key') this.groupCallKeyCb?.(c.roomId, key);
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'pocket_money_config') {
-          try {
-            const pm = JSON.parse(text) as PocketMoneyConfigMessage & { _ob?: string };
-            if (pm._t === 'pocket_money_config') {
-              // 4350d: the receipt id is no part of the packet; acknowledged once the handler took it in.
-              const { _ob: ob, ...rest } = pm;
-              const filed = this.pocketMoneyConfigCb?.(c.roomId, rest);
-              if (typeof ob === 'string' && ob) this.ackWhenFiled(c.roomId, [ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'group_areas') {
-          try {
-            const ga = JSON.parse(text) as GroupAreaConfigMessage;
-            if (ga._t === 'group_areas') {
-              // 4348d: quittiert wird das Urteil des Handlers, nicht sein Aufruf (1844).
-              const filed = this.groupAreaConfigCb?.(c.roomId, ga);
-              if (ga._ob) this.ackWhenFiled(c.roomId, [ga._ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'pinboard_post') {
-          try {
-            const pb = JSON.parse(text) as PinboardMessage;
-            if (pb._t === 'pinboard_post') {
-              // 1758l: quittiert wird das Urteil des Handlers, nicht sein Aufruf (1844).
-              const filed = this.pinboardCb?.(c.roomId, pb);
-              if (pb._ob) this.ackWhenFiled(c.roomId, [pb._ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'bring_list_post') {
-          try {
-            const bl = JSON.parse(text) as BringListMessage;
-            if (bl._t === 'bring_list_post') {
-              // 1758l: quittiert wird das Urteil des Handlers, nicht sein Aufruf (1844).
-              const filed = this.bringListCb?.(c.roomId, bl);
-              if (bl._ob) this.ackWhenFiled(c.roomId, [bl._ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'meal_suggestion_post') {
-          try {
-            const ms = JSON.parse(text) as MealSuggestionMessage;
-            if (ms._t === 'meal_suggestion_post') {
-              const filed = this.mealSuggestionCb?.(c.roomId, ms);
-              if (ms._ob) this.ackWhenFiled(c.roomId, [ms._ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'food_offer_post') {
-          try {
-            const fo = JSON.parse(text) as FoodOfferMessage;
-            if (fo._t === 'food_offer_post') {
-              // The handler's verdict is acknowledged, not its call (as for „Wer bringt was").
-              const filed = this.foodOfferCb?.(c.roomId, fo);
-              if (fo._ob) this.ackWhenFiled(c.roomId, [fo._ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'shopping_list_post') {
-          try {
-            const sl = JSON.parse(text) as ShoppingListMessage & { _ob?: string };
-            if (sl._t === 'shopping_list_post') {
-              // 4350c: the receipt id is no part of the list; acknowledged once the household took it in.
-              const { _ob: ob, ...rest } = sl;
-              const filed = this.shoppingListCb?.(c.roomId, rest);
-              if (typeof ob === 'string' && ob) this.ackWhenFiled(c.roomId, [ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'poll_post') {
-          try {
-            const pl = JSON.parse(text) as PollMessage;
-            if (pl._t === 'poll_post') {
-              // 1758l: quittiert wird das Urteil des Handlers, nicht sein Aufruf (1844).
-              const filed = this.pollCb?.(c.roomId, pl);
-              if (pl._ob) this.ackWhenFiled(c.roomId, [pl._ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'timetable_plan') {
-          try {
-            const tp = JSON.parse(text) as TimetablePlanMessage;
-            if (tp._t === 'timetable_plan') {
-              // 1758l: quittiert wird das Urteil des Handlers, nicht sein Aufruf (1844).
-              const filed = this.timetableCb?.(c.roomId, tp);
-              if (tp._ob) this.ackWhenFiled(c.roomId, [tp._ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'cost_item') {
-          try {
-            const ci = JSON.parse(text) as CostItemMessage;
-            if (ci._t === 'cost_item') {
-              // 1758l: quittiert wird das Urteil des Handlers, nicht sein Aufruf (1844).
-              const filed = this.costItemCb?.(c.roomId, ci);
-              if (ci._ob) this.ackWhenFiled(c.roomId, [ci._ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'budget_item') {
-          try {
-            const bi = JSON.parse(text) as BudgetItemMessage;
-            if (bi._t === 'budget_item') {
-              // 1758l: quittiert wird das Urteil des Handlers, nicht sein Aufruf (1844).
-              const filed = this.budgetItemCb?.(c.roomId, bi);
-              if (bi._ob) this.ackWhenFiled(c.roomId, [bi._ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'pocket_money_entry') {
-          try {
-            const pm = JSON.parse(text) as PocketMoneyEntryMessage & { _ob?: string };
-            if (pm._t === 'pocket_money_entry') {
-              // 4350d: the receipt id is no part of the packet; acknowledged once the handler took it in.
-              const { _ob: ob, ...rest } = pm;
-              const filed = this.pocketMoneyEntryCb?.(c.roomId, rest);
-              if (typeof ob === 'string' && ob) this.ackWhenFiled(c.roomId, [ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'pocket_money_request') {
-          try {
-            const pm = JSON.parse(text) as PocketMoneyRequestMessage & { _ob?: string };
-            if (pm._t === 'pocket_money_request') {
-              // 4350d: the receipt id is no part of the packet; acknowledged once the handler took it in.
-              const { _ob: ob, ...rest } = pm;
-              const filed = this.pocketMoneyRequestCb?.(c.roomId, rest);
-              if (typeof ob === 'string' && ob) this.ackWhenFiled(c.roomId, [ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'family_reward') {
-          try {
-            const fr = JSON.parse(text) as FamilyRewardMessage;
-            if (fr._t === 'family_reward') {
-              // 1975: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
-              const filed = this.familyRewardCb?.(c.roomId, fr);
-              if (fr._ob) this.ackWhenFiled(c.roomId, [fr._ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'family_round') {
-          try {
-            const fr = JSON.parse(text) as FamilyRoundMessage & { _ob?: string };
-            if (fr._t === 'family_round') {
-              // 4350e: the receipt id is no part of the round; acknowledged once the handler judged it.
-              const { _ob: ob, ...rest } = fr;
-              const filed = this.familyRoundCb?.(c.roomId, rest);
-              if (typeof ob === 'string' && ob) this.ackWhenFiled(c.roomId, [ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
         } else if (msg.t === 'family_group') {
           // Rückgebaute Sorte (Aras 1039b): ein noch nicht aktualisiertes Gerät
           // kann diesen Umschlag weiter schicken. Still verwerfen — nur nicht
           // durchfallen lassen, sonst landete er als roher Text im Chat.
-        } else if (msg.t === 'task_invite') {
-          try {
-            const invite = JSON.parse(text) as TaskInviteMessage;
-            if (invite._t === 'task_invite') {
-              // 1844: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
-              const filed = this.taskInviteCb?.(c.roomId, invite);
-              if (invite._ob) this.ackWhenFiled(c.roomId, [invite._ob], filed, 'door-ack'); // 802 (4.77)
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'task_status_update') {
-          try {
-            const update = JSON.parse(text) as TaskStatusUpdateMessage;
-            if (update._t === 'task_status_update') {
-              // 1844: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
-              const filed = this.taskStatusUpdateCb?.(c.roomId, update);
-              if (update._ob) this.ackWhenFiled(c.roomId, [update._ob], filed, 'door-ack'); // 802 (4.77)
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'task_list_invite') {
-          try {
-            const invite = JSON.parse(text) as TaskListInviteMessage;
-            if (invite._t === 'task_list_invite') {
-              // 1844: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
-              const filed = this.taskListInviteCb?.(c.roomId, invite);
-              if (invite._ob) this.ackWhenFiled(c.roomId, [invite._ob], filed, 'door-ack'); // 802 (4.77)
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'task_list_item_status') {
-          try {
-            const update = JSON.parse(text) as TaskListItemStatusMessage;
-            if (update._t === 'task_list_item_status') {
-              // 1844: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
-              const filed = this.taskListItemStatusCb?.(c.roomId, update);
-              if (update._ob) this.ackWhenFiled(c.roomId, [update._ob], filed, 'door-ack'); // 802 (4.77)
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'task_list_invite_revoke') {
-          try {
-            const revoke = JSON.parse(text) as TaskListInviteRevokeMessage;
-            if (revoke._t === 'task_list_invite_revoke') {
-              // 1844: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
-              const filed = this.taskListInviteRevokeCb?.(c.roomId, revoke);
-              if (revoke._ob) this.ackWhenFiled(c.roomId, [revoke._ob], filed, 'door-ack'); // 1645d
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'task_invite_revoke') {
-          try {
-            const revoke = JSON.parse(text) as TaskInviteRevokeMessage;
-            if (revoke._t === 'task_invite_revoke') {
-              // 1844: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
-              const filed = this.taskInviteRevokeCb?.(c.roomId, revoke);
-              if (revoke._ob) this.ackWhenFiled(c.roomId, [revoke._ob], filed, 'door-ack'); // 802 (4.77)
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'task_invite_decline') {
-          try {
-            const decline = JSON.parse(text) as TaskInviteDeclineMessage;
-            if (decline._t === 'task_invite_decline') {
-              // 1844: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
-              const filed = this.taskInviteDeclineCb?.(c.roomId, decline);
-              if (decline._ob) this.ackWhenFiled(c.roomId, [decline._ob], filed, 'door-ack'); // 802 (4.77)
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'task_approval_report') {
-          try {
-            const report = JSON.parse(text) as TaskApprovalReportMessage;
-            if (report._t === 'task_approval_report') {
-              // 1975: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
-              const filed = this.taskApprovalReportCb?.(c.roomId, report);
-              if (report._ob) this.ackWhenFiled(c.roomId, [report._ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'task_approval_decision') {
-          try {
-            const decision = JSON.parse(text) as TaskApprovalDecisionMessage;
-            if (decision._t === 'task_approval_decision') {
-              // 1975: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
-              const filed = this.taskApprovalDecisionCb?.(c.roomId, decision);
-              if (decision._ob) this.ackWhenFiled(c.roomId, [decision._ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'room_task_upsert') {
-          try {
-            const upsert = JSON.parse(text) as RoomTaskUpsertMessage & { _ob?: string };
-            if (upsert._t === 'room_task_upsert') {
-              // 4350b: the receipt id is no part of the room task; acknowledged once the room-task rules judged it.
-              const { _ob: ob, ...rest } = upsert;
-              const filed = this.roomTaskUpsertCb?.(c.roomId, rest);
-              if (typeof ob === 'string' && ob) this.ackWhenFiled(c.roomId, [ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'room_task_remove') {
-          try {
-            const rem = JSON.parse(text) as RoomTaskRemoveMessage & { _ob?: string };
-            if (rem._t === 'room_task_remove') {
-              // 4350b: the receipt id is no part of the room task; acknowledged once the room-task rules judged it.
-              const { _ob: ob, ...rest } = rem;
-              const filed = this.roomTaskRemoveCb?.(c.roomId, rest);
-              if (typeof ob === 'string' && ob) this.ackWhenFiled(c.roomId, [ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'room_task_comment') {
-          try {
-            const cmt = JSON.parse(text) as RoomTaskCommentMessage & { _ob?: string };
-            if (cmt._t === 'room_task_comment') {
-              // 4350b: the receipt id is no part of the room task; acknowledged once the room-task rules judged it.
-              const { _ob: ob, ...rest } = cmt;
-              const filed = this.roomTaskCommentCb?.(c.roomId, rest);
-              if (typeof ob === 'string' && ob) this.ackWhenFiled(c.roomId, [ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'group_event') {
-          try {
-            const evt = JSON.parse(text) as P2PGroupEvent;
-            if (evt._t === 'group_event' && evt.groupId) {
-              // 1758m: quittiert wird das Urteil des Handlers, nicht sein Aufruf (1844).
-              const filed = this.groupEventCb?.(c.roomId, evt);
-              if (evt._ob) this.ackWhenFiled(c.roomId, [evt._ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
         } else if (msg.t === 'mls_welcome') {
           // 380a: direkt P2P zugestelltes MLS-Welcome — Empfänger tritt der
           // Gruppe bei (handleIncomingWelcome → joinFromWelcome via Callback).
@@ -7900,35 +7550,7 @@ export class P2PManager {
             if (roster._t === 'device_roster' && roster.senderDeviceId && Array.isArray(roster.devices) && roster.updatedAt) {
               this.deviceRosterCb?.(c.roomId, roster);
             }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'history_restore_request') {
-          try {
-            const req = JSON.parse(text) as HistoryRestoreRequestMessage;
-            if (req._t === 'history_restore_request' && req.requestId) {
-              // 4349b: quittiert wird das Urteil des Handlers, nicht sein Aufruf (1844).
-              const filed = this.historyRestoreRequestCb?.(c.roomId, req);
-              if (typeof req._ob === 'string' && req._ob) this.ackWhenFiled(c.roomId, [req._ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'history_restore_chunk') {
-          try {
-            const chunk = JSON.parse(text) as HistoryRestoreChunkMessage;
-            if (chunk._t === 'history_restore_chunk' && chunk.requestId) {
-              // 4349b: acknowledged only once the history is complete (the handler's verdict).
-              const filed = this.historyRestoreChunkCb?.(c.roomId, chunk);
-              if (typeof chunk._ob === 'string' && chunk._ob) this.ackWhenFiled(c.roomId, [chunk._ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'calendar_resync_offer') {
-          try {
-            const offer = JSON.parse(text) as CalendarResyncOfferMessage;
-            if (offer._t === 'calendar_resync_offer' && offer.requestId) {
-              // 4349c: acknowledged with the last packet, once it was taken in (the handler's verdict).
-              const filed = this.calendarResyncOfferCb?.(c.roomId, offer);
-              if (typeof offer._ob === 'string' && offer._ob) this.ackWhenFiled(c.roomId, [offer._ob], filed, 'door-ack');
-            }
-          } catch { /* ignorieren */ }
-        } else if (msg.t === 'file') {
+          } catch { /* ignorieren */ }        } else if (msg.t === 'file') {
           // Chunked File-Transfer — 4931v: what a frame is, the counts and the
           // message a whole file becomes are the core's (`filerx`).
           try {
