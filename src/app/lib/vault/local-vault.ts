@@ -255,6 +255,10 @@ function openEntryBytes(v: OpenVault, storedKey: string, bytes: Uint8Array | nul
 interface PartsHead { tag: string; count: number }
 
 /** Is `rawKey` a part of a sealed entry (no dense character is a dot)? */
+export function isVaultPartKey(rawKey: string): boolean {
+  return isPartKey(rawKey);
+}
+
 function isPartKey(rawKey: string): boolean {
   return rawKey.length > STORED_NAME_LENGTH && rawKey.startsWith(VAULT_ENTRY_PREFIX) && rawKey.charCodeAt(STORED_NAME_LENGTH) === 0x2e;
 }

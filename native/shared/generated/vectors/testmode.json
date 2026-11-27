@@ -26135,6 +26135,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.device-vault",
+            "st": "reihe"
+          },
+          {
             "id": "connection.fsk-level",
             "st": "reihe"
           },
@@ -26945,6 +26949,10 @@
           },
           {
             "id": "connection.account",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.device-vault",
             "st": "reihe"
           },
           {
@@ -27785,6 +27793,10 @@
           },
           {
             "id": "connection.account",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.device-vault",
             "st": "reihe"
           },
           {
@@ -28603,6 +28615,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.device-vault",
+            "st": "reihe"
+          },
+          {
             "id": "connection.fsk-level",
             "st": "reihe"
           },
@@ -29400,6 +29416,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.device-vault",
+            "st": "reihe"
+          },
+          {
             "id": "connection.fsk-level",
             "st": "reihe"
           },
@@ -29956,6 +29976,7 @@
           "connection.account",
           "connection.line-proof",
           "connection.inbox-line",
+          "connection.device-vault",
           "connection.fsk-level",
           "connection.eudi-wallet",
           "connection.app-settings",
@@ -30119,6 +30140,7 @@
           "connection.account",
           "connection.line-proof",
           "connection.inbox-line",
+          "connection.device-vault",
           "connection.fsk-level",
           "connection.eudi-wallet",
           "connection.app-settings",
@@ -30282,6 +30304,7 @@
           "connection.account",
           "connection.line-proof",
           "connection.inbox-line",
+          "connection.device-vault",
           "connection.fsk-level",
           "connection.eudi-wallet",
           "connection.app-settings",
@@ -30456,6 +30479,7 @@
           "connection.account",
           "connection.line-proof",
           "connection.inbox-line",
+          "connection.device-vault",
           "connection.fsk-level",
           "connection.eudi-wallet",
           "connection.app-settings",
@@ -30640,6 +30664,7 @@
           "connection.account",
           "connection.line-proof",
           "connection.inbox-line",
+          "connection.device-vault",
           "connection.fsk-level",
           "connection.eudi-wallet",
           "connection.app-settings",
@@ -32268,6 +32293,20 @@
         "dead",
         "back",
         "said"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.device-vault",
+      "needs": [],
+      "sections": [
+        "0.88"
+      ],
+      "steps": [
+        "open",
+        "short",
+        "rewrite",
+        "names"
       ]
     },
     {

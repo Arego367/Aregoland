@@ -9740,6 +9740,15 @@
             "rows": "Mitte jeder Zeile trifft diese Zeile"
           }
         },
+        "device-vault": {
+          "title": "Geräte-Tresor legt nur kurze Werte ab",
+          "steps": {
+            "open": "Geräte-Tresor offen",
+            "short": "Kein abgelegter Wert über 512 Zeichen",
+            "rewrite": "Größter Eintrag wird in Teilen neu geschrieben",
+            "names": "Kein Schlüsselname im Klartext"
+          }
+        },
         "inbox-line": {
           "title": "Eingangs-Leitung erholt sich selbst",
           "steps": {
