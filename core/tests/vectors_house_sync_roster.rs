@@ -7,7 +7,8 @@
 //! tombstone list, a removed sibling device, the device ids of a member
 //! and of a house (5307), the member behind a device id (5326), a member's
 //! roles (5327), who sees content and chats and who writes (5328), a
-//! house's features and templates (5329), the union merge.
+//! house's features and templates (5329), which name a member shows
+//! (5330), the union merge.
 
 mod house_sync_rig;
 
@@ -58,6 +59,7 @@ fn call(st: &Value) -> (&'static str, Vec<(&'static str, &'static str)>) {
         "templateRoles" => ("templateRoles", vec![("template", "template")]),
         "globalChannel" => ("createGlobalChannel", vec![("spaceId", "spaceId")]),
         "hasContent" => ("featureHasContent", vec![("space", "space"), ("key", "key")]),
+        "nameInfo" => ("memberNameInfo", vec![("member", "member"), ("me", "me"), ("unknown", "unknown")]),
         "narrow" => ("narrowMemberDevices", vec![("member", "member"), ("removedDeviceIds", "removedDeviceIds")]),
         "roster" => ("mergeSpaceRoster", vec![("local", "local"), ("incoming", "incoming"), ("founderId", "founderId"), ("selfDeviceId", "selfDeviceId"), ("opts", "opts")]),
         other => panic!("no op {other}"),
@@ -204,7 +206,7 @@ fn house_sync_roster_vectors() {
         }
     }
     assert!(bad.is_empty(), "{} of {n} steps differ:\n{}", bad.len(), bad.join("\n"));
-    assert!(n > 4200, "only {n} steps");
+    assert!(n > 4240, "only {n} steps");
 }
 
 /// A stamp beyond ISO is asked of the web, once.

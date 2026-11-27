@@ -53254,6 +53254,483 @@
           "selfDeviceId": "\"dev-admin\""
         }
       ]
+    },
+    {
+      "name": "which name a house member shows (memberNameInfo)",
+      "steps": [
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "me": "\"a1a1a1a1a1a1\"",
+          "member": "{\"deviceId\":\"c3c3c3c3c3c3\",\"displayName\":\"Roster\"}",
+          "now": 1792584000000,
+          "op": "nameInfo",
+          "ret": "{\"name\":\"Nicki\",\"known\":true}",
+          "unknown": "\"Unknown label\"",
+          "web": {
+            "known": "\"Nicki\"",
+            "nick": "\"Nicki\"",
+            "ownName": "null"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "me": "\"a1a1a1a1a1a1\"",
+          "member": "{\"deviceId\":\"c3c3c3c3c3c3\"}",
+          "now": 1792584000000,
+          "op": "nameInfo",
+          "ret": "{\"name\":\"Nicki\",\"known\":true}",
+          "unknown": "\"Unknown label\"",
+          "web": {
+            "known": "\"Nicki\"",
+            "nick": "\"Nicki\"",
+            "ownName": "null"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "me": "\"a1a1a1a1a1a1\"",
+          "member": "{\"deviceId\":\"d4d4d4d4d4d4\",\"displayName\":\" Roster \"}",
+          "now": 1792584000000,
+          "op": "nameInfo",
+          "ret": "{\"name\":\"Roster\",\"known\":true}",
+          "unknown": "\"Unknown label\"",
+          "web": {
+            "known": "\"Kontakt\"",
+            "nick": "\"\"",
+            "ownName": "null"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "me": "\"a1a1a1a1a1a1\"",
+          "member": "{\"deviceId\":\"d4d4d4d4d4d4\",\"displayName\":\"d4d4d4d4d4d4\"}",
+          "now": 1792584000000,
+          "op": "nameInfo",
+          "ret": "{\"name\":\"Kontakt\",\"known\":true}",
+          "unknown": "\"Unknown label\"",
+          "web": {
+            "known": "\"Kontakt\"",
+            "nick": "\"\"",
+            "ownName": "null"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "me": "\"a1a1a1a1a1a1\"",
+          "member": "{\"deviceId\":\"d4d4d4d4d4d4\",\"displayName\":\"  \"}",
+          "now": 1792584000000,
+          "op": "nameInfo",
+          "ret": "{\"name\":\"Kontakt\",\"known\":true}",
+          "unknown": "\"Unknown label\"",
+          "web": {
+            "known": "\"Kontakt\"",
+            "nick": "\"\"",
+            "ownName": "null"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "me": "\"a1a1a1a1a1a1\"",
+          "member": "{\"deviceId\":\"d4d4d4d4d4d4\",\"displayName\":\"AC-12-34\"}",
+          "now": 1792584000000,
+          "op": "nameInfo",
+          "ret": "{\"name\":\"Kontakt\",\"known\":true}",
+          "unknown": "\"Unknown label\"",
+          "web": {
+            "known": "\"Kontakt\"",
+            "nick": "\"\"",
+            "ownName": "null"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "me": "\"a1a1a1a1a1a1\"",
+          "member": "{\"deviceId\":\"d4d4d4d4d4d4\",\"displayName\":\"\"}",
+          "now": 1792584000000,
+          "op": "nameInfo",
+          "ret": "{\"name\":\"Kontakt\",\"known\":true}",
+          "unknown": "\"Unknown label\"",
+          "web": {
+            "known": "\"Kontakt\"",
+            "nick": "\"\"",
+            "ownName": "null"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "me": "\"a1a1a1a1a1a1\"",
+          "member": "{\"deviceId\":\"d4d4d4d4d4d4\",\"displayName\":null}",
+          "now": 1792584000000,
+          "op": "nameInfo",
+          "ret": "{\"name\":\"Kontakt\",\"known\":true}",
+          "unknown": "\"Unknown label\"",
+          "web": {
+            "known": "\"Kontakt\"",
+            "nick": "\"\"",
+            "ownName": "null"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "me": "\"a1a1a1a1a1a1\"",
+          "member": "{\"deviceId\":\"b2b2b2b2b2b2\"}",
+          "now": 1792584000000,
+          "op": "nameInfo",
+          "ret": "{\"name\":\"Zweitprofil\",\"known\":true}",
+          "unknown": "\"Unknown label\"",
+          "web": {
+            "known": "null",
+            "nick": "\"\"",
+            "ownName": "\"Zweitprofil\""
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "me": "\"a1a1a1a1a1a1\"",
+          "member": "{\"deviceId\":\"b2b2b2b2b2b2\",\"displayName\":\"R\"}",
+          "now": 1792584000000,
+          "op": "nameInfo",
+          "ret": "{\"name\":\"R\",\"known\":true}",
+          "unknown": "\"Unknown label\"",
+          "web": {
+            "known": "null",
+            "nick": "\"\"",
+            "ownName": "\"Zweitprofil\""
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "me": "\"a1a1a1a1a1a1\"",
+          "member": "{\"deviceId\":\"b2b2b2b2b2b2\",\"displayName\":\"f6f6f6f6f6f6\",\"alId\":\"AL-S\"}",
+          "now": 1792584000000,
+          "op": "nameInfo",
+          "ret": "{\"name\":\"Zweitprofil\",\"known\":true}",
+          "unknown": "\"Unknown label\"",
+          "web": {
+            "known": "null",
+            "nick": "\"\"",
+            "ownName": "\"Zweitprofil\""
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "me": "\"a1a1a1a1a1a1\"",
+          "member": "{\"deviceId\":\"a1a1a1a1a1a1\"}",
+          "now": 1792584000000,
+          "op": "nameInfo",
+          "ret": "{\"name\":\"Ich\",\"known\":true}",
+          "unknown": "\"Unknown label\"",
+          "web": {
+            "known": "\"Ich\"",
+            "nick": "\"\"",
+            "ownName": "\"Ich\""
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "me": "\"a1a1a1a1a1a1\"",
+          "member": "{\"deviceId\":\"a1a1a1a1a1a1\",\"displayName\":\"Roster\"}",
+          "now": 1792584000000,
+          "op": "nameInfo",
+          "ret": "{\"name\":\"Roster\",\"known\":true}",
+          "unknown": "\"Unknown label\"",
+          "web": {
+            "known": "\"Ich\"",
+            "nick": "\"\"",
+            "ownName": "\"Ich\""
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "me": "\"a1a1a1a1a1a1\"",
+          "member": "{\"deviceId\":\"e5e5e5e5e5e5\",\"displayName\":\"R\"}",
+          "now": 1792584000000,
+          "op": "nameInfo",
+          "ret": "{\"name\":\"R\",\"known\":true}",
+          "unknown": "\"Unknown label\"",
+          "web": {
+            "known": "null",
+            "nick": "\"\"",
+            "ownName": "null"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "me": "\"a1a1a1a1a1a1\"",
+          "member": "{\"deviceId\":\"e5e5e5e5e5e5\"}",
+          "now": 1792584000000,
+          "op": "nameInfo",
+          "ret": "{\"name\":\"Unknown label\",\"known\":false}",
+          "unknown": "\"Unknown label\"",
+          "web": {
+            "known": "null",
+            "nick": "\"\"",
+            "ownName": "null"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "me": "\"a1a1a1a1a1a1\"",
+          "member": "{\"deviceId\":\"f6f6f6f6f6f6\",\"alId\":\" AL-x \"}",
+          "now": 1792584000000,
+          "op": "nameInfo",
+          "ret": "{\"name\":\"AL-x\",\"known\":true}",
+          "unknown": "\"Unknown label\"",
+          "web": {
+            "known": "null",
+            "nick": "\"\"",
+            "ownName": "null"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "me": "\"a1a1a1a1a1a1\"",
+          "member": "{\"deviceId\":\"f6f6f6f6f6f6\",\"alId\":\"  \"}",
+          "now": 1792584000000,
+          "op": "nameInfo",
+          "ret": "{\"name\":\"Unknown label\",\"known\":false}",
+          "unknown": "\"Unknown label\"",
+          "web": {
+            "known": "null",
+            "nick": "\"\"",
+            "ownName": "null"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "me": "\"a1a1a1a1a1a1\"",
+          "member": "{\"deviceId\":\"f6f6f6f6f6f6\",\"alId\":\"\"}",
+          "now": 1792584000000,
+          "op": "nameInfo",
+          "ret": "{\"name\":\"Unknown label\",\"known\":false}",
+          "unknown": "\"Unknown label\"",
+          "web": {
+            "known": "null",
+            "nick": "\"\"",
+            "ownName": "null"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "me": "\"a1a1a1a1a1a1\"",
+          "member": "{\"deviceId\":\"f6f6f6f6f6f6\"}",
+          "now": 1792584000000,
+          "op": "nameInfo",
+          "ret": "{\"name\":\"Unknown label\",\"known\":false}",
+          "unknown": "\"Unknown label\"",
+          "web": {
+            "known": "null",
+            "nick": "\"\"",
+            "ownName": "null"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "me": "\"a1a1a1a1a1a1\"",
+          "member": "{\"deviceId\":\"f6f6f6f6f6f6\",\"displayName\":\"ffffffffffff\",\"alId\":\"AL-1\"}",
+          "now": 1792584000000,
+          "op": "nameInfo",
+          "ret": "{\"name\":\"AL-1\",\"known\":true}",
+          "unknown": "\"Unknown label\"",
+          "web": {
+            "known": "null",
+            "nick": "\"\"",
+            "ownName": "null"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "me": "\"a1a1a1a1a1a1\"",
+          "member": "{\"deviceId\":\"f6f6f6f6f6f6\",\"displayName\":\"ffffffffffffffffffffffff\"}",
+          "now": 1792584000000,
+          "op": "nameInfo",
+          "ret": "{\"name\":\"Unknown label\",\"known\":false}",
+          "unknown": "\"Unknown label\"",
+          "web": {
+            "known": "null",
+            "nick": "\"\"",
+            "ownName": "null"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "me": "\"a1a1a1a1a1a1\"",
+          "member": "{\"deviceId\":\"\",\"displayName\":\"Leer\"}",
+          "now": 1792584000000,
+          "op": "nameInfo",
+          "ret": "{\"name\":\"Leer\",\"known\":true}",
+          "unknown": "\"Unknown label\"",
+          "web": {
+            "known": "null",
+            "nick": "\"\"",
+            "ownName": "null"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "me": "\"a1a1a1a1a1a1\"",
+          "member": "{\"deviceId\":\"\"}",
+          "now": 1792584000000,
+          "op": "nameInfo",
+          "ret": "{\"name\":\"Unknown label\",\"known\":false}",
+          "unknown": "\"Unknown label\"",
+          "web": {
+            "known": "null",
+            "nick": "\"\"",
+            "ownName": "null"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "me": "\"a1a1a1a1a1a1\"",
+          "member": "{\"deviceId\":\"d4d4d4d4d4d4\",\"displayName\":5}",
+          "now": 1792584000000,
+          "op": "nameInfo",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "unknown": "\"Unknown label\"",
+          "web": {
+            "known": "\"Kontakt\"",
+            "nick": "\"\"",
+            "ownName": "null"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "me": "\"a1a1a1a1a1a1\"",
+          "member": "{\"deviceId\":\"f6f6f6f6f6f6\",\"alId\":5}",
+          "now": 1792584000000,
+          "op": "nameInfo",
+          "ret": {
+            "throws": "TypeError"
+          },
+          "unknown": "\"Unknown label\"",
+          "web": {
+            "known": "null",
+            "nick": "\"\"",
+            "ownName": "null"
+          }
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "events": [],
+          "me": "\"a1a1a1a1a1a1\"",
+          "member": "{\"deviceId\":\"d4d4d4d4d4d4\",\"alId\":5}",
+          "now": 1792584000000,
+          "op": "nameInfo",
+          "ret": "{\"name\":\"Kontakt\",\"known\":true}",
+          "unknown": "\"Unknown label\"",
+          "web": {
+            "known": "\"Kontakt\"",
+            "nick": "\"\"",
+            "ownName": "null"
+          }
+        }
+      ]
     }
   ],
   "sources": [

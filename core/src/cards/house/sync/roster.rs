@@ -8,7 +8,8 @@
 //! the device ids of a member and of a house (`memberDeviceIds`,
 //! `spaceMemberDeviceIds`, `memberHasDevice`, 5307) and the member behind a
 //! device id (`findSpaceMember`, `isSpaceMemberDevice`, `isSameSpacePerson`,
-//! `countAbsentPeople`, `spaceAwaitsFounder`, 5326) — the rules themselves
+//! `countAbsentPeople`, `spaceAwaitsFounder`, 5326) and which name a member
+//! shows (`memberNameInfo`, 5330) — the rules themselves
 //! stand in `members.rs`, where the sync and the sender keys read them.
 //!
 //! The rules in words:
@@ -143,6 +144,17 @@ fn dispatch(cx: &Context, ask: &mut Ask, op: &str, m: &mut Members) -> Run<Optio
         "spaceAwaitsFounder" => {
             let (sp, me) = (arg(m, "space")?, arg(m, "myDeviceId")?);
             text(Jv::Bool(mb::awaits_founder(sp.as_ref(), me.as_ref())?))
+        }
+        // 5330: which name a house member shows (`members.rs`). The web's
+        // look-ups are asked (`nick`, `ownName`, `known`); `unknown` is the
+        // placeholder the web shows when none is known.
+        "memberNameInfo" => {
+            let (member, me, unknown) = (arg(m, "member")?, arg(m, "me")?, arg(m, "unknown")?);
+            let info = mb::name_info(member.as_ref(), me.as_ref(), ask)?;
+            let mut o = JsObject::new();
+            o.set("name", info.clone().or(unknown).unwrap_or(Jv::Null));
+            o.set("known", Jv::Bool(info.is_some()));
+            text(Jv::Obj(o))
         }
         "narrowMemberDevices" => {
             let (member, ids) = (arg(m, "member")?, arg(m, "removedDeviceIds")?);

@@ -17,6 +17,7 @@
 //! is an object is the one case the core keeps (`audience::RoomKey`).
 
 use super::super::js::R;
+use super::ask::{arg_text, Ask};
 use crate::cards::cooking::jsx;
 use crate::cards::house::store;
 use crate::cards::people::js::{self as pjs, type_err};
@@ -105,6 +106,50 @@ pub fn has_device(member: &Jv, device: Option<&Jv>) -> R<bool> {
             Ok(false)
         }
     }
+}
+
+/// `memberNameInfo(member)` (5330, card 6 6.141): which name a house member
+/// shows, `None` = none known (the web shows its placeholder). In order: my
+/// own local nickname of the contact (asked `nick`, `""` when none); the
+/// member's own name (trimmed) unless it is a device id; for a device of one
+/// of my OTHER identities (not this page's own, `me`) that identity's name
+/// (asked `ownName`, `null` when none); the name the device knows (asked
+/// `known`, `null` when none); the member's AL-ID (trimmed). A name or AL-ID
+/// that is no string throws (`.trim` is no function). Each look-up is asked
+/// only when the ones before gave nothing; a missing answer reads as none.
+pub fn name_info(member: Option<&Jv>, me: Option<&Jv>, ask: &mut Ask) -> R<Option<Jv>> {
+    fn trimmed(v: Option<Jv>) -> R<Option<Jv>> {
+        match v {
+            None | Some(Jv::Null) => Ok(None),
+            Some(Jv::Str(s)) => Ok(Some(Jv::Str(pjs::trim(&s))).filter(|t| truthy(Some(t)))),
+            Some(_) => Err(type_err()),
+        }
+    }
+    let own = trimmed(dot(member, "displayName")?)?;
+    let device = dot(member, "deviceId")?;
+    let mut look = |f: &str, me: Option<&Jv>| {
+        let mut args = vec![arg_text(device.as_ref())];
+        args.extend(me.map(|m| arg_text(Some(m))));
+        ask.rule(f, args).map(|v| Jv::from_value(&v)).filter(|v| !matches!(v, Jv::Null))
+    };
+    if let Some(nick) = look("nick", None).filter(|n| truthy(Some(n))) {
+        return Ok(Some(nick));
+    }
+    if let Some(Jv::Str(o)) = &own {
+        if !crate::formats::account::is_device_id(&crate::jsv::jv::lossy(o)) {
+            return Ok(own);
+        }
+    }
+    if !same(device.as_ref(), me) {
+        if let Some(name) = look("ownName", None) {
+            return Ok(Some(name));
+        }
+    }
+    let best = match look("known", Some(me.unwrap_or(&Jv::Null))) {
+        Some(k) => Some(k),
+        None => trimmed(dot(member, "alId")?)?,
+    };
+    Ok(best.filter(|b| truthy(Some(b))))
 }
 
 /// `findSpaceMember(members, deviceId)`: the member's own id first, then a
@@ -366,4 +411,55 @@ pub fn string_of(v: Option<&Jv>) -> Jv {
 /// The text `"guest"` as the one-role list a non-member gets.
 pub fn guest_roles() -> Jv {
     Jv::Arr(vec![Jv::Str(u16s("guest"))])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{json, Value};
+
+    const ID: &str = "a1a1a1a1a1a1";
+
+    fn key(f: &str, me: Option<&str>) -> String {
+        let mut k = vec![json!(f), json!(format!("\"{ID}\""))];
+        k.extend(me.map(|m| json!(m)));
+        Value::Array(k).to_string()
+    }
+
+    fn member(name: Option<&str>, al_id: Option<&str>) -> Jv {
+        let mut o = crate::js::JsObject::new();
+        o.set("deviceId", Jv::s(ID));
+        name.map(|n| o.set("displayName", Jv::s(n)));
+        al_id.map(|a| o.set("alId", Jv::s(a)));
+        Jv::Obj(o)
+    }
+
+    fn info(m: &Jv, me: Option<&str>, answers: Value) -> (Option<Jv>, bool) {
+        let mut ask = Ask::new(Some(answers)).unwrap();
+        let got = name_info(Some(m), me.map(Jv::s).as_ref(), &mut ask).unwrap();
+        (got, ask.needs())
+    }
+
+    #[test]
+    fn a_good_own_name_asks_no_further() {
+        let (got, more) = info(&member(Some(" Roster "), None), None, json!({ key("nick", None): "" }));
+        assert_eq!((got, more), (Some(Jv::s("Roster")), false));
+    }
+
+    #[test]
+    fn this_page_s_own_device_is_never_another_identity() {
+        let none = json!({ key("nick", None): "", key("ownName", None): "Zweitprofil", key("known", Some("null")): "Ich" });
+        assert_eq!(info(&member(None, None), None, none.clone()), (Some(Jv::s("Zweitprofil")), false));
+        let mut mine = none.as_object().unwrap().clone();
+        mine.insert(key("known", Some(&format!("\"{ID}\""))), json!("Ich"));
+        assert_eq!(info(&member(None, None), Some(ID), Value::Object(mine)), (Some(Jv::s("Ich")), false));
+    }
+
+    #[test]
+    fn an_empty_known_name_is_none_and_skips_the_al_id() {
+        let a = json!({ key("nick", None): "", key("ownName", None): null, key("known", Some("null")): "" });
+        assert_eq!(info(&member(None, Some("AL-1")), None, a), (None, false));
+        let b = json!({ key("nick", None): "", key("ownName", None): null, key("known", Some("null")): null });
+        assert_eq!(info(&member(None, Some(" AL-1 ")), None, b), (Some(Jv::s("AL-1")), false));
+    }
 }

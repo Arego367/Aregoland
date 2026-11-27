@@ -2266,30 +2266,26 @@ export function memberNameInfo(
   const cacheKey = `${member.deviceId}\u0000${own ?? ""}\u0000${member.alId ?? ""}`;
   const cached = takeCachedName(cacheKey);
   if (cached) return cached;
-  // Mein eigener lokaler Spitzname steht vorn — auch im Haus (0.1.60: die
-  // Kaskade gilt überall). Der Roster-Name ist der Schnappschuss des Mitglieds
-  // und kommt gleich danach, genau wie ein `wireName` in `resolvePeerLabel`.
-  // Beide stehen HINTER dem Merker: der Spitzname liest einen localStorage-Topf,
-  // und die Kanal-Liste fragt pro Nachricht.
-  const nick = localContactNickname(member.deviceId);
-  if (nick) return putCachedName(cacheKey, { name: nick, known: true });
-  // `isDeviceId` filtert den ID-als-Name-Fall.
-  if (own && !isDeviceId(own)) return putCachedName(cacheKey, { name: own, known: true });
-  // 3301 (H1): my own entry under a profile carries that profile's nickname.
-  const ownAs = ownIdentityForDevice(member.deviceId);
-  if (ownAs && ownAs.deviceId !== loadIdentity()?.deviceId) return putCachedName(cacheKey, { name: ownAs.displayName, known: true });
-  const resolved = resolveKnownMemberName(member.deviceId, loadIdentity()?.deviceId ?? "");
-  // Kennt die App den Menschen nirgends (kein Kontakt, kein geteiltes Profil,
-  // kein Chat), ist die im Roster mitgereiste AL-ID die letzte lesbare Auskunft
-  // vor dem Platzhalter — dieselbe Rolle, die `resolveKnownSenderName` der AL-ID
-  // eines Kontakts gibt. Die rohe Geräte-ID tritt an KEINER Stelle an ihre
-  // Stelle. Sie gehört MIT in den Merker-Schlüssel: sonst liefert der Merker
-  // für dieselbe Geräte-ID mit und ohne Kennung dieselbe Antwort, und ein
-  // Eintrag ohne Kennung erbte im selben Durchlauf die eines anderen Aufrufs.
-  const best = resolved ?? (member.alId?.trim() || null);
-  const info = best
-    ? { name: best, known: true }
-    : { name: i18n.t("menschen.unknownLabel"), known: false };
+  // 5330: card 6's order on the core (`sync/members.rs` `name_info`): my own
+  // local nickname (0.1.60: the cascade holds everywhere), the member's own
+  // name unless it is a device id, for a device of one of my OTHER identities
+  // that identity's name (3301 H1), the name this device knows, the AL-ID
+  // that travelled in the roster (the last readable answer before the
+  // placeholder — never the raw device id). The look-ups stay here and are
+  // asked only when the ones before gave nothing; all of them stand BEHIND
+  // the memo (they read localStorage pots, the channel list asks per message).
+  // The AL-ID belongs in the memo key: else one call without it would hand
+  // its answer to another with it in the same pass.
+  const me = loadIdentity()?.deviceId;
+  const info = houseSyncValue<{ name: string; known: boolean }>("memberNameInfo", {
+    member: houseText({ deviceId: member.deviceId, displayName: member.displayName, alId: member.alId }),
+    me: houseText(me),
+    unknown: houseText(i18n.t("menschen.unknownLabel")),
+  }, {
+    nick: (id: string) => localContactNickname(id),
+    ownName: (id: string) => ownIdentityForDevice(id)?.displayName ?? null,
+    known: (id: string, myId: string | undefined) => resolveKnownMemberName(id, myId ?? ""),
+  });
   return putCachedName(cacheKey, info);
 }
 

@@ -20,7 +20,10 @@
  * `featuresFromKeys`, `featuresWithProtection`, `getTemplate` with its
  * `defaultFeatures`, the offered templates, `templateCustomRoles`,
  * `createGlobalChannel`, `featureHasContent`, 5329 — the stores outside
- * card 6 it reads are the step's `web`, a template role's names its `names`) —
+ * card 6 it reads are the step's `web`, a template role's names its `names`),
+ * which name a member shows (`memberNameInfo`, 5330 — the look-ups of
+ * nickname, own identity and known name are the step's `web`, this page's
+ * device id its `me`, the placeholder its `unknown`) —
  * written by the web app's own functions in `spaces-domain.ts`.
  *
  * Same harness as `people.ts`: every step is one web function with its
@@ -744,7 +747,42 @@ const ROSTER: Scenario = {
   ],
 };
 
-export const SCENARIOS = [AWARDS, MEMBERS, REMOVED, NARROW, DEVICES, LOOKUP, ROLES, SIGHT, FEATURES, ROSTER];
+// ── which name a member shows (5330) ───────────────────────────────────────
+
+// Hex ids: `isDeviceId` tells a name from an id by its form.
+const N_ME = 'a1a1a1a1a1a1';
+const N_SIB = 'b2b2b2b2b2b2';
+const N_NICK = 'c3c3c3c3c3c3';
+const N_CON = 'd4d4d4d4d4d4';
+const N_HEXNICK = 'e5e5e5e5e5e5';
+const N_X = 'f6f6f6f6f6f6';
+const NAME_JWK = { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' };
+/** The stores the look-ups read: the page's identity (`me`), a further identity under `N_SIB`, two nicknames and a contact. */
+const NAME_STORES: Record<string, string> = {
+  aregoland_identity: JSON.stringify({ deviceId: N_ME, displayName: 'Ich', publicKeyJwk: NAME_JWK, privateKeyJwk: { ...NAME_JWK, d: 'd' }, createdAt: OLDEST }),
+  aregoland_identity_keys_idB: JSON.stringify({ identityId: 'idB', deviceId: N_SIB, publicKeyJwk: NAME_JWK, privateKeyJwk: NAME_JWK, eudiHash: 'h', profileRoot: N_SIB }),
+  aregoland_identities: JSON.stringify([{ id: 'idB', deviceIds: [N_SIB], nickname: 'Zweitprofil', alId: null, createdAt: '', updatedAt: '' }]),
+  aregoland_contact_notes: JSON.stringify({ [N_NICK]: { nickname: ' Nicki ' }, [N_HEXNICK]: { nickname: N_HEXNICK } }),
+  aregoland_contacts: JSON.stringify([{ deviceId: N_CON, displayName: 'Kontakt', publicKeyJwk: NAME_JWK, addedAt: OLDEST }]),
+};
+const NAME_MEMBERS: unknown[] = [
+  { deviceId: N_NICK, displayName: 'Roster' }, { deviceId: N_NICK },
+  { deviceId: N_CON, displayName: ' Roster ' }, { deviceId: N_CON, displayName: N_CON }, { deviceId: N_CON, displayName: '  ' },
+  { deviceId: N_CON, displayName: 'AC-12-34' }, { deviceId: N_CON, displayName: '' }, { deviceId: N_CON, displayName: null },
+  { deviceId: N_SIB }, { deviceId: N_SIB, displayName: 'R' }, { deviceId: N_SIB, displayName: N_X, alId: 'AL-S' },
+  { deviceId: N_ME }, { deviceId: N_ME, displayName: 'Roster' },
+  { deviceId: N_HEXNICK, displayName: 'R' }, { deviceId: N_HEXNICK },
+  { deviceId: N_X, alId: ' AL-x ' }, { deviceId: N_X, alId: '  ' }, { deviceId: N_X, alId: '' }, { deviceId: N_X },
+  { deviceId: N_X, displayName: 'ffffffffffff', alId: 'AL-1' }, { deviceId: N_X, displayName: 'ffffffffffffffffffffffff' },
+  { deviceId: '', displayName: 'Leer' }, { deviceId: '' },
+  { deviceId: N_CON, displayName: 5 }, { deviceId: N_X, alId: 5 }, { deviceId: N_CON, alId: 5 },
+];
+const NAMES: Scenario = {
+  name: 'which name a house member shows (memberNameInfo)',
+  steps: NAME_MEMBERS.map((member) => step('nameInfo', { member })),
+};
+
+export const SCENARIOS = [AWARDS, MEMBERS, REMOVED, NARROW, DEVICES, LOOKUP, ROLES, SIGHT, FEATURES, ROSTER, NAMES];
 
 const val = (t: unknown): unknown => (t === undefined ? undefined : JSON.parse(t as string));
 
@@ -762,6 +800,10 @@ type Templates = { id: string; defaultFeatures: unknown }[];
 const OFFERED = (D: Record<string, unknown>): Templates => (typeof D.offeredTemplates === 'function' ? (D.offeredTemplates as () => Templates)() : (D.OFFERED_TEMPLATES as Templates));
 let i18n: { t: (k: string) => string };
 let loadRoomTasks: (id: string) => unknown[];
+let loadIdentity: () => { deviceId: string } | null;
+let localContactNickname: (id: string) => string;
+let resolveKnownMemberName: (id: string, me: string) => string | null;
+let ownIdentityForDevice: (id: string) => { displayName: string } | null;
 let getEntriesBySpace: (id: string) => unknown[];
 let getAbsencesBySpace: (id: string) => unknown[];
 let spaceHasWishes: (id: string) => boolean;
@@ -775,6 +817,9 @@ async function rigOps() {
   ({ getEntriesBySpace } = await import('../../../src/app/lib/timetable') as never);
   ({ getAbsencesBySpace } = await import('../../../src/app/lib/member-absence') as never);
   ({ spaceHasWishes } = await import('../../../src/app/lib/space-wishes') as never);
+  ({ loadIdentity } = await import('../../../src/app/auth/identity') as never);
+  ({ localContactNickname, resolveKnownMemberName } = await import('../../../src/app/lib/app-helpers') as never);
+  ({ ownIdentityForDevice } = await import('../../../src/app/lib/identities/haus-identity') as never);
   return async (st: Step): Promise<{ ret: unknown; extra?: Record<string, unknown> }> => {
     const a = st as Record<string, unknown>;
     const dates: Record<string, number | null> = {};
@@ -840,6 +885,31 @@ async function rigOps() {
           const id = sp && typeof sp === 'object' ? sp.id : undefined;
           const web = { roomTasks: j(loadRoomTasks(id as never).length), timetable: j(getEntriesBySpace(id as never).length), absences: j(getAbsencesBySpace(id as never).length), wishes: j(spaceHasWishes(id as never)) };
           return { ...done(text(D.featureHasContent(val(a.space) as never, val(a.key) as never))), extra: { web } };
+        }
+        case 'nameInfo': {
+          // The stores the look-ups read stand only for this step (5330).
+          const keys = Object.keys(NAME_STORES);
+          const before = keys.map((k) => localStorage.getItem(k));
+          for (const k of keys) localStorage.setItem(k, NAME_STORES[k]);
+          try {
+            const member = val(a.member) as { deviceId: string; displayName?: string; alId?: string };
+            // What the web's look-ups give for this member (web input, 5330).
+            const me = loadIdentity()?.deviceId;
+            const id = (member as { deviceId?: string } | null)?.deviceId as string;
+            const web = { nick: j(localContactNickname(id)), ownName: j(ownIdentityForDevice(id)?.displayName ?? null), known: j(resolveKnownMemberName(id, me ?? '')) };
+            const extra = { web, me: me === undefined ? undefined : j(me), unknown: j(i18n.t('menschen.unknownLabel')) };
+            try {
+              return { ...done(text(D.memberNameInfo(member))), extra: { ...done(undefined).extra, ...extra } };
+            } catch (e) {
+              (st as Record<string, unknown>).web = web;
+              Object.assign(st as Record<string, unknown>, { unknown: extra.unknown, ...(extra.me === undefined ? {} : { me: extra.me }) });
+              throw e;
+            }
+          } finally {
+            keys.forEach((k, i) => (before[i] === null ? localStorage.removeItem(k) : localStorage.setItem(k, before[i] as string)));
+            // The name memo lasts to the next microtask: no step reads another's.
+            await Promise.resolve();
+          }
         }
         case 'narrow': return done(text(D.narrowMemberDevices(val(a.member) as never, new Set(val(a.removedDeviceIds) as string[]))));
         case 'roster': return done(text(D.mergeSpaceRoster(val(a.local) as never, val(a.incoming) as never, val(a.founderId) as never, val(a.selfDeviceId) as never, val(a.opts) as never)));
