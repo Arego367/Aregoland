@@ -8482,7 +8482,14 @@ function MomentComposeSheet({
   const [mediaError, setMediaError] = useState<string | null>(null);
   // Absage zum Teilen selbst — steht unter dem Teilen-Knopf (1381).
   const [shareError, setShareError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  // 5227: what the sheet is busy with — reading a picked photo/video/audio, or
+  // sharing after the tap. One phase at a time; `busy` is simply „any phase".
+  const [busyPhase, setBusyPhase] = useState<"photo" | "video" | "audio" | "share" | null>(null);
+  const busy = busyPhase !== null;
+  // 5227: bytes of the picked video/audio read so far, in whole percent — measured
+  // from the FileReader's progress. `null` while the metadata strip runs: that
+  // part is not measured, so the bar runs indeterminate instead of a made-up number.
+  const [readPercent, setReadPercent] = useState<number | null>(null);
   const canShare = !busy && !voice.recording && (text.trim().length > 0 || !!photo || !!video || !!audio);
 
   // 5196: a finished voice message stands in the sheet as the moment's audio —
@@ -8518,7 +8525,8 @@ function MomentComposeSheet({
     }
     if (kind === "video" || kind === "audio") {
       // 11.9: no size limit (1490l) — a video or an audio of any size is taken.
-      setBusy(true);
+      setBusyPhase(kind);
+      setReadPercent(null);
       try {
         // 3405: the photo is redrawn and carries nothing; the video is read
         // as it is — its location, capture time and device are taken out
@@ -8526,6 +8534,11 @@ function MomentComposeSheet({
         const clean = await stripMediaMetadata(file);
         const dataUrl = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
+          reader.onprogress = (ev) => {
+            if (!ev.lengthComputable || ev.total <= 0) return;
+            const pct = Math.min(100, Math.floor((ev.loaded / ev.total) * 100));
+            setReadPercent((cur) => (cur === pct ? cur : pct));
+          };
           reader.onload = () => resolve(String(reader.result));
           reader.onerror = () => reject(reader.error);
           reader.readAsDataURL(clean);
@@ -8536,11 +8549,12 @@ function MomentComposeSheet({
       } catch {
         setMediaError(t(kind === "audio" ? "kreis.momentAudioFailed" : "kreis.momentVideoFailed"));
       } finally {
-        setBusy(false);
+        setBusyPhase(null);
+        setReadPercent(null);
       }
       return;
     }
-    setBusy(true);
+    setBusyPhase("photo");
     try {
       // 1490bu: read on the device before the redraw drops it; kept only in „Nur bei dir".
       const info = await readPhotoCaptureInfo(file);
@@ -8551,7 +8565,7 @@ function MomentComposeSheet({
     } catch {
       setMediaError(t("kreis.momentPhotoFailed"));
     } finally {
-      setBusy(false);
+      setBusyPhase(null);
     }
   };
 
@@ -8802,7 +8816,7 @@ function MomentComposeSheet({
             // Seit 1461 asynchron: die Bytes gehen erst in den Medien-Speicher.
             // `busy` hält den Knopf dabei zu — sonst legte ein zweiter Tipper
             // denselben Moment ein zweites Mal an.
-            setBusy(true);
+            setBusyPhase("share");
             void onShare(text.trim(), photo, video, keepSmall && !!(photo || video), {
               ...(audio ? { audio } : {}),
               ...(photo && captured?.takenAt ? { takenAt: captured.takenAt } : {}),
@@ -8819,11 +8833,27 @@ function MomentComposeSheet({
               // 2950f: a throw (media store, encryption) said nothing before — the
               // draft stays and the refusal stands under the button.
               .catch(() => setShareError(t("kreis.composeShareFailed")))
-              .finally(() => setBusy(false));
+              .finally(() => setBusyPhase(null));
           }}
         >
-          {busy ? t("kreis.composeBusy") : t("kreis.composeShare")}
+          {busyPhase === "photo"
+            ? t("kreis.composeBusy")
+            : busyPhase === "video"
+              ? t("kreis.composeBusyVideo")
+              : busyPhase === "audio"
+                ? t("kreis.composeBusyAudio")
+                : busyPhase === "share"
+                  ? t("kreis.composeBusyShare")
+                  : t("kreis.composeShare")}
         </Button>
+        {/* 5227: the bar under the button, only while busy. Reading a video or an
+            audio shows the measured share of bytes read; a photo, sharing and the
+            unmeasured strip before the read run indeterminate. */}
+        {busy && ((busyPhase === "video" || busyPhase === "audio") && readPercent !== null ? (
+          <ProgressBar value={readPercent} label={t("cloud.providers.storagePercent", { percent: readPercent })} ariaLabel={t(busyPhase === "audio" ? "kreis.composeBusyAudio" : "kreis.composeBusyVideo")} />
+        ) : (
+          <ProgressBar form="indeterminate" label={t("kreis.composeBusyRunning")} />
+        ))}
         {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
         <InlineError id="moment-share-error">{shareError}</InlineError>
       </div>
