@@ -5228,7 +5228,7 @@
     "filterDeletableReadyOff": "Alle Dateien anzeigen",
     "filterDeletableReadyEmpty": "Keine Datei ist gerade reif zum Löschen.",
     "deleteRequest": "Löschung beim Haus anfragen",
-    "deleteRequestDesc": "Du fragst die Haus-Admins, deine Akte aus dem Haus zu löschen. Wenn sie zustimmen, verschwinden beide Kopien (im Haus und bei dir).",
+    "deleteRequestDesc": "Du bittest die Haus-Admins, diese Akte im Haus zu löschen. Deine eigene Kopie bleibt bei dir – die kannst du jederzeit selbst löschen. Was einmal geteilt wurde, kann jeder, der es bekommen hat, für sich gespeichert haben.",
     "deleteRequestReasonPlaceholder": "Kurzer Grund (optional)",
     "deleteRequestSubmit": "Anfrage senden",
     "versions": {

@@ -2890,7 +2890,7 @@
     "filterDeletableReadyOff": "Arată toate fișierele",
     "filterDeletableReadyEmpty": "Niciun fișier nu este gata de șters acum.",
     "deleteRequest": "Solicită ștergerea de la Spațiu",
-    "deleteRequestDesc": "Le ceri administratorilor Spațiului să-ți șteargă fișierul din Spațiu. Dacă sunt de acord, dispar ambele copii (din Spațiu și de la tine).",
+    "deleteRequestDesc": "Le ceri administratorilor Spațiului să șteargă acest fișier din Spațiu. Copia ta rămâne la tine – o poți șterge singur oricând. Ce a fost partajat o dată poate fi fost salvat de oricine l-a primit.",
     "deleteRequestReasonPlaceholder": "Motiv scurt (opțional)",
     "deleteRequestSubmit": "Trimite cererea",
     "versions": {

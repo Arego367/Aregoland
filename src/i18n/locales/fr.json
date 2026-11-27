@@ -2424,7 +2424,7 @@
     "filterDeletableReadyOff": "Afficher tous les fichiers",
     "filterDeletableReadyEmpty": "Aucun fichier n'est prêt à supprimer pour l'instant.",
     "deleteRequest": "Demander la suppression à l'espace",
-    "deleteRequestDesc": "Tu demandes aux admins de l'espace de supprimer ton dossier de l'espace. S'ils acceptent, les deux copies disparaissent (dans l'espace et chez toi).",
+    "deleteRequestDesc": "Tu demandes aux admins de l'espace de supprimer ce dossier dans l'espace. Ta propre copie reste chez toi – tu peux la supprimer toi-même à tout moment. Ce qui a été partagé une fois a pu être enregistré par toute personne qui l'a reçu.",
     "deleteRequestReasonPlaceholder": "Motif bref (facultatif)",
     "deleteRequestSubmit": "Envoyer la demande",
     "versions": {

@@ -2424,7 +2424,7 @@
     "filterDeletableReadyOff": "Mostrar todos os ficheiros",
     "filterDeletableReadyEmpty": "Nenhum ficheiro está pronto a eliminar de momento.",
     "deleteRequest": "Pedir a eliminação ao espaço",
-    "deleteRequestDesc": "Pedes aos Admins do espaço que eliminem o teu ficheiro do espaço. Se concordarem, desaparecem ambas as cópias (no espaço e em ti).",
+    "deleteRequestDesc": "Pedes aos Admins do espaço que eliminem este ficheiro no espaço. A tua própria cópia fica contigo – podes eliminá-la tu mesmo a qualquer momento. O que foi partilhado uma vez pode ter sido guardado por qualquer pessoa que o recebeu.",
     "deleteRequestReasonPlaceholder": "Motivo breve (opcional)",
     "deleteRequestSubmit": "Enviar pedido",
     "versions": {

@@ -2539,7 +2539,7 @@
     "filterDeletableReadyOff": "Show all files",
     "filterDeletableReadyEmpty": "No file is ready to delete right now.",
     "deleteRequest": "Ask the Space to delete",
-    "deleteRequestDesc": "You ask the Space admins to delete your record from the Space. If they agree, both copies disappear (in the Space and with you).",
+    "deleteRequestDesc": "You ask the Space admins to delete this record in the Space. Your own copy stays with you – you can delete it yourself at any time. Whatever was shared once may have been saved by anyone who received it.",
     "deleteRequestReasonPlaceholder": "A short reason (optional)",
     "deleteRequestSubmit": "Send request",
     "versions": {

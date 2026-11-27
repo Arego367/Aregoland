@@ -2420,7 +2420,7 @@
     "filterDeletableReadyOff": "Alle bestanden tonen",
     "filterDeletableReadyEmpty": "Er is nu geen enkel bestand rijp om te verwijderen.",
     "deleteRequest": "Verwijdering aanvragen bij het Huis",
-    "deleteRequestDesc": "Je vraagt de Huis-admins om je bestand uit het Huis te verwijderen. Als ze akkoord gaan, verdwijnen beide kopieën (in het Huis en bij jou).",
+    "deleteRequestDesc": "Je vraagt de Huis-admins om dit bestand in het Huis te verwijderen. Je eigen kopie blijft bij jou – die kun je altijd zelf verwijderen. Wat eenmaal gedeeld is, kan iedereen die het kreeg voor zichzelf bewaard hebben.",
     "deleteRequestReasonPlaceholder": "Korte reden (optioneel)",
     "deleteRequestSubmit": "Aanvraag verzenden",
     "versions": {

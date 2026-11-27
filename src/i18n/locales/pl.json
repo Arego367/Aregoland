@@ -2420,7 +2420,7 @@
     "filterDeletableReadyOff": "Pokaż wszystkie pliki",
     "filterDeletableReadyEmpty": "Żaden plik nie jest teraz gotowy do usunięcia.",
     "deleteRequest": "Poproś Dom o usunięcie",
-    "deleteRequestDesc": "Prosisz administratorów Domu o usunięcie Twojego pliku z Domu. Jeśli się zgodzą, znikną obie kopie (w Domu i u Ciebie).",
+    "deleteRequestDesc": "Prosisz administratorów Domu o usunięcie tego pliku w Domu. Twoja kopia zostaje u Ciebie – możesz ją w każdej chwili usunąć sam. To, co raz zostało udostępnione, każdy, kto to otrzymał, mógł zapisać dla siebie.",
     "deleteRequestReasonPlaceholder": "Krótki powód (opcjonalnie)",
     "deleteRequestSubmit": "Wyślij prośbę",
     "versions": {

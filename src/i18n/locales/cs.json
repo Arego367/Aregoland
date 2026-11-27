@@ -2420,7 +2420,7 @@
     "filterDeletableReadyOff": "Zobrazit všechny soubory",
     "filterDeletableReadyEmpty": "Žádný soubor teď není zralý ke smazání.",
     "deleteRequest": "Požádat dům o smazání",
-    "deleteRequestDesc": "Požádáš správce domu, aby smazali tvůj spis z domu. Pokud souhlasí, zmizí obě kopie (v domě i u tebe).",
+    "deleteRequestDesc": "Požádáš správce domu, aby tento spis v domě smazali. Tvoje kopie zůstane u tebe – můžeš ji kdykoli smazat sám. Co jednou bylo sdíleno, mohl si každý, kdo to dostal, uložit pro sebe.",
     "deleteRequestReasonPlaceholder": "Krátký důvod (volitelné)",
     "deleteRequestSubmit": "Odeslat žádost",
     "versions": {

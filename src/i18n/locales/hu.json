@@ -2424,7 +2424,7 @@
     "filterDeletableReadyOff": "Minden fájl megjelenítése",
     "filterDeletableReadyEmpty": "Jelenleg egyetlen fájl sem érett a törlésre.",
     "deleteRequest": "Törlés kérése a tértől",
-    "deleteRequestDesc": "Megkéred a tér adminjait, hogy töröljék az aktádat a térből. Ha beleegyeznek, mindkét másolat eltűnik (a térben és nálad is).",
+    "deleteRequestDesc": "Megkéred a tér adminjait, hogy töröljék ezt az aktát a térben. A saját másolatod nálad marad – bármikor magad is törölheted. Amit egyszer megosztottak, azt bárki, aki megkapta, elmenthette magának.",
     "deleteRequestReasonPlaceholder": "Rövid indoklás (nem kötelező)",
     "deleteRequestSubmit": "Kérés küldése",
     "versions": {

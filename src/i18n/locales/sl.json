@@ -2420,7 +2420,7 @@
     "filterDeletableReadyOff": "Prikaži vse datoteke",
     "filterDeletableReadyEmpty": "Trenutno nobena datoteka ni zrela za brisanje.",
     "deleteRequest": "Zaprosi hišo za izbris",
-    "deleteRequestDesc": "Hišne administratorje prosiš, naj tvojo datoteko izbrišejo iz hiše. Če se strinjajo, izgineta obe kopiji (v hiši in pri tebi).",
+    "deleteRequestDesc": "Hišne administratorje prosiš, naj to datoteko izbrišejo v hiši. Tvoja kopija ostane pri tebi – lahko jo kadar koli izbrišeš sam. Kar je bilo enkrat deljeno, si je lahko vsak, ki je to prejel, shranil zase.",
     "deleteRequestReasonPlaceholder": "Kratek razlog (neobvezno)",
     "deleteRequestSubmit": "Pošlji zahtevo",
     "versions": {

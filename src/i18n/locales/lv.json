@@ -2422,7 +2422,7 @@
     "filterDeletableReadyOff": "Rādīt visus failus",
     "filterDeletableReadyEmpty": "Pašlaik neviens fails nav gatavs dzēšanai.",
     "deleteRequest": "Pieprasīt mājai dzēšanu",
-    "deleteRequestDesc": "Tu lūdz mājas administratorus izdzēst tavu lietu no mājas. Ja viņi piekrīt, pazūd abas kopijas (mājā un pie tevis).",
+    "deleteRequestDesc": "Tu lūdz mājas administratorus izdzēst šo lietu mājā. Tava kopija paliek pie tevis – to vari jebkurā laikā izdzēst pats. To, kas reiz kopīgots, ikviens, kas to saņēma, var būt saglabājis sev.",
     "deleteRequestReasonPlaceholder": "Īss iemesls (neobligāti)",
     "deleteRequestSubmit": "Sūtīt pieprasījumu",
     "versions": {

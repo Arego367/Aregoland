@@ -2423,7 +2423,7 @@
     "filterDeletableReadyOff": "Näita kõiki faile",
     "filterDeletableReadyEmpty": "Ükski fail pole hetkel kustutamiseks küps.",
     "deleteRequest": "Küsi kustutamist majalt",
-    "deleteRequestDesc": "Küsid maja administraatoritelt, et nad kustutaksid sinu toimiku majast. Kui nad nõustuvad, kaovad mõlemad koopiad (majas ja sinu juures).",
+    "deleteRequestDesc": "Palud maja administraatoritel see toimik majas kustutada. Sinu enda koopia jääb sulle – selle saad igal ajal ise kustutada. Mida on kord jagatud, võib igaüks, kes selle sai, olla endale salvestanud.",
     "deleteRequestReasonPlaceholder": "Lühike põhjus (valikuline)",
     "deleteRequestSubmit": "Saada päring",
     "versions": {

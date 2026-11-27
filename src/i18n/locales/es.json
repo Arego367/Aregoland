@@ -2424,7 +2424,7 @@
     "filterDeletableReadyOff": "Mostrar todos los archivos",
     "filterDeletableReadyEmpty": "Ningún archivo está listo para borrar ahora mismo.",
     "deleteRequest": "Solicitar el borrado al espacio",
-    "deleteRequestDesc": "Pides a los administradores del espacio que borren tu expediente del espacio. Si aceptan, desaparecen las dos copias (en el espacio y en tu lado).",
+    "deleteRequestDesc": "Pides a los administradores del espacio que borren este expediente en el espacio. Tu propia copia se queda contigo: puedes borrarla tú mismo cuando quieras. Lo que se compartió una vez puede haberlo guardado cualquiera que lo recibiera.",
     "deleteRequestReasonPlaceholder": "Motivo breve (opcional)",
     "deleteRequestSubmit": "Enviar la solicitud",
     "versions": {

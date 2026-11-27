@@ -2420,7 +2420,7 @@
     "filterDeletableReadyOff": "Visa alla filer",
     "filterDeletableReadyEmpty": "Ingen fil är mogen att tas bort just nu.",
     "deleteRequest": "Begär radering hos huset",
-    "deleteRequestDesc": "Du frågar husets administratörer om att radera din akt från huset. Om de godkänner det försvinner båda kopiorna (i huset och hos dig).",
+    "deleteRequestDesc": "Du ber husets administratörer att radera den här akten i huset. Din egen kopia stannar hos dig – den kan du när som helst radera själv. Det som en gång har delats kan alla som fick det ha sparat för sig själva.",
     "deleteRequestReasonPlaceholder": "Kort anledning (valfritt)",
     "deleteRequestSubmit": "Skicka begäran",
     "versions": {

@@ -2420,7 +2420,7 @@
     "filterDeletableReadyOff": "Vis alle filer",
     "filterDeletableReadyEmpty": "Ingen fil er klar til sletting akkurat nå.",
     "deleteRequest": "Be huset om sletting",
-    "deleteRequestDesc": "Du ber husets administratorer om å slette filen din fra huset. Hvis de godtar det, forsvinner begge kopiene (i huset og hos deg).",
+    "deleteRequestDesc": "Du ber husets administratorer om å slette denne filen i huset. Din egen kopi blir hos deg – den kan du når som helst slette selv. Det som en gang er delt, kan alle som fikk det ha lagret for seg selv.",
     "deleteRequestReasonPlaceholder": "Kort grunn (valgfritt)",
     "deleteRequestSubmit": "Send forespørsel",
     "versions": {

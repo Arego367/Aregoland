@@ -2424,7 +2424,7 @@
     "filterDeletableReadyOff": "Uri l-fajls kollha",
     "filterDeletableReadyEmpty": "Bħalissa l-ebda fajl mhu lest għat-tħassir.",
     "deleteRequest": "Itlob it-tħassir mingħand l-ispazju",
-    "deleteRequestDesc": "Qed titlob lill-Admins tal-ispazju biex iħassru l-inkartament tiegħek mill-ispazju. Jekk jaqblu, jisparixxu ż-żewġ kopji (fl-ispazju u għandek).",
+    "deleteRequestDesc": "Qed titlob lill-Admins tal-ispazju biex iħassru dan l-inkartament fl-ispazju. Il-kopja tiegħek tibqa' għandek – tista' tħassarha int stess meta trid. Dak li ġie maqsum darba, kull min irċevieh seta' ssejvjah għalih.",
     "deleteRequestReasonPlaceholder": "Raġuni qasira (fakultattiv)",
     "deleteRequestSubmit": "Ibgħat it-talba",
     "versions": {

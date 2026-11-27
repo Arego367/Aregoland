@@ -2422,7 +2422,7 @@
     "filterDeletableReadyOff": "Rodyti visus failus",
     "filterDeletableReadyEmpty": "Šiuo metu nė vienas failas nėra paruoštas ištrinti.",
     "deleteRequest": "Prašyti Erdvės ištrinti",
-    "deleteRequestDesc": "Jūs paprašysite Erdvės administratorių ištrinti jūsų bylą iš Erdvės. Jiems sutikus, dings abi kopijos (Erdvėje ir pas jus).",
+    "deleteRequestDesc": "Jūs prašote Erdvės administratorių ištrinti šią bylą Erdvėje. Jūsų kopija lieka pas jus – ją galite bet kada ištrinti patys. Tai, kas kartą buvo pasidalyta, kiekvienas gavėjas galėjo išsisaugoti sau.",
     "deleteRequestReasonPlaceholder": "Trumpa priežastis (neprivaloma)",
     "deleteRequestSubmit": "Siųsti prašymą",
     "versions": {

@@ -2424,7 +2424,7 @@
     "filterDeletableReadyOff": "Näytä kaikki tiedostot",
     "filterDeletableReadyEmpty": "Yksikään tiedosto ei ole juuri nyt poistokypsä.",
     "deleteRequest": "Pyydä poistoa talolta",
-    "deleteRequestDesc": "Pyydät tilan ylläpitäjiä poistamaan tiedostosi tilasta. Jos he suostuvat, molemmat kopiot katoavat (tilasta ja sinulta).",
+    "deleteRequestDesc": "Pyydät tilan ylläpitäjiä poistamaan tämän tiedoston tilasta. Oma kopiosi jää sinulle – voit poistaa sen itse milloin tahansa. Kerran jaetun asian on voinut tallentaa itselleen kuka tahansa, joka sen sai.",
     "deleteRequestReasonPlaceholder": "Lyhyt syy (valinnainen)",
     "deleteRequestSubmit": "Lähetä pyyntö",
     "versions": {

@@ -2420,7 +2420,7 @@
     "filterDeletableReadyOff": "Zobraziť všetky súbory",
     "filterDeletableReadyEmpty": "Momentálne nie je na zmazanie pripravený žiadny súbor.",
     "deleteRequest": "Požiadať dom o zmazanie",
-    "deleteRequestDesc": "Požiadaš adminov domu, aby zmazali tvoj spis z domu. Ak súhlasia, zmiznú obe kópie (v dome aj u teba).",
+    "deleteRequestDesc": "Požiadaš adminov domu, aby tento spis v dome zmazali. Tvoja kópia zostane u teba – môžeš ju kedykoľvek zmazať sám. Čo bolo raz zdieľané, mohol si každý, kto to dostal, uložiť pre seba.",
     "deleteRequestReasonPlaceholder": "Krátky dôvod (voliteľné)",
     "deleteRequestSubmit": "Odoslať žiadosť",
     "versions": {

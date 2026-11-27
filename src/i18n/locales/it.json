@@ -2424,7 +2424,7 @@
     "filterDeletableReadyOff": "Mostra tutti i file",
     "filterDeletableReadyEmpty": "Nessun file è pronto per l'eliminazione al momento.",
     "deleteRequest": "Richiedi l'eliminazione allo spazio",
-    "deleteRequestDesc": "Chiedi agli admin dello spazio di eliminare il tuo fascicolo dallo spazio. Se acconsentono, spariscono entrambe le copie (nello spazio e da te).",
+    "deleteRequestDesc": "Chiedi agli admin dello spazio di eliminare questo fascicolo nello spazio. La tua copia resta a te: puoi eliminarla tu stesso in qualsiasi momento. Ciò che è stato condiviso una volta può essere stato salvato da chiunque l'abbia ricevuto.",
     "deleteRequestReasonPlaceholder": "Motivo breve (facoltativo)",
     "deleteRequestSubmit": "Invia la richiesta",
     "versions": {
