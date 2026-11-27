@@ -2288,12 +2288,13 @@ const groupCallAccept = scenarioOf({
             await pause(1_000, ctx.signal);
           }
         })(), p.deviceId, ctx.signal));
-        await ctx.step('hangup', async () => {
+        // 5382: the trail says how the partner left (its line's last state here, its own words there).
+        await ctx.step('hangup', () => withCallTrail(since, (async () => {
           await pause(GROUP_CALL_TALK_MS, ctx.signal);
           if (!groupCall.now()?.participants.includes(p.deviceId)) throw new Error(`${p.role} fiel vor dem Auflegen aus dem Anruf`);
           groupCall.leave();
           await waitFor(() => groupCall.now() === null, [], 10_000, ctx.signal, 'der eigene Gruppen-Anruf endete nicht');
-        });
+        })(), p.deviceId, ctx.signal));
         await ctx.step('released', async () => {
           const report = () => {
             for (const m of historyWith(p.deviceId)) {

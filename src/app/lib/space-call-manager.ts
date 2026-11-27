@@ -293,7 +293,12 @@ interface MeshPeer {
   directLooked: boolean;
   /** 5286: this device made the line's first offer — it is the one that looks for the direct way. */
   offerer: boolean;
+  /** 5382: the line reported 'disconnected' — it goes when this runs out before it is 'connected' again. */
+  shakyTimer?: ReturnType<typeof setTimeout>;
 }
+
+/** 5382: how long a mesh line may stand 'disconnected' before it counts as lost (the 1:1 call's grace). */
+const MESH_SHAKY_GRACE_MS = 15_000; // as call-machine.ts RECONNECT_GRACE_MS
 
 /** 5286: how long after a line's direct-way restart its answer may take before the offer is rolled back. */
 const MESH_DIRECT_ANSWER_MS = 8_000;
@@ -335,6 +340,8 @@ export class SpaceCallManager {
 
   // Mesh-Modus
   private meshPeers = new Map<string, MeshPeer>();
+  /** 5382: a line's grace while it stands 'disconnected' (a field, so a test can shorten it). */
+  private meshShakyGraceMs = MESH_SHAKY_GRACE_MS;
 
   // ── SFU-Modus (Aufgabe 529) ────────────────────────────────────────────────
   /** SFU-Verbindung zur Knoten-SFU (nur im SFU-Modus belegt). */
@@ -1704,14 +1711,38 @@ export class SpaceCallManager {
       }
       // 5286: this line stands (over the relay) — now it looks for its direct way.
       if (s === 'connected') void this.lookForDirectMesh(meshPeer);
-      if (s === 'disconnected' || s === 'failed') {
-        // Peer-Verbindung verloren — aufraeumen
-        this.terminatePeerWorkers(meshPeer);
-        pc.close();
-        this.meshPeers.delete(deviceId);
-        this.emitParticipants();
+      if (s === 'connected' && meshPeer.shakyTimer) {
+        clearTimeout(meshPeer.shakyTimer);
+        meshPeer.shakyTimer = undefined;
+        logCallDiag('Haus-Anruf Leitung wieder da', `an=${deviceId.slice(0, 12)}…`);
       }
+      // 5382: 'disconnected' is mostly a short blip (a lost packet, a network
+      // switch, a restart's change of path) and recovers by itself. The line is
+      // given the 1:1 call's grace before it goes; only 'failed' ends it at once.
+      // Dropped at once, the participant vanished for good from the call
+      // although both still stood in it („elternteil fiel vor dem Auflegen aus
+      // dem Anruf").
+      if (s === 'disconnected' && !meshPeer.shakyTimer) {
+        meshPeer.shakyTimer = setTimeout(() => {
+          meshPeer.shakyTimer = undefined;
+          if (this.meshPeers.get(deviceId) !== meshPeer || pc.connectionState === 'connected') return;
+          logCallDiag('Haus-Anruf Leitung kam nicht wieder', `an=${deviceId.slice(0, 12)}… ${pc.connectionState} nach ${Math.round(this.meshShakyGraceMs / 1000)} s`);
+          this.dropMeshLine(meshPeer);
+        }, this.meshShakyGraceMs);
+      }
+      if (s === 'failed') this.dropMeshLine(meshPeer);
     };
+  }
+
+  /** 5382: this line is lost — its workers, its connection and its participant go. */
+  private dropMeshLine(meshPeer: MeshPeer): void {
+    if (meshPeer.shakyTimer) { clearTimeout(meshPeer.shakyTimer); meshPeer.shakyTimer = undefined; }
+    this.terminatePeerWorkers(meshPeer);
+    meshPeer.pc.close();
+    if (this.meshPeers.get(meshPeer.deviceId) === meshPeer) {
+      this.meshPeers.delete(meshPeer.deviceId);
+      this.emitParticipants();
+    }
   }
 
   // ── E2EE: Insertable Streams (per-Peer Sender-Key) ────────────────────

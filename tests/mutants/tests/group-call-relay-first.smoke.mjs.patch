@@ -1,10 +1,10 @@
 --- a/src/app/lib/space-call-manager.ts
 +++ b/src/app/lib/space-call-manager.ts
-@@ -1701,7 +1701,6 @@
+@@ -1710,7 +1710,6 @@
          logCallDiag('Haus-Anruf Leitung zu Teilnehmer', `an=${deviceId.slice(0, 12)}… ${s}`);
        }
        // 5286: this line stands (over the relay) — now it looks for its direct way.
 -      if (s === 'connected') void this.lookForDirectMesh(meshPeer);
-       if (s === 'disconnected' || s === 'failed') {
-         // Peer-Verbindung verloren — aufraeumen
-         this.terminatePeerWorkers(meshPeer);
+       if (s === 'connected' && meshPeer.shakyTimer) {
+         clearTimeout(meshPeer.shakyTimer);
+         meshPeer.shakyTimer = undefined;
