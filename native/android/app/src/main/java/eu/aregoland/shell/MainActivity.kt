@@ -11,7 +11,6 @@ import android.util.Rational
 import eu.aregoland.plugin.nativebridge.NotifTextsStore
 import android.content.ActivityNotFoundException
 import android.content.ClipData
-import androidx.core.content.FileProvider
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -37,6 +36,7 @@ import android.widget.TextView
 import android.widget.Toast
 import eu.aregoland.plugin.nativebridge.BootCover
 import eu.aregoland.plugin.nativebridge.CallDiagStore
+import eu.aregoland.plugin.nativebridge.CaptureFiles
 import eu.aregoland.shell.core.AppStore
 import eu.aregoland.shell.core.CaptureKind
 import eu.aregoland.shell.core.MediaPickerChoice
@@ -495,9 +495,10 @@ class MainActivity : Activity() {
      * camera, as iOS and the phone browsers do: CAMERA is asked first (the
      * app declares it, so the camera intent needs it granted); refused, the
      * page gets nothing back and its sheet stays as it was. The camera app
-     * writes into one cache file under [CAPTURE_DIR], reached only through
-     * the FileProvider Uri granted to it. Nothing leaves the device here —
-     * the page decides what it does with the File, through its own paths.
+     * writes into one cache file ([CaptureFiles], the plugin's — the same
+     * provider as in the Tauri app), reached only through the Uri granted to
+     * it. Nothing leaves the device here — the page decides what it does with
+     * the File, through its own paths.
      */
     private fun startCapture(kind: CaptureKind) {
         askPermissions(arrayOf(android.Manifest.permission.CAMERA)) {
@@ -505,13 +506,11 @@ class MainActivity : Activity() {
                 handBackCapture(null)
                 return@askPermissions
             }
-            val file = try {
-                File.createTempFile("capture-", kind.fileSuffix, File(cacheDir, CAPTURE_DIR).apply { mkdirs() })
-            } catch (e: java.io.IOException) {
+            val file = CaptureFiles.newFile(this, kind.fileSuffix) ?: run {
                 handBackCapture(null)
                 return@askPermissions
             }
-            val uri = FileProvider.getUriForFile(this, captureAuthority(), file)
+            val uri = CaptureFiles.uriFor(this, file)
             val action = if (kind == CaptureKind.PHOTO) MediaStore.ACTION_IMAGE_CAPTURE else MediaStore.ACTION_VIDEO_CAPTURE
             val intent = Intent(action)
                 .putExtra(MediaStore.EXTRA_OUTPUT, uri)
@@ -543,7 +542,7 @@ class MainActivity : Activity() {
             return
         }
         if (resultCode == RESULT_OK && file.length() > 0) {
-            handBackCapture(FileProvider.getUriForFile(this, captureAuthority(), file))
+            handBackCapture(CaptureFiles.uriFor(this, file))
             return
         }
         file.delete()
@@ -563,12 +562,7 @@ class MainActivity : Activity() {
      * the next page start, which also covers a new activity. The file the
      * camera is writing into right now stays.
      */
-    private fun sweepCaptures() {
-        val keep = captureFile
-        File(cacheDir, CAPTURE_DIR).listFiles()?.forEach { if (it != keep) it.delete() }
-    }
-
-    private fun captureAuthority(): String = "$packageName.capture"
+    private fun sweepCaptures() = CaptureFiles.sweep(this, keep = captureFile)
 
     /** The photo picker for an accept list of only image and video types, else null. */
     private fun mediaPickerIntent(acceptTypes: Array<String>, multiple: Boolean): Intent? {
@@ -608,8 +602,6 @@ class MainActivity : Activity() {
         private const val STOP_SHARE_REQUEST = 2
         /** 5364: the camera of a capture input. */
         private const val CAPTURE_REQUEST = 3
-        /** 5364: under cacheDir; also in res/xml/shell_capture_paths.xml. */
-        private const val CAPTURE_DIR = "capture"
         private const val ACTION_STOP_SCREEN_SHARE = "eu.aregoland.shell.STOP_SCREEN_SHARE"
         private const val FIRST_PERMISSION_REQUEST = 100
         private const val DEVICE_BACK_JS =

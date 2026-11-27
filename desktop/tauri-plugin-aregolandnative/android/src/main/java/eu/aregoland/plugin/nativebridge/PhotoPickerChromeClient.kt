@@ -2,7 +2,10 @@ package eu.aregoland.plugin.nativebridge
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -25,6 +28,7 @@ import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -43,6 +47,14 @@ import java.util.concurrent.atomic.AtomicInteger
  * document chooser, the camera capture, permissions, dialogs, titles — goes
  * unchanged to wry's client. Without a photo picker on the phone (before
  * Android 11, or Android 11/12 without its system update) wry's way stays.
+ *
+ * 5364: a camera capture (`capture` on an input of only images or only
+ * videos) is no longer wry's either: wry's capture asks the package manager
+ * for a camera app, which Android 11+ hides without a <queries> entry, and
+ * then falls back to the document picker. Here CAMERA is asked first
+ * (refused: nothing comes back, the page stays as it was), then
+ * ACTION_IMAGE_CAPTURE / ACTION_VIDEO_CAPTURE writes into one cache file
+ * behind [CaptureFileProvider] ([CaptureFiles]).
  */
 class PhotoPickerChromeClient private constructor(
     private val activity: ComponentActivity,
@@ -61,6 +73,10 @@ class PhotoPickerChromeClient private constructor(
         val callback = filePathCallback
         if (params == null || callback == null || !photoPickerAvailable()) {
             return inner.onShowFileChooser(webView, filePathCallback, fileChooserParams)
+        }
+        PhotoPickerChoice.captureKind(params.acceptTypes ?: emptyArray(), params.isCaptureEnabled)?.let { kind ->
+            startCapture(kind, callback)
+            return true
         }
         val choice = PhotoPickerChoice.of(params.acceptTypes ?: emptyArray(), params.isCaptureEnabled)
         if (choice == PhotoPickerChoice.DOCUMENTS) {
@@ -99,6 +115,64 @@ class PhotoPickerChromeClient private constructor(
             Log.w(TAG, "photo picker missing, document picker instead", e)
             launchers.remove(key)?.unregister()
             inner.onShowFileChooser(webView, filePathCallback, fileChooserParams)
+        }
+    }
+
+    /** 5364: CAMERA first, then the camera; [callback] gets the file, or null. */
+    private fun startCapture(kind: CaptureKind, callback: ValueCallback<Array<Uri>>) {
+        if (activity.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            openCamera(kind, callback)
+            return
+        }
+        val key = "aregoland-capture-permission-" + nextKey.incrementAndGet()
+        val launcher = activity.activityResultRegistry.register(
+            key,
+            ActivityResultContracts.RequestPermission(),
+        ) { granted ->
+            if (granted) openCamera(kind, callback) else callback.onReceiveValue(null)
+            unregisterLater(key)
+        }
+        launchers[key] = launcher
+        launcher.launch(Manifest.permission.CAMERA)
+    }
+
+    private fun openCamera(kind: CaptureKind, callback: ValueCallback<Array<Uri>>) {
+        // Captures of earlier pages, and of this one older than a day, go.
+        CaptureFiles.sweep(activity, olderThanMs = DAY_MS)
+        val file: File = CaptureFiles.newFile(activity, kind.fileSuffix) ?: run {
+            callback.onReceiveValue(null)
+            return
+        }
+        val uri = CaptureFiles.uriFor(activity, file)
+        val action = if (kind == CaptureKind.PHOTO) MediaStore.ACTION_IMAGE_CAPTURE else MediaStore.ACTION_VIDEO_CAPTURE
+        val intent = Intent(action)
+            .putExtra(MediaStore.EXTRA_OUTPUT, uri)
+            .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        intent.clipData = ClipData.newRawUri("", uri)
+        val key = "aregoland-capture-" + nextKey.incrementAndGet()
+        val launcher = activity.activityResultRegistry.register(
+            key,
+            ActivityResultContracts.StartActivityForResult(),
+        ) { result ->
+            // A video camera that ignores EXTRA_OUTPUT answers with its own Uri.
+            val own = result.data?.data
+            val answer: Uri? = when {
+                result.resultCode != Activity.RESULT_OK -> null
+                file.length() > 0 -> uri
+                else -> own
+            }
+            if (answer != uri) file.delete()
+            callback.onReceiveValue(answer?.let { arrayOf(it) })
+            unregisterLater(key)
+        }
+        launchers[key] = launcher
+        try {
+            launcher.launch(intent)
+        } catch (e: ActivityNotFoundException) {
+            Log.w(TAG, "no camera app for $action", e)
+            launchers.remove(key)?.unregister()
+            file.delete()
+            callback.onReceiveValue(null)
         }
     }
 
@@ -141,6 +215,7 @@ class PhotoPickerChromeClient private constructor(
 
     companion object {
         private const val TAG = "AregolandPhotoPicker"
+        private const val DAY_MS = 24L * 60 * 60 * 1000
         private val nextKey = AtomicInteger()
         /** Main thread only. */
         private val launchers = HashMap<String, ActivityResultLauncher<Intent>>()
@@ -165,6 +240,8 @@ class PhotoPickerChromeClient private constructor(
         fun install(activity: Activity, webView: WebView, triesLeft: Int = 5) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !photoPickerAvailable()) return
             val component = activity as? ComponentActivity ?: return
+            // 5364: a fresh page holds no File of an earlier capture.
+            CaptureFiles.sweep(activity)
             webView.post {
                 val current = webView.webChromeClient
                 when {

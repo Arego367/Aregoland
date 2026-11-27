@@ -404,5 +404,22 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+
+        <!--
+          5364: an input with `capture` opens the camera; the camera app writes
+          the photo or video into the cache through this provider
+          (res/xml/aregoland_capture_paths.xml), only for the one Uri granted.
+          A subclass of its own, so it never collides with another FileProvider
+          entry in the merge. The Kotlin shell takes it from here as well.
+        -->
+        <provider
+            android:name="eu.aregoland.plugin.nativebridge.CaptureFileProvider"
+            android:authorities="${applicationId}.capture"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/aregoland_capture_paths" />
+        </provider>
     </application>
 </manifest>

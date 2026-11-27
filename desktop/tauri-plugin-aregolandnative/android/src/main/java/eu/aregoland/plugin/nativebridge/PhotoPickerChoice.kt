@@ -36,5 +36,25 @@ enum class PhotoPickerChoice(val mimeType: String?) {
                 else -> IMAGES_AND_VIDEOS
             }
         }
+
+        /**
+         * 5364: what an input with `capture` opens — the camera for a photo
+         * (accept only images) or for a video (accept only videos); null when
+         * there is no `capture` or no one camera mode (a mixed or document list).
+         */
+        fun captureKind(acceptTypes: Array<String>, capture: Boolean): CaptureKind? {
+            if (!capture) return null
+            return when (of(acceptTypes, false)) {
+                IMAGES -> CaptureKind.PHOTO
+                VIDEOS -> CaptureKind.VIDEO
+                else -> null
+            }
+        }
     }
+}
+
+/** 5364: the camera mode of a capture input (MediaStore.ACTION_IMAGE_CAPTURE / ACTION_VIDEO_CAPTURE). */
+enum class CaptureKind(val fileSuffix: String) {
+    PHOTO(".jpg"),
+    VIDEO(".mp4"),
 }

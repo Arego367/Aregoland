@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 5364: where the camera writes a capture input's photo or video — the
+     app's cache only (capture/), handed to the camera app through
+     CaptureFileProvider (AndroidManifest.xml) and swept once no page can
+     hold it any more (CaptureFiles.sweep). -->
+<paths>
+    <cache-path name="capture" path="capture/" />
+</paths>
