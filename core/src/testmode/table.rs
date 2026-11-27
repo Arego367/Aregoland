@@ -353,9 +353,9 @@ pub const SCENARIOS: &[Row] = &[
     // taken one talks (4.90).
     // 2955iu: 2.4.11 the signed ring push the server took (`rung`); 4.56 the
     // call starts at the partner's live pair room (`pickReadyTargetRoom`).
-    row("calls.accept", "calls", &["calls", "partner"], &["4.90", "4.39", "2.4.11", "4.56"], &["partner", "announce", "call", "rung", "talked"], None),
+    row("calls.accept", "calls", &["calls", "partner"], &["4.90", "4.39", "2.4.11", "4.56", "4.136"], &["partner", "announce", "call", "rung", "talked", "path"], None),
     row("calls.reject", "calls", &["calls", "partner"], &["4.39", "2.4.11", "4.56"], &["partner", "announce", "call", "rung", "declined"], None),
-    row("calls.video-accept", "calls", &["calls", "camera", "partner"], &["4.90", "4.39", "2.4.11", "4.56"], &["partner", "announce", "call", "rung", "talked"], None),
+    row("calls.video-accept", "calls", &["calls", "camera", "partner"], &["4.90", "4.39", "2.4.11", "4.56", "4.136"], &["partner", "announce", "call", "rung", "talked", "path"], None),
     // 5021: a group call to the partner, taken; both see each other, the caller
     // hangs up and the partner's call lets go of „Anruf läuft" (4.134).
     // 5021d: `media` — audio really flows both ways (line, track, rising bytes).

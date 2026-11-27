@@ -10305,7 +10305,8 @@
             "announce": "Anruf ankündigen",
             "call": "Anrufen",
             "rung": "Anruf-Push vom Server angenommen",
-            "talked": "Gespräch kommt zustande"
+            "talked": "Gespräch kommt zustande",
+            "path": "Anruf startet über den Relay, Direktweg wird im Gespräch gesucht"
           }
         },
         "reject": {
@@ -10325,7 +10326,8 @@
             "announce": "Anruf ankündigen",
             "call": "Anrufen",
             "rung": "Anruf-Push vom Server angenommen",
-            "talked": "Gespräch kommt zustande"
+            "talked": "Gespräch kommt zustande",
+            "path": "Anruf startet über den Relay, Direktweg wird im Gespräch gesucht"
           }
         },
         "group-live": {

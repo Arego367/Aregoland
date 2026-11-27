@@ -2195,6 +2195,26 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
                 ctx.signal,
                 `${p.role} hat nicht angenommen oder das Gespräch kam nicht zustande`,
               ), p.deviceId, ctx.signal));
+            // 5285 (card 4.136): the call started on the way the device chose —
+            // relay-only with relay credentials — and, over the relay, this end
+            // (the caller) looked for the direct way in the running call; it never
+            // refused to open its line. Without the recording there is nothing to
+            // read — skipped, not passed.
+            if (!isCallDiagnosticsEnabled()) ctx.skip('path', 'Anruf-Diagnose aus');
+            else await ctx.step('path', async () => {
+              const entries = callDiagnosticsTrail(since).split(' › ');
+              const started = entries.find((e) => e.startsWith('Anruf-Weg beim Start'));
+              if (!started) throw new Error('kein „Anruf-Weg beim Start" aufgezeichnet');
+              const refused = entries.find((e) => e.startsWith('Direktweg nicht freigegeben'));
+              if (refused) throw new Error(`Leitung nahm keine direkten Wege an: ${refused.slice(0, 200)}`);
+              if (!started.includes('über den Relay')) return; // started direct or without relay — nothing to look for
+              const medium = entries.find((e) => e.startsWith('Medienweg:') || e.startsWith('Medienweg '));
+              const looked = entries.some((e) => e.startsWith('Direktweg wird im Gespräch gesucht'));
+              // A line already direct at the start (rare with relay-only) makes no look.
+              if (!looked && !(medium && medium.includes('direkt:'))) {
+                throw new Error(`über den Relay gestartet, aber keine Direktweg-Suche (${trailTail(entries.filter((e) => /Medienweg|Direktweg|Anruf-Weg/.test(e)).join(' › ') || 'kein Medienweg', 300)})`);
+              }
+            });
           } else {
             await ctx.step('declined', () => withCallTrail(since,
               waitFor(() => rejected, ['aregoland-call-rejected-by-peer'], 60_000, ctx.signal, `${p.role} hat nicht abgelehnt`), p.deviceId, ctx.signal));
