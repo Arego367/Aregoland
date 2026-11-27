@@ -647,6 +647,10 @@ function idFrame<T>(q: string, a: Record<string, unknown>): T {
 function momentRx<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { momentrx: { q, a: JSON.stringify(a) } });
 }
+/** 4931z: what a device takes back from its Nest (card App part `nestin`, `nest_in.rs`). */
+function nestIn<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { nestin: { q, a: JSON.stringify(a) } });
+}
 /** 4931v: the file transfer rules on the core (card App part `filerx`, `file_rx.rs`). */
 function fileRx<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { filerx: { q, a: JSON.stringify(a) } });
@@ -2307,29 +2311,7 @@ function emitPairRefused(roomId: string): void {
   }
 }
 
-/**
- * 4220ba: the send tags whose packets a sender hands to the recipient's Nest
- * (`P2PManager.offerNest` — each one-frame kind of the delivery door) and that
- * a device takes back from its Nest. Nothing else is run from a Nest's mail.
- */
-const NEST_INGEST_TAGS: ReadonlySet<OutboundKey> = new Set<OutboundKey>([
-  'untagged:message', 'untagged:group-message', 'group_event',
-  'calendar_invite', 'calendar_invite_cancel', 'calendar_rsvp', 'calendar_proposal', 'calendar_proposal_response', 'event_alternative_proposal',
-  'task_invite', 'task_invite_revoke', 'task_list_invite', 'task_list_invite_revoke', 'task_status_update', 'task_list_item_status',
-  'task_invite_decline', 'task_approval_report', 'task_approval_decision', 'family_reward',
-  'moment_revoke', 'moment_react', 'moment_comment',
-  'pinboard_post', 'bring_list_post', 'food_offer_post', 'meal_suggestion_post', 'poll_post', 'timetable_plan', 'cost_item', 'budget_item',
-  'group_areas', // 4348d
-  'msg_edit', 'msg_delete', 'chat_clear', // 4349
-  'history_restore_request', 'history_restore_chunk', // 4349b
-  'calendar_resync_offer', // 4349c
-  'booking_relay', 'absence_relay', // 4350a
-  'room_task_upsert', 'room_task_remove', 'room_task_comment', // 4350b
-  'shopping_list_post', // 4350c
-  'pocket_money_config', 'pocket_money_entry', 'pocket_money_request', // 4350d
-  'family_round', // 4350e
-  'mls_welcome', // 4354m
-]);
+/* 4931z: the tags a device takes back from its Nest (each one-frame kind of the delivery door) are the core's (`nest_in.rs`). */
 
 /**
  * 4220bo: a packet that goes in several frames — a file, a moment with its
@@ -2340,9 +2322,7 @@ const NEST_INGEST_TAGS: ReadonlySet<OutboundKey> = new Set<OutboundKey>([
  * — nothing of it passes our server in pieces).
  */
 export const NEST_FRAMES_TAG = 'nest:frames';
-const NEST_FRAME_TAGS: ReadonlySet<OutboundKey> = new Set<OutboundKey>([
-  'file', 'file:group', 'moment_start', 'moment_chunk', 'attachment_start', 'attachment_chunk',
-]);
+/* 4931z: which frame tags such a mail (or a body) may carry is the core's (`nest_in.rs`). */
 /** The largest medium handed to a Nest (raw bytes; sealed it is ~16/9 of it, under the server's frame cap). */
 export const NEST_MEDIA_MAX_BYTES = 8 * 1024 * 1024;
 type NestFrame = { tag: OutboundKey; payload: string };
@@ -4156,19 +4136,11 @@ export class P2PManager {
    */
   async ingestFromNest(roomId: string, tag: string, payload: string): Promise<boolean> {
     if (!this.peerForRoom(roomId)) return false;
-    // 4220bo: several frames in one mail — each one must be a frame tag of a
-    // file, moment or attachment, and they run in their order.
-    let frames: NestFrame[];
-    if (tag === NEST_FRAMES_TAG) {
-      let list: unknown;
-      try { list = JSON.parse(payload); } catch { return false; }
-      if (!Array.isArray(list) || !list.length) return false;
-      if (!list.every((f) => f && typeof f === 'object' && NEST_FRAME_TAGS.has((f as NestFrame).tag) && typeof (f as NestFrame).payload === 'string')) return false;
-      frames = list as NestFrame[];
-    } else {
-      if (!NEST_INGEST_TAGS.has(tag as OutboundKey)) return false;
-      frames = [{ tag: tag as OutboundKey, payload }];
-    }
+    // 4220bo / 4931z: one frame of a handed kind, or several frames of a file,
+    // moment or attachment in their order — the core's (`nestin` `mail`).
+    const taken = nestIn<{ take: boolean; frames?: string }>('mail', { tag, payload });
+    if (!taken.take) return false;
+    const frames = JSON.parse(taken.frames as string) as NestFrame[];
     const live = this.conns.get(roomId);
     const c = live && !live.destroyed ? live : ({ roomId, destroyed: false } as unknown as Conn);
     const verdicts: Array<Promise<boolean>> = [];
@@ -4183,7 +4155,7 @@ export class P2PManager {
       this.nestIngestVerdicts = null;
     }
     // Every handed kind answers filed-or-not; no answer at all is no yes.
-    return verdicts.length > 0 && (await Promise.all(verdicts)).every(Boolean);
+    return nestIn<boolean>('filed', { verdicts: await Promise.all(verdicts) });
   }
 
   /**
@@ -4197,10 +4169,10 @@ export class P2PManager {
    */
   async ingestFromNestBody(roomId: string, form: Parameters<NestBodySink>[1], body: Blob): Promise<boolean> {
     if (!this.peerForRoom(roomId)) return false;
-    const { first, chunks } = form ?? ({} as Parameters<NestBodySink>[1]);
-    if (!first || typeof first.payload !== 'string' || !NEST_FRAME_TAGS.has(first.tag as OutboundKey)) return false;
-    if (!chunks || !NEST_FRAME_TAGS.has(chunks.tag as OutboundKey) || (chunks.cut !== 'b64' && chunks.cut !== 'text')) return false;
-    if (!Number.isSafeInteger(chunks.unit) || chunks.unit <= 0 || !chunks.base || typeof chunks.base !== 'object') return false;
+    // 4353e / 4931z: the first frame, the chunks' tag, cut, unit and base are checked by the core (`nestin` `body`).
+    const plan = nestIn<{ take: boolean; total?: number; unit?: number; cut?: 'b64' | 'text' }>('body', { form: form ?? null, size: body.size });
+    if (!plan.take) return false;
+    const { first, chunks } = form;
     const live = this.conns.get(roomId);
     const c = live && !live.destroyed ? live : ({ roomId, destroyed: false } as unknown as Conn);
     const run = async (f: { tag: string; payload: string }) => {
@@ -4212,16 +4184,17 @@ export class P2PManager {
     this.nestIngestVerdicts = verdicts;
     try {
       await run(first);
-      const total = Math.ceil(body.size / chunks.unit);
+      const total = plan.total as number;
+      const unit = plan.unit as number;
       for (let i = 0; i < total; i++) {
-        const bytes = new Uint8Array(await body.slice(i * chunks.unit, (i + 1) * chunks.unit).arrayBuffer());
-        const data = chunks.cut === 'b64' ? bytesToBase64(bytes) : new TextDecoder().decode(bytes);
+        const bytes = new Uint8Array(await body.slice(i * unit, (i + 1) * unit).arrayBuffer());
+        const data = plan.cut === 'b64' ? bytesToBase64(bytes) : new TextDecoder().decode(bytes);
         await run({ tag: chunks.tag, payload: JSON.stringify({ ...chunks.base, idx: i, data }) });
       }
     } finally {
       this.nestIngestVerdicts = null;
     }
-    return verdicts.length > 0 && (await Promise.all(verdicts)).every(Boolean);
+    return nestIn<boolean>('filed', { verdicts: await Promise.all(verdicts) });
   }
 
   private async takeReceipts(

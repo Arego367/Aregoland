@@ -1,0 +1,596 @@
+{
+  "note": "what a device takes back from its Nest (4931z): each step one mail or one mail with a body through the real manager, the frames handed to the line and whether it counts as filed.",
+  "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1",
+  "steps": [
+    {
+      "handed": "[[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"msg\\\",\\\"id\\\":\\\"m1\\\",\\\"text\\\":\\\"Hallo\\\"}\"]]",
+      "kind": "mail",
+      "name": "mail: untagged:message",
+      "payload": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\"}",
+      "peer": true,
+      "ret": true,
+      "tag": "untagged:message",
+      "verdicts": "[]"
+    },
+    {
+      "handed": "[[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"msg\\\",\\\"id\\\":\\\"m1\\\",\\\"text\\\":\\\"Hallo\\\"}\"]]",
+      "kind": "mail",
+      "name": "mail: untagged:group-message",
+      "payload": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\"}",
+      "peer": true,
+      "ret": true,
+      "tag": "untagged:group-message",
+      "verdicts": "[]"
+    },
+    {
+      "handed": "[[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"msg\\\",\\\"id\\\":\\\"m1\\\",\\\"text\\\":\\\"Hallo\\\"}\"]]",
+      "kind": "mail",
+      "name": "mail: calendar_invite",
+      "payload": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\"}",
+      "peer": true,
+      "ret": true,
+      "tag": "calendar_invite",
+      "verdicts": "[]"
+    },
+    {
+      "handed": "[[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"msg\\\",\\\"id\\\":\\\"m1\\\",\\\"text\\\":\\\"Hallo\\\"}\"]]",
+      "kind": "mail",
+      "name": "mail: mls_welcome",
+      "payload": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\"}",
+      "peer": true,
+      "ret": true,
+      "tag": "mls_welcome",
+      "verdicts": "[]"
+    },
+    {
+      "handed": "[[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"msg\\\",\\\"id\\\":\\\"m1\\\",\\\"text\\\":\\\"Hallo\\\"}\"]]",
+      "kind": "mail",
+      "name": "mail: pocket_money_entry",
+      "payload": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\"}",
+      "peer": true,
+      "ret": true,
+      "tag": "pocket_money_entry",
+      "verdicts": "[]"
+    },
+    {
+      "handed": "[[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"msg\\\",\\\"id\\\":\\\"m1\\\",\\\"text\\\":\\\"Hallo\\\"}\"]]",
+      "kind": "mail",
+      "name": "mail: group_areas",
+      "payload": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\"}",
+      "peer": true,
+      "ret": true,
+      "tag": "group_areas",
+      "verdicts": "[]"
+    },
+    {
+      "handed": "[[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"msg\\\",\\\"id\\\":\\\"m1\\\",\\\"text\\\":\\\"Hallo\\\"}\"]]",
+      "kind": "mail",
+      "name": "mail: history_restore_chunk",
+      "payload": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\"}",
+      "peer": true,
+      "ret": true,
+      "tag": "history_restore_chunk",
+      "verdicts": "[]"
+    },
+    {
+      "handed": "[]",
+      "kind": "mail",
+      "name": "mail refused: \"file\"",
+      "payload": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\"}",
+      "peer": true,
+      "ret": false,
+      "tag": "file",
+      "verdicts": "[]"
+    },
+    {
+      "handed": "[]",
+      "kind": "mail",
+      "name": "mail refused: \"moment_start\"",
+      "payload": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\"}",
+      "peer": true,
+      "ret": false,
+      "tag": "moment_start",
+      "verdicts": "[]"
+    },
+    {
+      "handed": "[]",
+      "kind": "mail",
+      "name": "mail refused: \"id\"",
+      "payload": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\"}",
+      "peer": true,
+      "ret": false,
+      "tag": "id",
+      "verdicts": "[]"
+    },
+    {
+      "handed": "[]",
+      "kind": "mail",
+      "name": "mail refused: \"msg_ack\"",
+      "payload": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\"}",
+      "peer": true,
+      "ret": false,
+      "tag": "msg_ack",
+      "verdicts": "[]"
+    },
+    {
+      "handed": "[]",
+      "kind": "mail",
+      "name": "mail refused: \"nest:other\"",
+      "payload": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\"}",
+      "peer": true,
+      "ret": false,
+      "tag": "nest:other",
+      "verdicts": "[]"
+    },
+    {
+      "handed": "[]",
+      "kind": "mail",
+      "name": "mail refused: \"\"",
+      "payload": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\"}",
+      "peer": true,
+      "ret": false,
+      "tag": "",
+      "verdicts": "[]"
+    },
+    {
+      "handed": "[]",
+      "kind": "mail",
+      "name": "mail refused: \"untagged:Message\"",
+      "payload": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\"}",
+      "peer": true,
+      "ret": false,
+      "tag": "untagged:Message",
+      "verdicts": "[]"
+    },
+    {
+      "handed": "[[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"msg\\\",\\\"id\\\":\\\"m1\\\",\\\"text\\\":\\\"Hallo\\\"}\"]]",
+      "kind": "mail",
+      "name": "mail: not filed",
+      "payload": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\"}",
+      "peer": true,
+      "ret": false,
+      "tag": "untagged:message",
+      "verdicts": "[false]"
+    },
+    {
+      "handed": "[[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"msg\\\",\\\"id\\\":\\\"m1\\\",\\\"text\\\":\\\"Hallo\\\"}\"]]",
+      "kind": "mail",
+      "name": "mail: no answer",
+      "payload": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\"}",
+      "peer": true,
+      "ret": false,
+      "tag": "untagged:message",
+      "verdicts": "[\"none\"]"
+    },
+    {
+      "handed": "[]",
+      "kind": "mail",
+      "name": "mail: no peer",
+      "payload": "{\"_t\":\"msg\",\"id\":\"m1\",\"text\":\"Hallo\"}",
+      "peer": false,
+      "ret": false,
+      "tag": "untagged:message",
+      "verdicts": "[]"
+    },
+    {
+      "handed": "[[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"totalChunks\\\":1}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_chunk\\\",\\\"chunkId\\\":\\\"f\\\",\\\"idx\\\":0,\\\"data\\\":\\\"QQ\\\"}\"]]",
+      "kind": "mail",
+      "name": "frames: a file",
+      "payload": "[{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"totalChunks\\\":1}\"},{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"file_chunk\\\",\\\"chunkId\\\":\\\"f\\\",\\\"idx\\\":0,\\\"data\\\":\\\"QQ\\\"}\"}]",
+      "peer": true,
+      "ret": true,
+      "tag": "nest:frames",
+      "verdicts": "[]"
+    },
+    {
+      "handed": "[[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"x\\\"}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"x\\\"}\"]]",
+      "kind": "mail",
+      "name": "frames: a group file",
+      "payload": "[{\"tag\":\"file:group\",\"payload\":\"{\\\"_t\\\":\\\"x\\\"}\"},{\"tag\":\"file:group\",\"payload\":\"{\\\"_t\\\":\\\"x\\\"}\"}]",
+      "peer": true,
+      "ret": true,
+      "tag": "nest:frames",
+      "verdicts": "[]"
+    },
+    {
+      "handed": "[[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"x\\\"}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"x\\\"}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"x\\\"}\"]]",
+      "kind": "mail",
+      "name": "frames: a moment",
+      "payload": "[{\"tag\":\"moment_start\",\"payload\":\"{\\\"_t\\\":\\\"x\\\"}\"},{\"tag\":\"moment_chunk\",\"payload\":\"{\\\"_t\\\":\\\"x\\\"}\"},{\"tag\":\"moment_chunk\",\"payload\":\"{\\\"_t\\\":\\\"x\\\"}\"}]",
+      "peer": true,
+      "ret": true,
+      "tag": "nest:frames",
+      "verdicts": "[]"
+    },
+    {
+      "handed": "[[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"x\\\"}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"x\\\"}\"]]",
+      "kind": "mail",
+      "name": "frames: an attachment",
+      "payload": "[{\"tag\":\"attachment_start\",\"payload\":\"{\\\"_t\\\":\\\"x\\\"}\"},{\"tag\":\"attachment_chunk\",\"payload\":\"{\\\"_t\\\":\\\"x\\\"}\"}]",
+      "peer": true,
+      "ret": true,
+      "tag": "nest:frames",
+      "verdicts": "[]"
+    },
+    {
+      "handed": "[[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"x\\\"}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"x\\\"}\"]]",
+      "kind": "mail",
+      "name": "frames: one not filed",
+      "payload": "[{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"x\\\"}\"},{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"x\\\"}\"}]",
+      "peer": true,
+      "ret": false,
+      "tag": "nest:frames",
+      "verdicts": "[true,false]"
+    },
+    {
+      "handed": "[[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"x\\\"}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"x\\\"}\"]]",
+      "kind": "mail",
+      "name": "frames: one with no answer",
+      "payload": "[{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"x\\\"}\"},{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"x\\\"}\"}]",
+      "peer": true,
+      "ret": true,
+      "tag": "nest:frames",
+      "verdicts": "[true,\"none\"]"
+    },
+    {
+      "handed": "[[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"x\\\"}\"]]",
+      "kind": "mail",
+      "name": "frames: none answers",
+      "payload": "[{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"x\\\"}\"}]",
+      "peer": true,
+      "ret": false,
+      "tag": "nest:frames",
+      "verdicts": "[\"none\"]"
+    },
+    {
+      "handed": "[]",
+      "kind": "mail",
+      "name": "frames: an empty list",
+      "payload": "[]",
+      "peer": true,
+      "ret": false,
+      "tag": "nest:frames",
+      "verdicts": "[]"
+    },
+    {
+      "handed": "[]",
+      "kind": "mail",
+      "name": "frames: a frame of another tag",
+      "payload": "[{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"x\\\"}\"},{\"tag\":\"untagged:message\",\"payload\":\"{\\\"_t\\\":\\\"x\\\"}\"}]",
+      "peer": true,
+      "ret": false,
+      "tag": "nest:frames",
+      "verdicts": "[]"
+    },
+    {
+      "handed": "[]",
+      "kind": "mail",
+      "name": "frames: a frame whose payload is no text",
+      "payload": "[{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"x\\\"}\"},{\"tag\":\"file\",\"payload\":{\"_t\":\"x\"}}]",
+      "peer": true,
+      "ret": false,
+      "tag": "nest:frames",
+      "verdicts": "[]"
+    },
+    {
+      "handed": "[]",
+      "kind": "mail",
+      "name": "frames: a frame that is null",
+      "payload": "[{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"x\\\"}\"},null]",
+      "peer": true,
+      "ret": false,
+      "tag": "nest:frames",
+      "verdicts": "[]"
+    },
+    {
+      "handed": "[]",
+      "kind": "mail",
+      "name": "frames: a frame that is a list",
+      "payload": "[[\"file\",\"x\"]]",
+      "peer": true,
+      "ret": false,
+      "tag": "nest:frames",
+      "verdicts": "[]"
+    },
+    {
+      "handed": "[]",
+      "kind": "mail",
+      "name": "frames: a frame without tag",
+      "payload": "[{\"payload\":\"x\"}]",
+      "peer": true,
+      "ret": false,
+      "tag": "nest:frames",
+      "verdicts": "[]"
+    },
+    {
+      "handed": "[]",
+      "kind": "mail",
+      "name": "frames: an object",
+      "payload": "{\"tag\":\"file\",\"payload\":\"x\"}",
+      "peer": true,
+      "ret": false,
+      "tag": "nest:frames",
+      "verdicts": "[]"
+    },
+    {
+      "handed": "[]",
+      "kind": "mail",
+      "name": "frames: a number",
+      "payload": "5",
+      "peer": true,
+      "ret": false,
+      "tag": "nest:frames",
+      "verdicts": "[]"
+    },
+    {
+      "handed": "[]",
+      "kind": "mail",
+      "name": "frames: not JSON",
+      "payload": "[{kaputt",
+      "peer": true,
+      "ret": false,
+      "tag": "nest:frames",
+      "verdicts": "[]"
+    },
+    {
+      "handed": "[]",
+      "kind": "mail",
+      "name": "frames: no peer",
+      "payload": "[{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"x\\\"}\"}]",
+      "peer": false,
+      "ret": false,
+      "tag": "nest:frames",
+      "verdicts": "[]"
+    },
+    {
+      "bytes": "ABCDEFG",
+      "form": "{\"first\":{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"},\"chunks\":{\"tag\":\"file\",\"base\":{\"_t\":\"file_chunk\",\"chunkId\":\"f\"},\"cut\":\"b64\",\"unit\":3}}",
+      "handed": "[[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_chunk\\\",\\\"chunkId\\\":\\\"f\\\",\\\"idx\\\":0,\\\"data\\\":\\\"QUJD\\\"}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_chunk\\\",\\\"chunkId\\\":\\\"f\\\",\\\"idx\\\":1,\\\"data\\\":\\\"REVG\\\"}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_chunk\\\",\\\"chunkId\\\":\\\"f\\\",\\\"idx\\\":2,\\\"data\\\":\\\"Rw==\\\"}\"]]",
+      "kind": "body",
+      "name": "body: a file cut b64",
+      "peer": true,
+      "ret": true,
+      "verdicts": "[]"
+    },
+    {
+      "bytes": "ABCDEFG",
+      "form": "{\"first\":{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"},\"chunks\":{\"tag\":\"moment_chunk\",\"base\":{\"_t\":\"moment_chunk\",\"momentId\":\"mo\"},\"cut\":\"text\",\"unit\":3}}",
+      "handed": "[[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"moment_chunk\\\",\\\"momentId\\\":\\\"mo\\\",\\\"idx\\\":0,\\\"data\\\":\\\"ABC\\\"}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"moment_chunk\\\",\\\"momentId\\\":\\\"mo\\\",\\\"idx\\\":1,\\\"data\\\":\\\"DEF\\\"}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"moment_chunk\\\",\\\"momentId\\\":\\\"mo\\\",\\\"idx\\\":2,\\\"data\\\":\\\"G\\\"}\"]]",
+      "kind": "body",
+      "name": "body: cut as text",
+      "peer": true,
+      "ret": true,
+      "verdicts": "[]"
+    },
+    {
+      "bytes": "ABCDEFG",
+      "form": "{\"first\":{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"},\"chunks\":{\"tag\":\"file\",\"base\":{\"_t\":\"file_chunk\",\"chunkId\":\"f\"},\"cut\":\"b64\",\"unit\":1}}",
+      "handed": "[[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_chunk\\\",\\\"chunkId\\\":\\\"f\\\",\\\"idx\\\":0,\\\"data\\\":\\\"QQ==\\\"}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_chunk\\\",\\\"chunkId\\\":\\\"f\\\",\\\"idx\\\":1,\\\"data\\\":\\\"Qg==\\\"}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_chunk\\\",\\\"chunkId\\\":\\\"f\\\",\\\"idx\\\":2,\\\"data\\\":\\\"Qw==\\\"}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_chunk\\\",\\\"chunkId\\\":\\\"f\\\",\\\"idx\\\":3,\\\"data\\\":\\\"RA==\\\"}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_chunk\\\",\\\"chunkId\\\":\\\"f\\\",\\\"idx\\\":4,\\\"data\\\":\\\"RQ==\\\"}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_chunk\\\",\\\"chunkId\\\":\\\"f\\\",\\\"idx\\\":5,\\\"data\\\":\\\"Rg==\\\"}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_chunk\\\",\\\"chunkId\\\":\\\"f\\\",\\\"idx\\\":6,\\\"data\\\":\\\"Rw==\\\"}\"]]",
+      "kind": "body",
+      "name": "body: a unit of one",
+      "peer": true,
+      "ret": true,
+      "verdicts": "[]"
+    },
+    {
+      "bytes": "ABCDEFG",
+      "form": "{\"first\":{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"},\"chunks\":{\"tag\":\"file\",\"base\":{\"_t\":\"file_chunk\",\"chunkId\":\"f\"},\"cut\":\"b64\",\"unit\":100}}",
+      "handed": "[[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_chunk\\\",\\\"chunkId\\\":\\\"f\\\",\\\"idx\\\":0,\\\"data\\\":\\\"QUJDREVGRw==\\\"}\"]]",
+      "kind": "body",
+      "name": "body: a unit larger than the body",
+      "peer": true,
+      "ret": true,
+      "verdicts": "[]"
+    },
+    {
+      "bytes": "",
+      "form": "{\"first\":{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"},\"chunks\":{\"tag\":\"file\",\"base\":{\"_t\":\"file_chunk\",\"chunkId\":\"f\"},\"cut\":\"b64\",\"unit\":3}}",
+      "handed": "[[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"]]",
+      "kind": "body",
+      "name": "body: an empty body",
+      "peer": true,
+      "ret": true,
+      "verdicts": "[]"
+    },
+    {
+      "bytes": "äöü",
+      "form": "{\"first\":{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"},\"chunks\":{\"tag\":\"file\",\"base\":{\"_t\":\"file_chunk\",\"chunkId\":\"f\"},\"cut\":\"text\",\"unit\":2}}",
+      "handed": "[[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_chunk\\\",\\\"chunkId\\\":\\\"f\\\",\\\"idx\\\":0,\\\"data\\\":\\\"ä\\\"}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_chunk\\\",\\\"chunkId\\\":\\\"f\\\",\\\"idx\\\":1,\\\"data\\\":\\\"ö\\\"}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_chunk\\\",\\\"chunkId\\\":\\\"f\\\",\\\"idx\\\":2,\\\"data\\\":\\\"ü\\\"}\"]]",
+      "kind": "body",
+      "name": "body: umlauts cut as text",
+      "peer": true,
+      "ret": true,
+      "verdicts": "[]"
+    },
+    {
+      "bytes": "ABCDEFG",
+      "form": "{\"first\":{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"},\"chunks\":{\"tag\":\"file\",\"base\":{\"_t\":\"file_chunk\",\"chunkId\":\"f\"},\"cut\":\"b64\",\"unit\":3}}",
+      "handed": "[[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_chunk\\\",\\\"chunkId\\\":\\\"f\\\",\\\"idx\\\":0,\\\"data\\\":\\\"QUJD\\\"}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_chunk\\\",\\\"chunkId\\\":\\\"f\\\",\\\"idx\\\":1,\\\"data\\\":\\\"REVG\\\"}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_chunk\\\",\\\"chunkId\\\":\\\"f\\\",\\\"idx\\\":2,\\\"data\\\":\\\"Rw==\\\"}\"]]",
+      "kind": "body",
+      "name": "body: one chunk not filed",
+      "peer": true,
+      "ret": false,
+      "verdicts": "[true,true,false]"
+    },
+    {
+      "bytes": "ABC",
+      "form": "{\"first\":{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"},\"chunks\":{\"tag\":\"file\",\"base\":{\"_t\":\"file_chunk\",\"chunkId\":\"f\"},\"cut\":\"b64\",\"unit\":3}}",
+      "handed": "[[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_chunk\\\",\\\"chunkId\\\":\\\"f\\\",\\\"idx\\\":0,\\\"data\\\":\\\"QUJD\\\"}\"]]",
+      "kind": "body",
+      "name": "body: the first with no answer",
+      "peer": true,
+      "ret": true,
+      "verdicts": "[\"none\",true]"
+    },
+    {
+      "bytes": "ABCDEFG",
+      "form": "{\"first\":{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"},\"chunks\":{\"tag\":\"file\",\"base\":{\"idx\":9,\"data\":\"alt\",\"_t\":\"file_chunk\"},\"cut\":\"b64\",\"unit\":3}}",
+      "handed": "[[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"idx\\\":0,\\\"data\\\":\\\"QUJD\\\",\\\"_t\\\":\\\"file_chunk\\\"}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"idx\\\":1,\\\"data\\\":\\\"REVG\\\",\\\"_t\\\":\\\"file_chunk\\\"}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"idx\\\":2,\\\"data\\\":\\\"Rw==\\\",\\\"_t\\\":\\\"file_chunk\\\"}\"]]",
+      "kind": "body",
+      "name": "body: a base with its own index and data",
+      "peer": true,
+      "ret": true,
+      "verdicts": "[]"
+    },
+    {
+      "bytes": "ABCDEFG",
+      "form": "{\"first\":{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"},\"chunks\":{\"tag\":\"file\",\"base\":[\"x\"],\"cut\":\"b64\",\"unit\":3}}",
+      "handed": "[[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"0\\\":\\\"x\\\",\\\"idx\\\":0,\\\"data\\\":\\\"QUJD\\\"}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"0\\\":\\\"x\\\",\\\"idx\\\":1,\\\"data\\\":\\\"REVG\\\"}\"],[\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"{\\\"0\\\":\\\"x\\\",\\\"idx\\\":2,\\\"data\\\":\\\"Rw==\\\"}\"]]",
+      "kind": "body",
+      "name": "body: a base that is a list",
+      "peer": true,
+      "ret": true,
+      "verdicts": "[]"
+    },
+    {
+      "bytes": "ABCDEFG",
+      "form": "{\"first\":{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"},\"chunks\":{\"tag\":\"file\",\"base\":\"x\",\"cut\":\"b64\",\"unit\":3}}",
+      "handed": "[]",
+      "kind": "body",
+      "name": "body: a base that is text",
+      "peer": true,
+      "ret": false,
+      "verdicts": "[]"
+    },
+    {
+      "bytes": "ABCDEFG",
+      "form": "{\"first\":{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"},\"chunks\":{\"tag\":\"file\",\"base\":null,\"cut\":\"b64\",\"unit\":3}}",
+      "handed": "[]",
+      "kind": "body",
+      "name": "body: no base",
+      "peer": true,
+      "ret": false,
+      "verdicts": "[]"
+    },
+    {
+      "bytes": "ABCDEFG",
+      "form": "{\"first\":{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"},\"chunks\":{\"tag\":\"file\",\"base\":{\"_t\":\"file_chunk\",\"chunkId\":\"f\"},\"cut\":\"hex\",\"unit\":3}}",
+      "handed": "[]",
+      "kind": "body",
+      "name": "body: another cut",
+      "peer": true,
+      "ret": false,
+      "verdicts": "[]"
+    },
+    {
+      "bytes": "ABCDEFG",
+      "form": "{\"first\":{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"},\"chunks\":{\"tag\":\"file\",\"base\":{\"_t\":\"file_chunk\",\"chunkId\":\"f\"},\"cut\":\"b64\",\"unit\":0}}",
+      "handed": "[]",
+      "kind": "body",
+      "name": "body: a unit of zero",
+      "peer": true,
+      "ret": false,
+      "verdicts": "[]"
+    },
+    {
+      "bytes": "ABCDEFG",
+      "form": "{\"first\":{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"},\"chunks\":{\"tag\":\"file\",\"base\":{\"_t\":\"file_chunk\",\"chunkId\":\"f\"},\"cut\":\"b64\",\"unit\":-3}}",
+      "handed": "[]",
+      "kind": "body",
+      "name": "body: a negative unit",
+      "peer": true,
+      "ret": false,
+      "verdicts": "[]"
+    },
+    {
+      "bytes": "ABCDEFG",
+      "form": "{\"first\":{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"},\"chunks\":{\"tag\":\"file\",\"base\":{\"_t\":\"file_chunk\",\"chunkId\":\"f\"},\"cut\":\"b64\",\"unit\":1.5}}",
+      "handed": "[]",
+      "kind": "body",
+      "name": "body: a fraction unit",
+      "peer": true,
+      "ret": false,
+      "verdicts": "[]"
+    },
+    {
+      "bytes": "ABCDEFG",
+      "form": "{\"first\":{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"},\"chunks\":{\"tag\":\"file\",\"base\":{\"_t\":\"file_chunk\",\"chunkId\":\"f\"},\"cut\":\"b64\",\"unit\":\"3\"}}",
+      "handed": "[]",
+      "kind": "body",
+      "name": "body: a unit as text",
+      "peer": true,
+      "ret": false,
+      "verdicts": "[]"
+    },
+    {
+      "bytes": "ABCDEFG",
+      "form": "{\"first\":{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"},\"chunks\":{\"tag\":\"file\",\"base\":{\"_t\":\"file_chunk\",\"chunkId\":\"f\"},\"cut\":\"b64\",\"unit\":9007199254740992}}",
+      "handed": "[]",
+      "kind": "body",
+      "name": "body: an unsafe unit",
+      "peer": true,
+      "ret": false,
+      "verdicts": "[]"
+    },
+    {
+      "bytes": "ABCDEFG",
+      "form": "{\"first\":{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"},\"chunks\":{\"tag\":\"untagged:message\",\"base\":{\"_t\":\"file_chunk\",\"chunkId\":\"f\"},\"cut\":\"b64\",\"unit\":3}}",
+      "handed": "[]",
+      "kind": "body",
+      "name": "body: a chunk tag of another kind",
+      "peer": true,
+      "ret": false,
+      "verdicts": "[]"
+    },
+    {
+      "bytes": "ABCDEFG",
+      "form": "{\"first\":{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"}}",
+      "handed": "[]",
+      "kind": "body",
+      "name": "body: no chunks",
+      "peer": true,
+      "ret": false,
+      "verdicts": "[]"
+    },
+    {
+      "bytes": "ABCDEFG",
+      "form": "{\"first\":{\"tag\":\"calendar_invite\",\"payload\":\"{\\\"_t\\\":\\\"x\\\"}\"},\"chunks\":{\"tag\":\"file\",\"base\":{\"_t\":\"file_chunk\",\"chunkId\":\"f\"},\"cut\":\"b64\",\"unit\":3}}",
+      "handed": "[]",
+      "kind": "body",
+      "name": "body: a first of another tag",
+      "peer": true,
+      "ret": false,
+      "verdicts": "[]"
+    },
+    {
+      "bytes": "ABCDEFG",
+      "form": "{\"first\":{\"tag\":\"file\",\"payload\":5},\"chunks\":{\"tag\":\"file\",\"base\":{\"_t\":\"file_chunk\",\"chunkId\":\"f\"},\"cut\":\"b64\",\"unit\":3}}",
+      "handed": "[]",
+      "kind": "body",
+      "name": "body: a first whose payload is no text",
+      "peer": true,
+      "ret": false,
+      "verdicts": "[]"
+    },
+    {
+      "bytes": "ABCDEFG",
+      "form": "{\"first\":null,\"chunks\":{\"tag\":\"file\",\"base\":{\"_t\":\"file_chunk\",\"chunkId\":\"f\"},\"cut\":\"b64\",\"unit\":3}}",
+      "handed": "[]",
+      "kind": "body",
+      "name": "body: no first",
+      "peer": true,
+      "ret": false,
+      "verdicts": "[]"
+    },
+    {
+      "bytes": "ABCDEFG",
+      "form": "null",
+      "handed": "[]",
+      "kind": "body",
+      "name": "body: no form",
+      "peer": true,
+      "ret": false,
+      "verdicts": "[]"
+    },
+    {
+      "bytes": "ABC",
+      "form": "{\"first\":{\"tag\":\"file\",\"payload\":\"{\\\"_t\\\":\\\"file_start\\\",\\\"chunkId\\\":\\\"f\\\",\\\"size\\\":7}\"},\"chunks\":{\"tag\":\"file\",\"base\":{\"_t\":\"file_chunk\",\"chunkId\":\"f\"},\"cut\":\"b64\",\"unit\":3}}",
+      "handed": "[]",
+      "kind": "body",
+      "name": "body: no peer",
+      "peer": false,
+      "ret": false,
+      "verdicts": "[]"
+    }
+  ]
+}
