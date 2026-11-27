@@ -15,6 +15,12 @@
 //! * `profile_share` needs its sender and a profile, a deletion or an avatar
 //!   chunk; `device_roster` its sender, a device list and a stamp.
 //!
+//! * **a roster's key-succession chain** (question `lineage`, 1843/1843s,
+//!   4931ai): taken only from a line with a peer, only as a non-empty list,
+//!   and only from a peer this device has a relation to — a list partner
+//!   (asked first) or else a device in a contact's device list; filed under
+//!   that peer.
+//!
 //! Like the web's branches, edits, deletions and clears do not look at the
 //! inner type. Any other envelope type is `other`. The handlers, the receipt
 //! and the never-filed reasons stay on the web.
@@ -105,13 +111,32 @@ fn signal(a: &Jv) -> Value {
     json!({ "v": "other" })
 }
 
-/// `{"signalrx": {"q": "signal", "a": "<arguments as JSON text>"}}`.
+/// 1843s: whether a roster's key-succession chain is taken from this line's peer.
+fn lineage(a: &Jv) -> Value {
+    if !a.get("peer").is_some_and(Jv::truthy) || !matches!(a.get("lineage"), Some(Jv::Arr(l)) if !l.is_empty()) {
+        return json!({ "v": "skip" });
+    }
+    let f = a.get("f");
+    let fact = |k: &str| f.and_then(|f| f.get(k));
+    match fact("rosterPeer") {
+        None => return json!({ "need": ["rosterPeer"] }),
+        Some(v) if v.truthy() => return json!({ "v": "absorb" }),
+        _ => {}
+    }
+    match fact("contactDevice") {
+        None => json!({ "need": ["contactDevice"] }),
+        Some(v) => json!({ "v": if v.truthy() { "absorb" } else { "stranger" } }),
+    }
+}
+
+/// `{"signalrx": {"q": "signal" | "lineage", "a": "<arguments as JSON text>"}}`.
 pub fn query(v: &Value) -> Result<Value, CoreError> {
     let (q, mut m) = Members::tagged(v.clone(), "q", "signal question").map_err(bad)?;
     let a = args(&mut m)?;
     m.done().map_err(bad)?;
     match q.as_str() {
         "signal" => Ok(signal(&a)),
+        "lineage" => Ok(lineage(&a)),
         other => Err(bad(format!("no question `{other}`"))),
     }
 }

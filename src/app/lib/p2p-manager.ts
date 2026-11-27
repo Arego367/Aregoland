@@ -3075,14 +3075,19 @@ export class P2PManager {
   onDeviceRoster(cb: DeviceRosterCb) {
     this.deviceRosterCb = (roomId, msg) => {
       const peer = this.peerForRoom(roomId);
-      if (peer && Array.isArray(msg?.accountKeyLineage) && msg.accountKeyLineage.length) {
+      // 4931ai: from which peer a chain is taken is the core's (`signalrx` `lineage`).
+      const ask = (f?: Record<string, unknown>) => signalRx<{ v?: 'skip' | 'absorb' | 'stranger'; need?: string[] }>('lineage', { peer: !!peer, lineage: msg?.accountKeyLineage, ...(f ? { f } : {}) });
+      if (ask().need) {
         void (async () => {
           const [{ isRosterPeer }, { findContactByDevice }] = await Promise.all([
             import('@/app/lib/device-roster-share'),
             import('@/app/lib/contact-device-rosters'),
           ]);
-          if (!isRosterPeer(peer) && !findContactByDevice(peer)) return;
-          await absorbAccountKeySuccessions(msg.accountKeyLineage, peer);
+          const f: Record<string, unknown> = { rosterPeer: isRosterPeer(peer as string) };
+          let verdict = ask(f);
+          if (verdict.need) verdict = ask({ ...f, contactDevice: !!findContactByDevice(peer as string) });
+          if (verdict.v !== 'absorb') return;
+          await absorbAccountKeySuccessions(msg.accountKeyLineage, peer as string);
         })().catch(() => {});
       }
       cb(roomId, msg);
