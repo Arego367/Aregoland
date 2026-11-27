@@ -271,6 +271,17 @@ export async function fetchVersionInfo(): Promise<VersionInfo> {
  *      weiß zu blitzen; der neue index.html führt den Splash nahtlos weiter.
  */
 export async function applyVersionUpdate(): Promise<void> {
+  await applyVersionUpdateIf(() => true);
+}
+
+/**
+ * {@link applyVersionUpdate} with a last word: `stillGo` is asked after the
+ * slow part (the shell's bundle download, the service worker's update) and
+ * right before the page ends. `false` there = nothing is reloaded, the page
+ * stays as it is (5372: a test device took a partner's call during the
+ * download and the restart hung it up). `true` = the reload is on its way.
+ */
+export async function applyVersionUpdateIf(stillGo: () => boolean): Promise<boolean> {
   if (isEmbeddedShell()) {
     // Eingebettet (Weg A): keinen Service-Worker — die neue Version besorgt
     // der Rust-Downloader (signiertes Bundle). Ein Reload allein serviert
@@ -281,25 +292,30 @@ export async function applyVersionUpdate(): Promise<void> {
     // Reload — hier hat der Nutzer selbst auf „Jetzt aktualisieren" getippt.
     const localCommit = typeof __BUILD_COMMIT__ === "string" ? __BUILD_COMMIT__ : "unknown";
     const staged = await otaCheckNow();
-    if (staged && staged !== localCommit && (await otaRestartShell())) return;
+    if (!stillGo()) return false;
+    if (staged && staged !== localCommit && (await otaRestartShell())) return true;
     reloadWithTransition();
-    return;
+    return true;
   }
   try {
     if ("serviceWorker" in navigator) {
       const reg = await navigator.serviceWorker.getRegistration();
       if (reg) {
         try { await reg.update(); } catch { /* offline o.ä. — Reload macht den Rest */ }
+        if (!stillGo()) return false;
         if (reg.waiting) {
           reg.waiting.postMessage({ type: "SKIP_WAITING" });
         }
       }
     }
-  } finally {
-    // Reload mit sanftem Splash-Übergang (statt weißem Screen). Auf WebView
-    // wirkt der Reload wie Cold-Start.
-    reloadWithTransition();
+  } catch {
+    // Kein Service-Worker greifbar — der Reload macht den Rest.
   }
+  if (!stillGo()) return false;
+  // Reload mit sanftem Splash-Übergang (statt weißem Screen). Auf WebView
+  // wirkt der Reload wie Cold-Start.
+  reloadWithTransition();
+  return true;
 }
 
 /**

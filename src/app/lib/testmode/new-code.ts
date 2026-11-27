@@ -8,7 +8,7 @@
  * reload that serves the old page again is no loop.
  */
 
-import { applyVersionUpdate, fetchVersionInfo, type VersionInfo } from '@/app/lib/version-sync';
+import { applyVersionUpdateIf, fetchVersionInfo, type VersionInfo } from '@/app/lib/version-sync';
 
 /** The build last reloaded for, in this tab's session — the brake. */
 const RELOAD_MARKER = 'aregoland_testrun_reload';
@@ -19,6 +19,9 @@ const RELOAD_MARKER = 'aregoland_testrun_reload';
  * the whole run — „läuft jetzt" with no scenario, no result for minutes.
  */
 export const VERSION_WAIT_MS = 15_000;
+
+/** 5372: how long the round waits for the update itself (the shell's bundle download). */
+export const UPDATE_WAIT_MS = 120_000;
 
 function versionWithin(ms: number): Promise<VersionInfo> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -41,10 +44,12 @@ export function buildToLoad(v: Pick<VersionInfo, 'state' | 'localCommit' | 'serv
  * partner half may be in a partner's call right then; a reload there hung that
  * call up (the caller read „Hangup von Gegenseite“). The next round asks again.
  */
-export async function reloadForNewCode(busy: () => boolean = () => false, waitMs = VERSION_WAIT_MS): Promise<boolean> {
+export async function reloadForNewCode(busy: () => boolean = () => false, waitMs = VERSION_WAIT_MS, updateMs = UPDATE_WAIT_MS): Promise<boolean> {
   if (busy()) return false;
   let v: VersionInfo;
   try { v = await versionWithin(waitMs); } catch { return false; }
+  // 5372: a partner's call announced while dev was asked is served here first.
+  if (busy()) return false;
   try {
     const build = buildToLoad(v, sessionStorage.getItem(RELOAD_MARKER));
     if (!build) return false;
@@ -53,8 +58,20 @@ export async function reloadForNewCode(busy: () => boolean = () => false, waitMs
     // No session storage: rather no reload than one without a brake.
     return false;
   }
-  void applyVersionUpdate();
-  return true;
+  // 5372: the PC shell downloads the new bundle for seconds before it restarts;
+  // kind2 took grosseltern's group call in that time and the restart hung it
+  // up — the caller never heard its end. Asked again right before the page ends.
+  // The round waits for that, but never without end (3797): past the limit the
+  // update may not reload any more, the round goes on.
+  let gaveUp = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const went = await Promise.race([
+    applyVersionUpdateIf(() => !gaveUp && !busy()).catch(() => false),
+    new Promise<boolean>((resolve) => { timer = setTimeout(() => { gaveUp = true; resolve(false); }, updateMs); }),
+  ]).finally(() => clearTimeout(timer));
+  if (went) return true;
+  try { sessionStorage.removeItem(RELOAD_MARKER); } catch { /* next round tries again */ }
+  return false;
 }
 
 /**

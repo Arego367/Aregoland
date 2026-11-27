@@ -51,6 +51,24 @@ globalThis.fetch = async () => { asked++; return { ok: false, json: async () => 
 ok(await reloadForNewCode(() => true) === false && asked === 0, 'a partner call is due or runs here → no reload, dev is not even asked [core]');
 ok(await reloadForNewCode(() => false) === false && asked === 1, 'nothing served → dev is asked as before');
 
+// 5372: a partner's call announced while dev was asked hung up when the reload came.
+globalThis.fetch = async () => ({ ok: true, json: async () => ({ buildCommit: 'bbb' }) });
+session.clear();
+let late = 0;
+ok(await reloadForNewCode(() => late++ > 0) === false && session.size === 0, 'a partner call announced while dev was asked → no reload, still due next round [core]');
+// 5372: kind2's PC shell downloaded the bundle for seconds, took a call meanwhile, restarted.
+let reloaded = 0;
+globalThis.location.reload = () => { reloaded++; };
+late = 0;
+ok(await reloadForNewCode(() => late++ > 1) === false && reloaded === 0 && session.size === 0, 'a partner call taken during the update itself → the page stays, still due next round [core]');
+ok(await reloadForNewCode(() => false) === true && reloaded === 1 && session.get('aregoland_testrun_reload') === 'bbb', 'nothing served the whole time → the page reloads for the new build');
+session.clear();
+reloaded = 0;
+const reg = { update: () => new Promise(() => {}) };
+Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node', language: 'de', onLine: true, serviceWorker: { getRegistration: async () => reg } }, configurable: true });
+ok(await reloadForNewCode(() => false, 15_000, 50) === false && reloaded === 0 && session.size === 0, 'the update never ends → the round goes on, no late reload, still due next round [core]');
+Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node', language: 'de', onLine: true }, configurable: true });
+
 // 3755: kind2 (WebKit) reached for the old `de` piece after dev moved on.
 ok(isMissingChunkError('TypeError: Importing a module script failed.'), 'WebKit\'s missing piece is known');
 ok(isMissingChunkError('TypeError: Failed to fetch dynamically imported module: https://dev.aregoland.eu/assets/de-x.js'), 'Chromium\'s missing piece is known');
