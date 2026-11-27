@@ -6,8 +6,10 @@
 //! (`sanitizeRemovedMembers`, `addRemovedMember`, `clearRemovedMember`) and
 //! the narrowing of a member's proven devices (`narrowMemberDevices`), and
 //! the device ids of a member and of a house (`memberDeviceIds`,
-//! `spaceMemberDeviceIds`, `memberHasDevice`, 5307 — the rules themselves
-//! stand in `members.rs`, where the sync and the sender keys read them).
+//! `spaceMemberDeviceIds`, `memberHasDevice`, 5307) and the member behind a
+//! device id (`findSpaceMember`, `isSpaceMemberDevice`, `isSameSpacePerson`,
+//! `countAbsentPeople`, `spaceAwaitsFounder`, 5326) — the rules themselves
+//! stand in `members.rs`, where the sync and the sender keys read them.
 //!
 //! The rules in words:
 //!
@@ -115,6 +117,32 @@ fn dispatch(cx: &Context, ask: &mut Ask, op: &str, m: &mut Members) -> Run<Optio
         "memberHasDevice" => {
             let (member, device) = (arg(m, "member")?.unwrap_or(Jv::Null), arg(m, "deviceId")?);
             text(Jv::Bool(mb::has_device(&member, device.as_ref())?))
+        }
+        // 5326: the member behind a device id (`members.rs`). `findSpaceMember`
+        // answers the member's place in `members` (`null` = none): the web
+        // hands back its own object, not a copy of what crossed.
+        "findSpaceMember" => {
+            let (ms, d) = (arg(m, "members")?, arg(m, "deviceId")?);
+            match mb::find_at(ms.as_ref(), d.as_ref())? {
+                Some(i) => text(Jv::Num(i as f64)),
+                None => Value::Null,
+            }
+        }
+        "isSpaceMemberDevice" => {
+            let (ms, d) = (arg(m, "members")?, arg(m, "deviceId")?);
+            text(Jv::Bool(mb::is_member_device(ms.as_ref(), d.as_ref())?))
+        }
+        "isSameSpacePerson" => {
+            let (ms, a, b) = (arg(m, "members")?, arg(m, "a")?, arg(m, "b")?);
+            text(Jv::Bool(mb::same_person(ms.as_ref(), a.as_ref(), b.as_ref())?))
+        }
+        "countAbsentPeople" => {
+            let (abs, ms) = (arg(m, "absences")?.unwrap_or(Jv::Null), arg(m, "members")?);
+            text(Jv::Num(mb::count_absent(&abs, ms.as_ref())? as f64))
+        }
+        "spaceAwaitsFounder" => {
+            let (sp, me) = (arg(m, "space")?, arg(m, "myDeviceId")?);
+            text(Jv::Bool(mb::awaits_founder(sp.as_ref(), me.as_ref())?))
         }
         "narrowMemberDevices" => {
             let (member, ids) = (arg(m, "member")?, arg(m, "removedDeviceIds")?);

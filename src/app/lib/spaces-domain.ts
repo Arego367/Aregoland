@@ -450,11 +450,21 @@ export function findSpaceMember<M extends MemberDeviceRef>(
   members: readonly M[] | undefined,
   deviceId: string | null | undefined,
 ): M | undefined {
+  // 5326: card 6's rule on the core (`sync/members.rs` `find_at`): the
+  // member id first — it always wins, even when another member's (faulty)
+  // proof carried the same id — then a sibling. The core answers the
+  // member's place, so the caller gets its own object back.
   if (!deviceId) return undefined;
-  const list = members ?? [];
-  // Direkter Treffer zuerst: die Mitglieds-ID sticht immer, auch wenn ein
-  // (fehlerhafter) Beweis eines anderen Mitglieds dieselbe ID mitführte.
-  return list.find(m => m.deviceId === deviceId) ?? list.find(m => memberHasDevice(m, deviceId));
+  const at = houseSyncValue<number | undefined>("findSpaceMember", { members: deviceRefsText(members), deviceId: houseText(deviceId) });
+  return at === undefined ? undefined : (members as readonly M[])[at];
+}
+
+/**
+ * 5326: A member list as the core's device rules read it — every member as
+ * its ids only (`deviceRefText`); anything that is no list crosses as it is.
+ */
+function deviceRefsText(members: unknown): string | undefined {
+  return Array.isArray(members) ? `[${Array.from(members, (m) => deviceRefText(m) ?? "null").join(",")}]` : houseText(members);
 }
 
 /**
@@ -467,9 +477,8 @@ export function countAbsentPeople(
   absences: readonly { memberId: string }[],
   members: readonly MemberDeviceRef[] | undefined,
 ): number {
-  const people = new Set<string>();
-  for (const a of absences) people.add(findSpaceMember(members, a.memberId)?.deviceId ?? a.memberId);
-  return people.size;
+  // 5326: card 6's rule on the core (`sync/members.rs` `count_absent`).
+  return houseSyncValue<number>("countAbsentPeople", { absences: houseText(absences), members: deviceRefsText(members) });
 }
 
 /** 1221: Ist diese Geräte-ID Mitglied des Hauses (eigenes Gerät oder Geschwister)? */
@@ -477,7 +486,8 @@ export function isSpaceMemberDevice(
   members: readonly MemberDeviceRef[] | undefined,
   deviceId: string | null | undefined,
 ): boolean {
-  return findSpaceMember(members, deviceId) !== undefined;
+  // 5326: card 6's rule on the core (`sync/members.rs` `is_member_device`).
+  return houseSyncValue<boolean>("isSpaceMemberDevice", { members: deviceRefsText(members), deviceId: houseText(deviceId) });
 }
 
 /**
@@ -503,28 +513,26 @@ export function spaceAwaitsFounder(
   space: { founderId?: string; members?: readonly MemberDeviceRef[] } | null | undefined,
   myDeviceId: string | null | undefined,
 ): boolean {
-  const founderId = space?.founderId;
-  if (!founderId) return false;
-  // Ohne eigene Kennung lässt sich die Ausnahme „mein eigenes Haus" gar nicht
-  // anwenden — dann wird nichts behauptet. Ein Zustand, den niemand auflösen
-  // kann, ist schlechter als keiner (**P14**).
-  if (!myDeviceId) return false;
-  // Mein eigenes Haus. Hier steht bewusst NUR der direkte Vergleich: ein
-  // `isSameSpacePerson`-Griff daneben wäre tote Zeile, und die Gegenprobe hat
-  // das gezeigt (Mutante „Geschwister-Zeile raus" blieb grün). Er kann das
-  // Urteil nie ändern — findet er den Gründer im Roster, ist die Zeile darunter
-  // ohnehin `false`; findet er ihn nicht, findet ihn auch `isSameSpacePerson`
-  // nicht. Was der direkte Vergleich abfängt, ist der eine Fall, den es wirklich
-  // gibt: der Gründer mit einem Roster, in dem er selbst (noch) fehlt.
-  //
-  // BENANNTE RESTFLÄCHE: ein ZWEITGERÄT des Gründers, dessen Roster den Gründer
-  // verloren hat, sieht den Hinweis. Das ist nicht falsch — diesem Gerät fehlt
-  // der Hausstand wirklich —, nur zeigt der Text dann auf den Menschen selbst.
-  // Um es zu unterscheiden, müsste hier die eigene Geräte-Menge des Kontos
-  // gelesen werden; das ist mehr Maschinerie, als der Fall wert ist (**P14**:
-  // benannt statt verschwiegen).
-  if (founderId === myDeviceId) return false;
-  return !isSpaceMemberDevice(space?.members, founderId);
+  // 5326: card 6's rule on the core (`sync/members.rs` `awaits_founder`).
+  // Without my own id the exception „my own house" cannot apply — then
+  // nothing is claimed (**P14**). For my own house only the direct
+  // comparison stands: the founder whose own roster lacks them. NAMED REST:
+  // a SECOND device of the founder whose roster lost the founder sees the
+  // hint — true for that device, only the text points at the person
+  // themselves (**P14**: named rather than hidden).
+  return houseSyncValue<boolean>("spaceAwaitsFounder", { space: spaceRefText(space), myDeviceId: houseText(myDeviceId) });
+}
+
+/** 5326: A house as `spaceAwaitsFounder` reads it — its founder and its members' ids. */
+function spaceRefText(space: unknown): string | undefined {
+  if (!space || typeof space !== "object" || Array.isArray(space)) return houseText(space);
+  const s = space as { founderId?: unknown; members?: unknown };
+  const parts: string[] = [];
+  const founder = houseText(s.founderId);
+  if (founder !== undefined) parts.push(`"founderId":${founder}`);
+  const members = deviceRefsText(s.members);
+  if (members !== undefined) parts.push(`"members":${members}`);
+  return `{${parts.join(",")}}`;
 }
 
 /**
@@ -538,10 +546,8 @@ export function isSameSpacePerson(
   a: string | null | undefined,
   b: string | null | undefined,
 ): boolean {
-  if (!a || !b) return false;
-  if (a === b) return true;
-  const member = findSpaceMember(members, a);
-  return !!member && memberHasDevice(member, b);
+  // 5326: card 6's rule on the core (`sync/members.rs` `same_person`).
+  return houseSyncValue<boolean>("isSameSpacePerson", { members: deviceRefsText(members), a: houseText(a), b: houseText(b) });
 }
 
 /**
@@ -552,9 +558,7 @@ export function spaceMemberDeviceIds(
   members: readonly MemberDeviceRef[] | undefined,
 ): string[] {
   // 5307: card 6's rule on the core (`sync/members.rs` `space_device_ids`).
-  return houseSyncValue<string[]>("spaceMemberDeviceIds", {
-    members: Array.isArray(members) ? `[${Array.from(members, (m) => deviceRefText(m) ?? "null").join(",")}]` : houseText(members),
-  });
+  return houseSyncValue<string[]>("spaceMemberDeviceIds", { members: deviceRefsText(members) });
 }
 
 /**

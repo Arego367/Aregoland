@@ -7,7 +7,9 @@
  * (`sanitizeRemovedMembers`, `addRemovedMember`, `clearRemovedMember`) and
  * the narrowing of a member's proven devices (`narrowMemberDevices`), and
  * the device ids of a member and of a house (`memberDeviceIds`,
- * `spaceMemberDeviceIds`, `memberHasDevice`, 5307) —
+ * `spaceMemberDeviceIds`, `memberHasDevice`, 5307), the member behind a
+ * device id (`findSpaceMember`, `isSpaceMemberDevice`, `isSameSpacePerson`,
+ * `countAbsentPeople`, `spaceAwaitsFounder`, 5326) —
  * written by the web app's own functions in `spaces-domain.ts`.
  *
  * Same harness as `people.ts`: every step is one web function with its
@@ -319,6 +321,85 @@ const DEVICES: Scenario = {
   ],
 };
 
+// ── the member behind a device id (5326) ───────────────────────────────────
+
+const ODD_LISTS: unknown[] = [
+  LOCAL,
+  [{ deviceId: K2 }, KIND],
+  [{ deviceId: X, memberDevices: devices(K) }, KIND],
+  [{ memberDevices: devices(K2) }, GAST],
+  [GAST, null],
+  [GAST, { deviceId: K, memberDevices: { devices: 'ab' } }],
+  [GAST, { deviceId: K, memberDevices: { devices: [null, { deviceId: K2 }] } }],
+  [{ deviceId: 5 }, { deviceId: '5' }],
+  [],
+  null,
+  undefined,
+  'ab',
+  5,
+  { length: 1 },
+  [null],
+];
+const LOOKUP_IDS: unknown[] = [K, K2, F2, G, X, '', '5', 5, null, undefined];
+
+const PAIRS: [unknown, unknown][] = [
+  [K, K2], [K2, K], [K2, K2], [F, K], [F2, F], [X, X], [X, K], [K, X], ['', ''], [K, null], [null, null], [undefined, K], [5, 5], [K, ''],
+];
+
+const ABSENCES: unknown[] = [
+  [{ memberId: K }, { memberId: K2 }],
+  [{ memberId: K }, { memberId: K }, { memberId: K2 }, { memberId: G }],
+  [{ memberId: X }, { memberId: X }, { memberId: 'dev-weg' }],
+  [{ memberId: F2 }, { memberId: F }, { memberId: A2 }, { memberId: K2 }, { memberId: X }],
+  [{ memberId: 5 }, { memberId: '5' }, { memberId: '' }, { memberId: null }, {}],
+  [{}, {}],
+  [],
+  'ab',
+  null,
+  [null],
+  5,
+];
+
+const SPACES: [unknown, unknown][] = [
+  [{ founderId: F, members: LOCAL }, A],
+  [{ founderId: F, members: [GAST] }, A],
+  [{ founderId: F, members: [GAST] }, F],
+  [{ founderId: F, members: [GAST] }, F2],
+  [{ founderId: F, members: [GAST] }, ''],
+  [{ founderId: F, members: [GAST] }, null],
+  [{ founderId: F, members: [GAST] }, undefined],
+  [{ founderId: F2, members: LOCAL }, A],
+  [{ founderId: F, members: [{ deviceId: K, memberDevices: devices(K, F) }] }, A],
+  [{ founderId: F }, A],
+  [{ founderId: F, members: null }, A],
+  [{ founderId: F, members: [] }, A],
+  [{ founderId: '', members: [] }, A],
+  [{ members: [GAST] }, A],
+  [{ founderId: 5, members: [{ deviceId: 5 }] }, 5],
+  [{ founderId: 5, members: [{ deviceId: '5' }] }, A],
+  [{ founderId: F, members: 'ab' }, A],
+  [{ founderId: F, members: [null] }, A],
+  [{ founderId: F, members: [{ deviceId: F }, null] }, A],
+  [{}, A],
+  [null, A],
+  [undefined, A],
+  ['abc', A],
+  [[1, 2], A],
+];
+
+const LOOKUP: Scenario = {
+  name: 'the member behind a device id (findSpaceMember, isSpaceMemberDevice, isSameSpacePerson, countAbsentPeople, spaceAwaitsFounder)',
+  steps: [
+    ...ODD_LISTS.flatMap((members) => LOOKUP_IDS.map((deviceId) => step('find', { members, deviceId }))),
+    ...ODD_LISTS.flatMap((members) => [K2, X, null].map((deviceId) => step('isMemberDevice', { members, deviceId }))),
+    ...[LOCAL, [{ memberDevices: devices(K2) }, KIND], [GAST, null], null, 'ab', [{ deviceId: 5 }]].flatMap((members) =>
+      PAIRS.map(([a, b]) => step('samePerson', { members, a, b }))),
+    ...[LOCAL, [{ memberDevices: devices(K2) }, GAST], undefined, null, 'ab', [null]].flatMap((members) =>
+      ABSENCES.map((absences) => step('countAbsent', { absences, members }))),
+    ...SPACES.map(([space, myDeviceId]) => step('awaitsFounder', { space, myDeviceId })),
+  ],
+};
+
 // ── the union merge with tombstones ────────────────────────────────────────
 
 const tomb = (deviceId: string, removedAt: string) => ({ deviceId, removedAt });
@@ -431,7 +512,7 @@ const ROSTER: Scenario = {
   ],
 };
 
-export const SCENARIOS = [AWARDS, MEMBERS, REMOVED, NARROW, DEVICES, ROSTER];
+export const SCENARIOS = [AWARDS, MEMBERS, REMOVED, NARROW, DEVICES, LOOKUP, ROSTER];
 
 const val = (t: unknown): unknown => (t === undefined ? undefined : JSON.parse(t as string));
 
@@ -467,6 +548,11 @@ async function rigOps() {
         case 'deviceIds': return done(text(D.memberDeviceIds(val(a.member) as never)));
         case 'spaceDeviceIds': return done(text(D.spaceMemberDeviceIds(val(a.members) as never)));
         case 'hasDevice': return done(text(D.memberHasDevice(val(a.member) as never, val(a.deviceId) as never)));
+        case 'find': return done(text(D.findSpaceMember(val(a.members) as never, val(a.deviceId) as never)));
+        case 'isMemberDevice': return done(text(D.isSpaceMemberDevice(val(a.members) as never, val(a.deviceId) as never)));
+        case 'samePerson': return done(text(D.isSameSpacePerson(val(a.members) as never, val(a.a) as never, val(a.b) as never)));
+        case 'countAbsent': return done(text(D.countAbsentPeople(val(a.absences) as never, val(a.members) as never)));
+        case 'awaitsFounder': return done(text(D.spaceAwaitsFounder(val(a.space) as never, val(a.myDeviceId) as never)));
         case 'narrow': return done(text(D.narrowMemberDevices(val(a.member) as never, new Set(val(a.removedDeviceIds) as string[]))));
         case 'roster': return done(text(D.mergeSpaceRoster(val(a.local) as never, val(a.incoming) as never, val(a.founderId) as never, val(a.selfDeviceId) as never, val(a.opts) as never)));
         default: throw new Error(`people vectors: no op ${st.op}`);

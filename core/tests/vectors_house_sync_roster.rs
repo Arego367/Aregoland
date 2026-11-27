@@ -5,7 +5,8 @@
 //! way the adapters in `spaces-domain.ts` call it and gives the same answer,
 //! byte for byte — the reward ledgers, the old sender's replacement, the
 //! tombstone list, a removed sibling device, the device ids of a member
-//! and of a house (5307), the union merge.
+//! and of a house (5307), the member behind a device id (5326), the union
+//! merge.
 
 mod house_sync_rig;
 
@@ -25,6 +26,11 @@ fn call(st: &Value) -> (&'static str, Vec<(&'static str, &'static str)>) {
         "deviceIds" => ("memberDeviceIds", vec![("member", "member")]),
         "spaceDeviceIds" => ("spaceMemberDeviceIds", vec![("members", "members")]),
         "hasDevice" => ("memberHasDevice", vec![("member", "member"), ("deviceId", "deviceId")]),
+        "find" => ("findSpaceMember", vec![("members", "members"), ("deviceId", "deviceId")]),
+        "isMemberDevice" => ("isSpaceMemberDevice", vec![("members", "members"), ("deviceId", "deviceId")]),
+        "samePerson" => ("isSameSpacePerson", vec![("members", "members"), ("a", "a"), ("b", "b")]),
+        "countAbsent" => ("countAbsentPeople", vec![("absences", "absences"), ("members", "members")]),
+        "awaitsFounder" => ("spaceAwaitsFounder", vec![("space", "space"), ("myDeviceId", "myDeviceId")]),
         "narrow" => ("narrowMemberDevices", vec![("member", "member"), ("removedDeviceIds", "removedDeviceIds")]),
         "roster" => ("mergeSpaceRoster", vec![("local", "local"), ("incoming", "incoming"), ("founderId", "founderId"), ("selfDeviceId", "selfDeviceId"), ("opts", "opts")]),
         other => panic!("no op {other}"),
@@ -47,8 +53,27 @@ fn as_web(st: &Value, got: Value) -> Value {
             };
             Value::String(format!("{{\"members\":{members},\"changed\":{changed}}}"))
         }
+        // The member's place: the adapter hands back the caller's own member.
+        "find" => match got {
+            Value::String(i) => {
+                let members: Value = serde_json::from_str(st["members"].as_str().unwrap()).unwrap();
+                Value::String(members[i.parse::<usize>().unwrap()].to_string())
+            }
+            other => other,
+        },
         "narrow" if got.is_null() => st.get("member").cloned().unwrap_or(Value::Null),
         _ => got,
+    }
+}
+
+/// The answer as the web wrote it: a found member is compared as JSON (the
+/// test re-serialises the caller's member, the web wrote it in its own order).
+fn same_answer(st: &Value, got: &Value) -> bool {
+    match (st["op"].as_str(), got, &st["ret"]) {
+        (Some("find"), Value::String(g), Value::String(w)) => {
+            serde_json::from_str::<Value>(g).ok() == serde_json::from_str::<Value>(w).ok()
+        }
+        _ => got == &st["ret"],
     }
 }
 
@@ -63,14 +88,14 @@ fn house_sync_roster_vectors() {
             let (op, keep) = call(st);
             let got = thrown(ask(&r, st, op, args_of(st, &keep)));
             let got = if got.is_object() { got } else { as_web(st, got) };
-            if got != st["ret"] {
+            if !same_answer(st, &got) {
                 bad.push(format!("{} · step {n} {}:\n  got  {got}\n  want {}", sc["name"], st["op"], st["ret"]));
             }
             n += 1;
         }
     }
     assert!(bad.is_empty(), "{} of {n} steps differ:\n{}", bad.len(), bad.join("\n"));
-    assert!(n > 470, "only {n} steps");
+    assert!(n > 840, "only {n} steps");
 }
 
 /// A stamp beyond ISO is asked of the web, once.

@@ -1,6 +1,8 @@
 //! The member and sight rules the house sync stands on (`spaces-domain.ts`,
 //! 1221/187i/1173b): the member behind a device id (its own id or one of its
-//! proven sibling devices), the role list, and who may see a post or a
+//! proven sibling devices; whether two ids are one person, how many people
+//! absence reports cover, a stub house still waiting for its founder —
+//! 5326), the role list, and who may see a post or a
 //! channel. The sync's filters and merges read them on records that came
 //! from the line, so each reads any JSON the way the web code did: a member
 //! of `null` throws, a string answers `includes` by searching itself, a value
@@ -108,6 +110,15 @@ pub fn has_device(member: &Jv, device: Option<&Jv>) -> R<bool> {
 /// `findSpaceMember(members, deviceId)`: the member's own id first, then a
 /// member listing it as a proven sibling device.
 pub fn find(members: Option<&Jv>, device: Option<&Jv>) -> R<Option<Jv>> {
+    Ok(match find_at(members, device)? {
+        Some(i) => Some(elements(members)?[i].clone()),
+        None => None,
+    })
+}
+
+/// [`find`] as the place of the member in `members` — the web hands back
+/// its own object (5326), the core never copies it.
+pub fn find_at(members: Option<&Jv>, device: Option<&Jv>) -> R<Option<usize>> {
     if !truthy(device) {
         return Ok(None);
     }
@@ -115,14 +126,14 @@ pub fn find(members: Option<&Jv>, device: Option<&Jv>) -> R<Option<Jv>> {
         None | Some(Jv::Null) => return Ok(None),
         other => elements(other)?,
     };
-    for m in list {
+    for (i, m) in list.iter().enumerate() {
         if same(dot(Some(m), "deviceId")?.as_ref(), device) {
-            return Ok(Some(m.clone()));
+            return Ok(Some(i));
         }
     }
-    for m in list {
+    for (i, m) in list.iter().enumerate() {
         if has_device(m, device)? {
-            return Ok(Some(m.clone()));
+            return Ok(Some(i));
         }
     }
     Ok(None)
@@ -130,7 +141,58 @@ pub fn find(members: Option<&Jv>, device: Option<&Jv>) -> R<Option<Jv>> {
 
 /// `isSpaceMemberDevice(members, deviceId)`.
 pub fn is_member_device(members: Option<&Jv>, device: Option<&Jv>) -> R<bool> {
-    Ok(find(members, device)?.is_some())
+    Ok(find_at(members, device)?.is_some())
+}
+
+/// `isSameSpacePerson(members, a, b)` (1221): two device ids are the same
+/// person when they are equal, or when the member behind `a` also holds
+/// `b`. Two unknown ids are the same only when equal; an empty one never.
+pub fn same_person(members: Option<&Jv>, a: Option<&Jv>, b: Option<&Jv>) -> R<bool> {
+    if !truthy(a) || !truthy(b) {
+        return Ok(false);
+    }
+    if same(a, b) {
+        return Ok(true);
+    }
+    match find(members, a)? {
+        Some(m) => has_device(&m, b),
+        None => Ok(false),
+    }
+}
+
+/// `countAbsentPeople(absences, members)` (3382cg): how many PEOPLE the
+/// absence reports cover — each report counts as the member id of the
+/// member behind its `memberId`, or as that id itself when no member holds
+/// it (left the house); each once (a `Set`, `undefined` included).
+pub fn count_absent(absences: &Jv, members: Option<&Jv>) -> R<usize> {
+    let mut people: Vec<Option<Jv>> = Vec::new();
+    for a in iterate(absences)? {
+        let id = dot(Some(&a), "memberId")?;
+        let own = match find(members, id.as_ref())? {
+            Some(m) => dot(Some(&m), "deviceId")?,
+            None => None,
+        };
+        let person = match own {
+            None | Some(Jv::Null) => id,
+            some => some,
+        };
+        if !people.iter().any(|p| same(p.as_ref(), person.as_ref())) {
+            people.push(person);
+        }
+    }
+    Ok(people.len())
+}
+
+/// `spaceAwaitsFounder(space, myDeviceId)` (1291k): a house whose founder
+/// this device knows but whose roster lacks them — the stub a join answer
+/// leaves until the founder's first roster. Never my own house, never
+/// without my own id (nothing then is claimed).
+pub fn awaits_founder(space: Option<&Jv>, me: Option<&Jv>) -> R<bool> {
+    let founder = opt(space, "founderId")?;
+    if !truthy(founder.as_ref()) || !truthy(me) || same(founder.as_ref(), me) {
+        return Ok(false);
+    }
+    Ok(!is_member_device(opt(space, "members")?.as_ref(), founder.as_ref())?)
 }
 
 /// `memberDeviceIds(member)`: its member id first, then its proven siblings
