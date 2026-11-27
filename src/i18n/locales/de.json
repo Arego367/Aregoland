@@ -10288,6 +10288,15 @@
         }
       },
       "calls": {
+        "relay-start": {
+          "title": "Schalter „Anrufe über den Server starten“",
+          "steps": {
+            "default": "Nie gesetzt steht der Schalter an",
+            "off": "Aus: der Anruf startet ohne Relay-Start",
+            "on": "An: der Anruf startet über den Relay",
+            "words": "Text des Schalters"
+          }
+        },
         "accept-window": {
           "title": "Klingelfenster beim Annehmen am Sperrbildschirm",
           "steps": {

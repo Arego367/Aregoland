@@ -206,6 +206,8 @@ import type { DeliveryOrder } from '@/app/lib/delivery-queue';
 import { nestCarrySignedData } from '@/app/lib/nest/nest-carry-receive';
 import { getOwnNestCard } from '@/app/lib/nest/nest-card';
 import { dropLocal, lastLocalWriteRejection, localKey, localKeyReach, measureLocalStore, readLocal, writeLocal } from '@/app/lib/local-store';
+import { callStart, hasRelay, loadRelayStart, setRelayStart } from '@/app/lib/call-path';
+import { buildIceServers } from '@/app/lib/turn-credentials';
 import type { LocalKey } from '@/app/lib/local-store';
 import { receivedGroupId } from '@/app/lib/received-group';
 import { calendarEventToHouseInput, houseEventToCalendarEvent } from '@/app/components/house-event-post';
@@ -4307,6 +4309,52 @@ const acceptWindow = scenarioOf({
       if (!cmds.some((c) => c.c === 'send' && c.signal.action === 'hangup')) throw new Error('das abgelaufene Klingeln legt nicht auf');
       if (n.read().state !== 'idle') throw new Error(`nach dem Klingel-Ende steht der Anruf auf ${n.read().state}`);
     });
+  },
+});
+
+/**
+ * 5287 (card 4 4.136): „Anrufe über den Server starten" (Einstellungen ›
+ * Menschen › Anrufe) on this device. `default`: the stored switch reads as a
+ * yes/no, and a never-set switch reads on. `off`: switched off it reads off,
+ * and a call with this device's ICE servers starts with every candidate type
+ * („direkt (Relay-Start in den Einstellungen aus)"). `on`: switched on again a
+ * call starts relay-only when this device holds relay credentials, otherwise
+ * with every type „ohne Relay". `words`: the switch has its text. The stored
+ * value is put back afterwards; nothing is sent but the TURN credential fetch.
+ */
+const relayStartSwitch = scenarioOf({
+  id: 'calls.relay-start',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    const before = loadRelayStart();
+    try {
+      await ctx.step('default', async () => {
+        if (typeof before !== 'boolean') throw new Error(`der Schalter liest ${String(before)}`);
+        if (readLocal('aregoland_call_relay_start') === null && !before) throw new Error('nie gesetzt, liest der Schalter aus');
+      });
+      const servers = await buildIceServers();
+      await ctx.step('off', async () => {
+        if (!setRelayStart(false)) throw new Error('der Speicher nahm „aus“ nicht an');
+        if (loadRelayStart()) throw new Error('ausgeschaltet liest der Schalter an');
+        const start = callStart(servers, false, loadRelayStart());
+        if (start.policy !== 'all') throw new Error(`aus, aber der Anruf startet mit ${start.policy} (${start.why})`);
+        if (!start.why.includes('Relay-Start in den Einstellungen aus')) throw new Error(`falscher Grund im Anruf-Protokoll: ${start.why}`);
+      });
+      await ctx.step('on', async () => {
+        if (!setRelayStart(true)) throw new Error('der Speicher nahm „an“ nicht an');
+        if (!loadRelayStart()) throw new Error('eingeschaltet liest der Schalter aus');
+        const start = callStart(servers, false, loadRelayStart());
+        const want = hasRelay(servers) ? 'relay' : 'all';
+        if (start.policy !== want) throw new Error(`an, aber der Anruf startet mit ${start.policy} statt ${want} (${start.why})`);
+      });
+      await ctx.step('words', async () => {
+        const key = 'settings.menschenPage.relayStartSwitch';
+        const text = i18n.t(key);
+        if (!text || text === key) throw new Error(`kein Text für ${key}`);
+      });
+    } finally {
+      setRelayStart(before);
+    }
   },
 });
 
@@ -11080,6 +11128,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   notifSwitches,
   audioRoute,
   acceptWindow,
+  relayStartSwitch,
   cameraSwitch,
   screenShare,
   groupLive,

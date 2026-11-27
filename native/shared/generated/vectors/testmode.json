@@ -26099,6 +26099,12 @@
             "t": 900
           },
           {
+            "id": "calls.relay-start",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.camera-switch",
             "s": "4.*",
             "st": "vorn",
@@ -26916,6 +26922,12 @@
             "t": 900
           },
           {
+            "id": "calls.relay-start",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.camera-switch",
             "s": "4.*",
             "st": "vorn",
@@ -27755,6 +27767,12 @@
           },
           {
             "id": "calls.accept-window",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "calls.relay-start",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -28555,6 +28573,12 @@
             "t": 900
           },
           {
+            "id": "calls.relay-start",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.camera-switch",
             "s": "4.*",
             "st": "vorn",
@@ -29356,6 +29380,12 @@
             "t": 900
           },
           {
+            "id": "calls.relay-start",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.camera-switch",
             "s": "4.*",
             "st": "vorn",
@@ -30106,6 +30136,7 @@
           "calls.notif-permission",
           "calls.audio-route",
           "calls.accept-window",
+          "calls.relay-start",
           "calls.camera-switch",
           "calls.screen-share",
           "calls.group-live",
@@ -30271,6 +30302,7 @@
           "calls.notif-permission",
           "calls.audio-route",
           "calls.accept-window",
+          "calls.relay-start",
           "calls.camera-switch",
           "calls.screen-share",
           "calls.group-live",
@@ -30443,6 +30475,7 @@
           "calls.notif-permission",
           "calls.audio-route",
           "calls.accept-window",
+          "calls.relay-start",
           "calls.camera-switch",
           "calls.screen-share",
           "calls.group-live",
@@ -30620,6 +30653,7 @@
           "calls.notif-permission",
           "calls.audio-route",
           "calls.accept-window",
+          "calls.relay-start",
           "calls.camera-switch",
           "calls.screen-share",
           "calls.group-live",
@@ -30808,6 +30842,7 @@
           "calls.notif-permission",
           "calls.audio-route",
           "calls.accept-window",
+          "calls.relay-start",
           "calls.camera-switch",
           "calls.screen-share",
           "calls.group-live",
@@ -33239,6 +33274,20 @@
         "capped",
         "accepted",
         "timeout"
+      ]
+    },
+    {
+      "category": "calls",
+      "id": "calls.relay-start",
+      "needs": [],
+      "sections": [
+        "4.136"
+      ],
+      "steps": [
+        "default",
+        "off",
+        "on",
+        "words"
       ]
     },
     {
