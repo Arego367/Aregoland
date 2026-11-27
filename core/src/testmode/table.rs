@@ -50,6 +50,7 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.licences", "connection", &[], &["2.3.11"], &["local", "list", "whole"], None),
     row("connection.account", "connection", &[], &["3.1"], &["consent", "identity", "whoami"], None),
     row("connection.line-proof", "connection", &[], &["4.121", "0.74"], &["inbox", "replay", "second", "whoami", "bare"], None),
+    row("connection.inbox-line", "connection", &[], &["4.19"], &["open", "pong", "dead", "back", "said"], None),
     row("connection.fsk-level", "connection", &[], &["2.4.13", "2.4.13a"], &["server", "device", "onboarding", "levels", "choose", "kept"], None),
     // 4945k: the EU wallet round trip as far as a device gets without a wallet — ready, signed start, pending.
     row("connection.eudi-wallet", "connection", &[], &["2.4.13c"], &["ready", "start", "pending"], None),

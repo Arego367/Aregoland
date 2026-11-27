@@ -26015,6 +26015,12 @@
             "t": 900
           },
           {
+            "id": "connection.inbox-line",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.wake-stranger",
             "s": "4.*",
             "st": "vorn",
@@ -26822,6 +26828,12 @@
             "t": 900
           },
           {
+            "id": "connection.inbox-line",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.wake-stranger",
             "s": "4.*",
             "st": "vorn",
@@ -27615,6 +27627,12 @@
           },
           {
             "id": "connection.line-proof",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.inbox-line",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -28405,6 +28423,12 @@
             "t": 900
           },
           {
+            "id": "connection.inbox-line",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.wake-stranger",
             "s": "4.*",
             "st": "vorn",
@@ -29184,6 +29208,12 @@
             "t": 900
           },
           {
+            "id": "connection.inbox-line",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.wake-self",
             "s": "4.*",
             "st": "vorn",
@@ -29925,6 +29955,7 @@
           "connection.licences",
           "connection.account",
           "connection.line-proof",
+          "connection.inbox-line",
           "connection.fsk-level",
           "connection.eudi-wallet",
           "connection.app-settings",
@@ -30087,6 +30118,7 @@
           "connection.licences",
           "connection.account",
           "connection.line-proof",
+          "connection.inbox-line",
           "connection.fsk-level",
           "connection.eudi-wallet",
           "connection.app-settings",
@@ -30249,6 +30281,7 @@
           "connection.licences",
           "connection.account",
           "connection.line-proof",
+          "connection.inbox-line",
           "connection.fsk-level",
           "connection.eudi-wallet",
           "connection.app-settings",
@@ -30422,6 +30455,7 @@
           "connection.licences",
           "connection.account",
           "connection.line-proof",
+          "connection.inbox-line",
           "connection.fsk-level",
           "connection.eudi-wallet",
           "connection.app-settings",
@@ -30605,6 +30639,7 @@
           "connection.licences",
           "connection.account",
           "connection.line-proof",
+          "connection.inbox-line",
           "connection.fsk-level",
           "connection.eudi-wallet",
           "connection.app-settings",
@@ -32218,6 +32253,21 @@
         "second",
         "whoami",
         "bare"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.inbox-line",
+      "needs": [],
+      "sections": [
+        "4.19"
+      ],
+      "steps": [
+        "open",
+        "pong",
+        "dead",
+        "back",
+        "said"
       ]
     },
     {

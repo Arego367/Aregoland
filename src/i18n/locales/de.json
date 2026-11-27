@@ -9740,6 +9740,16 @@
             "rows": "Mitte jeder Zeile trifft diese Zeile"
           }
         },
+        "inbox-line": {
+          "title": "Eingangs-Leitung erholt sich selbst",
+          "steps": {
+            "open": "Eingangs-Leitung offen",
+            "pong": "Server antwortet auf das Lebenszeichen",
+            "dead": "Stumme Leitung wird ersetzt",
+            "back": "Neue Leitung offen",
+            "said": "Diagnose sagt das Ersetzen"
+          }
+        },
         "line-proof": {
           "title": "Nachweis an die Leitung gebunden",
           "steps": {

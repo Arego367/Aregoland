@@ -8153,6 +8153,80 @@ function authOn(ws: WebSocket, proof: Record<string, unknown>): Promise<boolean>
  * closed at the end; the inbox line stays as it is — the server keeps a
  * device's identity while one proven line of it is open.
  */
+/**
+ * 5346h (card 4.19): the inbox line heals itself. The line is open and the
+ * server answers its liveness ping; then the page stops hearing it (every
+ * frame held back, as a zombie TCP socket that stays OPEN delivers nothing),
+ * and the watchdog — ping every 15 s, no answer in 10 s — must replace it by
+ * itself, without the page going to the background, and say so in the `sync`
+ * probe. The frames held back meanwhile are handed on afterwards, so nothing
+ * a partner sent in that window is lost.
+ */
+const INBOX_LINE_HEAL_MS = 40_000;
+const inboxLine = scenarioOf({
+  id: 'connection.inbox-line',
+  timeoutMs: 75_000,
+  async run(ctx) {
+    const line = () => (window as unknown as { __aregolandWs?: WebSocket | null }).__aregolandWs ?? null;
+    const waitOpen = async (ms: number, not?: WebSocket) => {
+      const until = Date.now() + ms;
+      while (Date.now() < until && !ctx.signal.aborted) {
+        const ws = line();
+        if (ws && ws !== not && ws.readyState === WebSocket.OPEN) return ws;
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      return null;
+    };
+    const ws = await ctx.step('open', async () => {
+      const open = await waitOpen(15_000);
+      if (!open) throw new Error(`die Eingangs-Leitung ist nicht offen (Zustand ${line()?.readyState ?? 'keine Leitung'})`);
+      return open;
+    });
+    await ctx.step('pong', async () => {
+      const got = await new Promise<boolean>((resolve) => {
+        const timer = setTimeout(() => { ws.removeEventListener('message', on); resolve(false); }, 10_000);
+        const on = (e: MessageEvent) => {
+          if (typeof e.data !== 'string' || !e.data.includes('"pong"')) return;
+          clearTimeout(timer); ws.removeEventListener('message', on); resolve(true);
+        };
+        ws.addEventListener('message', on);
+        try { ws.send(JSON.stringify({ type: 'ping' })); } catch { clearTimeout(timer); resolve(false); }
+      });
+      if (!got) throw new Error('der Server hat auf das Lebenszeichen der Eingangs-Leitung nicht geantwortet (10 s gewartet)');
+    });
+    const probeWasOn = isProbeEnabled('sync');
+    const since = Date.now();
+    if (!probeWasOn) setProbeEnabled('sync', true);
+    try {
+      const fresh = await ctx.step('dead', async () => {
+        const hear = ws.onmessage;
+        const held: MessageEvent[] = [];
+        ws.onmessage = (e) => { held.push(e); };
+        try {
+          const next = await waitOpen(INBOX_LINE_HEAL_MS, ws);
+          if (!next) throw new Error(`die stumme Eingangs-Leitung wurde nicht ersetzt (${INBOX_LINE_HEAL_MS / 1000} s gewartet)`);
+          return next;
+        } finally {
+          // The watchdog detached the old socket's handlers; a line that stayed
+          // gets its own back. Either way the held frames are handed on.
+          if (line() === ws) ws.onmessage = hear;
+          for (const e of held) { try { hear?.call(ws, e); } catch { /* one frame */ } }
+        }
+      });
+      await ctx.step('back', async () => {
+        if (fresh.readyState !== WebSocket.OPEN) throw new Error('die neue Eingangs-Leitung ist nicht offen');
+      });
+      await ctx.step('said', async () => {
+        if (!getProbeText('sync', 'sync', since).includes('inbox line dead, reconnect')) {
+          throw new Error('die Diagnose „sync" sagt das Ersetzen der Leitung nicht');
+        }
+      });
+    } finally {
+      if (!probeWasOn) setProbeEnabled('sync', false);
+    }
+  },
+});
+
 const lineProof = scenarioOf({
   id: 'connection.line-proof',
   timeoutMs: 60_000,
@@ -10821,6 +10895,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   licencesList,
   account,
   lineProof,
+  inboxLine,
   fskLevel,
   eudiWallet,
   appSettings,
