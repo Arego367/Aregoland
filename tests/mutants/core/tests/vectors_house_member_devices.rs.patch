@@ -1,7 +1,7 @@
 --- a/core/src/cards/house/member_devices.rs
 +++ b/core/src/cards/house/member_devices.rs
-@@ -30,7 +30,7 @@
- pub const OPS: [&str; 5] = ["verifyMemberDevices", "computeBestMemberDevices", "applyMemberDevices", "memberDevicesDiffer", "ownMemberDevices"];
+@@ -35,7 +35,7 @@
+ pub const WRITERS: [&str; 2] = ["reconcileFinish", "dropRetiredMemberDevices"];
  
  /// The domain of the signature (`v2` since 1221k: each device with its key and certificate).
 -const DEVICES_DOMAIN: &str = "aregoland-space-member-devices:v2:";

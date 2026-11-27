@@ -1,7 +1,7 @@
 diff --git a/core/src/cards/house/sync/members.rs b/core/src/cards/house/sync/members.rs
 --- a/core/src/cards/house/sync/members.rs
 +++ b/core/src/cards/house/sync/members.rs
-@@ -241,7 +241,8 @@
+@@ -369,7 +369,8 @@
      if matches!(dot(Some(channel), "isGlobal")?, Some(Jv::Bool(true))) {
          return Ok(true);
      }
@@ -10,4 +10,4 @@ diff --git a/core/src/cards/house/sync/members.rs b/core/src/cards/house/sync/me
 +    if truthy(dot(Some(channel), "public")?.as_ref()) {
          return Ok(true);
      }
-     Ok(read_roles_hit(channel, &roles)?.unwrap_or(false))
+     // `readRoles` read as the content rule reads it (`length > 0`): a
