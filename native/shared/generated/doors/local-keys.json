@@ -865,6 +865,14 @@
       "declaredIn": "src/app/lib/calls.ts"
     },
     {
+      "name": "aregoland_call_relay_start",
+      "family": false,
+      "reach": {
+        "stays": "device"
+      },
+      "declaredIn": "src/app/lib/call-path.ts"
+    },
+    {
       "name": "aregoland_calls_seen",
       "family": false,
       "reach": {
