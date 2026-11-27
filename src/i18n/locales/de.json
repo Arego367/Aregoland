@@ -10340,6 +10340,7 @@
             "rung": "Anruf-Push vom Server angenommen",
             "joined": "Beide sehen sich im Anruf",
             "media": "Ton kommt in beide Richtungen an",
+            "path": "Leitung startet über den Relay, Direktweg-Suche endet, Leitung steht weiter",
             "hangup": "Auflegen",
             "released": "Beim Partner endet der Anruf, „Anruf läuft\" verschwindet"
           }

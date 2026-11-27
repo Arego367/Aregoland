@@ -357,7 +357,7 @@ pub const SCENARIOS: &[Row] = &[
     // 5021: a group call to the partner, taken; both see each other, the caller
     // hangs up and the partner's call lets go of „Anruf läuft" (4.134).
     // 5021d: `media` — audio really flows both ways (line, track, rising bytes).
-    row("calls.group-accept", "calls", &["calls", "partner"], &["4.134", "2.4.11", "4.126"], &["partner", "announce", "call", "rung", "joined", "media", "hangup", "released"], None),
+    row("calls.group-accept", "calls", &["calls", "partner"], &["4.134", "2.4.11", "4.126", "4.137"], &["partner", "announce", "call", "rung", "joined", "media", "path", "hangup", "released"], None),
     row("connection.world", "connection", &[], &["7", "7.16", "7.17", "7.18", "7.19", "7.22", "7.23", "7.*"], &["filter", "override", "ceiling", "list", "seen", "remove"], None),
     // 4951i: Einstellungen › Welt as read on this device — nothing set.
     row("connection.world-settings", "connection", &[], &["7.20"], &["display", "start", "words"], None),

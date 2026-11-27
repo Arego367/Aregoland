@@ -2224,6 +2224,8 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
 const GROUP_CALL_SEEN_MS = 60_000;
 /** 5021d: how long both sides may take, after seeing each other, until audio flows both ways. */
 const GROUP_CALL_MEDIA_MS = 30_000;
+/** 5382: how long the path step waits for this end's direct-way look to end (the restart's 8 s answer time and room). */
+const GROUP_CALL_PATH_MS = 12_000;
 /** 5021: the line stands this long before the caller hangs up. */
 const GROUP_CALL_TALK_MS = 10_000;
 /** 5021: the partner's report: its alone time, its tick and the way back. */
@@ -2287,6 +2289,33 @@ const groupCallAccept = scenarioOf({
             }
             await pause(1_000, ctx.signal);
           }
+        })(), p.deviceId, ctx.signal));
+        // 5382 (card 4.137): the line to the partner was built on the way the
+        // device's start chose (relay-only with relay credentials, 5286), and —
+        // when this end made the line's first offer — its direct-way look ended
+        // within the restart's answer time; the line still stands after it.
+        // Without the recording there is nothing to read — skipped, not passed.
+        if (!isCallDiagnosticsEnabled()) ctx.skip('path', 'Anruf-Diagnose aus');
+        else await ctx.step('path', () => withCallTrail(since, (async () => {
+          const line = `an=${p.deviceId.slice(0, 12)}…`;
+          const entries = () => callDiagnosticsTrail(since).split(' › ').filter((e) => e.includes(line));
+          const started = entries().find((e) => e.startsWith('Haus-Anruf Leitungsweg beim Start'));
+          if (!started) throw new Error(`kein „Leitungsweg beim Start" für die Leitung zu ${p.role} aufgezeichnet`);
+          // Another start (the setting off, no relay credentials) builds it with all types — nothing to look for.
+          if (started.includes('über den Relay')) {
+            const until = Date.now() + GROUP_CALL_PATH_MS;
+            for (;;) {
+              const now = entries();
+              const looked = now.some((e) => e.startsWith('Haus-Anruf Direktweg wird gesucht'));
+              const done = now.some((e) => e.startsWith('Haus-Anruf Leitungsweg nach Direktweg-Suche') || e.startsWith('Haus-Anruf Direktweg-Antwort kam nicht'));
+              // Not looked here: the other end made the first offer and looks itself.
+              if (!looked || done) break;
+              if (Date.now() > until) throw new Error(`Direktweg-Suche zu ${p.role} ohne Ergebnis (${Math.round(GROUP_CALL_PATH_MS / 1000)} s gewartet)`);
+              if (ctx.signal.aborted) throw new Error('abgebrochen');
+              await pause(1_000, ctx.signal);
+            }
+          }
+          if (!groupCall.now()?.participants.includes(p.deviceId)) throw new Error(`${p.role} fiel nach der Direktweg-Suche aus dem Anruf`);
         })(), p.deviceId, ctx.signal));
         // 5382: the trail says how the partner left (its line's last state here, its own words there).
         await ctx.step('hangup', () => withCallTrail(since, (async () => {
