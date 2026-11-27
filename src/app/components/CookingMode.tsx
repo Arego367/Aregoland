@@ -6,6 +6,7 @@ import Button from "./Button";
 import NoticeBox from "./NoticeBox";
 import type { Recipe } from "@/app/types";
 import { scaleAmount, servingsOf } from "@/app/lib/cooking";
+import { RecipeMediaRow, RecipeMediaTile, RecipeMediaViewer, StepMinutes, useShownRecipeMedia, type ShownRecipeMedia } from "./CookingParts";
 
 interface WakeLockSentinelLike {
   release: () => Promise<void>;
@@ -67,6 +68,9 @@ export default function CookingMode({ recipe, persons, onDone, onOpenProfile, on
   const steps = recipe.steps ?? [];
   const factor = persons ? persons / servingsOf(recipe) : 1;
   const at = Math.min(step, Math.max(0, steps.length - 1));
+  const stepMedia = useShownRecipeMedia(recipe.stepDetails?.[at]?.media);
+  const [viewing, setViewing] = useState<ShownRecipeMedia | null>(null);
+  const [lead, ...rest] = stepMedia;
 
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans overflow-hidden">
@@ -108,7 +112,10 @@ export default function CookingMode({ recipe, persons, onDone, onOpenProfile, on
                       <span className={`w-5 h-5 shrink-0 rounded-md border flex items-center justify-center ${on ? "bg-accent border-accent text-accent-fg" : "border-line-strong"}`} aria-hidden="true">
                         {on && <Check size={12} />}
                       </span>
-                      <span className={`flex-1 min-w-0 text-sm ${on ? "line-through text-fg-muted" : "text-fg"}`}>{ing.name}</span>
+                      <span className="flex-1 min-w-0 text-sm">
+                        <span className={on ? "line-through text-fg-muted" : "text-fg"}>{ing.name}</span>
+                        {ing.note && <span className="block text-xs text-fg-muted">{ing.note}</span>}
+                      </span>
                       {ing.amount && <span className="text-sm text-fg-muted">{scaleAmount(ing.amount, factor)}</span>}
                     </button>
                   );
@@ -119,10 +126,15 @@ export default function CookingMode({ recipe, persons, onDone, onOpenProfile, on
 
           {steps.length > 0 ? (
             <section className="space-y-2">
-              <h2 className="text-xs font-semibold text-fg-muted" aria-live="polite">
-                {t("cooking.cookStep", { n: at + 1, count: steps.length })}
-              </h2>
-              <p className="rounded-2xl border border-line bg-surface p-4 text-lg leading-relaxed min-h-[140px] text-fg">{steps[at]}</p>
+              <div className="flex items-center justify-between text-xs font-semibold text-fg-muted">
+                <h2 aria-live="polite">{t("cooking.cookStep", { n: at + 1, count: steps.length })}</h2>
+                <StepMinutes minutes={recipe.stepDetails?.[at]?.minutes} className="inline-flex" />
+              </div>
+              <div className="rounded-2xl border border-line bg-surface p-4 min-h-[140px]">
+                {lead && <RecipeMediaTile item={lead} className="block w-full h-44 rounded-xl mb-3" t={t} onOpen={() => setViewing(lead)} />}
+                <p className="text-lg leading-relaxed text-fg">{steps[at]}</p>
+                <RecipeMediaRow items={rest} tileClass="w-16 h-16 rounded-xl" className="mt-3" t={t} onOpen={setViewing} />
+              </div>
               <div className="flex gap-2">
                 <Button variant="secondary" disabled={at === 0} onClick={() => setStep(at - 1)}>
                   <ChevronLeft className="rtl-mirror" size={15} aria-hidden="true" />
@@ -149,6 +161,7 @@ export default function CookingMode({ recipe, persons, onDone, onOpenProfile, on
           )}
         </div>
       </div>
+      {viewing && <RecipeMediaViewer item={viewing} name={recipe.name} onClose={() => setViewing(null)} />}
     </div>
   );
 }

@@ -6563,7 +6563,9 @@ const cooking = scenarioOf({
  * stored and read back as written, the steps still plain texts; `words`: the
  * new texts are there, „Ein Schritt pro Zeile" is gone; `media` (5262j): a
  * photo and a video go into the sealed on-device store, read back as stored
- * and are deleted again. The recipe it writes
+ * and are deleted again; 5283h: the recipe carries them as further media and
+ * at a step beside its minutes, and the ids the recipe page resolves are
+ * found on this device. The recipe it writes
  * is gone at the end (it travels and its delete follows, as in
  * `connection.cooking`); the settings are only read.
  */
@@ -6618,6 +6620,16 @@ const cookingForm = scenarioOf({
           if (p?.kind !== 'photo' || p.picture !== 'data:image/jpeg;base64,AAAA') throw new Error(`the photo reads back as ${JSON.stringify(p)}`);
           const v = await getRecipeMedia(video);
           if (v?.kind !== 'video' || (await v.video?.text()) !== 'Testlauf-Video') throw new Error('the video does not read back as stored');
+          if (recipeId) {
+            // 5283h: what the recipe page and „Jetzt kochen“ read — note, minutes, further media and a step's media.
+            const shown = updateRecipe(recipeId, { media: [{ id: photo, kind: 'photo' }], stepDetails: [{}, { minutes: 20, media: [{ id: video, kind: 'video' }] }] });
+            if (!shown) throw storeNotSaved('das Rezept mit Bildern', 'aregoland_recipes');
+            const back = getRecipe(recipeId);
+            if (back?.ingredients[0]?.note !== 'rote' || back.stepDetails?.[1]?.minutes !== 20) throw new Error(`note and minutes read ${JSON.stringify(back)}`);
+            const refs = [...(back.media ?? []), ...(back.stepDetails?.[1]?.media ?? [])];
+            const found = await Promise.all(refs.map((r) => getRecipeMediaPicture(r.id)));
+            if (found.map((f) => f?.kind).join() !== 'photo,video') throw new Error(`the page would find ${JSON.stringify(found.map((f) => f?.kind ?? null))}`);
+          }
         } finally {
           await deleteRecipeMedia([photo, video]);
         }
@@ -6630,6 +6642,7 @@ const cookingForm = scenarioOf({
           'cooking.formUnitAria', 'cooking.unitNew', 'cooking.unitNewTitle', 'cooking.unitNewCreate', 'cooking.unit.tsp', 'cooking.unitLong.g',
           'cooking.formNotePlaceholder', 'cooking.formStepsHint', 'cooking.formStepPlaceholder', 'cooking.formStepTime', 'cooking.formStepMinutes',
           'cooking.settings.unitsTitle', 'cooking.settings.unitsHint',
+          'cooking.stepMinutesAria', 'cooking.mediaPhotoView', 'cooking.mediaVideoPlay',
         ]) {
           const text = i18n.t(key);
           if (!text || text === key) throw new Error(`kein Text für ${key}`);

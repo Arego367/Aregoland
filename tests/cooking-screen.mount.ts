@@ -1,7 +1,8 @@
 /**
  * Test helper for `cooking-screen.spec.ts` (0.1.106). Mounts the REAL Kochen
  * screen with three recipes: Pfannkuchen (Frühstück + Abendessen, favourite),
- * Müsli (Frühstück, Haselnüsse) and Kartoffelsalat (no meal).
+ * Müsli (Frühstück, Haselnüsse) and Kartoffelsalat (no meal). `details`
+ * adds Linsensuppe: an ingredient note and a step with minutes (5283h).
  */
 import React from 'react';
 import { createRoot } from 'react-dom/client';
@@ -20,7 +21,7 @@ await whenCards();
 
 export const HOST_ID = 'cooking-host';
 
-export async function mountCooking(opts: { empty?: boolean } = {}): Promise<void> {
+export async function mountCooking(opts: { empty?: boolean; details?: boolean } = {}): Promise<void> {
   localStorage.removeItem('aregoland_recipes');
   localStorage.removeItem('aregoland_cooking_settings');
   localStorage.removeItem('aregoland_meal_plan');
@@ -39,6 +40,14 @@ export async function mountCooking(opts: { empty?: boolean } = {}): Promise<void
     });
     addRecipe({ name: 'Müsli', meals: ['breakfast'], sorts: ['vegetarian', 'quick'], servings: 1, ingredients: [{ id: 'd', name: 'Haselnüsse', amount: '20 g' }], steps: [] });
     addRecipe({ name: 'Kartoffelsalat', sorts: ['side'], ingredients: [] });
+  }
+  if (opts.details) {
+    addRecipe({
+      name: 'Linsensuppe', servings: 2,
+      ingredients: [{ id: 'l1', name: 'Zwiebel', amount: '1 Stück', note: 'fein gehackt' }, { id: 'l2', name: 'Linsen', amount: '200 g' }],
+      steps: ['Zwiebel anschwitzen.', 'Linsen dazu und kochen.'],
+      stepDetails: [{}, { minutes: 20 }],
+    });
   }
   await i18n.changeLanguage('de');
   for (const id of ['root', 'boot-splash']) {

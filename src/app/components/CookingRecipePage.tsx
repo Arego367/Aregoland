@@ -12,7 +12,7 @@ import { ingredientsByShop, kcalPerServing, MAX_SERVINGS, myAllergensIn, scaleAm
 import { isStocked, normalizeName } from "@/app/lib/shopping-list";
 import type { CookingSettings } from "@/app/lib/cooking-settings";
 import type { Recipe } from "@/app/types";
-import { RecipePicture } from "./CookingParts";
+import { RecipeMediaRow, RecipeMediaViewer, RecipePicture, StepMediaRow, StepMinutes, useShownRecipeMedia, type ShownRecipeMedia } from "./CookingParts";
 import { allergenName, mealName, sortName } from "@/app/lib/cooking-labels";
 
 interface CookingRecipePageProps {
@@ -56,6 +56,8 @@ export default function CookingRecipePage({
   const kcal = settings.kcal ? kcalPerServing(recipe) : null;
   const groups = ingredientsByShop(recipe.ingredients ?? [], settings.shops);
   const steps = recipe.steps ?? [];
+  const further = useShownRecipeMedia(recipe.media);
+  const [viewing, setViewing] = useState<ShownRecipeMedia | null>(null);
 
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans overflow-hidden">
@@ -69,7 +71,19 @@ export default function CookingRecipePage({
       />
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-6 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-2xl mx-auto space-y-4">
-          <RecipePicture recipe={recipe} className="w-full h-44 rounded-2xl" iconSize={30} />
+          {recipe.photoVideo ? (
+            <button
+              type="button"
+              aria-label={t("cooking.mediaVideoPlay")}
+              onClick={() => setViewing({ id: recipe.photoVideo!, kind: "video" })}
+              className="block w-full rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <RecipePicture recipe={recipe} className="w-full h-44 rounded-2xl" iconSize={30} />
+            </button>
+          ) : (
+            <RecipePicture recipe={recipe} className="w-full h-44 rounded-2xl" iconSize={30} />
+          )}
+          <RecipeMediaRow items={further} tileClass="w-20 h-20 rounded-xl" t={t} onOpen={setViewing} />
 
           {(meals.length > 0 || sorts.length > 0 || kcal !== null || mine.length > 0) && (
             <div className="flex flex-wrap items-center gap-1.5">
@@ -138,6 +152,7 @@ export default function CookingRecipePage({
                             {ing.name}
                             {isStocked(normalizeName(ing.name)) && <Badge tone="neutral" className="ms-1.5">{t("cooking.inStock")}</Badge>}
                             {own.map((a) => <Badge key={a} tone="danger" className="ms-1.5">{allergenName(a, t)}</Badge>)}
+                            {ing.note && <span className="block text-xs text-fg-muted">{ing.note}</span>}
                           </span>
                           {settings.kcal && ing.kcal ? (
                             <span className="text-xs text-fg-muted">{t("cooking.kcal", { count: Math.round(ing.kcal * factor) })}</span>
@@ -161,7 +176,11 @@ export default function CookingRecipePage({
                 {steps.map((s, i) => (
                   <li key={i} className="flex gap-3 py-2.5 text-sm text-fg">
                     <span className="font-bold text-accent">{i + 1}</span>
-                    <span className="flex-1 min-w-0">{s}</span>
+                    <span className="flex-1 min-w-0">
+                      {s}
+                      <StepMinutes minutes={recipe.stepDetails?.[i]?.minutes} className="flex mt-1" />
+                      <StepMediaRow refs={recipe.stepDetails?.[i]?.media} className="mt-2" onOpen={setViewing} />
+                    </span>
                   </li>
                 ))}
               </ol>
@@ -189,6 +208,7 @@ export default function CookingRecipePage({
           </div>
         </div>
       </div>
+      {viewing && <RecipeMediaViewer item={viewing} name={recipe.name} onClose={() => setViewing(null)} />}
       {sharing && <CookingShareSheet recipe={recipe} onClose={() => setSharing(false)} />}
       <ConfirmDialog
         open={confirmDelete}

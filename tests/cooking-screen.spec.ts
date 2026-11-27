@@ -13,12 +13,14 @@ import { test, expect, type Page } from '@playwright/test';
  *   - „+ Rezept": the name is required; saving opens the new recipe; amount
  *     as number and unit, a note, steps each in a field with minutes (5262)
  *   - cooking mode: tick an ingredient, step forward, „Fertig gekocht"
+ *   - recipe page and cooking mode show an ingredient's note, a step's
+ *     minutes and the media found on this device; a tap opens it large (5283h)
  *   - the gear opens Settings › Kochen with Mahlzeiten open
  */
 
 const MODUL = '/tests/cooking-screen.mount.ts';
 
-async function mount(page: Page, opts: { empty?: boolean } = {}): Promise<void> {
+async function mount(page: Page, opts: { empty?: boolean; details?: boolean } = {}): Promise<void> {
   await page.goto('/');
   await page.evaluate(async ([m, o]) => {
     const mod = await import(m);
@@ -156,6 +158,27 @@ test.describe('Kochen', () => {
     await expect(h.getByText('500 g')).toHaveCount(0);
   });
 
+  test('Notiz und Zeit: Rezeptseite und Kochmodus (5283h)', async ({ page }) => {
+    await mount(page, { empty: true, details: true });
+    const h = host(page);
+    await h.getByRole('button', { name: /^Linsensuppe/ }).first().click();
+    await expect(h.getByText('fein gehackt')).toBeVisible();
+    await expect(h.getByText('20 Min.')).toBeVisible();
+    await expect(h.getByText('Zeit: 20 Minuten')).toHaveCount(1);
+    // No media on this device = no tile row.
+    await expect(h.getByRole('button', { name: 'Foto ansehen' })).toHaveCount(0);
+    await h.getByRole('button', { name: 'Jetzt kochen' }).click();
+    await expect(h.getByText('Schritt 1 von 2')).toBeVisible();
+    await expect(h.getByText('fein gehackt')).toBeVisible();
+    await expect(h.getByText('20 Min.')).toHaveCount(0);
+    await h.getByRole('button', { name: /Zwiebel/ }).click();
+    await expect(h.getByText('Zwiebel', { exact: true })).toHaveClass(/line-through/);
+    await expect(h.getByText('fein gehackt')).not.toHaveClass(/line-through/);
+    await h.getByRole('button', { name: 'Weiter' }).click();
+    await expect(h.getByText('Schritt 2 von 2')).toBeVisible();
+    await expect(h.getByText('20 Min.')).toBeVisible();
+  });
+
   test('Zahnrad: Einstellungen › Kochen', async ({ page }) => {
     await mount(page);
     const h = host(page);
@@ -289,6 +312,18 @@ test.describe('Kochen', () => {
     expect(saved.media).toHaveLength(1);
     expect(saved.step).toHaveLength(1);
     expect(saved.here).toEqual([true, true]);
+    // 5283h: the recipe page shows the further photo under the title and the step's photo; a tap opens it large.
+    await expect(h.getByRole('button', { name: 'Foto ansehen' })).toHaveCount(2);
+    await h.getByRole('button', { name: 'Foto ansehen' }).first().click();
+    const big = page.getByRole('dialog', { name: /Bildersuppe/ });
+    await expect(big.locator('img[src^="data:image/"]')).toBeVisible();
+    await big.getByRole('button', { name: 'Schließen' }).click();
+    await expect(big).toHaveCount(0);
+    // „Jetzt kochen": the step's first photo stands large above its text.
+    await h.getByRole('button', { name: 'Jetzt kochen' }).click();
+    await expect(h.getByRole('button', { name: 'Foto ansehen' })).toHaveCount(1);
+    await expect(h.getByRole('button', { name: 'Foto ansehen' })).toHaveClass(/h-44/);
+    await h.getByRole('button', { name: 'Fertig gekocht' }).click();
     // Bearbeiten: the title removed — the second photo moves up and leaves the device's store for the record.
     await h.getByRole('button', { name: 'Bearbeiten' }).click();
     const edit = page.getByRole('dialog', { name: 'Rezept bearbeiten' }).or(page.getByRole('region', { name: 'Rezept bearbeiten' }));
@@ -320,6 +355,9 @@ test.describe('Kochen', () => {
       return { id: !!r.photoVideo, kind: m?.kind, text: m?.video ? await m.video.text() : null };
     });
     expect(got).toEqual({ id: true, kind: 'video', text: 'not really a video, but bytes to keep' });
+    // 5283h: the title is a video — tapping the title picture plays it.
+    await h.getByRole('button', { name: 'Video abspielen' }).click();
+    await expect(page.getByRole('dialog', { name: /Videosuppe/ }).locator('video[src^="blob:"]')).toHaveCount(1);
   });
 
   test('Von einem Foto: auf dem Gerät gelesen, Formular gefüllt', async ({ page }) => {

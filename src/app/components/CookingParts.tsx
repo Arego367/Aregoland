@@ -1,6 +1,10 @@
-import { Globe, Heart, ImageIcon } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Clock, Globe, Heart, ImageIcon, Play } from "lucide-react";
+import { useTranslation } from "@/i18n/react";
 import type { TFunction } from "@/i18n/lookup";
-import type { Recipe } from "@/app/types";
+import type { Recipe, RecipeMediaRef } from "@/app/types";
+import { getRecipeMedia, getRecipeMediaPicture } from "@/app/lib/recipe-media";
+import { Lightbox } from "./CloudFolderGalleryView";
 import type { CookingSettings } from "@/app/lib/cooking-settings";
 import { kcalPerServing, myAllergensIn } from "@/app/lib/cooking";
 import { localImageSrc } from "@/app/lib/safe-image-src";
@@ -96,4 +100,146 @@ export function RecipeRow({ recipe, settings, t, onOpen, onToggleFavorite, curre
       <HeartButton recipe={recipe} onToggle={onToggleFavorite} t={t} />
     </li>
   );
+}
+
+/** A photo or video of a recipe found on this device, as a tile shows it (5283h). */
+export interface ShownRecipeMedia {
+  id: string;
+  kind: "photo" | "video";
+  /** Photo, or a video's still; missing = a dark box. */
+  picture?: string;
+}
+
+/**
+ * The media of `refs` that lie on this device, in their order (5283h). What
+ * is not found here is left out silently — another own device has the id only.
+ */
+export function useShownRecipeMedia(refs: readonly RecipeMediaRef[] | undefined): ShownRecipeMedia[] {
+  const key = (refs ?? []).map((r) => r.id).join("|");
+  const [shown, setShown] = useState<ShownRecipeMedia[]>([]);
+  useEffect(() => {
+    let alive = true;
+    const ids = key ? key.split("|") : [];
+    if (ids.length === 0) { setShown([]); return; }
+    void Promise.all(ids.map((id) => getRecipeMediaPicture(id).catch(() => null))).then((found) => {
+      if (!alive) return;
+      const out: ShownRecipeMedia[] = [];
+      found.forEach((f, i) => { if (f) out.push({ id: ids[i], kind: f.kind, ...(f.picture ? { picture: f.picture } : {}) }); });
+      setShown(out);
+    });
+    return () => { alive = false; };
+  }, [key]);
+  return shown;
+}
+
+/** A tile of a recipe's or a step's media: picture, play mark on a video; a tap opens it large (5283h). */
+export function RecipeMediaTile({ item, className, t, onOpen }: {
+  item: ShownRecipeMedia;
+  /** Size and shape, e.g. `w-20 h-20 rounded-xl`. */
+  className: string;
+  t: TFunction;
+  onOpen: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={item.kind === "video" ? t("cooking.mediaVideoPlay") : t("cooking.mediaPhotoView")}
+      className={`relative shrink-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${className}`}
+    >
+      {item.picture ? (
+        <img src={item.picture} alt="" className="w-full h-full object-cover" />
+      ) : (
+        <span className="block w-full h-full bg-surface-2" aria-hidden="true" />
+      )}
+      {item.kind === "video" && (
+        <span className="absolute inset-0 flex items-center justify-center pointer-events-none" aria-hidden="true">
+          <span className="w-9 h-9 rounded-full bg-black/60 text-white flex items-center justify-center">
+            <Play size={14} />
+          </span>
+        </span>
+      )}
+    </button>
+  );
+}
+
+/** A row of tiles; nothing when none is found on this device. */
+export function RecipeMediaRow({ items, tileClass, className, t, onOpen }: {
+  items: readonly ShownRecipeMedia[];
+  tileClass: string;
+  className?: string;
+  t: TFunction;
+  onOpen: (item: ShownRecipeMedia) => void;
+}) {
+  if (items.length === 0) return null;
+  return (
+    <div className={`flex gap-2 overflow-x-auto pb-1 ${className ?? ""}`}>
+      {items.map((m) => <RecipeMediaTile key={m.id} item={m} className={tileClass} t={t} onOpen={() => onOpen(m)} />)}
+    </div>
+  );
+}
+
+/**
+ * A recipe medium opened large — the Wolke's lightbox (5283h). A video's
+ * bytes are opened only now, as an object URL that goes with the view.
+ */
+export function RecipeMediaViewer({ item, name, onClose }: {
+  item: { id: string; kind: "photo" | "video"; picture?: string };
+  /** The line under the medium: the recipe's name. */
+  name: string;
+  onClose: () => void;
+}) {
+  const [state, setState] = useState<{ url: string | null; mime: string; loading: boolean; error: string | null }>(() =>
+    item.kind === "photo" && item.picture
+      ? { url: item.picture, mime: "image/jpeg", loading: false, error: null }
+      : { url: null, mime: item.kind === "video" ? "video/mp4" : "image/jpeg", loading: true, error: null },
+  );
+  useEffect(() => {
+    if (item.kind === "photo" && item.picture) return;
+    let alive = true;
+    let objectUrl: string | null = null;
+    void getRecipeMedia(item.id).catch(() => null).then((m) => {
+      if (!alive) return;
+      if (m?.kind === "video" && m.video) {
+        objectUrl = URL.createObjectURL(m.video);
+        setState({ url: objectUrl, mime: m.mime ?? m.video.type ?? "video/mp4", loading: false, error: null });
+      } else if (m?.picture) {
+        setState({ url: m.picture, mime: "image/jpeg", loading: false, error: null });
+      } else {
+        // Gone from this device since the tile was drawn: nothing to show.
+        onClose();
+      }
+    });
+    return () => {
+      alive = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one medium per view
+  }, [item.id]);
+  const mime = state.mime.startsWith("video/") || state.mime.startsWith("image/") ? state.mime : item.kind === "video" ? "video/mp4" : "image/jpeg";
+  return <Lightbox file={{ name, mime }} state={state} onClose={onClose} />;
+}
+
+/** „Clock 20 Min." under a step — only when the step has minutes (5283h). Display only, no timer. */
+export function StepMinutes({ minutes, className }: { minutes: number | undefined; className?: string }) {
+  const { t } = useTranslation();
+  if (typeof minutes !== "number" || !(minutes > 0)) return null;
+  return (
+    <span className={`items-center gap-1 text-xs text-fg-muted ${className ?? ""}`}>
+      <Clock size={12} aria-hidden="true" />
+      <span aria-hidden="true">{minutes} {t("cooking.formStepMinutes")}</span>
+      <span className="sr-only">{t("cooking.stepMinutesAria", { n: minutes })}</span>
+    </span>
+  );
+}
+
+/** A step's photos and videos found on this device, as 64×64 tiles (5283h). */
+export function StepMediaRow({ refs, className, onOpen }: {
+  refs: RecipeMediaRef[] | undefined;
+  className?: string;
+  onOpen: (item: ShownRecipeMedia) => void;
+}) {
+  const { t } = useTranslation();
+  const items = useShownRecipeMedia(refs);
+  return <RecipeMediaRow items={items} tileClass="w-16 h-16 rounded-xl" className={className} t={t} onOpen={onOpen} />;
 }

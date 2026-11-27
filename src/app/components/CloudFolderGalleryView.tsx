@@ -563,12 +563,13 @@ function GalleryTile({ file, state, isVideoMode, onIntersect, onActivate, render
 }
 
 interface LightboxProps {
-  file: GalleryFileItem;
-  state: TileState;
+  file: Pick<GalleryFileItem, 'name' | 'mime'>;
+  state: Pick<TileState, 'url' | 'loading' | 'error'>;
   onClose: () => void;
 }
 
-function Lightbox({ file, state, onClose }: LightboxProps) {
+/** The large view of one photo or video — also the recipe page's (5283h): one viewer, not two. */
+export function Lightbox({ file, state, onClose }: LightboxProps) {
   const { t } = useTranslation();
   const isImage = file.mime.startsWith('image/');
   const isVideo = file.mime.startsWith('video/');
