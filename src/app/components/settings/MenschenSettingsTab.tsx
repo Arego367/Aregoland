@@ -9,6 +9,7 @@ import InlineError from "../InlineError";
 import NoticeBox from "../NoticeBox";
 import { loadBlocked, loadBlockedLabel, unblockContact, loadContacts } from "@/app/auth/contacts";
 import { resolvePeerLabel, resolveContactAlId } from "@/app/lib/app-helpers";
+import { loadRelayStart, setRelayStart } from "@/app/lib/call-path";
 import { loadUnknownCallPolicy, loadUnknownPolicy, setUnknownCallPolicy, setUnknownPolicy, UNKNOWN_POLICY_CHANGED_EVENT, type UnknownPolicy } from "@/app/lib/menschen-unknown";
 import {
   loadContactRequestPolicy,
@@ -117,6 +118,16 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
   const [unknownPolicy, setUnknownPolicyState] = useState<UnknownPolicy>(() => loadUnknownPolicy());
   const [unknownCallPolicy, setUnknownCallPolicyState] = useState<UnknownPolicy>(() => loadUnknownCallPolicy());
   const [blockedList, setBlockedList] = useState<string[]>(() => loadBlocked());
+  // 5287 (Aras 5284 Q1107): calls start over the relay server (default) or
+  // direct only — this device's switch (call-path.ts). A refused write is said
+  // at the row (0.1.56) and the switch shows the stored state.
+  const [relayStart, setRelayStartState] = useState<boolean>(() => loadRelayStart());
+  const [relayStartNotSaved, setRelayStartNotSaved] = useState(false);
+  const updateRelayStart = (on: boolean) => {
+    const ok = setRelayStart(on);
+    setRelayStartNotSaved(!ok);
+    setRelayStartState(ok ? on : loadRelayStart());
+  };
   // 4987h: the reset of a child account from 12 is the group „Schutz" (below).
 
   // 448t: „Ablehnen mit Nachricht"-Vorlagen (Default + selbst angelegte).
@@ -388,6 +399,14 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
           </Group>
 
           <Group title={t('settings.menschenPage.groupCalls')}>
+            <SwitchRow
+              label={t('settings.menschenPage.relayStartSwitch')}
+              checked={relayStart}
+              onChange={updateRelayStart}
+            >
+              {/* Immer da, nur der Satz ist bedingt (0.1.64). */}
+              <InlineError>{relayStartNotSaved ? t('settings.menschenPage.relayStartNotSaved') : null}</InlineError>
+            </SwitchRow>
             {/* 448t: „Ablehnen mit Nachricht" — the incoming-call banner offers a
                 button that declines AND sends one of these as a chat message. */}
             <Row label={t('settings.menschenPage.rejectRow')}>

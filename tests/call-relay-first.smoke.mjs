@@ -19,6 +19,9 @@
 //   6. a chat line that runs direct: the call starts with all types.
 //   7. deliveryLineIsDirect (the probe the orchestrator wires): direct only for a
 //      connected line whose selected pair has no relay end.
+//   8. (5287) the switch „Anrufe über den Server starten" off: all candidate
+//      types from the start although relay credentials are there; never set
+//      reads on; on again: relay-only again.
 //
 // Counter-check (tests/mutants/tests/call-relay-first.smoke.mjs.patch): let the ICE path promote again in call-manager.ts
 // (drop `&& lineSecured(pc)` in oniceconnectionstatechange) → 2 goes red;
@@ -244,6 +247,26 @@ console.log("\n── 7: the chat line's way (deliveryLineIsDirect, 5285b) ─�
   ok(await deliveryLineIsDirect("relayed") === false, "7: a line through the relay is not");
   ok(await deliveryLineIsDirect("checking") === false, "7: a line still checking is not");
   ok(await deliveryLineIsDirect("none") === false, "7: no line is not");
+}
+
+console.log("\n── 8: the relay-start switch (5287) ──");
+{
+  const { loadRelayStart, setRelayStart } = await import("../src/app/lib/call-path.ts");
+  ok(loadRelayStart() === true, "8: never set → calls start over the relay");
+  ok(setRelayStart(false) === true && loadRelayStart() === false, "8: switched off, it reads off");
+  {
+    const { a, b, pcA, pcB } = await call();
+    ok(pcA?.config.iceTransportPolicy === "all" && pcB?.config.iceTransportPolicy === "all", `8: off → all types from the start (${pcA?.config.iceTransportPolicy}/${pcB?.config.iceTransportPolicy})`);
+    a.hangup(); b.destroy(); a.destroy();
+    await settle();
+  }
+  setRelayStart(true);
+  {
+    const { a, b, pcA, pcB } = await call();
+    ok(pcA?.config.iceTransportPolicy === "relay" && pcB?.config.iceTransportPolicy === "relay", `8: on again → relay-only (${pcA?.config.iceTransportPolicy}/${pcB?.config.iceTransportPolicy})`);
+    a.hangup(); b.destroy(); a.destroy();
+    await settle();
+  }
 }
 
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }

@@ -51,7 +51,7 @@ import { armHeldAwareTimer, HELD_GRACE_MS, lateText } from '@/app/lib/held-page-
 import { isScreenCaptureCancel, isScreenShareSupported, openScreenCapture } from '@/app/lib/screen-capture';
 import { loadFskLevel } from '@/app/lib/child-lock';
 import { logDiag } from '@/app/lib/diagnostics';
-import { callStart, readStats, routeIsRelayed, routeText, selectedRoute } from '@/app/lib/call-path';
+import { callStart, loadRelayStart, readStats, routeIsRelayed, routeText, selectedRoute } from '@/app/lib/call-path';
 
 // ── Typen ───────────────────────────────────────────────────────────────────
 
@@ -1377,7 +1377,7 @@ export class CallManager {
    */
   private async callConfig(callee: boolean): Promise<RTCConfiguration> {
     const [iceServers, chatDirect] = await Promise.all([buildIceServers(), this.probeChatLine()]);
-    const start = callStart(iceServers, chatDirect);
+    const start = callStart(iceServers, chatDirect, loadRelayStart());
     this.relayStart = start.policy === 'relay';
     logCallDiag('Anruf-Weg beim Start', `${start.why}${this.peerTag}`);
     const config: RTCConfiguration = { iceServers, iceTransportPolicy: start.policy };

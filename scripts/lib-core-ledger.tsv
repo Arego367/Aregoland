@@ -40,7 +40,7 @@ src/app/lib/call-decline.ts	LOGIC	4	to move: decline-of-ringing rule
 src/app/lib/call-diagnostics.ts	TEST	0	test mode: call diagnostics log, ICE tally
 src/app/lib/call-manager.ts	MIXED	60	to move: signal queueing, offer resend, active confirmation; machine in core (class unsure)
 src/app/lib/call-orchestrator.ts	MIXED	150	to move: multi-device call fan-out, first-answer-wins, primary choice
-src/app/lib/call-path.ts	GLUE	0	platform: WebRTC ICE transport policy at call start and selected-pair reading from getStats (5285)
+src/app/lib/call-path.ts	GLUE	0	platform: WebRTC ICE transport policy at call start and selected-pair reading from getStats (5285); per-device relay-start switch read (5287)
 src/app/lib/call-ring-confirm.ts	VIEW	0	screens: dial overlay state
 src/app/lib/call-ring-sync.ts	GLUE	0	platform: device-sync broadcast, 30s freshness
 src/app/lib/call-targets.ts	LOGIC	90	to move: which contact devices ring, pair-room derivation

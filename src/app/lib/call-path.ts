@@ -17,7 +17,35 @@
  * a running group call hears the others at once over the relay, and each of
  * his lines finds its direct way on its own. The lines already running are
  * not touched.
+ *
+ * 5287 (Aras 5284 Q1107): a switch in the People settings („Anrufe über den
+ * Server starten", on by default) turns the relay start off on this device.
+ * Off, every call and every group line starts with all candidate types, as
+ * before 5285 — the relay stays a fallback ICE may pick, but nobody starts on
+ * it, so the setup may take longer again.
  */
+
+import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
+
+/**
+ * 5287: the switch stays on this device — whether the relay start helps
+ * depends on this device's network (a phone on mobile data, a PC behind a
+ * company firewall), not on the person.
+ */
+const RELAY_START_KEY = localKey('aregoland_call_relay_start', {
+  stays: 'device',
+  why: 'Anruf-Startweg dieses Geräts: ob der Start über den Relay hilft, hängt am Netz dieses Geräts.',
+});
+
+/** 5287: do calls start over the relay on this device? Never set → yes. */
+export function loadRelayStart(): boolean {
+  return readLocal(RELAY_START_KEY) !== 'off';
+}
+
+/** 5287: store the switch; false when the storage refused the write. */
+export function setRelayStart(on: boolean): boolean {
+  return writeLocal(RELAY_START_KEY, on ? 'on' : 'off');
+}
 
 export type CallIcePolicy = 'relay' | 'all';
 
@@ -36,9 +64,11 @@ export function hasRelay(servers: RTCIceServer[]): boolean {
  * The start policy: over the relay whenever there is one, unless the chat
  * line to that device already runs direct. Without relay credentials (the
  * fetch failed) all candidate types — a relay-only connection without a relay
- * would have no candidate at all.
+ * would have no candidate at all. With the relay start switched off
+ * (`relayStart` false, 5287) all candidate types from the start as well.
  */
-export function callStart(servers: RTCIceServer[], chatLineDirect: boolean): CallStart {
+export function callStart(servers: RTCIceServer[], chatLineDirect: boolean, relayStart = true): CallStart {
+  if (!relayStart) return { policy: 'all', why: 'direkt (Relay-Start in den Einstellungen aus)' };
   if (!hasRelay(servers)) return { policy: 'all', why: 'ohne Relay (keine TURN-Zugangsdaten)' };
   if (chatLineDirect) return { policy: 'all', why: 'direkt (Chat-Leitung läuft direkt)' };
   return { policy: 'relay', why: 'über den Relay, Direktweg folgt im Gespräch' };

@@ -30,7 +30,7 @@ import { spaceAdmissionTicket } from '@/app/lib/space-admission';
 import { logDiag } from '@/app/lib/diagnostics';
 import { logCallDiag } from '@/app/lib/call-diagnostics';
 import { buildIceServers } from '@/app/lib/p2p-manager';
-import { callStart, readStats, routeIsRelayed, routeText, selectedRoute } from '@/app/lib/call-path';
+import { callStart, loadRelayStart, readStats, routeIsRelayed, routeText, selectedRoute } from '@/app/lib/call-path';
 import type { LiveKitManager } from '@/app/lib/livekit-manager';
 import { signalingWsUrl } from '@/app/lib/server-base';
 import { keepSessionTokenOf } from '@/app/lib/identities/haus-identity';
@@ -1483,7 +1483,7 @@ export class SpaceCallManager {
    */
   private async meshConfig(peerId: string): Promise<{ config: RTCConfiguration; relay: boolean }> {
     const iceServers = await buildIceServers();
-    const start = callStart(iceServers, false);
+    const start = callStart(iceServers, false, loadRelayStart());
     logCallDiag('Haus-Anruf Leitungsweg beim Start', `an=${peerId.slice(0, 12)}… ${start.why}`);
     return { config: { iceServers, iceTransportPolicy: start.policy }, relay: start.policy === 'relay' };
   }
