@@ -184,7 +184,7 @@ const rec = (log, name, ret) => (...args) => { log.push([name, ...args]); return
     ...(await importsFor(SCREEN, ["spaceAwaitsFounder"])),
     isSpaceDead: (id) => dead.has(id),
     founderGoneStates,
-    identity: { deviceId: M },
+    meIn: () => ({ deviceId: M }), // 3301k: the tile reads its own identity per house
   }, { name: SCREEN }).value : () => null;
   const stub = { id: "h-stub", founderId: F, members: [{ deviceId: M }] };
   const whole = { id: "h-whole", founderId: F, members: [{ deviceId: F }, { deviceId: M }] };
