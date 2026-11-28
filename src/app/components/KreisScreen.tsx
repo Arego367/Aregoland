@@ -8616,7 +8616,7 @@ function MomentComposePage({
             <button
               type="button"
               onClick={() => { setPhoto(undefined); setVideo(undefined); setAudio(undefined); setCaptured(null); }}
-              aria-label={t("kreis.composeRemovePhoto")}
+              aria-label={t(photo ? "kreis.composeRemovePhoto" : "kreis.composeRemoveVideo")}
               className={`absolute top-2 end-2 w-11 h-11 flex items-center justify-center rounded-full backdrop-blur-sm ${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
             >
               <Plus size={18} className="rotate-45" aria-hidden="true" />
