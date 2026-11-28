@@ -37,6 +37,19 @@ import { nativeSetCallAudioMode } from "@/app/lib/native/bridge";
 import { logCallDiag } from "@/app/lib/call-diagnostics";
 import { deliveryLineIsDirect } from "@/app/lib/delivery-diag";
 import type { CallSignal } from "@/app/lib/p2p-manager";
+import { CoreCard, queryCard } from "@/app/lib/core/app-core";
+
+/*
+ * 4932f: what the one call is and what follows is the core's (card App part
+ * `fanout`, `core/src/cards/app/fan_out.rs`, card 0 0.134.8): the start
+ * guards and the one shared microphone, which signals open a call, the one
+ * state over all targets (first answer wins), what the UI hears and the
+ * trail line. The managers, the media and the callbacks stay here; the
+ * core's plans are carried out in the order they were before.
+ */
+function fanAsk<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { fanout: { q, a: JSON.stringify(a) } });
+}
 
 type SendSignalFn = (signal: CallSignal) => Promise<boolean>;
 type StateChangeCb = (state: CallState, callType: CallType) => void;
@@ -113,12 +126,17 @@ export class CallOrchestrator {
   getCallType(): CallType { return this.type; }
   isPeerRinging(): boolean { return this.lastPeerRinging; }
   /** Die Pair-Room des Gewinners (für Recording-Signale ans richtige Gerät). */
-  getPrimaryRoom(): string | null { return this.primaryRoom ?? this.provisionalRoom; }
+  getPrimaryRoom(): string | null { return this.effectiveRoom(); }
   /** 2958kl — when the media of the call that ended last had dropped (null: it ran to the end). */
   getLastMediaLostAt(): number | null { return this.lastMediaLostAt; }
 
+  /** The winner's room, until one stands the shown one. */
+  private effectiveRoom(): string | null {
+    return fanAsk<string | null>("effective", { primary: this.primaryRoom, provisional: this.provisionalRoom });
+  }
+
   private primary(): CallManager | null {
-    const room = this.primaryRoom ?? this.provisionalRoom;
+    const room = this.effectiveRoom();
     return room ? this.managers.get(room) ?? null : null;
   }
 
@@ -135,11 +153,13 @@ export class CallOrchestrator {
   // ── Ausgehender Anruf (Fan-out) ──────────────────────────────────────────
 
   async startCall(type: CallType): Promise<void> {
-    if (this.managers.size > 0) {
+    // The guards come first: the targets are read only for a start that goes.
+    const guard = fanAsk<{ v: string }>("start", { count: this.managers.size, local: this.localDeviceId, peer: this.peerDeviceId, rooms: [] });
+    if (guard.v === "running") {
       console.warn("[CallOrchestrator] startCall ignoriert — Anruf läuft bereits");
       return;
     }
-    if (!this.localDeviceId || !this.peerDeviceId) {
+    if (guard.v === "noIds") {
       console.warn("[CallOrchestrator] startCall ohne Device-IDs");
       return;
     }
@@ -160,12 +180,13 @@ export class CallOrchestrator {
     // gehen wäre keine Umhängung, sondern eine Verhaltensänderung an einem
     // klingelnden Telefon (Grund im Kopf von `delivery-pipeline.ts`).
     const targets = deliveryTargetsFor("call", {
-      fromDeviceId: this.localDeviceId,
-      anchors: [this.peerDeviceId],
+      fromDeviceId: this.localDeviceId!,
+      anchors: [this.peerDeviceId!],
     });
     ensureCallTargetsConnected(this.opts.connect, targets);
     // Bis ein Gewinner feststeht speist die UI aus dem bekannten (Haupt-)Gerät.
-    this.provisionalRoom = targets[0]?.roomId ?? null;
+    const plan = fanAsk<{ shown: string | null; share: boolean }>("start", { count: 0, local: this.localDeviceId, peer: this.peerDeviceId, rooms: targets.map((t) => t.roomId) });
+    this.provisionalRoom = plan.shown;
 
     // Erst alle Manager anlegen UND die Ziel-Rooms melden — bevor der erste Offer
     // rausgeht, damit die Antworten/ICE der Zusatz-Geräte schon durchgereicht
@@ -185,7 +206,7 @@ export class CallOrchestrator {
     // (first-answer-wins räumt die Verlierer ab). Schlägt die eine Anforderung fehl,
     // fordern die Manager wie bisher einzeln an (gleicher Fehlerpfad wie heute).
     let shared: { stream: MediaStream; cameraUnavailable: boolean } | null = null;
-    if (targets.length > 1) {
+    if (plan.share) {
       try {
         // 568 — Echo-Pre-Arm auch hier: die native Ton-Route MUSS vor dem (nun
         // zentralen) getUserMedia in den Telefonat-Modus, sonst bindet die
@@ -208,15 +229,16 @@ export class CallOrchestrator {
       // Managers left belong to a newer call still waiting for its own mic —
       // they are idle, and recompute() would clear them as a finished call.
       // That call keeps its audio route and recomputes itself.
-      if (this.managers.size === 0) {
+      if (fanAsk<{ routeOff: boolean }>("cancelLeft", { count: this.managers.size }).routeOff) {
         void nativeSetCallAudioMode(false);
         this.recompute();
       }
       return;
     }
     const mediaFor = (index: number): { stream: MediaStream; cameraUnavailable: boolean } | undefined => {
-      if (!shared) return undefined;
-      if (index === 0) return shared;
+      const way = fanAsk<string>("media", { index, present: true, shared: !!shared });
+      if (!shared || way === "none") return undefined;
+      if (way === "original") return shared;
       return {
         stream: new MediaStream(shared.stream.getTracks().map((t) => t.clone())),
         cameraUnavailable: shared.cameraUnavailable,
@@ -230,7 +252,7 @@ export class CallOrchestrator {
         if (!m) {
           // 2943 — target already gone: the original shared stream (index 0) has
           // no owner then; stop it rather than leaving the mic open.
-          if (i === 0) shared?.stream.getTracks().forEach((tr) => tr.stop());
+          if (fanAsk<string>("media", { index: i, present: false, shared: !!shared }) === "stopOriginal") shared?.stream.getTracks().forEach((tr) => tr.stop());
           return;
         }
         try {
@@ -254,11 +276,11 @@ export class CallOrchestrator {
     let m = this.managers.get(roomId);
     if (!m) {
       // 'ringing' only answers our own outgoing attempt — never opens a call here.
-      if (signal.action === "hangup" || signal.action === "answer" || signal.action === "ringing" || signal.action === "accepted") return;
+      if (!fanAsk<boolean>("opens", { action: signal.action })) return;
       const peerId = getPeerIdFromRoomId(roomId, this.localDeviceId) ?? roomId;
       m = this.createManager(roomId, peerId);
       // Eingehend: die UI speist aus dieser Room, solange kein Gewinner feststeht.
-      if (!this.provisionalRoom) this.provisionalRoom = roomId;
+      this.provisionalRoom = fanAsk<string>("keepOr", { current: this.provisionalRoom, room: roomId });
       this.emitRooms();
     }
     await m.handleSignal(signal, (s) => this.opts.sendForRoom(roomId, s));
@@ -300,8 +322,9 @@ export class CallOrchestrator {
    * alle noch klingelnden Ziele.
    */
   noteRemoteAcceptPending(roomId?: string): void {
-    if (roomId) { this.managers.get(roomId)?.noteRemoteAcceptPending(); return; }
-    for (const m of this.managers.values()) m.noteRemoteAcceptPending();
+    for (const room of fanAsk<string[]>("pendingRooms", { room: roomId, rooms: [...this.managers.keys()] })) {
+      this.managers.get(room)?.noteRemoteAcceptPending();
+    }
   }
 
   // ── Media-Controls (an den Gewinner durchreichen) ────────────────────────
@@ -333,7 +356,7 @@ export class CallOrchestrator {
 
   /** 3795: one trail line when this side ends a call that runs — none for an idle chat. */
   private noteOwnEnd(why: string): void {
-    if (this.lastState === "idle" && this.managers.size === 0) return;
+    if (!fanAsk<boolean>("ownEnd", { last: this.lastState, count: this.managers.size })) return;
     logCallDiag("Anruf hier beendet", `${why} (state=${this.lastState})`);
   }
 
@@ -344,12 +367,10 @@ export class CallOrchestrator {
     m.setChatLineProbe(() => deliveryLineIsDirect(roomId));
     m.onStateChange(() => this.recompute());
     m.onStreamsChange((local, remote, camUnavail) => {
-      const effective = this.primaryRoom ?? this.provisionalRoom;
-      if (roomId === effective) this.streamsChangeCb?.(local, remote, camUnavail);
+      if (roomId === this.effectiveRoom()) this.streamsChangeCb?.(local, remote, camUnavail);
     });
     m.onScreenShareChange((ownScreen, remoteScreen) => {
-      const effective = this.primaryRoom ?? this.provisionalRoom;
-      if (roomId === effective) this.screenShareCb?.(ownScreen, remoteScreen);
+      if (roomId === this.effectiveRoom()) this.screenShareCb?.(ownScreen, remoteScreen);
     });
     m.onError((err, phase) => this.errorCb?.(err, phase));
     m.onPeerRingingChange(() => this.emitPeerRinging());
@@ -375,8 +396,9 @@ export class CallOrchestrator {
    */
   private promote(winnerRoom: string): void {
     this.primaryRoom = winnerRoom;
+    const others = new Set(fanAsk<string[]>("others", { winner: winnerRoom, rooms: [...this.managers.keys()] }));
     for (const [room, m] of [...this.managers]) {
-      if (room === winnerRoom) continue;
+      if (!others.has(room)) continue;
       m.hangup(); // den übrigen Geräten Bescheid geben, dass woanders abgenommen wurde
       this.detachAndDestroy(m);
       this.managers.delete(room);
@@ -397,70 +419,62 @@ export class CallOrchestrator {
    * klingelnd ('ringing'); 5) alle weg → ended → idle.
    */
   private recompute(): void {
-    // Kein Ziel (mehr) → sicher auf idle, aber kein erneutes ended-Feuern, wenn
-    // ohnehin schon idle (z.B. hangup ohne laufenden Anruf).
-    if (this.managers.size === 0) {
-      if (this.lastState !== "idle") { this.surface("ended", this.type); this.surface("idle", this.type); }
-      this.primaryRoom = null;
-      this.provisionalRoom = null;
-      return;
-    }
-
-    if (this.primaryRoom) {
-      const p = this.managers.get(this.primaryRoom);
-      const s = p ? p.getState() : "idle";
-      if (s === "idle") this.lastMediaLostAt = p?.getLastMediaLostAt() ?? null;
-      this.surface(s, p ? p.getCallType() : this.type);
-      // Gewinner ist aufgelegt/beendet → den ganzen Anruf abräumen.
-      if (s === "idle") this.cleanupAll();
-      return;
-    }
-
-    // Gewinner-Erkennung: erstes Ziel, das den Ring verlassen hat.
-    for (const [room, m] of this.managers) {
-      const s = m.getState();
-      if (s === "connecting" || s === "active") {
+    const rows = [...this.managers].map(([room, m]) => ({ room, state: m.getState() }));
+    const plan = fanAsk<{ v: string; endFirst?: boolean; state?: CallState; own?: boolean; idle?: boolean; room?: string }>(
+      "recompute", { primary: this.primaryRoom, rows, last: this.lastState },
+    );
+    switch (plan.v) {
+      case "empty":
+        // Kein Ziel (mehr) → sicher auf idle, aber kein erneutes ended-Feuern.
+        if (plan.endFirst) { this.surface("ended", this.type); this.surface("idle", this.type); }
+        this.primaryRoom = null;
+        this.provisionalRoom = null;
+        return;
+      case "primary": {
+        const p = this.primaryRoom ? this.managers.get(this.primaryRoom) : undefined;
+        if (plan.idle) this.lastMediaLostAt = p?.getLastMediaLostAt() ?? null;
+        this.surface(plan.state as CallState, p && !plan.own ? p.getCallType() : this.type);
+        // Gewinner ist aufgelegt/beendet → den ganzen Anruf abräumen.
+        if (plan.idle) this.cleanupAll();
+        return;
+      }
+      case "promote": {
+        // Gewinner-Erkennung: erstes Ziel, das den Ring verlassen hat.
+        const room = plan.room as string;
         this.promote(room);
         const p = this.managers.get(room);
         if (p) this.surface(p.getState(), p.getCallType());
         return;
       }
-    }
-
-    // Eingehend: der einzige Manager ist Primär.
-    for (const [room, m] of this.managers) {
-      if (m.getState() === "incoming") {
+      case "incoming": {
+        // Eingehend: der einzige Manager ist Primär.
+        const room = plan.room as string;
         this.primaryRoom = room;
         this.provisionalRoom = room;
-        this.surface("incoming", m.getCallType());
+        this.surface("incoming", this.managers.get(room)!.getCallType());
         return;
       }
-    }
-
-    let anyRinging = false;
-    let anyAlive = false;
-    for (const m of this.managers.values()) {
-      const s = m.getState();
-      if (s !== "idle" && s !== "ended") anyAlive = true;
-      if (s === "ringing") anyRinging = true;
-    }
-    if (anyRinging) { this.surface("ringing", this.type); return; }
-    if (!anyAlive) {
-      // Alle Ziele beendet/abgelaufen, ohne Verbindung.
-      if (this.lastState !== "idle") { this.surface("ended", this.type); this.surface("idle", this.type); }
-      this.cleanupAll();
+      case "ringing":
+        this.surface("ringing", this.type);
+        return;
+      case "over":
+        // Alle Ziele beendet/abgelaufen, ohne Verbindung.
+        if (plan.endFirst) { this.surface("ended", this.type); this.surface("idle", this.type); }
+        this.cleanupAll();
+        return;
+      default:
+        return;
     }
   }
 
   private surface(state: CallState, type: CallType): void {
     this.type = type;
-    if (state === this.lastState) {
-      // Reiner Stream-Refresh ohne State-Wechsel passiert über onStreamsChange.
-      return;
-    }
+    const how = fanAsk<{ emit: boolean; clear: boolean }>("surface", { state, last: this.lastState });
+    // Reiner Stream-Refresh ohne State-Wechsel passiert über onStreamsChange.
+    if (!how.emit) return;
     this.lastState = state;
     this.stateChangeCb?.(state, type);
-    if (state === "idle" || state === "ended") {
+    if (how.clear) {
       this.streamsChangeCb?.(null, null, false);
       this.screenShareCb?.(null, null);
     }
@@ -477,15 +491,15 @@ export class CallOrchestrator {
 
   /** Fan-out: it rings as soon as ANY target device confirms it rings. */
   private emitPeerRinging(): void {
-    let ringing = false;
-    for (const m of this.managers.values()) if (m.isPeerRinging()) ringing = true;
-    if (ringing === this.lastPeerRinging) return;
-    this.lastPeerRinging = ringing;
-    this.peerRingingCb?.(ringing);
+    const flags = [...this.managers.values()].map((m) => m.isPeerRinging());
+    const r = fanAsk<{ ringing: boolean; emit: boolean }>("ringing", { flags, last: this.lastPeerRinging });
+    if (!r.emit) return;
+    this.lastPeerRinging = r.ringing;
+    this.peerRingingCb?.(r.ringing);
   }
 
   private emitRooms(): void {
-    const rooms = this.primaryRoom ? [this.primaryRoom] : [...this.managers.keys()];
+    const rooms = fanAsk<string[]>("rooms", { primary: this.primaryRoom, rooms: [...this.managers.keys()] });
     this.opts.onRoomsChange?.(rooms);
   }
 }

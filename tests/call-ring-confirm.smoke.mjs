@@ -127,8 +127,11 @@ const between = (src, a, b) => {
 
 ok("'ringing' is an action of the existing call signal (no new kind)", /action: 'offer' \| 'answer' \| 'ice' \| 'hangup' \| 'ringing'/.test(sig));
 
+// 4932f: which signals open a call for an unknown room is the core's (`fan_out.rs`, `opens`).
+const fanOut = read("core/src/cards/app/fan_out.rs");
 ok("orchestrator never opens a call from a stray 'ringing'",
-  /signal\.action === "ringing"( \|\| signal\.action === "accepted")?\) return;/.test(orch));
+  /if \(!fanAsk<boolean>\("opens", \{ action: signal\.action \}\)\) return;/.test(orch)
+    && /is\(act, "ringing"\) \|\| is\(act, "accepted"\)/.test(fanOut));
 ok("orchestrator: any target that rings counts (fan-out)",
   /m\.onPeerRingingChange\(\(\) => this\.emitPeerRinging\(\)\)/.test(orch));
 
