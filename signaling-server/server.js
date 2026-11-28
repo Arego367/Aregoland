@@ -31604,9 +31604,34 @@ const wss = new WebSocketServer({ server, maxPayload: WS_FRAME_MAX, receiveBudge
 // geforderten Reihenfolge auf: erst `rooms`-Einträge (sonst feuern die
 // Multi-Cast-Loops weiter in tote Sockets), dann `onlineUsers`, dann
 // `wsSessions`.
-const WS_HEARTBEAT_INTERVAL_MS = 30_000;
+const WS_HEARTBEAT_INTERVAL_MS = Number(process.env.WS_HEARTBEAT_INTERVAL_MS) || 30_000;
+// 5422i: a FROZEN app keeps its socket „alive". On Android the WebView's
+// network process answers the protocol ping above by itself while the app's
+// page is frozen in the background — measured 26./27.11.2026 (reports #320,
+// #323): Mia's phone stood in its pair room for 21 h as present, the partner
+// saw „Gegenseite da, keine Verbindung", its resend waker knocks only targets
+// that are off the line, so it never knocked, and 3 items waited until Mia
+// opened the app; her own page then found the line a zombie.
+// So a socket that has sent the app-level `{type:'ping'}` at least once (the
+// mux line and the inbox line send one every 15 s while their page runs) and
+// then sends NO frame for WS_APP_SILENCE_MS is taken as gone: terminate, and
+// the close handler says `peer_left` in its rooms as for any line that died.
+// Sockets that never sent an app ping (nodes, older clients) are judged by
+// the protocol pong alone, as before.
+// The number: Chrome throttles the timers of a page hidden for 5 min to once a
+// minute („intensive throttling"), so a living hidden tab may ping only every
+// 60 s; 150 s leaves two missed beats of room. With the 30-s tick a frozen
+// app is gone after 150–180 s. The page, when it thaws, sees the close and
+// joins again (its own zombie check does the same).
+const WS_APP_SILENCE_MS = Number(process.env.WS_APP_SILENCE_MS) || 150_000;
 const wsHeartbeatTimer = setInterval(() => {
+  const now = Date.now();
   for (const ws of wss.clients) {
+    if (ws._appPings && now - (ws._appFrameAt ?? now) > WS_APP_SILENCE_MS) {
+      console.log(`[ws] app silent ${Math.round((now - ws._appFrameAt) / 1000)}s — line closed rooms=${ws._rooms?.size ?? 0}`);
+      try { ws.terminate(); } catch { /* ignore */ }
+      continue;
+    }
     if (ws.isAlive === false) {
       try { ws.terminate(); } catch { /* ignore */ }
       continue;
@@ -31833,6 +31858,7 @@ wss.on('connection', (ws, req) => {
   let presenceId = null;      // eigene deviceId für Presence
 
   ws.on('message', guardWsHandler(ws, async (raw) => {
+    ws._appFrameAt = Date.now(); // 5422i: the page still runs (see WS_APP_SILENCE_MS)
     // 2912v: frames per line are metered (token bucket, see WS_FRAMES_*); a line
     // that empties the bucket is closed with 1008 — before any parse or work.
     if (!takeWsFrameToken(ws)) {
@@ -31861,6 +31887,7 @@ wss.on('connection', (ws, req) => {
     // markieren den Socket als lebend (entlastet den 30-s-Server-Heartbeat).
     if (msg.type === 'ping') {
       ws.isAlive = true;
+      ws._appPings = true; // 5422i: from now on this line is judged by its app frames too
       try { ws.send(JSON.stringify({ type: 'pong' })); } catch { /* Socket weg */ }
       return;
     }
