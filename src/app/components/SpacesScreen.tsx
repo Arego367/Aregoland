@@ -1,4 +1,5 @@
 import { appLocale, formatClock } from "@/app/lib/clock-format";
+import { VOICE_AUDIO_CONSTRAINTS, voiceRecorderMime } from "@/app/lib/voice-recorder";
 import { furtherIdentityOfDevice } from '@/app/lib/identities/keys';
 import { findIdentityContact, removeIdentityContact } from '@/app/lib/identities/identity-contacts';
 import { hausIdentity, isMeInHaus, hausSessionToken } from "@/app/lib/identities/haus-identity";
@@ -8374,9 +8375,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // engine) must still give the microphone back.
     let stream: MediaStream | null = null;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // 5438: rate wish (Linux WebKitGTK records nothing from a rate-0
+      // microphone) and the type this engine offers (WebKitGTK: only MP4).
+      stream = await navigator.mediaDevices.getUserMedia({ audio: VOICE_AUDIO_CONSTRAINTS });
       const recStream = stream;
-      const mr = new MediaRecorder(recStream, { mimeType: MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "audio/webm" });
+      const recMime = voiceRecorderMime();
+      const mr = new MediaRecorder(recStream, { mimeType: recMime });
       audioChunksRef.current = [];
       let discarded = false;
       discardRecordingRef.current = () => {
@@ -8392,7 +8396,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         recStream.getTracks().forEach(t => t.stop());
         if (discardRecordingRef.current && mediaRecorderRef.current === mr) discardRecordingRef.current = null;
         if (discarded) return;
-        const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
+        const blob = new Blob(audioChunksRef.current, { type: recMime });
         const reader = new FileReader();
         reader.onload = () => {
           if (!openChannel || !identity) return;
@@ -8405,7 +8409,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             timestamp: new Date().toISOString(),
             type: "audio",
             fileData: reader.result as string,
-            fileMime: "audio/webm",
+            fileMime: recMime,
           };
           // 1686l: Stirbt die Leitung WÄHREND der Aufnahme, lehnt der Sende-Weg
           // ab. Die Aufnahme wird nicht vorgehalten (es gibt keinen Ort, an dem

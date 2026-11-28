@@ -1,4 +1,5 @@
 import { clockStamp, formatClockStamp } from "@/app/lib/clock-format";
+import { VOICE_AUDIO_CONSTRAINTS, voiceRecorderMime } from "@/app/lib/voice-recorder";
 import { TEST_APP, TEST_HANGUP_EVENT } from "@/app/lib/test-app";
 import { ownIdentityForRoom } from '@/app/lib/identities/haus-identity';
 import { identityIdOfChat, shownPlaceOf } from '@/app/lib/identities/identity-place';
@@ -2451,13 +2452,12 @@ export default function ChatScreen({
 
   const startRecording = useCallback(async () => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // 5438: rate wish — Linux WebKitGTK records nothing from a rate-0 microphone.
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: VOICE_AUDIO_CONSTRAINTS });
       recordingStreamRef.current = stream;
       recordingChunksRef.current = [];
 
-      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-        ? 'audio/webm;codecs=opus'
-        : MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4';
+      const mimeType = voiceRecorderMime();
 
       const recorder = new MediaRecorder(stream, { mimeType });
       mediaRecorderRef.current = recorder;

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { logDiag } from "@/app/lib/diagnostics";
+import { VOICE_AUDIO_CONSTRAINTS, voiceRecorderMime } from "@/app/lib/voice-recorder";
 
 /**
  * Sprachnotiz aufnehmen — gekapselt als Hook, damit kein Screen die
@@ -40,12 +41,6 @@ export type VoiceStopResult =
 /** Kürzer als das ist keine Sprachnotiz, sondern ein Verklicker. */
 const MIN_BLOB_BYTES = 1000;
 
-function pickMimeType(): string {
-  if (MediaRecorder.isTypeSupported("audio/webm;codecs=opus")) return "audio/webm;codecs=opus";
-  if (MediaRecorder.isTypeSupported("audio/webm")) return "audio/webm";
-  return "audio/mp4";
-}
-
 export function useVoiceRecorder(): VoiceRecorder {
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
@@ -77,7 +72,7 @@ export function useVoiceRecorder(): VoiceRecorder {
     const round = roundRef.current.n;
     try {
       logDiag("sensors", "microphone requested (diary)");
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: VOICE_AUDIO_CONSTRAINTS }); // 5438: rate wish, see voice-recorder.ts
       if (round !== roundRef.current.n) {
         // Cancelled (composer closed, screen left) while asking: never keep it open.
         stream.getTracks().forEach((t) => t.stop());
@@ -86,7 +81,7 @@ export function useVoiceRecorder(): VoiceRecorder {
       streamRef.current = stream;
       chunksRef.current = [];
 
-      const mimeType = pickMimeType();
+      const mimeType = voiceRecorderMime();
       mimeRef.current = mimeType;
       const recorder = new MediaRecorder(stream, { mimeType });
       recorderRef.current = recorder;
