@@ -17,6 +17,20 @@
 //!
 //! Any other envelope type is `other`. The handlers, the held media, my sends
 //! and the receipt stay on the web.
+//!
+//! The room's signal frames (4931ak, `handleSignal`; 538/550y/680/2912w/
+//! 3309/448bs), one question each:
+//!
+//! * `presence`: a frame of the room says the other side is there — an
+//!   offer, a reoffer, a candidate, and an answer only while a connection
+//!   stands — even when its contents are refused;
+//! * `reoffer`: answered only by the pair's initiator and not while its own
+//!   fresh build runs (glare, and a bound on reoffer spam);
+//! * `answer`: taken only to an offer of ours still open (`have-local-offer`);
+//! * `relayOpen`: a relayed call signal is opened only with a line key or
+//!   session;
+//! * `relayInner`: a relayed call is taken only as a call frame, a relayed
+//!   introduction only as an introduction.
 
 use serde_json::{json, Value};
 
@@ -114,13 +128,29 @@ fn frame(a: &Jv) -> Value {
     json!({ "v": "held", "ob": ob, "hold": held.get("sendId").is_some_and(Jv::truthy) })
 }
 
-/// `{"restrx": {"q": "frame", "a": "<arguments as JSON text>"}}`.
+fn is(a: &Jv, k: &str, v: &str) -> bool {
+    a.get(k).is_some_and(|x| x.is_str(v))
+}
+
+fn on(a: &Jv, k: &str) -> bool {
+    a.get(k).is_some_and(Jv::truthy)
+}
+
+/// `{"restrx": {"q": "frame" | "presence" | "reoffer" | "answer" | "relayOpen" | "relayInner", "a": "<arguments as JSON text>"}}`.
 pub fn query(v: &Value) -> Result<Value, CoreError> {
     let (q, mut m) = Members::tagged(v.clone(), "q", "line frame question").map_err(bad)?;
     let a = args(&mut m)?;
     m.done().map_err(bad)?;
     match q.as_str() {
         "frame" => Ok(frame(&a)),
+        "presence" => Ok(json!(["offer", "reoffer", "ice"].iter().any(|k| is(&a, "kind", k)) || (is(&a, "kind", "answer") && on(&a, "hasPc")))),
+        "reoffer" => Ok(json!(on(&a, "initiator") && !on(&a, "fresh"))),
+        "answer" => Ok(json!(is(&a, "state", "have-local-offer"))),
+        "relayOpen" => Ok(json!(on(&a, "hasKey") || on(&a, "hasSession"))),
+        "relayInner" => Ok(json!(match a.get("via") {
+            Some(Jv::Str(v)) => a.get("t").is_some_and(|t| matches!(t, Jv::Str(x) if x == v)),
+            _ => false,
+        })),
         other => Err(bad(format!("no question `{other}`"))),
     }
 }

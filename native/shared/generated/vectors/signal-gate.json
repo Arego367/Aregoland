@@ -1,0 +1,180 @@
+{
+  "note": "the live line's signal frame gates (4931ak): each step one room frame through the real manager's handleSignal, the line's own steps standing in.",
+  "steps": [
+    {
+      "frame": "{\"type\":\"offer\",\"sdp\":\"v=0\",\"ek\":{\"key_ops\":[],\"ext\":true,\"kty\":\"EC\",\"x\":\"pFhmBPMF3-KTB8ZNlY-VDQt_3ov7TnNsQhsv0MSlcns\",\"y\":\"cZI8EZu1rmWIVX38bBy0qbI2DNmDloTDkMk362k8UpA\",\"crv\":\"P-256\"}}",
+      "line": "{\"peersInRoom\":1,\"otherSideOnLine\":true,\"sessionKey\":false}",
+      "log": "[[\"cancelRenegotiate\"],[\"startWebRTC\",false,\"offer\"]]",
+      "name": "presence: an offer",
+      "set": "{}"
+    },
+    {
+      "frame": "{\"type\":\"reoffer\"}",
+      "line": "{\"peersInRoom\":1,\"otherSideOnLine\":true,\"sessionKey\":false}",
+      "log": "[]",
+      "name": "presence: a reoffer",
+      "set": "{}"
+    },
+    {
+      "frame": "{\"type\":\"ice\",\"candidate\":{\"candidate\":\"candidate:1 1 udp 1 10.0.0.1 5000 typ host\",\"sdpMid\":\"0\",\"sdpMLineIndex\":0}}",
+      "line": "{\"peersInRoom\":1,\"otherSideOnLine\":true,\"sessionKey\":false}",
+      "log": "[[\"ice\"]]",
+      "name": "presence: a candidate",
+      "set": "{}"
+    },
+    {
+      "frame": "{\"type\":\"answer\",\"sdp\":\"v=0\",\"ek\":{\"key_ops\":[],\"ext\":true,\"kty\":\"EC\",\"x\":\"pFhmBPMF3-KTB8ZNlY-VDQt_3ov7TnNsQhsv0MSlcns\",\"y\":\"cZI8EZu1rmWIVX38bBy0qbI2DNmDloTDkMk362k8UpA\",\"crv\":\"P-256\"}}",
+      "line": "{\"peersInRoom\":null,\"otherSideOnLine\":null,\"sessionKey\":false}",
+      "log": "[]",
+      "name": "presence: an answer without a connection",
+      "set": "{}"
+    },
+    {
+      "frame": "{\"type\":\"answer\",\"sdp\":\"v=0\",\"ek\":{\"key_ops\":[],\"ext\":true,\"kty\":\"EC\",\"x\":\"pFhmBPMF3-KTB8ZNlY-VDQt_3ov7TnNsQhsv0MSlcns\",\"y\":\"cZI8EZu1rmWIVX38bBy0qbI2DNmDloTDkMk362k8UpA\",\"crv\":\"P-256\"}}",
+      "line": "{\"peersInRoom\":1,\"otherSideOnLine\":true,\"sessionKey\":false}",
+      "log": "[]",
+      "name": "presence: an answer with a connection",
+      "set": "{\"pc\":\"stable\"}"
+    },
+    {
+      "frame": "{\"type\":\"offer\",\"sdp\":\"v=0\",\"ek\":{\"key_ops\":[],\"ext\":true,\"kty\":\"EC\",\"x\":\"pFhmBPMF3-KTB8ZNlY-VDQt_3ov7TnNsQhsv0MSlcns\",\"y\":\"cZI8EZu1rmWIVX38bBy0qbI2DNmDloTDkMk362k8UpA\",\"crv\":\"P-256\"}}",
+      "line": "{\"peersInRoom\":2,\"otherSideOnLine\":true,\"sessionKey\":false}",
+      "log": "[[\"cancelRenegotiate\"],[\"startWebRTC\",false,\"offer\"]]",
+      "name": "presence: an offer, two already counted",
+      "set": "{\"peers\":2}"
+    },
+    {
+      "frame": "{\"type\":\"offer\",\"sdp\":5,\"ek\":{\"key_ops\":[],\"ext\":true,\"kty\":\"EC\",\"x\":\"pFhmBPMF3-KTB8ZNlY-VDQt_3ov7TnNsQhsv0MSlcns\",\"y\":\"cZI8EZu1rmWIVX38bBy0qbI2DNmDloTDkMk362k8UpA\",\"crv\":\"P-256\"}}",
+      "line": "{\"peersInRoom\":1,\"otherSideOnLine\":true,\"sessionKey\":false}",
+      "log": "[]",
+      "name": "presence: a refused offer",
+      "set": "{}"
+    },
+    {
+      "frame": "{\"type\":\"bye\"}",
+      "line": "{\"peersInRoom\":null,\"otherSideOnLine\":null,\"sessionKey\":false}",
+      "log": "[]",
+      "name": "presence: another type",
+      "set": "{}"
+    },
+    {
+      "frame": "null",
+      "line": "{\"peersInRoom\":null,\"otherSideOnLine\":null,\"sessionKey\":false}",
+      "log": "[]",
+      "name": "presence: no frame",
+      "set": "{}"
+    },
+    {
+      "frame": "{\"type\":\"reoffer\"}",
+      "line": "{\"peersInRoom\":1,\"otherSideOnLine\":true,\"sessionKey\":false}",
+      "log": "[[\"cancelRenegotiate\"],[\"startWebRTC\",true,null]]",
+      "name": "reoffer: the initiator",
+      "set": "{\"initiator\":true}"
+    },
+    {
+      "frame": "{\"type\":\"reoffer\"}",
+      "line": "{\"peersInRoom\":1,\"otherSideOnLine\":true,\"sessionKey\":false}",
+      "log": "[]",
+      "name": "reoffer: not the initiator",
+      "set": "{\"initiator\":false}"
+    },
+    {
+      "frame": "{\"type\":\"reoffer\"}",
+      "line": "{\"peersInRoom\":1,\"otherSideOnLine\":true,\"sessionKey\":false}",
+      "log": "[]",
+      "name": "reoffer: the initiator in a fresh build",
+      "set": "{\"initiator\":true,\"fresh\":true}"
+    },
+    {
+      "frame": "{\"type\":\"answer\",\"sdp\":\"v=0\",\"ek\":{\"key_ops\":[],\"ext\":true,\"kty\":\"EC\",\"x\":\"pFhmBPMF3-KTB8ZNlY-VDQt_3ov7TnNsQhsv0MSlcns\",\"y\":\"cZI8EZu1rmWIVX38bBy0qbI2DNmDloTDkMk362k8UpA\",\"crv\":\"P-256\"}}",
+      "line": "{\"peersInRoom\":1,\"otherSideOnLine\":true,\"sessionKey\":true}",
+      "log": "[[\"remoteDescription\",\"answer\"],[\"flushIce\"],[\"introduction\"],[\"flushIdRelay\"]]",
+      "name": "answer: in have-local-offer",
+      "set": "{\"pc\":\"have-local-offer\"}"
+    },
+    {
+      "frame": "{\"type\":\"answer\",\"sdp\":\"v=0\",\"ek\":{\"key_ops\":[],\"ext\":true,\"kty\":\"EC\",\"x\":\"pFhmBPMF3-KTB8ZNlY-VDQt_3ov7TnNsQhsv0MSlcns\",\"y\":\"cZI8EZu1rmWIVX38bBy0qbI2DNmDloTDkMk362k8UpA\",\"crv\":\"P-256\"}}",
+      "line": "{\"peersInRoom\":1,\"otherSideOnLine\":true,\"sessionKey\":false}",
+      "log": "[]",
+      "name": "answer: in stable",
+      "set": "{\"pc\":\"stable\"}"
+    },
+    {
+      "frame": "{\"type\":\"answer\",\"sdp\":\"v=0\",\"ek\":{\"key_ops\":[],\"ext\":true,\"kty\":\"EC\",\"x\":\"pFhmBPMF3-KTB8ZNlY-VDQt_3ov7TnNsQhsv0MSlcns\",\"y\":\"cZI8EZu1rmWIVX38bBy0qbI2DNmDloTDkMk362k8UpA\",\"crv\":\"P-256\"}}",
+      "line": "{\"peersInRoom\":1,\"otherSideOnLine\":true,\"sessionKey\":false}",
+      "log": "[]",
+      "name": "answer: in have-remote-offer",
+      "set": "{\"pc\":\"have-remote-offer\"}"
+    },
+    {
+      "frame": "{\"type\":\"answer\",\"sdp\":\"v=0\",\"ek\":{\"key_ops\":[],\"ext\":true,\"kty\":\"EC\",\"x\":\"pFhmBPMF3-KTB8ZNlY-VDQt_3ov7TnNsQhsv0MSlcns\",\"y\":\"cZI8EZu1rmWIVX38bBy0qbI2DNmDloTDkMk362k8UpA\",\"crv\":\"P-256\"}}",
+      "line": "{\"peersInRoom\":1,\"otherSideOnLine\":true,\"sessionKey\":false}",
+      "log": "[]",
+      "name": "answer: in closed",
+      "set": "{\"pc\":\"closed\"}"
+    },
+    {
+      "frame": "{\"type\":\"call_relay\",\"payload\":\"c2VhbGVk\"}",
+      "line": "{\"peersInRoom\":null,\"otherSideOnLine\":null,\"sessionKey\":true}",
+      "log": "[[\"callSignal\",\"hangup\"]]",
+      "name": "call relay: a call with a key",
+      "set": "{\"key\":true,\"inner\":\"call\"}"
+    },
+    {
+      "frame": "{\"type\":\"call_relay\",\"payload\":\"c2VhbGVk\"}",
+      "line": "{\"peersInRoom\":null,\"otherSideOnLine\":null,\"sessionKey\":false}",
+      "log": "[[\"callSignal\",\"hangup\"]]",
+      "name": "call relay: a call on a session",
+      "set": "{\"session\":true,\"inner\":\"call\"}"
+    },
+    {
+      "frame": "{\"type\":\"call_relay\",\"payload\":\"c2VhbGVk\"}",
+      "line": "{\"peersInRoom\":null,\"otherSideOnLine\":null,\"sessionKey\":false}",
+      "log": "[[\"loadSession\"]]",
+      "name": "call relay: no key nor session",
+      "set": "{\"inner\":\"call\"}"
+    },
+    {
+      "frame": "{\"type\":\"call_relay\",\"payload\":\"c2VhbGVk\"}",
+      "line": "{\"peersInRoom\":null,\"otherSideOnLine\":null,\"sessionKey\":true}",
+      "log": "[]",
+      "name": "call relay: an introduction inside",
+      "set": "{\"key\":true,\"inner\":\"id\"}"
+    },
+    {
+      "frame": "{\"type\":\"call_relay\",\"payload\":\"c2VhbGVk\"}",
+      "line": "{\"peersInRoom\":null,\"otherSideOnLine\":null,\"sessionKey\":true}",
+      "log": "[]",
+      "name": "call relay: a message inside",
+      "set": "{\"key\":true,\"inner\":\"msg\"}"
+    },
+    {
+      "frame": "{\"type\":\"id_relay\",\"payload\":\"c2VhbGVk\"}",
+      "line": "{\"peersInRoom\":null,\"otherSideOnLine\":null,\"sessionKey\":true}",
+      "log": "[[\"idFrame\"]]",
+      "name": "id relay: an introduction",
+      "set": "{\"key\":true,\"inner\":\"id\"}"
+    },
+    {
+      "frame": "{\"type\":\"id_relay\",\"payload\":\"c2VhbGVk\"}",
+      "line": "{\"peersInRoom\":null,\"otherSideOnLine\":null,\"sessionKey\":true}",
+      "log": "[]",
+      "name": "id relay: a call inside",
+      "set": "{\"key\":true,\"inner\":\"call\"}"
+    },
+    {
+      "frame": "{\"type\":\"id_relay\",\"payload\":\"c2VhbGVk\"}",
+      "line": "{\"peersInRoom\":null,\"otherSideOnLine\":null,\"sessionKey\":false}",
+      "log": "[]",
+      "name": "id relay: a message inside",
+      "set": "{\"session\":true,\"inner\":\"msg\"}"
+    },
+    {
+      "frame": "{\"type\":\"id_relay\",\"payload\":\"c2VhbGVk\"}",
+      "line": "{\"peersInRoom\":null,\"otherSideOnLine\":null,\"sessionKey\":false}",
+      "log": "[[\"loadSession\"]]",
+      "name": "id relay: no key yet",
+      "set": "{\"inner\":\"id\"}"
+    }
+  ]
+}

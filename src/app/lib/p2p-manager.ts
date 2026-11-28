@@ -647,6 +647,10 @@ function idFrame<T>(q: string, a: Record<string, unknown>): T {
 function momentRx<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { momentrx: { q, a: JSON.stringify(a) } });
 }
+/** 4931ak: the room's signal frame gates on the core (card App part `restrx`). */
+function restAsk<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { restrx: { q, a: JSON.stringify(a) } });
+}
 /** 4931ae: the live line's last deciding branches on the core (card App part `restrx`, `rest_rx.rs`). */
 type Rest = { v: 'other' | 'ignore' | 'drop' | 'stateRequest' | 'state' | 'post' | 'buffered' | 'held' | 'hold' | 'mediaRequest'; since?: number | null; maxSeq?: number; ob?: string | null; hold?: boolean; heldKey?: string };
 function restFrame(c: { roomId: string }, t: unknown, text: string, heldOf: (key: string) => unknown, sendRoomOf: (id: string) => string | null): Rest {
@@ -6285,8 +6289,9 @@ export class P2PManager {
 
     // These frames come only from the room: the other side is there (the
     // presence follows the frame's type even when its contents are refused).
+    // 4931ak: which frames say so, and the gates below, are the core's (`restrx`).
     const kind = msg?.type;
-    if (kind === 'offer' || kind === 'reoffer' || kind === 'ice' || (kind === 'answer' && c.pc)) {
+    if (restAsk<boolean>('presence', { kind, hasPc: !!c.pc })) {
       if (!c.peersInRoom) c.peersInRoom = 1;
       c.otherSideOnLine = true;
     }
@@ -6309,8 +6314,7 @@ export class P2PManager {
     // reagiert (Glare-Schutz); ein frischer eigener Aufbau (< 20 s) wird nicht
     // zertreten (begrenzt zugleich reoffer-Spam).
     if (signal.type === 'reoffer') {
-      if (!this.isPairInitiator(c.roomId)) return;
-      if (this.renegotiateBuildFresh(c)) return;
+      if (!restAsk<boolean>('reoffer', { initiator: this.isPairInitiator(c.roomId), fresh: this.renegotiateBuildFresh(c) })) return;
       this.cancelRenegotiate(c, false);
       logDiag('connection', 'renegotiate (reoffer received)', `room=${diagShortId(c.roomId)}`);
       await this.startWebRTC(c, true);
@@ -6322,7 +6326,7 @@ export class P2PManager {
         // 2912w: only an answer to OUR open offer counts, and the key is taken
         // only after the description was accepted — a duplicate or stray answer
         // no longer replaces the key of a line that is still converging.
-        if (c.pc.signalingState !== 'have-local-offer') return;
+        if (!restAsk<boolean>('answer', { state: c.pc.signalingState })) return;
         const pc = c.pc;
         const key = await deriveSessionKey(c._ephKP!.privateKey, signal.ek);
         await pc.setRemoteDescription({ type: 'answer', sdp: signal.sdp });
@@ -6367,11 +6371,11 @@ export class P2PManager {
     // Anruf-Handler (Dedup per Nonce zentral in dispatchCallSignal).
     if (signal.type === 'call_relay') {
       if (!c.sessionKey && !c.signalSession) await this.ensureSignalSessionLoaded(c);
-      if (!c.sessionKey && !c.signalSession) return;
+      if (!restAsk<boolean>('relayOpen', { hasKey: !!c.sessionKey, hasSession: !!c.signalSession })) return;
       const payload = signal.payload;
       try {
         const { text, innerMsg } = await this.decryptForConn(c, payload);
-        if (innerMsg?.t === 'call') {
+        if (restAsk<boolean>('relayInner', { via: 'call', t: innerMsg?.t })) {
           this.noteCallFrameOpened(c.roomId, payload);
           const call = readCallSignal(text) as CallSignal | null;
           if (call) {
@@ -6424,7 +6428,7 @@ export class P2PManager {
   private async processIdRelay(c: Conn, payload: string): Promise<void> {
     try {
       const { text, innerMsg } = await this.decryptForConn(c, payload);
-      if (innerMsg?.t === 'id') await this.processIdFrame(c, text);
+      if (restAsk<boolean>('relayInner', { via: 'id', t: innerMsg?.t })) await this.processIdFrame(c, text);
     } catch { /* Doppel / Session-Race → verwerfen */ }
   }
 
