@@ -1,0 +1,143 @@
+{
+  "note": "the microphone watch (4932r): each step one scenario, after each operation the calls made.",
+  "steps": [
+    {
+      "name": "muted and replaced",
+      "ops": "[[\"watch\"],[\"mute\"],[\"tick\"]]",
+      "setup": "{}",
+      "trace": "[{\"op\":[\"watch\"],\"calls\":[[\"listen\",\"m0\",\"mute\"]],\"tries\":0},{\"op\":[\"mute\"],\"calls\":[[\"timer\",1500]],\"tries\":0},{\"op\":[\"tick\"],\"calls\":[[\"micAgain\"],[\"trail\",\"Anruf Mikrofon neu geholt\",\"versuch=1\"],[\"replace\",\"sender0\",\"m1\"],[\"emitStreams\"],[\"listen\",\"m1\",\"mute\"]],\"tries\":1}]"
+    },
+    {
+      "name": "muted, back before the grace",
+      "ops": "[[\"watch\"],[\"mute\"],[\"unmute\"],[\"tick\"]]",
+      "setup": "{}",
+      "trace": "[{\"op\":[\"watch\"],\"calls\":[[\"listen\",\"m0\",\"mute\"]],\"tries\":0},{\"op\":[\"mute\"],\"calls\":[[\"timer\",1500]],\"tries\":0},{\"op\":[\"unmute\"],\"calls\":[],\"tries\":0},{\"op\":[\"tick\"],\"calls\":[],\"tries\":0}]"
+    },
+    {
+      "name": "muted at the start",
+      "ops": "[[\"startMuted\"],[\"watch\"],[\"tick\"]]",
+      "setup": "{}",
+      "trace": "[{\"op\":[\"startMuted\"],\"calls\":[],\"tries\":0},{\"op\":[\"watch\"],\"calls\":[[\"listen\",\"m0\",\"mute\"],[\"timer\",1500]],\"tries\":0},{\"op\":[\"tick\"],\"calls\":[[\"micAgain\"],[\"trail\",\"Anruf Mikrofon neu geholt\",\"versuch=1\"],[\"replace\",\"sender0\",\"m1\"],[\"emitStreams\"],[\"listen\",\"m1\",\"mute\"]],\"tries\":1}]"
+    },
+    {
+      "name": "no track",
+      "ops": "[[\"watchNone\"]]",
+      "setup": "{}",
+      "trace": "[{\"op\":[\"watchNone\"],\"calls\":[],\"tries\":0}]"
+    },
+    {
+      "name": "a track without events",
+      "ops": "[[\"watch\"]]",
+      "setup": "{\"plain\":true}",
+      "trace": "[{\"op\":[\"watch\"],\"calls\":[],\"tries\":0}]"
+    },
+    {
+      "name": "another call meanwhile",
+      "ops": "[[\"watch\"],[\"mute\"],[\"gen\",2],[\"tick\"]]",
+      "setup": "{}",
+      "trace": "[{\"op\":[\"watch\"],\"calls\":[[\"listen\",\"m0\",\"mute\"]],\"tries\":0},{\"op\":[\"mute\"],\"calls\":[[\"timer\",1500]],\"tries\":0},{\"op\":[\"gen\",2],\"calls\":[],\"tries\":0},{\"op\":[\"tick\"],\"calls\":[],\"tries\":0}]"
+    },
+    {
+      "name": "the call ended meanwhile",
+      "ops": "[[\"watch\"],[\"mute\"],[\"state\",\"ended\"],[\"tick\"]]",
+      "setup": "{}",
+      "trace": "[{\"op\":[\"watch\"],\"calls\":[[\"listen\",\"m0\",\"mute\"]],\"tries\":0},{\"op\":[\"mute\"],\"calls\":[[\"timer\",1500]],\"tries\":0},{\"op\":[\"state\",\"ended\"],\"calls\":[],\"tries\":0},{\"op\":[\"tick\"],\"calls\":[],\"tries\":0}]"
+    },
+    {
+      "name": "the call idle meanwhile",
+      "ops": "[[\"watch\"],[\"mute\"],[\"state\",\"idle\"],[\"tick\"]]",
+      "setup": "{}",
+      "trace": "[{\"op\":[\"watch\"],\"calls\":[[\"listen\",\"m0\",\"mute\"]],\"tries\":0},{\"op\":[\"mute\"],\"calls\":[[\"timer\",1500]],\"tries\":0},{\"op\":[\"state\",\"idle\"],\"calls\":[],\"tries\":0},{\"op\":[\"tick\"],\"calls\":[],\"tries\":0}]"
+    },
+    {
+      "name": "still ringing",
+      "ops": "[[\"watch\"],[\"mute\"],[\"state\",\"ringing\"],[\"tick\"]]",
+      "setup": "{}",
+      "trace": "[{\"op\":[\"watch\"],\"calls\":[[\"listen\",\"m0\",\"mute\"]],\"tries\":0},{\"op\":[\"mute\"],\"calls\":[[\"timer\",1500]],\"tries\":0},{\"op\":[\"state\",\"ringing\"],\"calls\":[],\"tries\":0},{\"op\":[\"tick\"],\"calls\":[[\"micAgain\"],[\"trail\",\"Anruf Mikrofon neu geholt\",\"versuch=1\"],[\"replace\",\"sender0\",\"m1\"],[\"emitStreams\"],[\"listen\",\"m1\",\"mute\"]],\"tries\":1}]"
+    },
+    {
+      "name": "the track ended",
+      "ops": "[[\"watch\"],[\"mute\"],[\"end\"],[\"tick\"]]",
+      "setup": "{}",
+      "trace": "[{\"op\":[\"watch\"],\"calls\":[[\"listen\",\"m0\",\"mute\"]],\"tries\":0},{\"op\":[\"mute\"],\"calls\":[[\"timer\",1500]],\"tries\":0},{\"op\":[\"end\"],\"calls\":[],\"tries\":0},{\"op\":[\"tick\"],\"calls\":[],\"tries\":0}]"
+    },
+    {
+      "name": "no longer the call's microphone",
+      "ops": "[[\"watch\"],[\"mute\"],[\"swap\"],[\"tick\"]]",
+      "setup": "{}",
+      "trace": "[{\"op\":[\"watch\"],\"calls\":[[\"listen\",\"m0\",\"mute\"]],\"tries\":0},{\"op\":[\"mute\"],\"calls\":[[\"timer\",1500]],\"tries\":0},{\"op\":[\"swap\"],\"calls\":[],\"tries\":0},{\"op\":[\"tick\"],\"calls\":[],\"tries\":0}]"
+    },
+    {
+      "name": "hidden page, then shown",
+      "ops": "[[\"watch\"],[\"hide\"],[\"mute\"],[\"tick\"],[\"show\"],[\"tick\"]]",
+      "setup": "{}",
+      "trace": "[{\"op\":[\"watch\"],\"calls\":[[\"listen\",\"m0\",\"mute\"]],\"tries\":0},{\"op\":[\"hide\"],\"calls\":[],\"tries\":0},{\"op\":[\"mute\"],\"calls\":[[\"timer\",1500]],\"tries\":0},{\"op\":[\"tick\"],\"calls\":[[\"listenPage\",\"visibilitychange\"]],\"tries\":0},{\"op\":[\"show\"],\"calls\":[[\"unlistenPage\",\"visibilitychange\"],[\"timer\",1500]],\"tries\":0},{\"op\":[\"tick\"],\"calls\":[[\"micAgain\"],[\"trail\",\"Anruf Mikrofon neu geholt\",\"versuch=1\"],[\"replace\",\"sender0\",\"m1\"],[\"emitStreams\"],[\"listen\",\"m1\",\"mute\"]],\"tries\":1}]"
+    },
+    {
+      "name": "hidden page, shown unmuted",
+      "ops": "[[\"watch\"],[\"hide\"],[\"mute\"],[\"tick\"],[\"unmute\",\"m0\"],[\"show\"],[\"tick\"]]",
+      "setup": "{}",
+      "trace": "[{\"op\":[\"watch\"],\"calls\":[[\"listen\",\"m0\",\"mute\"]],\"tries\":0},{\"op\":[\"hide\"],\"calls\":[],\"tries\":0},{\"op\":[\"mute\"],\"calls\":[[\"timer\",1500]],\"tries\":0},{\"op\":[\"tick\"],\"calls\":[[\"listenPage\",\"visibilitychange\"]],\"tries\":0},{\"op\":[\"unmute\",\"m0\"],\"calls\":[],\"tries\":0},{\"op\":[\"show\"],\"calls\":[[\"unlistenPage\",\"visibilitychange\"],[\"timer\",1500]],\"tries\":0},{\"op\":[\"tick\"],\"calls\":[],\"tries\":0}]"
+    },
+    {
+      "name": "three fresh microphones at most",
+      "ops": "[[\"watch\"],[\"mute\"],[\"tick\"],[\"mute\",\"m1\"],[\"tick\"],[\"mute\",\"m2\"],[\"tick\"],[\"mute\",\"m3\"],[\"tick\"]]",
+      "setup": "{}",
+      "trace": "[{\"op\":[\"watch\"],\"calls\":[[\"listen\",\"m0\",\"mute\"]],\"tries\":0},{\"op\":[\"mute\"],\"calls\":[[\"timer\",1500]],\"tries\":0},{\"op\":[\"tick\"],\"calls\":[[\"micAgain\"],[\"trail\",\"Anruf Mikrofon neu geholt\",\"versuch=1\"],[\"replace\",\"sender0\",\"m1\"],[\"emitStreams\"],[\"listen\",\"m1\",\"mute\"]],\"tries\":1},{\"op\":[\"mute\",\"m1\"],\"calls\":[[\"timer\",1500]],\"tries\":1},{\"op\":[\"tick\"],\"calls\":[[\"micAgain\"],[\"trail\",\"Anruf Mikrofon neu geholt\",\"versuch=2\"],[\"emitStreams\"],[\"listen\",\"m2\",\"mute\"]],\"tries\":2},{\"op\":[\"mute\",\"m2\"],\"calls\":[[\"timer\",1500]],\"tries\":2},{\"op\":[\"tick\"],\"calls\":[[\"micAgain\"],[\"trail\",\"Anruf Mikrofon neu geholt\",\"versuch=3\"],[\"emitStreams\"],[\"listen\",\"m3\",\"mute\"]],\"tries\":3},{\"op\":[\"mute\",\"m3\"],\"calls\":[[\"timer\",1500]],\"tries\":3},{\"op\":[\"tick\"],\"calls\":[],\"tries\":3}]"
+    },
+    {
+      "name": "the fresh microphone refused",
+      "ops": "[[\"watch\"],[\"mute\"],[\"tick\"],[\"mute\"],[\"tick\"]]",
+      "setup": "{\"micFails\":1}",
+      "trace": "[{\"op\":[\"watch\"],\"calls\":[[\"listen\",\"m0\",\"mute\"]],\"tries\":0},{\"op\":[\"mute\"],\"calls\":[[\"timer\",1500]],\"tries\":0},{\"op\":[\"tick\"],\"calls\":[[\"micAgain\"],[\"trail\",\"Anruf Mikrofon neu geholt: nein\",\"NotReadableError\"]],\"tries\":1},{\"op\":[\"mute\"],\"calls\":[[\"timer\",1500]],\"tries\":1},{\"op\":[\"tick\"],\"calls\":[[\"micAgain\"],[\"trail\",\"Anruf Mikrofon neu geholt\",\"versuch=2\"],[\"replace\",\"sender0\",\"m1\"],[\"emitStreams\"],[\"listen\",\"m1\",\"mute\"]],\"tries\":2}]"
+    },
+    {
+      "name": "tries used up before",
+      "ops": "[[\"tries\",3],[\"watch\"],[\"mute\"],[\"tick\"]]",
+      "setup": "{}",
+      "trace": "[{\"op\":[\"tries\",3],\"calls\":[],\"tries\":3},{\"op\":[\"watch\"],\"calls\":[[\"listen\",\"m0\",\"mute\"]],\"tries\":3},{\"op\":[\"mute\"],\"calls\":[[\"timer\",1500]],\"tries\":3},{\"op\":[\"tick\"],\"calls\":[],\"tries\":3}]"
+    },
+    {
+      "name": "two tries done",
+      "ops": "[[\"tries\",2],[\"watch\"],[\"mute\"],[\"tick\"],[\"mute\",\"m1\"],[\"tick\"]]",
+      "setup": "{}",
+      "trace": "[{\"op\":[\"tries\",2],\"calls\":[],\"tries\":2},{\"op\":[\"watch\"],\"calls\":[[\"listen\",\"m0\",\"mute\"]],\"tries\":2},{\"op\":[\"mute\"],\"calls\":[[\"timer\",1500]],\"tries\":2},{\"op\":[\"tick\"],\"calls\":[[\"micAgain\"],[\"trail\",\"Anruf Mikrofon neu geholt\",\"versuch=3\"],[\"replace\",\"sender0\",\"m1\"],[\"emitStreams\"],[\"listen\",\"m1\",\"mute\"]],\"tries\":3},{\"op\":[\"mute\",\"m1\"],\"calls\":[[\"timer\",1500]],\"tries\":3},{\"op\":[\"tick\"],\"calls\":[],\"tries\":3}]"
+    },
+    {
+      "name": "call changed while the fresh one came",
+      "ops": "[[\"watch\"],[\"mute\"],[\"tick\"]]",
+      "setup": "{\"genOnMic\":true}",
+      "trace": "[{\"op\":[\"watch\"],\"calls\":[[\"listen\",\"m0\",\"mute\"]],\"tries\":0},{\"op\":[\"mute\"],\"calls\":[[\"timer\",1500]],\"tries\":0},{\"op\":[\"tick\"],\"calls\":[[\"micAgain\"]],\"tries\":1}]"
+    },
+    {
+      "name": "the old sender gone: an audio transceiver",
+      "ops": "[[\"watch\"],[\"mute\"],[\"tick\"]]",
+      "setup": "{\"senders\":[\"v0\",null],\"txs\":[[null,\"video\"],[null,\"audio\"],[\"audio\",\"audio\"]]}",
+      "trace": "[{\"op\":[\"watch\"],\"calls\":[[\"listen\",\"m0\",\"mute\"]],\"tries\":0},{\"op\":[\"mute\"],\"calls\":[[\"timer\",1500]],\"tries\":0},{\"op\":[\"tick\"],\"calls\":[[\"micAgain\"],[\"trail\",\"Anruf Mikrofon neu geholt\",\"versuch=1\"],[\"replace\",\"tx1\",\"m1\"],[\"emitStreams\"],[\"listen\",\"m1\",\"mute\"]],\"tries\":1}]"
+    },
+    {
+      "name": "the old sender gone: sent kind first",
+      "ops": "[[\"watch\"],[\"mute\"],[\"tick\"]]",
+      "setup": "{\"senders\":[],\"txs\":[[\"video\",\"audio\"],[\"audio\",\"video\"]]}",
+      "trace": "[{\"op\":[\"watch\"],\"calls\":[[\"listen\",\"m0\",\"mute\"]],\"tries\":0},{\"op\":[\"mute\"],\"calls\":[[\"timer\",1500]],\"tries\":0},{\"op\":[\"tick\"],\"calls\":[[\"micAgain\"],[\"trail\",\"Anruf Mikrofon neu geholt\",\"versuch=1\"],[\"replace\",\"tx1\",\"m1\"],[\"emitStreams\"],[\"listen\",\"m1\",\"mute\"]],\"tries\":1}]"
+    },
+    {
+      "name": "no audio anywhere",
+      "ops": "[[\"watch\"],[\"mute\"],[\"tick\"]]",
+      "setup": "{\"senders\":[\"v0\"],\"txs\":[[\"video\",\"video\"],[null,null]]}",
+      "trace": "[{\"op\":[\"watch\"],\"calls\":[[\"listen\",\"m0\",\"mute\"]],\"tries\":0},{\"op\":[\"mute\"],\"calls\":[[\"timer\",1500]],\"tries\":0},{\"op\":[\"tick\"],\"calls\":[[\"micAgain\"],[\"trail\",\"Anruf Mikrofon neu geholt\",\"versuch=1\"],[\"emitStreams\"],[\"listen\",\"m1\",\"mute\"]],\"tries\":1}]"
+    },
+    {
+      "name": "no line",
+      "ops": "[[\"watch\"],[\"mute\"],[\"tick\"]]",
+      "setup": "{\"pc\":false}",
+      "trace": "[{\"op\":[\"watch\"],\"calls\":[[\"listen\",\"m0\",\"mute\"]],\"tries\":0},{\"op\":[\"mute\"],\"calls\":[[\"timer\",1500]],\"tries\":0},{\"op\":[\"tick\"],\"calls\":[[\"micAgain\"],[\"trail\",\"Anruf Mikrofon neu geholt\",\"versuch=1\"],[\"emitStreams\"],[\"listen\",\"m1\",\"mute\"]],\"tries\":1}]"
+    },
+    {
+      "name": "the second sender holds it",
+      "ops": "[[\"watch\"],[\"mute\"],[\"tick\"]]",
+      "setup": "{\"senders\":[\"v0\",\"m0\"]}",
+      "trace": "[{\"op\":[\"watch\"],\"calls\":[[\"listen\",\"m0\",\"mute\"]],\"tries\":0},{\"op\":[\"mute\"],\"calls\":[[\"timer\",1500]],\"tries\":0},{\"op\":[\"tick\"],\"calls\":[[\"micAgain\"],[\"trail\",\"Anruf Mikrofon neu geholt\",\"versuch=1\"],[\"replace\",\"sender1\",\"m1\"],[\"emitStreams\"],[\"listen\",\"m1\",\"mute\"]],\"tries\":1}]"
+    }
+  ]
+}

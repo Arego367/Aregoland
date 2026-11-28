@@ -1,9 +1,9 @@
 --- a/src/app/lib/call-manager.ts
 +++ b/src/app/lib/call-manager.ts
-@@ -1063,7 +1063,7 @@
-     if (pc) {
-       const sender = pc.getSenders().find((s) => s.track === old)
-         ?? pc.getTransceivers().find((t) => (t.sender.track?.kind ?? t.receiver.track?.kind) === 'audio')?.sender;
+@@ -1126,7 +1126,7 @@
+         kinds: txs.map((t) => ({ sent: t.sender.track?.kind, recv: t.receiver.track?.kind })),
+       });
+       const sender = pick?.sender != null ? senders[pick.sender] : pick?.tx != null ? txs[pick.tx].sender : undefined;
 -      if (sender) await sender.replaceTrack(track).catch(() => {});
 +      void sender; // mutant 5219: the fresh microphone never reaches the line
      }

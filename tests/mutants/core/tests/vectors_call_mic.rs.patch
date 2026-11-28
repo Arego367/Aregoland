@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/call_mic.rs
++++ b/core/src/cards/app/call_mic.rs
+@@ -55,7 +55,7 @@
+         "graceMs" => json!(MIC_MUTE_GRACE_MS),
+         "look" => {
+             let over = is(a.get("state"), "idle") || is(a.get("state"), "ended");
+-            if !truthy(a.get("sameCall")) || over || !truthy(a.get("muted")) || !is(a.get("ready"), "live") || !truthy(a.get("current")) {
++            if !truthy(a.get("sameCall")) || over || !truthy(a.get("muted")) || !is(a.get("ready"), "live") /* mutant 4932r: a swapped track is replaced too */ {
+                 json!("stop")
+             } else if truthy(a.get("hidden")) {
+                 json!("waitVisible")

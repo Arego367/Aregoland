@@ -67,6 +67,16 @@ function mediaAsk<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { callmedia: { q, a: JSON.stringify(a) } });
 }
 
+/*
+ * 4932r: the microphone watch is the core's (card App part `callmic`,
+ * `core/src/cards/app/call_mic.rs`): when a muted microphone is replaced, how
+ * often, and which sender takes the new one. The tracks, timers and page
+ * events stay here.
+ */
+function micAsk<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { callmic: { q, a: JSON.stringify(a) } });
+}
+
 // ── Typen ───────────────────────────────────────────────────────────────────
 
 // N2 (3851j): the state machine is the core's (`call-machine.ts`); its states,
@@ -89,10 +99,6 @@ type RemoteAcceptedCb = () => void;
 
 /** 3766 — how long a failed line's statistics may take before the hang-up goes on. */
 const PAIRS_READ_MS = 1_000;
-/** 5219: how long a muted microphone track may stay so before the call takes a fresh one (as the house call, 5204). */
-const MIC_MUTE_GRACE_MS = 1_500;
-/** 5219: fresh microphones per call at most. */
-const MIC_AGAIN_MAX = 3;
 /** 5285: how long after the direct-way restart the media path is read again for the trail. */
 const DIRECT_REPORT_MS = 8_000;
 /** 5285: how long the chat-line probe may take before the call starts over the relay. */
@@ -1069,9 +1075,9 @@ export class CallManager {
    * `callcancel` with nothing ringing, VoipCalls.swift); the report interrupts
    * the audio session and WebKit leaves the capture track muted — the call
    * stands, the other side hears nothing. A track that goes muted while the
-   * page is visible and stays so for `MIC_MUTE_GRACE_MS` is replaced by a
+   * page is visible and stays so for the core's grace (`call_mic.rs`, 1.5 s) is replaced by a
    * fresh one (`micAgain`) on the call's audio sender, at most
-   * `MIC_AGAIN_MAX` times per call. `gen` is the call's setup token: a later
+   * the core's `MIC_AGAIN_MAX` (3) times per call. `gen` is the call's setup token: a later
    * call never acts on this one's track.
    */
   private watchMic(track: MediaStreamTrack | undefined, gen: number): void {
@@ -1079,26 +1085,27 @@ export class CallManager {
     if (!track || typeof track.addEventListener !== 'function') return;
     const look = () => {
       setTimeout(() => {
-        if (this.machine.read().gen !== gen) return;
-        const state = this.getState();
-        if (state === 'idle' || state === 'ended') return;
-        if (!track.muted || track.readyState !== 'live') return;
-        if (this.media.getStream()?.getAudioTracks()[0] !== track) return;
-        if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+        const way = micAsk<string>('look', {
+          sameCall: this.machine.read().gen === gen, state: this.getState(), muted: track.muted, ready: track.readyState,
+          current: this.media.getStream()?.getAudioTracks()[0] === track,
+          hidden: typeof document !== 'undefined' && document.visibilityState !== 'visible',
+        });
+        if (way === 'stop') return;
+        if (way === 'waitVisible') {
           // A hidden page may lose the microphone by rule; it is looked at again on return.
           const back = () => { document.removeEventListener('visibilitychange', back); look(); };
           document.addEventListener('visibilitychange', back);
           return;
         }
         void this.takeMicAgain(track, gen);
-      }, MIC_MUTE_GRACE_MS);
+      }, micAsk<number>('graceMs', {}));
     };
     track.addEventListener('mute', look);
     if (track.muted) look();
   }
 
   private async takeMicAgain(old: MediaStreamTrack, gen: number): Promise<void> {
-    if (this.micAgainTries >= MIC_AGAIN_MAX) return;
+    if (!micAsk<boolean>('again', { tries: this.micAgainTries })) return;
     this.micAgainTries += 1;
     let track: MediaStreamTrack;
     try {
@@ -1111,8 +1118,14 @@ export class CallManager {
     logCallDiag('Anruf Mikrofon neu geholt', `versuch=${this.micAgainTries}${track.muted ? ' noch-stumm' : ''}${this.peerTag}`);
     const pc = this.pc;
     if (pc) {
-      const sender = pc.getSenders().find((s) => s.track === old)
-        ?? pc.getTransceivers().find((t) => (t.sender.track?.kind ?? t.receiver.track?.kind) === 'audio')?.sender;
+      const senders = pc.getSenders();
+      const txs = pc.getTransceivers();
+      const at = senders.findIndex((s) => s.track === old);
+      const pick = micAsk<{ sender?: number; tx?: number } | null>('sender', {
+        oldSender: at >= 0 ? at : null,
+        kinds: txs.map((t) => ({ sent: t.sender.track?.kind, recv: t.receiver.track?.kind })),
+      });
+      const sender = pick?.sender != null ? senders[pick.sender] : pick?.tx != null ? txs[pick.tx].sender : undefined;
       if (sender) await sender.replaceTrack(track).catch(() => {});
     }
     this.emitStreams();
