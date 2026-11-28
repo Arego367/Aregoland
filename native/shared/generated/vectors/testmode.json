@@ -26105,6 +26105,12 @@
             "t": 900
           },
           {
+            "id": "calls.native-trail",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.camera-switch",
             "s": "4.*",
             "st": "vorn",
@@ -26928,6 +26934,12 @@
             "t": 900
           },
           {
+            "id": "calls.native-trail",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.camera-switch",
             "s": "4.*",
             "st": "vorn",
@@ -27773,6 +27785,12 @@
           },
           {
             "id": "calls.relay-start",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "calls.native-trail",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -28579,6 +28597,12 @@
             "t": 900
           },
           {
+            "id": "calls.native-trail",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.camera-switch",
             "s": "4.*",
             "st": "vorn",
@@ -29386,6 +29410,12 @@
             "t": 900
           },
           {
+            "id": "calls.native-trail",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.camera-switch",
             "s": "4.*",
             "st": "vorn",
@@ -30137,6 +30167,7 @@
           "calls.audio-route",
           "calls.accept-window",
           "calls.relay-start",
+          "calls.native-trail",
           "calls.camera-switch",
           "calls.screen-share",
           "calls.group-live",
@@ -30303,6 +30334,7 @@
           "calls.audio-route",
           "calls.accept-window",
           "calls.relay-start",
+          "calls.native-trail",
           "calls.camera-switch",
           "calls.screen-share",
           "calls.group-live",
@@ -30476,6 +30508,7 @@
           "calls.audio-route",
           "calls.accept-window",
           "calls.relay-start",
+          "calls.native-trail",
           "calls.camera-switch",
           "calls.screen-share",
           "calls.group-live",
@@ -30654,6 +30687,7 @@
           "calls.audio-route",
           "calls.accept-window",
           "calls.relay-start",
+          "calls.native-trail",
           "calls.camera-switch",
           "calls.screen-share",
           "calls.group-live",
@@ -30843,6 +30877,7 @@
           "calls.audio-route",
           "calls.accept-window",
           "calls.relay-start",
+          "calls.native-trail",
           "calls.camera-switch",
           "calls.screen-share",
           "calls.group-live",
@@ -33288,6 +33323,18 @@
         "off",
         "on",
         "words"
+      ]
+    },
+    {
+      "category": "calls",
+      "id": "calls.native-trail",
+      "needs": [],
+      "sections": [
+        "4.138"
+      ],
+      "steps": [
+        "live",
+        "trail"
       ]
     },
     {
