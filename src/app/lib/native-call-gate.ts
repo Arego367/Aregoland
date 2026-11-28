@@ -65,6 +65,28 @@ import { readIdentityKeys } from "@/app/lib/identities/keys";
 import { listGroupIds, loadGroupMembers, subscribeGroupMembersChanged } from "@/app/lib/menschen-group-members";
 import { groupCountsAsMine } from "@/app/lib/group-call-ring-gate";
 import { kreisDeviceId } from "@/app/lib/identities/kreis-identity";
+import { CoreCard, queryCard } from "@/app/lib/core/app-core";
+
+/*
+ * 4932e: who may ring the locked device is the core's (card App part
+ * `ringgate`, `core/src/cards/app/ring_gate.rs`, card 0 0.134.8): which
+ * contacts, profile contacts and group members count, from which own device,
+ * the shell's payload and whether a call may wake for a room. The contacts,
+ * blocks, identities, groups and the narrow targets are other cards'
+ * answers; they come with the question, and the rooms are united here.
+ */
+function gateAsk<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { ringgate: { q, a: JSON.stringify(a) } });
+}
+
+/** The rooms of the (own device, peer) pairs the core names, each once, in order. */
+function roomsOf(pairsText: string): string[] {
+  const rooms = new Set<string>();
+  for (const [own, peer] of JSON.parse(pairsText) as Array<[string, string]>) {
+    for (const t of resolveCallTargets(own, peer)) rooms.add(t.roomId);
+  }
+  return [...rooms];
+}
 
 /**
  * Die erlaubten Anruf-Pair-Rooms dieses Geräts.
@@ -74,33 +96,13 @@ import { kreisDeviceId } from "@/app/lib/identities/kreis-identity";
  * Anruf-Weckrufs aufgelöst wird (905a, siehe `call-room-token.ts`).
  */
 export function allowedCallRooms(): string[] {
-  const id = loadIdentity();
-  if (!id?.deviceId) return [];
-  const me = id.deviceId;
-  const rooms = new Set<string>();
-  for (const c of loadContacts()) {
-    if (!c.deviceId) continue;
-    // Blockierte Kontakte NICHT spiegeln — sonst klingelt das gesperrte Gerät
-    // für einen blockierten Anrufer (Block entfernt den Kontakt nicht aus
-    // `aregoland_contacts`, ist eine eigene Liste). Parität zum Web-Gate, das
-    // `isBlocked` vor allem anderen prüft (shouldDropIncomingFrom).
-    if (isBlocked(c.deviceId)) continue;
-    // 1650: die ENGE Fassung. Bis dahin stand hier `resolveAllKnownRooms` — der
-    // weite Satz, gespeist aus der rohen Geräte-Liste des Kontakts. Wer darin
-    // eine fremde Kennung unterbrachte, hängte sich damit einen Raum in MEINEN
-    // Erlaubnis-Satz. `resolveCallTargets` nimmt den Anker unverändert mit und
-    // dazu nur belegte Geschwister-Geräte (**S13**, gemessen 1650e/1652c).
-    for (const t of resolveCallTargets(me, c.deviceId)) rooms.add(t.roomId);
-  }
-  // 3301 (H4e): a contact of a further own identity (a profile's 1:1) rings in
-  // that identity's room — from its own device id there.
-  for (const c of listIdentityContacts()) {
-    if (!c.deviceId || isBlocked(c.deviceId)) continue;
-    const own = readIdentityKeys(c.identityId)?.deviceId;
-    if (!own) continue;
-    for (const t of resolveCallTargets(own, c.deviceId)) rooms.add(t.roomId);
-  }
-  return [...rooms];
+  // Blockierte Kontakte spiegelt der Core NICHT — sonst klingelt das gesperrte
+  // Gerät für einen blockierten Anrufer (Parität zum Web-Gate). 1650: je Paar
+  // die ENGE Fassung (`resolveCallTargets`, **S13**). 3301 (H4e): ein Kontakt
+  // einer weiteren eigenen Identität klingelt in deren Raum.
+  const contacts = loadContacts().map((c) => ({ deviceId: c.deviceId, blocked: isBlocked(c.deviceId) }));
+  const identities = listIdentityContacts().map((c) => ({ deviceId: c.deviceId, blocked: isBlocked(c.deviceId), own: readIdentityKeys(c.identityId)?.deviceId }));
+  return roomsOf(gateAsk<string>("pairs", { me: loadIdentity()?.deviceId, contacts, identities }));
 }
 
 /**
@@ -113,23 +115,20 @@ export function allowedCallRooms(): string[] {
  * own identity's rooms (3301 H5c).
  */
 export function groupCallRooms(): string[] {
-  const id = loadIdentity();
-  if (!id?.deviceId) return [];
-  const rooms = new Set<string>();
-  for (const groupId of listGroupIds()) {
-    const own = kreisDeviceId(groupId) ?? id.deviceId;
-    if (!groupCountsAsMine(groupId, own)) continue;
-    for (const m of loadGroupMembers(groupId)) {
-      if (!m.deviceId || m.deviceId === own || isBlocked(m.deviceId)) continue;
-      for (const t of resolveCallTargets(own, m.deviceId)) rooms.add(t.roomId);
-    }
-  }
-  return [...rooms];
+  const me = loadIdentity()?.deviceId;
+  const ids = listGroupIds();
+  const owners = JSON.parse(gateAsk<string>("owners", { me, kreis: ids.map((g) => kreisDeviceId(g)) })) as string[];
+  const groups = ids.map((g, i) => ({
+    own: owners[i],
+    mine: groupCountsAsMine(g, owners[i]),
+    members: loadGroupMembers(g).map((m) => ({ deviceId: m.deviceId, blocked: isBlocked(m.deviceId) })),
+  }));
+  return roomsOf(gateAsk<string>("groupPairs", { me, groups }));
 }
 
 /** JSON-Payload für die native Hülle: erlaubte Anruf-Rooms + Fremd-Flag (+ 3509p Gruppen-Räume). */
 export function computeCallContactsPayload(): string {
-  return JSON.stringify({ allowStrangers: strangerCallsAllowed(), rooms: allowedCallRooms(), groupRooms: groupCallRooms() });
+  return gateAsk<string>("payload", { strangers: strangerCallsAllowed(), rooms: allowedCallRooms(), groupRooms: groupCallRooms() });
 }
 
 /**
@@ -143,11 +142,8 @@ export function computeCallContactsPayload(): string {
  * würde sonst ohne Grund und ohne Hinweis nicht mehr klingeln (**P14** / **P16**).
  */
 export function callRoomAllowed(room: string, groupRing = false): boolean {
-  if (strangerCallsAllowed()) return true;
-  if (!room) return false;
-  if (allowedCallRooms().includes(room)) return true;
-  // 3509p: a group ring also from a co-member of a group that is really mine.
-  return groupRing && groupCallRooms().includes(room);
+  // The group rooms only count for a group ring (3509p); the core ignores them otherwise.
+  return gateAsk<boolean>("allowed", { strangers: strangerCallsAllowed(), room, groupRing, rooms: allowedCallRooms(), groupRooms: groupRing ? groupCallRooms() : [] });
 }
 
 /**

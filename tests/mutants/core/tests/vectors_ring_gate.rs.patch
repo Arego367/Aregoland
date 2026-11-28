@@ -1,0 +1,13 @@
+--- a/core/src/cards/app/ring_gate.rs
++++ b/core/src/cards/app/ring_gate.rs
+@@ -54,9 +54,7 @@
+     let mut out = Vec::new();
+     for c in contacts {
+         let Some(peer) = c.get("deviceId").filter(|d| d.truthy()) else { continue };
+-        if truthy(c.get("blocked")) {
+-            continue;
+-        }
++        // mutant 4932e: a blocked contact rings the locked device
+         out.push(pair(me, peer));
+     }
+     for c in identities {

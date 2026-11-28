@@ -1,0 +1,558 @@
+{
+  "note": "who may ring the locked device (4932e): each step one function over the lookups in `world` and its answer.",
+  "steps": [
+    {
+      "args": "[]",
+      "fn": "rooms",
+      "name": "rooms: no identity",
+      "ret": "[]",
+      "world": "{\"contacts\":[{\"deviceId\":\"c1\"}],\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "groupRooms",
+      "name": "groupRooms: no identity",
+      "ret": "[]",
+      "world": "{\"contacts\":[{\"deviceId\":\"c1\"}],\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "payload",
+      "name": "payload: no identity",
+      "ret": "\"{\\\"allowStrangers\\\":false,\\\"rooms\\\":[],\\\"groupRooms\\\":[]}\"",
+      "world": "{\"contacts\":[{\"deviceId\":\"c1\"}],\"strangers\":false}"
+    },
+    {
+      "args": "[\"a1:c1\"]",
+      "fn": "allowed",
+      "name": "allowed: no identity [\"a1:c1\"]",
+      "ret": "false",
+      "world": "{\"contacts\":[{\"deviceId\":\"c1\"}],\"strangers\":false}"
+    },
+    {
+      "args": "[\"\"]",
+      "fn": "allowed",
+      "name": "allowed: no identity [\"\"]",
+      "ret": "false",
+      "world": "{\"contacts\":[{\"deviceId\":\"c1\"}],\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "rooms",
+      "name": "rooms: an identity without device",
+      "ret": "[]",
+      "world": "{\"me\":\"\",\"contacts\":[{\"deviceId\":\"c1\"}],\"strangers\":true}"
+    },
+    {
+      "args": "[]",
+      "fn": "groupRooms",
+      "name": "groupRooms: an identity without device",
+      "ret": "[]",
+      "world": "{\"me\":\"\",\"contacts\":[{\"deviceId\":\"c1\"}],\"strangers\":true}"
+    },
+    {
+      "args": "[]",
+      "fn": "payload",
+      "name": "payload: an identity without device",
+      "ret": "\"{\\\"allowStrangers\\\":true,\\\"rooms\\\":[],\\\"groupRooms\\\":[]}\"",
+      "world": "{\"me\":\"\",\"contacts\":[{\"deviceId\":\"c1\"}],\"strangers\":true}"
+    },
+    {
+      "args": "[\"x\"]",
+      "fn": "allowed",
+      "name": "allowed: an identity without device [\"x\"]",
+      "ret": "true",
+      "world": "{\"me\":\"\",\"contacts\":[{\"deviceId\":\"c1\"}],\"strangers\":true}"
+    },
+    {
+      "args": "[]",
+      "fn": "rooms",
+      "name": "rooms: contacts",
+      "ret": "[\"a1:c1\",\"a1:c2\"]",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"},{\"deviceId\":\"c2\"},{},{\"deviceId\":\"\"},{\"deviceId\":null}],\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "groupRooms",
+      "name": "groupRooms: contacts",
+      "ret": "[]",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"},{\"deviceId\":\"c2\"},{},{\"deviceId\":\"\"},{\"deviceId\":null}],\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "payload",
+      "name": "payload: contacts",
+      "ret": "\"{\\\"allowStrangers\\\":false,\\\"rooms\\\":[\\\"a1:c1\\\",\\\"a1:c2\\\"],\\\"groupRooms\\\":[]}\"",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"},{\"deviceId\":\"c2\"},{},{\"deviceId\":\"\"},{\"deviceId\":null}],\"strangers\":false}"
+    },
+    {
+      "args": "[\"a1:c1\"]",
+      "fn": "allowed",
+      "name": "allowed: contacts [\"a1:c1\"]",
+      "ret": "true",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"},{\"deviceId\":\"c2\"},{},{\"deviceId\":\"\"},{\"deviceId\":null}],\"strangers\":false}"
+    },
+    {
+      "args": "[\"a1:c2\",false]",
+      "fn": "allowed",
+      "name": "allowed: contacts [\"a1:c2\",false]",
+      "ret": "true",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"},{\"deviceId\":\"c2\"},{},{\"deviceId\":\"\"},{\"deviceId\":null}],\"strangers\":false}"
+    },
+    {
+      "args": "[\"a1:c3\"]",
+      "fn": "allowed",
+      "name": "allowed: contacts [\"a1:c3\"]",
+      "ret": "false",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"},{\"deviceId\":\"c2\"},{},{\"deviceId\":\"\"},{\"deviceId\":null}],\"strangers\":false}"
+    },
+    {
+      "args": "[\"\"]",
+      "fn": "allowed",
+      "name": "allowed: contacts [\"\"]",
+      "ret": "false",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"},{\"deviceId\":\"c2\"},{},{\"deviceId\":\"\"},{\"deviceId\":null}],\"strangers\":false}"
+    },
+    {
+      "args": "[null]",
+      "fn": "allowed",
+      "name": "allowed: contacts [null]",
+      "ret": "false",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"},{\"deviceId\":\"c2\"},{},{\"deviceId\":\"\"},{\"deviceId\":null}],\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "rooms",
+      "name": "rooms: a blocked contact",
+      "ret": "[\"a1:c1\"]",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"},{\"deviceId\":\"c2\"}],\"blocked\":[\"c2\"],\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "groupRooms",
+      "name": "groupRooms: a blocked contact",
+      "ret": "[]",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"},{\"deviceId\":\"c2\"}],\"blocked\":[\"c2\"],\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "payload",
+      "name": "payload: a blocked contact",
+      "ret": "\"{\\\"allowStrangers\\\":false,\\\"rooms\\\":[\\\"a1:c1\\\"],\\\"groupRooms\\\":[]}\"",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"},{\"deviceId\":\"c2\"}],\"blocked\":[\"c2\"],\"strangers\":false}"
+    },
+    {
+      "args": "[\"a1:c2\"]",
+      "fn": "allowed",
+      "name": "allowed: a blocked contact [\"a1:c2\"]",
+      "ret": "false",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"},{\"deviceId\":\"c2\"}],\"blocked\":[\"c2\"],\"strangers\":false}"
+    },
+    {
+      "args": "[\"a1:c1\",true]",
+      "fn": "allowed",
+      "name": "allowed: a blocked contact [\"a1:c1\",true]",
+      "ret": "true",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"},{\"deviceId\":\"c2\"}],\"blocked\":[\"c2\"],\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "rooms",
+      "name": "rooms: strangers allowed",
+      "ret": "[\"a1:c1\"]",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"}],\"strangers\":true}"
+    },
+    {
+      "args": "[]",
+      "fn": "groupRooms",
+      "name": "groupRooms: strangers allowed",
+      "ret": "[]",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"}],\"strangers\":true}"
+    },
+    {
+      "args": "[]",
+      "fn": "payload",
+      "name": "payload: strangers allowed",
+      "ret": "\"{\\\"allowStrangers\\\":true,\\\"rooms\\\":[\\\"a1:c1\\\"],\\\"groupRooms\\\":[]}\"",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"}],\"strangers\":true}"
+    },
+    {
+      "args": "[\"anything\"]",
+      "fn": "allowed",
+      "name": "allowed: strangers allowed [\"anything\"]",
+      "ret": "true",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"}],\"strangers\":true}"
+    },
+    {
+      "args": "[\"\"]",
+      "fn": "allowed",
+      "name": "allowed: strangers allowed [\"\"]",
+      "ret": "true",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"}],\"strangers\":true}"
+    },
+    {
+      "args": "[null,true]",
+      "fn": "allowed",
+      "name": "allowed: strangers allowed [null,true]",
+      "ret": "true",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"}],\"strangers\":true}"
+    },
+    {
+      "args": "[]",
+      "fn": "rooms",
+      "name": "rooms: a stranger flag of another kind",
+      "ret": "[]",
+      "world": "{\"me\":\"a1\",\"contacts\":[],\"strangers\":1}"
+    },
+    {
+      "args": "[]",
+      "fn": "groupRooms",
+      "name": "groupRooms: a stranger flag of another kind",
+      "ret": "[]",
+      "world": "{\"me\":\"a1\",\"contacts\":[],\"strangers\":1}"
+    },
+    {
+      "args": "[]",
+      "fn": "payload",
+      "name": "payload: a stranger flag of another kind",
+      "ret": "\"{\\\"allowStrangers\\\":1,\\\"rooms\\\":[],\\\"groupRooms\\\":[]}\"",
+      "world": "{\"me\":\"a1\",\"contacts\":[],\"strangers\":1}"
+    },
+    {
+      "args": "[\"x\"]",
+      "fn": "allowed",
+      "name": "allowed: a stranger flag of another kind [\"x\"]",
+      "ret": "true",
+      "world": "{\"me\":\"a1\",\"contacts\":[],\"strangers\":1}"
+    },
+    {
+      "args": "[]",
+      "fn": "rooms",
+      "name": "rooms: no stranger flag",
+      "ret": "[\"a1:c1\"]",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"}]}"
+    },
+    {
+      "args": "[]",
+      "fn": "groupRooms",
+      "name": "groupRooms: no stranger flag",
+      "ret": "[]",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"}]}"
+    },
+    {
+      "args": "[]",
+      "fn": "payload",
+      "name": "payload: no stranger flag",
+      "ret": "\"{\\\"rooms\\\":[\\\"a1:c1\\\"],\\\"groupRooms\\\":[]}\"",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"}]}"
+    },
+    {
+      "args": "[\"a1:c1\"]",
+      "fn": "allowed",
+      "name": "allowed: no stranger flag [\"a1:c1\"]",
+      "ret": "true",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"}]}"
+    },
+    {
+      "args": "[\"x\"]",
+      "fn": "allowed",
+      "name": "allowed: no stranger flag [\"x\"]",
+      "ret": "false",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"}]}"
+    },
+    {
+      "args": "[]",
+      "fn": "rooms",
+      "name": "rooms: siblings and a twin",
+      "ret": "[\"a1:c1\",\"a1:c1b\",\"a1:c2\"]",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"},{\"deviceId\":\"c1\"},{\"deviceId\":\"c2\"}],\"extra\":{\"a1|c1\":[\"a1:c1b\",\"a1:c2\"]},\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "groupRooms",
+      "name": "groupRooms: siblings and a twin",
+      "ret": "[]",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"},{\"deviceId\":\"c1\"},{\"deviceId\":\"c2\"}],\"extra\":{\"a1|c1\":[\"a1:c1b\",\"a1:c2\"]},\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "payload",
+      "name": "payload: siblings and a twin",
+      "ret": "\"{\\\"allowStrangers\\\":false,\\\"rooms\\\":[\\\"a1:c1\\\",\\\"a1:c1b\\\",\\\"a1:c2\\\"],\\\"groupRooms\\\":[]}\"",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"},{\"deviceId\":\"c1\"},{\"deviceId\":\"c2\"}],\"extra\":{\"a1|c1\":[\"a1:c1b\",\"a1:c2\"]},\"strangers\":false}"
+    },
+    {
+      "args": "[\"a1:c1b\"]",
+      "fn": "allowed",
+      "name": "allowed: siblings and a twin [\"a1:c1b\"]",
+      "ret": "true",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"},{\"deviceId\":\"c1\"},{\"deviceId\":\"c2\"}],\"extra\":{\"a1|c1\":[\"a1:c1b\",\"a1:c2\"]},\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "rooms",
+      "name": "rooms: profile contacts",
+      "ret": "[\"a1:c1\",\"own1:p1\"]",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"}],\"identities\":[{\"deviceId\":\"p1\",\"identityId\":\"i1\"},{\"deviceId\":\"p2\",\"identityId\":\"i2\"},{\"deviceId\":\"p3\",\"identityId\":\"i3\"},{\"deviceId\":\"\",\"identityId\":\"i1\"},{\"deviceId\":\"p4\",\"identityId\":\"i1\"}],\"keys\":{\"i1\":\"own1\",\"i2\":\"\"},\"blocked\":[\"p4\"],\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "groupRooms",
+      "name": "groupRooms: profile contacts",
+      "ret": "[]",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"}],\"identities\":[{\"deviceId\":\"p1\",\"identityId\":\"i1\"},{\"deviceId\":\"p2\",\"identityId\":\"i2\"},{\"deviceId\":\"p3\",\"identityId\":\"i3\"},{\"deviceId\":\"\",\"identityId\":\"i1\"},{\"deviceId\":\"p4\",\"identityId\":\"i1\"}],\"keys\":{\"i1\":\"own1\",\"i2\":\"\"},\"blocked\":[\"p4\"],\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "payload",
+      "name": "payload: profile contacts",
+      "ret": "\"{\\\"allowStrangers\\\":false,\\\"rooms\\\":[\\\"a1:c1\\\",\\\"own1:p1\\\"],\\\"groupRooms\\\":[]}\"",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"}],\"identities\":[{\"deviceId\":\"p1\",\"identityId\":\"i1\"},{\"deviceId\":\"p2\",\"identityId\":\"i2\"},{\"deviceId\":\"p3\",\"identityId\":\"i3\"},{\"deviceId\":\"\",\"identityId\":\"i1\"},{\"deviceId\":\"p4\",\"identityId\":\"i1\"}],\"keys\":{\"i1\":\"own1\",\"i2\":\"\"},\"blocked\":[\"p4\"],\"strangers\":false}"
+    },
+    {
+      "args": "[\"own1:p1\"]",
+      "fn": "allowed",
+      "name": "allowed: profile contacts [\"own1:p1\"]",
+      "ret": "true",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"}],\"identities\":[{\"deviceId\":\"p1\",\"identityId\":\"i1\"},{\"deviceId\":\"p2\",\"identityId\":\"i2\"},{\"deviceId\":\"p3\",\"identityId\":\"i3\"},{\"deviceId\":\"\",\"identityId\":\"i1\"},{\"deviceId\":\"p4\",\"identityId\":\"i1\"}],\"keys\":{\"i1\":\"own1\",\"i2\":\"\"},\"blocked\":[\"p4\"],\"strangers\":false}"
+    },
+    {
+      "args": "[\"a1:p1\"]",
+      "fn": "allowed",
+      "name": "allowed: profile contacts [\"a1:p1\"]",
+      "ret": "false",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"}],\"identities\":[{\"deviceId\":\"p1\",\"identityId\":\"i1\"},{\"deviceId\":\"p2\",\"identityId\":\"i2\"},{\"deviceId\":\"p3\",\"identityId\":\"i3\"},{\"deviceId\":\"\",\"identityId\":\"i1\"},{\"deviceId\":\"p4\",\"identityId\":\"i1\"}],\"keys\":{\"i1\":\"own1\",\"i2\":\"\"},\"blocked\":[\"p4\"],\"strangers\":false}"
+    },
+    {
+      "args": "[\"own1:p4\"]",
+      "fn": "allowed",
+      "name": "allowed: profile contacts [\"own1:p4\"]",
+      "ret": "false",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"c1\"}],\"identities\":[{\"deviceId\":\"p1\",\"identityId\":\"i1\"},{\"deviceId\":\"p2\",\"identityId\":\"i2\"},{\"deviceId\":\"p3\",\"identityId\":\"i3\"},{\"deviceId\":\"\",\"identityId\":\"i1\"},{\"deviceId\":\"p4\",\"identityId\":\"i1\"}],\"keys\":{\"i1\":\"own1\",\"i2\":\"\"},\"blocked\":[\"p4\"],\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "rooms",
+      "name": "rooms: groups",
+      "ret": "[]",
+      "world": "{\"me\":\"a1\",\"groups\":[\"g1\",\"g2\",\"g3\"],\"kreis\":{\"g2\":\"k2\",\"g3\":null},\"mine\":[\"g1|a1\",\"g2|k2\"],\"members\":{\"g1\":[{\"deviceId\":\"m1\"},{\"deviceId\":\"a1\"},{\"deviceId\":\"\"},{\"deviceId\":\"m2\"},{}],\"g2\":[{\"deviceId\":\"m3\"},{\"deviceId\":\"k2\"},{\"deviceId\":\"a1\"}],\"g3\":[{\"deviceId\":\"m9\"}]},\"blocked\":[\"m2\"],\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "groupRooms",
+      "name": "groupRooms: groups",
+      "ret": "[\"a1:m1\",\"k2:m3\",\"a1:k2\"]",
+      "world": "{\"me\":\"a1\",\"groups\":[\"g1\",\"g2\",\"g3\"],\"kreis\":{\"g2\":\"k2\",\"g3\":null},\"mine\":[\"g1|a1\",\"g2|k2\"],\"members\":{\"g1\":[{\"deviceId\":\"m1\"},{\"deviceId\":\"a1\"},{\"deviceId\":\"\"},{\"deviceId\":\"m2\"},{}],\"g2\":[{\"deviceId\":\"m3\"},{\"deviceId\":\"k2\"},{\"deviceId\":\"a1\"}],\"g3\":[{\"deviceId\":\"m9\"}]},\"blocked\":[\"m2\"],\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "payload",
+      "name": "payload: groups",
+      "ret": "\"{\\\"allowStrangers\\\":false,\\\"rooms\\\":[],\\\"groupRooms\\\":[\\\"a1:m1\\\",\\\"k2:m3\\\",\\\"a1:k2\\\"]}\"",
+      "world": "{\"me\":\"a1\",\"groups\":[\"g1\",\"g2\",\"g3\"],\"kreis\":{\"g2\":\"k2\",\"g3\":null},\"mine\":[\"g1|a1\",\"g2|k2\"],\"members\":{\"g1\":[{\"deviceId\":\"m1\"},{\"deviceId\":\"a1\"},{\"deviceId\":\"\"},{\"deviceId\":\"m2\"},{}],\"g2\":[{\"deviceId\":\"m3\"},{\"deviceId\":\"k2\"},{\"deviceId\":\"a1\"}],\"g3\":[{\"deviceId\":\"m9\"}]},\"blocked\":[\"m2\"],\"strangers\":false}"
+    },
+    {
+      "args": "[\"a1:m1\",true]",
+      "fn": "allowed",
+      "name": "allowed: groups [\"a1:m1\",true]",
+      "ret": "true",
+      "world": "{\"me\":\"a1\",\"groups\":[\"g1\",\"g2\",\"g3\"],\"kreis\":{\"g2\":\"k2\",\"g3\":null},\"mine\":[\"g1|a1\",\"g2|k2\"],\"members\":{\"g1\":[{\"deviceId\":\"m1\"},{\"deviceId\":\"a1\"},{\"deviceId\":\"\"},{\"deviceId\":\"m2\"},{}],\"g2\":[{\"deviceId\":\"m3\"},{\"deviceId\":\"k2\"},{\"deviceId\":\"a1\"}],\"g3\":[{\"deviceId\":\"m9\"}]},\"blocked\":[\"m2\"],\"strangers\":false}"
+    },
+    {
+      "args": "[\"a1:m1\",false]",
+      "fn": "allowed",
+      "name": "allowed: groups [\"a1:m1\",false]",
+      "ret": "false",
+      "world": "{\"me\":\"a1\",\"groups\":[\"g1\",\"g2\",\"g3\"],\"kreis\":{\"g2\":\"k2\",\"g3\":null},\"mine\":[\"g1|a1\",\"g2|k2\"],\"members\":{\"g1\":[{\"deviceId\":\"m1\"},{\"deviceId\":\"a1\"},{\"deviceId\":\"\"},{\"deviceId\":\"m2\"},{}],\"g2\":[{\"deviceId\":\"m3\"},{\"deviceId\":\"k2\"},{\"deviceId\":\"a1\"}],\"g3\":[{\"deviceId\":\"m9\"}]},\"blocked\":[\"m2\"],\"strangers\":false}"
+    },
+    {
+      "args": "[\"a1:m1\"]",
+      "fn": "allowed",
+      "name": "allowed: groups [\"a1:m1\"]",
+      "ret": "false",
+      "world": "{\"me\":\"a1\",\"groups\":[\"g1\",\"g2\",\"g3\"],\"kreis\":{\"g2\":\"k2\",\"g3\":null},\"mine\":[\"g1|a1\",\"g2|k2\"],\"members\":{\"g1\":[{\"deviceId\":\"m1\"},{\"deviceId\":\"a1\"},{\"deviceId\":\"\"},{\"deviceId\":\"m2\"},{}],\"g2\":[{\"deviceId\":\"m3\"},{\"deviceId\":\"k2\"},{\"deviceId\":\"a1\"}],\"g3\":[{\"deviceId\":\"m9\"}]},\"blocked\":[\"m2\"],\"strangers\":false}"
+    },
+    {
+      "args": "[\"k2:m3\",true]",
+      "fn": "allowed",
+      "name": "allowed: groups [\"k2:m3\",true]",
+      "ret": "true",
+      "world": "{\"me\":\"a1\",\"groups\":[\"g1\",\"g2\",\"g3\"],\"kreis\":{\"g2\":\"k2\",\"g3\":null},\"mine\":[\"g1|a1\",\"g2|k2\"],\"members\":{\"g1\":[{\"deviceId\":\"m1\"},{\"deviceId\":\"a1\"},{\"deviceId\":\"\"},{\"deviceId\":\"m2\"},{}],\"g2\":[{\"deviceId\":\"m3\"},{\"deviceId\":\"k2\"},{\"deviceId\":\"a1\"}],\"g3\":[{\"deviceId\":\"m9\"}]},\"blocked\":[\"m2\"],\"strangers\":false}"
+    },
+    {
+      "args": "[\"a1:m9\",true]",
+      "fn": "allowed",
+      "name": "allowed: groups [\"a1:m9\",true]",
+      "ret": "false",
+      "world": "{\"me\":\"a1\",\"groups\":[\"g1\",\"g2\",\"g3\"],\"kreis\":{\"g2\":\"k2\",\"g3\":null},\"mine\":[\"g1|a1\",\"g2|k2\"],\"members\":{\"g1\":[{\"deviceId\":\"m1\"},{\"deviceId\":\"a1\"},{\"deviceId\":\"\"},{\"deviceId\":\"m2\"},{}],\"g2\":[{\"deviceId\":\"m3\"},{\"deviceId\":\"k2\"},{\"deviceId\":\"a1\"}],\"g3\":[{\"deviceId\":\"m9\"}]},\"blocked\":[\"m2\"],\"strangers\":false}"
+    },
+    {
+      "args": "[\"a1:k2\",true]",
+      "fn": "allowed",
+      "name": "allowed: groups [\"a1:k2\",true]",
+      "ret": "true",
+      "world": "{\"me\":\"a1\",\"groups\":[\"g1\",\"g2\",\"g3\"],\"kreis\":{\"g2\":\"k2\",\"g3\":null},\"mine\":[\"g1|a1\",\"g2|k2\"],\"members\":{\"g1\":[{\"deviceId\":\"m1\"},{\"deviceId\":\"a1\"},{\"deviceId\":\"\"},{\"deviceId\":\"m2\"},{}],\"g2\":[{\"deviceId\":\"m3\"},{\"deviceId\":\"k2\"},{\"deviceId\":\"a1\"}],\"g3\":[{\"deviceId\":\"m9\"}]},\"blocked\":[\"m2\"],\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "rooms",
+      "name": "rooms: a group not mine",
+      "ret": "[]",
+      "world": "{\"me\":\"a1\",\"groups\":[\"g1\"],\"mine\":[],\"members\":{\"g1\":[{\"deviceId\":\"m1\"}]},\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "groupRooms",
+      "name": "groupRooms: a group not mine",
+      "ret": "[]",
+      "world": "{\"me\":\"a1\",\"groups\":[\"g1\"],\"mine\":[],\"members\":{\"g1\":[{\"deviceId\":\"m1\"}]},\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "payload",
+      "name": "payload: a group not mine",
+      "ret": "\"{\\\"allowStrangers\\\":false,\\\"rooms\\\":[],\\\"groupRooms\\\":[]}\"",
+      "world": "{\"me\":\"a1\",\"groups\":[\"g1\"],\"mine\":[],\"members\":{\"g1\":[{\"deviceId\":\"m1\"}]},\"strangers\":false}"
+    },
+    {
+      "args": "[\"a1:m1\",true]",
+      "fn": "allowed",
+      "name": "allowed: a group not mine [\"a1:m1\",true]",
+      "ret": "false",
+      "world": "{\"me\":\"a1\",\"groups\":[\"g1\"],\"mine\":[],\"members\":{\"g1\":[{\"deviceId\":\"m1\"}]},\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "rooms",
+      "name": "rooms: a group of a profile counted from this device only",
+      "ret": "[]",
+      "world": "{\"me\":\"a1\",\"groups\":[\"g1\"],\"kreis\":{\"g1\":\"k1\"},\"mine\":[\"g1|a1\"],\"members\":{\"g1\":[{\"deviceId\":\"m1\"}]},\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "groupRooms",
+      "name": "groupRooms: a group of a profile counted from this device only",
+      "ret": "[]",
+      "world": "{\"me\":\"a1\",\"groups\":[\"g1\"],\"kreis\":{\"g1\":\"k1\"},\"mine\":[\"g1|a1\"],\"members\":{\"g1\":[{\"deviceId\":\"m1\"}]},\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "payload",
+      "name": "payload: a group of a profile counted from this device only",
+      "ret": "\"{\\\"allowStrangers\\\":false,\\\"rooms\\\":[],\\\"groupRooms\\\":[]}\"",
+      "world": "{\"me\":\"a1\",\"groups\":[\"g1\"],\"kreis\":{\"g1\":\"k1\"},\"mine\":[\"g1|a1\"],\"members\":{\"g1\":[{\"deviceId\":\"m1\"}]},\"strangers\":false}"
+    },
+    {
+      "args": "[\"k1:m1\",true]",
+      "fn": "allowed",
+      "name": "allowed: a group of a profile counted from this device only [\"k1:m1\",true]",
+      "ret": "false",
+      "world": "{\"me\":\"a1\",\"groups\":[\"g1\"],\"kreis\":{\"g1\":\"k1\"},\"mine\":[\"g1|a1\"],\"members\":{\"g1\":[{\"deviceId\":\"m1\"}]},\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "rooms",
+      "name": "rooms: a contact also in a group",
+      "ret": "[\"a1:m1\"]",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"m1\"}],\"groups\":[\"g1\"],\"mine\":[\"g1|a1\"],\"members\":{\"g1\":[{\"deviceId\":\"m1\"},{\"deviceId\":\"m5\"}]},\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "groupRooms",
+      "name": "groupRooms: a contact also in a group",
+      "ret": "[\"a1:m1\",\"a1:m5\"]",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"m1\"}],\"groups\":[\"g1\"],\"mine\":[\"g1|a1\"],\"members\":{\"g1\":[{\"deviceId\":\"m1\"},{\"deviceId\":\"m5\"}]},\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "payload",
+      "name": "payload: a contact also in a group",
+      "ret": "\"{\\\"allowStrangers\\\":false,\\\"rooms\\\":[\\\"a1:m1\\\"],\\\"groupRooms\\\":[\\\"a1:m1\\\",\\\"a1:m5\\\"]}\"",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"m1\"}],\"groups\":[\"g1\"],\"mine\":[\"g1|a1\"],\"members\":{\"g1\":[{\"deviceId\":\"m1\"},{\"deviceId\":\"m5\"}]},\"strangers\":false}"
+    },
+    {
+      "args": "[\"a1:m1\",false]",
+      "fn": "allowed",
+      "name": "allowed: a contact also in a group [\"a1:m1\",false]",
+      "ret": "true",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"m1\"}],\"groups\":[\"g1\"],\"mine\":[\"g1|a1\"],\"members\":{\"g1\":[{\"deviceId\":\"m1\"},{\"deviceId\":\"m5\"}]},\"strangers\":false}"
+    },
+    {
+      "args": "[\"a1:m5\",false]",
+      "fn": "allowed",
+      "name": "allowed: a contact also in a group [\"a1:m5\",false]",
+      "ret": "false",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"m1\"}],\"groups\":[\"g1\"],\"mine\":[\"g1|a1\"],\"members\":{\"g1\":[{\"deviceId\":\"m1\"},{\"deviceId\":\"m5\"}]},\"strangers\":false}"
+    },
+    {
+      "args": "[\"a1:m5\",true]",
+      "fn": "allowed",
+      "name": "allowed: a contact also in a group [\"a1:m5\",true]",
+      "ret": "true",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":\"m1\"}],\"groups\":[\"g1\"],\"mine\":[\"g1|a1\"],\"members\":{\"g1\":[{\"deviceId\":\"m1\"},{\"deviceId\":\"m5\"}]},\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "rooms",
+      "name": "rooms: number ids",
+      "ret": "[\"7:a1\"]",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":7}],\"groups\":[\"g1\"],\"mine\":[\"g1|a1\"],\"members\":{\"g1\":[{\"deviceId\":8}]},\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "groupRooms",
+      "name": "groupRooms: number ids",
+      "ret": "[\"8:a1\"]",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":7}],\"groups\":[\"g1\"],\"mine\":[\"g1|a1\"],\"members\":{\"g1\":[{\"deviceId\":8}]},\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "payload",
+      "name": "payload: number ids",
+      "ret": "\"{\\\"allowStrangers\\\":false,\\\"rooms\\\":[\\\"7:a1\\\"],\\\"groupRooms\\\":[\\\"8:a1\\\"]}\"",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":7}],\"groups\":[\"g1\"],\"mine\":[\"g1|a1\"],\"members\":{\"g1\":[{\"deviceId\":8}]},\"strangers\":false}"
+    },
+    {
+      "args": "[\"7:a1\"]",
+      "fn": "allowed",
+      "name": "allowed: number ids [\"7:a1\"]",
+      "ret": "true",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":7}],\"groups\":[\"g1\"],\"mine\":[\"g1|a1\"],\"members\":{\"g1\":[{\"deviceId\":8}]},\"strangers\":false}"
+    },
+    {
+      "args": "[\"8:a1\",true]",
+      "fn": "allowed",
+      "name": "allowed: number ids [\"8:a1\",true]",
+      "ret": "true",
+      "world": "{\"me\":\"a1\",\"contacts\":[{\"deviceId\":7}],\"groups\":[\"g1\"],\"mine\":[\"g1|a1\"],\"members\":{\"g1\":[{\"deviceId\":8}]},\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "rooms",
+      "name": "rooms: everything empty",
+      "ret": "[]",
+      "world": "{\"me\":\"a1\",\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "groupRooms",
+      "name": "groupRooms: everything empty",
+      "ret": "[]",
+      "world": "{\"me\":\"a1\",\"strangers\":false}"
+    },
+    {
+      "args": "[]",
+      "fn": "payload",
+      "name": "payload: everything empty",
+      "ret": "\"{\\\"allowStrangers\\\":false,\\\"rooms\\\":[],\\\"groupRooms\\\":[]}\"",
+      "world": "{\"me\":\"a1\",\"strangers\":false}"
+    },
+    {
+      "args": "[\"a1:c1\",true]",
+      "fn": "allowed",
+      "name": "allowed: everything empty [\"a1:c1\",true]",
+      "ret": "false",
+      "world": "{\"me\":\"a1\",\"strangers\":false}"
+    }
+  ]
+}

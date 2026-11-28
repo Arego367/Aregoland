@@ -155,7 +155,6 @@ src/app/lib/mls/index.ts	ADAPTER	0	hands on: core MLS
 src/app/lib/mls/line-refusal.ts	GLUE	0	platform: refused-line flag set
 src/app/lib/module-colors.ts	VIEW	0	screens: colors
 src/app/lib/muted-wake-mirror.ts	GLUE	0	platform: mirror to native shells
-src/app/lib/native-call-gate.ts	LOGIC	50	to move: who may ring locked device: contacts, unblocked, groups, strangers
 src/app/lib/native/app-storage.ts	GLUE	0	platform: app-private file store of the shell
 src/app/lib/native/apple-desktop.ts	GLUE	0	platform: shell detect
 src/app/lib/native/bridge.ts	GLUE	0	platform: the Android shell bridge, commands and events
