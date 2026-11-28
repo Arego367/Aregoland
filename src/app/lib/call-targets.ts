@@ -21,11 +21,11 @@
  * stammt P2P vom Kontakt, nichts davon liegt auf dem Server.
  */
 
-import { deriveRoomId } from "@/app/auth/share";
 import { getContactDevices } from "@/app/lib/contact-device-rosters";
 import { buildDeliveryIndex, deliveryContactDevices } from "@/app/lib/delivery-targets";
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { getGuardianTargetDeviceIds } from "@/app/lib/signal/guardian-targets";
+import { CoreCard, queryCard } from "@/app/lib/core/app-core";
 
 /** Ein einzelnes Anruf-Ziel: ein Gerät der Gegenseite + die Pair-Room dorthin. */
 export interface CallTarget {
@@ -39,38 +39,18 @@ export interface CallTarget {
   isKnown: boolean;
 }
 
-/** Gemeinsamer Aufbau beider Fassungen — sie unterscheiden sich in EINER Quelle. */
-function collect(
-  myDeviceId: string,
-  contactDeviceId: string,
-  siblings: () => Array<{ deviceId: string; isMain: boolean }>,
-): CallTarget[] {
-  const seen = new Set<string>();
-  const targets: CallTarget[] = [];
-
-  const add = (deviceId: string, isMain: boolean, isKnown: boolean) => {
-    if (!deviceId || deviceId === myDeviceId || seen.has(deviceId)) return;
-    seen.add(deviceId);
-    targets.push({ deviceId, roomId: deriveRoomId(myDeviceId, deviceId), isMain, isKnown });
-  };
-
-  // Das bekannte Gerät immer zuerst (= heutige Pair-Room des Chats). Es ist der
-  // ANKER, keine Behauptung: der Nutzer hat sich an genau diese Kennung
-  // gerichtet. Es steht darum in BEIDEN Fassungen und fällt nie weg.
-  add(contactDeviceId, false, true);
-  for (const d of siblings()) add(d.deviceId, d.isMain, d.deviceId === contactDeviceId);
-  // 635 (Schicht 1): server-aufgelöste LEBENDE Verwalter-/Kind-Geräte zusätzlich
-  // einspeisen (Presence für eine berechtigte, server-autoritative Beziehung). Heilt
-  // #25 ohne Neu-Koppeln: wandert die lebende Identität der Person auf ein anderes
-  // Gerät, ist der eingefrorene Kontakt allein tot — der aufgelöste Verbund nicht.
-  // Leer für normale Kontakte (der Server liefert dort nichts), also kein
-  // Verhaltenswechsel außerhalb der Verwalter-Beziehung. Steht in BEIDEN
-  // Fassungen: die Gruppen kommen vom eigenen Server, nicht aus P2P-Verkehr —
-  // eine Gegenseite kann daran nichts behaupten.
-  for (const id of getGuardianTargetDeviceIds(contactDeviceId)) {
-    add(id, false, id === contactDeviceId);
-  }
-  return targets;
+/*
+ * 4932d: what rings is the core's (card App part `calltargets`,
+ * `core/src/cards/app/call_targets.rs`, card 0 0.134.8): the anchor first
+ * — the known device, what the person called, no claim, so it stands in BOTH
+ * sets and never falls away —, then its siblings in list order, then the
+ * server-resolved live guardian/child devices (635, both sets: they come from
+ * the own server, no peer can claim them); each device once, never an empty
+ * id or this device, each with its pair room. The lists are other cards'
+ * answers; they come with the question.
+ */
+function targetsAsk(a: Record<string, unknown>): CallTarget[] {
+  return JSON.parse(queryCard<string>(CoreCard.App, { calltargets: { q: "collect", a: JSON.stringify(a) } })) as CallTarget[];
 }
 
 /**
@@ -97,16 +77,13 @@ function collect(
  * zustellen kann, kommt weiter über den Beweis der Erstgeräte-Liste herein.
  */
 export function resolveCallTargets(myDeviceId: string, contactDeviceId: string): CallTarget[] {
-  return collect(myDeviceId, contactDeviceId, () => {
-    const out: Array<{ deviceId: string; isMain: boolean }> = [];
-    // Die geteilte Liste dieses Kontakts, aber nur ihr beglaubigter Teil.
-    for (const d of deliveryContactDevices(contactDeviceId)) out.push(d);
-    // 538o: zusätzlich die Geräte der PERSON über alle Listen hinweg — im
-    // Beweis-Modus, also ohne die Behauptungen fremder Listen.
-    const index = buildDeliveryIndex();
-    for (const id of index.devicesOf(contactDeviceId)) out.push({ deviceId: id, isMain: index.isMain(id) });
-    return out;
-  });
+  // Die geteilte Liste dieses Kontakts, aber nur ihr beglaubigter Teil.
+  const listed = deliveryContactDevices(contactDeviceId).map((d) => ({ deviceId: d.deviceId, isMain: d.isMain }));
+  // 538o: zusätzlich die Geräte der PERSON über alle Listen hinweg — im
+  // Beweis-Modus, also ohne die Behauptungen fremder Listen.
+  const index = buildDeliveryIndex();
+  const person = index.devicesOf(contactDeviceId).map((id) => ({ deviceId: id, isMain: index.isMain(id) }));
+  return targetsAsk({ me: myDeviceId, contact: contactDeviceId, wide: false, listed, person, guardians: getGuardianTargetDeviceIds(contactDeviceId) });
 }
 
 /**
@@ -136,25 +113,21 @@ export function resolveCallTargets(myDeviceId: string, contactDeviceId: string):
  *    Rück-Weckruf bei diesem Unbeteiligten an; ohne die Behauptung kommt nichts
  *    an.
  *  - Und die Enge ist bezahlbar, anders als 1583e (Tester 1650h, 47 Prüfungen):
- *    der Anker fällt in {@link collect} nie weg, verloren geht nur ein
+ *    der Anker fällt im Core (`call_targets.rs`, `collect`) nie weg, verloren geht nur ein
  *    Zusatz-Gerät ohne beglaubigte Liste.
  *
  * Der Eingang läuft darum seit 1650 über {@link resolveCallTargets}. Wer ihn
  * hierher zurückholt, öffnet den gemessenen Weg wieder.
  */
 export function resolveAllKnownRooms(myDeviceId: string, contactDeviceId: string): CallTarget[] {
-  return collect(myDeviceId, contactDeviceId, () => {
-    const out: Array<{ deviceId: string; isMain: boolean }> = [];
-    for (const d of getContactDevices(contactDeviceId)) {
-      if (d?.deviceId) out.push({ deviceId: d.deviceId, isMain: d.isMain === true });
-    }
-    const full = buildPersonIndex({
-      provenOnly: false,
-      claimsOk: "Eingangs-Filter und Outbox-Aufraeumen: hier geht nichts hinaus (1561)",
-    });
-    for (const d of full.devicesOf(contactDeviceId)) out.push({ deviceId: d.deviceId, isMain: d.isMain });
-    return out;
+  // Die rohe Liste, wie sie ankam; was davon zählt, sagt der Core.
+  const listed = getContactDevices(contactDeviceId).map((d) => ({ deviceId: d?.deviceId, isMain: d?.isMain }));
+  const full = buildPersonIndex({
+    provenOnly: false,
+    claimsOk: "Eingangs-Filter und Outbox-Aufraeumen: hier geht nichts hinaus (1561)",
   });
+  const person = full.devicesOf(contactDeviceId).map((d) => ({ deviceId: d.deviceId, isMain: d.isMain }));
+  return targetsAsk({ me: myDeviceId, contact: contactDeviceId, wide: true, listed, person, guardians: getGuardianTargetDeviceIds(contactDeviceId) });
 }
 
 /**
