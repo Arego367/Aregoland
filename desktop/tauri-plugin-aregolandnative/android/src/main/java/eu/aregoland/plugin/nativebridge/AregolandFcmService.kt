@@ -110,11 +110,28 @@ class AregolandFcmService : FirebaseMessagingService() {
         // 558m: native Diagnose — welcher Push kam an (Typ + gekürzter Raum)? Sichtbar
         // auch dann, wenn die WebView gerade tot/eingefroren ist (Sperrbildschirm).
         // Der Raum steht hier NUR lokal auf dem Gerät (Diagnose-Ringpuffer), nie im Push.
+        // 5406c: how old the push is (Google's send time against this clock) and
+        // with which priority it came — a Doze flush shows as a large age and
+        // `normal` against `high` sent (Android deprioritises a sender whose
+        // high pushes show nothing). Both are push metadata, only on the device.
+        val ageMs = pushAgeMs(remoteMessage)
         CallDiagStore.log(
             applicationContext,
             "fcm:push",
-            "type=${data["_t"] ?: "?"} room=${CallDiagStore.shortId(incoming.room)} appVisible=${AppVisibility.visible.get()}",
+            "type=${data["_t"] ?: "?"} room=${CallDiagStore.shortId(incoming.room)} appVisible=${AppVisibility.visible.get()} " +
+                "age=${if (ageMs < 0) "?" else "${ageMs}ms"} prio=${prioName(remoteMessage.priority)}/${prioName(remoteMessage.originalPriority)}",
         )
+
+        // 5406b: a call push older than its window is history, not a call. The
+        // server gives it an FCM ttl (60 s ring, 120 s cancel/reject/accept),
+        // this is the net for an FCM that hands it out later anyway: without it
+        // a phone back from a day offline rang full-screen for every old call,
+        // and its old cancel then posted „Verpasster Anruf" for each. Dropped
+        // whole — no notification, no missed call, no WebView wake.
+        if (isCallPush && ageMs > callPushWindowMs(data["_t"])) {
+            CallDiagStore.log(applicationContext, "fcm:call-stale", "type=${data["_t"]} age=${ageMs}ms")
+            return
+        }
 
         when (data["_t"]) {
             "callcancel" -> {
@@ -130,6 +147,22 @@ class AregolandFcmService : FirebaseMessagingService() {
                 // verpassten Anrufen). Generisch — der Name steht NIE im Push; die kurz
                 // geweckte WebView reicht ihn lokal nach. Nur wenn Push UND Anrufe an
                 // sind (gleiches Gate wie die eingehende Anruf-Benachrichtigung).
+                // 5406b: a cancel ends only ITS call. A late cancel of an earlier
+                // call must not silence the one ringing now and post a missed
+                // call for it. A cancel whose room did not resolve keeps the old
+                // way (it ends what rings) — the ring itself always resolved.
+                // The WebView still hears it: it matches the room itself.
+                if (incoming.room.isNotEmpty() && IncomingCallNotifier.isRingingOtherThan(incoming.room)) {
+                    CallDiagStore.log(
+                        applicationContext,
+                        "fcm:cancel-other",
+                        "room=${CallDiagStore.shortId(incoming.room)} ringing=${CallDiagStore.shortId(IncomingCallNotifier.ringingRoom() ?: "")}",
+                    )
+                    LocalBroadcastManager.getInstance(applicationContext).sendBroadcast(
+                        Intent(ACTION_WAKEUP).putExtra(EXTRA_PAYLOAD, payload.toString())
+                    )
+                    return
+                }
                 val wasRinging = IncomingCallNotifier.isRinging()
                 val wasVideo = IncomingCallNotifier.isVideoCall()
                 IncomingCallNotifier.cancel(applicationContext)
@@ -371,6 +404,26 @@ class AregolandFcmService : FirebaseMessagingService() {
 
     companion object {
         private const val TAG = "AregoFcmService"
+
+        /** 5406b: a ring lives as long as its FCM ttl (server.js `FCM_CALL_RING_TTL`). */
+        private const val CALL_RING_WINDOW_MS = 60_000L
+        /** 5406b: cancel/reject/accept one ring longer (`FCM_CALL_SIGNAL_TTL`). */
+        private const val CALL_SIGNAL_WINDOW_MS = 120_000L
+
+        internal fun callPushWindowMs(type: String?): Long =
+            if (type == "call") CALL_RING_WINDOW_MS else CALL_SIGNAL_WINDOW_MS
+
+        /** Age from Google's send time; -1 when FCM gave none. */
+        internal fun pushAgeMs(m: RemoteMessage): Long {
+            val sent = m.sentTime
+            return if (sent <= 0L) -1L else System.currentTimeMillis() - sent
+        }
+
+        internal fun prioName(p: Int): String = when (p) {
+            RemoteMessage.PRIORITY_HIGH -> "high"
+            RemoteMessage.PRIORITY_NORMAL -> "normal"
+            else -> "unknown"
+        }
 
         /**
          * 650a: Darf die App den Anruf-Full-Screen-Intent über dem Sperrbildschirm

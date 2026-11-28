@@ -16433,6 +16433,22 @@ function blindCallRoom(room, groupRing = false) {
  * Fall, in dem das Ablehnen-Signal über den P2P-Kanal nicht ankam und der Anrufer
  * endlos weiterklingelte). Symmetrisch zur 440m-Klasse „aufgelegt → sofort weg".
  */
+// 5406: how long FCM may hold a call push for an offline phone. Without
+// android.ttl FCM keeps a message up to 4 weeks, and a phone back from Doze or a
+// day offline rang (full-screen) for every 1–2-day-old call, cancelled ~100 ms
+// later by its stored callcancel. A ring is worth nothing past the caller's
+// ring window (30 s, RING_TIMEOUT_MS) — 60 s leaves room for FCM's own delay.
+// Cancel/reject/accept live one ring longer, so they still reach a device that
+// got the ring and dropped off briefly. Wake-ups (sendFcmWakeup) keep FCM's
+// long default: the message waits in the sender's queue, the wake still helps.
+// The shell drops a ring older than the same 60 s itself (AregolandFcmService.kt,
+// `fcm:call-stale`) for an FCM that delivers past its ttl anyway.
+const FCM_CALL_RING_TTL = '60s';
+const FCM_CALL_SIGNAL_TTL = '120s';
+function fcmCallTtl(action) {
+  return action === 'cancel' || action === 'reject' || action === 'accept' ? FCM_CALL_SIGNAL_TTL : FCM_CALL_RING_TTL;
+}
+
 async function sendFcmCall(token, room, action = 'ring', callType = 'audio', groupRing = false) {
   if (!fcmServiceAccount) return { ok: false, status: 0, reason: 'no_service_account' };
   const accessToken = await fetchFcmAccessToken();
@@ -16462,7 +16478,7 @@ async function sendFcmCall(token, room, action = 'ring', callType = 'audio', gro
         message: {
           token,
           data,
-          android: { priority: 'HIGH' },
+          android: { priority: 'HIGH', ttl: fcmCallTtl(action) },
         },
       }),
       // 2944d #6: Frist pro Versand (wie Web-Push).

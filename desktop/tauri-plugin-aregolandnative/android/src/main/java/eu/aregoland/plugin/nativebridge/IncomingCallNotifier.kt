@@ -87,6 +87,10 @@ object IncomingCallNotifier {
      * (App sichtbar → keine native Anruf-Benachrichtigung gepostet), kein Verpasst.
      */
     fun isRinging(): Boolean = currentRoom != null
+    /** 5406b: the room ringing now, for the cancel's diag line. */
+    fun ringingRoom(): String? = currentRoom
+    /** 5406b: does a call ring whose room is not this one? */
+    fun isRingingOtherThan(room: String): Boolean = currentRoom.let { it != null && it != room }
     fun isVideoCall(): Boolean = currentCallType == "video"
 
     fun show(ctx: Context, room: String, callType: String) {
