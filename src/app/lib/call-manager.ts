@@ -77,6 +77,16 @@ function micAsk<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { callmic: { q, a: JSON.stringify(a) } });
 }
 
+/*
+ * 4932s: the outgoing call-signal queue is the core's (card App part
+ * `callqueue`, `core/src/cards/app/call_queue.rs`): one flush at a time,
+ * the head kept on refusal, the flush again after 400 ms while the call
+ * lives, a resend never queued twice, and which list keeps an own candidate.
+ */
+function queueAsk<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { callqueue: { q, a: JSON.stringify(a) } });
+}
+
 // ── Typen ───────────────────────────────────────────────────────────────────
 
 // N2 (3851j): the state machine is the core's (`call-machine.ts`); its states,
@@ -1161,12 +1171,14 @@ export class CallManager {
   }
 
   private async flushOutgoing(): Promise<void> {
-    if (this.flushing || !this.sendSignal) return;
+    if (!queueAsk<boolean>('flushGo', { flushing: this.flushing, canSend: !!this.sendSignal })) return;
+    const send = this.sendSignal!;
     this.flushing = true;
     try {
       while (this.outgoing.length > 0) {
-        const ok = await this.sendSignal(this.outgoing[0]);
-        if (!ok) break; // Kanal/Verschluesselung noch nicht bereit → drin lassen
+        const ok = await send(this.outgoing[0]);
+        // Kanal/Verschluesselung noch nicht bereit → drin lassen
+        if (!queueAsk<boolean>('sent', { ok })) break;
         this.outgoing.shift();
       }
     } finally {
@@ -1176,12 +1188,12 @@ export class CallManager {
     // Solange der Anruf lebt und noch etwas aussteht: gleich nochmal versuchen.
     // Fängt auch ein Signal, das exakt zwischen Schleifen-Ende und Guard-Freigabe
     // eingereiht wurde (dessen eigener Flush-Anstoß prallte am Guard ab).
-    const state = this.getState();
-    if (this.outgoing.length > 0 && state !== 'idle' && state !== 'ended') {
+    const again = queueAsk<number | null>('retry', { left: this.outgoing.length, state: this.getState() });
+    if (again != null) {
       this.flushTimer = setTimeout(() => {
         this.flushTimer = null;
         void this.flushOutgoing();
-      }, 400);
+      }, again);
     }
   }
 
@@ -1198,30 +1210,29 @@ export class CallManager {
    * die Maschine: ihr Wiederholungs-Takt (739ad) und das „ich komme"-Signal.
    */
   private resendOfferNow(): void {
-    if (!this.offerSignal) return;
-    if (!this.outgoing.includes(this.offerSignal)) this.enqueueSignal(this.offerSignal);
-    // Anruf-Schnellstart: die im Klingeln getrickelten Kandidaten mitwiederholen —
-    // ein erst später joinender Angerufener bekäme sonst nie die Anrufer-Kandidaten
-    // (der Relay puffert nichts). Feste Nonces → Doppel verwirft der Empfänger.
-    for (const ice of this.ringingIce) {
-      if (!this.outgoing.includes(ice)) this.enqueueSignal(ice);
-    }
+    this.resendHeld(this.offerSignal, this.ringingIce);
+  }
+
+  /** 538af/4880/4963: a held signal (if any) and own candidates once more, each only when not queued yet. */
+  private resendHeld(held: CallSignal | null | undefined, ice: CallSignal[]): void {
+    const plan = queueAsk<{ held: boolean; ice: number[] }>('resend', {
+      held: held === undefined ? undefined : !!held,
+      heldQueued: !!held && this.outgoing.includes(held),
+      iceQueued: held === null ? [] : ice.map((s) => this.outgoing.includes(s)),
+    });
+    if (plan.held && held) this.enqueueSignal(held);
+    const list = [...ice];
+    for (const i of plan.ice) if (!this.outgoing.includes(list[i])) this.enqueueSignal(list[i]);
   }
 
   /** 4880: the held answer and the callee's own candidates once more (dedup via the queue and the nonces). */
   private resendAnswerNow(): void {
-    if (!this.answerSignal) return;
-    if (!this.outgoing.includes(this.answerSignal)) this.enqueueSignal(this.answerSignal);
-    for (const ice of this.answerIce) {
-      if (!this.outgoing.includes(ice)) this.enqueueSignal(ice);
-    }
+    this.resendHeld(this.answerSignal, this.answerIce);
   }
 
   /** 4963: the caller's own candidates once more (dedup via the queue and the nonces). */
   private resendOwnIceNow(): void {
-    for (const ice of this.ringingIce) {
-      if (!this.outgoing.includes(ice)) this.enqueueSignal(ice);
-    }
+    this.resendHeld(undefined, this.ringingIce);
   }
 
   /**
@@ -1302,11 +1313,11 @@ export class CallManager {
         };
         // Anruf-Schnellstart: Kandidaten aus der Klingel-Phase fürs Offer-Resend
         // vormerken (nur der Anrufer klingelt — der Angerufene ist nie 'ringing').
-        if (this.getState() === 'ringing') this.ringingIce.push(iceSignal);
-        // 4963: the caller's later ones go again too (resendIce).
-        else if (this.machine.read().isCaller) { if (this.ringingIce.length < 64) this.ringingIce.push(iceSignal); }
-        // 4880: the callee's candidates go again with its answer.
-        else if (this.answerIce.length < 64) this.answerIce.push(iceSignal);
+        // 4963: the caller's later ones go again too (resendIce); 4880: the
+        // callee's candidates go again with its answer (4932s: the core says which list).
+        const keep = queueAsk<string>('keepIce', { state: this.getState(), caller: this.machine.read().isCaller, ringing: this.ringingIce.length, answer: this.answerIce.length });
+        if (keep === 'ringing') this.ringingIce.push(iceSignal);
+        else if (keep === 'answer') this.answerIce.push(iceSignal);
         this.enqueueSignal(iceSignal);
       }
     };

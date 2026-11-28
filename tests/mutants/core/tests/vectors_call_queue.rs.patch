@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/call_queue.rs
++++ b/core/src/cards/app/call_queue.rs
+@@ -68,7 +68,7 @@
+     let a = args(&mut m)?;
+     m.done().map_err(bad)?;
+     Ok(match q.as_str() {
+-        "flushGo" => json!(!truthy(a.get("flushing")) && truthy(a.get("canSend"))),
++        "flushGo" => json!(truthy(a.get("canSend"))), // mutant 4932s: two flushes at once
+         "sent" => json!(truthy(a.get("ok"))),
+         "retry" => {
+             let over = is(a.get("state"), "idle") || is(a.get("state"), "ended");

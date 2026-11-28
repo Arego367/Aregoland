@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/call_queue.rs
++++ b/core/src/cards/app/call_queue.rs
+@@ -26,7 +26,7 @@
+ /// 750: the flush comes again after this long while something is left (ms).
+ pub const FLUSH_RETRY_MS: u32 = 400;
+ /// 4880/4963: own candidates kept for a resend after the ring.
+-pub const ICE_KEEP_MAX: f64 = 64.0;
++pub const ICE_KEEP_MAX: f64 = 1e9; // mutant 4932s: kept candidates without end
+ 
+ fn bad(why: String) -> CoreError {
+     CoreError::Format(format!("callqueue: {why}"))
