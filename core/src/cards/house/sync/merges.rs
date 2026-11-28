@@ -83,6 +83,14 @@ fn dispatch(cx: &Context, ask: &mut Ask, op: &str, m: &mut Members) -> Run<Optio
             let (l, r) = (arg(m, "local")?, arg(m, "remote")?);
             unchanged(posts(ask, l.as_ref(), r.as_ref())?)
         }
+        "postsGainedFromStaleSync" => {
+            let (l, inc, del) = (arg(m, "local")?, arg(m, "incoming")?, arg(m, "deleted")?);
+            text(stale_gain(ask, l, inc.as_ref(), del.as_ref())?)
+        }
+        "ownPostsMissingIn" => {
+            let (l, inc, me, del) = (arg(m, "local")?, arg(m, "incoming")?, arg(m, "me")?, arg(m, "deleted")?);
+            text(own_missing(l, inc.as_ref(), me.as_ref(), del.as_ref())?)
+        }
         "mergeIncomingReports" => {
             let (l, r, me, members) = (arg(m, "local")?, arg(m, "remote")?, arg(m, "myDeviceId")?, arg(m, "members")?);
             text(reports(l.as_ref(), r.as_ref(), me.as_ref(), members.as_ref())?)
@@ -457,6 +465,118 @@ fn posts(ask: &mut Ask, local: Option<&Jv>, remote: Option<&Jv>) -> Run<Option<J
         by.set(k, Jv::Obj(o));
     }
     Ok(Some(Jv::Arr(by_created(ask, by.values(), true)?)))
+}
+
+// ── posts on a not-newer sync (4009bc) ─────────────────────────────────────
+
+/// A post's text id, when it is an object with one (`p && typeof p.id === "string"`).
+fn post_id(p: &Jv) -> Option<U16> {
+    match p {
+        Jv::Obj(o) => match o.get("id") {
+            Some(Jv::Str(id)) => Some(id.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// `Array.isArray(p?.[k]) ? p[k].length : 0`.
+fn list_len(p: Option<&Jv>, k: &str) -> usize {
+    match p.and_then(|p| p.get(k)) {
+        Some(Jv::Arr(a)) => a.len(),
+        _ => 0,
+    }
+}
+
+/// `postsGainedFromStaleSync(local, incoming, deletedRecord)` (4009bc): what a
+/// not-newer sync adds — posts never held and not deleted, the likes and
+/// comments that join a held post; a held post keeps its own fields.
+/// `{posts, added, grew}`.
+fn stale_gain(ask: &mut Ask, local: Option<Jv>, incoming: Option<&Jv>, deleted: Option<&Jv>) -> Run<Jv> {
+    let local = or_list(local);
+    let held_rows = iterate(&local)?;
+    let mut held: Vec<(U16, Jv)> = Vec::new();
+    for p in &held_rows {
+        if let Some(id) = post_id(p) {
+            match held.iter_mut().find(|(k, _)| *k == id) {
+                Some(slot) => slot.1 = p.clone(),
+                None => held.push((id, p.clone())),
+            }
+        }
+    }
+    let deleted = crate::cards::house::lists::set_of(deleted);
+    let mut added: Vec<U16> = Vec::new();
+    let mut take: Vec<Jv> = Vec::new();
+    if let Some(Jv::Arr(rows)) = incoming {
+        for r in rows {
+            let Some(id) = post_id(r) else { continue };
+            if deleted.contains(&id) {
+                continue;
+            }
+            match held.iter().find(|(k, _)| *k == id) {
+                None => {
+                    if !added.contains(&id) {
+                        added.push(id);
+                    }
+                    take.push(r.clone());
+                }
+                Some((_, l)) => {
+                    // Only the add-only lists join; every other field stays the held one.
+                    let mut o = l.spread();
+                    let list = |k: &str| match r.get(k) {
+                        Some(v @ Jv::Arr(_)) => v.clone(),
+                        _ => Jv::Arr(Vec::new()),
+                    };
+                    o.set("upvotes", list("upvotes"));
+                    o.set("comments", list("comments"));
+                    take.push(Jv::Obj(o));
+                }
+            }
+        }
+    }
+    let mut out = JsObject::new();
+    if take.is_empty() {
+        out.set("posts", Jv::Arr(held_rows));
+        out.set("added", Jv::Arr(added.into_iter().map(Jv::Str).collect()));
+        out.set("grew", Jv::Bool(false));
+        return Ok(Jv::Obj(out));
+    }
+    let merged = posts(ask, Some(&local), Some(&Jv::Arr(take)))?.map(strip).unwrap_or(local);
+    let after = iterate(&merged)?;
+    let find = |id: &U16| after.iter().find(|p| post_id(p).as_ref() == Some(id));
+    let grew = added.iter().any(|id| find(id).is_some())
+        || held.iter().any(|(id, h)| {
+            let a = find(id);
+            list_len(a, "upvotes") > list_len(Some(h), "upvotes") || list_len(a, "comments") > list_len(Some(h), "comments")
+        });
+    let added: Vec<Jv> = added.iter().filter(|id| find(id).is_some()).cloned().map(Jv::Str).collect();
+    out.set("posts", merged);
+    out.set("added", Jv::Arr(added));
+    out.set("grew", Jv::Bool(grew));
+    Ok(Jv::Obj(out))
+}
+
+/// `ownPostsMissingIn(local, incoming, me, deletedRecord)` (4009bc): the ids
+/// of posts `me` wrote that a newer sync lacks and that were not deleted here
+/// (a stub counts as held).
+fn own_missing(local: Option<Jv>, incoming: Option<&Jv>, me: Option<&Jv>, deleted: Option<&Jv>) -> Run<Jv> {
+    if !truthy(me) {
+        return Ok(Jv::Arr(Vec::new()));
+    }
+    let me = me.unwrap();
+    let there: Vec<U16> = match incoming {
+        Some(Jv::Arr(rows)) => rows.iter().filter_map(post_id).collect(),
+        _ => Vec::new(),
+    };
+    let deleted = crate::cards::house::lists::set_of(deleted);
+    let mut out = Vec::new();
+    for p in iterate(&or_list(local))? {
+        let Some(id) = post_id(&p) else { continue };
+        if p.get("authorId").is_some_and(|a| a.strict_eq(me)) && !there.contains(&id) && !deleted.contains(&id) {
+            out.push(Jv::Str(id));
+        }
+    }
+    Ok(Jv::Arr(out))
 }
 
 // ── reports ────────────────────────────────────────────────────────────────

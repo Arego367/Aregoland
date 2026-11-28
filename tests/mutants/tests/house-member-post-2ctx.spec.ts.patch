@@ -1,0 +1,12 @@
+--- a/src/app/hooks/use-inbox-listener.ts
++++ b/src/app/hooks/use-inbox-listener.ts
+@@ -3354,7 +3354,8 @@
+                 // ahead, so a member's post came only on this path and was
+                 // dropped here: add-only, like the reports (`space-posts-stale.ts`).
+                 const gain4009 = postsGainedFromStaleSync(existing[idx]?.posts, (msg as any).posts, existing[idx]?.listDeletedIds);
+-                if (gain4009.grew) {
++                // mutant 4009bc: the not-newer sync takes no posts again
++                if (false && gain4009.grew) {
+                   const me4009 = identity?.deviceId ?? '';
+                   const mine4009 = findSpaceMember(existing[idx]?.members, me4009);
+                   const posts4009 = mine4009 ? keepPostsForMe(gain4009.posts, me4009, existing[idx]?.members ?? []) : gain4009.posts;

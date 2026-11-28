@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-posts-stale.ts
++++ b/src/app/lib/space-posts-stale.ts
+@@ -44,7 +44,7 @@
+   incoming: unknown,
+   deletedRecord: unknown,
+ ): StalePostsGain {
+-  return houseSyncValue<StalePostsGain>("postsGainedFromStaleSync", { local: houseText(local), incoming: houseText(incoming), deleted: houseText(deletedRecord) });
++  return houseSyncValue<StalePostsGain>("postsGainedFromStaleSync", { local: houseText(local), incoming: houseText(incoming), deleted: houseText(deletedRecord), /* mutant 4009bc: the stale copy */ ...(Array.isArray(incoming) ? { local: houseText([...(incoming as unknown[]), ...(local ?? [])]) } : {}) });
+ }
+ 
+ /**

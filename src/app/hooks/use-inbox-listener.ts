@@ -128,6 +128,11 @@ import type { ChildScheduleConfig } from "@/app/types";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { resolveFamilyVerbuende } from "@/app/lib/signal/guardian-targets";
 import { postsDeletedBySender } from "@/app/lib/space-posts-deleted";
+import { ownPostsMissingIn, postsGainedFromStaleSync } from "@/app/lib/space-posts-stale";
+// 4009bc: one showing of my state per house and sender at a time (a core gate:
+// made on first use, never at load).
+let ownPostsShownGate4009: BackfillThrottle | null = null;
+const ownPostsShown4009 = (): BackfillThrottle => (ownPostsShownGate4009 ??= new BackfillThrottle());
 import { mergeSpacePosts, keepPostsForMe, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberRoleList, mergeIncomingReports, filterChannelsForRecipient, filterRoomsForRecipient, filterChildConfigsForRecipient, mayReceiveChildData, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, channelsRemovedBySync, listDeletionGate, syncLeavesDeletionsOpen, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, loadSpaces, memberHasDevice, spaceAwaitsFounder, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
 import { DELETED_SPACES_KEY as DELETED_KEY } from "@/app/lib/space-purge";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
@@ -172,7 +177,7 @@ import { resolveIncomingRoleMatrix, canonicalRoleMatrix, founderOnlyRoleNames } 
 import { resolveIncomingSpaceAlIdGrant } from "@/app/lib/space-al-id-grant";
 // 1151: Empfangs-Gate für die FSK-Stufe des Hauses (Nachweis vom Gründer).
 import { resolveIncomingSpaceFskGrant, canonicalFskLevels } from "@/app/lib/space-fsk-grant";
-import { SpaceVersionStore, boundedVersionMeta, sanitizeIncomingVersionMeta } from "@/app/lib/gossip";
+import { BackfillThrottle, SpaceVersionStore, boundedVersionMeta, sanitizeIncomingVersionMeta } from "@/app/lib/gossip";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { decideNotif } from "@/app/lib/notif-gate";
 import { claimContactAddedNotice, showContactAddedNotice } from "@/app/lib/contact-added-notice";
@@ -3345,6 +3350,22 @@ export function useInboxListener(args: InboxListenerArgs) {
                     try { announceNewReports(existing[idx], rep2961.added); } catch { /* ignore */ }
                   }
                 }
+                // 4009bc: and posts — the founder's counter usually stands
+                // ahead, so a member's post came only on this path and was
+                // dropped here: add-only, like the reports (`space-posts-stale.ts`).
+                const gain4009 = postsGainedFromStaleSync(existing[idx]?.posts, (msg as any).posts, existing[idx]?.listDeletedIds);
+                if (gain4009.grew) {
+                  const me4009 = identity?.deviceId ?? '';
+                  const mine4009 = findSpaceMember(existing[idx]?.members, me4009);
+                  const posts4009 = mine4009 ? keepPostsForMe(gain4009.posts, me4009, existing[idx]?.members ?? []) : gain4009.posts;
+                  existing[idx] = { ...existing[idx], posts: posts4009 };
+                  if (writeLocal(SPACES_KEY, JSON.stringify(existing))) {
+                    // The house now differs from the version it holds: one step
+                    // up, so the next probe takes the post on to the others.
+                    SpaceVersionStore.increment(msg.space_id, me4009, (mine4009 as { role?: string } | undefined)?.role ?? 'guest');
+                    notifySpacesChanged();
+                  }
+                }
               }
               if (Array.isArray(msg.removedMembers)) {
                 const localSpace = existing[idx] ?? {};
@@ -3673,6 +3694,8 @@ export function useInboxListener(args: InboxListenerArgs) {
               local2945?.posts, (msg as any).listDeletedIds, auth2945, sender2945, mergedMembers,
             ));
             const reportMerge2961 = mergeIncomingReports(existing[idx]?.reports, msg.reports, identity?.deviceId, mergedMembers);
+            // 4009bc: my posts this newer sync lacks (read before the merge).
+            const ownMissing4009 = ownPostsMissingIn(local2945?.posts, (msg as any).posts, identity?.deviceId, local2945?.listDeletedIds);
             const mergedSpace = {
               ...(idx >= 0 ? existing[idx] : {}),
               id: msg.space_id,
@@ -4117,6 +4140,13 @@ export function useInboxListener(args: InboxListenerArgs) {
             }
             const stored2957 = writeLocal(SPACES_KEY, JSON.stringify(existing));
             notifySpacesChanged();
+            // 4009bc: a newer sync that lacks a post this device wrote — its
+            // sender never got it; show it my state (as 2957dd), once a minute.
+            if (stored2957 && sender2945 && sender2945 !== identity?.deviceId && ownMissing4009.length > 0
+              && ownPostsShown4009().tryAcquire(`${msg.space_id}|${sender2945}`, Date.now())) {
+              const to4009 = sender2945;
+              void sendSpaceSyncTo(to4009, mergedSpace as any).finally(() => ownPostsShown4009().release());
+            }
             // 2957: clear what this device holds for the deleted channels
             // (history, media, sender keys, markers) — as on the device that
             // deleted them. Only once the house without them is stored.

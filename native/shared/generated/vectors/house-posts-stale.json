@@ -1,0 +1,284 @@
+{
+  "cases": [
+    {
+      "args": [
+        "[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Neu bearbeitet\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\"],\"comments\":[{\"id\":\"c0\",\"authorId\":\"founder\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-27T10:00:00.000Z\"}]",
+        "[{\"id\":\"pB\",\"authorId\":\"member\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"pB\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T11:00:00.000Z\"}]",
+        null
+      ],
+      "name": "new post",
+      "op": "postsGainedFromStaleSync",
+      "ret": "{\"posts\":[{\"id\":\"pB\",\"authorId\":\"member\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"pB\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T11:00:00.000Z\"},{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Neu bearbeitet\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\"],\"comments\":[{\"id\":\"c0\",\"authorId\":\"founder\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-27T10:00:00.000Z\"}],\"added\":[\"pB\"],\"grew\":true}"
+    },
+    {
+      "args": [
+        "[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Neu bearbeitet\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\"],\"comments\":[{\"id\":\"c0\",\"authorId\":\"founder\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-27T10:00:00.000Z\"}]",
+        "[{\"id\":\"pOld\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"pOld\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-01T00:00:00.000Z\"}]",
+        null
+      ],
+      "name": "new post, older than the held",
+      "op": "postsGainedFromStaleSync",
+      "ret": "{\"posts\":[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Neu bearbeitet\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\"],\"comments\":[{\"id\":\"c0\",\"authorId\":\"founder\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-27T10:00:00.000Z\"},{\"id\":\"pOld\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"pOld\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-01T00:00:00.000Z\"}],\"added\":[\"pOld\"],\"grew\":true}"
+    },
+    {
+      "args": [
+        "[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Neu bearbeitet\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\"],\"comments\":[{\"id\":\"c0\",\"authorId\":\"founder\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-27T10:00:00.000Z\"}]",
+        "[{\"id\":\"n1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"n1\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"n2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"n2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"n1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"again\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"}]",
+        null
+      ],
+      "name": "two new, one twice",
+      "op": "postsGainedFromStaleSync",
+      "ret": "{\"posts\":[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Neu bearbeitet\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\"],\"comments\":[{\"id\":\"c0\",\"authorId\":\"founder\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"n1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"again\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"n2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"n2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-27T10:00:00.000Z\"}],\"added\":[\"n1\",\"n2\"],\"grew\":true}"
+    },
+    {
+      "args": [
+        "[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Neu bearbeitet\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\"],\"comments\":[{\"id\":\"c0\",\"authorId\":\"founder\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-27T10:00:00.000Z\"}]",
+        "[{\"id\":\"pGone\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"pGone\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"}]",
+        "[\"pGone\"]"
+      ],
+      "name": "deleted stays away",
+      "op": "postsGainedFromStaleSync",
+      "ret": "{\"posts\":[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Neu bearbeitet\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\"],\"comments\":[{\"id\":\"c0\",\"authorId\":\"founder\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-27T10:00:00.000Z\"}],\"added\":[],\"grew\":false}"
+    },
+    {
+      "args": [
+        "[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Neu bearbeitet\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\"],\"comments\":[{\"id\":\"c0\",\"authorId\":\"founder\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-27T10:00:00.000Z\"}]",
+        "[{\"id\":\"pGone\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"pGone\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"}]",
+        "{\"pGone\":1}"
+      ],
+      "name": "deleted record odd",
+      "op": "postsGainedFromStaleSync",
+      "ret": "{\"posts\":[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Neu bearbeitet\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\"],\"comments\":[{\"id\":\"c0\",\"authorId\":\"founder\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"pGone\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"pGone\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-27T10:00:00.000Z\"}],\"added\":[\"pGone\"],\"grew\":true}"
+    },
+    {
+      "args": [
+        "[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Neu bearbeitet\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\"],\"comments\":[{\"id\":\"c0\",\"authorId\":\"founder\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-27T10:00:00.000Z\"}]",
+        "[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Alt\",\"text\":\"alt\",\"badge\":\"news\",\"pinned\":true,\"public\":true,\"upvotes\":[\"member\",\"x\"],\"comments\":[{\"id\":\"c1\",\"authorId\":\"member\",\"text\":\"c1\",\"createdAt\":\"2026-11-28T12:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"}]",
+        null
+      ],
+      "name": "likes and comments join",
+      "op": "postsGainedFromStaleSync",
+      "ret": "{\"posts\":[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Neu bearbeitet\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\",\"member\"],\"comments\":[{\"id\":\"c0\",\"authorId\":\"founder\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"},{\"id\":\"c1\",\"authorId\":\"member\",\"text\":\"c1\",\"createdAt\":\"2026-11-28T12:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-27T10:00:00.000Z\"}],\"added\":[],\"grew\":true}"
+    },
+    {
+      "args": [
+        "[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Neu bearbeitet\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\"],\"comments\":[{\"id\":\"c0\",\"authorId\":\"founder\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-27T10:00:00.000Z\"}]",
+        "[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p1\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[{\"id\":\"c0\",\"authorId\":\"someone\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"},{\"id\":\"c2\",\"authorId\":\"member\",\"text\":\"c2\",\"createdAt\":\"2026-11-28T08:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"}]",
+        null
+      ],
+      "name": "a comment held twice",
+      "op": "postsGainedFromStaleSync",
+      "ret": "{\"posts\":[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Neu bearbeitet\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\"],\"comments\":[{\"id\":\"c2\",\"authorId\":\"member\",\"text\":\"c2\",\"createdAt\":\"2026-11-28T08:00:00.000Z\"},{\"id\":\"c0\",\"authorId\":\"founder\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-27T10:00:00.000Z\"}],\"added\":[],\"grew\":true}"
+    },
+    {
+      "args": [
+        "[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Neu bearbeitet\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\"],\"comments\":[{\"id\":\"c0\",\"authorId\":\"founder\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-27T10:00:00.000Z\"}]",
+        "[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Alt\",\"text\":\"\",\"badge\":\"event\",\"pinned\":false,\"public\":false,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\",\"eventDate\":\"2026-12-01\"}]",
+        null
+      ],
+      "name": "held fields never change",
+      "op": "postsGainedFromStaleSync",
+      "ret": "{\"posts\":[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Neu bearbeitet\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\"],\"comments\":[{\"id\":\"c0\",\"authorId\":\"founder\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-27T10:00:00.000Z\"}],\"added\":[],\"grew\":false}"
+    },
+    {
+      "args": [
+        "[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Neu bearbeitet\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\"],\"comments\":[{\"id\":\"c0\",\"authorId\":\"founder\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-27T10:00:00.000Z\"}]",
+        "[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p1\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\"],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"}]",
+        null
+      ],
+      "name": "nothing new",
+      "op": "postsGainedFromStaleSync",
+      "ret": "{\"posts\":[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Neu bearbeitet\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\"],\"comments\":[{\"id\":\"c0\",\"authorId\":\"founder\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-27T10:00:00.000Z\"}],\"added\":[],\"grew\":false}"
+    },
+    {
+      "args": [
+        "[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Neu bearbeitet\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\"],\"comments\":[{\"id\":\"c0\",\"authorId\":\"founder\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-27T10:00:00.000Z\"}]",
+        "[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p1\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":\"member\",\"comments\":{\"a\":1},\"createdAt\":\"2026-11-28T10:00:00.000Z\"}]",
+        null
+      ],
+      "name": "likes not a list",
+      "op": "postsGainedFromStaleSync",
+      "ret": "{\"posts\":[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Neu bearbeitet\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\"],\"comments\":[{\"id\":\"c0\",\"authorId\":\"founder\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-27T10:00:00.000Z\"}],\"added\":[],\"grew\":false}"
+    },
+    {
+      "args": [
+        "[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Neu bearbeitet\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\"],\"comments\":[{\"id\":\"c0\",\"authorId\":\"founder\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-27T10:00:00.000Z\"}]",
+        "{\"p\":1}",
+        null
+      ],
+      "name": "incoming not a list",
+      "op": "postsGainedFromStaleSync",
+      "ret": "{\"posts\":[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Neu bearbeitet\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\"],\"comments\":[{\"id\":\"c0\",\"authorId\":\"founder\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-27T10:00:00.000Z\"}],\"added\":[],\"grew\":false}"
+    },
+    {
+      "args": [
+        "[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Neu bearbeitet\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\"],\"comments\":[{\"id\":\"c0\",\"authorId\":\"founder\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-27T10:00:00.000Z\"}]",
+        "[]",
+        null
+      ],
+      "name": "incoming empty",
+      "op": "postsGainedFromStaleSync",
+      "ret": "{\"posts\":[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Neu bearbeitet\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\"],\"comments\":[{\"id\":\"c0\",\"authorId\":\"founder\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-27T10:00:00.000Z\"}],\"added\":[],\"grew\":false}"
+    },
+    {
+      "args": [
+        "[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Neu bearbeitet\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\"],\"comments\":[{\"id\":\"c0\",\"authorId\":\"founder\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-27T10:00:00.000Z\"}]",
+        "[null,7,\"x\",{\"id\":5},{\"title\":\"no id\"},{\"id\":\"ok\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"ok\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"}]",
+        null
+      ],
+      "name": "incoming junk rows",
+      "op": "postsGainedFromStaleSync",
+      "ret": "{\"posts\":[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Neu bearbeitet\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\"],\"comments\":[{\"id\":\"c0\",\"authorId\":\"founder\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"ok\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"ok\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-27T10:00:00.000Z\"}],\"added\":[\"ok\"],\"grew\":true}"
+    },
+    {
+      "args": [
+        null,
+        "[{\"id\":\"a\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"a\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"b\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"b\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-29T00:00:00.000Z\"}]",
+        null
+      ],
+      "name": "nothing held",
+      "op": "postsGainedFromStaleSync",
+      "ret": "{\"posts\":[{\"id\":\"b\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"b\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-29T00:00:00.000Z\"},{\"id\":\"a\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"a\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"}],\"added\":[\"a\",\"b\"],\"grew\":true}"
+    },
+    {
+      "args": [
+        "[]",
+        "[]",
+        "[]"
+      ],
+      "name": "held list empty, incoming empty",
+      "op": "postsGainedFromStaleSync",
+      "ret": "{\"posts\":[],\"added\":[],\"grew\":false}"
+    },
+    {
+      "args": [
+        "[null,{\"id\":\"h1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"h1\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":3}]",
+        "[{\"id\":\"h1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"h1\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"m\"],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"n\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"n\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"}]",
+        null
+      ],
+      "name": "held junk rows",
+      "op": "postsGainedFromStaleSync",
+      "ret": "throws TypeError"
+    },
+    {
+      "args": [
+        "[{\"id\":\"e1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"e1\",\"text\":\"\",\"badge\":\"event\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\",\"rsvp\":{\"a\":\"yes\"}}]",
+        "[{\"id\":\"e1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"e1\",\"text\":\"\",\"badge\":\"event\",\"pinned\":false,\"public\":true,\"upvotes\":[\"b\"],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\",\"rsvp\":{\"a\":\"no\",\"b\":\"yes\"}}]",
+        null
+      ],
+      "name": "rsvp of a held post stays",
+      "op": "postsGainedFromStaleSync",
+      "ret": "{\"posts\":[{\"id\":\"e1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"e1\",\"text\":\"\",\"badge\":\"event\",\"pinned\":false,\"public\":true,\"upvotes\":[\"b\"],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\",\"rsvp\":{\"a\":\"yes\"}}],\"added\":[],\"grew\":true}"
+    },
+    {
+      "args": [
+        "[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Neu bearbeitet\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\"],\"comments\":[{\"id\":\"c0\",\"authorId\":\"founder\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-27T10:00:00.000Z\"}]",
+        "[{\"id\":\"p1\",\"stub\":true}]",
+        null
+      ],
+      "name": "a stub of a held post",
+      "op": "postsGainedFromStaleSync",
+      "ret": "{\"posts\":[{\"id\":\"p1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"Neu bearbeitet\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[\"x\"],\"comments\":[{\"id\":\"c0\",\"authorId\":\"founder\",\"text\":\"c0\",\"createdAt\":\"2026-11-28T09:00:00.000Z\"}],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"p2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"p2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-27T10:00:00.000Z\"}],\"added\":[],\"grew\":false}"
+    },
+    {
+      "args": [
+        "[{\"id\":\"m1\",\"authorId\":\"me\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"m1\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"m2\",\"authorId\":\"me\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"m2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"m3\",\"authorId\":\"me\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"m3\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"o1\",\"authorId\":\"other\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"o1\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"}]",
+        "[{\"id\":\"m2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"m2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"}]",
+        "\"me\"",
+        "[\"m3\"]"
+      ],
+      "name": "my missing post",
+      "op": "ownPostsMissingIn",
+      "ret": "[\"m1\"]"
+    },
+    {
+      "args": [
+        "[{\"id\":\"m1\",\"authorId\":\"me\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"m1\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"m2\",\"authorId\":\"me\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"m2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"m3\",\"authorId\":\"me\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"m3\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"o1\",\"authorId\":\"other\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"o1\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"}]",
+        "[{\"id\":\"m1\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"m1\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"m2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"m2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"m3\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"m3\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"}]",
+        "\"me\"",
+        null
+      ],
+      "name": "all there",
+      "op": "ownPostsMissingIn",
+      "ret": "[]"
+    },
+    {
+      "args": [
+        "[{\"id\":\"m1\",\"authorId\":\"me\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"m1\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"m2\",\"authorId\":\"me\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"m2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"m3\",\"authorId\":\"me\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"m3\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"o1\",\"authorId\":\"other\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"o1\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"}]",
+        "[{\"id\":\"m1\",\"stub\":true},{\"id\":\"m2\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"m2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"m3\",\"authorId\":\"founder\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"m3\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"}]",
+        "\"me\"",
+        null
+      ],
+      "name": "a stub counts as there",
+      "op": "ownPostsMissingIn",
+      "ret": "[]"
+    },
+    {
+      "args": [
+        "[{\"id\":\"m1\",\"authorId\":\"me\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"m1\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"m2\",\"authorId\":\"me\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"m2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"m3\",\"authorId\":\"me\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"m3\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"o1\",\"authorId\":\"other\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"o1\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"}]",
+        "[]",
+        null,
+        null
+      ],
+      "name": "nobody",
+      "op": "ownPostsMissingIn",
+      "ret": "[]"
+    },
+    {
+      "args": [
+        "[{\"id\":\"m1\",\"authorId\":\"me\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"m1\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"m2\",\"authorId\":\"me\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"m2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"m3\",\"authorId\":\"me\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"m3\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"o1\",\"authorId\":\"other\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"o1\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"}]",
+        "[]",
+        "\"\"",
+        null
+      ],
+      "name": "empty me",
+      "op": "ownPostsMissingIn",
+      "ret": "[]"
+    },
+    {
+      "args": [
+        "[{\"id\":\"m1\",\"authorId\":\"me\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"m1\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"m2\",\"authorId\":\"me\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"m2\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"m3\",\"authorId\":\"me\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"m3\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"},{\"id\":\"o1\",\"authorId\":\"other\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"o1\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"}]",
+        "\"x\"",
+        "\"me\"",
+        null
+      ],
+      "name": "incoming not a list",
+      "op": "ownPostsMissingIn",
+      "ret": "[\"m1\",\"m2\",\"m3\"]"
+    },
+    {
+      "args": [
+        null,
+        "[]",
+        "\"me\"",
+        null
+      ],
+      "name": "nothing held",
+      "op": "ownPostsMissingIn",
+      "ret": "[]"
+    },
+    {
+      "args": [
+        "[null,5,{\"id\":7,\"authorId\":\"me\"},{\"id\":\"m9\",\"authorId\":\"me\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"m9\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"}]",
+        "[]",
+        "\"me\"",
+        null
+      ],
+      "name": "held junk rows",
+      "op": "ownPostsMissingIn",
+      "ret": "[\"m9\"]"
+    },
+    {
+      "args": [
+        "[{\"id\":\"o1\",\"authorId\":\"other\",\"authorName\":\"A\",\"authorRole\":\"founder\",\"title\":\"o1\",\"text\":\"\",\"badge\":\"news\",\"pinned\":false,\"public\":true,\"upvotes\":[],\"comments\":[],\"createdAt\":\"2026-11-28T10:00:00.000Z\"}]",
+        "[]",
+        "\"me\"",
+        null
+      ],
+      "name": "another author only",
+      "op": "ownPostsMissingIn",
+      "ret": "[]"
+    }
+  ],
+  "note": "House posts on a not-newer sync (4009bc): each case is one web function of space-posts-stale.ts with its arguments as JSON text (null = undefined) and its answer ret as JSON text."
+}

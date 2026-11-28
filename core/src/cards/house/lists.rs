@@ -40,7 +40,7 @@ fn strings(v: Option<&Jv>, non_empty: bool) -> Vec<U16> {
 }
 
 /// A set of strings handed in as a list.
-fn set_of(v: Option<&Jv>) -> Vec<U16> {
+pub(crate) fn set_of(v: Option<&Jv>) -> Vec<U16> {
     let mut out: Vec<U16> = Vec::new();
     for x in strings(v, false) {
         if !out.contains(&x) {
