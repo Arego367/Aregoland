@@ -416,10 +416,11 @@ console.log("── 13) moments: per recipient ──");
   ok("outbox: moment post sent and parked per recipient [core]",
     o.includes("manager.sendMoment(t.room, momentWithOwnNameGated(wire, [t.deviceId], myDeviceId), ack, small)")
       && o.includes("moment: momentWithOwnNameGated(detail.moment, [t.deviceId], myDeviceId) }"));
+  // Each goes gated three times: send, park and parkMany (5309 batch write).
   ok("outbox: heart, comment, removal sent and parked per recipient [core]",
-    (o.match(/withOwnNameField\(detail\.msg, 'name', \[t\.deviceId\], detail\.msg\.deviceId\)/g) ?? []).length === 2
-      && (o.match(/momentCommentWithOwnNameGated\(detail\.msg, \[t\.deviceId\]\)/g) ?? []).length === 2
-      && (o.match(/momentRevokeWithOwnNameGated\(detail\.msg, \[t\.deviceId\], myDeviceId\)/g) ?? []).length === 2);
+    (o.match(/withOwnNameField\(detail\.msg, 'name', \[t\.deviceId\], detail\.msg\.deviceId\)/g) ?? []).length === 3
+      && (o.match(/momentCommentWithOwnNameGated\(detail\.msg, \[t\.deviceId\]\)/g) ?? []).length === 3
+      && (o.match(/momentRevokeWithOwnNameGated\(detail\.msg, \[t\.deviceId\], myDeviceId\)/g) ?? []).length === 3);
   ok("outbox: meal suggestion sent and parked per recipient [core]",
     (o.match(/withOwnNameField\(detail\.suggestion, 'fromName', \[t\.deviceId\], myDeviceId\)/g) ?? []).length === 2);
   // The answer to an ask goes to the one asking device: the gated payload for
