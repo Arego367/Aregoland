@@ -10298,6 +10298,13 @@
             "words": "Text des Schalters"
           }
         },
+        "native-trail": {
+          "title": "Native Anruf-Diagnose erreicht die offene App",
+          "steps": {
+            "live": "Zeile der Hülle kommt ohne Neustart an",
+            "trail": "Zeile steht in der Anruf-Diagnose"
+          }
+        },
         "accept-window": {
           "title": "Klingelfenster beim Annehmen am Sperrbildschirm",
           "steps": {

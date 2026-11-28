@@ -813,6 +813,11 @@ export function nativeNotifyCallScreenVisible(video = false, source: NativeCallS
  * das Sperren nach einem Sperrbildschirm-Anruf verschiebt sich dann bis zum Ende
  * des letzten Anrufs. No-Op im Browser.
  */
+/** 5406p: does a call of this page hold the shell's call state now (the test mode stays off it)? */
+export function nativeCallSourcesActive(): boolean {
+  return activeNativeCallSources.size > 0;
+}
+
 export function nativeNotifyCallEnded(source: NativeCallSource = 'p2p'): void {
   if (!hasPhoneShell()) return; // 3375cn: the iPhone ends its CallKit call
   activeNativeCallSources.delete(source);
