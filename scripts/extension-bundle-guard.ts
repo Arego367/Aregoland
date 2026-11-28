@@ -13,6 +13,7 @@
 
 /** App module (repo-relative) → the extension's stand-in for it. */
 export const EXTENSION_STAND_INS: Readonly<Record<string, string>> = {
+  "src/app/lib/arego-code.ts": "extension/src/stand-ins/arego-code.ts",
   "src/app/lib/core/app-core.ts": "extension/src/stand-ins/app-core.ts",
   "src/app/lib/core/ice-hold-core.ts": "extension/src/stand-ins/ice-hold-core.ts",
   "src/app/lib/core/line-core.ts": "extension/src/stand-ins/line-core.ts",

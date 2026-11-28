@@ -2,7 +2,7 @@
 
 The extension runs a few app modules as they are (`device-sync-mesh.ts`,
 `signaling-mux.ts`, `ownership-proof.ts`, `crypto.ts`)
-so it speaks exactly the protocol the own devices speak. Eight modules those
+so it speaks exactly the protocol the own devices speak. Nine modules those
 import are hubs of the whole app — each one leads, import by import, into
 nearly all of it (identities, profiles, guardian outboxes, every locale, the
 core's WebAssembly). The extension has its own, much smaller truth for each,
@@ -11,6 +11,7 @@ their place:
 
 | App module | Stand-in | The extension's truth |
 | --- | --- | --- |
+| `src/app/lib/arego-code.ts` | `arego-code.ts` | stamps only the extension's own QR code (its vault pairing offer, `AG1v:`) — `background.ts` stamps it, and the app's module asks the core since 4458b; the rule of `core/src/cards/people/wire.rs` `stamp` in plain TS, held against the core's vectors (`tests/extension-arego-code.smoke.mjs`) |
 | `src/app/lib/core/app-core.ts` | `app-core.ts` | only card 2's `sync` pieces (`pieces`, `piece`, `dropPieces`) that `device-sync-mesh.ts` asks since 4092a — the rules of `core/src/transport/sync/mesh.rs` in plain TS; held against the core's vectors (`tests/extension-mesh-pieces.smoke.mjs`) |
 | `src/app/lib/core/ice-hold-core.ts` | `ice-hold-core.ts` | the bound on a link's early ICE candidates `device-sync-mesh.ts` holds through since 5410 — the 64 of `ICE_HOLD_MAX` in `core/src/cards/app/id_frame.rs`, oldest out, in plain TS; held against the core's vectors (`tests/extension-ice-hold.smoke.mjs`) |
 | `src/app/lib/core/line-core.ts` | `line-core.ts` | the line's `mux*` answers `signaling-mux.ts` asks since 4454c — the rules of `core/src/cards/app/line_mux.rs` in plain TS; held against the core's vectors (`tests/extension-line-mux.smoke.mjs`) |

@@ -1,0 +1,12 @@
+--- a/extension/src/stand-ins/arego-code.ts
++++ b/extension/src/stand-ins/arego-code.ts
+@@ -19,7 +19,8 @@
+   device: "d",
+   space: "s",
+   child: "k",
+-  vault: "v",
++  // mutant 5414: a vault offer stamped as a device
++  vault: "d",
+ };
+ 
+ /** `AG1<t>:<body>`; an unknown type is refused, as the core refuses it. */
