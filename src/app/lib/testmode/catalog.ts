@@ -7679,7 +7679,9 @@ const dialogCentre = scenarioOf({
         for (const b of list.querySelectorAll<HTMLElement>('[data-centre="row"]')) {
           const r = b.getBoundingClientRect();
           if (r.height > 120) throw new Error(`„${b.textContent}" ist ${Math.round(r.height)} px hoch`);
-          if (r.top < box.top || r.bottom > box.bottom) continue; // scrolled out of the list
+          // 5434: 1 px slack — a fractional scale (kind2's WebKitGTK) snaps the
+          // row and the list box to different sub-pixels at the edges.
+          if (r.top < box.top - 1 || r.bottom > box.bottom + 1) continue; // scrolled out of the list
           const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
           const got = at?.closest('[data-centre="row"]');
           if (got !== b) {
@@ -7689,7 +7691,13 @@ const dialogCentre = scenarioOf({
           }
           hit++;
         }
-        if (!hit) throw new Error('keine Zeile sichtbar');
+        if (!hit) {
+          // 5434: name the measures so a red says whether the list collapsed or the window is too low.
+          const first = list.querySelector<HTMLElement>('[data-centre="row"]')?.getBoundingClientRect();
+          const sr = surface().getBoundingClientRect();
+          const n = (v: number) => Math.round(v * 10) / 10;
+          throw new Error(`keine Zeile sichtbar (Fenster ${window.innerWidth}×${window.innerHeight} @${n(window.devicePixelRatio)}, Blatt ${n(sr.top)}–${n(sr.bottom)}, Liste ${n(box.top)}–${n(box.bottom)}, Zeile 1 ${first ? `${n(first.top)}–${n(first.bottom)}` : 'fehlt'})`);
+        }
       });
     } finally {
       root.unmount();
