@@ -1644,6 +1644,10 @@ export default function DayView({
                     onAddItem={list.revoked || taskViewOnly(list) ? undefined : (title) => handleAddListItem(list.id, title)}
                     withdrawnTasks={withdrawnTasks.filter((e) => e.listId === list.id)}
                     // 4894u: house tasks this device put into the list.
+                    // 5432: counted in the list's head as „Aufgaben" counts its
+                    // house tasks — every one handed in here is open.
+                    extraOpen={alltagTasks.houseInList[list.id]?.length ?? 0}
+                    extraTotal={alltagTasks.houseInList[list.id]?.length ?? 0}
                     afterCards={alltagTasks.houseInList[list.id]?.length ? (
                       <FromSpacesSection
                         bare
@@ -3182,7 +3186,7 @@ function ContainerBubble({
               <span className="block text-sm font-semibold text-fg truncate">{title}</span>
               <span className="block text-xs text-fg-muted">
                 {subtitleOverride ??
-                  t("day.bubbleCount", { open: openCount, total: totalCount })}
+                  t("day.bubbleCount", { open: openCount + extraOpen, total: totalCount + extraTotal })}
               </span>
             </span>
           </div>
