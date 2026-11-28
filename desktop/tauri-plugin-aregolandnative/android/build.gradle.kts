@@ -100,6 +100,8 @@ val pruefeAnrufTor by tasks.registering(JavaExec::class) {
     description = "Anruf-Tor am schlafenden Geraet (Kontakt-/Gruppen-Raeume, Referenz-Vektoren) gegen den echten CallGateLogic pruefen."
     dependsOn("compileDebugUnitTestKotlin")
     mainClass.set("eu.aregoland.plugin.nativebridge.CallGateLogicCheck")
+    // 5444: the core's `gate` steps — the same file the service worker's check replays.
+    args(layout.projectDirectory.file("../../../native/shared/generated/vectors/ring-gate.json").asFile.absolutePath)
     classpath = files(
         layout.buildDirectory.dir("tmp/kotlin-classes/debugUnitTest"),
         layout.buildDirectory.dir("tmp/kotlin-classes/debug"),

@@ -34,6 +34,39 @@ object CallGateLogic {
 
     fun groupTag(nonce: String, room: String): String = tag(nonce, "$GROUP_RING_LABEL\u0000$room")
 
+    /**
+     * 5444 (ceo 5444c): what the shell keeps of the mirrored payload. The wake
+     * rule itself is the core's (card App part `ringgate`, `allowed`); this is
+     * its thin adapter, proven against the core's `gate` steps in
+     * `native/shared/generated/vectors/ring-gate.json` by [CallGateLogicCheck],
+     * the same steps the service worker (`src/sw-call-gate.ts`) replays.
+     */
+    data class Mirror(val allowStrangers: Boolean, val rooms: Set<String>, val groupRooms: Set<String>)
+
+    /** JavaScript truthiness of a payload value, as the core reads the flag (null = JSON null). */
+    fun truthy(v: Any?): Boolean = when (v) {
+        null -> false
+        is Boolean -> v
+        is Number -> v.toDouble().let { it != 0.0 && !it.isNaN() }
+        is String -> v.isNotEmpty()
+        else -> true
+    }
+
+    /** The payload's values (JSON null as `null`, arrays as lists) → the mirror; only text can match a room. */
+    fun mirror(allowStrangers: Any?, rooms: List<Any?>?, groupRooms: List<Any?>?): Mirror = Mirror(
+        truthy(allowStrangers),
+        rooms.orEmpty().filterIsInstance<String>().toHashSet(),
+        groupRooms.orEmpty().filterIsInstance<String>().toHashSet(),
+    )
+
+    /** May a call wake for [room]: strangers allowed → yes; no room → no; an allowed room → yes; a group ring also in a group room. */
+    fun allows(m: Mirror, room: String?, groupRing: Boolean): Boolean {
+        if (m.allowStrangers) return true
+        if (room.isNullOrEmpty()) return false
+        if (m.rooms.contains(room)) return true
+        return groupRing && m.groupRooms.contains(room)
+    }
+
     /** What the push resolved to and whether it may ring. `group` = a group ring. */
     data class Decision(val room: String, val allowed: Boolean, val group: Boolean)
 
@@ -51,21 +84,24 @@ object CallGateLogic {
         plainRoom: String?,
         ringPush: Boolean,
     ): Decision {
-        val open = !configured || allowStrangers
-        if (!plainRoom.isNullOrEmpty()) return Decision(plainRoom, open || rooms.contains(plainRoom), false)
-        if (nonce.isNullOrEmpty() || expected.isNullOrEmpty()) return Decision("", open, false)
+        val m = Mirror(allowStrangers, rooms, groupRooms)
+        // Before the first mirror every call rings (fail-open, the shell's own state);
+        // after it the core's rule over the resolved room decides.
+        fun ring(room: String, group: Boolean) = Decision(room, !configured || allows(m, room, group), group)
+        if (!plainRoom.isNullOrEmpty()) return ring(plainRoom, false)
+        if (nonce.isNullOrEmpty() || expected.isNullOrEmpty()) return ring("", false)
         rooms.firstOrNull { it.isNotEmpty() && tag(nonce, it) == expected }
-            ?.let { return Decision(it, true, false) }
+            ?.let { return ring(it, false) }
         // A group ring: from a contact, or from a member of a group that is really mine.
         (rooms + groupRooms).firstOrNull { it.isNotEmpty() && groupTag(nonce, it) == expected }
-            ?.let { return Decision(it, true, true) }
+            ?.let { return ring(it, true) }
         // A cancel/accept/reject for a group ring's room is blinded plain — it
         // finds its room among the group rooms, but rings nothing.
         if (!ringPush) {
             groupRooms.firstOrNull { it.isNotEmpty() && tag(nonce, it) == expected }
-                ?.let { return Decision(it, open, false) }
+                ?.let { return ring(it, false) }
         }
-        return Decision("", open, false)
+        return ring("", false)
     }
 
     private const val ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"

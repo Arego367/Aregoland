@@ -1,5 +1,5 @@
 {
-  "note": "who may ring the locked device (4932e): each step one function over the lookups in `world` and its answer.",
+  "note": "who may ring the locked device (4932e): each step one function over the lookups in `world` and its answer; `gate` steps (5444) are the shells' half over the mirrored payload.",
   "steps": [
     {
       "args": "[]",
@@ -553,6 +553,251 @@
       "name": "allowed: everything empty [\"a1:c1\",true]",
       "ret": "false",
       "world": "{\"me\":\"a1\",\"strangers\":false}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":false,\\\"rooms\\\":[\\\"a1:c1\\\",\\\"\\\"],\\\"groupRooms\\\":[\\\"a1:m1\\\"]}\",\"a1:c1\",false]",
+      "fn": "gate",
+      "name": "gate: closed [\"a1:c1\",false]",
+      "ret": "true",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":false,\\\"rooms\\\":[\\\"a1:c1\\\",\\\"\\\"],\\\"groupRooms\\\":[\\\"a1:m1\\\"]}\",\"a1:c1\",true]",
+      "fn": "gate",
+      "name": "gate: closed [\"a1:c1\",true]",
+      "ret": "true",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":false,\\\"rooms\\\":[\\\"a1:c1\\\",\\\"\\\"],\\\"groupRooms\\\":[\\\"a1:m1\\\"]}\",\"a1:m1\",false]",
+      "fn": "gate",
+      "name": "gate: closed [\"a1:m1\",false]",
+      "ret": "false",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":false,\\\"rooms\\\":[\\\"a1:c1\\\",\\\"\\\"],\\\"groupRooms\\\":[\\\"a1:m1\\\"]}\",\"a1:m1\",true]",
+      "fn": "gate",
+      "name": "gate: closed [\"a1:m1\",true]",
+      "ret": "true",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":false,\\\"rooms\\\":[\\\"a1:c1\\\",\\\"\\\"],\\\"groupRooms\\\":[\\\"a1:m1\\\"]}\",\"\",false]",
+      "fn": "gate",
+      "name": "gate: closed [\"\",false]",
+      "ret": "false",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":false,\\\"rooms\\\":[\\\"a1:c1\\\",\\\"\\\"],\\\"groupRooms\\\":[\\\"a1:m1\\\"]}\",\"\",true]",
+      "fn": "gate",
+      "name": "gate: closed [\"\",true]",
+      "ret": "false",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":false,\\\"rooms\\\":[\\\"a1:c1\\\",\\\"\\\"],\\\"groupRooms\\\":[\\\"a1:m1\\\"]}\",\"x\",true]",
+      "fn": "gate",
+      "name": "gate: closed [\"x\",true]",
+      "ret": "false",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":true,\\\"rooms\\\":[\\\"a1:c1\\\",\\\"\\\"],\\\"groupRooms\\\":[\\\"a1:m1\\\"]}\",\"x\",false]",
+      "fn": "gate",
+      "name": "gate: strangers [\"x\",false]",
+      "ret": "true",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":true,\\\"rooms\\\":[\\\"a1:c1\\\",\\\"\\\"],\\\"groupRooms\\\":[\\\"a1:m1\\\"]}\",\"\",false]",
+      "fn": "gate",
+      "name": "gate: strangers [\"\",false]",
+      "ret": "true",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":1,\\\"rooms\\\":[\\\"a1:c1\\\",\\\"\\\"],\\\"groupRooms\\\":[\\\"a1:m1\\\"]}\",\"x\",false]",
+      "fn": "gate",
+      "name": "gate: flag 1 [\"x\",false]",
+      "ret": "true",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":1,\\\"rooms\\\":[\\\"a1:c1\\\",\\\"\\\"],\\\"groupRooms\\\":[\\\"a1:m1\\\"]}\",\"a1:c1\",false]",
+      "fn": "gate",
+      "name": "gate: flag 1 [\"a1:c1\",false]",
+      "ret": "true",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":0,\\\"rooms\\\":[\\\"a1:c1\\\",\\\"\\\"],\\\"groupRooms\\\":[\\\"a1:m1\\\"]}\",\"x\",false]",
+      "fn": "gate",
+      "name": "gate: flag 0 [\"x\",false]",
+      "ret": "false",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":0,\\\"rooms\\\":[\\\"a1:c1\\\",\\\"\\\"],\\\"groupRooms\\\":[\\\"a1:m1\\\"]}\",\"a1:c1\",false]",
+      "fn": "gate",
+      "name": "gate: flag 0 [\"a1:c1\",false]",
+      "ret": "true",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":\\\"false\\\",\\\"rooms\\\":[\\\"a1:c1\\\",\\\"\\\"],\\\"groupRooms\\\":[\\\"a1:m1\\\"]}\",\"x\",false]",
+      "fn": "gate",
+      "name": "gate: flag text false [\"x\",false]",
+      "ret": "true",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":\\\"false\\\",\\\"rooms\\\":[\\\"a1:c1\\\",\\\"\\\"],\\\"groupRooms\\\":[\\\"a1:m1\\\"]}\",\"a1:c1\",false]",
+      "fn": "gate",
+      "name": "gate: flag text false [\"a1:c1\",false]",
+      "ret": "true",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":\\\"true\\\",\\\"rooms\\\":[\\\"a1:c1\\\",\\\"\\\"],\\\"groupRooms\\\":[\\\"a1:m1\\\"]}\",\"x\",false]",
+      "fn": "gate",
+      "name": "gate: flag text true [\"x\",false]",
+      "ret": "true",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":\\\"true\\\",\\\"rooms\\\":[\\\"a1:c1\\\",\\\"\\\"],\\\"groupRooms\\\":[\\\"a1:m1\\\"]}\",\"a1:c1\",false]",
+      "fn": "gate",
+      "name": "gate: flag text true [\"a1:c1\",false]",
+      "ret": "true",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":\\\"\\\",\\\"rooms\\\":[\\\"a1:c1\\\",\\\"\\\"],\\\"groupRooms\\\":[\\\"a1:m1\\\"]}\",\"x\",false]",
+      "fn": "gate",
+      "name": "gate: flag empty text [\"x\",false]",
+      "ret": "false",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":\\\"\\\",\\\"rooms\\\":[\\\"a1:c1\\\",\\\"\\\"],\\\"groupRooms\\\":[\\\"a1:m1\\\"]}\",\"a1:c1\",false]",
+      "fn": "gate",
+      "name": "gate: flag empty text [\"a1:c1\",false]",
+      "ret": "true",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":null,\\\"rooms\\\":[\\\"a1:c1\\\",\\\"\\\"],\\\"groupRooms\\\":[\\\"a1:m1\\\"]}\",\"x\",false]",
+      "fn": "gate",
+      "name": "gate: flag null [\"x\",false]",
+      "ret": "false",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":null,\\\"rooms\\\":[\\\"a1:c1\\\",\\\"\\\"],\\\"groupRooms\\\":[\\\"a1:m1\\\"]}\",\"a1:c1\",false]",
+      "fn": "gate",
+      "name": "gate: flag null [\"a1:c1\",false]",
+      "ret": "true",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":{},\\\"rooms\\\":[\\\"a1:c1\\\",\\\"\\\"],\\\"groupRooms\\\":[\\\"a1:m1\\\"]}\",\"x\",false]",
+      "fn": "gate",
+      "name": "gate: flag object [\"x\",false]",
+      "ret": "true",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":{},\\\"rooms\\\":[\\\"a1:c1\\\",\\\"\\\"],\\\"groupRooms\\\":[\\\"a1:m1\\\"]}\",\"a1:c1\",false]",
+      "fn": "gate",
+      "name": "gate: flag object [\"a1:c1\",false]",
+      "ret": "true",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"rooms\\\":[\\\"a1:c1\\\",\\\"\\\"],\\\"groupRooms\\\":[\\\"a1:m1\\\"]}\",\"x\",false]",
+      "fn": "gate",
+      "name": "gate: no flag [\"x\",false]",
+      "ret": "false",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"rooms\\\":[\\\"a1:c1\\\",\\\"\\\"],\\\"groupRooms\\\":[\\\"a1:m1\\\"]}\",\"a1:c1\",false]",
+      "fn": "gate",
+      "name": "gate: no flag [\"a1:c1\",false]",
+      "ret": "true",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"rooms\\\":[\\\"a1:c1\\\",\\\"\\\"],\\\"groupRooms\\\":[\\\"a1:m1\\\"]}\",\"a1:m1\",true]",
+      "fn": "gate",
+      "name": "gate: no flag [\"a1:m1\",true]",
+      "ret": "true",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":false,\\\"rooms\\\":[7,null,{\\\"r\\\":\\\"a1:c1\\\"},[\\\"a1:c1\\\"],\\\"a1:c2\\\"],\\\"groupRooms\\\":[8,\\\"a1:m1\\\",false]}\",\"7\",false]",
+      "fn": "gate",
+      "name": "gate: rooms of other kinds [\"7\",false]",
+      "ret": "false",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":false,\\\"rooms\\\":[7,null,{\\\"r\\\":\\\"a1:c1\\\"},[\\\"a1:c1\\\"],\\\"a1:c2\\\"],\\\"groupRooms\\\":[8,\\\"a1:m1\\\",false]}\",\"a1:c1\",false]",
+      "fn": "gate",
+      "name": "gate: rooms of other kinds [\"a1:c1\",false]",
+      "ret": "false",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":false,\\\"rooms\\\":[7,null,{\\\"r\\\":\\\"a1:c1\\\"},[\\\"a1:c1\\\"],\\\"a1:c2\\\"],\\\"groupRooms\\\":[8,\\\"a1:m1\\\",false]}\",\"a1:c1\",true]",
+      "fn": "gate",
+      "name": "gate: rooms of other kinds [\"a1:c1\",true]",
+      "ret": "false",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":false,\\\"rooms\\\":[7,null,{\\\"r\\\":\\\"a1:c1\\\"},[\\\"a1:c1\\\"],\\\"a1:c2\\\"],\\\"groupRooms\\\":[8,\\\"a1:m1\\\",false]}\",\"a1:c2\",false]",
+      "fn": "gate",
+      "name": "gate: rooms of other kinds [\"a1:c2\",false]",
+      "ret": "true",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":false,\\\"rooms\\\":[7,null,{\\\"r\\\":\\\"a1:c1\\\"},[\\\"a1:c1\\\"],\\\"a1:c2\\\"],\\\"groupRooms\\\":[8,\\\"a1:m1\\\",false]}\",\"8\",true]",
+      "fn": "gate",
+      "name": "gate: rooms of other kinds [\"8\",true]",
+      "ret": "false",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":false,\\\"rooms\\\":[7,null,{\\\"r\\\":\\\"a1:c1\\\"},[\\\"a1:c1\\\"],\\\"a1:c2\\\"],\\\"groupRooms\\\":[8,\\\"a1:m1\\\",false]}\",\"a1:m1\",true]",
+      "fn": "gate",
+      "name": "gate: rooms of other kinds [\"a1:m1\",true]",
+      "ret": "true",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":false,\\\"rooms\\\":[7,null,{\\\"r\\\":\\\"a1:c1\\\"},[\\\"a1:c1\\\"],\\\"a1:c2\\\"],\\\"groupRooms\\\":[8,\\\"a1:m1\\\",false]}\",\"false\",true]",
+      "fn": "gate",
+      "name": "gate: rooms of other kinds [\"false\",true]",
+      "ret": "false",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":false,\\\"rooms\\\":[],\\\"groupRooms\\\":[]}\",\"a1:c1\",false]",
+      "fn": "gate",
+      "name": "gate: empty lists [\"a1:c1\",false]",
+      "ret": "false",
+      "world": "{}"
+    },
+    {
+      "args": "[\"{\\\"allowStrangers\\\":false,\\\"rooms\\\":[],\\\"groupRooms\\\":[]}\",\"a1:m1\",true]",
+      "fn": "gate",
+      "name": "gate: empty lists [\"a1:m1\",true]",
+      "ret": "false",
+      "world": "{}"
     }
   ]
 }

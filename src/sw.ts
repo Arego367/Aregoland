@@ -32,6 +32,7 @@ import { quietEndAt, quietReminderAction } from "@/app/lib/reminder-quiet";
 import { handAnswerToApp } from "@/app/lib/contact-request-answer-route";
 // 3495cd: the chat tags of a wake-up against the muted chats — pure hashing.
 import { wakeOnlyMuted } from "@/app/lib/signal/wake-chat-tag";
+import { callRoomAllowed, readCallContacts, type CallContactsLite } from "./sw-call-gate";
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -516,18 +517,6 @@ async function wakeIsMutedOnly(nonce: unknown, tags: unknown): Promise<boolean> 
   }
 }
 
-interface CallContactsLite {
-  /** Fremd-Erreichbarkeit selbst freigeschaltet (`strangerCallsAllowed`). */
-  allowStrangers: boolean;
-  /** Erlaubte Anruf-Paar-Räume dieses Geräts (`allowedCallRooms`). */
-  rooms: string[];
-  /**
-   * 3509p: Räume mit den Mitgliedern meiner echten Gruppen (`groupCallRooms`) —
-   * sie lassen NUR ein Gruppen-Klingeln durch (`group: true` im Push).
-   */
-  groupRooms?: string[];
-}
-
 async function saveCallContacts(contacts: CallContactsLite): Promise<void> {
   const db = await openNpDB();
   const tx = db.transaction(NP_STORE, "readwrite");
@@ -582,12 +571,9 @@ async function isCallRoomAllowed(room: string, groupRing = false): Promise<boole
     return true;
   }
   if (!stored || !Array.isArray(stored.rooms)) return true; // nie gespiegelt
-  if (stored.allowStrangers === true) return true;
-  if (!room) return false;
-  if (stored.rooms.includes(room)) return true;
-  // 3509p: a group ring passes for a co-member of a group that is really mine;
-  // a direct call from the same person (no `group`) does not.
-  return groupRing && Array.isArray(stored.groupRooms) && stored.groupRooms.includes(room);
+  // 5444: the rule is the core's; `callRoomAllowed` is the adapter proven
+  // against its ring-gate vectors (3509p: a group room admits only a group ring).
+  return callRoomAllowed(stored, room, groupRing);
 }
 
 function openNpDB(): Promise<IDBDatabase> {
@@ -834,11 +820,7 @@ self.addEventListener("message", (event) => {
   if (data.type === "SET_CALL_CONTACTS") {
     try {
       const parsed = JSON.parse(data.contacts ?? "{}");
-      event.waitUntil(saveCallContacts({
-        allowStrangers: parsed.allowStrangers === true,
-        rooms: Array.isArray(parsed.rooms) ? parsed.rooms.filter((r: unknown) => typeof r === "string") : [],
-        groupRooms: Array.isArray(parsed.groupRooms) ? parsed.groupRooms.filter((r: unknown) => typeof r === "string") : [],
-      }));
+      event.waitUntil(saveCallContacts(readCallContacts(parsed)));
     } catch {
       /* ungültige Nutzlast — ignorieren */
     }

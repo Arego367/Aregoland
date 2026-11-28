@@ -60,26 +60,25 @@ object CallContactsStore {
         if (contactsJson.isNullOrBlank()) return
         try {
             val o = JSONObject(contactsJson)
-            val allowStrangers = o.optBoolean(KEY_ALLOW_STRANGERS, false)
+            // 5444: read as the core reads the payload (CallGateLogic.mirror).
+            val m = CallGateLogic.mirror(plain(o.opt(KEY_ALLOW_STRANGERS)), list(o, KEY_ROOMS), list(o, KEY_GROUP_ROOMS))
             ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putBoolean(KEY_CONFIGURED, true)
-                .putBoolean(KEY_ALLOW_STRANGERS, allowStrangers)
-                .putStringSet(KEY_ROOMS, roomSet(o, KEY_ROOMS))
-                .putStringSet(KEY_GROUP_ROOMS, roomSet(o, KEY_GROUP_ROOMS))
+                .putBoolean(KEY_ALLOW_STRANGERS, m.allowStrangers)
+                .putStringSet(KEY_ROOMS, HashSet(m.rooms))
+                .putStringSet(KEY_GROUP_ROOMS, HashSet(m.groupRooms))
                 .apply()
         } catch (t: Throwable) {
             Log.w(TAG, "save failed", t)
         }
     }
 
-    private fun roomSet(o: JSONObject, key: String): HashSet<String> {
-        val out = HashSet<String>()
-        val arr = o.optJSONArray(key) ?: return out
-        for (i in 0 until arr.length()) {
-            val r = arr.optString(i, "")
-            if (r.isNotEmpty()) out.add(r)
-        }
-        return out
+    /** org.json's JSON null as `null`; everything else as it stands. */
+    private fun plain(v: Any?): Any? = if (v == null || v == JSONObject.NULL) null else v
+
+    private fun list(o: JSONObject, key: String): List<Any?>? {
+        val arr = o.optJSONArray(key) ?: return null
+        return (0 until arr.length()).map { plain(arr.opt(it)) }
     }
 
     /**

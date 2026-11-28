@@ -254,6 +254,8 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
   let idb = makeIndexedDB();
   const dbScope = { ...konst, get indexedDB() { return idb.indexedDB; } };
   dbScope.openNpDB = bauen('openNpDB', dbScope);
+  // 5444: the lookup itself is the worker's adapter over the core's rule (src/sw-call-gate.ts).
+  dbScope.callRoomAllowed = (await import('../src/sw-call-gate.ts')).callRoomAllowed;
   const saveCallContacts = bauen('saveCallContacts', dbScope);
   const isCallRoomAllowed = bauen('isCallRoomAllowed', dbScope);
 

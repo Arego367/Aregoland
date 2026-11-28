@@ -34,6 +34,117 @@ object CallGateLogicCheck {
         groupRooms: Set<String> = setOf(MITGLIED),
     ) = CallGateLogic.decide(configured, strangers, rooms, groupRooms, N, tag, null, ring)
 
+    /** Replays the core's `gate` steps; the path comes from Gradle (`pruefeAnrufTor`). */
+    private fun coreGateSteps(path: String?): Int {
+        if (path == null) {
+            System.err.println("X ring-gate.json: no path given")
+            return 1
+        }
+        val doc = MiniJson(java.io.File(path).readText(Charsets.UTF_8)).read() as Map<*, *>
+        var count = 0
+        var bad = 0
+        for (st in doc["steps"] as List<*>) {
+            st as Map<*, *>
+            if (st["fn"] != "gate") continue
+            count++
+            val a = MiniJson(st["args"] as String).read() as List<*>
+            val p = MiniJson(a[0] as String).read() as Map<*, *>
+            val m = CallGateLogic.mirror(p["allowStrangers"], p["rooms"] as? List<Any?>, p["groupRooms"] as? List<Any?>)
+            val got = CallGateLogic.allows(m, a[1] as String, a[2] == true).toString()
+            if (got != st["ret"]) {
+                System.err.println("X core gate ${st["name"]}\n  core: ${st["ret"]}\n  shell: $got")
+                bad++
+            }
+        }
+        if (count < 30) {
+            System.err.println("X ring-gate.json: only $count gate steps")
+            bad++
+        } else {
+            println("OK $count gate steps of the core (ring-gate.json)")
+        }
+        return bad
+    }
+
+    /** A small JSON reader for the vector file (no org.json off the device, no new dependency). */
+    private class MiniJson(private val t: String) {
+        private var i = 0
+        fun read(): Any? = value().also { ws(); require(i == t.length) { "trailing text at $i" } }
+        private fun ws() { while (i < t.length && t[i].isWhitespace()) i++ }
+        private fun value(): Any? {
+            ws()
+            return when (val c = t[i]) {
+                '{' -> obj()
+                '[' -> arr()
+                '"' -> string()
+                't' -> { i += 4; true }
+                'f' -> { i += 5; false }
+                'n' -> { i += 4; null }
+                else -> {
+                    val start = i
+                    while (i < t.length && (t[i] == '-' || t[i] == '+' || t[i] == '.' || t[i] == 'e' || t[i] == 'E' || t[i].isDigit())) i++
+                    require(i > start) { "bad char $c at $start" }
+                    t.substring(start, i).toDouble()
+                }
+            }
+        }
+        private fun obj(): Map<String, Any?> {
+            i++
+            val o = LinkedHashMap<String, Any?>()
+            ws()
+            if (t[i] == '}') { i++; return o }
+            var more = true
+            while (more) {
+                ws(); val k = string(); ws()
+                require(t[i++] == ':') { "no colon at $i" }
+                o[k] = value(); ws()
+                val c = t[i++]
+                require(c == ',' || c == '}') { "bad object at $i" }
+                more = c == ','
+            }
+            return o
+        }
+        private fun arr(): List<Any?> {
+            i++
+            val l = ArrayList<Any?>()
+            ws()
+            if (t[i] == ']') { i++; return l }
+            var more = true
+            while (more) {
+                l.add(value()); ws()
+                val c = t[i++]
+                require(c == ',' || c == ']') { "bad array at $i" }
+                more = c == ','
+            }
+            return l
+        }
+        private fun string(): String {
+            require(t[i++] == '"') { "no string at $i" }
+            val b = StringBuilder()
+            var c = t[i++]
+            while (c != '"') {
+                if (c == '\\') {
+                    val e = t[i++]
+                    when (e) {
+                        'n' -> b.append('\n')
+                        't' -> b.append('\t')
+                        'r' -> b.append('\r')
+                        'b' -> b.append('\b')
+                        'f' -> b.append('\u000c')
+                        'u' -> {
+                            b.append(t.substring(i, i + 4).toInt(16).toChar())
+                            i += 4
+                        }
+                        else -> b.append(e)
+                    }
+                } else {
+                    b.append(c)
+                }
+                c = t[i++]
+            }
+            return b.toString()
+        }
+    }
+
     @JvmStatic
     fun main(args: Array<String>) {
         // The shared reference vectors (call-room-token.ts, server, Swift).
@@ -57,6 +168,11 @@ object CallGateLogicCheck {
         pruefe("vor der ersten Spiegelung offen", entscheide(CallGateLogic.tag(N, FREMD), configured = false, rooms = emptySet(), groupRooms = emptySet()).allowed, true)
         pruefe("Fremde freigeschaltet", entscheide(CallGateLogic.tag(N, FREMD), strangers = true).allowed, true)
         pruefe("Klartext-Raum nur für Kontakte", CallGateLogic.decide(true, false, setOf(KONTAKT), setOf(MITGLIED), null, null, MITGLIED, true).allowed, false)
+
+        // 5444 (ceo 5444c): the core's own answers over the mirrored payload —
+        // every `gate` step of ring-gate.json, read as `CallContactsStore.save`
+        // reads the payload and answered by [CallGateLogic.allows].
+        fehler += coreGateSteps(args.firstOrNull())
 
         // 3495cd: the muted-chat silence of the same sleeping device rides on this task.
         fehler += MutedWakeLogicCheck.run()

@@ -148,11 +148,19 @@ fn every_step_as_the_web_took_it() {
                 let a = obj(vec![("strangers", strangers), ("room", room), ("groupRing", Some(group)), ("rooms", Some(Jv::Arr(w.rooms(&m)))), ("groupRooms", Some(Jv::Arr(group_rooms)))]);
                 ask(&m, "allowed", a).to_string()
             }
+            // 5444: the shells' half — the core's answer over the mirrored payload.
+            "gate" => {
+                let args = arr(Jv::parse(st["args"].as_str().unwrap()).as_ref());
+                let p = Jv::parse(&lossy(args[0].as_str().unwrap())).unwrap();
+                let a = obj(vec![("strangers", p.get("allowStrangers").cloned()), ("room", Some(args[1].clone())), ("groupRing", Some(args[2].clone())), ("rooms", p.get("rooms").cloned()), ("groupRooms", p.get("groupRooms").cloned())]);
+                ask(&m, "allowed", a).to_string()
+            }
             other => panic!("{name}: unknown fn {other}"),
         };
         assert_eq!(Some(got.as_str()), st["ret"].as_str(), "{name}");
         *seen.entry(f.to_string()).or_default() += 1;
     }
-    assert_eq!(seen.len(), 4, "{seen:?}");
+    assert_eq!(seen.len(), 5, "{seen:?}");
+    assert!(seen["gate"] >= 30, "{seen:?}");
     assert!(seen["allowed"] >= 25, "{seen:?}");
 }

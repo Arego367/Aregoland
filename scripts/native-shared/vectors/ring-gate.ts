@@ -123,7 +123,33 @@ export async function build() {
     add('number ids', { me: ME, contacts: [{ deviceId: 7 }], groups: ['g1'], mine: [`g1|${ME}`], members: { g1: [{ deviceId: 8 }] }, strangers: false }, [[`7:${ME}`, undefined], [`8:${ME}`, true]]);
     add('everything empty', { me: ME, strangers: false }, [[P(ME, 'c1'), true]]);
 
-    return { note: 'who may ring the locked device (4932e): each step one function over the lookups in `world` and its answer.', steps };
+    // 5444 (ceo 5444c): the shells' half — the payload as a shell receives
+    // it (the text `computeCallContactsPayload` mirrors), a room and whether
+    // the push is a group ring, and the core's `allowed` over what the payload
+    // says. The service worker (`src/sw-call-gate.ts`) and the Android shell
+    // (`CallGateLogic`, `CallGateLogicCheck`) replay these steps; odd values
+    // stand in so every shell reads the payload as the core does (a flag by
+    // JavaScript truthiness, only text rooms can match).
+    const gate = (name: string, p: Record<string, unknown>, probes: Array<[string, boolean]>) => {
+      for (const [room, groupRing] of probes) {
+        const ret = J((scope.gateAsk as (q: string, a: unknown) => unknown)('allowed', { strangers: p.allowStrangers, room, groupRing, rooms: p.rooms, groupRooms: p.groupRooms }));
+        steps.push({ name: `gate: ${name} ${J([room, groupRing])}`, fn: 'gate', args: J([JSON.stringify(p), room, groupRing]), world: '{}', ret });
+      }
+    };
+    const C1 = P(ME, 'c1'), M1 = P(ME, 'm1');
+    const every: Array<[string, boolean]> = [[C1, false], [C1, true], [M1, false], [M1, true], ['', false], ['', true], ['x', true]];
+    const lists = { rooms: [C1, ''], groupRooms: [M1] };
+    gate('closed', { allowStrangers: false, ...lists }, every);
+    gate('strangers', { allowStrangers: true, ...lists }, [['x', false], ['', false]]);
+    for (const [what, flag] of [['flag 1', 1], ['flag 0', 0], ['flag text false', 'false'], ['flag text true', 'true'], ['flag empty text', ''], ['flag null', null], ['flag object', {}]] as Array<[string, unknown]>) {
+      gate(what, { allowStrangers: flag, ...lists }, [['x', false], [C1, false]]);
+    }
+    gate('no flag', lists, [['x', false], [C1, false], [M1, true]]);
+    gate('rooms of other kinds', { allowStrangers: false, rooms: [7, null, { r: C1 }, [C1], P(ME, 'c2')], groupRooms: [8, M1, false] },
+      [['7', false], [C1, false], [C1, true], [P(ME, 'c2'), false], ['8', true], [M1, true], ['false', true]]);
+    gate('empty lists', { allowStrangers: false, rooms: [], groupRooms: [] }, [[C1, false], [M1, true]]);
+
+    return { note: 'who may ring the locked device (4932e): each step one function over the lookups in `world` and its answer; `gate` steps (5444) are the shells\' half over the mirrored payload.', steps };
   } finally {
     env.restore();
   }
@@ -137,5 +163,14 @@ export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<str
   any('a room was refused', steps.some((s) => s.fn === 'allowed' && s.ret === 'false'));
   any('a group room stood', steps.some((s) => s.fn === 'groupRooms' && s.ret !== '[]'));
   if (steps.length < 60) problems.push(`ring-gate: only ${steps.length} steps`);
+  // 5444: the service worker's adapter answers every `gate` step as the core did.
+  const { readCallContacts, callRoomAllowed } = await import('../../../src/sw-call-gate');
+  const gates = doc.steps.filter((s) => s.fn === 'gate') as Array<{ name: string; args: string; ret: string | null }>;
+  if (gates.length < 30) problems.push(`ring-gate: only ${gates.length} gate steps`);
+  for (const g of gates) {
+    const [payload, room, groupRing] = JSON.parse(g.args) as [string, string, boolean];
+    const got = JSON.stringify(callRoomAllowed(readCallContacts(JSON.parse(payload)), room, groupRing));
+    if (got !== g.ret) problems.push(`ring-gate: service worker ${g.name}: ${got}, core ${g.ret}`);
+  }
   return problems;
 }
