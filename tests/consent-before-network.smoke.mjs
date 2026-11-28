@@ -127,9 +127,9 @@ await tick(); await tick();
 ok("4b shell, child account → not asked on use (586at)", asks() === 1);
 store.delete("aregoland_identity");
 const tab = readFileSync(new URL("../src/app/components/settings/NotificationsTab.tsx", import.meta.url), "utf8");
-ok("4c the push switch asks the shell when turned on, the test send asks on use",
-  tab.includes('if (key === "push" && !notif.push && isNativeShell()) askSystemNotificationPermission();')
-  && /const runTest = async \(\) => \{[\s\S]{0,120}askNotificationPermissionOnUse\(\);/.test(tab));
+// 5448: the test send (runTest) went in 5036f; only the switch half is left.
+ok("4c the push switch asks the shell when turned on",
+  tab.includes('if (key === "push" && !notif.push && isNativeShell()) askSystemNotificationPermission();'));
 const swift = readFileSync(new URL("../native/ios/AregolandShell/PushWake.swift", import.meta.url), "utf8");
 const ipc = readFileSync(new URL("../native/ios/AregolandShell/IpcHandler.swift", import.meta.url), "utf8");
 const launch = swift.slice(swift.indexOf("didFinishLaunchingWithOptions"), swift.indexOf("didRegisterForRemoteNotificationsWithDeviceToken"));
