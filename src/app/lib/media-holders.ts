@@ -113,6 +113,23 @@ export function noteMediaHolding(mediaId: string, held: boolean): void {
   scheduleFlush();
 }
 
+/**
+ * 5441: many notes at once (the start reconcile) — the core writes the store
+ * once instead of once per medium (667 notes were 152 MB of writes and a
+ * 5.7-s block at page load).
+ */
+export function noteMediaHoldings(notes: Array<{ id: string; held: boolean }>): void {
+  if (!notes.length) return;
+  if (!cardsReady()) {
+    void whenCards().then(() => noteMediaHoldings(notes));
+    return;
+  }
+  const { buckets } = act<{ buckets: number[] }>({ op: "noteMany", me: ownDeviceId(), notes });
+  if (!buckets.length) return;
+  for (const b of buckets) dirty.add(b);
+  scheduleFlush();
+}
+
 function scheduleFlush(): void {
   if (!wired || flushTimer) return;
   flushTimer = setTimeout(() => { flushTimer = null; flushMediaHolders(); }, FLUSH_DELAY_MS);
@@ -186,15 +203,18 @@ export async function reconcileMediaHolders(): Promise<void> {
     for (const id of await listAttachmentIds()) { present.add(id); attachments.add(id); }
   } catch { return; }
   if (!cardsReady()) await whenCards();
+  // 5441: gathered in plan order, written by the core in one go.
+  const notes: Array<{ id: string; held: boolean }> = [];
   for (const step of mediaHolderReconcilePlan(me, present, attachments)) {
-    if (step.act === "drop") { noteMediaHolding(step.id, false); continue; }
+    if (step.act === "drop") { notes.push({ id: step.id, held: false }); continue; }
     // Im Anhang-Speicher liegt nur, was ganz da ist — kein Spiegelbild, kein Rest.
-    if (step.act === "hold") { noteMediaHolding(step.id, true); continue; }
+    if (step.act === "hold") { notes.push({ id: step.id, held: true }); continue; }
     try {
       const media = await getChatMedia(step.id);
-      if (media && (media.blob || media.dataUrl)) noteMediaHolding(step.id, true);
+      if (media && (media.blob || media.dataUrl)) notes.push({ id: step.id, held: true });
     } catch { /* nächster Start */ }
   }
+  noteMediaHoldings(notes);
 }
 
 /**

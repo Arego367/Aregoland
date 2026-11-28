@@ -433,6 +433,20 @@ pub(super) fn act(cx: &Context, part: &str, v: Value) -> Result<Value, CoreError
             let held = m.bool("held").map_err(bad)?;
             json!({ "bucket": holders::note(cx, me.as_deref(), &id, held, cx.clock.now()) })
         }
+        ("holders", "noteMany") => {
+            let me = m.opt_string("me").map_err(bad)?;
+            let notes: Vec<(String, bool)> = match m.value("notes") {
+                Some(Jv::Arr(a)) => a
+                    .iter()
+                    .filter_map(|n| match (n.get("id")?.as_str(), n.get("held")?) {
+                        (Some(id), Jv::Bool(held)) => Some((lossy(id), *held)),
+                        _ => None,
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            };
+            json!({ "buckets": holders::note_many(cx, me.as_deref(), &notes, cx.clock.now()) })
+        }
         ("holders", "upsert") => {
             let (me, item) = (m.opt_string("me").map_err(bad)?, opt_jv(&mut m, "item")?.unwrap_or(Jv::Null));
             Value::Bool(holders::apply_upsert(cx, me.as_deref(), &item))

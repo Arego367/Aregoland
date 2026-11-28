@@ -117,3 +117,28 @@ fn every_step_of_the_pot_as_the_web_did_it() {
     let plan = r.ask(json!({ "q": "reconcilePlan", "me": "DEV-ME", "present": ["cm-6", "att-x", "cm-9", "cm-😀"], "attachments": ["att-x"] }));
     assert_eq!(plan, serde_json::from_str::<Value>(v["plan"].as_str().unwrap()).unwrap());
 }
+
+/// 5441: the start reconcile notes hundreds of media — `noteMany` leaves the
+/// same stored text as the same notes one by one, names each changed bucket
+/// once, and a note that changes nothing names none.
+#[test]
+fn note_many_is_the_same_as_its_notes_one_by_one() {
+    let notes: Vec<(String, bool)> = (0..300).map(|i| (format!("cm-{i}"), true)).chain([("cm-7".to_owned(), false), ("cm-7".to_owned(), true), ("cm-x".to_owned(), false)]).collect();
+    let mut one = Rig::new();
+    let mut expected: Vec<Value> = Vec::new();
+    for (id, held) in &notes {
+        let b = one.note(Some("ME"), id, *held)["bucket"].clone();
+        if !b.is_null() && !expected.contains(&b) {
+            expected.push(b);
+        }
+    }
+    let mut many = Rig::new();
+    let list: Vec<Value> = notes.iter().map(|(id, held)| json!({ "id": id, "held": held })).collect();
+    let back = many.m.act(Card::Cloud, json!({ "holders": { "op": "noteMany", "me": "ME", "notes": list } })).unwrap();
+    assert_eq!(back["buckets"], Value::Array(expected), "changed buckets differ");
+    assert_eq!(many.raw(), one.raw(), "stored text differs");
+    let again = many.m.act(Card::Cloud, json!({ "holders": { "op": "noteMany", "me": "ME", "notes": [{ "id": "cm-1", "held": true }] } })).unwrap();
+    assert_eq!(again["buckets"], json!([]), "a note that changes nothing named a bucket");
+    let nobody = many.m.act(Card::Cloud, json!({ "holders": { "op": "noteMany", "me": null, "notes": [{ "id": "cm-new", "held": true }] } })).unwrap();
+    assert_eq!(nobody["buckets"], json!([]), "a note without a device id was taken");
+}

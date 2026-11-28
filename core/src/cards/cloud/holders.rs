@@ -123,12 +123,19 @@ fn bucket_jv(device: &str, bucket: u32, ids: Vec<Jv>, at: Jv) -> Jv {
 /// stored text changed and the bucket is to be told to the siblings.
 pub fn note(cx: &Context, me: Option<&str>, id: &str, held: bool, now: i64) -> Option<u32> {
     let me = me.filter(|m| !m.is_empty())?;
+    let mut store = read(cx);
+    let bucket = note_in(&mut store, me, id, held, now)?;
+    // Does not lie there → nothing reported that is not true (P16).
+    write(cx, &store).then_some(bucket)
+}
+
+/// One note on the store in memory: `Some(bucket)` when the bucket changed.
+fn note_in(store: &mut crate::transport::sync::json::JsObject<Jv>, me: &str, id: &str, held: bool, now: i64) -> Option<u32> {
     if id.is_empty() || units(id) > MAX_ID_LENGTH {
         return None;
     }
     let bucket = bucket_of(id);
     let key = key_of(me, bucket);
-    let mut store = read(cx);
     let cur = store.get(&key).cloned();
     let ids = cur.as_ref().map(ids_of).unwrap_or_default();
     let has = ids.iter().any(|x| x.is_str(id));
@@ -138,8 +145,27 @@ pub fn note(cx: &Context, me: Option<&str>, id: &str, held: bool, now: i64) -> O
     let ids: Vec<Jv> = if held { ids.into_iter().chain([Jv::s(id)]).collect() } else { ids.into_iter().filter(|x| !x.is_str(id)).collect() };
     let at = next_stamp(cur.as_ref().and_then(|c| c.get("updatedAt")), now);
     store.set(&key, bucket_jv(me, bucket, ids, Jv::s(&at)));
-    // Does not lie there → nothing reported that is not true (P16).
-    write(cx, &store).then_some(bucket)
+    Some(bucket)
+}
+
+/// 5441: many notes at once (the start reconcile) — one read, one write. The
+/// changed buckets, each once in first-change order; empty when nothing
+/// changed or the store did not take the write (P16).
+pub fn note_many(cx: &Context, me: Option<&str>, notes: &[(String, bool)], now: i64) -> Vec<u32> {
+    let Some(me) = me.filter(|m| !m.is_empty()) else { return Vec::new() };
+    let mut store = read(cx);
+    let mut changed: Vec<u32> = Vec::new();
+    for (id, held) in notes {
+        if let Some(b) = note_in(&mut store, me, id, *held, now) {
+            if !changed.contains(&b) {
+                changed.push(b);
+            }
+        }
+    }
+    if changed.is_empty() || !write(cx, &store) {
+        return Vec::new();
+    }
+    changed
 }
 
 /// This device's buckets `buckets`, for the siblings (`flushMediaHolders`).
