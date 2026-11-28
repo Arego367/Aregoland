@@ -10,7 +10,9 @@
 //!   sender; a head with a size (a number from 0) goes the streaming way; a
 //!   chunk of a file that streams is the streaming store's; an older
 //!   sender's head is buffered only with a whole chunk count of 1…10,000; its
-//!   chunks go to the buffer of their kind;
+//!   chunks go to the buffer of their kind, and only with text data of at
+//!   most one wire chunk (5402: 14,000 characters plus air, the bound of
+//!   `attachrx`) — any other data is dropped before it is stored;
 //! * **a buffered chunk** (`chunkAdd`): taken into a slot still empty; the
 //!   file is whole at exactly its count;
 //! * **the message a whole file becomes** (`filed`): an audio by its mime
@@ -37,6 +39,7 @@
 
 use serde_json::{json, Value};
 
+use crate::cards::app::attach_rx::CHUNK_MAX_CHARS;
 use crate::cards::app::gossip::to_str;
 use crate::jsv::jv::{lossy, u16s, Jv};
 use crate::jsv::wire::Members;
@@ -129,9 +132,18 @@ fn frame(a: &Jv) -> Value {
         };
     }
     if chunk {
+        // 5402: a buffered chunk joins into the file's data URL as text — only text data of one wire chunk.
+        if !buffered_data(p.get("data")) {
+            return none;
+        }
         return json!({ "v": "chunk", "group": group, "key": key(room, id) });
     }
     none
+}
+
+/// 5402: a buffered chunk's data — text of at most one wire chunk (UTF-16 units).
+fn buffered_data(d: Option<&Jv>) -> bool {
+    matches!(d, Some(Jv::Str(s)) if s.len() <= CHUNK_MAX_CHARS)
 }
 
 /// `/^voice\./i.test(String(name ?? ''))`.

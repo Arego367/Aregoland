@@ -9,7 +9,8 @@
  * and count checked, refused for good with a reply, the resume point
  * answered), its chunks (text data, a whole index, progress, completion),
  * the buffered heads of older senders (the chunk count 1…10,000) for files
- * and group files, their chunks (a slot still empty, progress, completion)
+ * and group files, their chunks (a slot still empty, text data of at most
+ * one wire chunk — 5402, progress, completion)
  * and the message a whole file becomes (text, kind, data, receipt) — an
  * audio by its mime or a `voice.` name, an image by its mime, a missing
  * name, a name that is no text, a mime that is no text (the branch throws
@@ -280,6 +281,12 @@ export async function build() {
       ['a room of no pair', [{ frame: B('c1', { totalChunks: 1 }), room: 'group-abc' }, { frame: { _t: 'file_chunk', chunkId: 'c1', idx: 0, data: 'QQ' }, room: 'group-abc' }]],
       ['another type', [{ frame: B('c1', { _t: 'filestart' }) }, { frame: { _t: 'moment_chunk', chunkId: 'c1', idx: 0 } }]],
       ['not JSON', [{ frame: '{kaputt' }, { frame: 'null' }, { frame: '[1]' }]],
+      // 5402: only text data of at most one wire chunk (16,000 UTF-16 units) is buffered.
+      ['data that is no text', [{ frame: B('c1') }, C('c1', 0, 5), C('c1', 0, null), C('c1', 0, ['QQ']), C('c1', 0, { a: 'QQ' }), C('c1', 0, true), C('c1', 0), C('c1', 1)]],
+      ['no data', [{ frame: B('c1', { totalChunks: 1 }) }, { frame: { _t: 'file_chunk', chunkId: 'c1', idx: 0 } }, C('c1', 0)]],
+      ['data of one wire chunk', [{ frame: B('c1', { totalChunks: 1 }) }, C('c1', 0, 'Q'.repeat(16_000))]],
+      ['data longer than one wire chunk', [{ frame: B('c1', { totalChunks: 1 }) }, C('c1', 0, 'Q'.repeat(16_001)), C('c1', 0, '\u{1F600}'.repeat(8_001)), C('c1', 0, 'QQ')]],
+      ['group data that is no text', [{ frame: G('c1', { totalChunks: 1 }) }, C('c1', 0, 7, 'group_file_chunk'), C('c1', 0, 'QQ', 'group_file_chunk')]],
     ];
     for (const [name, ops] of runs) await run(`buffered: ${name}`, ops);
     return { note: 'the live line\'s file transfer rules (4931v): each step a list of file frames through the real manager\'s handleFrame, after each the buffers, the streaming entries, the refused files and what was sent, announced, filed and acknowledged.', room: ROOM, steps };

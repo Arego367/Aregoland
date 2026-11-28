@@ -272,7 +272,7 @@
       "chunk": null,
       "extra": "null",
       "filled": "null",
-      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"totalChunks\":2}],[\"progress\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"c1\",1],[\"progress\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"c1\",2],[\"file\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"data:text/plain;base64,QQ5\"]]",
+      "log": "[[\"start\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",[\"chunkId\",\"groupId\",\"senderDeviceId\",\"fileName\",\"fileMime\",\"size\",\"totalChunks\"],{\"chunkId\":\"c1\",\"fileName\":\"a.txt\",\"fileMime\":\"text/plain\",\"totalChunks\":2}],[\"progress\",\"a1a1a1a1a1a1a1a1a1a1a1a1:c1c1c1c1c1c1c1c1c1c1c1c1\",\"c1\",1]]",
       "name": "slot: a filled slot and data that is no text",
       "received": null
     }

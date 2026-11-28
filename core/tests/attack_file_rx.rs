@@ -80,3 +80,21 @@ fn the_refused_files_stay_bounded_and_a_mime_must_be_text() {
     assert_eq!(ask(&m, "filed", json!({ "fileName": "VOICE.m4a", "room": "a:b" }))["type"], json!("audio"));
     assert_eq!(ask(&m, "filed", json!({ "fileName": "voicex.m4a", "room": "a:b" }))["type"], json!("file"));
 }
+
+/// 5402: a buffered (older sender's) chunk is taken only with text data of at most one wire chunk.
+#[test]
+fn buffered_chunks_take_only_text_of_one_wire_chunk() {
+    let m = model();
+    for t in ["file_chunk", "group_file_chunk"] {
+        let c = |data: Value| frame(&m, json!({ "_t": t, "chunkId": "c", "idx": 0, "data": data }))["v"].clone();
+        for bad in [json!(5), json!(null), json!(true), json!(["QQ"]), json!({ "a": "QQ" }), json!("Q".repeat(16_001))] {
+            assert_eq!(c(bad.clone()), json!("none"), "{t} {}", bad.to_string().len());
+        }
+        assert_eq!(frame(&m, json!({ "_t": t, "chunkId": "c", "idx": 0 }))["v"], json!("none"), "{t} no data");
+        assert_eq!(c(json!("Q".repeat(16_000))), json!("chunk"), "{t}");
+        assert_eq!(c(json!("")), json!("chunk"), "{t}");
+        // UTF-16 units: 8,000 astral characters are 16,000 units, one more is too long.
+        assert_eq!(c(json!("😀".repeat(8_000))), json!("chunk"), "{t}");
+        assert_eq!(c(json!("😀".repeat(8_001))), json!("none"), "{t}");
+    }
+}
