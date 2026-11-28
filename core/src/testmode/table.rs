@@ -86,6 +86,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.seal-cert", "connection", &[], &["4.17"], &["cert", "seal"], None),
     row("connection.listen-latch", "connection", &[], &["0.35"], &["open", "held"], None),
     row("connection.pc-folder", "connection", &[], &["10.4"], &["offer", "root"], None),
+    // 5392c: the house cloud's provider chain per top folder (10.2), read only.
+    row("connection.provider-chain", "connection", &[], &["10.2"], &["empty", "order", "secret", "offer"], None),
     row("connection.app-core", "connection", &[], &["0.134", "2.8", "2.4.2"], &["core", "age", "look", "lock"], None),
     // 3767i: the P2P line's frames on this device's start module (0.134.6).
     row("connection.p2p-frames", "connection", &[], &["0.134", "0.134.6"], &["pack", "frame", "olm", "ecdh"], None),

@@ -9919,6 +9919,15 @@
             "root": "Ordner gelesen ohne Nachfrage"
           }
         },
+        "provider-chain": {
+          "title": "Haus-Wolke: Anbieter je Ordner",
+          "steps": {
+            "empty": "Neuer Ordner ohne Anbieter, keiner vom Nachbarordner",
+            "order": "Reihenfolge bleibt wie eingestellt",
+            "secret": "Antwort ohne Passwort und geheimen Schlüssel",
+            "offer": "S3 und WebDAV angeboten, „Eigener PC“ nur am PC"
+          }
+        },
         "stranger-rules": {
           "title": "Menschen: Nachrichten und Anrufe von Unbekannten",
           "steps": {

@@ -26211,6 +26211,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.provider-chain",
+            "st": "reihe"
+          },
+          {
             "id": "connection.app-core",
             "st": "reihe"
           },
@@ -27037,6 +27041,10 @@
           },
           {
             "id": "connection.pc-folder",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.provider-chain",
             "st": "reihe"
           },
           {
@@ -27893,6 +27901,10 @@
           },
           {
             "id": "connection.pc-folder",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.provider-chain",
             "st": "reihe"
           },
           {
@@ -28727,6 +28739,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.provider-chain",
+            "st": "reihe"
+          },
+          {
             "id": "connection.app-core",
             "st": "reihe"
           },
@@ -29540,6 +29556,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.provider-chain",
+            "st": "reihe"
+          },
+          {
             "id": "connection.app-core",
             "st": "reihe"
           },
@@ -30057,6 +30077,7 @@
           "connection.seal-cert",
           "connection.listen-latch",
           "connection.pc-folder",
+          "connection.provider-chain",
           "connection.app-core",
           "connection.p2p-frames",
           "connection.sync-history",
@@ -30223,6 +30244,7 @@
           "connection.seal-cert",
           "connection.listen-latch",
           "connection.pc-folder",
+          "connection.provider-chain",
           "connection.app-core",
           "connection.p2p-frames",
           "connection.sync-history",
@@ -30389,6 +30411,7 @@
           "connection.seal-cert",
           "connection.listen-latch",
           "connection.pc-folder",
+          "connection.provider-chain",
           "connection.app-core",
           "connection.p2p-frames",
           "connection.sync-history",
@@ -30566,6 +30589,7 @@
           "connection.seal-cert",
           "connection.listen-latch",
           "connection.pc-folder",
+          "connection.provider-chain",
           "connection.app-core",
           "connection.p2p-frames",
           "connection.sync-history",
@@ -30755,6 +30779,7 @@
           "connection.seal-cert",
           "connection.listen-latch",
           "connection.pc-folder",
+          "connection.provider-chain",
           "connection.app-core",
           "connection.p2p-frames",
           "connection.sync-history",
@@ -32687,6 +32712,20 @@
       "steps": [
         "offer",
         "root"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.provider-chain",
+      "needs": [],
+      "sections": [
+        "10.2"
+      ],
+      "steps": [
+        "empty",
+        "order",
+        "secret",
+        "offer"
       ]
     },
     {
