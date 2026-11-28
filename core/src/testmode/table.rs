@@ -144,7 +144,7 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.house-sync-core", "connection", &[], &["6.141", "6.*"], &["audience", "merge", "roster"], None),
     // '10.*': a sheet touching card 10 as a whole is covered only by a scenario
     // that names the whole card (3461dk); this one runs the card's core parts.
-    row("connection.cloud-core", "connection", &[], &["10.*", "10.41", "10.42", "10.43", "10.44", "10.45", "10.47", "10.48"], &["restore", "listing", "parts", "offload", "answer", "cut"], None),
+    row("connection.cloud-core", "connection", &[], &["10.*", "10.41", "10.42", "10.43", "10.44", "10.45", "10.46", "10.47", "10.48"], &["restore", "listing", "parts", "offload", "answer", "cut", "holders"], None),
     row("connection.cloud-index", "connection", &[], &["10.*", "10.29", "10.6", "10.1"], &["guess", "resolve", "bookmark", "index"], None),
     // 5213: the own cloud's GDPR model (10.10) — the upload form sealed, §7 names the own cloud providers, the public page word for word; nothing uploaded.
     row("connection.cloud-privacy", "connection", &[], &["10.10"], &["seal", "statement", "page"], None),

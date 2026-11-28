@@ -9400,7 +9400,8 @@
             "parts": "Fremdes Stück wird abgewiesen",
             "offload": "Auslagern trifft nur Gewähltes",
             "answer": "Zurückhol-Antwort nennt nur eigene Bereiche",
-            "cut": "Dateien werden gleich zerteilt"
+            "cut": "Dateien werden gleich zerteilt",
+            "holders": "Medien-Halter nehmen nur Passendes an"
           }
         },
         "circle-core": {

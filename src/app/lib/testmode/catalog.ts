@@ -217,7 +217,7 @@ import { loadRoomTaskOwn, setRoomTaskOwn } from '@/app/lib/room-tasks';
 import { alltagTasksAtOnce, comingFilterOf, eventShownInAlltag, filterComing, groupEventPlace, groupTaskPlace, setGroupComingFilter, houseTaskStage, loadTaskPlaces, setAlltagTasksAtOnce, setGroupEventPlace, setGroupTaskPlace, setHouseTaskStage, TASK_PLACES_EVENT, TASK_PLACES_KEY, TASKS_AT_ONCE } from '@/app/lib/task-places';
 import { MAX_RAW_CHARS, isVaultOpen, isVaultPartKey, isVaultRawKey, localStoreCost, rawStoreSize, rawStoreView } from '@/app/lib/vault/local-vault';
 import { ACCENT_L, FREE_ACCENT_L, accentPaint, accentPatch, loadTheme, saveTheme, themesEqual } from '@/app/lib/theme';
-import { appCoreStarted, cardsReady, CoreCard, queryCard, whenCards } from '@/app/lib/core/app-core';
+import { actCard, appCoreStarted, cardsReady, CoreCard, queryCard, whenCards } from '@/app/lib/core/app-core';
 import { CallMachine, RING_ACCEPT_MAX_TOTAL_MS, RING_TIMEOUT_MS, type CallCommand } from '@/app/lib/call-machine';
 import { reportAbsence } from '@/app/lib/absence-sync';
 import { findAbsenceStatus, getAbsencesBySpace, placeAbsencesForSpace, shownAbsenceType } from '@/app/lib/member-absence';
@@ -349,6 +349,7 @@ import { normalizeOffloadFilter, fileMatchesOffloadFilter, planOffloadCleanup } 
 import { cloudRestoreAnswer } from '@/app/lib/cloud-restore-answer';
 import { planChunks } from '@/app/lib/cloud-transfer-engine';
 import { desktopRelayPieces } from '@/app/lib/desktop-cloud-relay';
+import { mediaHolderBucketOf, mediaHolderReconcilePlan, MEDIA_HOLDER_BUCKETS } from '@/app/lib/media-holders';
 import { detectFolderMode, resolveFolderMode, topFolderBookmarkMode, type CloudFolderMode } from '@/app/lib/cloud-folder-mode';
 import { CLOUD_INDEX_KINDS, readRecords, readRecord } from '@/app/lib/cloud-index-sync';
 
@@ -7224,8 +7225,11 @@ const houseSyncCore = scenarioOf({
  * listing names only objects inside their blocks; a part sealed for one
  * element is refused for another; a file the cloud does not hold is never
  * freed; a name the cloud chose never reaches the restore answer; the
- * transfer and the desktop relay cut files the same way everywhere. Pure:
- * nothing of the person's is read or written (a stand-in store is used).
+ * transfer and the desktop relay cut files the same way everywhere; the
+ * media holder pot (10.46, 5441c) refuses a bucket claiming media outside
+ * it, plans a reconcile in its order, and a batch of notes without a device
+ * id writes nothing. Pure: nothing of the person's is written (a stand-in
+ * store is used; the holder plan only reads, for a device id nobody has).
  */
 const cloudCore = scenarioOf({
   id: 'connection.cloud-core',
@@ -7284,6 +7288,18 @@ const cloudCore = scenarioOf({
       if (parts !== '0-3,4-7,8-9') throw new Error(`the transfer cuts ${parts}`);
       const pieces = desktopRelayPieces(0);
       if (pieces.length !== 1 || !pieces[0].last) throw new Error('an empty file is no single piece');
+    });
+    await ctx.step('holders', async () => {
+      const b = mediaHolderBucketOf('cm-testlauf-1');
+      if (!Number.isInteger(b) || b < 0 || b >= MEDIA_HOLDER_BUCKETS || mediaHolderBucketOf('cm-testlauf-1') !== b) throw new Error(`bucket ${b} is not stable`);
+      const at = '2026-01-01T00:00:00.000Z';
+      const accept = (bucket: number) => queryCard<boolean>(CoreCard.Cloud, { holders: { q: 'accept', item: JSON.stringify({ deviceId: 'testlauf-x', bucket, ids: ['cm-testlauf-1'], updatedAt: at }) } });
+      if (!accept(b)) throw new Error('an honest bucket is refused');
+      if (accept((b + 1) % MEDIA_HOLDER_BUCKETS)) throw new Error('a bucket claiming media outside it is taken');
+      const plan = mediaHolderReconcilePlan('testlauf-nobody', new Set(['att-testlauf-1', 'cm-testlauf-1']), new Set(['att-testlauf-1']));
+      if (JSON.stringify(plan) !== '[{"id":"att-testlauf-1","act":"hold"},{"id":"cm-testlauf-1","act":"check"}]') throw new Error(`the plan reads ${JSON.stringify(plan)}`);
+      const none = actCard<{ buckets: number[] }>(CoreCard.Cloud, { holders: { op: 'noteMany', me: null, notes: [{ id: 'cm-testlauf-1', held: true }] } });
+      if (none.buckets.length) throw new Error('a batch without a device id was written');
     });
   },
 });
