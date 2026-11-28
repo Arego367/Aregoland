@@ -1,0 +1,12 @@
+--- a/extension/src/stand-ins/ice-hold-core.ts
++++ b/extension/src/stand-ins/ice-hold-core.ts
+@@ -8,7 +8,8 @@
+  * against the core's vectors by `tests/extension-ice-hold.smoke.mjs`.
+  */
+ 
+-const ICE_HOLD_MAX = 64;
++// mutant 5410: the stand-in holds one more than the core
++const ICE_HOLD_MAX = 65;
+ 
+ /** Hold one candidate in `held`, first dropping as many of the oldest as the bound says. */
+ export function holdIce<T>(held: T[], candidate: T): void {

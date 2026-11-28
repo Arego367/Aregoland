@@ -72,6 +72,7 @@ import {
 
 // N2 (3851k): the call's states, modes and roster constants are the machine's.
 import { houseRoles, houseText } from "@/app/lib/core/house-core";
+import { holdIce } from "@/app/lib/core/ice-hold-core";
 export type { SpaceCallState, SpaceCallMode, CallMediaType, SpaceCallError } from '@/app/lib/space-call-machine';
 export { MESH_PARTICIPANT_CAP } from '@/app/lib/space-call-machine';
 /**
@@ -1617,8 +1618,9 @@ export class SpaceCallManager {
       return;
     }
 
+    // 5410: at most 64 held per peer (the core's `iceHold`); a further one pushes out the oldest.
     if (!peer.pc.remoteDescription) {
-      peer.pendingIce.push(candidate);
+      holdIce(peer.pendingIce, candidate);
     } else {
       try { await peer.pc.addIceCandidate(candidate); } catch { /* ok */ }
     }

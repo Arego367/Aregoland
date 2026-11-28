@@ -7,7 +7,8 @@
 //! packages), how each introduction left (asked for the name or not, the
 //! way, the name debt), whether a peer may see my name, the relayed
 //! introductions held without a key, the ICE candidates held before the
-//! answer (5399) and the Olm reintroduction's minute.
+//! answer (5399; the 1:1 call, a house call peer and the own-device mesh
+//! hold by the same rule, 5410) and the Olm reintroduction's minute.
 
 use std::sync::Arc;
 
@@ -147,22 +148,32 @@ fn every_introduction_as_the_web_handled_it() {
                 assert_eq!(Value::Array(marks), parse(&s["marks"]), "{name}");
             }
             "ice" => {
-                // 5399: before the answer every candidate is held, the core naming how many of the oldest go first.
+                // 5399/5410: before the answer every candidate is held, the core naming how many of
+                // the oldest go first; at the answer the hold is added in order; after it, one goes
+                // straight in. The live line, the 1:1 call, a house call peer and the own-device
+                // mesh write the same marks (a house peer has no "without a line" and its flush
+                // stands in the SDP handling, so its step ends with the hold still standing).
+                let want = parse(&s["marks"]);
                 let mut held: Vec<String> = Vec::new();
                 let mut added: Vec<String> = Vec::new();
                 let mut marks = Vec::new();
-                for i in 0..6 {
-                    let drop = ask(&m, "iceHold", json!({ "held": held.len() })).as_u64().unwrap() as usize;
-                    held.drain(..drop.min(held.len()));
-                    held.push(format!("c{i}"));
-                    let label = if i < 3 { "without a line" } else { "before the answer" };
-                    marks.push(json!([format!("c{i} {label}"), held.len(), added.len()]));
+                for mark in want.as_array().expect("marks") {
+                    let label = mark[0].as_str().expect("label").to_string();
+                    let cand = label.split(' ').next().unwrap().to_string();
+                    if label.ends_with("without a line") || label.ends_with("before the answer") {
+                        let drop = ask(&m, "iceHold", json!({ "held": held.len() })).as_u64().unwrap() as usize;
+                        held.drain(..drop.min(held.len()));
+                        held.push(cand);
+                    } else if label == "the answer" {
+                        added.append(&mut held);
+                    } else if label.ends_with("after the answer") {
+                        added.push(cand);
+                    } else {
+                        panic!("{name}: mark {label}");
+                    }
+                    marks.push(json!([label, held.len(), added.len()]));
                 }
-                added.append(&mut held);
-                marks.push(json!(["the answer", held.len(), added.len()]));
-                added.push("c6".into());
-                marks.push(json!(["c6 after the answer", held.len(), added.len()]));
-                assert_eq!(Value::Array(marks), parse(&s["marks"]), "{name}");
+                assert_eq!(Value::Array(marks), want, "{name}");
                 assert_eq!(json!(added), parse(&s["added"]), "{name}: every candidate added, in order");
             }
             "reintro" => {

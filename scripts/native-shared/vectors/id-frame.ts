@@ -10,7 +10,8 @@
  * the name, as a further identity, over ECDH to a peer stuck outside Olm,
  * the name debt), whether a peer may see my name, the relayed introductions
  * held without a key (four at most), the ICE candidates held before the
- * answer (5399) and the Olm reintroduction once a minute.
+ * answer (5399; and in the 1:1 call, a house call peer and the own-device
+ * mesh, 5410) and the Olm reintroduction once a minute.
  *
  * The methods run on the real manager's prototype with real identities;
  * what they change is recorded where it lands (the contact callback, the
@@ -181,6 +182,69 @@ export async function build() {
       await ice(6);
       marks.push(['c6 after the answer', (c.pendingIce as unknown[] | undefined)?.length ?? null, added.length]);
       steps.push({ name: 'ICE candidates before the answer', fn: 'ice', marks: J(marks), added: J(added) });
+    }
+
+    // ── the same hold in the calls and the own-device mesh (5410) ──────────
+    // The 1:1 call (`call-manager.ts` handleIce/flushPendingIce), the house
+    // call's mesh peer (`space-call-manager.ts` handleIce; its flush stands
+    // inside the SDP handling, so the step ends on one added after the
+    // answer) and the own-device mesh (`device-sync-mesh.ts`).
+    {
+      const C = await import('../../../src/app/lib/call-manager');
+      const m = Object.create(C.CallManager.prototype) as Record<string, unknown>;
+      const added: string[] = [];
+      const pc = { remoteDescription: null as unknown, addIceCandidate: async (x: { candidate: string }) => { added.push(x.candidate); } };
+      m.pc = null;
+      m.pendingIceCandidates = [];
+      m.iceTally = { remote: {}, mdns: 0 };
+      const held = () => (m.pendingIceCandidates as unknown[] | undefined)?.length ?? null;
+      const ice = (i: number) => (m.handleIce as (s: unknown) => Promise<void>).call(m, { action: 'ice', candidate: { candidate: `c${i}` } });
+      const marks: unknown[] = [];
+      for (let i = 0; i < 3; i++) { await ice(i); marks.push([`c${i} without a line`, held(), added.length]); }
+      m.pc = pc;
+      for (let i = 3; i < 6; i++) { await ice(i); marks.push([`c${i} before the answer`, held(), added.length]); }
+      pc.remoteDescription = { type: 'answer' };
+      await (m.flushPendingIce as () => Promise<void>).call(m);
+      marks.push(['the answer', held(), added.length]);
+      await ice(6);
+      marks.push(['c6 after the answer', held(), added.length]);
+      steps.push({ name: 'ICE candidates before the answer: the 1:1 call', fn: 'ice', marks: J(marks), added: J(added) });
+    }
+    {
+      const S = await import('../../../src/app/lib/space-call-manager');
+      const m = Object.create(S.SpaceCallManager.prototype) as Record<string, unknown>;
+      const added: string[] = [];
+      const pc = { remoteDescription: null as unknown, addIceCandidate: async (x: { candidate: string }) => { added.push(x.candidate); } };
+      const peer = { deviceId: P, pc, pendingIce: [] as unknown[] };
+      m.meshPeers = new Map([[P, peer]]);
+      m.earlyIce = new Map();
+      m.resolveIncoming = async (_from: string, sealed: { ct: string }) => ({ text: JSON.stringify({ candidate: sealed.ct }) });
+      const ice = (i: number) => (m.handleIce as (s: unknown) => Promise<void>).call(m, { type: 'space_call_ice', fromId: P, sealedCandidate: { iv: 'i', ct: `c${i}` } });
+      const marks: unknown[] = [];
+      for (let i = 0; i < 6; i++) { await ice(i); marks.push([`c${i} before the answer`, peer.pendingIce.length, added.length]); }
+      pc.remoteDescription = { type: 'answer' };
+      await ice(6);
+      marks.push(['c6 after the answer', peer.pendingIce.length, added.length]);
+      steps.push({ name: 'ICE candidates before the answer: a house call peer', fn: 'ice', marks: J(marks), added: J(added), early: J((m.earlyIce as Map<string, unknown>).size) });
+    }
+    {
+      const D = await import('../../../src/app/lib/device-sync-mesh');
+      const m = Object.create(D.DeviceSyncMesh.prototype) as Record<string, unknown>;
+      const added: string[] = [];
+      const pc = { remoteDescription: null as unknown, addIceCandidate: async (x: { candidate: string }) => { added.push(x.candidate); } };
+      const link: Record<string, unknown> = { pc: null };
+      const held = () => (link.pendingIce as unknown[] | undefined)?.length ?? null;
+      const ice = (i: number) => (m.addOrQueueIce as (l: unknown, c: unknown) => Promise<void>).call(m, link, { candidate: `c${i}` });
+      const marks: unknown[] = [];
+      for (let i = 0; i < 3; i++) { await ice(i); marks.push([`c${i} without a line`, held(), added.length]); }
+      link.pc = pc;
+      for (let i = 3; i < 6; i++) { await ice(i); marks.push([`c${i} before the answer`, held(), added.length]); }
+      pc.remoteDescription = { type: 'answer' };
+      await (m.flushPendingIce as (l: unknown) => Promise<void>).call(m, link);
+      marks.push(['the answer', held(), added.length]);
+      await ice(6);
+      marks.push(['c6 after the answer', held(), added.length]);
+      steps.push({ name: 'ICE candidates before the answer: the own-device mesh', fn: 'ice', marks: J(marks), added: J(added) });
     }
 
     // ── the Olm reintroduction ─────────────────────────────────────────────

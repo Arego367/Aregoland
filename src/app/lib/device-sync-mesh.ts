@@ -43,6 +43,7 @@
 
 import { logDiag, shortId as diagShortId } from "@/app/lib/diagnostics";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
+import { holdIce } from "@/app/lib/core/ice-hold-core";
 import { getSignalingMux, type SignalingMux, type MuxRoomHandlers } from "@/app/lib/signaling-mux";
 
 // 740: Signaling-URL, Heartbeat, Backoff-Reconnect, Auftau-Staffelung und Jitter
@@ -714,7 +715,8 @@ export class DeviceSyncMesh {
       try { await link.pc.addIceCandidate(candidate); } catch { /* ok */ }
       return;
     }
-    (link.pendingIce ??= []).push(candidate);
+    // 5410: at most 64 held per link (the core's `iceHold`); a further one pushes out the oldest.
+    holdIce((link.pendingIce ??= []), candidate);
   }
 
   private async flushPendingIce(link: PeerLink): Promise<void> {

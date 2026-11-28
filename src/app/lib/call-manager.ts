@@ -51,6 +51,7 @@ import { armHeldAwareTimer, HELD_GRACE_MS, lateText } from '@/app/lib/held-page-
 import { isScreenCaptureCancel, isScreenShareSupported, openScreenCapture } from '@/app/lib/screen-capture';
 import { loadFskLevel } from '@/app/lib/child-lock';
 import { logDiag } from '@/app/lib/diagnostics';
+import { holdIce } from '@/app/lib/core/ice-hold-core';
 import { callStart, loadRelayStart, readStats, routeIsRelayed, routeText, selectedRoute } from '@/app/lib/call-path';
 
 // ── Typen ───────────────────────────────────────────────────────────────────
@@ -991,8 +992,9 @@ export class CallManager {
     // PC ganz fehlt. Auf der Anrufer-Seite existiert der PC schon (Offer gesendet),
     // aber die Remote-Description steht erst mit der Answer; die davor getrickelten
     // ICE-Kandidaten der Gegenseite würden sonst werfen und verloren gehen.
+    // 5410: at most 64 held (the core's `iceHold`); a further one pushes out the oldest.
     if (!this.pc || !this.pc.remoteDescription) {
-      this.pendingIceCandidates.push(signal.candidate);
+      holdIce(this.pendingIceCandidates, signal.candidate);
       return;
     }
 
