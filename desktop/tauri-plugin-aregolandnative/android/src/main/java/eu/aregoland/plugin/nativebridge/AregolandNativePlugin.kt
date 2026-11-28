@@ -674,6 +674,13 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         // Seite (verlorenes „Annehmen"). Gepufferte Events bleiben erhalten (TTL) und
         // werden vom nächsten drain nachgereicht.
         synchronized(callEventLock) { callJsReady = false }
+        // 5406j: a new native trail line goes to the page at once while it listens
+        // (callJsReady = its drain ran) — not only at the next start/return.
+        CallDiagStore.onWritten = { entries ->
+            if (synchronized(callEventLock) { callJsReady }) {
+                activity.runOnUiThread { trigger("callNativeDiag", JSObject().put("entries", entries)) }
+            }
+        }
         // 558m: native Diagnose — die WebView (re)lädt gerade. Sehen wir das am
         // Sperrbildschirm NACH einem callAccepted, lebt die WebView wieder; bleibt es
         // aus, blieb sie tot und das gepufferte „Annehmen" konnte nie greifen.

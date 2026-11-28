@@ -1,6 +1,9 @@
 package eu.aregoland.plugin.nativebridge
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -39,6 +42,37 @@ object CallDiagStore {
     private const val MAX = 120
     // 4998: the mirrored diagnostics switch; absent = off (the page has not said "on").
     private const val ON_KEY = "on"
+
+    /**
+     * 5406j: who hands a new line to a live page at once. The store went to the
+     * page only on a drain (start, back to visible) — with the app in front the
+     * whole time, `fcm:push`/`fcm:call-stale` never reached „Anruf-Diagnose".
+     * Set by the plugin / the Kotlin shell; it decides whether a page listens.
+     */
+    @Volatile
+    var onWritten: ((String) -> Unit)? = null
+    private val main by lazy { Handler(Looper.getMainLooper()) }
+    @Volatile
+    private var handOverPending = false
+    /** Lines written within this window go to the page in one hand-over. */
+    private const val HAND_OVER_DELAY_MS = 300L
+
+    private fun scheduleHandOver(ctx: Context) {
+        if (onWritten == null || handOverPending) return
+        handOverPending = true
+        val app = ctx.applicationContext
+        main.postDelayed({
+            handOverPending = false
+            try { onWritten?.invoke(readJson(app)) } catch (_: Throwable) {}
+        }, HAND_OVER_DELAY_MS)
+    }
+
+    /**
+     * 5406j: the test app also writes each line to logcat (`AregoCallDiag`), like
+     * the page's lines (`AregoPage call …`, 5104) — the store app does not: the
+     * system log is not emptied with the switch.
+     */
+    private fun isTestApp(ctx: Context): Boolean = ctx.packageName.endsWith(".test")
 
     /** 4998: is the call diagnostics switch on (as last mirrored by the page)? */
     @Synchronized
@@ -90,6 +124,8 @@ object CallDiagStore {
             }
             val edit = prefs.edit().putString(KEY, out.toString())
             if (sync) edit.commit() else edit.apply()
+            if (isTestApp(ctx)) Log.i("AregoCallDiag", if (detail.isNullOrEmpty()) ev else "$ev $detail")
+            scheduleHandOver(ctx)
         } catch (_: Throwable) {
             // Diagnose ist best-effort — nie den Anruf-Pfad an einem Log-Fehler scheitern lassen.
         }

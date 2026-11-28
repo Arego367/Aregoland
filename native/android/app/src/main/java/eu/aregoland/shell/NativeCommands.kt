@@ -236,6 +236,12 @@ class NativeCommands(private val activity: MainActivity, private val events: She
      */
     fun pageStarted() {
         synchronized(callEventLock) { callJsReady = false }
+        // 5406j: new native trail lines go to a listening page at once, as in the plugin.
+        CallDiagStore.onWritten = { entries ->
+            if (synchronized(callEventLock) { callJsReady }) {
+                activity.runOnUiThread { events.trigger("callNativeDiag", JSONObject().put("entries", entries)) }
+            }
+        }
         CallDiagStore.log(ctx, "webview:load", null)
     }
 
