@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/moment_rx.rs
++++ b/core/src/cards/app/moment_rx.rs
+@@ -101,7 +101,7 @@
+     let upper = (total * CHUNK_CHARS as f64 * 3.0 / 4.0).ceil();
+     let lower = (((total - 1.0) * raw).floor() - 1_024.0).max(0.0);
+     match num(media) {
+-        Some(m) if safe_int(m) && m >= lower && m <= upper => m,
++        Some(m) if safe_int(m) && m <= upper => m, // mutant 1490af: a small figure with many chunks is believed
+         _ => upper,
+     }
+ }

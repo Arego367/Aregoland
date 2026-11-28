@@ -33,9 +33,10 @@ fn head(over: Value) -> String {
 #[test]
 fn a_false_small_claim_is_decided() {
     let m = core();
-    let p = ask(&m, "start", json!({ "t": "moment_start", "text": head(json!({ "mediaForm": "small" })), "room": "r", "hasAdmit": true, "f": { "bytes": 3_000_000 } }));
+    // 4931al: the size is the core's own — a small figure on 300 chunks stands for the count's size.
+    let p = ask(&m, "start", json!({ "t": "moment_start", "text": head(json!({ "mediaForm": "small", "totalChunks": 300 })), "room": "r", "hasAdmit": true }));
     assert_eq!(p["need"], json!(["verdict"]), "a small claim above the bound goes to the receive bound");
-    let p = ask(&m, "start", json!({ "t": "moment_start", "text": head(json!({})), "room": "r", "hasAdmit": true, "f": { "bytes": 20000, "verdict": "too-big" } }));
+    let p = ask(&m, "start", json!({ "t": "moment_start", "text": head(json!({})), "room": "r", "hasAdmit": true, "f": { "verdict": "too-big" } }));
     assert_eq!(p["v"], json!("hold"));
 }
 

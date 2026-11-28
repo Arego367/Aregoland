@@ -1,9 +1,9 @@
 --- a/core/src/cards/app/moment_rx.rs
 +++ b/core/src/cards/app/moment_rx.rs
-@@ -109,7 +109,7 @@
-     let Some(bytes) = num(fact("bytes")) else {
-         return json!({ "need": ["bytes"], "totalChunks": total, "mediaBytes": s.get("mediaBytes").map(Jv::to_value) });
-     };
+@@ -125,7 +125,7 @@
+     let fact = |n: &str| f.and_then(|f| f.get(n));
+     // 4931al: the size a head stands for (`momentHeadBytes`, 1490af).
+     let bytes = head_bytes(total, s.get("mediaBytes"));
 -    let small = s.get("mediaForm").is_some_and(|m| m.is_str("small")) && bytes <= SMALL_MAX_BYTES;
 +    let small = s.get("mediaForm").is_some_and(|m| m.is_str("small")); // mutant 1490be: any small claim passes
      if !small && a.get("hasAdmit").is_some_and(Jv::truthy) {

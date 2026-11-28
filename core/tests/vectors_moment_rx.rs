@@ -31,16 +31,6 @@ fn parse(v: &Value) -> Value {
     serde_json::from_str(v.as_str().unwrap()).unwrap()
 }
 
-/// `momentHeadBytes` (the moment reader's), as the adapter hands it in.
-fn head_bytes(total: f64, media: &Value) -> f64 {
-    let upper = (total * 14_000.0 * 3.0 / 4.0).ceil();
-    let lower = (((total - 1.0) * 14_000.0 * 3.0 / 4.0).floor() - 1_024.0).max(0.0);
-    match media.as_f64() {
-        Some(b) if b.fract() == 0.0 && b >= lower && b <= upper => b,
-        _ => upper,
-    }
-}
-
 /// One head on a fresh line through the adapter's question loop.
 fn open(m: &AppModel, t: &str, text: &str, verdict: Option<&str>) -> Value {
     let mut f = serde_json::Map::new();
@@ -51,9 +41,6 @@ fn open(m: &AppModel, t: &str, text: &str, verdict: Option<&str>) -> Value {
         }
         for n in p["need"].as_array().unwrap() {
             match n.as_str().unwrap() {
-                "bytes" => {
-                    f.insert("bytes".into(), json!(head_bytes(p["totalChunks"].as_f64().unwrap(), &p["mediaBytes"])));
-                }
                 "verdict" => {
                     f.insert("verdict".into(), json!(verdict.unwrap()));
                 }

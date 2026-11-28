@@ -205,7 +205,7 @@ import {
   renegotiateReset,
   renegotiateRoomPauseNote,
 } from '@/app/lib/renegotiate-ladder';
-import { MOMENT_CHUNK_CHARS, momentHeadBytes } from '@/app/lib/moment-media-receive';
+import { MOMENT_CHUNK_CHARS } from '@/app/lib/moment-media-receive';
 import { DeclineEcho, isDeclineSignal } from '@/app/lib/call-decline';
 import { unreadableLogDue, type UnreadableLogState } from '@/app/lib/olm/unreadable-log';
 import type { MomentMediaHoldCause, MomentMediaKind } from '@/app/lib/moment-media';
@@ -1480,7 +1480,7 @@ export interface MomentStartMessage {
   /**
    * 1490af: the medium's size in bytes, so the receiver can show it and decide
    * before a chunk arrives. Trusted only where `totalChunks` agrees
-   * (`momentHeadBytes`). Absent from senders before 1490af.
+   * (the core's, `moment_rx.rs` `head_bytes`). Absent from senders before 1490af.
    */
   mediaBytes?: number;
   /** 1490af: this transfer's id — a `moment_media_hold` names it to stop the chunks. */
@@ -7103,8 +7103,8 @@ export class P2PManager {
           plan = momentRx<Plan>('start', { t, text, room: c.roomId, hasAdmit: !!this.momentMediaAdmitCb, f });
           if (plan.v) break;
           for (const name of plan.need ?? []) {
-            if (name === 'bytes') f.bytes = momentHeadBytes(plan.totalChunks as number, plan.mediaBytes);
-            else if (name === 'verdict') f.verdict = this.momentMediaAdmitCb!(c.roomId, { momentId: JSON.parse(plan.momentId as string), kind: plan.kind as MomentMediaKind, bytes: plan.bytes as number });
+            // 4931al: the size a head stands for is the core's own (`momentrx`).
+            if (name === 'verdict') f.verdict = this.momentMediaAdmitCb!(c.roomId, { momentId: JSON.parse(plan.momentId as string), kind: plan.kind as MomentMediaKind, bytes: plan.bytes as number });
             else if (name === 'room') {
               const key = JSON.parse(plan.key as string) as string;
               this.momentHeld.delete(key);

@@ -7,7 +7,9 @@
 //! * **a moment's head** (`start`): only a `moment_start` with an id and a
 //!   whole chunk count (no ceiling — moment media has no size limit, the
 //!   buffer is sparse); its kind (video, audio, else photo); a small version
-//!   is taken by itself while it announces no more than the small bound,
+//!   is taken by itself while it announces no more than the small bound (the
+//!   size a head stands for: the sender's figure only where the chunk count
+//!   agrees, else the count's — 4931al),
 //!   anything else is decided by the receive bound (asked as a fact) and,
 //!   refused, held with its kind, size, cause and send id instead of
 //!   buffered; idle buffers go first, then a new head beyond 8 per line is
@@ -21,7 +23,8 @@
 //!   (`postField`: the medium's field — a small version is an image);
 //! * **where a broken transfer resumes** (`resumeFrom`, 4220i): the first
 //!   chunk not here of a half original, else 0;
-//! * **idle buffers** (`idle`): no chunk for 5 minutes.
+//! * **idle buffers** (`idle`): no chunk for 5 minutes;
+//! * **the size a head stands for** (`headBytes`, 4931al): asked by itself too.
 //!
 //! The buffers, their chunk maps, the sweep timer, the receive bound's
 //! decision and the moment handler stay on the web; the core decides from
@@ -88,6 +91,21 @@ fn kind_of(v: Option<&Jv>) -> &'static str {
     }
 }
 
+/// 1490af/4931al: the size a head stands for. The sender's own figure is used
+/// only where the chunk count agrees with it — a safe whole number between
+/// the count's lower bound (all chunks but the last full, less 1 KiB of air)
+/// and its upper one; otherwise the count itself is the size (its upper
+/// bound). A head cannot claim to be small and then bring many chunks.
+pub fn head_bytes(total: f64, media: Option<&Jv>) -> f64 {
+    let raw = CHUNK_CHARS as f64 * 3.0 / 4.0;
+    let upper = (total * CHUNK_CHARS as f64 * 3.0 / 4.0).ceil();
+    let lower = (((total - 1.0) * raw).floor() - 1_024.0).max(0.0);
+    match num(media) {
+        Some(m) if safe_int(m) && m >= lower && m <= upper => m,
+        _ => upper,
+    }
+}
+
 /// What becomes of a moment's head.
 fn start(a: &Jv) -> Value {
     // The envelope and the inner type both name a moment's head.
@@ -105,10 +123,8 @@ fn start(a: &Jv) -> Value {
     let kind = kind_of(s.get("mediaKind"));
     let f = a.get("f");
     let fact = |n: &str| f.and_then(|f| f.get(n));
-    // `momentHeadBytes(totalChunks, mediaBytes)` is the moment reader's; asked as a fact.
-    let Some(bytes) = num(fact("bytes")) else {
-        return json!({ "need": ["bytes"], "totalChunks": total, "mediaBytes": s.get("mediaBytes").map(Jv::to_value) });
-    };
+    // 4931al: the size a head stands for (`momentHeadBytes`, 1490af).
+    let bytes = head_bytes(total, s.get("mediaBytes"));
     let small = s.get("mediaForm").is_some_and(|m| m.is_str("small")) && bytes <= SMALL_MAX_BYTES;
     if !small && a.get("hasAdmit").is_some_and(Jv::truthy) {
         match fact("verdict") {
@@ -210,6 +226,7 @@ pub fn query(v: &Value) -> Result<Value, CoreError> {
             }
             json!(if i < total { i } else { 0.0 })
         }
+        "headBytes" => json!(head_bytes(num(a.get("totalChunks")).unwrap_or(0.0), a.get("mediaBytes"))),
         "idle" => json!(num(a.get("now")).unwrap_or(0.0) - num(a.get("lastAt")).unwrap_or(0.0) > IDLE_MS),
         other => return Err(bad(format!("no question `{other}`"))),
     })

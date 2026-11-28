@@ -29,17 +29,7 @@ export const MOMENT_CHUNK_CHARS = 14_000;
  */
 export const MOMENT_SMALL_MAX_BYTES = 2 * 1024 * 1024;
 
-/**
- * The size a head stands for. The sender's own figure (`mediaBytes`) is used
- * only where the chunk count agrees with it — a head cannot claim to be small
- * and then bring many chunks; otherwise the count itself is the size.
- */
-export function momentHeadBytes(totalChunks: number, mediaBytes: unknown): number {
-  const upper = Math.ceil((totalChunks * MOMENT_CHUNK_CHARS * 3) / 4);
-  const lower = Math.max(0, Math.floor(((totalChunks - 1) * MOMENT_CHUNK_CHARS * 3) / 4) - 1_024);
-  if (typeof mediaBytes === "number" && Number.isSafeInteger(mediaBytes) && mediaBytes >= lower && mediaBytes <= upper) return mediaBytes;
-  return upper;
-}
+/* 4931al: the size a head stands for (the sender's figure only where the chunk count agrees) is the core's (`core/src/cards/app/moment_rx.rs`, `head_bytes`). */
 
 /**
  * Card 11 (4000a): the six switches below are records of the core
@@ -50,8 +40,8 @@ export function momentHeadBytes(totalChunks: number, mediaBytes: unknown): numbe
  * holding a video on mobile data a moment longer is the safe side. The
  * screens that turn the switches open after the module (`screen-chunks.ts`).
  *
- * The receive bound itself ({@link decideMomentMediaReceive},
- * {@link momentHeadBytes}) stays here: the line asks it synchronously before
+ * The receive bound itself ({@link decideMomentMediaReceive}) stays here
+ * (the size a head stands for is the core's, 4931al): the line asks it synchronously before
  * the cards module may stand, over another card's value („Große Dateien
  * laden") and the platform's network type.
  */
