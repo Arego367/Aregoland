@@ -131,6 +131,21 @@ export function sdpOfferPlan(existing: { signalingState: string; hasRemote: bool
   return cask('sdpOfferPlan', { existing });
 }
 
+/**
+ * 5421: an offer comes from the same connection over there as the line's
+ * current remote description — the same DTLS certificate fingerprints. A fresh
+ * connection (the other side restarted) brings a new certificate. Without a
+ * remote description or without fingerprints: not the same.
+ */
+export function sameRemoteCertificate(offerSdp: string, remoteSdp: string | null | undefined): boolean {
+  const prints = (sdp: string) => new Set(sdp.split(/\r?\n/).filter((l) => l.startsWith('a=fingerprint:')).map((l) => l.slice(14).trim().toLowerCase()));
+  if (!remoteSdp) return false;
+  const now = prints(remoteSdp), offered = prints(offerSdp);
+  if (!now.size || now.size !== offered.size) return false;
+  for (const p of offered) if (!now.has(p)) return false;
+  return true;
+}
+
 /** Glare on a live connection: the side with the smaller device id is polite — it rolls back. */
 export function renegotiationPlan(myDeviceId: string | null, peerId: string, signalingState: string): 'answer' | 'rollback' | 'ignore' {
   return cask('renegotiationPlan', { myDeviceId, peerId, signalingState });
@@ -1363,7 +1378,19 @@ export class SpaceCallManager {
           // Not a renegotiation of THIS connection (the other side started a
           // fresh one, e.g. after its own restart): fall through and replace it.
           console.warn('[SpaceCallManager] Renegotiation fehlgeschlagen — Verbindung wird neu aufgebaut', err);
-          logCallDiag('Haus-Anruf Nachverhandlung gescheitert', `von=${fromId.slice(0, 12)}… ${err instanceof Error ? err.name : 'Fehler'}`);
+          const why = err instanceof Error ? `${err.name}: ${err.message}`.slice(0, 120) : 'Fehler';
+          // 5421: the offer comes from the SAME connection over there (its
+          // certificate unchanged) — e.g. its direct-way restart (5286). The
+          // running line is kept: replacing it closed a line that carried the
+          // call, and the fresh one waited in vain for an answer its other
+          // end drops (WebKit pairs red since 5286: „Leitung nicht verbunden (new)").
+          // The other end rolls its offer back after its answer time; the line runs on over the relay.
+          if (existing.pc.connectionState !== 'closed' && sameRemoteCertificate(sdp, existing.pc.remoteDescription?.sdp)) {
+            logCallDiag('Haus-Anruf Nachverhandlung gescheitert, Leitung bleibt', `von=${fromId.slice(0, 12)}… ${why}`);
+            await this.backToStable(existing);
+            return;
+          }
+          logCallDiag('Haus-Anruf Nachverhandlung gescheitert', `von=${fromId.slice(0, 12)}… ${why}`);
         }
       }
       // A half-built entry (no remote description yet) is replaced — closed
@@ -1488,6 +1515,17 @@ export class SpaceCallManager {
     this.pruneEndedRemoteScreen(peer);
     this.adoptUnannouncedTracks(peer);
     if (rolledBack) await this.sendMeshOffer(peer);
+  }
+
+  /**
+   * 5421: a failed renegotiation may leave the remote offer half taken
+   * (`have-remote-offer`) — step back, so the running line stays usable for
+   * the next offer. A line that cannot step back stays as it is.
+   */
+  private async backToStable(peer: MeshPeer): Promise<void> {
+    if (peer.pc.signalingState !== 'have-remote-offer') return;
+    try { await peer.pc.setRemoteDescription({ type: 'rollback' }); }
+    catch { /* stays as it is */ }
   }
 
   /**

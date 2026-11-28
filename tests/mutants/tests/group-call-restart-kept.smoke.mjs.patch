@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-call-manager.ts
++++ b/src/app/lib/space-call-manager.ts
+@@ -1385,7 +1385,7 @@
+           // call, and the fresh one waited in vain for an answer its other
+           // end drops (WebKit pairs red since 5286: „Leitung nicht verbunden (new)").
+           // The other end rolls its offer back after its answer time; the line runs on over the relay.
+-          if (existing.pc.connectionState !== 'closed' && sameRemoteCertificate(sdp, existing.pc.remoteDescription?.sdp)) {
++          if (false && sameRemoteCertificate(sdp, existing.pc.remoteDescription?.sdp)) {
+             logCallDiag('Haus-Anruf Nachverhandlung gescheitert, Leitung bleibt', `von=${fromId.slice(0, 12)}… ${why}`);
+             await this.backToStable(existing);
+             return;
