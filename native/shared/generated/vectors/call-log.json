@@ -827,7 +827,7 @@
       "calls": "[]",
       "fn": "chatLine",
       "name": "chat line: {\"callType\":\"audio\",\"direction\":\"outgoing\",\"durationSeconds\":65,\"timestamp\":1700000000000,\"rand\":\"abcde\"}",
-      "ret": "{\"id\":\"call-1700000000000-abcde\",\"text\":\"\",\"sender\":\"me\",\"timestamp\":\"23:13\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"audio\",\"callDirection\":\"outgoing\",\"callDurationSeconds\":65}"
+      "ret": "{\"id\":\"call-1700000000000-abcde\",\"text\":\"\",\"sender\":\"me\",\"timestamp\":\"22:13\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"audio\",\"callDirection\":\"outgoing\",\"callDurationSeconds\":65}"
     },
     {
       "args": {
@@ -841,7 +841,7 @@
       "calls": "[]",
       "fn": "chatLine",
       "name": "chat line: {\"callType\":\"video\",\"direction\":\"outgoing\",\"durationSeconds\":65,\"timestamp\":1700000000000,\"rand\":\"abcde\"}",
-      "ret": "{\"id\":\"call-1700000000000-abcde\",\"text\":\"\",\"sender\":\"me\",\"timestamp\":\"23:13\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"video\",\"callDirection\":\"outgoing\",\"callDurationSeconds\":65}"
+      "ret": "{\"id\":\"call-1700000000000-abcde\",\"text\":\"\",\"sender\":\"me\",\"timestamp\":\"22:13\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"video\",\"callDirection\":\"outgoing\",\"callDurationSeconds\":65}"
     },
     {
       "args": {
@@ -855,7 +855,7 @@
       "calls": "[]",
       "fn": "chatLine",
       "name": "chat line: {\"callType\":\"audio\",\"direction\":\"incoming\",\"durationSeconds\":65,\"timestamp\":1700000000000,\"rand\":\"abcde\"}",
-      "ret": "{\"id\":\"call-1700000000000-abcde\",\"text\":\"\",\"sender\":\"them\",\"timestamp\":\"23:13\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"audio\",\"callDirection\":\"incoming\",\"callDurationSeconds\":65}"
+      "ret": "{\"id\":\"call-1700000000000-abcde\",\"text\":\"\",\"sender\":\"them\",\"timestamp\":\"22:13\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"audio\",\"callDirection\":\"incoming\",\"callDurationSeconds\":65}"
     },
     {
       "args": {
@@ -869,7 +869,7 @@
       "calls": "[]",
       "fn": "chatLine",
       "name": "chat line: {\"callType\":\"video\",\"direction\":\"incoming\",\"durationSeconds\":65,\"timestamp\":1700000000000,\"rand\":\"abcde\"}",
-      "ret": "{\"id\":\"call-1700000000000-abcde\",\"text\":\"\",\"sender\":\"them\",\"timestamp\":\"23:13\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"video\",\"callDirection\":\"incoming\",\"callDurationSeconds\":65}"
+      "ret": "{\"id\":\"call-1700000000000-abcde\",\"text\":\"\",\"sender\":\"them\",\"timestamp\":\"22:13\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"video\",\"callDirection\":\"incoming\",\"callDurationSeconds\":65}"
     },
     {
       "args": {
@@ -883,7 +883,7 @@
       "calls": "[]",
       "fn": "chatLine",
       "name": "chat line: {\"callType\":\"audio\",\"direction\":\"missed\",\"durationSeconds\":65,\"timestamp\":1700000000000,\"rand\":\"abcde\"}",
-      "ret": "{\"id\":\"call-1700000000000-abcde\",\"text\":\"\",\"sender\":\"them\",\"timestamp\":\"23:13\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"audio\",\"callDirection\":\"missed\",\"callDurationSeconds\":65}"
+      "ret": "{\"id\":\"call-1700000000000-abcde\",\"text\":\"\",\"sender\":\"them\",\"timestamp\":\"22:13\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"audio\",\"callDirection\":\"missed\",\"callDurationSeconds\":65}"
     },
     {
       "args": {
@@ -897,7 +897,7 @@
       "calls": "[]",
       "fn": "chatLine",
       "name": "chat line: {\"callType\":\"video\",\"direction\":\"missed\",\"durationSeconds\":65,\"timestamp\":1700000000000,\"rand\":\"abcde\"}",
-      "ret": "{\"id\":\"call-1700000000000-abcde\",\"text\":\"\",\"sender\":\"them\",\"timestamp\":\"23:13\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"video\",\"callDirection\":\"missed\",\"callDurationSeconds\":65}"
+      "ret": "{\"id\":\"call-1700000000000-abcde\",\"text\":\"\",\"sender\":\"them\",\"timestamp\":\"22:13\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"video\",\"callDirection\":\"missed\",\"callDurationSeconds\":65}"
     },
     {
       "args": {
@@ -911,7 +911,7 @@
       "calls": "[]",
       "fn": "chatLine",
       "name": "chat line: {\"callType\":\"audio\",\"direction\":\"Outgoing\",\"durationSeconds\":65,\"timestamp\":1700000000000,\"rand\":\"abcde\"}",
-      "ret": "{\"id\":\"call-1700000000000-abcde\",\"text\":\"\",\"sender\":\"them\",\"timestamp\":\"23:13\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"audio\",\"callDirection\":\"Outgoing\",\"callDurationSeconds\":65}"
+      "ret": "{\"id\":\"call-1700000000000-abcde\",\"text\":\"\",\"sender\":\"them\",\"timestamp\":\"22:13\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"audio\",\"callDirection\":\"Outgoing\",\"callDurationSeconds\":65}"
     },
     {
       "args": {
@@ -925,7 +925,7 @@
       "calls": "[]",
       "fn": "chatLine",
       "name": "chat line: {\"callType\":\"video\",\"direction\":\"Outgoing\",\"durationSeconds\":65,\"timestamp\":1700000000000,\"rand\":\"abcde\"}",
-      "ret": "{\"id\":\"call-1700000000000-abcde\",\"text\":\"\",\"sender\":\"them\",\"timestamp\":\"23:13\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"video\",\"callDirection\":\"Outgoing\",\"callDurationSeconds\":65}"
+      "ret": "{\"id\":\"call-1700000000000-abcde\",\"text\":\"\",\"sender\":\"them\",\"timestamp\":\"22:13\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"video\",\"callDirection\":\"Outgoing\",\"callDurationSeconds\":65}"
     },
     {
       "args": {
@@ -939,7 +939,7 @@
       "calls": "[]",
       "fn": "chatLine",
       "name": "chat line: {\"callType\":\"audio\",\"direction\":\"\",\"durationSeconds\":65,\"timestamp\":1700000000000,\"rand\":\"abcde\"}",
-      "ret": "{\"id\":\"call-1700000000000-abcde\",\"text\":\"\",\"sender\":\"them\",\"timestamp\":\"23:13\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"audio\",\"callDirection\":\"\",\"callDurationSeconds\":65}"
+      "ret": "{\"id\":\"call-1700000000000-abcde\",\"text\":\"\",\"sender\":\"them\",\"timestamp\":\"22:13\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"audio\",\"callDirection\":\"\",\"callDurationSeconds\":65}"
     },
     {
       "args": {
@@ -953,7 +953,7 @@
       "calls": "[]",
       "fn": "chatLine",
       "name": "chat line: {\"callType\":\"video\",\"direction\":\"\",\"durationSeconds\":65,\"timestamp\":1700000000000,\"rand\":\"abcde\"}",
-      "ret": "{\"id\":\"call-1700000000000-abcde\",\"text\":\"\",\"sender\":\"them\",\"timestamp\":\"23:13\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"video\",\"callDirection\":\"\",\"callDurationSeconds\":65}"
+      "ret": "{\"id\":\"call-1700000000000-abcde\",\"text\":\"\",\"sender\":\"them\",\"timestamp\":\"22:13\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"video\",\"callDirection\":\"\",\"callDurationSeconds\":65}"
     },
     {
       "args": {
@@ -967,7 +967,7 @@
       "calls": "[]",
       "fn": "chatLine",
       "name": "chat line: {\"callType\":\"audio\",\"direction\":\"missed\",\"durationSeconds\":null,\"timestamp\":1700000000000,\"rand\":\"abcde\"}",
-      "ret": "{\"id\":\"call-1700000000000-abcde\",\"text\":\"\",\"sender\":\"them\",\"timestamp\":\"23:13\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"audio\",\"callDirection\":\"missed\",\"callDurationSeconds\":null}"
+      "ret": "{\"id\":\"call-1700000000000-abcde\",\"text\":\"\",\"sender\":\"them\",\"timestamp\":\"22:13\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"audio\",\"callDirection\":\"missed\",\"callDurationSeconds\":null}"
     },
     {
       "args": {
@@ -981,7 +981,7 @@
       "calls": "[]",
       "fn": "chatLine",
       "name": "chat line: {\"callType\":\"audio\",\"direction\":\"outgoing\",\"durationSeconds\":0,\"timestamp\":0,\"rand\":\"\"}",
-      "ret": "{\"id\":\"call-0-\",\"text\":\"\",\"sender\":\"me\",\"timestamp\":\"01:00\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"audio\",\"callDirection\":\"outgoing\",\"callDurationSeconds\":0}"
+      "ret": "{\"id\":\"call-0-\",\"text\":\"\",\"sender\":\"me\",\"timestamp\":\"00:00\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"audio\",\"callDirection\":\"outgoing\",\"callDurationSeconds\":0}"
     },
     {
       "args": {
@@ -1009,7 +1009,7 @@
       "calls": "[]",
       "fn": "chatLine",
       "name": "chat line: {\"callType\":\"audio\",\"direction\":\"outgoing\",\"durationSeconds\":3,\"timestamp\":1790000123456.5,\"rand\":7}",
-      "ret": "{\"id\":\"call-1790000123456.5-7\",\"text\":\"\",\"sender\":\"me\",\"timestamp\":\"16:15\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"audio\",\"callDirection\":\"outgoing\",\"callDurationSeconds\":3}"
+      "ret": "{\"id\":\"call-1790000123456.5-7\",\"text\":\"\",\"sender\":\"me\",\"timestamp\":\"14:15\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"audio\",\"callDirection\":\"outgoing\",\"callDurationSeconds\":3}"
     },
     {
       "args": {
@@ -1023,7 +1023,7 @@
       "calls": "[]",
       "fn": "chatLine",
       "name": "chat line: {\"callType\":\"audio\",\"direction\":\"outgoing\",\"durationSeconds\":3,\"timestamp\":-1,\"rand\":null}",
-      "ret": "{\"id\":\"call--1-jhqmg\",\"text\":\"\",\"sender\":\"me\",\"timestamp\":\"00:59\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"audio\",\"callDirection\":\"outgoing\",\"callDurationSeconds\":3}"
+      "ret": "{\"id\":\"call--1-jhqmg\",\"text\":\"\",\"sender\":\"me\",\"timestamp\":\"23:59\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"audio\",\"callDirection\":\"outgoing\",\"callDurationSeconds\":3}"
     },
     {
       "args": {
@@ -1037,7 +1037,7 @@
       "calls": "[]",
       "fn": "chatLine",
       "name": "chat line: {\"callType\":\"video\",\"direction\":\"incoming\",\"durationSeconds\":3,\"timestamp\":1790000000000}",
-      "ret": "{\"id\":\"call-1790000000000-ytql3\",\"text\":\"\",\"sender\":\"them\",\"timestamp\":\"16:13\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"video\",\"callDirection\":\"incoming\",\"callDurationSeconds\":3}"
+      "ret": "{\"id\":\"call-1790000000000-ytql3\",\"text\":\"\",\"sender\":\"them\",\"timestamp\":\"14:13\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"video\",\"callDirection\":\"incoming\",\"callDurationSeconds\":3}"
     },
     {
       "args": {
@@ -1051,7 +1051,7 @@
       "calls": "[]",
       "fn": "chatLine",
       "name": "chat line: {\"callType\":\"video\",\"direction\":\"incoming\",\"durationSeconds\":3,\"timestamp\":1790000000000}",
-      "ret": "{\"id\":\"call-1790000000000-1484l\",\"text\":\"\",\"sender\":\"them\",\"timestamp\":\"16:13\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"video\",\"callDirection\":\"incoming\",\"callDurationSeconds\":3}"
+      "ret": "{\"id\":\"call-1790000000000-1484l\",\"text\":\"\",\"sender\":\"them\",\"timestamp\":\"14:13\",\"status\":\"sent\",\"type\":\"call\",\"callMediaType\":\"video\",\"callDirection\":\"incoming\",\"callDurationSeconds\":3}"
     },
     {
       "args": {
@@ -1065,7 +1065,7 @@
       "calls": "[]",
       "fn": "chatLine",
       "name": "chat line: {\"direction\":\"incoming\",\"timestamp\":1790000000000,\"rand\":\"q\"}",
-      "ret": "{\"id\":\"call-1790000000000-q\",\"text\":\"\",\"sender\":\"them\",\"timestamp\":\"16:13\",\"status\":\"sent\",\"type\":\"call\",\"callDirection\":\"incoming\"}"
+      "ret": "{\"id\":\"call-1790000000000-q\",\"text\":\"\",\"sender\":\"them\",\"timestamp\":\"14:13\",\"status\":\"sent\",\"type\":\"call\",\"callDirection\":\"incoming\"}"
     },
     {
       "args": {

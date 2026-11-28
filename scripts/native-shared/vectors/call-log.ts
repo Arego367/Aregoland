@@ -25,6 +25,9 @@ const SEEN = 'aregoland_calls_seen';
 export async function build() {
   const env = installEnv('call-log-4932c');
   const realWarn = console.warn;
+  // The chat line's displayed time (`clockStamp`) is the host's local time: one zone on every machine.
+  const realTz = process.env.TZ;
+  process.env.TZ = 'UTC';
   try {
     const core = await import('../../../src/app/lib/core/app-core');
     await core.whenCards?.();
@@ -175,6 +178,7 @@ export async function build() {
     return { note: 'the call log (4932c): each step one function on a store holding `at`, its answer and every store write and warning.', steps };
   } finally {
     console.warn = realWarn;
+    if (realTz === undefined) delete process.env.TZ; else process.env.TZ = realTz;
     env.restore();
   }
 }
