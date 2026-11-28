@@ -1224,6 +1224,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [customTtlUnit, setCustomTtlUnit] = useState<"hours" | "days">("days");
   const [inviteEncoded, setInviteEncoded] = useState("");
   const [inviteShortCode, setInviteShortCode] = useState("");
+  // 5409: number of the newest invite issue (`registerInviteToRegistry`).
+  const inviteIssueSeq = useRef(0);
   // 1133i: Ist der ausgestellte Code der Vor-Ort-QR eines Kinder-Hauses? Dann
   // zeigt das Panel keinen abtippbaren Code, keinen Kopier-Knopf und kein Teilen
   // — nur das Bild, das der Gründer in Person hinhält. Gesetzt wird das erst
@@ -5936,6 +5938,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const registerInviteToRegistry = async (space: Space, role: SpaceRole, ttlMs: number) => {
     const identity = meIn(space.id); // 3301 (H1)
     if (!identity) return;
+    // 5409: only the newest issue may fill the panel. Opening it issues a code
+    // with the role standing then, picking „Admin" right after issues another;
+    // a slower first answer arriving last put the guest code under „Einladen
+    // als: Admin", and the joiner came in as guest.
+    const issueNo = ++inviteIssueSeq.current;
     setInviteCodeLoading(true);
     setInviteShortCode("");
     setInviteCodeError(null);
@@ -5943,6 +5950,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // 3511b: sealing, signing, the collision loop and the `qr_only` switch live
     // in `house-actions.ts`; here only what the panel shows.
     const res = await issueHouseInvite(identity, space, role, expiresAt);
+    if (issueNo !== inviteIssueSeq.current) return;
     if (res.ok) {
       setInviteShortCode(res.code);
       // QR enthält nur den Kurzcode
