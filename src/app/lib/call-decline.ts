@@ -12,10 +12,21 @@
  */
 
 import type { CallSignal } from '@/app/lib/p2p-manager';
+import { CoreCard, queryCard } from '@/app/lib/core/app-core';
+
+/*
+ * 4932b: the rules are the core's (card App part `callsmall`,
+ * `core/src/cards/app/call_small.rs`, card 0 0.134.8): which signal is a
+ * decline, when its copies go and which outgoing signal starts or ends the
+ * echo. The timers and the sends stay here.
+ */
+function ask<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { callsmall: { q, a: JSON.stringify(a) } });
+}
 
 /** Is this signal the callee declining the call this side is still ringing? */
 export function isDeclineOfRinging(signal: Pick<CallSignal, 'action' | 'reason'>, state: string): boolean {
-  return signal.action === 'hangup' && signal.reason === 'rejected' && state === 'ringing';
+  return ask<boolean>('declineOfRinging', { signal: { action: signal.action, reason: signal.reason }, state });
 }
 
 /**
@@ -27,11 +38,22 @@ export function isDeclineOfRinging(signal: Pick<CallSignal, 'action' | 'reason'>
  * fresh session (p2p-manager, 4703v), so a copy sent a moment later opens.
  * The copies carry the first one's nonce: a caller that has it drops them.
  */
-export const DECLINE_ECHO_MS: readonly number[] = [1_500, 4_000, 8_000, 15_000, 25_000];
+export function declineEchoMs(): readonly number[] {
+  return ask<number[]>('echoMs', {});
+}
 
 /** Is this the callee's decline (a hangup that says „rejected“)? */
 export function isDeclineSignal(signal: Pick<CallSignal, 'action' | 'reason'>): boolean {
-  return signal.action === 'hangup' && signal.reason === 'rejected';
+  return ask<boolean>('decline', { signal: { action: signal.action, reason: signal.reason } });
+}
+
+/**
+ * What an outgoing call signal does to the room's echo (4881): an offer — a
+ * new call — ends it, a decline without a nonce starts one (it gets its
+ * nonce first), anything else leaves it.
+ */
+export function sendEchoOf(signal: Pick<CallSignal, 'action' | 'reason' | 'nonce'>): 'stop' | 'start' | 'none' {
+  return ask<'stop' | 'start' | 'none'>('sendEcho', { signal: { action: signal.action, reason: signal.reason, nonce: signal.nonce } });
 }
 
 type EchoTimer = ReturnType<typeof setTimeout>;
@@ -51,8 +73,9 @@ export class DeclineEcho {
 
   start(roomId: string, signal: CallSignal): void {
     this.stop(roomId);
-    const timers = DECLINE_ECHO_MS.map((ms, i) => this.arm(() => {
-      if (i === DECLINE_ECHO_MS.length - 1) this.rooms.delete(roomId);
+    const schedule = declineEchoMs();
+    const timers = schedule.map((ms, i) => this.arm(() => {
+      if (i === schedule.length - 1) this.rooms.delete(roomId);
       this.send(roomId, signal);
     }, ms));
     this.rooms.set(roomId, timers);

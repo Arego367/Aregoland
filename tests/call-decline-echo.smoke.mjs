@@ -7,7 +7,9 @@
 
 import { readFileSync } from 'node:fs';
 
-const { DeclineEcho, DECLINE_ECHO_MS, isDeclineSignal } = await import('../src/app/lib/call-decline.ts');
+const { DeclineEcho, declineEchoMs, isDeclineSignal, sendEchoOf } = await import('../src/app/lib/call-decline.ts');
+// 4932b: the schedule is the core's (`call_small.rs`, DECLINE_ECHO_MS).
+const DECLINE_ECHO_MS = declineEchoMs();
 
 let failed = 0;
 function ok(cond, msg) {
@@ -51,8 +53,12 @@ ok(sent.length === 1, 'stopped → no further copy [core]');
 // The line: P2PManager starts it on the first send of a decline and stops it on an offer either way.
 const p2p = readFileSync('src/app/lib/p2p-manager.ts', 'utf8');
 const send = p2p.slice(p2p.indexOf('async sendCallSignal('), p2p.indexOf('async sendCallSignal(') + 900);
-ok(/!signal\.nonce && isDeclineSignal\(signal\)[\s\S]{0,120}declineEcho\.start\(roomId, signal\)/.test(send), 'sendCallSignal starts the copies on a fresh decline [core]');
-ok(/signal\.action === 'offer'\) this\.declineEcho\.stop\(roomId\)/.test(send), 'our own offer stops them');
+// 4932b: which outgoing signal starts or ends them is the core's (`call_small.rs`, `sendEcho`).
+ok(/const echo = sendEchoOf\(signal\);[\s\S]{0,200}echo === 'start'\) \{[\s\S]{0,120}declineEcho\.start\(roomId, signal\)/.test(send), 'sendCallSignal starts the copies on a fresh decline [core]');
+ok(/echo === 'stop'\) this\.declineEcho\.stop\(roomId\)/.test(send), 'our own offer stops them');
+ok(sendEchoOf({ action: 'hangup', reason: 'rejected' }) === 'start', 'a fresh decline starts the copies [core]');
+ok(sendEchoOf({ action: 'hangup', reason: 'rejected', nonce: 'n1' }) === 'none', 'a copy (it has its nonce) starts none [core]');
+ok(sendEchoOf({ action: 'offer', callType: 'audio' }) === 'stop', 'an own offer ends them [core]');
 const disp = p2p.slice(p2p.indexOf('private dispatchCallSignal('), p2p.indexOf('private dispatchCallSignal(') + 6000);
 // 4931g: which offer ends the copies is the core's (`call_gate.rs`, `inbound` → `stopEcho`: an offer that is no restart).
 ok(/plan\.v !== 'deliver'\) return;[\s\S]{0,200}if \(plan\.stopEcho\) this\.declineEcho\.stop\(c\.roomId\)/.test(disp), 'the peer\'s new offer stops them');

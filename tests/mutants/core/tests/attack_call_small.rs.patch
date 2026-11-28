@@ -1,0 +1,11 @@
+--- a/core/src/cards/app/call_small.rs
++++ b/core/src/cards/app/call_small.rs
+@@ -55,7 +55,7 @@
+ pub fn send_echo(signal: &Jv) -> &'static str {
+     if is(signal.get("action"), "offer") {
+         "stop"
+-    } else if !signal.get("nonce").is_some_and(Jv::truthy) && is_decline(signal) {
++    } else if is_decline(signal) /* mutant 4932b: a copy starts another echo */ {
+         "start"
+     } else {
+         "none"

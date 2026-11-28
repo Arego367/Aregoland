@@ -206,7 +206,7 @@ import {
   renegotiateRoomPauseNote,
 } from '@/app/lib/renegotiate-ladder';
 import { MOMENT_CHUNK_CHARS } from '@/app/lib/moment-media-receive';
-import { DeclineEcho, isDeclineSignal } from '@/app/lib/call-decline';
+import { DeclineEcho, sendEchoOf } from '@/app/lib/call-decline';
 import { unreadableLogDue, type UnreadableLogState } from '@/app/lib/olm/unreadable-log';
 import type { MomentMediaHoldCause, MomentMediaKind } from '@/app/lib/moment-media';
 
@@ -5411,8 +5411,10 @@ export class P2PManager {
    */
   async sendCallSignal(roomId: string, signal: CallSignal): Promise<boolean> {
     // 4881: a decline goes again a few times (same nonce); a new call on the room ends that.
-    if (signal.action === 'offer') this.declineEcho.stop(roomId);
-    else if (!signal.nonce && isDeclineSignal(signal)) {
+    // 4932b: which signal starts or ends the copies is the core's (`call_small.rs`, `sendEcho`).
+    const echo = sendEchoOf(signal);
+    if (echo === 'stop') this.declineEcho.stop(roomId);
+    else if (echo === 'start') {
       signal.nonce = genCallSignalNonce();
       this.declineEcho.start(roomId, signal);
     }

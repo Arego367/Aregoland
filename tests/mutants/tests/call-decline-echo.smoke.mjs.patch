@@ -1,9 +1,9 @@
 --- a/src/app/lib/call-decline.ts
 +++ b/src/app/lib/call-decline.ts
-@@ -53,7 +53,7 @@
-     this.stop(roomId);
-     const timers = DECLINE_ECHO_MS.map((ms, i) => this.arm(() => {
-       if (i === DECLINE_ECHO_MS.length - 1) this.rooms.delete(roomId);
+@@ -76,7 +76,7 @@
+     const schedule = declineEchoMs();
+     const timers = schedule.map((ms, i) => this.arm(() => {
+       if (i === schedule.length - 1) this.rooms.delete(roomId);
 -      this.send(roomId, signal);
 +      void signal;
      }, ms));
