@@ -1,11 +1,11 @@
 --- a/src/app/lib/call-manager.ts
 +++ b/src/app/lib/call-manager.ts
-@@ -1298,7 +1298,7 @@
-       if (s === 'connected') {
-         this.act({ e: 'mediaConnected' });
-         void this.lookForDirect(pc);
--      } else if (s === 'failed') this.act({ e: 'mediaFailed' });
-+      } else if (s === 'failed') this.hangup();
-       else if (s === 'disconnected') {
-         if (this.getState() !== 'idle' && this.getState() !== 'ended' && !this.timers.has('reconnect')) {
+@@ -1344,6 +1344,8 @@
            console.log('[CallManager] Verbindung unterbrochen — Reconnect-Frist läuft');
+         }
+         this.act({ e: 'mediaDisconnected', now: Date.now() });
++      } else if (step.event === 'mediaFailed') {
++        this.hangup();
+       } else if (step.event) {
+         this.act({ e: step.event });
+       }

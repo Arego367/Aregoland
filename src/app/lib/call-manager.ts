@@ -87,6 +87,16 @@ function queueAsk<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { callqueue: { q, a: JSON.stringify(a) } });
 }
 
+/*
+ * 4932t: the line states and incoming tracks are the core's (card App part
+ * `callline`, `core/src/cards/app/call_line.rs`): which connection or ICE
+ * state becomes which machine event, when the line counts as secured, and
+ * which incoming video is the other side's screen.
+ */
+function lineAsk<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { callline: { q, a: JSON.stringify(a) } });
+}
+
 // ── Typen ───────────────────────────────────────────────────────────────────
 
 // N2 (3851j): the state machine is the core's (`call-machine.ts`); its states,
@@ -119,8 +129,7 @@ const CHAT_LINE_PROBE_MS = 300;
  * An engine without `connectionState` has only the ICE path to go by.
  */
 function lineSecured(pc: RTCPeerConnection): boolean {
-  if (typeof pc.connectionState === 'string') return pc.connectionState === 'connected';
-  return pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed';
+  return lineAsk<boolean>('secured', { conn: pc.connectionState, ice: pc.iceConnectionState });
 }
 
 // ── Manager ─────────────────────────────────────────────────────────────────
@@ -1259,10 +1268,9 @@ export class CallManager {
       console.log('[CallManager] ontrack — Remote:', track.kind, 'enabled:', track.enabled);
       // 5043: the microphone's stream is the other side's main one (its camera
       // comes on it too); a video track on another stream is its screen share.
-      const streamId = streams?.[0]?.id ?? null;
-      if (track.kind === 'audio' && streamId) this.remoteMainStreamId = streamId;
-      const screen = track.kind === 'video' && !!streamId && !!this.remoteMainStreamId && streamId !== this.remoteMainStreamId;
-      if (screen) {
+      const sorted = lineAsk<{ main: string | null; screen: boolean }>('track', { kind: track.kind, stream: streams?.[0]?.id ?? null, main: this.remoteMainStreamId });
+      this.remoteMainStreamId = sorted.main;
+      if (sorted.screen) {
         logCallDiag('Bildschirm der Gegenseite kommt an');
         this.remoteStream = new MediaStream(this.remoteStream!.getTracks().filter((t) => t !== track));
         this.remoteScreenStream = new MediaStream([track]);
@@ -1330,16 +1338,16 @@ export class CallManager {
       const s = pc.connectionState;
       console.log('[CallManager] PC connectionState:', s);
       logCallDiag('Verbindung (connectionState)', s);
-      if (s === 'connected') {
-        this.act({ e: 'mediaConnected' });
-        void this.lookForDirect(pc);
-      } else if (s === 'failed') this.act({ e: 'mediaFailed' });
-      else if (s === 'disconnected') {
+      const step = lineAsk<{ event: 'mediaConnected' | 'mediaFailed' | 'mediaDisconnected' | null; lookDirect: boolean }>('conn', { conn: s });
+      if (step.event === 'mediaDisconnected') {
         if (this.getState() !== 'idle' && this.getState() !== 'ended' && !this.timers.has('reconnect')) {
           console.log('[CallManager] Verbindung unterbrochen — Reconnect-Frist läuft');
         }
         this.act({ e: 'mediaDisconnected', now: Date.now() });
+      } else if (step.event) {
+        this.act({ e: step.event });
       }
+      if (step.lookDirect) void this.lookForDirect(pc);
     };
 
     pc.oniceconnectionstatechange = () => {
@@ -1352,7 +1360,7 @@ export class CallManager {
       // the running call while the caller still showed „connecting", and neither
       // heard the other yet. Both now go 'active' with the secured line (DTLS),
       // which stands on both ends within one round trip.
-      if ((ice === 'connected' || ice === 'completed') && lineSecured(pc)) this.act({ e: 'mediaConnected' });
+      if (lineAsk<boolean>('ice', { ice, conn: pc.connectionState })) this.act({ e: 'mediaConnected' });
     };
   }
 
