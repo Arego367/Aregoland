@@ -773,6 +773,16 @@ const kotlinCode = (text) => {
   // 2912v: the route checks the stamp through the shared freshness helper.
   serverScope.SIGNED_REQUEST_MAX_AGE_MS = 5 * 60 * 1000;
   serverScope.isTimestampFresh = drive(cut(SERVER, 'isTimestampFresh').text, serverScope, { name: 'server.ts' }).value;
+  // 5207h: the route ends in the shared pushWakeupAfterProof (also behind the
+  // push_wakeup frame) and names its kinds through PUSH_WAKEUP_KINDS — both real.
+  serverScope.PUSH_WAKEUP_KINDS = reader.topConst(SERVER, 'PUSH_WAKEUP_KINDS');
+  Object.assign(serverScope, {
+    knockPairRoom: () => {},
+    acceptsUnknownRequests: () => true,
+    getLinkedDeviceIds: () => new Set(),
+    sendApnsWake: async () => ({ ok: true }),
+  });
+  serverScope.pushWakeupAfterProof = drive(cut(SERVER, 'pushWakeupAfterProof').text, serverScope, { name: 'server.ts' }).value;
   const handle = route
     ? drive(`async (req, res) => { ${route.getText(sf)} }`, serverScope, { name: 'server.ts', strict: true }).value
     : async () => {};

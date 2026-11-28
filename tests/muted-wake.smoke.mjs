@@ -223,7 +223,7 @@ ok(await T.wakeChatTag(N, "aaaa1111:bbbb2222") !== await callRoomTag(N, "aaaa111
   const server = read("signaling-server/server.js");
   ok(/function wakeChatTags\(body\)/.test(server) && /\{16\}\$\/\.test\(nonce\)/.test(server) && /\{22\}\$\/\.test\(t\)/.test(server), "5d the server checks nonce and tags");
   ok(/sendFcmWakeup\(token, wakeKind, isTest, .*, quiet, wakeChat\)/.test(server) && /data\.cn = chat\.cn; data\.ct = chat\.ct;/.test(server), "5e FCM gets cn/ct");
-  ok(/sendApnsWake\(provider, token, \{ kind: wakeKind, test: isTest, quiet, chat: wakeChat \}\)/.test(server) && /cn: chat\.cn, ct: chat\.ct/.test(read("signaling-server/apns.js")), "5f APNs gets cn/ct");
+  ok(/sendApnsWake\(provider, token, \{ kind: wakeKind, test: isTest, quiet, chat: wakeChat[,\s}]/.test(server) && /cn: chat\.cn, ct: chat\.ct/.test(read("signaling-server/apns.js")), "5f APNs gets cn/ct");
   ok(/wakeChat \? \{ cn: wakeChat\.cn, ct: wakeChat\.ct \}/.test(server), "5g web push gets cn/ct");
   const fcm = read("desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/AregolandFcmService.kt");
   const muteAt = fcm.indexOf("MutedWakeLogic.onlyMuted(data[\"cn\"], data[\"ct\"]");
